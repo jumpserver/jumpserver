@@ -65,23 +65,31 @@ class SM2Mixin(BaseMixin):
 
 
 class SM3Mixin(BaseMixin):
-    def hash_init(self, alg_id):
-        ret = self._driver.SDF_HashInit(self._session, c_int(alg_id), None, None, c_int(0))
+    def hash_init(self, alg_id, public_key=None, signer_id=b''):
+        pk = ECCrefPublicKey.from_bytes(public_key) if public_key is not None else None
+        signer = (c_ubyte * len(signer_id))(*signer_id) if signer_id else None
+        # Supplying the SM2 public key and ID makes SDF include ZA in the hash.
+        ret = self._driver.SDF_HashInit(
+            self._session, c_uint(alg_id), pointer(pk) if pk is not None else None,
+            signer, c_uint(len(signer_id)),
+        )
         if ret != 0:
             raise GMDeviceError("hash init failed,alg id is {}".format(alg_id), ret)
 
     def hash_update(self, data):
         data = (c_ubyte * len(data))(*data)
-        ret = self._driver.SDF_HashUpdate(self._session, data, c_int(len(data)))
+        ret = self._driver.SDF_HashUpdate(self._session, data, c_uint(len(data)))
         if ret != 0:
             raise GMDeviceError("hash update failed", ret)
 
     def hash_final(self):
         result_data = (c_ubyte * 32)()
-        result_length = c_int()
+        result_length = c_uint()
         ret = self._driver.SDF_HashFinal(self._session, result_data, pointer(result_length))
         if ret != 0:
             raise GMDeviceError("hash final failed", ret)
+        if not 0 < result_length.value <= len(result_data):
+            raise GMDeviceError("invalid hash length returned by device", -1)
         return bytes(result_data[:result_length.value])
 
     def sm3_hmac(self, key, data):

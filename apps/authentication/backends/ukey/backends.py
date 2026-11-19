@@ -4,6 +4,7 @@
 import base64
 import os
 import tempfile
+from contextlib import closing
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
@@ -79,11 +80,67 @@ class UKeyBackend(JMSBaseAuthBackend):
 
     def _authenticate_sm2(self, cert_pem, username, signature, challenge, user):
         """SM2 证书校验：加载 → 链校验 → 有效期 → CN 比对 → 签名验证。"""
+        if settings.GMSSL_ENABLED and settings.GM_DEVICE_ENABLE:
+            device = self._open_sm2_device()
+            if device is not None:
+                with closing(device):
+                    return self._authenticate_sm2_with_device(
+                        device, cert_pem, username, signature, challenge, user,
+                    )
         sm2_cert = self._load_sm2_cert(cert_pem)
         self._verify_sm2_cert_chain(sm2_cert)
         self._verify_sm2_cert_validity(sm2_cert)
         self._verify_cert_cn(sm2_cert.get_subject().get('commonName'), username)
         self._verify_sm2_signature(sm2_cert.get_subject_public_key(), signature, challenge)
+        return user
+
+    @staticmethod
+    def _open_sm2_device():
+        from common.sdk.gm import CryptoVendor, open_gm_device
+
+        try:
+            vendor = CryptoVendor.from_str(settings.GM_VENDOR_NAME)
+        except ValueError as e:
+            logger.error('UKeyBackend: invalid GM vendor: %s', e)
+            raise UKeyCertChainError() from e
+        try:
+            return open_gm_device(vendor)
+        except Exception as e:
+            logger.warning('UKeyBackend: GM device unavailable, using software verification: %s', e)
+            return None
+
+    def _authenticate_sm2_with_device(self, device, cert_pem, username, signature, challenge, user):
+        from .certificate import DeviceSM2Certificate
+
+        try:
+            cert = DeviceSM2Certificate(cert_pem)
+        except Exception as e:
+            logger.error('UKeyBackend: failed to load device SM2 cert: %s', e)
+            raise UKeyCertNormalizationError() from e
+
+        try:
+            ca_cert = DeviceSM2Certificate(ukey_sdk_config.ca_cert_content)
+            if cert.issuer != ca_cert.subject:
+                raise UKeyCertChainError()
+            if not device.verify_sm2_signature(
+                ca_cert.public_key, cert.signed_data, cert.signature,
+            ):
+                raise UKeyCertChainError()
+        except Exception as e:
+            logger.error('UKeyBackend: device SM2 cert verification error: %s', e)
+            raise UKeyCertChainError() from e
+
+        self._check_validity_period(cert.not_before, cert.not_after, 'SM2')
+        self._verify_cert_cn(cert.common_name, username)
+        try:
+            if not device.verify_sm2_signature(
+                cert.public_key, self._challenge_as_bytes(challenge),
+                self._decode_signature(signature),
+            ):
+                raise UKeySignatureError()
+        except Exception as e:
+            logger.error('UKeyBackend: device SM2 signature verification error: %s', e)
+            raise UKeySignatureError() from e
         return user
 
     @staticmethod

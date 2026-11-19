@@ -1,6 +1,9 @@
 # ECC algorithm IDs
-SGD_SM2 = 0x00020200
-SGD_SM2_3 = 0x00020800
+SGD_SM2 = 0x00020100  # SM2 algorithm
+SGD_SM2_1 = 0x00020200  # SM2 signatures
+SGD_SM2_2 = 0x00020400  # SM2 key exchange
+SGD_SM2_3 = 0x00020800  # SM2 encryption
+SM2_DEFAULT_ID = b"1234567812345678"
 
 # ECC key bits
 ECC_KEY_BITS_256 = 0x100

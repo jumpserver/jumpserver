@@ -3,7 +3,7 @@ from ctypes import *
 from .session import Session
 from .cipher import *
 from .digest import *
-from .const import SGD_SM2
+from .const import SGD_SM2_1, SGD_SM3, SM2_DEFAULT_ID
 from django.conf import settings
 
 
@@ -42,7 +42,7 @@ class Device:
 
     def generate_ecc_key_pair(self):
         session = self.new_session()
-        return session.generate_ecc_key_pair(alg_id=0x00020200)
+        return session.generate_ecc_key_pair(alg_id=SGD_SM2_1)
 
     def generate_random(self, length=64):
         session = self.new_session()
@@ -51,11 +51,22 @@ class Device:
     def verify_sign(self, public_key, raw_data, sign_data):
         session = self.new_session()
         return session.verify_sign_ecc(
-            SGD_SM2,
+            SGD_SM2_1,
             base64.b64decode(public_key),
             base64.b64decode(raw_data),
             base64.b64decode(sign_data),
         )
+
+    def verify_sm2_signature(self, public_key, message, signature, signer_id=SM2_DEFAULT_ID):
+        """Hash ZA and the original message on the device, then verify its DER signature."""
+        session = self.new_session()
+        try:
+            session.hash_init(SGD_SM3, public_key=public_key, signer_id=signer_id)
+            session.hash_update(message)
+            digest = session.hash_final()
+            return session.verify_sign_ecc(SGD_SM2_1, public_key, digest, signature)
+        finally:
+            session.close()
 
     def sm3_hmac(self, key, data):
         session = self.new_session()
