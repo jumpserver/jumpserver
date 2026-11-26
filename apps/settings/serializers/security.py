@@ -200,7 +200,10 @@ class SecurityAuthSerializer(serializers.Serializer):
     )
 
     def validate(self, attrs):
-        if attrs.get('SECURITY_MFA_AUTH') != 1:
+        mfa_auth = attrs.get('SECURITY_MFA_AUTH')
+        if self.partial and mfa_auth is None:
+            mfa_auth = (self.instance or {}).get('SECURITY_MFA_AUTH')
+        if mfa_auth != 1:
             attrs['SECURITY_MFA_IN_LOGIN_PAGE'] = False
         methods = attrs.get('SECURITY_MFA_METHODS')
         if methods is not None and len(methods) == 0:
