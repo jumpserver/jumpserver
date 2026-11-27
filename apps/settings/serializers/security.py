@@ -83,7 +83,7 @@ class SecurityLoginLimitSerializer(serializers.Serializer):
     )
     SECURITY_LOGIN_LIMIT_TIME = serializers.IntegerField(
         min_value=5, max_value=99999, required=True,
-        label=_('Login failure period (minute)'),
+        label=_('Login lockout duration'),
         help_text=login_ip_limit_time_help_text
     )
 
@@ -93,7 +93,7 @@ class SecurityLoginLimitSerializer(serializers.Serializer):
     )
     SECURITY_LOGIN_IP_LIMIT_TIME = serializers.IntegerField(
         min_value=5, max_value=99999, required=True,
-        label=_('Login failure period (minute)'),
+        label=_('Login lockout duration'),
         help_text=login_ip_limit_time_help_text
     )
     SECURITY_LOGIN_IP_WHITE_LIST = serializers.ListField(
@@ -157,13 +157,21 @@ class SecurityAuthSerializer(serializers.Serializer):
     )
     OTP_VALID_WINDOW = serializers.IntegerField(
         min_value=0, max_value=10,
-        label=_("OTP valid window")
+        label=_("OTP valid window"),
+        help_text=_(
+            "Allows clock differences between the authenticator and the server. Each time step is 30 seconds. "
+            "A value of 2 accepts codes from the current step and the 2 steps before and after it "
+            "(5 steps in total); 0 accepts only the current step."
+        )
     )
     SECURITY_MFA_VERIFY_TTL = serializers.IntegerField(
         min_value=5, max_value=60 * 60 * 10,
         label=_("MFA verify TTL"),
         help_text=_(
-            "Unit: second, The verification MFA takes effect only when you view the account password"
+            "Applies to MFA confirmation for sensitive operations, such as viewing asset account passwords "
+            "and resetting user MFA. After successful verification, the same user in the same session "
+            "can perform these operations without repeating MFA until the validity period expires. "
+            "The period starts at verification and is not extended by subsequent operations."
         )
     )
     SECURITY_MFA_IN_LOGIN_PAGE = serializers.BooleanField(
@@ -195,8 +203,12 @@ class SecurityAuthSerializer(serializers.Serializer):
     )
     SECURITY_UNCOMMON_USERS_TTL = serializers.IntegerField(
         min_value=30, max_value=99999, required=False,
-        label=_('Auto Disable Threshold (day)'),
-        help_text=_("Detect infrequent users daily and disable them if they exceed the predetermined time limit")
+        label=_('Automatically disable inactive users'),
+        help_text=_(
+            "Checked daily. Users who have neither logged in nor used an API key for the configured number "
+            "of days are automatically disabled, except for the built-in admin user. "
+            "A value of 999 days or more disables automatic deactivation."
+        )
     )
 
     def validate(self, attrs):
