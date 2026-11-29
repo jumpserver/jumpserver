@@ -8,6 +8,14 @@ __all__ = ['VirtualAccountSerializer']
 
 
 class VirtualAccountSerializer(serializers.ModelSerializer):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # alias is the identity of a virtual account (@INPUT/@USER/@ANON),
+        # it is auto-created and never edited in the update form, so it
+        # should only be required on create.
+        if self.instance is not None:
+            self.fields['alias'].required = False
+
     def validate_alias(self, value):
         org_id = self.instance.org_id if self.instance else current_org.id
         queryset = VirtualAccount.objects.filter(alias=value, org_id=org_id)
@@ -36,5 +44,4 @@ class VirtualAccountSerializer(serializers.ModelSerializer):
                     'For security, please set config CACHE_LOGIN_PASSWORD_ENABLED to true'
                 )
             },
-            'alias': {'required': True},
         }
