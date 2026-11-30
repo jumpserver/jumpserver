@@ -17,6 +17,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.utils.translation import gettext_lazy as _
 from oauth2_provider.models import get_access_token_model, get_refresh_token_model
 from rest_framework.exceptions import PermissionDenied, ValidationError, APIException
 
@@ -304,6 +305,7 @@ def check_session_authority(session, *, connection=True):
         raise Conflict('Complete connection credentials in the browser first')
     if connection:
         with tmp_to_org(session.org_id):
+            check_agent_face_controls(session.connection_token)
             session.connection_token.is_valid(check_expiration=not session.credentials_released)
 
 
@@ -487,15 +489,7 @@ def create_session(node, data):
         # Missing credentials are supplied only by the logged-in owner in
         # Core. Existing managed and cached same-name credentials are reused.
         if permitted.has_secret:
-            from common.exceptions import JMSException
-            try:
-                token = create_connection_token(user, connection_request)
-            except JMSException as error:
-                if str(error.detail.code) != 'acl_face_online':
-                    raise
-                # Only the browser can host the required live monitor. Keep
-                # the logical session so it can request a fresh human handoff.
-                connection_request['requires_terminal'] = True
+            token = create_connection_token(user, connection_request)
         session = AgentSession.objects.create(
             user=user,
             application_id=context['application_id'],
@@ -529,6 +523,7 @@ def refresh_connection_status(session):
     if not session.connection_token_id:
         return
     token = session.connection_token
+    check_agent_face_controls(token)
     if not session.credentials_released and not token.acl_ready:
         from authentication.services.connection_acl import advance_acl
         request = SimpleNamespace(user=session.user, method='GET', data={})
@@ -551,15 +546,22 @@ def refresh_connection_status(session):
     session.save(update_fields=['status'])
 
 
-def create_connection_token(user, requested, credentials=None, *, face_monitor_token=''):
+def check_agent_face_controls(token):
+    context = token.acl_context or {}
+    if 'face' in context.get('requirements', {}) or context.get('face_online'):
+        raise PermissionDenied(
+            _('MCP connections do not support face verification or online face monitoring. Use Web Terminal.'),
+            code='mcp_face_not_supported',
+        )
+
+
+def create_connection_token(user, requested, credentials=None):
     from authentication.services.connection_token import ConnectionTokenService
     from authentication.serializers import ConnectionTokenSerializer
     request = SimpleNamespace(
         user=user, data={}, query_params={'acl_stepwise': '1'},
         META={'REMOTE_ADDR': requested.get('remote_addr', '')}, headers={},
     )
-    if face_monitor_token:
-        request.query_params['face_monitor_token'] = face_monitor_token
     values = {
         'asset': requested['asset_id'],
         'account': requested['account'],
@@ -580,6 +582,7 @@ def create_connection_token(user, requested, credentials=None, *, face_monitor_t
         )
     token = ConnectionTokenService.for_request(
         request, verified_remote_addr=requested.get('remote_addr', ''),
+        allow_face_verification=False,
     ).create_token(serializer)
     token.date_expired = timezone.now() + timedelta(minutes=15)
     token.save(update_fields=['date_expired'])

@@ -130,9 +130,10 @@ class ConnectionTokenService(AuthFaceMixin):
     personal_credential_audit_context = None
     personal_credential_saved = None
     verified_remote_addr = None
+    allow_face_verification = True
 
     @classmethod
-    def for_request(cls, request, *, verified_remote_addr=None):
+    def for_request(cls, request, *, verified_remote_addr=None, allow_face_verification=True):
         service = cls()
         service.request = request
         # Only internal callers with an authenticated component context supply
@@ -143,6 +144,7 @@ class ConnectionTokenService(AuthFaceMixin):
             except ValueError as exc:
                 raise ValidationError({'remote_addr': _('Invalid IP address')}) from exc
         service.verified_remote_addr = verified_remote_addr
+        service.allow_face_verification = allow_face_verification
         return service
 
     def get_remote_addr(self):
@@ -521,6 +523,11 @@ class ConnectionTokenService(AuthFaceMixin):
         self.need_face_verify = policy.enabled('face_verify_enabled') or policy.enabled(
             'face_online_enabled'
         )
+        if self.need_face_verify and not self.allow_face_verification:
+            raise PermissionDenied(
+                _('MCP connections do not support face verification or online face monitoring. Use Web Terminal.'),
+                code='mcp_face_not_supported',
+            )
         if self.need_face_verify:
             if user != self.request.user:
                 raise JMSException(
