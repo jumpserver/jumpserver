@@ -1,10 +1,19 @@
 # -*- coding: utf-8 -*-
 #
-import boto3
+import hashlib
 import os
-from botocore.config import Config
+import socket
 
+import boto3
+from botocore.config import Config
+from botocore.exceptions import ConnectionError as BotoConnectionError
+from django.conf import settings
+from django.core.cache import cache
+
+from common.utils import get_logger
 from .base import ObjectStorage
+
+logger = get_logger(__name__)
 
 
 class S3Storage(ObjectStorage):
@@ -23,10 +32,43 @@ class S3Storage(ObjectStorage):
                 endpoint_url=self.endpoint,
                 config=Config(
                     request_checksum_calculation='when_required',
+                    # botocore 默认连接超时 60s 且会多次重试, 存储连不上时一次请求要卡几分钟
+                    connect_timeout=settings.OBJECT_STORAGE_CONNECT_TIMEOUT,
+                    read_timeout=settings.OBJECT_STORAGE_READ_TIMEOUT,
+                    retries={'total_max_attempts': settings.OBJECT_STORAGE_MAX_ATTEMPTS},
                 )
             )
         except ValueError:
             pass
+
+    @property
+    def _availability_key(self):
+        # 存储是否可达取决于所在节点的网络（如双机房各自的 core）, key 里带上主机名,
+        # 多个节点共用一个 Redis 时互不影响; 同一节点的多个 worker 共享
+        storage = '{}|{}'.format(self.endpoint, self.bucket)
+        return 'OBJECT_STORAGE_UNAVAILABLE_{}_{}'.format(
+            socket.gethostname(), hashlib.md5(storage.encode()).hexdigest()
+        )
+
+    def is_available(self):
+        try:
+            return not cache.get(self._availability_key)
+        except Exception:
+            return True
+
+    def _mark_unavailable(self, error):
+        ttl = settings.OBJECT_STORAGE_UNAVAILABLE_TTL
+        if ttl <= 0:
+            return
+        try:
+            cache.set(self._availability_key, 1, ttl)
+        except Exception:
+            return
+        logger.warning(
+            'S3 storage {} (bucket {}) unreachable, skip it for {}s: {}'.format(
+                self.endpoint, self.bucket, ttl, error
+            )
+        )
 
     def upload(self, src, target):
         try:
@@ -36,17 +78,27 @@ class S3Storage(ObjectStorage):
             return False, e
 
     def exists(self, path):
+        if not self.is_available():
+            return False
         try:
             self.client.head_object(Bucket=self.bucket, Key=path)
             return True
+        except BotoConnectionError as e:
+            self._mark_unavailable(e)
+            return False
         except Exception as e:
             return False
 
     def download(self, src, target):
+        if not self.is_available():
+            return False, 'storage {} is unavailable'.format(self.endpoint)
         try:
             os.makedirs(os.path.dirname(target), 0o755, exist_ok=True)
             self.client.download_file(self.bucket, src, target)
             return True, None
+        except BotoConnectionError as e:
+            self._mark_unavailable(e)
+            return False, e
         except Exception as e:
             return False, e
 
