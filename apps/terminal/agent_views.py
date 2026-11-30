@@ -89,7 +89,7 @@ class AgentSessionView(LoginRequiredMixin, View):
                     elif session.oauth_token_id:
                         session.oauth_token.delete()
                     raise service.Conflict(
-                        'Agent authorization revoked; active operations are being stopped'
+                        _('Agent authorization revoked; active operations are being stopped')
                     )
                 if action_id:
                     service.check_handoff_authority(session)
@@ -103,7 +103,7 @@ class AgentSessionView(LoginRequiredMixin, View):
                     )
                     if action.status in service.FINAL_STATES or action.cancel_requested:
                         return HttpResponse(
-                            'This terminal handoff has finished',
+                            _('This terminal handoff has finished'),
                             status=410,
                             headers={
                                 'Cache-Control': 'no-store',
@@ -120,9 +120,9 @@ class AgentSessionView(LoginRequiredMixin, View):
                 if not blocked and not consumed:
                     if request.POST.get('operation') == 'credentials':
                         if token:
-                            raise service.Conflict('Credentials have already been supplied')
+                            raise service.Conflict(_('Credentials have already been supplied'))
                         if action and action.status not in ('dispatching', 'awaiting_input'):
-                            raise service.Conflict('The terminal action must be authorized first')
+                            raise service.Conflict(_('The terminal action must be authorized first'))
                         credentials = {name: request.POST.get(name, '') for name in (
                             'input_username', 'input_secret', 'input_secret_type',
                         )}

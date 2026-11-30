@@ -16,7 +16,7 @@ from django.test import (
 )
 from django.http import Http404
 from django.utils import timezone
-from django.utils.translation import gettext
+from django.utils.translation import gettext, override
 from oauthlib.common import Request as OAuthRequest
 from oauthlib.oauth2 import InvalidRequestError
 from oauth2_provider.models import (
@@ -88,6 +88,27 @@ class AgentActionLockTests(TransactionTestCase):
 
 
 class AgentRequestContractTests(SimpleTestCase):
+    def test_connection_authorization_and_terminal_handoff_are_translated(self):
+        from types import SimpleNamespace
+        from django.template.loader import render_to_string
+        context = {
+            'session': SimpleNamespace(requested={'protocol': 'ssh', 'account': 'root'}),
+            'controls_available': True,
+            'token': SimpleNamespace(from_ticket_id='ticket-id'),
+            'pending_step': 'mfa',
+            'state': {'mfa_methods': [{'value': 'otp', 'label': 'OTP'}]},
+        }
+        with override('zh'):
+            html = render_to_string('terminal/agent_session.html', context)
+            for text in ('Agent 连接授权', '本次连接遵循', 'MFA 验证码', '发送验证码',
+                         '查看审批工单', '刷新授权', '撤销此 Agent 授权'):
+                self.assertIn(text, html)
+            context.update(token=None, action=SimpleNamespace(id=uuid.uuid4()),
+                           pending_step='', authorization_ready=False)
+            html = render_to_string('terminal/agent_session.html', context)
+            self.assertIn('此操作将打开独立的受控终端', html)
+            self.assertIn('继续连接', html)
+
     def test_text_content_uses_utf8_bytes_and_separate_json_budget(self):
         for content in ('a' * 65536, '\n' * 65536, '\x00' * 65536, '中' * 21845):
             service.validate_action_request('file_write', {'path': '/file', 'content': content})
@@ -1828,6 +1849,29 @@ class AgentBoundaryTests(TestCase):
         self.assertIn('session_id', data['filters'])
         self.assertEqual([item['value'] for item in data['filters']['kind']['choices']], AgentActionKind.values)
         self.assertEqual(set(AgentActionKind.values), service.ACTION_KINDS | {'connect_asset'})
+
+    def test_audit_labels_follow_the_language_without_changing_enum_values(self):
+        from terminal.api.agent import AgentAuditAPI
+        self.session.status = 'closed'
+        self.action.kind, self.action.status = 'execute_command', 'succeeded'
+        with override('zh'):
+            session = AgentAuditAPI.serialize(self.session)
+            action = AgentAuditAPI.serialize(self.action)
+            self.assertEqual((session['status'], session['status_display']), ('closed', '已关闭'))
+            self.assertEqual((action['status'], action['status_display']), ('succeeded', '成功'))
+            self.assertEqual((action['kind'], action['kind_display']), ('execute_command', '执行命令'))
+            for kind in ('sessions', 'actions'):
+                filters = self.audit_api(kind, method='options')['filters']
+                statuses = {choice['value']: choice['label'] for choice in filters['status']['choices']}
+                self.assertEqual(statuses['awaiting_approval'], '等待审批')
+                self.assertEqual(statuses['rejected'], '已拒绝')
+            self.assertEqual(statuses['expired'], '已过期')
+            operations = {choice['value']: choice['label'] for choice in filters['kind']['choices']}
+            self.assertEqual(operations['execute_command'], action['kind_display'])
+        with override('en'):
+            action = AgentAuditAPI.serialize(self.action)
+            self.assertEqual(action['kind_display'], 'Execute command')
+            self.assertEqual(action['status_display'], 'Succeeded')
 
     def test_audit_action_queries_filter_before_ordering_and_pagination(self):
         older = timezone.now() - timedelta(days=2)

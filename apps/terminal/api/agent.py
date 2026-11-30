@@ -16,7 +16,7 @@ from orgs.utils import tmp_to_org, tmp_to_root_org
 from rbac.permissions import RBACPermission
 from terminal import agent_queries
 from terminal import agent_service as service
-from terminal.const import LoginFrom
+from terminal.const import AgentActionKind, AgentActionStatus, AgentSessionStatus, LoginFrom
 from terminal.filters import (
     AgentActionAuditFilterSet,
     AgentAuditFilterBackend,
@@ -475,16 +475,19 @@ class AgentAuditAPI(GenericAPIView):
     @staticmethod
     def serialize(item):
         parent = item if isinstance(item, AgentSession) else item.session
+        statuses = AgentSessionStatus if isinstance(item, AgentSession) else AgentActionStatus
         context = {
             'client_id': item.application.client_id,
             'asset_id': parent.requested.get('asset_id'),
             'account': parent.requested.get('account'),
             'protocol': parent.requested.get('protocol'),
+            'status_display': str(dict(statuses.choices).get(item.status, item.status)),
         }
         if isinstance(item, AgentAction):
             return {
                 **service.action_data(item),
                 **context,
+                'kind_display': str(dict(AgentActionKind.choices).get(item.kind, item.kind)),
                 'user_display': item.user_display,
                 'user_id': str(item.user_id) if item.user_id else None,
                 'org_id': item.org_id,
