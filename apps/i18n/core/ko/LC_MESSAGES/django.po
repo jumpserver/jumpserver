@@ -18862,3 +18862,12 @@ msgstr "3개월 넘게 접속하지 않음"
 #: assets/api/asset/asset.py
 msgid "No valid permission"
 msgstr "유효한 권한 없음"
+
+#: settings/serializers/security.py:391 settings/serializers/security.py:395
+#: settings/serializers/security.py:401
+msgid "Provide either ip or a non-empty ips list."
+msgstr "ip 또는 비어 있지 않은 ips 목록을 제공하세요."
+
+#: settings/serializers/security.py:404
+msgid "Provide only one of ip or ips."
+msgstr "ip 또는 ips 중 하나만 제공하세요."

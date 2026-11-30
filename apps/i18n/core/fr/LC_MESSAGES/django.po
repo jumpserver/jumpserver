@@ -10227,7 +10227,7 @@ msgstr ""
 
 #: settings/serializers/security.py:156
 msgid "MFA verify TTL"
-msgstr "TTL de vérification MFA"
+msgstr "Durée de validité de la vérification MFA"
 
 #: settings/serializers/security.py:158
 msgid ""
@@ -19274,3 +19274,12 @@ msgstr "Aucun accès depuis plus de trois mois"
 #: assets/api/asset/asset.py
 msgid "No valid permission"
 msgstr "Aucune autorisation valide"
+
+#: settings/serializers/security.py:391 settings/serializers/security.py:395
+#: settings/serializers/security.py:401
+msgid "Provide either ip or a non-empty ips list."
+msgstr "Indiquez ip ou une liste ips non vide."
+
+#: settings/serializers/security.py:404
+msgid "Provide only one of ip or ips."
+msgstr "Indiquez un seul des paramètres : ip ou ips."

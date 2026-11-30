@@ -19187,3 +19187,12 @@ msgstr "Нет обращений более трёх месяцев"
 #: assets/api/asset/asset.py
 msgid "No valid permission"
 msgstr "Нет действующих разрешений"
+
+#: settings/serializers/security.py:391 settings/serializers/security.py:395
+#: settings/serializers/security.py:401
+msgid "Provide either ip or a non-empty ips list."
+msgstr "Укажите ip или непустой список ips."
+
+#: settings/serializers/security.py:404
+msgid "Provide only one of ip or ips."
+msgstr "Укажите только один из параметров: ip или ips."

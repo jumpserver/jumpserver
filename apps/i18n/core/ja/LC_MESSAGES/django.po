@@ -19051,3 +19051,12 @@ msgstr "3か月を超えてアクセスなし"
 #: assets/api/asset/asset.py
 msgid "No valid permission"
 msgstr "有効な権限なし"
+
+#: settings/serializers/security.py:391 settings/serializers/security.py:395
+#: settings/serializers/security.py:401
+msgid "Provide either ip or a non-empty ips list."
+msgstr "ip または空でない ips リストを指定してください。"
+
+#: settings/serializers/security.py:404
+msgid "Provide only one of ip or ips."
+msgstr "ip と ips のいずれか一方のみを指定してください。"

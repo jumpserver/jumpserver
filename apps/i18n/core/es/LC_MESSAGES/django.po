@@ -19283,3 +19283,12 @@ msgstr "Sin acceso desde hace más de tres meses"
 #: assets/api/asset/asset.py
 msgid "No valid permission"
 msgstr "Sin autorización válida"
+
+#: settings/serializers/security.py:391 settings/serializers/security.py:395
+#: settings/serializers/security.py:401
+msgid "Provide either ip or a non-empty ips list."
+msgstr "Proporcione ip o una lista ips que no esté vacía."
+
+#: settings/serializers/security.py:404
+msgid "Provide only one of ip or ips."
+msgstr "Proporcione solo uno de los parámetros: ip o ips."

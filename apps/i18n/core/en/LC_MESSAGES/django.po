@@ -19279,3 +19279,12 @@ msgstr "Not accessed for over three months"
 #: assets/api/asset/asset.py
 msgid "No valid permission"
 msgstr "No valid permission"
+
+#: settings/serializers/security.py:391 settings/serializers/security.py:395
+#: settings/serializers/security.py:401
+msgid "Provide either ip or a non-empty ips list."
+msgstr "Provide either ip or a non-empty ips list."
+
+#: settings/serializers/security.py:404
+msgid "Provide only one of ip or ips."
+msgstr "Provide only one of ip or ips."
