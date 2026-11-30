@@ -18250,6 +18250,11 @@ msgstr "以下資產的負責人無法使用（未啟用、已過期、已刪除
 msgid "Unknown workflow context field: {field}."
 msgstr "未知的流程上下文字段：{field}。"
 
+#: tickets/workflow/definition.py
+#, python-brace-format
+msgid "Add an approval node on the path {path}."
+msgstr "請在流程路徑「{path}」上新增審批節點。"
+
 #: tickets/workflow/definition.py:61
 msgid "Timeout must be whole minutes between 1 and 525600, or 0 for no deadline."
 msgstr "超時時間必須為 1 至 525600 的整分鐘數，0 表示不超時。"

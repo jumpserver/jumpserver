@@ -19033,6 +19033,11 @@ msgstr "Không truy cập trong hơn ba tháng"
 msgid "No valid permission"
 msgstr "Không có quyền hợp lệ"
 
+#: tickets/workflow/definition.py:161
+#, python-brace-format
+msgid "Add an approval node on the path {path}."
+msgstr "Thêm một nút phê duyệt vào đường dẫn {path}."
+
 #: assets/const/protocol.py:161
 msgid "LDAPS encrypts the connection from the start, usually on port 636. StartTLS upgrades a plain LDAP connection before binding, usually on port 389"
 msgstr "LDAPS mã hóa kết nối ngay từ đầu, thường dùng cổng 636. StartTLS nâng cấp kết nối LDAP chưa mã hóa trước khi liên kết, thường dùng cổng 389"

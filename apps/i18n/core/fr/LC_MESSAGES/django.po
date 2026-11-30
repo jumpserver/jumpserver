@@ -19252,6 +19252,11 @@ msgstr "Aucun accès depuis plus de trois mois"
 msgid "No valid permission"
 msgstr "Aucune autorisation valide"
 
+#: tickets/workflow/definition.py:161
+#, python-brace-format
+msgid "Add an approval node on the path {path}."
+msgstr "Ajoutez un nœud d’approbation sur le chemin « {path} »."
+
 #: assets/const/protocol.py:161
 msgid "LDAPS encrypts the connection from the start, usually on port 636. StartTLS upgrades a plain LDAP connection before binding, usually on port 389"
 msgstr "LDAPS chiffre la connexion dès le départ, généralement sur le port 636. StartTLS transforme une connexion LDAP en clair en connexion chiffrée avant la liaison, généralement sur le port 389"
