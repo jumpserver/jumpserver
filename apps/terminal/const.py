@@ -2,7 +2,7 @@
 #
 
 from django.db.models import TextChoices, IntegerChoices
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import gettext_lazy as _, pgettext_lazy
 
 
 TINKER_MIN_VERSION = 'v0.3.1'
@@ -96,40 +96,40 @@ class SessionType(TextChoices):
 
 
 class AgentSessionStatus(TextChoices):
-    awaiting_approval = 'awaiting_approval', 'awaiting_approval'
-    ready = 'ready', 'ready'
-    rejected = 'rejected', 'rejected'
-    closed = 'closed', 'closed'
+    awaiting_approval = 'awaiting_approval', pgettext_lazy('Agent status', 'Awaiting approval')
+    ready = 'ready', pgettext_lazy('Agent status', 'Ready')
+    rejected = 'rejected', pgettext_lazy('Agent status', 'Rejected')
+    closed = 'closed', pgettext_lazy('Agent status', 'Closed')
 
 
 class AgentActionStatus(TextChoices):
-    accepted = 'accepted', 'accepted'
-    awaiting_approval = 'awaiting_approval', 'awaiting_approval'
-    awaiting_input = 'awaiting_input', 'awaiting_input'
-    cancelled = 'cancelled', 'cancelled'
-    dispatching = 'dispatching', 'dispatching'
-    expired = 'expired', 'expired'
-    failed = 'failed', 'failed'
-    queued = 'queued', 'queued'
-    rejected = 'rejected', 'rejected'
-    running = 'running', 'running'
-    succeeded = 'succeeded', 'succeeded'
-    unknown = 'unknown', 'unknown'
+    accepted = 'accepted', pgettext_lazy('Agent status', 'Accepted')
+    awaiting_approval = 'awaiting_approval', pgettext_lazy('Agent status', 'Awaiting approval')
+    awaiting_input = 'awaiting_input', pgettext_lazy('Agent status', 'Awaiting input')
+    cancelled = 'cancelled', pgettext_lazy('Agent status', 'Cancelled')
+    dispatching = 'dispatching', pgettext_lazy('Agent status', 'Dispatching')
+    expired = 'expired', pgettext_lazy('Agent status', 'Expired')
+    failed = 'failed', pgettext_lazy('Agent status', 'Failed')
+    queued = 'queued', pgettext_lazy('Agent status', 'Queued')
+    rejected = 'rejected', pgettext_lazy('Agent status', 'Rejected')
+    running = 'running', pgettext_lazy('Agent status', 'Running')
+    succeeded = 'succeeded', pgettext_lazy('Agent status', 'Succeeded')
+    unknown = 'unknown', pgettext_lazy('Agent status', 'Unknown')
 
 
 class AgentActionKind(TextChoices):
-    connect_asset = 'connect_asset', 'connect_asset'
-    execute_command = 'execute_command', 'execute_command'
-    file_download = 'file_download', 'file_download'
-    file_list = 'file_list', 'file_list'
-    file_mkdir = 'file_mkdir', 'file_mkdir'
-    file_read = 'file_read', 'file_read'
-    file_remove = 'file_remove', 'file_remove'
-    file_rename = 'file_rename', 'file_rename'
-    file_stat = 'file_stat', 'file_stat'
-    file_upload = 'file_upload', 'file_upload'
-    file_write = 'file_write', 'file_write'
-    open_terminal = 'open_terminal', 'open_terminal'
+    connect_asset = 'connect_asset', _('Connect asset')
+    execute_command = 'execute_command', _('Execute command')
+    file_download = 'file_download', _('Download file')
+    file_list = 'file_list', _('List files')
+    file_mkdir = 'file_mkdir', _('Create directory')
+    file_read = 'file_read', _('Read file')
+    file_remove = 'file_remove', _('Remove file')
+    file_rename = 'file_rename', _('Rename file')
+    file_stat = 'file_stat', _('Get file information')
+    file_upload = 'file_upload', _('Upload file')
+    file_write = 'file_write', _('Write file')
+    open_terminal = 'open_terminal', _('Open terminal')
 
 
 class ActionPermission(TextChoices):
