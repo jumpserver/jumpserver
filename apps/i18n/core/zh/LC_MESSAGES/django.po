@@ -6186,6 +6186,11 @@ msgid ""
 "security issues"
 msgstr "如果这次公钥更新不是由你发起的，那么你的账号可能存在安全问题"
 
+#: authentication/templates/authentication/agent_authorize.html:7
+#: authentication/templates/authentication/agent_authorize.html:14
+msgid "Authorize"
+msgstr "授权"
+
 #: authentication/templates/authentication/auth_fail_flash_message_standalone.html:28
 #: templates/flash_message_standalone.html:28
 msgid "Cancel"
@@ -17517,6 +17522,13 @@ msgstr "审批流程"
 msgid "Workflow version"
 msgstr "流程版本"
 
+msgid "Approval history uses this workflow. Disable it to stop new requests."
+msgstr "审批历史正在使用此流程。如需停止新申请，可停用此流程。"
+
+#, python-brace-format
+msgid "This workflow is in use ({references}). Review the linked records."
+msgstr "此流程已被引用（{references}）。请查看关联记录。"
+
 msgid "Workflow instance"
 msgstr "流程实例"
 
@@ -21240,3 +21252,47 @@ msgstr "提交复核"
 msgid ""
 "Login approval is required. You can provide a reason before submitting."
 msgstr "本次登录需要复核，可填写申请原因后提交。"
+
+#: assets/const/protocol.py:161
+msgid "LDAPS encrypts the connection from the start, usually on port 636. StartTLS upgrades a plain LDAP connection before binding, usually on port 389"
+msgstr "LDAPS 从建立连接起即加密，通常使用 636 端口；StartTLS 在绑定前将明文 LDAP 连接升级为加密连接，通常使用 389 端口"
+
+#: assets/const/protocol.py:175
+msgid "TLS server name"
+msgstr "TLS 服务器名称"
+
+#: assets/const/protocol.py:176
+msgid "The name in the server certificate, such as dc01.example.com. Used for SNI and certificate name validation; defaults to the asset address"
+msgstr "服务器证书中的名称，例如 dc01.example.com。用于 SNI 和证书名称校验，默认使用资产地址"
+
+#: assets/const/protocol.py:186
+msgid "PEM encoded CA certificates used to validate the server certificate; the system trust store is used when empty"
+msgstr "用于校验服务器证书的 PEM 格式 CA 证书，留空时使用系统信任的证书"
+
+#: accounts/automations/change_secret/manager.py:66
+msgid "The currently managed password is required when AD passwords are changed with the current password"
+msgstr "使用原密码修改 AD 密码时，必须提供当前托管的密码"
+
+#: authentication/templates/authentication/login_wait_confirm.html
+msgid "Approval deadline"
+msgstr "审批截止时间"
+
+#: authentication/templates/authentication/login_wait_confirm.html
+msgid "If approval times out, your login request will be rejected."
+msgstr "超时未审批，本次登录申请将被自动拒绝。"
+
+#: authentication/templates/authentication/login_wait_confirm.html
+msgid "If approval times out, your login request will expire."
+msgstr "超时未审批，本次登录申请将过期。"
+
+#: settings/serializers/mcp.py:46
+msgid "This field is required when MCP access is enabled."
+msgstr "启用 MCP 时，此字段为必填项。"
+
+#: common/validators.py:52
+msgid "Enter the exact HTTP or HTTPS MCP URL without credentials, a trailing slash, query or fragment."
+msgstr "请输入完整的 HTTP 或 HTTPS MCP 地址，不含身份凭据、末尾斜线、查询参数或片段。"
+
+#: settings/serializers/mcp.py:59
+msgid "Configure a valid HTTP or HTTPS Site URL in Basic settings first."
+msgstr "请先在基本设置中配置有效的 HTTP 或 HTTPS 网站地址。"
