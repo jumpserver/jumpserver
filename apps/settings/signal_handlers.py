@@ -18,6 +18,7 @@ from common.signals import django_ready
 from common.utils import get_logger, ssh_key_gen
 from common.utils.connection import RedisPubSub
 from .models import Setting
+from .weak_passwords import ensure_unique_passwords
 
 logger = get_logger(__file__)
 
@@ -121,6 +122,7 @@ def init_sqlite_db(sender, app_config, **kwargs):
             )
         os.makedirs(os.path.dirname(db_path), exist_ok=True)
         shutil.copy(src, db_path)
+    ensure_unique_passwords(db_path)
     logger.info(f'init sqlite db {db_path}')
     return db_path
 

@@ -1,5 +1,9 @@
+import sqlite3
+
+from django.db import IntegrityError, transaction
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
+from rest_framework.validators import UniqueValidator
 
 from acls.serializers.rules import ip_group_help_text, ip_group_child_validator
 from authentication.const import MFAType
@@ -405,18 +409,112 @@ class SecurityUnlockIPResultSerializer(serializers.Serializer):
     ips = serializers.ListField(child=serializers.IPAddressField())
 
 
-class LeakPasswordPSerializer(serializers.ModelSerializer):
+class LeakPasswordListSerializer(serializers.ListSerializer):
+    batch_size = 500
+
+    def _existing_password_ids(self, passwords):
+        passwords = list(dict.fromkeys(passwords))
+        existing = {}
+        queryset = LeakPasswords.objects.using('sqlite')
+        # Stay below SQLite's parameter limit even for direct large API batches.
+        for offset in range(0, len(passwords), self.batch_size):
+            existing.update(queryset.filter(
+                password__in=passwords[offset:offset + self.batch_size]
+            ).values_list('password', 'pk'))
+        return existing
+
+    def to_internal_value(self, data):
+        # Keep all field normalization and validation, but check database
+        # uniqueness once per chunk instead of making one query for every row.
+        password_field = self.child.fields['password']
+        validators = password_field.validators
+        password_field.validators = [
+            validator for validator in validators
+            if not isinstance(validator, UniqueValidator)
+        ]
+        try:
+            attrs = super().to_internal_value(data)
+        finally:
+            password_field.validators = validators
+
+        existing = self._existing_password_ids(item['password'] for item in attrs)
+        seen = set()
+        errors = []
+        for item in attrs:
+            password = item['password']
+            if password in existing or password in seen:
+                errors.append({'password': [UniqueValidator.message]})
+            else:
+                errors.append({})
+            seen.add(password)
+        if any(errors):
+            raise serializers.ValidationError(errors, code='unique')
+        return attrs
 
     def create(self, validated_data):
-        return LeakPasswords.objects.using('sqlite').create(**validated_data)
+        instances = [LeakPasswords(**item) for item in validated_data]
+        try:
+            # Roll back the complete request if any database batch conflicts.
+            with transaction.atomic(using='sqlite'):
+                instances = LeakPasswords.objects.using('sqlite').bulk_create(
+                    instances, batch_size=self.batch_size
+                )
+                # Older SQLite versions do not return IDs from bulk inserts.
+                if any(instance.pk is None for instance in instances):
+                    ids = self._existing_password_ids(item.password for item in instances)
+                    for instance in instances:
+                        instance.pk = ids[instance.password]
+                        instance._state.adding = False
+                        instance._state.db = 'sqlite'
+        except IntegrityError as error:
+            if getattr(error.__cause__, 'sqlite_errorcode', None) != sqlite3.SQLITE_CONSTRAINT_UNIQUE:
+                raise
+            existing = self._existing_password_ids(item['password'] for item in validated_data)
+            errors = [
+                {'password': [UniqueValidator.message]} if item['password'] in existing else {}
+                for item in validated_data
+            ]
+            if any(errors):
+                # Match validation's per-row errors so clients can retry the
+                # remaining rows, none of which were saved by this request.
+                raise serializers.ValidationError(errors, code='unique') from error
+            raise
+        return instances
+
+
+class LeakPasswordPSerializer(serializers.ModelSerializer):
+    def _save_instance(self, instance):
+        try:
+            with transaction.atomic(using='sqlite'):
+                instance.save(using='sqlite')
+        except IntegrityError:
+            # Validation can race with another writer. The unique SQLite index
+            # is authoritative; translate only a confirmed password conflict.
+            conflicts = LeakPasswords.objects.using('sqlite').filter(password=instance.password)
+            if instance.pk is not None:
+                conflicts = conflicts.exclude(pk=instance.pk)
+            if conflicts.exists():
+                raise serializers.ValidationError(
+                    {'password': [UniqueValidator.message]}, code='unique'
+                )
+            raise
+        return instance
+
+    def create(self, validated_data):
+        return self._save_instance(LeakPasswords(**validated_data))
 
     def update(self, instance, validated_data):
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
-        instance.save(using='sqlite')
-        return instance
+        return self._save_instance(instance)
 
     class Meta:
         read_only_fields = ['id']
         fields = read_only_fields + ['password']
         model = LeakPasswords
+        list_serializer_class = LeakPasswordListSerializer
+        extra_kwargs = {
+            'password': {
+                'validators': [UniqueValidator(queryset=LeakPasswords.objects.using('sqlite').all())],
+            },
+        }
