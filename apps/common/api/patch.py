@@ -2,7 +2,7 @@
 #
 import time
 from hashlib import md5
-from threading import Thread
+from threading import Event, Thread
 
 from django.core.cache import cache
 from rest_framework.response import Response
@@ -44,6 +44,10 @@ class InterceptMixin:
 
 
 class AsyncApiMixin(InterceptMixin):
+    # 异步任务状态的缓存时间, 以及任务运行期间给状态续期的间隔（秒）
+    async_cache_timeout = 600
+    async_cache_keepalive_interval = 60
+
     def get_request_user_id(self):
         user = self.request.user
         if hasattr(user, 'id'):
@@ -105,12 +109,14 @@ class AsyncApiMixin(InterceptMixin):
     def do_async(self, handler, *args, **kwargs):
         data = self.get_cache_data()
         if not data:
-            t = Thread(
-                target=self.do_in_thread,
-                args=(handler, *args),
-                kwargs=kwargs
-            )
-            t.start()
+            # 用 add 占位, 并发的请求只有一个能启动后台线程
+            if cache.add(self.async_cache_key, self.initial_data, self.async_cache_timeout):
+                t = Thread(
+                    target=self.do_in_thread_with_keepalive,
+                    args=(handler, *args),
+                    kwargs=kwargs
+                )
+                t.start()
             resp = Response(self.initial_data)
             return resp
         status = data.get("status")
@@ -120,6 +126,23 @@ class AsyncApiMixin(InterceptMixin):
         else:
             resp = Response(data)
         return resp
+
+    def do_in_thread_with_keepalive(self, handler, *args, **kwargs):
+        # 任务可能比状态缓存时间还长（如从外部存储下载大录像），运行期间定期给状态续期，
+        # 否则缓存过期后，客户端的下一次轮询会再启动一个线程重复执行同样的任务
+        done = Event()
+        Thread(target=self._keep_async_cache_alive, args=(done,), daemon=True).start()
+        try:
+            self.do_in_thread(handler, *args, **kwargs)
+        finally:
+            done.set()
+
+    def _keep_async_cache_alive(self, done):
+        while not done.wait(self.async_cache_keepalive_interval):
+            try:
+                cache.touch(self.async_cache_key, self.async_cache_timeout)
+            except Exception:
+                pass
 
     def do_in_thread(self, handler, *args, **kwargs):
         key = self.async_cache_key

@@ -1,0 +1,91 @@
+from threading import Event, Thread
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from django.core.cache import cache
+from django.test import SimpleTestCase, override_settings
+
+from common.api.patch import AsyncApiMixin
+
+LOCMEM_CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+                             'LOCATION': 'async-api-tests'}}
+
+
+@override_settings(CACHES=LOCMEM_CACHES)
+class AsyncApiDuplicateTaskTests(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+
+    @staticmethod
+    def make_view(key='async-test-key'):
+        view = AsyncApiMixin()
+        view.async_cache_key = key
+        view.request = SimpleNamespace(GET={})
+        return view
+
+    def test_concurrent_requests_start_one_task(self):
+        # 两个请求都在对方写入缓存之前检查了缓存
+        with patch('common.api.patch.Thread') as thread, \
+                patch.object(AsyncApiMixin, 'get_cache_data', return_value=None):
+            first = self.make_view().do_async(Mock())
+            second = self.make_view().do_async(Mock())
+        self.assertEqual(thread.call_count, 1)
+        self.assertEqual(first.data['status'], 'running')
+        self.assertEqual(second.data['status'], 'running')
+
+    def test_running_task_is_not_started_again(self):
+        with patch('common.api.patch.Thread') as thread:
+            self.make_view().do_async(Mock())
+            resp = self.make_view().do_async(Mock())
+        self.assertEqual(thread.call_count, 1)
+        self.assertEqual(resp.data['status'], 'running')
+
+    def run_task(self, handler):
+        """在后台线程运行任务, 返回 (view, cache 的 spy, 任务线程)。
+        Django 的 cache 对象是线程本地的, 续期发生在单独的线程里, 所以包住整个 cache 计数"""
+        view = self.make_view()
+        view.async_cache_keepalive_interval = 0.05
+        spy = Mock(wraps=cache)
+        patcher = patch('common.api.patch.cache', spy)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        worker = Thread(target=view.do_in_thread_with_keepalive, args=(handler,))
+        worker.start()
+        return view, spy, worker
+
+    def test_state_kept_alive_while_task_runs(self):
+        started, release = Event(), Event()
+
+        def handler():
+            started.set()
+            release.wait(5)
+            return SimpleNamespace(data={'ok': 1}, status_code=200)
+
+        view, spy, worker = self.run_task(handler)
+        started.wait(5)
+        Event().wait(0.3)
+        touched_while_running = spy.touch.call_count
+        release.set()
+        worker.join(5)
+        calls_after_finish = spy.touch.call_count
+        Event().wait(0.2)
+
+        self.assertGreater(touched_while_running, 0)
+        spy.touch.assert_called_with(view.async_cache_key, view.async_cache_timeout)
+        # 任务结束后不再续期
+        self.assertLessEqual(spy.touch.call_count - calls_after_finish, 1)
+        self.assertEqual(cache.get(view.async_cache_key)['status'], 'ok')
+
+    def test_keepalive_stops_when_task_fails(self):
+        def handler():
+            Event().wait(0.3)
+            raise RuntimeError('boom')
+
+        view, spy, worker = self.run_task(handler)
+        worker.join(5)
+        count = spy.touch.call_count
+        Event().wait(0.2)
+
+        self.assertGreater(count, 0)
+        self.assertLessEqual(spy.touch.call_count - count, 1)
+        self.assertEqual(cache.get(view.async_cache_key)['status'], 'error')
