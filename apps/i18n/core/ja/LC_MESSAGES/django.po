@@ -5474,7 +5474,7 @@ msgstr "ログイン時間が {} 分を超えました。もう一度ログイ�
 
 #: authentication/const.py:36
 msgid "OTP"
-msgstr "OTP"
+msgstr "仮想 MFA（OTP）"
 
 #: authentication/const.py:37 authentication/serializers/password_mfa.py:16
 #: authentication/serializers/password_mfa.py:24
@@ -10140,8 +10140,8 @@ msgid "Login failures count"
 msgstr "ユーザーログインの失敗数を制限する"
 
 #: settings/serializers/security.py:83 settings/serializers/security.py:93
-msgid "Login failure period (minute)"
-msgstr "ユーザーのログイン間隔をブロックする（分）"
+msgid "Login lockout duration"
+msgstr "ログインロック期間"
 
 #: settings/serializers/security.py:97
 msgid "Login IP whitelist"
@@ -10240,17 +10240,33 @@ msgstr "OTP発行者名"
 
 #: settings/serializers/security.py:152
 msgid "OTP valid window"
-msgstr "OTP有効なウィンドウ"
+msgstr "OTP 許容ウィンドウ"
+
+#: settings/serializers/security.py
+msgid ""
+"Allows clock differences between the authenticator and the server. Each time"
+" step is 30 seconds. A value of 2 accepts codes from the current step and "
+"the 2 steps before and after it (5 steps in total); 0 accepts only the "
+"current step."
+msgstr ""
+"認証アプリとサーバー間の時刻のずれを許容します。各時間ステップは 30 秒です。2 に設定すると、現在のステップとその前後各 2 ステップのコード（合計"
+" 5 ステップ）を受け入れます。0 に設定すると、現在のステップのコードのみを受け入れます。"
 
 #: settings/serializers/security.py:156
 msgid "MFA verify TTL"
-msgstr "MFAはTTLを確認します（秒）"
+msgstr "MFA 検証の有効期間"
 
 #: settings/serializers/security.py:158
 msgid ""
-"Unit: second, The verification MFA takes effect only when you view the "
-"account password"
-msgstr "検証MFAはアカウントのパスワードを表示したときにのみ有効になります。"
+"Applies to MFA confirmation for sensitive operations, such as viewing asset "
+"account passwords and resetting user MFA. After successful verification, the"
+" same user in the same session can perform these operations without "
+"repeating MFA until the validity period expires. The period starts at "
+"verification and is not extended by subsequent operations."
+msgstr ""
+"資産アカウントのパスワードの表示やユーザーの MFA のリセットなど、機密性の高い操作の MFA "
+"確認に適用されます。認証に成功すると、同じユーザーは同じログインセッション内で、有効期間が終了するまで MFA "
+"を繰り返さずにこれらの操作を実行できます。有効期間は認証に成功した時点から始まり、その後の操作では延長されません。"
 
 #: settings/serializers/security.py:163
 msgid "MFA in login page"
@@ -10304,16 +10320,17 @@ msgstr ""
 "モートログインリマインダーを送信します"
 
 #: settings/serializers/security.py:190
-msgid "Auto Disable Threshold (day)"
-msgstr "未使用のユーザータイムアウト（日）"
+msgid "Automatically disable inactive users"
+msgstr "非アクティブなユーザーを自動的に無効化"
 
 #: settings/serializers/security.py:191
 msgid ""
-"Detect infrequent users daily and disable them if they exceed the "
-"predetermined time limit"
+"Checked daily. Users who have neither logged in nor used an API key for the "
+"configured number of days are automatically disabled, except for the built-"
+"in admin user. A value of 999 days or more disables automatic deactivation."
 msgstr ""
-"毎日、頻度の低いユーザーを検出し、予め決められた時間制限を超えた場合は無効に"
-"します"
+"毎日確認します。設定した日数の間、ログインも API キーの使用もしていないユーザーを自動的に無効化します。ただし、組み込みの admin "
+"ユーザーは除きます。999 日以上に設定すると、自動無効化は行われません。"
 
 #: settings/serializers/security.py:211
 msgid "Watermark"
@@ -19034,6 +19051,15 @@ msgstr "3か月を超えてアクセスなし"
 #: assets/api/asset/asset.py
 msgid "No valid permission"
 msgstr "有効な権限なし"
+
+#: settings/serializers/security.py:391 settings/serializers/security.py:395
+#: settings/serializers/security.py:401
+msgid "Provide either ip or a non-empty ips list."
+msgstr "ip または空でない ips リストを指定してください。"
+
+#: settings/serializers/security.py:404
+msgid "Provide only one of ip or ips."
+msgstr "ip と ips のいずれか一方のみを指定してください。"
 
 #: tickets/workflow/definition.py:161
 #, python-brace-format

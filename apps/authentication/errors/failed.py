@@ -71,12 +71,13 @@ class BlockGlobalIpLoginError(AuthFailedError):
 
 
 class CredentialError(
-    AuthFailedNeedLogMixin, AuthFailedNeedBlockMixin,
-    BlockGlobalIpLoginError, AuthFailedError
+    AuthFailedNeedLogMixin, BlockGlobalIpLoginError, AuthFailedError
 ):
     def __init__(self, error, username, ip, request):
         util = LoginBlockUtil(username, ip)
-        times_remainder = util.get_remainder_times()
+        # Include this failure in both the response and the audit reason.
+        # Count here instead of AuthFailedNeedBlockMixin to avoid counting twice.
+        times_remainder = util.incr_failed_count()
         block_time = settings.SECURITY_LOGIN_LIMIT_TIME
         if times_remainder < 1:
             self.reason_code = const.reason_block_user_login

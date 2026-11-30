@@ -5464,7 +5464,7 @@ msgstr "Le délai de connexion a dépassé {} minutes, veuillez vous reconnecter
 
 #: authentication/const.py:36
 msgid "OTP"
-msgstr "OTP"
+msgstr "MFA virtuelle (OTP)"
 
 #: authentication/const.py:37 authentication/serializers/password_mfa.py:16
 #: authentication/serializers/password_mfa.py:24
@@ -10120,8 +10120,8 @@ msgid "Login failures count"
 msgstr "Nombre d'échecs de connexion"
 
 #: settings/serializers/security.py:83 settings/serializers/security.py:93
-msgid "Login failure period (minute)"
-msgstr "Période d'échec de connexion (minutes)"
+msgid "Login lockout duration"
+msgstr "Durée du verrouillage de connexion"
 
 #: settings/serializers/security.py:97
 msgid "Login IP whitelist"
@@ -10211,19 +10211,39 @@ msgstr "Nom de l'émetteur OTP"
 
 #: settings/serializers/security.py:152
 msgid "OTP valid window"
-msgstr "Fenêtre de validité OTP"
+msgstr "Fenêtre de tolérance OTP"
+
+#: settings/serializers/security.py
+msgid ""
+"Allows clock differences between the authenticator and the server. Each time"
+" step is 30 seconds. A value of 2 accepts codes from the current step and "
+"the 2 steps before and after it (5 steps in total); 0 accepts only the "
+"current step."
+msgstr ""
+"Tolère les écarts d’horloge entre l’application d’authentification et le "
+"serveur. Chaque intervalle dure 30 secondes. La valeur 2 accepte les codes "
+"de l’intervalle actuel ainsi que des 2 intervalles précédents et suivants (5"
+" au total) ; 0 accepte uniquement les codes de l’intervalle actuel."
 
 #: settings/serializers/security.py:156
 msgid "MFA verify TTL"
-msgstr "TTL de vérification MFA"
+msgstr "Durée de validité de la vérification MFA"
 
 #: settings/serializers/security.py:158
 msgid ""
-"Unit: second, The verification MFA takes effect only when you view the "
-"account password"
+"Applies to MFA confirmation for sensitive operations, such as viewing asset "
+"account passwords and resetting user MFA. After successful verification, the"
+" same user in the same session can perform these operations without "
+"repeating MFA until the validity period expires. The period starts at "
+"verification and is not extended by subsequent operations."
 msgstr ""
-"Unité : seconde, la vérification MFA ne prend effet que lorsque vous "
-"consultez le mot de passe du compte"
+"S’applique à la confirmation MFA pour les opérations sensibles, telles que "
+"la consultation des mots de passe des comptes d’actifs et la "
+"réinitialisation de la MFA des utilisateurs. Après une vérification réussie,"
+" le même utilisateur peut effectuer ces opérations dans la même session sans"
+" répéter la MFA jusqu’à l’expiration de la période de validité. Cette "
+"période commence lors de la vérification et n’est pas prolongée par les "
+"opérations suivantes."
 
 #: settings/serializers/security.py:163
 msgid "MFA in login page"
@@ -10280,16 +10300,19 @@ msgstr ""
 "le système envoie un rappel de connexion distante"
 
 #: settings/serializers/security.py:190
-msgid "Auto Disable Threshold (day)"
-msgstr "Seuil de désactivation automatique (jours)"
+msgid "Automatically disable inactive users"
+msgstr "Désactiver automatiquement les utilisateurs inactifs"
 
 #: settings/serializers/security.py:191
 msgid ""
-"Detect infrequent users daily and disable them if they exceed the "
-"predetermined time limit"
+"Checked daily. Users who have neither logged in nor used an API key for the "
+"configured number of days are automatically disabled, except for the built-"
+"in admin user. A value of 999 days or more disables automatic deactivation."
 msgstr ""
-"Détecter quotidiennement les utilisateurs peu actifs et les désactiver s'ils"
-" dépassent la limite de temps prédéterminée"
+"Vérification quotidienne. Les utilisateurs qui ne se sont ni connectés ni "
+"servis d’une clé API pendant le nombre de jours configuré sont "
+"automatiquement désactivés, à l’exception de l’utilisateur intégré admin. "
+"Une valeur de 999 jours ou plus désactive la désactivation automatique."
 
 #: settings/serializers/security.py:211
 msgid "Watermark"
@@ -19251,6 +19274,15 @@ msgstr "Aucun accès depuis plus de trois mois"
 #: assets/api/asset/asset.py
 msgid "No valid permission"
 msgstr "Aucune autorisation valide"
+
+#: settings/serializers/security.py:391 settings/serializers/security.py:395
+#: settings/serializers/security.py:401
+msgid "Provide either ip or a non-empty ips list."
+msgstr "Indiquez ip ou une liste ips non vide."
+
+#: settings/serializers/security.py:404
+msgid "Provide only one of ip or ips."
+msgstr "Indiquez un seul des paramètres : ip ou ips."
 
 #: tickets/workflow/definition.py:161
 #, python-brace-format

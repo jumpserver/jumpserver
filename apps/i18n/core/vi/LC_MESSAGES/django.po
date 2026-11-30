@@ -5487,7 +5487,7 @@ msgstr "Thời gian đăng nhập đã vượt quá {} phút, vui lòng đăng n
 
 #: authentication/const.py:36
 msgid "OTP"
-msgstr "MFA ảo"
+msgstr "MFA ảo (OTP)"
 
 #: authentication/const.py:37 authentication/serializers/password_mfa.py:16
 #: authentication/serializers/password_mfa.py:24
@@ -10178,8 +10178,8 @@ msgid "Login failures count"
 msgstr "Giới hạn số lần đăng nhập không thành công của người dùng"
 
 #: settings/serializers/security.py:83 settings/serializers/security.py:93
-msgid "Login failure period (minute)"
-msgstr "Cấm khoảng thời gian đăng nhập của người dùng (phút)"
+msgid "Login lockout duration"
+msgstr "Thời gian khóa đăng nhập"
 
 #: settings/serializers/security.py:97
 msgid "Login IP whitelist"
@@ -10279,19 +10279,38 @@ msgstr "Tên sau khi quét OTP"
 
 #: settings/serializers/security.py:152
 msgid "OTP valid window"
-msgstr "Thời gian hiệu lực của OTP"
+msgstr "Khoảng dung sai OTP"
+
+#: settings/serializers/security.py
+msgid ""
+"Allows clock differences between the authenticator and the server. Each time"
+" step is 30 seconds. A value of 2 accepts codes from the current step and "
+"the 2 steps before and after it (5 steps in total); 0 accepts only the "
+"current step."
+msgstr ""
+"Cho phép chênh lệch thời gian giữa ứng dụng xác thực và máy chủ. Mỗi khoảng "
+"thời gian dài 30 giây. Giá trị 2 chấp nhận mã của khoảng hiện tại cùng 2 "
+"khoảng trước và 2 khoảng sau (tổng cộng 5 khoảng); giá trị 0 chỉ chấp nhận "
+"mã của khoảng hiện tại."
 
 #: settings/serializers/security.py:156
 msgid "MFA verify TTL"
-msgstr "Thời gian kiểm tra MFA"
+msgstr "Thời hạn hiệu lực của xác minh MFA"
 
 #: settings/serializers/security.py:158
 msgid ""
-"Unit: second, The verification MFA takes effect only when you view the "
-"account password"
+"Applies to MFA confirmation for sensitive operations, such as viewing asset "
+"account passwords and resetting user MFA. After successful verification, the"
+" same user in the same session can perform these operations without "
+"repeating MFA until the validity period expires. The period starts at "
+"verification and is not extended by subsequent operations."
 msgstr ""
-"Đơn vị: giây, hiện tại chỉ có hiệu lực khi xem xác thực tài khoản và mật "
-"khẩu với MFA"
+"Áp dụng cho bước xác nhận MFA khi thực hiện thao tác nhạy cảm, chẳng hạn như"
+" xem mật khẩu tài khoản tài sản và đặt lại MFA của người dùng. Sau khi xác "
+"minh thành công, cùng một người dùng trong cùng một phiên đăng nhập có thể "
+"thực hiện các thao tác này mà không cần xác minh MFA lại cho đến khi hết "
+"thời hạn hiệu lực. Thời hạn được tính từ lúc xác minh thành công và không "
+"được kéo dài bởi các thao tác tiếp theo."
 
 #: settings/serializers/security.py:163
 msgid "MFA in login page"
@@ -10349,16 +10368,19 @@ msgstr ""
 "đăng nhập từ xa"
 
 #: settings/serializers/security.py:190
-msgid "Auto Disable Threshold (day)"
-msgstr "Tự động vô hiệu hóa người dùng không hoạt động (ngày)"
+msgid "Automatically disable inactive users"
+msgstr "Tự động vô hiệu hóa người dùng không hoạt động"
 
 #: settings/serializers/security.py:191
 msgid ""
-"Detect infrequent users daily and disable them if they exceed the "
-"predetermined time limit"
+"Checked daily. Users who have neither logged in nor used an API key for the "
+"configured number of days are automatically disabled, except for the built-"
+"in admin user. A value of 999 days or more disables automatic deactivation."
 msgstr ""
-"Kiểm tra mỗi ngày, những người dùng vượt quá thời gian quy định sẽ tự động "
-"bị vô hiệu hóa"
+"Kiểm tra hằng ngày. Người dùng không đăng nhập và cũng không sử dụng khóa "
+"API trong số ngày đã cấu hình sẽ tự động bị vô hiệu hóa, ngoại trừ người "
+"dùng admin tích hợp sẵn. Đặt từ 999 ngày trở lên để tắt tính năng tự động vô"
+" hiệu hóa."
 
 #: settings/serializers/security.py:211
 msgid "Watermark"
@@ -19032,6 +19054,15 @@ msgstr "Không truy cập trong hơn ba tháng"
 #: assets/api/asset/asset.py
 msgid "No valid permission"
 msgstr "Không có quyền hợp lệ"
+
+#: settings/serializers/security.py:391 settings/serializers/security.py:395
+#: settings/serializers/security.py:401
+msgid "Provide either ip or a non-empty ips list."
+msgstr "Cung cấp ip hoặc danh sách ips không rỗng."
+
+#: settings/serializers/security.py:404
+msgid "Provide only one of ip or ips."
+msgstr "Chỉ cung cấp một trong hai tham số: ip hoặc ips."
 
 #: tickets/workflow/definition.py:161
 #, python-brace-format

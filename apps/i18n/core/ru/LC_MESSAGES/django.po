@@ -5524,7 +5524,7 @@ msgstr "Время сеанса превысило {} минут, пожалуй
 
 #: authentication/const.py:36
 msgid "OTP"
-msgstr "OTP"
+msgstr "Виртуальная MFA (OTP)"
 
 #: authentication/const.py:37 authentication/serializers/password_mfa.py:16
 #: authentication/serializers/password_mfa.py:24
@@ -10265,8 +10265,8 @@ msgid "Login failures count"
 msgstr "Количество неудачных попыток входа"
 
 #: settings/serializers/security.py:83 settings/serializers/security.py:93
-msgid "Login failure period (minute)"
-msgstr "Период запрета входа (минут)"
+msgid "Login lockout duration"
+msgstr "Длительность блокировки входа"
 
 #: settings/serializers/security.py:97
 msgid "Login IP whitelist"
@@ -10368,7 +10368,19 @@ msgstr "Название OTP"
 
 #: settings/serializers/security.py:152
 msgid "OTP valid window"
-msgstr "Диапазон допустимого OTP"
+msgstr "Окно допуска OTP"
+
+#: settings/serializers/security.py
+msgid ""
+"Allows clock differences between the authenticator and the server. Each time"
+" step is 30 seconds. A value of 2 accepts codes from the current step and "
+"the 2 steps before and after it (5 steps in total); 0 accepts only the "
+"current step."
+msgstr ""
+"Допускает расхождения времени между приложением-аутентификатором и сервером."
+" Каждый временной интервал длится 30 секунд. Значение 2 разрешает коды "
+"текущего интервала, а также 2 предыдущих и 2 последующих интервалов (всего "
+"5); значение 0 разрешает только коды текущего интервала."
 
 #: settings/serializers/security.py:156
 msgid "MFA verify TTL"
@@ -10376,11 +10388,18 @@ msgstr "Срок действия проверки МФА"
 
 #: settings/serializers/security.py:158
 msgid ""
-"Unit: second, The verification MFA takes effect only when you view the "
-"account password"
+"Applies to MFA confirmation for sensitive operations, such as viewing asset "
+"account passwords and resetting user MFA. After successful verification, the"
+" same user in the same session can perform these operations without "
+"repeating MFA until the validity period expires. The period starts at "
+"verification and is not extended by subsequent operations."
 msgstr ""
-"Единицы: секунды, в настоящее время действует только при просмотре паролей "
-"учетных записей с использованием МФА"
+"Применяется к подтверждению MFA для конфиденциальных операций, таких как "
+"просмотр паролей учётных записей активов и сброс MFA пользователей. После "
+"успешной проверки тот же пользователь в том же сеансе может выполнять эти "
+"операции без повторной проверки MFA до истечения срока действия. Срок "
+"отсчитывается с момента успешной проверки и не продлевается последующими "
+"операциями."
 
 #: settings/serializers/security.py:163
 msgid "MFA in login page"
@@ -10437,16 +10456,19 @@ msgstr ""
 "сообщение с оповещением об удаленном входе"
 
 #: settings/serializers/security.py:190
-msgid "Auto Disable Threshold (day)"
-msgstr "Порог автоматического отключения (в днях)"
+msgid "Automatically disable inactive users"
+msgstr "Автоматически отключать неактивных пользователей"
 
 #: settings/serializers/security.py:191
 msgid ""
-"Detect infrequent users daily and disable them if they exceed the "
-"predetermined time limit"
+"Checked daily. Users who have neither logged in nor used an API key for the "
+"configured number of days are automatically disabled, except for the built-"
+"in admin user. A value of 999 days or more disables automatic deactivation."
 msgstr ""
-"Проверка выполняется ежедневно: пользователи, превысившие установленный "
-"срок, будут автоматически отключены"
+"Проверка выполняется ежедневно. Пользователи, которые не входили в систему и"
+" не использовали ключ API в течение заданного количества дней, автоматически"
+" отключаются, кроме встроенного пользователя admin. Значение 999 дней или "
+"больше отключает автоматическую деактивацию."
 
 #: settings/serializers/security.py:211
 msgid "Watermark"
@@ -19165,6 +19187,15 @@ msgstr "Нет обращений более трёх месяцев"
 #: assets/api/asset/asset.py
 msgid "No valid permission"
 msgstr "Нет действующих разрешений"
+
+#: settings/serializers/security.py:391 settings/serializers/security.py:395
+#: settings/serializers/security.py:401
+msgid "Provide either ip or a non-empty ips list."
+msgstr "Укажите ip или непустой список ips."
+
+#: settings/serializers/security.py:404
+msgid "Provide only one of ip or ips."
+msgstr "Укажите только один из параметров: ip или ips."
 
 #: tickets/workflow/definition.py:161
 #, python-brace-format

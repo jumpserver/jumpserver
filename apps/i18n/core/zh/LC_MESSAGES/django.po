@@ -5350,7 +5350,7 @@ msgstr "登录时长已超过 {} 分钟，请重新登录"
 
 #: authentication/const.py:36
 msgid "OTP"
-msgstr "虚拟 MFA"
+msgstr "虚拟 MFA（OTP）"
 
 #: authentication/const.py:37 authentication/serializers/password_mfa.py:16
 #: authentication/serializers/password_mfa.py:24
@@ -9974,8 +9974,8 @@ msgid "Login failures count"
 msgstr "限制用户登录失败次数"
 
 #: settings/serializers/security.py:83 settings/serializers/security.py:93
-msgid "Login failure period (minute)"
-msgstr "禁止用户登录间隔 (分)"
+msgid "Login lockout duration"
+msgstr "锁定时长"
 
 #: settings/serializers/security.py:97
 msgid "Login IP whitelist"
@@ -10070,7 +10070,17 @@ msgstr "OTP 扫描后的名称"
 
 #: settings/serializers/security.py:152
 msgid "OTP valid window"
-msgstr "OTP 延迟有效次数"
+msgstr "OTP 延迟有效窗口"
+
+#: settings/serializers/security.py
+msgid ""
+"Allows clock differences between the authenticator and the server. Each time"
+" step is 30 seconds. A value of 2 accepts codes from the current step and "
+"the 2 steps before and after it (5 steps in total); 0 accepts only the "
+"current step."
+msgstr ""
+"用于容忍身份验证器与服务器的时间偏差，每个窗口为 30 秒。设为 2 时，接受当前窗口及前后各 2 个窗口的验证码（共 5 个窗口）；设为 0 "
+"时，仅接受当前窗口的验证码"
 
 #: settings/serializers/security.py:156
 msgid "MFA verify TTL"
@@ -10078,9 +10088,14 @@ msgstr "MFA 校验有效期"
 
 #: settings/serializers/security.py:158
 msgid ""
-"Unit: second, The verification MFA takes effect only when you view the "
-"account password"
-msgstr "单位：秒，目前仅在查看账号密码校验 MFA 时生效"
+"Applies to MFA confirmation for sensitive operations, such as viewing asset "
+"account passwords and resetting user MFA. After successful verification, the"
+" same user in the same session can perform these operations without "
+"repeating MFA until the validity period expires. The period starts at "
+"verification and is not extended by subsequent operations."
+msgstr ""
+"用于查看资产账号密码、重置用户 MFA "
+"等敏感操作的二次校验。校验通过后，同一用户在同一登录会话内，有效期内无需重复校验；到期后需重新校验。有效期从校验通过时开始计算，期间操作不会延长有效期"
 
 #: settings/serializers/security.py:163
 msgid "MFA in login page"
@@ -10132,14 +10147,15 @@ msgstr ""
 "登录提醒"
 
 #: settings/serializers/security.py:190
-msgid "Auto Disable Threshold (day)"
-msgstr "不活跃用户自动禁用 (天)"
+msgid "Automatically disable inactive users"
+msgstr "不活跃用户自动禁用"
 
 #: settings/serializers/security.py:191
 msgid ""
-"Detect infrequent users daily and disable them if they exceed the "
-"predetermined time limit"
-msgstr "每天检测一次，超过预设时间的用户自动禁用"
+"Checked daily. Users who have neither logged in nor used an API key for the "
+"configured number of days are automatically disabled, except for the built-"
+"in admin user. A value of 999 days or more disables automatic deactivation."
+msgstr "每天检查一次，超过设定天数未登录且未使用 API 密钥的用户将被自动禁用（内置 admin 用户除外）。设为 999 天及以上时不自动禁用"
 
 #: settings/serializers/security.py:211
 msgid "Watermark"
