@@ -1,6 +1,15 @@
 {% extends '_base_only_content.html' %}
 {% load i18n %}
 {% block title %}{% trans 'Agent connection authorization' %}{% endblock %}
+{% block custom_head_css_js %}
+<style>
+    .agent-session-form { margin-bottom: 16px; }
+    .agent-session-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .agent-session-actions .btn { margin: 0; max-width: 100%; white-space: normal; }
+    .agent-session-management { margin-top: 24px; padding-top: 16px; border-top: 1px solid #e7eaec; }
+    .agent-session-management form { margin: 0; max-width: 100%; }
+</style>
+{% endblock %}
 {% block content %}
 <p>{{ session.requested.asset_id }} · {{ session.requested.account }} · {{ session.requested.protocol }}</p>
 <p>{% trans 'Only your current asset permissions and connection policies apply. Complete the required steps here, then return to your Agent.' %}</p>
@@ -14,7 +23,7 @@
 {% endif %}
 {% if controls_available %}
 {% if not token %}
-<form method="post">{% csrf_token %}
+<form method="post" class="agent-session-form">{% csrf_token %}
 <input type="hidden" name="operation" value="credentials">
 {% if action %}<input type="hidden" name="action" value="{{ action.id }}">{% endif %}
 {% if session.requested.requires_credentials %}
@@ -27,7 +36,7 @@
 {% elif pending_step == 'review' or pending_step == 'push_account' %}
 <div class="alert alert-info">{% trans 'Waiting for connection approval or preparation. This page refreshes automatically.' %}</div>
 {% elif pending_step %}
-<form method="post">{% csrf_token %}<input type="hidden" name="step" value="{{ pending_step }}">
+<form method="post" class="agent-session-form">{% csrf_token %}<input type="hidden" name="step" value="{{ pending_step }}">
 {% if action %}<input type="hidden" name="action" value="{{ action.id }}">{% endif %}
 {% if pending_step == 'reason' %}
 <div class="form-group"><label for="agent-reason">{% trans 'Connection reason' %}</label>
@@ -38,8 +47,10 @@
 <div class="form-group"><label for="agent-mfa-code">{% trans 'MFA code' %}</label>
 <input id="agent-mfa-code" class="form-control" name="mfa_code" autocomplete="one-time-code" required></div>
 {% endif %}
+<div class="agent-session-actions">
 <button class="btn btn-primary" type="submit">{% trans 'Continue' %}</button>
 {% if pending_step == 'mfa' %}<button id="agent-mfa-send" class="btn btn-default" name="mfa_send" value="true" formnovalidate style="display:none">{% trans 'Send verification code' %}</button>{% endif %}
+</div>
 </form>
 {% if pending_step == 'mfa' %}
 <script>
@@ -55,11 +66,15 @@
 </script>
 {% endif %}
 {% elif action and authorization_ready %}
-<form method="post">{% csrf_token %}<input type="hidden" name="action" value="{{ action.id }}"><button class="btn btn-primary" type="submit">{% trans 'Continue connection' %}</button></form>
+<form method="post" class="agent-session-form">{% csrf_token %}<input type="hidden" name="action" value="{{ action.id }}"><button class="btn btn-primary" type="submit">{% trans 'Continue connection' %}</button></form>
 {% endif %}
 {% if token.from_ticket_id %}<p><a href="/ui/#/tickets/tickets/{{ token.from_ticket_id }}">{% trans 'Open approval ticket' %}</a></p>{% endif %}
+{% endif %}
+<div class="agent-session-actions agent-session-management">
+{% if controls_available %}
 <form method="post">{% csrf_token %}{% if action %}<input type="hidden" name="action" value="{{ action.id }}">{% endif %}<button class="btn btn-default">{% trans 'Refresh authorization' %}</button></form>
 {% endif %}
-{% if poll %}<script>window.setTimeout(function () { window.location.replace("{% url 'authentication:agent-session' session.id %}{% if action %}?action={{ action.id }}{% endif %}"); }, 3000);</script>{% endif %}
 <form method="post">{% csrf_token %}<button class="btn btn-danger" name="operation" value="revoke">{% trans 'Revoke this Agent authorization' %}</button></form>
+</div>
+{% if poll %}<script>window.setTimeout(function () { window.location.replace("{% url 'authentication:agent-session' session.id %}{% if action %}?action={{ action.id }}{% endif %}"); }, 3000);</script>{% endif %}
 {% endblock %}
