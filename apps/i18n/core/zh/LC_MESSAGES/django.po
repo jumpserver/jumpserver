@@ -21312,3 +21312,19 @@ msgstr "请输入完整的 HTTP 或 HTTPS MCP 地址，不含身份凭据、末�
 #: settings/serializers/mcp.py:59
 msgid "Configure a valid HTTP or HTTPS Site URL in Basic settings first."
 msgstr "请先在基本设置中配置有效的 HTTP 或 HTTPS 网站地址。"
+
+#: authentication/services/connection_token.py terminal/agent_service.py
+msgid "MCP connections do not support face verification or online face monitoring. Use Web Terminal."
+msgstr "MCP 连接不支持人脸认证或人脸在线，请使用 Web 终端。"
+
+#: terminal/agent_views.py terminal/templates/terminal/agent_session.html
+msgid "Connected to the asset. Return to your Agent to continue."
+msgstr "资产连接成功，请返回 Agent 继续操作。"
+
+#: terminal/agent_views.py terminal/templates/terminal/agent_session.html
+msgid "Authorization completed. Return to your Agent to continue."
+msgstr "授权已完成，请返回 Agent 继续操作。"
+
+#: terminal/agent_views.py terminal/templates/terminal/agent_session.html
+msgid "Waiting for connection approval or preparation. This page refreshes automatically."
+msgstr "正在等待连接审批或账号准备，页面会自动刷新。"

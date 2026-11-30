@@ -16,6 +16,7 @@ from django.test import (
 )
 from django.http import Http404
 from django.utils import timezone
+from django.utils.translation import gettext
 from oauthlib.common import Request as OAuthRequest
 from oauthlib.oauth2 import InvalidRequestError
 from oauth2_provider.models import (
@@ -1533,63 +1534,104 @@ class AgentBoundaryTests(TestCase):
         })
         self.assertEqual(web_terminal.login_from, 'WT')
 
-    def test_live_monitor_policy_keeps_logical_session_and_gates_human_terminal(self):
-        from unittest.mock import PropertyMock, patch
+    def test_agent_connections_reject_face_controls(self):
         from acls.models import LoginAssetACL
-        from authentication.api.face import FaceMonitorContext
-        from authentication.const import FACE_CONTEXT_CACHE_KEY_PREFIX
-        from django.core.cache import cache
-        from terminal.agent_views import AgentSessionView
-        from terminal.api.agent import AgentComponentAPI
         asset, account, _ = self.handoff_asset()
-        LoginAssetACL.objects.create(name='Agent live face', action='accept', face_online_enabled=True,
+        rule = LoginAssetACL.objects.create(name='Agent face policy', action='accept',
             users={'type': 'ids', 'ids': [str(self.user.id)]},
             assets={'type': 'ids', 'ids': [str(asset.id)]}, accounts=['root'])
-        principal = service.introspect(self.node, {'access_token': self.token.token, 'resource': self.resource, 'capabilities': self.capabilities})
-        connected = service.create_session(self.node, {
-            'context_token': principal['context_token'], 'asset_id': str(asset.id),
-            'account': str(account.id), 'protocol': 'ssh', 'idempotency_key': 'face-connect',
-        })
-        self.assertTrue(connected['requires_terminal'])
-        self.assertIsNone(connected['connection_token_id'])
-        created = service.create_action(self.node, {'context_token': principal['context_token'],
-            'session_id': connected['id'], 'kind': 'open_terminal', 'idempotency_key': 'face-human', 'request': {}})
-        claimed = AgentComponentAPI(operation='claim').action_operation(self.node, created['id'], {
-            'session_token': connected['session_token'],
-        })
-        self.assertTrue(claimed['claimed'])
+        principal = service.introspect(self.node, {'access_token': self.token.token,
+            'resource': self.resource, 'capabilities': self.capabilities})
+        for control in ('face_verify_enabled', 'face_online_enabled'):
+            rule.face_verify_enabled = control == 'face_verify_enabled'
+            rule.face_online_enabled = control == 'face_online_enabled'
+            rule.save()
+            with self.subTest(control=control), self.assertRaises(PermissionDenied) as raised:
+                service.create_session(self.node, {'context_token': principal['context_token'],
+                    'asset_id': str(asset.id), 'account': str(account.id), 'protocol': 'ssh',
+                    'idempotency_key': control})
+            self.assertEqual(raised.exception.get_codes(), 'mcp_face_not_supported')
+        from authentication.services.connection_token import ConnectionTokenService
+        rule.face_verify_enabled, rule.face_online_enabled = True, False
+        rule.save()
+        request = RequestFactory().get('/')
+        request.user = self.user
+        state = ConnectionTokenService.for_request(request)._validate_acl(
+            self.user, asset, account, 'web_cli', 'ssh')
+        self.assertEqual(state['requirements']['face'], 'pending')
+
+    def test_browser_connection_advances_reason_mfa_and_review(self):
+        from acls.models import LoginAssetACL
+        from terminal.agent_views import AgentSessionView
+        asset, _, _ = self.handoff_asset()
+        reviewer = User.objects.create(username='agent-browser-reviewer')
+        self.org.add_member(reviewer)
+        rule = LoginAssetACL.objects.create(name='Agent browser controls', action='accept',
+            reason_enabled=True, mfa_enabled=True, review_enabled=True,
+            users={'type': 'ids', 'ids': [str(self.user.id)]},
+            assets={'type': 'ids', 'ids': [str(asset.id)]}, accounts=['root'])
+        rule.reviewers.add(reviewer)
+        self.session.connection_token = service.create_connection_token(self.user, self.session.requested)
+        self.session.save(update_fields=['connection_token'])
+        self.action.kind, self.action.status = 'connect_asset', 'awaiting_approval'
+        self.action.save(update_fields=['kind', 'status'])
         view = AgentSessionView.as_view()
 
-        def post(body):
-            request = RequestFactory().post('/core/auth/agent/session/', {'action': created['id'], **body})
-            request.user, request.session = self.user, {}
-            return view(request, session_id=connected['id'])
+        def request(method='get', data=None):
+            req = getattr(RequestFactory(), method)('/core/auth/agent/session/', data or {})
+            req.user, req.session = self.user, {}
+            return view(req, session_id=self.session.id)
 
-        response = post({'operation': 'credentials'})
-        self.assertEqual(response.status_code, 200)
-        action = AgentAction.objects.get(pk=created['id'])
-        token = action.interactive_token
-        monitor = FaceMonitorContext.get(token.face_monitor_token)
-        self.assertEqual(str(monitor.user_id), str(self.user.id))
-        self.addCleanup(monitor._destroy)
-        self.assertNotContains(response, 'id="agent-human-terminal"')
-        with patch.object(User, 'is_face_code_set', new_callable=PropertyMock, return_value=True):
-            response = post({'step': 'face', 'retry_face': 'true'})
-        token.refresh_from_db()
-        face_key = f"{FACE_CONTEXT_CACHE_KEY_PREFIX}_{token.acl_context['face_token']}"
-        face = cache.get(face_key)
-        face.update({'is_finished': True, 'success': True})
-        cache.set(face_key, face, 60)
-        self.addCleanup(cache.delete, face_key)
-        response = post({'step': 'face'})
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, '/luna/facelive/monitor?token=' + token.face_monitor_token)
-        self.assertContains(response, 'id="agent-human-terminal"')
-        self.assertNotContains(response, 'src="/luna/koko/connect')
-        token.refresh_from_db()
-        monitor._destroy()
-        with self.assertRaises(PermissionDenied):
-            token.is_valid()
+        response = request('post', {'step': 'reason', 'reason': 'Investigate the asset'})
+        self.assertContains(response, 'name="mfa_code"')
+        with patch('authentication.services.connection_acl.check_mfa') as verify:
+            response = request('post', {'step': 'mfa', 'mfa_type': 'otp', 'mfa_code': ''})
+            self.assertContains(response, gettext('Please enter MFA code'))
+            verify.assert_not_called()
+            verify.side_effect = ValidationError('Invalid MFA code')
+            response = request('post', {'step': 'mfa', 'mfa_type': 'otp', 'mfa_code': 'invalid'})
+            self.assertContains(response, 'Invalid MFA code')
+            self.assertContains(response, 'name="mfa_code"')
+            verify.reset_mock()
+            verify.side_effect = None
+            response = request('post', {'step': 'mfa', 'mfa_type': 'otp', 'mfa_code': '123456'})
+            verify.assert_called_once()
+        self.assertContains(response, 'This page refreshes automatically')
+        request()
+        self.session.refresh_from_db()
+        self.session.connection_token.from_ticket.approve(reviewer)
+        response = request()
+        self.assertContains(response, 'Authorization completed')
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, 'ready')
+        self.session.connection_token.expire()
+        self.session.credentials_released = True
+        self.session.save(update_fields=['credentials_released'])
+        self.action.status = 'succeeded'
+        self.action.save(update_fields=['status'])
+        self.assertContains(request(), 'Connected to the asset')
+
+    def test_browser_failed_connection_hides_pending_controls(self):
+        from acls.models import LoginAssetACL
+        from terminal.agent_views import AgentSessionView
+        asset, _, _ = self.handoff_asset()
+        LoginAssetACL.objects.create(name='Agent cancelled MFA', action='accept', mfa_enabled=True,
+            users={'type': 'ids', 'ids': [str(self.user.id)]},
+            assets={'type': 'ids', 'ids': [str(asset.id)]}, accounts=['root'])
+        self.session.connection_token = service.create_connection_token(self.user, self.session.requested)
+        self.session.save(update_fields=['connection_token'])
+        service.cancel_connection_controls(self.session.connection_token)
+        self.action.kind, self.action.status = 'connect_asset', 'failed'
+        self.action.result = {'error': 'Asset connection timed out'}
+        self.action.save(update_fields=['kind', 'status', 'result'])
+        request = RequestFactory().post('/core/auth/agent/session/',
+            {'step': 'mfa', 'mfa_type': 'otp', 'mfa_code': '123456'})
+        request.user, request.session = self.user, {}
+        with patch('authentication.services.connection_acl.check_mfa') as verify:
+            response = AgentSessionView.as_view()(request, session_id=self.session.id)
+            verify.assert_not_called()
+        self.assertContains(response, 'Asset connection timed out')
+        self.assertNotContains(response, 'name="mfa_code"')
 
     def test_handoff_rechecks_permission_grant_and_logical_session_lifetime(self):
         _, _, permission = self.handoff_asset()

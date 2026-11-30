@@ -418,10 +418,10 @@ flow collects that confirmation. Cancelling or terminating a pending action also
 closes its pending approval. Shared connection review tickets remain open while
 another connection still needs them.
 
-The logged-in owner completes personal credentials, reason, MFA, face and review
-steps at `/core/auth/agent/session/<id>/`. Credentials stay in Core. A policy
-requiring live face monitoring yields `requires_terminal` instead of starting an
-unattended connection.
+The logged-in owner completes personal credentials, reason, MFA and review steps
+at `/core/auth/agent/session/<id>/`. Credentials stay in Core. MCP connections,
+including Agent terminal handoff, reject face verification and online face
+monitoring with `mcp_face_not_supported`; use the ordinary Web Terminal instead.
 
 `open_terminal` creates an `awaiting_input` action and a human handoff URL. The
 owner starts a separate, one-time connection through the existing Luna/Koko
@@ -435,10 +435,9 @@ permission and uses a fresh token with normal connection ACLs. Closed, expired
 or revoked sessions cannot be reopened. Both Agent handoff and the web API use
 `ConnectionTokenService` for token creation and ACL initialization.
 
-For live-monitor policies, the page retains the Luna camera monitor and loads the
-terminal only after monitoring starts. Monitor errors close the embedded
-terminal. The page and camera stay open; the existing monitor service manages
-pause, resume and termination.
+The authorization page advances pending approval and account preparation while
+refreshing, reports completion and connection failures, and hides controls after
+the connection is cancelled, rejected or expired.
 
 ## Audit, limits and recovery
 
