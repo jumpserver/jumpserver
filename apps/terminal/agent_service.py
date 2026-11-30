@@ -484,6 +484,8 @@ def create_session(node, data):
         connection_request = {
             **requested, 'execution_mode': mode, 'remote_addr': remote_addr,
             'requires_credentials': not permitted.has_secret,
+            'asset_name': asset.name, 'asset_address': asset.address,
+            'account_name': str(permitted.name),
         }
         token = None
         # Missing credentials are supplied only by the logged-in owner in

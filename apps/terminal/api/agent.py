@@ -481,6 +481,9 @@ class AgentAuditAPI(GenericAPIView):
             'asset_id': parent.requested.get('asset_id'),
             'account': parent.requested.get('account'),
             'protocol': parent.requested.get('protocol'),
+            'asset_name': parent.requested.get('asset_name', ''),
+            'asset_address': parent.requested.get('asset_address', ''),
+            'account_name': parent.requested.get('account_name', ''),
             'status_display': str(dict(statuses.choices).get(item.status, item.status)),
         }
         if isinstance(item, AgentAction):
