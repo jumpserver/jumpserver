@@ -94,7 +94,7 @@ class WorkflowPublishSerializer(serializers.Serializer):
     definition = serializers.JSONField()
 
     def validate_definition(self, value):
-        return validate_definition(value)
+        return validate_definition(value, require_approval_on_every_path=True)
 
 
 class WorkflowVersionSerializer(serializers.ModelSerializer):

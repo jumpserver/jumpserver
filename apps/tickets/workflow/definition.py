@@ -132,7 +132,38 @@ def validate_cc(config):
         raise WorkflowConfigurationError(gettext('CC user IDs must be UUIDs.'))
 
 
-def validate_definition(definition):
+def validate_approval_paths(start, end, nodes, outgoing):
+    """Find a path to the end using only nodes that can advance without approval."""
+    pending = deque([start])
+    previous_edge = {}
+    while pending:
+        source = pending.popleft()
+        for edge in outgoing[source]:
+            target = edge['target']
+            if nodes[target]['type'] == 'approval' or target in previous_edge:
+                continue
+            previous_edge[target] = edge
+            pending.append(target)
+
+    if end not in previous_edge:
+        return
+
+    path = [nodes[end]['name'] or end]
+    key = end
+    while key != start:
+        edge = previous_edge[key]
+        key = edge['source']
+        label = nodes[key]['name'] or key
+        if edge['condition'] is not None:
+            branch = gettext('Yes') if edge['condition'] else gettext('No')
+            label = f'{label} ({branch})'
+        path.append(label)
+    raise WorkflowConfigurationError(gettext('Add an approval node on the path {path}.').format(
+        path=' → '.join(reversed(path)),
+    ))
+
+
+def validate_definition(definition, *, require_approval_on_every_path=False):
     """Return a canonical, bounded, exclusive-branch DAG; never execute source code."""
     definition = json_snapshot(definition)
     if not isinstance(definition, dict) or set(definition) != {'nodes', 'edges'}:
@@ -225,5 +256,7 @@ def validate_definition(definition):
                 queue.append(edge['target'])
     if visited != len(nodes):
         raise WorkflowConfigurationError(gettext('Workflows must be acyclic and fully reachable.'))
+    if require_approval_on_every_path:
+        validate_approval_paths(starts[0], ends[0], by_id, outgoing)
     definition['edges'] = normalized
     return definition

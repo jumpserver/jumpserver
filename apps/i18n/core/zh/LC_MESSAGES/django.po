@@ -18277,6 +18277,11 @@ msgstr "条件字段路径无效。"
 msgid "Unknown workflow context field: {field}."
 msgstr "未知的流程上下文字段：{field}。"
 
+#: tickets/workflow/definition.py
+#, python-brace-format
+msgid "Add an approval node on the path {path}."
+msgstr "请在流程路径「{path}」上添加审批节点。"
+
 #: tickets/workflow/conditions.py:36
 msgid "Unknown condition operator."
 msgstr "未知的条件运算符。"
