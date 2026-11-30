@@ -11,7 +11,10 @@ class AgentAuditSerializer(serializers.Serializer):
     org_id = serializers.UUIDField(read_only=True)
     client_id = serializers.CharField(read_only=True, label=_('Client ID'))
     asset_id = serializers.CharField(read_only=True, allow_null=True, label=_('Asset ID'))
+    asset_name = serializers.CharField(read_only=True, label=_('Asset name'))
+    asset_address = serializers.CharField(read_only=True, label=_('Address'))
     account = serializers.CharField(read_only=True, allow_null=True, label=_('Account'))
+    account_name = serializers.CharField(read_only=True, label=_('Account'))
     protocol = serializers.CharField(max_length=16, read_only=True, label=_('Protocol'))
     date_created = serializers.DateTimeField(read_only=True, label=_('Date created'))
 

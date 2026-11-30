@@ -1844,11 +1844,68 @@ class AgentBoundaryTests(TestCase):
             self.assertEqual([item['value'] for item in data['filters']['status']['choices']], statuses)
             self.assertEqual(data['search']['param'], 'search')
             self.assertIn('date_created', [field['name'] for field in data['ordering']['fields']])
+            for field in ('asset_name', 'asset_address', 'account_name'):
+                self.assertIn(field, data['actions']['GET'])
             self.assertNotIn('capability', data['actions']['GET'])
         self.assertIn('kind', data['filters'])
         self.assertIn('session_id', data['filters'])
         self.assertEqual([item['value'] for item in data['filters']['kind']['choices']], AgentActionKind.values)
         self.assertEqual(set(AgentActionKind.values), service.ACTION_KINDS | {'connect_asset'})
+
+    def test_session_captures_target_display_without_changing_idempotency(self):
+        from accounts.models import Account
+        from assets.models import Asset
+        asset, account, _ = self.handoff_asset()
+        expected = {
+            'asset_name': asset.name, 'asset_address': asset.address, 'account_name': account.name,
+        }
+        principal = service.introspect(self.node, {
+            'access_token': self.token.token, 'resource': self.resource, 'capabilities': self.capabilities,
+        })
+        body = {
+            'context_token': principal['context_token'], 'asset_id': str(asset.pk),
+            'account': str(account.pk), 'protocol': 'ssh', 'idempotency_key': 'display-snapshot',
+        }
+        created = service.create_session(self.node, body)
+        Asset.objects.filter(pk=asset.pk).update(name='Renamed asset', address='192.0.2.9')
+        Account.objects.filter(pk=account.pk).update(name='Renamed account')
+        self.assertEqual(service.create_session(self.node, body)['id'], created['id'])
+        for kind, identifier in (('sessions', created['id']), ('actions', created['action_id'])):
+            for data in (
+                self.audit_api(kind)['results'][0],
+                self.audit_api(kind, object_id=identifier),
+            ):
+                self.assertEqual({key: data[key] for key in expected}, expected)
+                self.assertEqual(data['account'], str(account.pk))
+                self.assertEqual(data['asset_id'], str(asset.pk))
+
+    def test_session_captures_virtual_account_name(self):
+        from accounts.const import AliasAccount
+        asset, _, permission = self.handoff_asset()
+        permission.accounts = [AliasAccount.INPUT.value]
+        permission.save(update_fields=['accounts'])
+        principal = service.introspect(self.node, {
+            'access_token': self.token.token, 'resource': self.resource, 'capabilities': self.capabilities,
+        })
+        with override('zh'):
+            created = service.create_session(self.node, {
+                'context_token': principal['context_token'], 'asset_id': str(asset.pk),
+                'account': AliasAccount.INPUT.value, 'protocol': 'ssh', 'idempotency_key': 'virtual-display',
+            })
+            session = AgentSession.objects.get(pk=created['id'])
+            self.assertEqual(session.requested['account_name'], str(AliasAccount.INPUT.label))
+
+    def test_audit_target_displays_use_only_recorded_data(self):
+        from terminal.api.agent import AgentAuditAPI
+        for recorded in ({}, {
+            'asset_name': 'Recorded asset', 'asset_address': '192.0.2.2', 'account_name': 'Recorded account',
+        }):
+            self.session.requested.update(recorded)
+            for item in (self.session, self.action):
+                with self.assertNumQueries(0):
+                    data = AgentAuditAPI.serialize(item)
+                for key in ('asset_name', 'asset_address', 'account_name'):
+                    self.assertEqual(data[key], recorded.get(key, ''))
 
     def test_audit_labels_follow_the_language_without_changing_enum_values(self):
         from terminal.api.agent import AgentAuditAPI
