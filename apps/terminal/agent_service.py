@@ -10,11 +10,10 @@ import uuid
 from datetime import timedelta
 from types import SimpleNamespace
 
+from django.conf import settings
 from django.core import signing
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
-from django.db.models import CharField
-from django.db.models.functions import Cast
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -61,6 +60,17 @@ class ResultExpired(APIException):
     status_code = 410
     default_code = 'result_expired'
     default_detail = 'Operation result has expired. Do not repeat the operation.'
+
+
+class MCPDisabled(APIException):
+    status_code = 503
+    default_code = 'mcp_disabled'
+    default_detail = 'MCP access is disabled.'
+
+
+def check_mcp_enabled():
+    if not settings.MCP_ENABLED:
+        raise MCPDisabled()
 
 
 def canonical(value):
@@ -125,9 +135,11 @@ def check_agent_scope(user):
 
 
 def authorized_agent_org_ids(user):
-    return available_agent_organizations(user).annotate(
-        agent_org_id=Cast('id', CharField()),
-    ).values('agent_org_id')
+    # SQL UUID casts omit hyphens on MySQL; org_id stores the canonical form.
+    return [
+        str(org_id)
+        for org_id in available_agent_organizations(user).values_list('id', flat=True)
+    ]
 
 
 def token_authorization_binding(token, refresh=None):
@@ -169,6 +181,7 @@ def agent_token_authority(raw, resource):
 
 
 def introspect(node, data):
+    check_mcp_enabled()
     require_keys(
         data,
         ('access_token', 'resource', 'capabilities'),
@@ -198,6 +211,9 @@ def introspect(node, data):
 
 
 def context_identity(node, value):
+    # Recheck contexts issued before disabling, without blocking accepted work
+    # or evidence delivery authorized by a component's session capability.
+    check_mcp_enabled()
     try:
         context = signing.loads(
             text_field(value, 'context_token', 8192), salt=CONTEXT_SALT, max_age=CONTEXT_TTL

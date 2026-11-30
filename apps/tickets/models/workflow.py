@@ -28,7 +28,7 @@ class Workflow(JMSOrgBaseModel):
 
     class Meta:
         verbose_name = _('Approval workflow')
-        default_permissions = ('add', 'change', 'view')
+        default_permissions = ('add', 'change', 'delete', 'view')
         permissions = [('apply_assetforothers', _('Apply for asset access on behalf of another user'))]
         ordering = ['name', 'id']
         constraints = [
@@ -61,6 +61,8 @@ class Workflow(JMSOrgBaseModel):
         return self.name
 
     def node_display_name(self, node):
+        if node.type == 'end' and node.key == 'end' and node.name == 'end':
+            return _('End')
         if self.is_system and node.type == 'approval' and node.name == 'Review':
             if self.name.startswith(f'ACL {self.type} ') and node.key == 'review':
                 return _('Review')
@@ -165,7 +167,7 @@ class DefinitionModel(JMSBaseModel):
 
 
 class WorkflowVersion(DefinitionModel):
-    workflow = models.ForeignKey(Workflow, on_delete=models.PROTECT, related_name='versions')
+    workflow = models.ForeignKey(Workflow, on_delete=models.CASCADE, related_name='versions')
     number = models.PositiveIntegerField()
     published_at = models.DateTimeField(null=True, editable=False)
 
