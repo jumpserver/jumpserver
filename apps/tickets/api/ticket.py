@@ -69,6 +69,15 @@ class TicketViewSet(ReportExportMixin, CommonApiMixin, viewsets.ModelViewSet):
             data = self.get_serializer(instance).data
         return Response(data)
 
+    @classmethod
+    def as_view(cls, actions=None, **initkwargs):
+        view = super().as_view(actions, **initkwargs)
+        # 插件动作的事务由 perform_action 按动作自己控制（见 TicketAction.atomic）,
+        # 避免下载录像等耗时动作被请求事务 (ATOMIC_REQUESTS) 包住产生长事务
+        if actions and set(actions.values()) == {'perform_action'}:
+            view = transaction.non_atomic_requests(view)
+        return view
+
     def get_plugin_action(self):
         from tickets.plugins import get_ticket_plugin
         from tickets.workflow.approvers import available_users
@@ -111,7 +120,11 @@ class TicketViewSet(ReportExportMixin, CommonApiMixin, viewsets.ModelViewSet):
         ticket = self._action_ticket
         with tmp_to_org(ticket.org_id):
             self.check_object_permissions(request, ticket)
-            response = handler.execute(ticket, request)
+            if getattr(handler, 'atomic', True):
+                with transaction.atomic():
+                    response = handler.execute(ticket, request)
+            else:
+                response = handler.execute(ticket, request)
         response['Cache-Control'] = 'no-store'
         response['Pragma'] = 'no-cache'
         return response
