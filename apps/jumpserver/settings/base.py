@@ -274,6 +274,8 @@ DB_OPTIONS = {}
 DB_ENGINE = CONFIG.DB_ENGINE.lower()
 if DB_ENGINE == 'vastbase':
     DB_BACKEND = 'django_vastbase_backend'
+elif DB_ENGINE == 'mysql':
+    DB_BACKEND = 'jumpserver.db.backends.mysql'
 else:
     DB_BACKEND = f'django.db.backends.{DB_ENGINE}'
 DATABASES = {
