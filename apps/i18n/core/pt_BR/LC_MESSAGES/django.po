@@ -19147,3 +19147,8 @@ msgstr "Sem acesso há mais de três meses"
 #: assets/api/asset/asset.py
 msgid "No valid permission"
 msgstr "Sem autorização válida"
+
+#: tickets/workflow/definition.py:161
+#, python-brace-format
+msgid "Add an approval node on the path {path}."
+msgstr "Adicione um nó de aprovação ao caminho {path}."

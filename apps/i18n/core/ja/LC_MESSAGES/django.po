@@ -19034,3 +19034,8 @@ msgstr "3か月を超えてアクセスなし"
 #: assets/api/asset/asset.py
 msgid "No valid permission"
 msgstr "有効な権限なし"
+
+#: tickets/workflow/definition.py:161
+#, python-brace-format
+msgid "Add an approval node on the path {path}."
+msgstr "経路「{path}」に承認ノードを追加してください。"

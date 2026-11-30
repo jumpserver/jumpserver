@@ -18844,3 +18844,8 @@ msgstr "3개월 넘게 접속하지 않음"
 #: assets/api/asset/asset.py
 msgid "No valid permission"
 msgstr "유효한 권한 없음"
+
+#: tickets/workflow/definition.py:161
+#, python-brace-format
+msgid "Add an approval node on the path {path}."
+msgstr "경로 ‘{path}’에 승인 노드를 추가하세요."
