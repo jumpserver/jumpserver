@@ -82,10 +82,12 @@ class AsyncApiMixin(InterceptMixin):
 
     def get_cache_data(self):
         key = self.async_cache_key
-        if self.is_need_refresh():
+        data = cache.get(key)
+        # refresh 只丢弃已完成（ok / error）的结果重新执行; 任务还在运行时复用当前任务,
+        # 保证同一时刻只有一个任务在写这个缓存, 旧任务不会覆盖新结果
+        if self.is_need_refresh() and not (data and data.get('status') == 'running'):
             cache.delete(key)
             return None
-        data = cache.get(key)
         return data
 
     def do(self, handler, *args, **kwargs):

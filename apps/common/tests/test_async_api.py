@@ -17,10 +17,10 @@ class AsyncApiDuplicateTaskTests(SimpleTestCase):
         cache.clear()
 
     @staticmethod
-    def make_view(key='async-test-key'):
+    def make_view(key='async-test-key', refresh=False):
         view = AsyncApiMixin()
         view.async_cache_key = key
-        view.request = SimpleNamespace(GET={})
+        view.request = SimpleNamespace(GET={'refresh': '1'} if refresh else {})
         return view
 
     def test_concurrent_requests_start_one_task(self):
@@ -39,6 +39,36 @@ class AsyncApiDuplicateTaskTests(SimpleTestCase):
             resp = self.make_view().do_async(Mock())
         self.assertEqual(thread.call_count, 1)
         self.assertEqual(resp.data['status'], 'running')
+
+    def test_refresh_while_running_reuses_task(self):
+        started, release = Event(), Event()
+        handler = Mock(side_effect=lambda: (started.set(), release.wait(5),
+                                            SimpleNamespace(data={'run': 1}, status_code=200))[-1])
+        first = self.make_view()
+        first.do_async(handler)
+        self.assertTrue(started.wait(5))
+
+        # 任务运行中带 refresh 请求: 不删除运行状态, 不启动第二个任务
+        resp = self.make_view(refresh=True).do_async(handler)
+        self.assertEqual(resp.data['status'], 'running')
+        self.assertEqual(cache.get(first.async_cache_key)['status'], 'running')
+
+        release.set()
+        for _ in range(100):
+            if cache.get(first.async_cache_key)['status'] != 'running':
+                break
+            Event().wait(0.05)
+        self.assertEqual(handler.call_count, 1)
+        self.assertEqual(cache.get(first.async_cache_key)['resp']['data'], {'run': 1})
+
+    def test_refresh_after_finish_runs_again(self):
+        for status in ('ok', 'error'):
+            cache.set('async-test-key', {'status': status, 'resp': {'data': {}, 'status': 200}}, 600)
+            with patch('common.api.patch.Thread') as thread:
+                resp = self.make_view(refresh=True).do_async(Mock())
+            self.assertEqual(thread.call_count, 1, status)
+            self.assertEqual(resp.data['status'], 'running')
+            self.assertEqual(cache.get('async-test-key')['status'], 'running')
 
     def run_task(self, handler):
         """在后台线程运行任务, 返回 (view, cache 的 spy, 任务线程)。
