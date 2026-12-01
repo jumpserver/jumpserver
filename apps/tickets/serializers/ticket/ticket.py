@@ -120,7 +120,7 @@ class TicketSerializer(OrgResourceModelSerializerMixin):
     result = serializers.SerializerMethodField()
     source_ticket = serializers.SerializerMethodField()
     reapply_action = serializers.SerializerMethodField()
-    attachments = serializers.SerializerMethodField()
+    attachments = serializers.SerializerMethodField(label=_('Attachments'))
 
     def get_attachments(self, obj):
         view = self.context.get('view')
