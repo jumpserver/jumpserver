@@ -373,6 +373,8 @@ class MFAMixin:
             return
 
         active_mfa_names = self._active_mfa_names(user, include_web_login_only)
+        if not include_web_login_only and not active_mfa_names:
+            raise errors.MFAUnsetError(self._get_mfa_bind_url(user), user, self.request)
         raise errors.MFARequiredError(mfa_types=active_mfa_names)
 
     def mark_mfa_ok(self, mfa_type, user):

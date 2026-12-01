@@ -1,15 +1,19 @@
+import hashlib
+import hmac
 import json
 import time
 from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import ANY, Mock, patch
 
+from django.conf import settings
 from django.core.cache import cache
 from django.template.loader import render_to_string
 from django.test import RequestFactory, SimpleTestCase, override_settings
 from pyrad.client import Timeout
 from pyrad.packet import AccessAccept, AccessChallenge, AccessReject
 
+from authentication import errors
 from authentication.backends.radius import RadiusBackend
 from authentication.const import MFAType
 from authentication.mfa.radius import MFARadius
@@ -55,7 +59,14 @@ class RadiusPushTest(SimpleTestCase):
         blocks = patch('authentication.services.radius_push.MFABlockUtils')
         self.blocks = blocks.start().return_value
         self.blocks.is_block.return_value = False
+        self.blocks.incr_failed_count.return_value = 3
         self.addCleanup(blocks.stop)
+        failure_blocks = patch('authentication.errors.failed.MFABlockUtils', return_value=self.blocks)
+        failure_blocks.start()
+        self.addCleanup(failure_blocks.stop)
+        audit = patch('authentication.signals.post_auth_failed.send')
+        self.audit = audit.start()
+        self.addCleanup(audit.stop)
 
     def start(self):
         attempt, created = self.attempt.start(self.user, '127.0.0.1', self.session['auth_password_expired_at'])
@@ -83,6 +94,7 @@ class RadiusPushTest(SimpleTestCase):
         self.attempt.run(attempt_id)
         authenticate.assert_called_once_with('test-user', 'push', ANY)
         self.blocks.incr_failed_count.assert_called_once_with()
+        self.audit.assert_called_once()
         self.assertEqual(self.attempt.get(attempt_id)['status'], 'rejected')
         self.assertTrue(cache.get(f'radius-push-send:{self.user.pk}'))
 
@@ -103,6 +115,57 @@ class RadiusPushTest(SimpleTestCase):
             (None, False),
         )
         self.blocks.incr_failed_count.assert_not_called()
+        self.audit.assert_not_called()
+
+    @patch.object(RadiusBackend, 'authenticate_push', return_value='rejected')
+    def test_rejection_audits_original_login_context_without_caching_credentials(self, authenticate):
+        from audits.signal_handlers.login_log import on_user_auth_failed
+
+        request = self.factory.post(
+            '/', {'password': 'do-not-cache'}, HTTP_USER_AGENT='Push test browser',
+            HTTP_X_FORWARDED_FOR='203.0.113.5', HTTP_COOKIE='do-not-cache',
+            HTTP_AUTHORIZATION='do-not-cache',
+        )
+        request.session = {'auth_backend': settings.AUTH_BACKEND_MODEL}
+        attempt, _ = self.attempt.start(
+            self.user, '203.0.113.5', self.session['auth_password_expired_at'], request=request,
+        )
+        self.assertNotIn('do-not-cache', json.dumps(cache.get(self.attempt.key)))
+        self.attempt.run(attempt['id'])
+        self.attempt.run(attempt['id'])
+        self.audit.assert_called_once()
+        self.blocks.incr_failed_count.assert_called_once_with()
+        event = self.audit.call_args.kwargs
+        self.assertEqual(event['username'], self.user.username)
+        self.assertEqual(event['reason_code'], 'mfa_error')
+        with patch('audits.signal_handlers.login_log.write_login_log') as write_log:
+            on_user_auth_failed(**event)
+        write_log.assert_called_once()
+        data = write_log.call_args.kwargs
+        self.assertEqual(data['ip'], '203.0.113.5')
+        self.assertEqual(data['user_agent'], 'Push test browser')
+        self.assertFalse(data['status'])
+        self.assertEqual(data['reason_code'], 'mfa_error')
+        self.assertEqual(event['request'].session['auth_backend'], settings.AUTH_BACKEND_MODEL)
+
+    @override_settings(
+        TRUSTED_IP_VERIFY_ENABLED=True, TRUSTED_IP_SOURCE_HEADER='X-Verified-IP',
+        TRUSTED_IP_SIGN_HEADER='X-IP-Signature', TRUSTED_IP_SIGN_KEY='push-audit-test-key',
+    )
+    @patch.object(RadiusBackend, 'authenticate_push', return_value='rejected')
+    def test_rejection_preserves_verified_proxy_ip_for_auditing(self, authenticate):
+        from audits.signal_handlers.login_log import generate_data
+
+        ip = '203.0.113.6'
+        signature = hmac.new(b'push-audit-test-key', ip.encode(), hashlib.sha256).hexdigest()
+        request = self.factory.get('/', HTTP_X_VERIFIED_IP=ip, HTTP_X_IP_SIGNATURE=signature)
+        request.session = self.session
+        attempt, _ = self.attempt.start(
+            self.user, ip, self.session['auth_password_expired_at'], request=request,
+        )
+        self.attempt.run(attempt['id'])
+        event = self.audit.call_args.kwargs
+        self.assertEqual(generate_data(event['username'], event['request'])['ip'], ip)
 
     @patch.object(RadiusBackend, 'authenticate_push', return_value='timed_out')
     def test_timeout_does_not_count_as_failed_mfa(self, authenticate):
@@ -171,6 +234,28 @@ class RadiusPushTest(SimpleTestCase):
         self.user.active_mfa_backends_mapper = {code.name: code, self.push_backend.name: self.push_backend}
         self.assertEqual(MFAMixin._active_mfa_names(self.user, False), (code.name,))
         self.assertEqual(MFAMixin._active_mfa_names(self.user, True), (code.name, self.push_backend.name))
+
+    def test_push_only_token_login_reports_unavailable_mfa(self):
+        self.user.active_mfa_backends_mapper = {self.push_backend.name: self.push_backend}
+        mixin = MFAMixin()
+        mixin.request = SimpleNamespace(session={})
+        with patch.object(mixin, '_get_mfa_bind_url', return_value='/mfa/setup/'):
+            with self.assertRaises(errors.MFAUnsetError):
+                mixin.check_user_mfa_if_need(self.user, include_web_login_only=False)
+        with self.assertRaises(errors.MFARequiredError) as result:
+            mixin.check_user_mfa_if_need(self.user)
+        self.assertEqual(result.exception.choices, (self.push_backend.name,))
+
+    @override_settings(
+        AUTH_RADIUS=False, SECURITY_MFA_METHODS=['radius_push'],
+        MFA_BACKENDS=['authentication.mfa.radius_push.MFARadiusPush'],
+    )
+    def test_push_does_not_require_radius_primary_authentication(self):
+        from users.models import User
+
+        self.assertEqual([backend.name for backend in User.get_user_mfa_backends(self.user)], ['radius_push'])
+        with override_settings(RADIUS_PUSH_ENABLED=False):
+            self.assertEqual(User.get_user_mfa_backends(self.user), [])
 
     def test_push_cannot_be_submitted_as_a_code(self):
         self.assertFalse(self.push_backend.check_code('push')[0])

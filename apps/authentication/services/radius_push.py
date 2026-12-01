@@ -6,8 +6,11 @@ from uuid import uuid4
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.http import HttpRequest
 from django.utils.crypto import salted_hmac
+from django.utils.translation import gettext_lazy as _
 
+from authentication.errors import MFAFailedError
 from authentication.mfa.radius_push import MFARadiusPush
 from common.utils.lock import DistributedLock
 from users.utils import MFABlockUtils
@@ -46,7 +49,7 @@ class RadiusPushAttempt:
         cache.set(self.key, attempt, ttl)
         return attempt
 
-    def start(self, user, ip, expires_at):
+    def start(self, user, ip, expires_at, *, request=None):
         with DistributedLock(self.key, expire=10):
             attempt = self.get()
             if attempt and attempt['status'] in ACTIVE_STATUSES:
@@ -62,8 +65,22 @@ class RadiusPushAttempt:
                 'expires_at': expires_at,
                 'user_id': str(user.pk),
                 'ip': ip,
+                'request_meta': self._request_meta(request, ip),
+                'auth_backend': request.session.get('auth_backend', '') if request else '',
             }
             return self._save(attempt, 'queued'), True
+
+    @staticmethod
+    def _request_meta(request, ip):
+        # Retain only the metadata needed for login auditing, never credentials or cookies.
+        meta = {'REMOTE_ADDR': ip}
+        if request is None:
+            return meta
+        keys = {'REMOTE_ADDR', 'HTTP_X_FORWARDED_FOR', 'HTTP_USER_AGENT'}
+        for header in (settings.TRUSTED_IP_SOURCE_HEADER, settings.TRUSTED_IP_SIGN_HEADER):
+            keys.add('HTTP_' + header.upper().replace('-', '_'))
+        meta.update({key: request.META[key] for key in keys if key in request.META})
+        return meta
 
     def transition(self, attempt_id, expected, status):
         with DistributedLock(self.key, expire=10):
@@ -75,10 +92,10 @@ class RadiusPushAttempt:
     def cancel(self, attempt_id=None):
         return self.transition(attempt_id, ACTIVE_STATUSES, 'cancelled')
 
-    def enqueue(self, user, ip, expires_at):
+    def enqueue(self, user, ip, expires_at, *, request=None):
         from authentication.tasks import authenticate_radius_push
 
-        attempt, created = self.start(user, ip, expires_at)
+        attempt, created = self.start(user, ip, expires_at, request=request)
         if not attempt:
             return {'status': 'rate_limited'}
         if created:
@@ -116,5 +133,12 @@ class RadiusPushAttempt:
             if not current or current['status'] != 'pending':
                 return
             self._save(current, status)
-            if status == 'rejected':
-                MFABlockUtils(user.username, attempt['ip']).incr_failed_count()
+        if status == 'rejected':
+            request = HttpRequest()
+            request.META.update(attempt.get('request_meta', {'REMOTE_ADDR': attempt['ip']}))
+            request.session = {'auth_backend': attempt.get('auth_backend', '')}
+            # The existing error records both the failure count and the login audit once.
+            MFAFailedError(
+                username=user.username, request=request, ip=attempt['ip'],
+                mfa_type=MFARadiusPush.name, error=_('The RADIUS server rejected the request.'),
+            )

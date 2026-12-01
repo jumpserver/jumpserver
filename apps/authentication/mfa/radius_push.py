@@ -15,7 +15,7 @@ class MFARadiusPush(BaseMFA):
 
     @staticmethod
     def global_enabled():
-        return settings.AUTH_RADIUS and settings.RADIUS_PUSH_ENABLED
+        return settings.RADIUS_PUSH_ENABLED
 
     def is_active(self):
         return self.global_enabled()
