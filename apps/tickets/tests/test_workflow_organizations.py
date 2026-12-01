@@ -117,6 +117,22 @@ class WorkflowOrganizationTests(TestCase):
         self.assertEqual(response.status_code, 409, response.data)
         self.assertFalse(Workflow.objects.filter(type='general').exists())
 
+    def test_list_filters_and_displays_workflow_status(self):
+        enabled = self.global_workflow()
+        disabled = Workflow.objects.create(type='general', name='Disabled flow')
+        archived = Workflow.objects.create(type='general', name='Archived flow', archived=True)
+        for query, expected in [
+            ({}, {enabled.pk: 'enabled', disabled.pk: 'disabled'}),
+            ({'status': 'enabled'}, {enabled.pk: 'enabled'}),
+            ({'status': 'disabled'}, {disabled.pk: 'disabled'}),
+            ({'status': 'archived'}, {archived.pk: 'archived'}),
+        ]:
+            with self.subTest(query=query):
+                response = self.request('list', data={'type': 'general', **query})
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertEqual({row['id']: row['status']['value'] for row in response.data['results']},
+                                 {str(pk): value for pk, value in expected.items()})
+
     def test_archive_after_approval_keeps_history_and_prevents_new_use(self):
         shared = self.global_workflow()
         ticket = Ticket.objects.create(type='general', title='Existing approval', applicant=self.applicant,

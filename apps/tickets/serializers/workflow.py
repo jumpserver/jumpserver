@@ -3,10 +3,12 @@ from django.utils.translation import gettext_lazy as _
 from django.db import transaction
 from rest_framework import serializers
 
+from common.serializers.fields import LabeledChoiceField
 from orgs.models import Organization
 from orgs.utils import current_org, tmp_to_root_org
 from rbac.models import Role
 from tickets.models import Workflow, WorkflowVersion, WorkflowInstance, WorkflowNodeInstance, ApprovalTask, WorkflowEvent
+from tickets.workflow.const import WorkflowStatus
 from tickets.workflow.definition import validate_definition
 from tickets.workflow.errors import WorkflowConflict
 from tickets.workflow.publication import publish_workflow
@@ -15,6 +17,7 @@ from tickets.plugins import ticket_plugins
 
 
 class WorkflowSerializer(serializers.ModelSerializer):
+    status = LabeledChoiceField(choices=WorkflowStatus.choices, read_only=True, label=_('Status'))
     display_name = serializers.CharField(read_only=True)
     org_name = serializers.CharField(read_only=True, label=_('Org name'), default='')
     type_label = serializers.CharField(source='get_type_display', read_only=True)
@@ -27,7 +30,7 @@ class WorkflowSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Workflow
-        fields = ['id', 'name', 'display_name', 'type', 'type_label', 'enabled', 'archived', 'comment', 'org_id', 'org_name',
+        fields = ['id', 'name', 'display_name', 'type', 'type_label', 'enabled', 'archived', 'status', 'comment', 'org_id', 'org_name',
                   'active_version', 'active_version_number', 'expected_version', 'legacy_flow_id', 'migration_notes',
                   'created_by', 'date_created', 'date_updated']
         read_only_fields = ['org_id', 'active_version', 'legacy_flow_id', 'migration_notes',

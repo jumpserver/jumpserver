@@ -21530,3 +21530,13 @@ msgstr "此流程还有未办结的工单，请在工单办结后归档。"
 #: tickets/serializers/workflow.py
 msgid "Archived workflows are read-only."
 msgstr "已归档的流程为只读。"
+
+#: tickets/workflow/const.py
+msgctxt "workflow status"
+msgid "Enabled"
+msgstr "已启用"
+
+#: tickets/workflow/const.py
+msgctxt "workflow status"
+msgid "Disabled"
+msgstr "已禁用"
