@@ -12,6 +12,7 @@ from common.exceptions import ReferencedByOthers
 from orgs.models import Organization
 from orgs.utils import current_org, tmp_to_root_org
 from rbac.permissions import RBACPermission
+from tickets.filters import WorkflowFilter
 from tickets.models import Workflow, WorkflowInstance, ApprovalTask
 from tickets.serializers.workflow import (
     WorkflowSerializer, WorkflowPublishSerializer, WorkflowVersionSerializer,
@@ -33,7 +34,7 @@ class WorkflowViewSet(viewsets.ModelViewSet):
     serializer_class = WorkflowSerializer
     permission_classes = [RBACPermission]
     perm_model = Workflow
-    filterset_fields = ['type', 'enabled']
+    filterset_class = WorkflowFilter
     custom_filter_fields = ['archived']
     search_fields = ['name']
     rbac_perms = {'publish': 'tickets.change_workflow', 'versions': 'tickets.view_workflow',
@@ -46,7 +47,7 @@ class WorkflowViewSet(viewsets.ModelViewSet):
             return queryset.filter(is_system=False).select_for_update()
         if not current_org.is_root() and self.action in ('list', 'retrieve', 'versions', 'references', 'update', 'partial_update'):
             queryset = Workflow.get_org_related_flows(current_org.id)
-        if self.action == 'list':
+        if self.action == 'list' and not self.request.query_params.get('status'):
             queryset = queryset.filter(archived=self.request.query_params.get('archived') == 'true')
         return queryset.select_related('active_version').filter(is_system=False)
 

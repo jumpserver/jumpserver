@@ -8,7 +8,7 @@ from django.utils.translation import gettext_lazy as _, override
 from common.db.models import JMSBaseModel
 from orgs.mixins.models import JMSOrgBaseModel
 from tickets.plugins import ticket_type_choices
-from tickets.workflow.const import NodeType
+from tickets.workflow.const import NodeType, WorkflowStatus
 
 __all__ = ['Workflow', 'WorkflowVersion', 'WorkflowNode', 'WorkflowEdge']
 
@@ -38,6 +38,12 @@ class Workflow(JMSOrgBaseModel):
 
     def __str__(self):
         return str(self.display_name)
+
+    @property
+    def status(self):
+        if self.archived:
+            return WorkflowStatus.archived
+        return WorkflowStatus.enabled if self.enabled else WorkflowStatus.disabled
 
     @property
     def requires_acl_reviewers(self):
