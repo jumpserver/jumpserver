@@ -46,6 +46,12 @@ DB_USER: jumpserver
 DB_PASSWORD:
 DB_NAME: jumpserver
 
+# Experimental, unsupported MySQL 5.7.13+ compatibility; requires DB_ENGINE: mysql.
+# Enable only when upgrading MySQL is impossible. Users must resolve compatibility issues themselves.
+# MySQL 5.7.13+ 实验性兼容模式，默认关闭，仅 DB_ENGINE: mysql 时生效；不支持 MySQL 5.6。
+# 仅供无法升级数据库的用户自助使用，兼容问题需自行排查和解决。
+# DB_MYSQL57_COMPAT: false
+
 # When Django start it will bind this host and port
 # ./manage.py runserver 127.0.0.1:8080
 # 运行时绑定端口

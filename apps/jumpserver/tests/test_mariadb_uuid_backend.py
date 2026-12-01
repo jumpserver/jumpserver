@@ -8,7 +8,12 @@ from django.db.utils import load_backend
 
 class MariaDBUUIDBackendTests(TestCase):
     def test_uuid_uses_char32_for_ddl_and_query_parameters_without_a_database_probe(self):
-        backend = load_backend('jumpserver.db.backends.mysql')
+        for name in ('jumpserver.db.backends.mysql', 'common.db.backends.mysql57'):
+            with self.subTest(backend=name):
+                self.check_uuid_storage(name)
+
+    def check_uuid_storage(self, name):
+        backend = load_backend(name)
         connection = backend.DatabaseWrapper({'NAME': 'jumpserver'})
         connection.temporary_connection = Mock(side_effect=AssertionError('Unexpected database probe'))
         field = UUIDField()
