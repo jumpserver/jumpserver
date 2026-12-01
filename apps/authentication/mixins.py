@@ -553,10 +553,19 @@ class AuthACLMixin:
         elif ticket.is_status(ticket.Status.open):
             raise errors.LoginConfirmWaitError(ticket.id)
         else:
-            # rejected, closed
+            from tickets.models import WorkflowEvent
+
             ticket_id = ticket.id
             status = ticket.get_state_display()
             username = ticket.applicant.username
+            if ticket.state in (ticket.State.rejected, ticket.State.expired) and WorkflowEvent.objects.filter(
+                instance__ticket_id=ticket_id, type='approval.timed_out',
+            ).exists():
+                if ticket.is_state(ticket.State.rejected):
+                    message = _('Login approval timed out and your request was rejected. Please contact your administrator.')
+                else:
+                    message = _('Login approval timed out and your request expired. Please contact your administrator.')
+                raise errors.LoginConfirmOtherError(ticket_id, status, username, message=message)
             rejection_reason = None
             if ticket.is_state(ticket.State.rejected):
                 rejected_tasks = ticket.approval_tasks.filter(state='rejected')

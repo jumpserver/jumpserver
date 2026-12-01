@@ -1,4 +1,5 @@
 import time
+from datetime import timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -6,6 +7,7 @@ from django.conf import settings
 from django.contrib.auth import SESSION_KEY
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from acls.models import LoginACL
 from authentication.mixins import AuthMixin
@@ -178,6 +180,35 @@ class LoginReviewReasonTests(TestCase):
         token.refresh_from_db()
         self.assertTrue(token.expired)
 
+    def test_timeout_result_matches_the_workflow_action(self):
+        for action, state, outcome in [('reject', 'rejected', 'was rejected'), ('expire', 'expired', 'expired')]:
+            with self.subTest(action=action):
+                workflow = Workflow.objects.create(
+                    name=f'Timeout {action}', type='login_confirm', org_id=Organization.ROOT_ID, enabled=True,
+                )
+                definition = fixtures.approval_definition([self.alice], timeout=60, timeout_action=action)
+                publish_workflow(workflow, definition)
+                self.acl.workflow = workflow
+                self.acl.save(update_fields=['workflow'])
+                self.client = Client()
+                self.authenticate()
+                self.client.post(self.wait, {'reason': ''})
+                ticket = Ticket.objects.get(pk=self.client.session['auth_ticket_id'])
+                instance = ticket.workflow_instance
+                instance.node_instances.filter(state='running').update(deadline=timezone.now() - timedelta(seconds=1))
+                WorkflowEngine().expire(instance)
+                ticket.refresh_from_db()
+                self.assertEqual(ticket.state, state)
+                response = self.client.get(reverse('api-auth:login-confirm-ticket-status'), HTTP_ACCEPT_LANGUAGE='en')
+                status = response.json()
+                self.assertEqual(
+                    status['msg'],
+                    f'Login approval timed out and your request {outcome}. Please contact your administrator.',
+                )
+                self.assertEqual(status['error'], 'login_confirm_error')
+                self.assertNotIn('rejection_reason', status['data'])
+                self.assertNotIn(SESSION_KEY, self.client.session)
+
     def test_rejection_only_returns_the_current_tickets_reviewer_comment(self):
         for comment in ('请补充 <变更单号>\n再申请登录。', ''):
             with self.subTest(comment=comment):
@@ -187,7 +218,8 @@ class LoginReviewReasonTests(TestCase):
                 ticket = Ticket.objects.get(pk=self.client.session['auth_ticket_id'])
                 task = ticket.approval_tasks.get(state='pending')
                 WorkflowEngine().reject(task, self.alice, comment=comment)
-                status = self.client.get(reverse('api-auth:login-confirm-ticket-status')).json()
+                status = self.client.get(reverse('api-auth:login-confirm-ticket-status'), HTTP_ACCEPT_LANGUAGE='en').json()
+                self.assertNotIn('timed out', status['msg'])
                 self.assertEqual(status['error'], 'login_confirm_error')
                 self.assertEqual(status['data'].get('rejection_reason', ''), comment)
                 self.assertNotIn(SESSION_KEY, self.client.session)
