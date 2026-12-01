@@ -285,6 +285,15 @@ class SessionReplayViewSet(AsyncApiMixin, viewsets.ViewSet):
         'index': 'terminal.view_sessionreplay',
     }
 
+    @classmethod
+    def as_view(cls, actions=None, **initkwargs):
+        view = super().as_view(actions, **initkwargs)
+        # 读取录像索引可能要从外部存储拉取录像清单和索引文件, 放在请求事务 (ATOMIC_REQUESTS)
+        # 里会产生长事务。只对索引路由关闭请求事务, 其他路由不受影响
+        if actions and set(actions.values()) == {'index'}:
+            view = transaction.non_atomic_requests(view)
+        return view
+
     def create(self, request, *args, **kwargs):
         session_id = kwargs.get('pk')
         session = get_object_or_404(Session, id=session_id)
