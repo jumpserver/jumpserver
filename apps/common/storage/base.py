@@ -1,4 +1,5 @@
 import os
+import tempfile
 
 from django.conf import settings
 from django.core.files.storage import default_storage
@@ -43,6 +44,27 @@ def get_object_storages(preferred=None):
     configs = get_replay_storage_configs()
     close_idle_db_connections()
     return ObjectStorages(configs, preferred)
+
+
+def download_to_file(storage, remote_path, target_path):
+    """
+    先下载到同目录的临时文件, 成功后再改名为目标文件 (改名是原子操作)。
+    下载中途失败时不会留下不完整的目标文件, 否则之后它会被当成已下载的文件返回
+    """
+    # mkstemp 只用来取不重复的文件名, 文件由存储下载时创建 (mkstemp 创建的文件权限是 600)
+    fd, tmp_path = tempfile.mkstemp(
+        prefix='{}.tmp-'.format(os.path.basename(target_path)), dir=os.path.dirname(target_path)
+    )
+    os.close(fd)
+    os.remove(tmp_path)
+    try:
+        ok, err = storage.download(remote_path, tmp_path)
+        if ok:
+            os.replace(tmp_path, target_path)
+        return ok, err
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
 
 
 def is_storage_available(storage):
@@ -136,7 +158,7 @@ class BaseStorageHandler(object):
 
             # 直接从找到文件的存储下载, 不再重新探测所有存储; 下载出错时继续查其他存储
             try:
-                ok, err = storage.download(remote_path, target_path)
+                ok, err = download_to_file(storage, remote_path, target_path)
             except Exception as e:
                 ok, err = False, e
             if ok:
