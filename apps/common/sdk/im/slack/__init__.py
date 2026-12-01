@@ -22,7 +22,7 @@ class URL:
 
 
 class SlackRenderer(mistune.HTMLRenderer):
-    def heading(self, text, level):
+    def heading(self, text, level, **attrs):
         return '*' + text + '*\n'
 
     def strong(self, text):
@@ -37,14 +37,15 @@ class SlackRenderer(mistune.HTMLRenderer):
             lines[i] = prefix + line[4:-5]
         return '\n'.join(lines)
 
-    def block_code(self, code, lang=None):
+    def block_code(self, code, info=None):
         return f'`{code}`'
 
-    def link(self, link, text=None, title=None):
+    def link(self, text, url, title=None):
+        url = self.safe_url(url)
         if title or text:
             label = str(title or text).strip()
-            return f'<{link}|{label}>'
-        return f'<{link}>'
+            return f'<{url}|{label}>'
+        return f'<{url}>'
 
     def paragraph(self, text):
         return f'{text.strip()}\n'
@@ -122,7 +123,7 @@ class Slack:
             block = self.markdown(line)
             if not block:
                 continue
-            if block.startswith('<hr>'):
+            if block.startswith('<hr />'):
                 block_item = {'type': 'divider'}
             else:
                 block_item = {
