@@ -82,6 +82,13 @@ class RadiusPushAttempt:
         meta.update({key: request.META[key] for key in keys if key in request.META})
         return meta
 
+    @staticmethod
+    def _reject_request(attempt):
+        request = HttpRequest()
+        request.META.update(attempt.get('request_meta', {'REMOTE_ADDR': attempt['ip']}))
+        request.session = {'auth_backend': attempt.get('auth_backend', '')}
+        return request
+
     def transition(self, attempt_id, expected, status):
         with DistributedLock(self.key, expire=10):
             attempt = self.get(attempt_id)
@@ -134,11 +141,8 @@ class RadiusPushAttempt:
                 return
             self._save(current, status)
         if status == 'rejected':
-            request = HttpRequest()
-            request.META.update(attempt.get('request_meta', {'REMOTE_ADDR': attempt['ip']}))
-            request.session = {'auth_backend': attempt.get('auth_backend', '')}
             # The existing error records both the failure count and the login audit once.
             MFAFailedError(
-                username=user.username, request=request, ip=attempt['ip'],
+                username=user.username, request=self._reject_request(attempt), ip=attempt['ip'],
                 mfa_type=MFARadiusPush.name, error=_('The RADIUS server rejected the request.'),
             )
