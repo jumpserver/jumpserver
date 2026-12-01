@@ -46,7 +46,7 @@ class WorkflowACLSerializerMixin(serializers.Serializer):
         ticket_type = types[self.Meta.model._meta.model_name]
         org_id = Organization.ROOT_ID if ticket_type == 'login_confirm' else str(current_org.id)
         with tmp_to_root_org():
-            workflow = Workflow.objects.filter(
+            workflow = Workflow.objects.select_for_update().filter(
                 pk=value, type=ticket_type, org_id__in=[org_id, Organization.ROOT_ID],
                 is_system=False, enabled=True, active_version__published_at__isnull=False,
             ).first()

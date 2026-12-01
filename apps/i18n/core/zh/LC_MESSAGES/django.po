@@ -21514,3 +21514,19 @@ msgstr "登录复核已超时，本次申请已被自动驳回。请联系管理
 #: authentication/mixins.py
 msgid "Login approval timed out and your request expired. Please contact your administrator."
 msgstr "登录复核已超时，本次申请已过期。请联系管理员。"
+
+#: tickets/models/workflow.py
+msgid "Archived"
+msgstr "已归档"
+
+#: tickets/workflow/references.py
+msgid "An access control rule uses this workflow. Unlink the rule before archiving."
+msgstr "访问控制规则正在引用此流程，请先解除引用再归档。"
+
+#: tickets/workflow/references.py
+msgid "This workflow has unfinished tickets. Finish them before archiving."
+msgstr "此流程还有未办结的工单，请在工单办结后归档。"
+
+#: tickets/serializers/workflow.py
+msgid "Archived workflows are read-only."
+msgstr "已归档的流程为只读。"

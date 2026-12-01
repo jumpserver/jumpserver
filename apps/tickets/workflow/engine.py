@@ -64,6 +64,12 @@ class WorkflowEngine:
         from orgs.utils import tmp_to_root_org
         with tmp_to_root_org():
             workflow = Workflow.objects.select_for_update().get(pk=workflow.pk)
+            sources = workflow.migration_notes.get('source_versions') if workflow.is_system else None
+            if sources:
+                # Serialize starting a combined review with archiving any of its source workflows.
+                archived = Workflow.objects.select_for_update().filter(versions__pk__in=sources).order_by('pk')
+                if any(archived.values_list('archived', flat=True)):
+                    raise WorkflowConflict(gettext('Archived workflows are read-only.'))
         if workflow.org_id not in (ticket.org_id, Organization.ROOT_ID):
             raise PermissionDenied(gettext('This workflow belongs to another organization.'))
         if (workflow.org_id == Organization.ROOT_ID and not workflow.is_system
