@@ -3,6 +3,9 @@
 
 import os
 from ftplib import FTP, error_perm
+
+from django.conf import settings
+
 from .base import ObjectStorage
 
 
@@ -21,8 +24,15 @@ class FTPStorage(ObjectStorage):
         self.pwd = '.'
         self.connect()
 
-    def connect(self, timeout=-999, source_address=None):
+    def connect(self, timeout=None, source_address=None):
+        # ftplib 默认没有超时, 服务器不可达时要等到系统的 TCP 超时 (约 2 分钟) 才失败。
+        # 和 S3 存储一样使用对象存储的超时配置: 建立连接用连接超时, 连上后的命令和数据传输用读超时
+        if timeout is None:
+            timeout = settings.OBJECT_STORAGE_CONNECT_TIMEOUT
         self.client.connect(self.host, self.port, timeout, source_address)
+        # client.timeout 也是之后建立数据连接时用的超时
+        self.client.timeout = settings.OBJECT_STORAGE_READ_TIMEOUT
+        self.client.sock.settimeout(self.client.timeout)
         self.client.login(self.username, self.password)
         if not self.check_dir_exist(self.dir):
             self.mkdir(self.dir)
