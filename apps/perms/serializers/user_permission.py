@@ -32,11 +32,11 @@ class AssetPermedSerializer(OrgResourceModelSerializerMixin, ResourceLabelsMixin
     class Meta:
         model = Asset
         only_fields = [
-            'id', 'name', 'address', 'zone', 'platform', 'icon_url',
+            'id', 'name', 'address', 'zone', 'platform',
             'comment', 'org_id', 'is_active', 'date_verified',
             'created_by', 'date_created', 'connectivity', 'nodes', 'labels'
         ]
-        fields = only_fields + ['category', 'type'] + ['org_name']
+        fields = only_fields + ['category', 'type', 'org_name', 'icon_url']
         read_only_fields = fields
 
     @classmethod

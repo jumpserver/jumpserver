@@ -108,6 +108,16 @@ class PlatformIconTests(SimpleTestCase):
 
 
 class PlatformIconQueryTests(TestCase):
+    def test_user_group_field_projection_keeps_icons_out_of_database_fields(self):
+        platform = Platform.objects.create(name='Group icon', icon='ubuntu')
+        with tmp_to_org(Organization.default()):
+            asset = Asset.objects.create(name='Group asset', address='192.0.2.1', platform=platform)
+            queryset = Asset.objects.filter(pk=asset.pk).only(*AssetPermedSerializer.Meta.only_fields)
+            queryset = AssetPermedSerializer.setup_eager_loading(queryset)
+            data = AssetPermedSerializer(queryset, many=True).data
+        self.assertEqual(len(data), 1)
+        self.assertEqual(data[0]['icon_url'], platform.icon_url)
+
     def test_search_returns_icons_in_one_query_without_deferred_platform_reads(self):
         platform = Platform.objects.create(name='Icon search', icon='ubuntu')
         with tmp_to_org(Organization.default()):

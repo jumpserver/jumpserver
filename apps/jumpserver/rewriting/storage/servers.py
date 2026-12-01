@@ -13,7 +13,7 @@ class StaticFileServer(object):
             return NginxXAccelRedirectServer.serve(private_file)
         else:
             response = DjangoServer.serve(private_file)
-            if private_file.relative_name.startswith('img/platform-icons/'):
+            if getattr(private_file, 'relative_name', '').startswith('img/platform-icons/'):
                 response['Cache-Control'] = 'public, max-age=31536000, immutable'
                 response.headers.pop('Expires', None)
                 response['X-Content-Type-Options'] = 'nosniff'
