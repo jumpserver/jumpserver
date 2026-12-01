@@ -3,7 +3,7 @@ import os
 from itertools import islice
 
 from celery.worker import state as worker_state
-from celery.worker.control import control_command, inspect_command
+from celery.worker.control import control_command, inspect_command, revoke
 from celery.worker.request import Request
 
 from .monitor_stats import get_outcome_counts
@@ -61,7 +61,7 @@ def scheduled_requests(timer):
 
 @control_command()
 def jms_stop_task(state, task_id=None, mode=None, **kwargs):
-    """Stop only a locally observed ordinary task, never an Ansible job."""
+    """Revoke a waiting delivery or request termination of an active task."""
     if not isinstance(task_id, str) or not task_id or len(task_id) > 128:
         return {'status': 'invalid'}
     if mode not in ('waiting', 'running'):
@@ -76,25 +76,18 @@ def jms_stop_task(state, task_id=None, mode=None, **kwargs):
             return {'status': 'unavailable'}
     if request is None:
         return {'status': 'not_found'}
-    delivery = request.delivery_info or {}
-    name = getattr(request, '_type', request.name)
-    if (not isinstance(delivery, dict) or delivery.get('routing_key') != 'celery'
-            or getattr(request.task, 'queue', None) == 'ansible'
-            or name in ('ops.tasks.run_ops_job', 'ops.tasks.run_ops_job_execution')):
-        return {'status': 'unsupported_queue'}
-
     active = request in worker_state.active_requests or bool(request.time_start)
-    pool = consumer.controller.pool
-    prefork = type(pool).__module__ == 'celery.concurrency.prefork'
     if mode == 'running':
         if not active:
             return {'status': 'not_running'}
-        if not prefork:
-            return {'status': 'unsupported_pool'}
         if not request.worker_pid:
             return {'status': 'unavailable'}
-        worker_state.revoked.add(task_id)
-        request.terminate(pool, signal='SIGTERM')
+        try:
+            revoke(state, task_id, terminate=True, signal='SIGTERM')
+        except NotImplementedError:
+            # Celery records the revoke before asking the pool to terminate.
+            # Thread tasks can observe that flag but cannot be forcibly killed.
+            return {'status': 'revoke_requested'}
         return {'status': 'termination_requested'}
 
     if active:
@@ -109,14 +102,7 @@ def jms_stop_task(state, task_id=None, mode=None, **kwargs):
             worker_state.revoked.add(task_id)
             request._announce_revoked('revoked', False, None, False)
             return {'status': 'revoked'}
-        if not prefork:
-            return {'status': 'unavailable'}
-        # A prefork job may already be in the pool's input buffer. Celery will
-        # terminate its child when it accepts the task if it cannot cancel it.
-        worker_state.revoked.add(task_id)
-        request.terminate(pool, signal='SIGTERM')
-        return {'status': 'termination_requested'}
-    worker_state.revoked.add(task_id)
+    revoke(state, task_id, terminate=False)
     return {'status': 'revoke_requested'}
 
 
