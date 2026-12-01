@@ -29,13 +29,15 @@ def _b64_length(text):
 
 # The web UI (lina, luna, static/js/session-encrypt.js) sends
 #   base64(wrapped key) + ENCRYPTED_SEPARATOR + base64(cipher text)
-# Any other value, including plain text that happens to contain the
-# separator, is not an envelope.
+# Pages loaded before the separator changed use a single ':'. Both formats
+# must pass the same checks; an ordinary password containing ':' is plaintext.
+# Plaintext matching the full envelope shape remains ambiguous in keyed sessions.
 def split_browser_envelope(value):
     """Return [key_cipher, password_cipher], or None when value is not an envelope."""
     if not isinstance(value, str):
         return None
-    cipher = value.split(ENCRYPTED_SEPARATOR)
+    separator = ENCRYPTED_SEPARATOR if ENCRYPTED_SEPARATOR in value else ':'
+    cipher = value.split(separator)
     if len(cipher) != 2:
         return None
     key_cipher, password_cipher = cipher

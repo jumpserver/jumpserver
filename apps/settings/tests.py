@@ -426,17 +426,23 @@ class EncryptedLDAPBindPasswordUpdateTestCase(TestCase):
 
     def test_browser_update_is_decrypted(self):
         envelope = self.browser_envelope(self.public_key, 'new-bind-password')
-        response = self.patch(self.browser_client(), envelope)
-        self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(self.stored_password(), 'new-bind-password')
+        for separator in (ENCRYPTED_SEPARATOR, ':'):
+            with self.subTest(separator=separator):
+                value = envelope.replace(ENCRYPTED_SEPARATOR, separator)
+                response = self.patch(self.browser_client(), value)
+                self.assertEqual(response.status_code, 200, response.content)
+                self.assertEqual(self.stored_password(), 'new-bind-password')
 
     def test_undecryptable_browser_update_is_rejected_and_keeps_bind_password(self):
         # A tab still holding the public key of an older session
         envelope = self.browser_envelope(self.other_public_key, 'new-bind-password')
-        response = self.patch(self.browser_client(), envelope)
-        self.assertEqual(response.status_code, 400, response.content)
-        self.assertIn('AUTH_LDAP_BIND_PASSWORD', response.json())
-        self.assertEqual(self.stored_password(), self.existing_password)
+        for separator in (ENCRYPTED_SEPARATOR, ':'):
+            with self.subTest(separator=separator):
+                value = envelope.replace(ENCRYPTED_SEPARATOR, separator)
+                response = self.patch(self.browser_client(), value)
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertIn('AUTH_LDAP_BIND_PASSWORD', response.json())
+                self.assertEqual(self.stored_password(), self.existing_password)
 
     def test_plaintext_api_update_without_session_key_is_saved_unchanged(self):
         envelope_shaped = self.browser_envelope(self.public_key, 'x')
