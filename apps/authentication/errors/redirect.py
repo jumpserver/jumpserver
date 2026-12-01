@@ -69,10 +69,10 @@ class LoginConfirmWaitError(LoginConfirmBaseError):
 class LoginConfirmOtherError(LoginConfirmBaseError):
     error = 'login_confirm_error'
 
-    def __init__(self, ticket_id, status, username, rejection_reason=None):
+    def __init__(self, ticket_id, status, username, rejection_reason=None, *, message=None):
         self.username = username
         self.rejection_reason = rejection_reason
-        msg = const.login_confirm_error_msg.format(status=status)
+        msg = message or const.login_confirm_error_msg.format(status=status)
         super().__init__(ticket_id=ticket_id, msg=msg)
 
     def as_data(self):

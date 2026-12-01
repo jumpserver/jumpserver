@@ -21506,3 +21506,11 @@ msgstr "已提供连接凭据，请勿重复提交。"
 #: terminal/agent_views.py
 msgid "The terminal action must be authorized first"
 msgstr "请先完成终端操作授权。"
+
+#: authentication/mixins.py
+msgid "Login approval timed out and your request was rejected. Please contact your administrator."
+msgstr "登录复核已超时，本次申请已被自动驳回。请联系管理员。"
+
+#: authentication/mixins.py
+msgid "Login approval timed out and your request expired. Please contact your administrator."
+msgstr "登录复核已超时，本次申请已过期。请联系管理员。"
