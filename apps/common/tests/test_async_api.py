@@ -1,18 +1,60 @@
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+import unittest
 from threading import Event, Thread, current_thread
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
+from redis.exceptions import ConnectionError
 
 from common.api.patch import AsyncApiMixin
 
-LOCMEM_CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
-                             'LOCATION': 'async-api-tests'}}
 
-
-@override_settings(CACHES=LOCMEM_CACHES)
+@unittest.skipUnless(shutil.which('redis-server'), 'redis-server is required')
 class AsyncApiDuplicateTaskTests(SimpleTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.tempdir = tempfile.TemporaryDirectory(prefix='jms-async-api-')
+        cls.addClassCleanup(cls.tempdir.cleanup)
+        with socket.socket() as listener:
+            listener.bind(('127.0.0.1', 0))
+            port = listener.getsockname()[1]
+        cls.process = subprocess.Popen([
+            shutil.which('redis-server'), '--bind', '127.0.0.1', '--port', str(port),
+            '--save', '', '--appendonly', 'no', '--dir', cls.tempdir.name,
+        ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cls.addClassCleanup(cls.stop_redis)
+        cache_settings = override_settings(CACHES={'default': {
+            'BACKEND': 'redis_lock.django_cache.RedisCache',
+            'LOCATION': f'redis://127.0.0.1:{port}/0',
+            'KEY_PREFIX': 'async-api-tests',
+        }})
+        cache_settings.enable()
+        cls.addClassCleanup(cache_settings.disable)
+        client = cache.client.get_client(write=True)
+        cls.addClassCleanup(client.connection_pool.disconnect)
+        for _ in range(100):
+            try:
+                client.ping()
+                break
+            except ConnectionError:
+                if cls.process.poll() is not None:
+                    raise RuntimeError('Test Redis exited during startup')
+                time.sleep(0.02)
+        else:
+            raise RuntimeError('Test Redis did not start')
+
+    @classmethod
+    def stop_redis(cls):
+        cls.process.terminate()
+        cls.process.wait(timeout=5)
+
     def setUp(self):
         cache.clear()
 
@@ -101,14 +143,14 @@ class AsyncApiDuplicateTaskTests(SimpleTestCase):
             self.assertEqual(cache.get('async-test-key')['status'], 'running')
 
     def run_task(self, handler, **attrs):
-        """在后台线程运行任务, 返回 (view, cache 的 spy, 任务线程)。
-        Django 的 cache 对象是线程本地的, 续期发生在单独的线程里, 所以包住整个 cache 计数"""
+        """Claim and run a task, returning (view, update spy, worker)."""
         view = self.make_view()
         view.async_cache_keepalive_interval = 0.05
         for name, value in attrs.items():
             setattr(view, name, value)
-        spy = Mock(wraps=cache)
-        patcher = patch('common.api.patch.cache', spy)
+        self.assertTrue(view.claim_async_task())
+        spy = Mock(wraps=view.update_async_task)
+        patcher = patch.object(view, 'update_async_task', spy)
         patcher.start()
         self.addCleanup(patcher.stop)
         worker = Thread(target=view.do_in_thread_with_keepalive, args=(handler,))
@@ -126,16 +168,16 @@ class AsyncApiDuplicateTaskTests(SimpleTestCase):
         view, spy, worker = self.run_task(handler)
         started.wait(5)
         Event().wait(0.3)
-        touched_while_running = spy.touch.call_count
+        touched_while_running = spy.call_count
         release.set()
         worker.join(5)
-        calls_after_finish = spy.touch.call_count
+        calls_after_finish = spy.call_count
         Event().wait(0.2)
 
-        self.assertGreater(touched_while_running, 0)
-        spy.touch.assert_called_with(view.async_cache_key, view.async_cache_timeout)
+        self.assertGreater(touched_while_running, 1)
+        spy.assert_any_call(view.initial_data)
         # 任务结束后不再续期
-        self.assertLessEqual(spy.touch.call_count - calls_after_finish, 1)
+        self.assertLessEqual(spy.call_count - calls_after_finish, 1)
         self.assertEqual(cache.get(view.async_cache_key)['status'], 'ok')
 
     def test_keepalive_stops_when_task_fails(self):
@@ -145,11 +187,11 @@ class AsyncApiDuplicateTaskTests(SimpleTestCase):
 
         view, spy, worker = self.run_task(handler)
         worker.join(5)
-        count = spy.touch.call_count
+        count = spy.call_count
         Event().wait(0.2)
 
-        self.assertGreater(count, 0)
-        self.assertLessEqual(spy.touch.call_count - count, 1)
+        self.assertGreater(count, 1)
+        self.assertLessEqual(spy.call_count - count, 1)
         self.assertEqual(cache.get(view.async_cache_key)['status'], 'error')
 
     def test_keepalive_stops_after_max_duration(self):
@@ -159,9 +201,81 @@ class AsyncApiDuplicateTaskTests(SimpleTestCase):
         self.addCleanup(worker.join, 5)
         self.addCleanup(release.set)
         Event().wait(0.5)
-        count = spy.touch.call_count
+        count = spy.call_count
         Event().wait(0.3)
 
-        self.assertGreater(count, 0)
-        self.assertEqual(spy.touch.call_count, count)
+        self.assertGreater(count, 1)
+        self.assertEqual(spy.call_count, count)
         self.assertEqual(cache.get(view.async_cache_key)['status'], 'running')
+
+    def test_expired_task_cannot_overwrite_retry_result(self):
+        for outcome in ('ok', 'error'):
+            with self.subTest(old_task_outcome=outcome):
+                cache.clear()
+                started, release = Event(), Event()
+
+                def old_handler():
+                    started.set()
+                    release.wait(5)
+                    if outcome == 'error':
+                        raise RuntimeError('old download failed')
+                    return SimpleNamespace(data={'run': 'old'}, status_code=200)
+
+                old = self.make_view()
+                old.async_cache_timeout = 0.15
+                old.async_cache_keepalive_interval = 0.02
+                old.async_cache_keepalive_max = 0.1
+                self.assertTrue(old.claim_async_task())
+                worker = Thread(target=old.do_in_thread_with_keepalive, args=(old_handler,))
+                worker.start()
+                try:
+                    self.assertTrue(started.wait(5))
+                    deadline = time.monotonic() + 3
+                    while cache.get(old.async_cache_key) is not None and time.monotonic() < deadline:
+                        Event().wait(0.02)
+                    self.assertIsNone(cache.get(old.async_cache_key))
+
+                    retry = self.make_view()
+                    self.assertTrue(retry.claim_async_task())
+                    retry.do_in_thread(lambda: SimpleNamespace(data={'run': 'retry'}, status_code=200))
+                    expected = cache.get(retry.async_cache_key)
+                    self.assertEqual(expected['status'], 'ok')
+                    self.assertEqual(expected['resp']['data'], {'run': 'retry'})
+                    release.set()
+                    worker.join(5)
+                    self.assertFalse(worker.is_alive())
+                    self.assertEqual(cache.get(retry.async_cache_key), expected)
+                finally:
+                    release.set()
+                    worker.join(5)
+
+    def test_old_keepalive_cannot_extend_new_task(self):
+        old = self.make_view()
+        self.assertTrue(old.claim_async_task())
+        cache.delete(old.async_cache_key)
+        retry = self.make_view()
+        retry.async_cache_timeout = 0.15
+        self.assertTrue(retry.claim_async_task())
+        done = Mock()
+        done.wait.side_effect = (False, True)
+        old._keep_async_cache_alive(done)
+
+        # An old heartbeat must not renew the new task using the old 600s TTL.
+        client = cache.client
+        ttl = client.get_client(write=True).pttl(client.make_key(retry.async_cache_key))
+        self.assertGreater(ttl, 0)
+        self.assertLessEqual(ttl, 150)
+        self.assertEqual(cache.get(retry.async_cache_key), retry.initial_data)
+
+    def test_worker_that_lost_its_claim_does_not_start(self):
+        old = self.make_view()
+        self.assertTrue(old.claim_async_task())
+        cache.delete(old.async_cache_key)
+        retry = self.make_view()
+        self.assertTrue(retry.claim_async_task())
+        handler = Mock(return_value=SimpleNamespace(data={'run': 'old'}, status_code=200))
+
+        old.do_in_thread(handler)
+
+        handler.assert_not_called()
+        self.assertEqual(cache.get(retry.async_cache_key), retry.initial_data)
