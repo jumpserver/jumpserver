@@ -121,6 +121,7 @@ def _serialize_search_asset(asset, node=None, detached=False):
                 'name': asset.name,
                 'address': asset.address,
                 'platform_type': platform.type,
+                'icon_url': asset.icon_url,
                 'node_id': node_id,
                 'node_key': node_key,
                 'orphan': orphan,
@@ -194,6 +195,8 @@ def _search_assets(
         .only(
             'id', 'name', 'address', 'platform_id', 'is_active',
             'platform__type', 'platform__category',
+            'platform__icon', 'platform__name', 'platform__internal',
+            'platform__icon_file',
         )
         .order_by('name', 'address', 'id')[:limit + 1]
     )

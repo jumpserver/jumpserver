@@ -23,6 +23,7 @@ __all__ = [
 
 class AssetPermedSerializer(OrgResourceModelSerializerMixin, ResourceLabelsMixin):
     """ 被授权资产的数据结构 """
+    icon_url = serializers.ReadOnlyField()
     platform = ObjectRelatedField(required=False, queryset=Platform.objects, label=_('Platform'))
     category = LabeledChoiceField(choices=Category.choices, read_only=True, label=_('Category'))
     type = LabeledChoiceField(choices=AllTypes.choices(), read_only=True, label=_('Type'))
@@ -31,7 +32,7 @@ class AssetPermedSerializer(OrgResourceModelSerializerMixin, ResourceLabelsMixin
     class Meta:
         model = Asset
         only_fields = [
-            'id', 'name', 'address', 'zone', 'platform',
+            'id', 'name', 'address', 'zone', 'platform', 'icon_url',
             'comment', 'org_id', 'is_active', 'date_verified',
             'created_by', 'date_created', 'connectivity', 'nodes', 'labels'
         ]

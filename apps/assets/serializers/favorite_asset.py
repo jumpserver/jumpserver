@@ -110,6 +110,7 @@ class FavoriteAssetSerializer(BulkSerializerMixin, serializers.ModelSerializer):
                 'type': 'asset',
                 'data': {
                     'platform_type': platform.type,
+                    'icon_url': asset.icon_url,
                     'org_name': asset.org_name,
                     'name': asset.name,
                     'address': asset.address,
