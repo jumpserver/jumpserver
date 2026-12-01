@@ -8,7 +8,7 @@ from unittest import TestCase
 from django.db import NotSupportedError, models
 from django.db.backends.mysql.base import DatabaseWrapper as MySQLDatabaseWrapper
 
-from common.db.backends.mysql57.base import DatabaseWrapper
+from jumpserver.db.backends.mysql57.base import DatabaseWrapper
 
 
 SETTINGS_PROBE = '''
@@ -42,8 +42,8 @@ class MySQL57SettingsTests(TestCase):
     def test_compatibility_requires_explicit_opt_in(self):
         for config, environment, expected in (
             ({}, {}, 'django.db.backends.mysql'),
-            ({'DB_MYSQL57_COMPAT': True}, {}, 'common.db.backends.mysql57'),
-            ({}, {'DB_MYSQL57_COMPAT': 'true'}, 'common.db.backends.mysql57'),
+            ({'DB_MYSQL57_COMPAT': True}, {}, 'jumpserver.db.backends.mysql57'),
+            ({}, {'DB_MYSQL57_COMPAT': 'true'}, 'jumpserver.db.backends.mysql57'),
             ({}, {'DB_MYSQL57_COMPAT': 'false'}, 'django.db.backends.mysql'),
             ({}, {'DB_MYSQL57_COMPAT': '0'}, 'django.db.backends.mysql'),
             ({'DB_MYSQL57_COMPAT': False}, {'DB_MYSQL57_COMPAT': 'true'}, 'django.db.backends.mysql'),
