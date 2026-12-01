@@ -37,28 +37,65 @@ def get_multi_object_storage(name=None):
 
 def get_object_storages(preferred=None):
     """
-    按查找顺序返回 [(存储名, 存储)]: 优先存储在前, 其余在后, 每个存储只出现一次。
+    返回按查找顺序、用到时才初始化的存储, 见 ObjectStorages。
     存储配置一次查完后释放数据库连接, 后面都是访问外部存储的网络操作, 可能很耗时。
     """
     configs = get_replay_storage_configs()
-    names = list(configs)
-    if preferred in configs:
-        names.remove(preferred)
-        names.insert(0, preferred)
     close_idle_db_connections()
-
-    storages = []
-    for name in names:
-        try:
-            storages.append((name, jms_storage.get_object_storage(configs[name])))
-        except Exception as e:
-            logger.error('Init replay storage {} error: {}'.format(name, e))
-    return storages
+    return ObjectStorages(configs, preferred)
 
 
 def is_storage_available(storage):
     is_available = getattr(storage, 'is_available', None)
     return is_available() if is_available else True
+
+
+class ObjectStorages(object):
+    """
+    按查找顺序迭代 (存储名, 存储): 优先存储在前, 其余在后, 每个存储只出现一次。
+    存储在迭代到时才初始化, 在优先存储里找到文件时不会初始化其他存储,
+    其他存储初始化失败或很慢 (如 FTP 初始化时就会连接) 不影响从优先存储下载。
+    初始化结果会缓存, 多次迭代 (如下载多个分段文件) 不会重复初始化。
+    """
+
+    def __init__(self, configs, preferred=None):
+        self.configs = configs
+        self.names = list(configs)
+        if preferred in configs:
+            self.names.remove(preferred)
+            self.names.insert(0, preferred)
+        self._storages = {}
+        self._unavailable = []
+
+    def __bool__(self):
+        return bool(self.names)
+
+    def __iter__(self):
+        # 记录本次遍历中不可用的存储 (初始化失败, 或调用方用完后不可用)。
+        # 不可用状态有过期时间, 后面的存储很慢时遍历完再查可能已经过期, 所以每个存储用完马上记录
+        self._unavailable = []
+        for name in self.names:
+            storage = self._get_storage(name)
+            if storage is None:
+                self._unavailable.append(name)
+                continue
+            yield name, storage
+            if not is_storage_available(storage):
+                self._unavailable.append(name)
+
+    def _get_storage(self, name):
+        if name not in self._storages:
+            try:
+                storage = jms_storage.get_object_storage(self.configs[name])
+            except Exception as e:
+                logger.error('Init replay storage {} error: {}'.format(name, e))
+                storage = None
+            self._storages[name] = storage
+        return self._storages[name]
+
+    def get_unavailable_names(self):
+        # 最近一次完整遍历中不可用的存储
+        return list(self._unavailable)
 
 
 class BaseStorageHandler(object):
@@ -85,12 +122,10 @@ class BaseStorageHandler(object):
             msg = f"Not found {self.NAME} file, and not remote storage set"
             return None, msg
 
-        msg, unavailable = f'Not found {self.NAME} file', []
+        msg = f'Not found {self.NAME} file'
         for name, storage in storages:
             remote_path, local_path = self.get_file_path(storage=storage)
             if not remote_path:
-                if not is_storage_available(storage):
-                    unavailable.append(name)
                 continue
 
             # 保存到storage的路径
@@ -99,12 +134,16 @@ class BaseStorageHandler(object):
             if not os.path.isdir(target_dir):
                 make_dirs(target_dir, exist_ok=True)
 
-            # 直接从找到文件的存储下载, 不再重新探测所有存储
-            ok, err = storage.download(remote_path, target_path)
+            # 直接从找到文件的存储下载, 不再重新探测所有存储; 下载出错时继续查其他存储
+            try:
+                ok, err = storage.download(remote_path, target_path)
+            except Exception as e:
+                ok, err = False, e
             if ok:
                 url = default_storage.url(local_path)
                 return local_path, url
             msg = f'Failed download {self.NAME} file from {name}: {err}'
+        unavailable = storages.get_unavailable_names()
         if unavailable:
             msg += ', unavailable storages: {}'.format(', '.join(unavailable))
         logger.error(msg)
