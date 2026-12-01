@@ -10,7 +10,7 @@ dependencies = [
     'ansible-core',
     'ansible==9.13.0',
     'ansible-runner',
-    'jms-ansible-executor==0.1.0',
+    'jms-ansible-executor==0.1.1',
     'asn1crypto==1.5.1',
     'bcrypt==4.0.1',
     'billiard==4.2.1',
@@ -118,7 +118,7 @@ dependencies = [
     'ua-parser>=00.18.0',
     'user-agents>=02.2.0',
     'django-cors-headers>=04.3.0',
-    'mistune==2.0.3',
+    'mistune==3.3.4',
     'openai>=01.29.0',
     'xlsxwriter>=03.1.9',
     'exchangelib>=05.1.0',
@@ -129,7 +129,7 @@ dependencies = [
     'distro==1.9.0',
     'elasticsearch7==7.17.13',
     'elasticsearch8==8.13.2',
-    'azure-identity==1.16.0',
+    'azure-identity==1.16.1',
     'azure-keyvault-secrets==4.9.0',
     "psycopg2-binary==2.9.12",
     'pycountry>=024.6.1',
@@ -185,6 +185,11 @@ xpack = [
     'aliyun-python-sdk-ecs==4.24.64',
     'keystoneauth1==5.2.1',
     'oracledb==3.4.2',
+    'PyMySQL==1.2.4',
+    'clickhouse-driver==0.2.11',
+    'sqlparse==0.6.0',
+    'dmPython==2.6.1; sys_platform == "linux"',
+    'ibm-db==3.3.0; platform_machine != "aarch64"',
     'protobuf>=5.29.6',
     'ucloud-sdk-python3==0.11.50',
     'huaweicloudsdkecs==3.1.52',
@@ -201,7 +206,7 @@ xpack = [
 [tool.uv.sources]
 ansible-core = { url = "https://github.com/jumpserver-dev/ansible/archive/refs/tags/v2.16.18.6.zip" }
 ansible-runner = { url = "https://github.com/jumpserver-dev/ansible-runner/archive/refs/tags/v2.4.0.2.zip" }
-jms-ansible-executor = { url = "https://github.com/jumpserver/ansible-executor/archive/refs/tags/v0.1.0.zip" }
+jms-ansible-executor = { url = "https://github.com/jumpserver/ansible-executor/archive/refs/tags/v0.1.1.zip" }
 django-cas-ng = { url = "https://github.com/ibuler/django-cas-ng/releases/download/v4.3.2/django-cas-ng-4.3.2.zip" }
 django-radius = { url = "https://github.com/ibuler/django-radius/archive/refs/tags/1.5.0.zip" }
 redis = { url = "https://github.com/jumpserver-dev/redis-py/archive/refs/tags/v5.0.3.zip" }

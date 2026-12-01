@@ -790,6 +790,12 @@ class Config(dict):
         'SESSION_SAVE_EVERY_REQUEST': False,
         'SESSION_RENEW_ON_REQUEST': False,
         'SERVER_REPLAY_STORAGE': {},
+        # S3 类对象存储（MinIO 等）的连接超时、读超时（秒）、单次请求最大尝试次数,
+        # 以及连不上后多少秒内跳过该存储
+        'OBJECT_STORAGE_CONNECT_TIMEOUT': 5,
+        'OBJECT_STORAGE_READ_TIMEOUT': 60,
+        'OBJECT_STORAGE_MAX_ATTEMPTS': 2,
+        'OBJECT_STORAGE_UNAVAILABLE_TTL': 60,
         'SECURITY_DATA_CRYPTO_ALGO': None,
         'GMSSL_ENABLED': False,
         # 操作日志变更字段的存储ES配置
@@ -825,6 +831,7 @@ class Config(dict):
 
         'PERM_SINGLE_ASSET_TO_UNGROUP_NODE': False,
         'TICKET_AUTHORIZE_DEFAULT_TIME': 7,
+        'TICKET_ATTACHMENT_RETENTION_DAYS': 30,
         'TICKET_AUTHORIZE_DEFAULT_TIME_UNIT': 'day',
         'PERIOD_TASK_ENABLED': True,
         'TERMINAL_TELNET_REGEX': '',
@@ -887,6 +894,10 @@ class Config(dict):
         # Suggestion api
         'SUGGESTION_LIMIT': 10,
 
+        'MCP_ENABLED': False,
+        'MCP_DCR_ENABLED': False,
+        'MCP_PUBLIC_URL': '',
+        'MCP_DCR_REGISTRATIONS_PER_MINUTE': 30,
         'VENDOR': 'JumpServer',
 
         # JDMC

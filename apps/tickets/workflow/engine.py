@@ -17,7 +17,10 @@ from orgs.utils import current_org, tmp_to_org
 from tickets.models import (
     Ticket, Workflow, WorkflowInstance, WorkflowNodeInstance, ApprovalTask, WorkflowEvent,
 )
-from .approvers import available_users, resolve_approvers, user_snapshot, excluded_approver_ids
+from .approvers import (
+    available_users, resolve_approvers, user_snapshot, excluded_approver_ids, selected_users,
+    bind_acl_reviewers,
+)
 from .conditions import evaluate_condition
 from .const import InstanceState, NodeState, TaskState
 from .definition import json_snapshot
@@ -44,7 +47,7 @@ class WorkflowEngine:
         return event
 
     @transaction.atomic
-    def start(self, ticket, workflow, context):
+    def start(self, ticket, workflow, context, *, acl_reviewers=None):
         self._check_org(ticket.org_id, allow_root=get_ticket_plugin(ticket.type).allow_global)
         # Serialize duplicate submission independently of which definition was selected.
         ticket = Ticket.objects.select_for_update().get(pk=ticket.pk)
@@ -79,6 +82,20 @@ class WorkflowEngine:
             raise WorkflowConfigurationError(gettext('A workflow requires an applicant.'))
         # Identity is authoritative; adapters may add department/manager metadata.
         applicant.update(user_snapshot(ticket.applicant))
+        selections = {}
+        for node in version.nodes.filter(type='approval', config__approvers__type='user_selector'):
+            users = selected_users(node.config['approvers']['value'], ticket.org_id)
+            ids = [str(pk) for pk in users.order_by('id').values_list('pk', flat=True)[:1001]]
+            if not 1 <= len(ids) <= 1000:
+                raise WorkflowConfigurationError(gettext(
+                    'An approval node must resolve between 1 and 1000 eligible approvers.'
+                ))
+            selections[node.key] = ids
+        snapshot.pop('approver_selections', None)
+        if selections:
+            snapshot['approver_selections'] = selections
+        bind_acl_reviewers(snapshot, version, acl_reviewers, ticket.org_id)
+        snapshot = json_snapshot(snapshot)
         with tmp_to_org(ticket.org_id):
             instance = WorkflowInstance.objects.create(
                 ticket=ticket, version=version, applicant=ticket.applicant,
@@ -148,8 +165,9 @@ class WorkflowEngine:
                 added = [user for user in users if user.pk not in existing]
                 if added:
                     instance.ticket.cc_users.add(*added)
-                run.result = {'recipients': [user_snapshot(user) for user in added]}
-                self._event(instance, 'cc.added', node=run, **run.result)
+                run.result = {'recipients': [user_snapshot(user) for user in users]}
+                self._event(instance, 'cc.added', node=run, **run.result,
+                            added_recipients=[user_snapshot(user) for user in added])
             self._complete_node(instance, run)
             if node.type == 'end':
                 self._finish(instance, InstanceState.approved)
@@ -300,10 +318,16 @@ class WorkflowEngine:
         return instance
 
     @transaction.atomic
-    def expire(self, instance):
+    def expire(self, instance, *, task_log=None):
         instance = self._lock_instance(instance.pk)
+        expired = False
         if instance.state == InstanceState.running:
             run = instance.node_instances.select_related('node').filter(state=NodeState.running).first()
             if run:
-                self._expire_if_due(instance, run)
+                expired = self._expire_if_due(instance, run)
+        if task_log:
+            if expired:
+                task_log.processed += 1
+            else:
+                task_log.skip(gettext('The workflow has changed or its approval deadline has not elapsed.'))
         return instance

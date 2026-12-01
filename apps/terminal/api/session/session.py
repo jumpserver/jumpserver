@@ -6,6 +6,7 @@ import tarfile
 from django.conf import settings
 from django.core.cache import cache
 from django.core.files.storage import default_storage
+from django.db import transaction
 from django.db.models import F
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404, reverse
@@ -25,6 +26,7 @@ from audits.handler import create_or_update_operate_log
 from audits.utils import record_operate_log_and_activity_log
 from common.api import AsyncApiMixin, ReportExportMixin
 from common.const.http import GET, POST
+from common.db.utils import close_idle_db_connections
 from common.drf.filters import BaseFilterSet
 from common.drf.filters import DatetimeRangeFilterBackend
 from common.drf.renders import PassthroughRenderer
@@ -37,7 +39,7 @@ from orgs.mixins.api import OrgBulkModelViewSet
 from orgs.utils import tmp_to_root_org, tmp_to_org
 from rbac.permissions import RBACPermission
 from terminal import serializers
-from terminal.const import TerminalType
+from terminal.const import TerminalType, LoginFrom
 from terminal.models import Session
 from terminal.permissions import IsSessionAssignee
 from terminal.reporting import SessionReportExporter
@@ -66,6 +68,10 @@ class MySessionAPIView(generics.ListAPIView):
 
 
 class SessionFilterSet(BaseFilterSet):
+    category = filters.ChoiceFilter(
+        choices=[('agent', gettext_lazy('Agent')), ('user', gettext_lazy('User operation'))],
+        method='filter_category', label=gettext_lazy('Operation type'),
+    )
     user = filters.CharFilter(
         lookup_expr='iexact', label=gettext_lazy('User name')
     )
@@ -83,8 +89,16 @@ class SessionFilterSet(BaseFilterSet):
         model = Session
         fields = [
             "user", "user_id", "asset", "asset_id", "account", "remote_addr",
-            "protocol", "is_finished", 'login_from', 'terminal'
+            "protocol", "is_finished", 'login_from', 'terminal', 'category'
         ]
+
+    @staticmethod
+    def filter_category(queryset, name, value):
+        return (
+            queryset.filter(login_from=LoginFrom.AG)
+            if value == 'agent'
+            else queryset.exclude(login_from=LoginFrom.AG)
+        )
 
     @staticmethod
     def filter_terminal(queryset, name, value):
@@ -116,6 +130,15 @@ class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
     }
     permission_classes = [RBACPermission]
 
+    @classmethod
+    def as_view(cls, actions=None, **initkwargs):
+        view = super().as_view(actions, **initkwargs)
+        # 下载录像要从外部存储拉取并打包, 耗时取决于录像大小, 放在请求事务 (ATOMIC_REQUESTS)
+        # 里会产生长事务。只对下载路由关闭请求事务, 其他路由不受影响
+        if actions and set(actions.values()) == {'download'}:
+            view = transaction.non_atomic_requests(view)
+        return view
+
     def get_permissions(self):
         if self.action == 'retrieve':
             self.permission_classes = [RBACPermission | IsSessionAssignee]
@@ -146,6 +169,8 @@ class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
             data = data_to_json(serializer.data)
             f.write(data)
 
+        # 打包大文件比较耗时, 先释放数据库连接
+        close_idle_db_connections()
         with tarfile.open(offline_path, 'w') as f:
             f.add(replay_path, arcname=replay_filename)
             f.add(meta_path, arcname=meta_filename)

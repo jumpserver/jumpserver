@@ -239,6 +239,15 @@ class SSHCAOpenBaoSerializer(serializers.Serializer):
         validators=[validate_ssh_ca_source_addresses]
     )
 
+    def validate(self, attrs):
+        address_field = 'SSH_CA_OPENBAO_ADDR'
+        current_address = settings.SSH_CA_OPENBAO_ADDR or settings.VAULT_OPENBAO_ADDR
+        new_address = attrs.get(address_field, settings.SSH_CA_OPENBAO_ADDR)
+        # Pinning the inherited Vault address does not change the destination.
+        if (new_address or settings.VAULT_OPENBAO_ADDR) != current_address:
+            validate_secret_destination(attrs, 'SSH_CA_OPENBAO_TOKEN', (address_field,))
+        return attrs
+
 
 class HashicorpKVSerializer(BaseVaultSettingSerializer, serializers.Serializer):
     PREFIX_TITLE = _('HCP Vault')
@@ -348,6 +357,12 @@ class ChatAISettingSerializer(serializers.Serializer):
 
 class TicketSettingSerializer(serializers.Serializer):
     PREFIX_TITLE = _('Ticket')
+
+    TICKET_ATTACHMENT_RETENTION_DAYS = serializers.IntegerField(
+        min_value=1, max_value=3650, required=False, label=_('Attachment retention days'),
+        help_text=_('Days to retain attachments from ticket submission, regardless of ticket status. '
+                    'Changes apply to existing attachments; deleted files cannot be recovered.'),
+    )
 
     TICKETS_ENABLED = serializers.BooleanField(required=False, default=True, label=_("Ticket"))
     TICKETS_DIRECT_APPROVE = serializers.BooleanField(

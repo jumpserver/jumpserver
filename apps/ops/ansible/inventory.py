@@ -10,6 +10,7 @@ from collections import defaultdict
 from django.utils.translation import gettext as _
 
 from assets import const
+from assets.clickhouse import CLICKHOUSE_HTTP_PROTOCOL
 from .utils import escape_jinja2_syntax
 
 __all__ = ['JMSInventory']
@@ -150,8 +151,18 @@ class JMSInventory:
 
     @staticmethod
     def make_protocol_setting_vars(host, protocols):
+        spec = host['jms_asset'].get('spec_info', {})
+        options = {key: spec.get(key) for key in (
+            'use_ssl', 'allow_invalid_cert', 'ca_cert', 'client_cert', 'client_key',
+        ) if spec.get(key) is not None}
+        options['server_name'] = host['jms_asset'].get('origin_address', host['jms_asset']['address'])
+        options['tenant_mode'] = 'mysql'
+        host['jms_asset']['database_options'] = options
         # 针对协议的特殊处理
         for p in protocols:
+            if p.name == 'mysql':
+                setting = getattr(p, 'setting', {}) or {}
+                options['tenant_mode'] = setting.get('tenant_mode', 'mysql')
             if p.name == 'ssh':
                 if hasattr(p, 'setting'):
                     setting = getattr(p, 'setting')
@@ -200,6 +211,20 @@ class JMSInventory:
                 host['jms_asset']['mongodb_connection_options'] = [
                     connection_options
                 ]
+            if p.name == 'ldap':
+                setting = getattr(p, 'setting', {}) or {}
+                host['jms_asset']['ldap_security'] = (
+                    setting.get('security') or 'ldaps'
+                )
+                host['jms_asset']['ldap_allow_invalid_cert'] = bool(
+                    setting.get('allow_invalid_cert', False)
+                )
+                host['jms_asset']['ldap_tls_server_name'] = escape_jinja2_syntax(
+                    str(setting.get('tls_server_name') or '').strip()
+                )
+                host['jms_asset']['ldap_ca_cert'] = escape_jinja2_syntax(
+                    str(setting.get('ca_cert') or '').strip()
+                )
 
     def make_account_vars(self, host, asset, account, automation, protocol, platform, gateway, path_dir,
                           ansible_config):
@@ -269,7 +294,10 @@ class JMSInventory:
         protocol_priority = {'ssh': 10, 'winrm': 9, ansible_connection: 1}
         if self.protocol:
             protocol_priority.update({self.protocol: 0})
-        protocol_sorted = sorted(protocols, key=lambda x: protocol_priority.get(x.name, 999))
+        protocol_sorted = sorted(
+            (p for p in protocols if p.name != CLICKHOUSE_HTTP_PROTOCOL),
+            key=lambda p: protocol_priority.get(p.name, 999),
+        )
         protocol = protocol_sorted[0] if protocol_sorted else invalid_protocol
         return protocol
 
@@ -277,6 +305,9 @@ class JMSInventory:
     def fill_ansible_config(ansible_config, protocol):
         if protocol.name in ('ssh', 'winrm', 'rdp'):
             ansible_config['ansible_connection'] = protocol.name
+        if protocol.name == 'ldap':
+            # LDAP methods run local Python modules; gateways tunnel the port.
+            ansible_config['ansible_connection'] = 'local'
         if protocol.name == 'winrm':
             if protocol.setting.get('use_ssl', False):
                 ansible_config['ansible_winrm_scheme'] = 'https'
@@ -335,6 +366,7 @@ class JMSInventory:
                 host['jms_asset'].get('oracle_sysdba', False)
             )
             host['jms_account']['mode'] = 'sysdba' if use_sysdba else None
+            host['jms_asset']['database_options']['sysdba'] = bool(use_sysdba)
 
         ansible_config = self.fill_ansible_config(ansible_config, protocol)
         host.update(ansible_config)

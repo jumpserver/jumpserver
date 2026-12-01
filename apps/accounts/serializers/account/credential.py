@@ -11,11 +11,13 @@ from accounts.models import (
     IntegrationApplication,
 )
 from common.serializers.fields import ObjectRelatedField
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, Prefetch
 from django.utils.translation import gettext_lazy as _
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 
 __all__ = [
     'ApplicationCredentialSerializer', 'ApplicationCredentialListSerializer',
@@ -76,6 +78,7 @@ class ApplicationCredentialSerializer(BulkOrgResourceModelSerializer):
     precheck = serializers.SerializerMethodField()
     mode = serializers.ChoiceField(choices=['alternating_rotation'], default='alternating_rotation')
     subscription_all_authorized = serializers.BooleanField(required=False)
+    source_no_traffic_days = serializers.FloatField(required=False)
 
 
     @staticmethod
@@ -127,7 +130,7 @@ class ApplicationCredentialSerializer(BulkOrgResourceModelSerializer):
             'mode', 'asset', 'account', 'alternate_account', 'subscription_accounts',
             'subscription_all_authorized',
             'active_account', 'revision', 'status', 'rotation_phase', 'is_active',
-            'source_no_traffic_days', 'verify_before_switch',
+            'source_no_traffic_minutes', 'source_no_traffic_days', 'verify_before_switch',
             'date_last_rotated', 'applications_amount',
         ]
         fields = fields_small + [
@@ -177,6 +180,13 @@ class ApplicationCredentialSerializer(BulkOrgResourceModelSerializer):
 
     def validate(self, attrs):
         from accounts.credential_rotation.preflight import check_ownership
+        days = attrs.pop('source_no_traffic_days', None)
+        if days is not None and 'source_no_traffic_minutes' not in attrs:
+            try:
+                days = serializers.IntegerField(min_value=1, max_value=3650).run_validation(days)
+            except serializers.ValidationError as exc:
+                raise serializers.ValidationError({'source_no_traffic_days': exc.detail})
+            attrs['source_no_traffic_minutes'] = days * 24 * 60
         attrs = self.validate_accounts(attrs)
         accounts = [
             attrs.get('account', getattr(self.instance, 'account', None)),
@@ -242,7 +252,7 @@ class ApplicationCredentialSerializer(BulkOrgResourceModelSerializer):
             if precheck and precheck['status'] == 'checking':
                 raise serializers.ValidationError(_('Credential settings cannot be changed during rotation.'))
         if self.instance and self.instance.status != ApplicationCredential.Status.idle:
-            for field in ('account', 'alternate_account', 'is_active', 'source_no_traffic_days', 'verify_before_switch'):
+            for field in ('account', 'alternate_account', 'is_active', 'source_no_traffic_minutes', 'verify_before_switch'):
                 if field in attrs and attrs[field] != getattr(self.instance, field):
                     raise serializers.ValidationError(_('Credential settings cannot be changed during rotation.'))
             if 'applications' in attrs and {
@@ -750,14 +760,18 @@ class CredentialAccessWizardSerializer(serializers.Serializer):
         application = self.context['application']
         if not application.is_active:
             raise serializers.ValidationError(_('The application is disabled.'))
-        if attrs['type'] == CredentialClientInstance.Type.agent and not attrs['app_user']:
+        is_agent = attrs['type'] == CredentialClientInstance.Type.agent
+        if is_agent and not attrs['app_user']:
             raise serializers.ValidationError({'app_user': _('This field is required for Agent access.')})
+        configured_rule = is_agent and attrs['agent_setup'] != 'delivery'
+        follows_rotation = attrs['agent_setup'] == 'rotation' or attrs['allow_account_switch']
+        if configured_rule and follows_rotation and not settings.XPACK_LICENSE_IS_VALID:
+            raise PermissionDenied(_('A valid license is required'), code='license_required')
         path = attrs['install_path']
         if not path.startswith('/') or path == '/' or any(char in path for char in '\n\r\x00'):
             raise serializers.ValidationError({'install_path': _('Enter an absolute installation directory.')})
         unit = attrs['systemd_unit'].strip()
-        configured_rule = attrs['type'] == 'agent' and attrs['agent_setup'] != 'delivery'
-        if attrs['type'] == 'agent':
+        if is_agent:
             application.assert_account_limit()
             if attrs['store_scope'] == 'selected':
                 selected = attrs['store_accounts']

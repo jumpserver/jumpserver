@@ -1434,10 +1434,21 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
         assets = assets or []
         if self._is_nonfatal_runner_timeout(e):
             cb = getattr(runner, "cb", None)
-            if cb and cb.finished:
+            if cb:
+                summary = getattr(cb, "summary", None)
+                has_host_summary = any(
+                    bool((summary or {}).get(key))
+                    for key in ("ok", "failures", "dark", "skipped")
+                )
+                if not has_host_summary and hasattr(cb, "playbook_on_stats"):
+                    try:
+                        cb.playbook_on_stats({})
+                    except Exception as rebuild_err:
+                        print("summary rebuild failed: {}".format(rebuild_err))
                 with safe_atomic_db_connection():
                     self.on_runner_success(runner, cb)
-                return True
+                print("Runner timeout but playbook exited normally, ignore fail mark")
+            return True
 
         waiting = self.get_waiting_host_groups(runner)
         waiting_detail = self.format_waiting_host_groups(waiting)

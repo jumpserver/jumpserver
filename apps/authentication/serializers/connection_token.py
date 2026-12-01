@@ -73,9 +73,9 @@ class ConnectionACLBatchInputSerializer(ConnectionACLInputSerializer):
 
 
 class ConnectionTokenSerializer(OrgResourceModelSerializerMixin):
-    account_preparation_required = serializers.SerializerMethodField()
+    account_preparation_required = serializers.SerializerMethodField(label=_('Account preparation required'))
     acl = serializers.SerializerMethodField()
-    is_active = serializers.SerializerMethodField()
+    is_active = serializers.SerializerMethodField(label=_('Active'))
     expire_time = serializers.IntegerField(read_only=True, label=_('Expired time'))
     input_secret = EncryptedField(
         label=_("Input secret"), max_length=40960, required=False, allow_blank=True
@@ -169,7 +169,11 @@ class ConnectionTokenSerializer(OrgResourceModelSerializerMixin):
 
     def create(self, validated_data):
         request = self.context.get('request')
-        if request:
+        if self.context.get('verified_remote_addr') is not None:
+            # Set only by the internal connection service after component
+            # authentication, never from a submitted serializer field.
+            validated_data['remote_addr'] = self.context['verified_remote_addr']
+        elif request:
             validated_data['remote_addr'] = get_request_ip_or_data(request)
         return super().create(validated_data)
 

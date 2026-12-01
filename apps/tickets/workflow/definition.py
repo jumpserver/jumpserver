@@ -7,7 +7,57 @@ from uuid import UUID
 from .conditions import validate_condition
 from .errors import WorkflowConfigurationError
 
-RESOLVERS = {'user', 'user_group', 'role', 'org_admin', 'asset_owner'}
+RESOLVERS = {
+    'user', 'user_group', 'role', 'org_admin', 'asset_owner', 'user_selector', 'acl_reviewers',
+}
+ACL_TICKET_TYPES = {'login_confirm', 'login_asset_confirm', 'command_confirm'}
+
+
+def validate_user_filter_string(value, match):
+    if match == 'in':
+        if (not isinstance(value, list) or not value
+                or any(not isinstance(v, str) for v in value)):
+            raise ValueError('Invalid user filter.')
+    elif (match not in ('exact', 'not', 'contains', 'startswith', 'endswith', 'regex')
+          or not isinstance(value, str)):
+        raise ValueError('Invalid user filter.')
+    if match == 'regex':
+        try:
+            re.compile(value)
+        except re.error as exc:
+            raise ValueError('Invalid user filter.') from exc
+
+
+def validate_user_filter_attribute(attr):
+    if (not isinstance(attr, dict) or attr.keys() - {'name', 'match', 'value', 'rel', 'index'}
+            or 'name' not in attr or 'value' not in attr):
+        raise ValueError('Invalid user filter.')
+    name, value, match = attr['name'], attr['value'], attr.get('match', 'exact')
+    if name in ('system_roles', 'org_roles', 'groups', 'labels'):
+        if (match not in ('m2m', 'm2m_all') or not isinstance(value, list)
+                or not 1 <= len(value) <= 1000):
+            raise ValueError('Invalid user filter.')
+        for pk in value:
+            UUID(str(pk))
+    elif name in ('is_active', 'is_first_login'):
+        if match not in ('exact', 'not') or not isinstance(value, bool):
+            raise ValueError('Invalid user filter.')
+    elif name in ('name', 'username', 'email', 'comment'):
+        validate_user_filter_string(value, match)
+    else:
+        raise ValueError('Invalid user filter.')
+
+
+def validate_user_selector(selector):
+    """Validate the fields exposed by the existing user attribute selector."""
+    if isinstance(selector, dict) and selector == {'type': 'all'}:
+        return
+    if (not isinstance(selector, dict) or set(selector) != {'type', 'attrs'}
+            or selector['type'] != 'attrs' or not isinstance(selector['attrs'], list)
+            or not 1 <= len(selector['attrs']) <= 100):
+        raise ValueError('Invalid user filter.')
+    for attr in selector['attrs']:
+        validate_user_filter_attribute(attr)
 
 
 def json_snapshot(value, max_bytes=262144):
@@ -25,7 +75,12 @@ def validate_approvers(spec):
         raise WorkflowConfigurationError(gettext('Unknown approver resolver.'))
     if spec.keys() - {'type', 'value'}:
         raise WorkflowConfigurationError(gettext('Unknown approver configuration field.'))
-    if spec['type'] in ('user', 'user_group', 'role'):
+    if spec['type'] == 'user_selector':
+        try:
+            validate_user_selector(spec.get('value'))
+        except (ValueError, TypeError) as exc:
+            raise WorkflowConfigurationError(gettext('Invalid user filter.')) from exc
+    elif spec['type'] in ('user', 'user_group', 'role'):
         ids = spec.get('value')
         if isinstance(ids, str):
             ids = [ids]
@@ -77,7 +132,38 @@ def validate_cc(config):
         raise WorkflowConfigurationError(gettext('CC user IDs must be UUIDs.'))
 
 
-def validate_definition(definition):
+def validate_approval_paths(start, end, nodes, outgoing):
+    """Find a path to the end using only nodes that can advance without approval."""
+    pending = deque([start])
+    previous_edge = {}
+    while pending:
+        source = pending.popleft()
+        for edge in outgoing[source]:
+            target = edge['target']
+            if nodes[target]['type'] == 'approval' or target in previous_edge:
+                continue
+            previous_edge[target] = edge
+            pending.append(target)
+
+    if end not in previous_edge:
+        return
+
+    path = [nodes[end]['name'] or end]
+    key = end
+    while key != start:
+        edge = previous_edge[key]
+        key = edge['source']
+        label = nodes[key]['name'] or key
+        if edge['condition'] is not None:
+            branch = gettext('Yes') if edge['condition'] else gettext('No')
+            label = f'{label} ({branch})'
+        path.append(label)
+    raise WorkflowConfigurationError(gettext('Add an approval node on the path {path}.').format(
+        path=' → '.join(reversed(path)),
+    ))
+
+
+def validate_definition(definition, *, require_approval_on_every_path=False):
     """Return a canonical, bounded, exclusive-branch DAG; never execute source code."""
     definition = json_snapshot(definition)
     if not isinstance(definition, dict) or set(definition) != {'nodes', 'edges'}:
@@ -170,5 +256,7 @@ def validate_definition(definition):
                 queue.append(edge['target'])
     if visited != len(nodes):
         raise WorkflowConfigurationError(gettext('Workflows must be acyclic and fully reachable.'))
+    if require_approval_on_every_path:
+        validate_approval_paths(starts[0], ends[0], by_id, outgoing)
     definition['edges'] = normalized
     return definition

@@ -10,18 +10,62 @@ from django.core.cache import cache
 from django.db import transaction
 from django.db.backends.sqlite3.base import DatabaseWrapper
 from django.test import SimpleTestCase, override_settings
+from django.utils.translation import override
 
 from accounts.const import AliasAccount
 from acls.api.login_asset_check import LoginAssetCheckAPI
 from acls.models import LoginAssetACL
 from acls.models.login_asset_acl import LoginAssetPolicy
 from acls.serializers.login_asset_acl import LoginAssetACLSerializer
+from acls.serializers.command_acl import CommandFilterACLSerializer, CommandFilterACLListSerializer
+from acls.serializers.login_acl import LoginACLSerializer
 from authentication.api.connection_token import ConnectionTokenViewSet
 from common.exceptions import JMSException
 from tickets.const import TicketState
-from tickets.models import Ticket
+from tickets.models import Ticket, Workflow
 from tickets.serializers.ticket import TicketSerializer
 from rest_framework.exceptions import PermissionDenied
+
+
+class ACLWorkflowDisplayTests(SimpleTestCase):
+    serializers = (
+        LoginAssetACLSerializer, CommandFilterACLSerializer,
+        CommandFilterACLListSerializer, LoginACLSerializer,
+    )
+
+    def serialize_workflow(self, serializer_class, workflow):
+        instance = serializer_class.Meta.model(workflow=workflow)
+        serializer = serializer_class(instance)
+        # Isolate workflow fields from unrelated rule relations.
+        for name in list(serializer.fields):
+            if name not in ('workflow', 'workflow_name'):
+                serializer.fields.pop(name)
+        self.assertTrue(serializer.fields['workflow_name'].read_only)
+        return serializer.data
+
+    def test_workflow_name_preserves_custom_names_and_uuid_contract(self):
+        workflow = Workflow(name='Operations approval', type='command_confirm', enabled=False)
+        for serializer_class in self.serializers:
+            with self.subTest(serializer=serializer_class.__name__), override('zh'):
+                self.assertEqual(self.serialize_workflow(serializer_class, workflow), {
+                    'workflow': str(workflow.pk), 'workflow_name': 'Operations approval',
+                    'workflow_requires_reviewers': False,
+                })
+
+    def test_default_workflow_name_uses_request_language(self):
+        workflow = Workflow(name='Login confirm', type='login_confirm', created_by='System')
+        for serializer_class in self.serializers:
+            for language, expected in [('zh', '登录复核'), ('en', 'Login review')]:
+                with self.subTest(serializer=serializer_class.__name__, language=language), override(language):
+                    self.assertEqual(self.serialize_workflow(serializer_class, workflow)['workflow_name'], expected)
+        self.assertEqual(workflow.name, 'Login confirm')
+
+    def test_legacy_rule_without_workflow_remains_supported(self):
+        for serializer_class in self.serializers:
+            with self.subTest(serializer=serializer_class.__name__):
+                self.assertEqual(self.serialize_workflow(serializer_class, None), {
+                    'workflow': None, 'workflow_name': '', 'workflow_requires_reviewers': False,
+                })
 
 
 @override_settings(CACHES={'default': {
@@ -54,8 +98,10 @@ class AssetReviewExemptionTests(SimpleTestCase):
         self.query.return_value.first.return_value = self.acl
         patch('acls.models.login_asset_acl.tmp_to_org', side_effect=lambda org: nullcontext()).start()
         patch.object(LoginAssetACL, 'get_review_assignees', return_value=[Mock()]).start()
-        patch('authentication.api.connection_token.get_request_os', return_value='linux').start()
-        patch('authentication.api.connection_token.ConnectMethodUtil.get_connect_method', return_value=None).start()
+        patch(
+            'authentication.services.connection_token.get_request_os', return_value='linux'
+        ).start()
+        patch('authentication.services.connection_token.ConnectMethodUtil.get_connect_method', return_value=None).start()
         self.addCleanup(patch.stopall)
 
     def test_commit_rollback_and_fixed_expiry(self):
@@ -147,7 +193,9 @@ class AssetReviewExemptionTests(SimpleTestCase):
                 }],
             })
             self.assertEqual(create.call_args.kwargs['request_data']['apply_login_account'], 'root')
-            ticket.open_by_system.assert_called_once_with(reviewers, workflow=workflow)
+        ticket.open_by_system.assert_called_once_with(
+            reviewers, workflow=workflow, acl_reviewers=None,
+        )
 
     def test_duration_validation_and_private_ticket_metadata(self):
         field = LoginAssetACLSerializer().fields['review_duration']
@@ -167,7 +215,7 @@ class AssetReviewExemptionTests(SimpleTestCase):
         account = SimpleNamespace(username='root')
         with patch.object(LoginAssetACL, 'filter_queryset'), \
                 patch.object(LoginAssetACL, 'get_match_rule_acls', return_value=self.policy) as match, \
-                patch('authentication.api.connection_token.get_request_ip_or_data', return_value='127.0.0.1'):
+                patch('authentication.services.connection_token.get_request_ip_or_data', return_value='127.0.0.1'):
             context = view._validate_acl(self.user, self.asset, account, 'web_cli', 'ssh')
             self.assertEqual(context['requirements'], {'review': 'pending'})
             self.assertEqual(context['review_acls'], [str(self.acl.pk)])
@@ -194,9 +242,11 @@ class AssetReviewExemptionTests(SimpleTestCase):
         view = ConnectionTokenViewSet()
         view.request = SimpleNamespace(query_params={}, META={}, user=self.user)
         view._record_operate_log = Mock()
-        with patch.object(LoginAssetACL, 'filter_queryset', return_value=[self.acl, reject]), \
-                patch('authentication.api.connection_token.get_request_ip_or_data') as request_ip, \
-                patch('common.utils.timezone.local_now') as now:
+        with (
+            patch.object(LoginAssetACL, 'filter_queryset', return_value=[self.acl, reject]),
+            patch('authentication.services.connection_token.get_request_ip_or_data') as request_ip,
+            patch('common.utils.timezone.local_now') as now,
+        ):
             for ip, hour, allowed in [('192.0.2.10', 9, True), ('192.0.2.11', 9, False), ('192.0.2.10', 12, False)]:
                 request_ip.return_value = ip
                 now.return_value = datetime(2026, 9, 23, hour, 30)

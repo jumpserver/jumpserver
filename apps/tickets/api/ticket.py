@@ -2,7 +2,6 @@
 #
 from django.utils.translation import gettext
 from django.db import transaction
-from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from rest_framework import viewsets
@@ -15,6 +14,7 @@ from rest_framework.renderers import JSONRenderer
 from audits.handler import create_or_update_operate_log
 from common.api import CommonApiMixin, ReportExportMixin
 from common.const.http import POST, PUT, PATCH
+from common.drf.throttling import FileTransferThrottle
 from orgs.utils import current_org, tmp_to_root_org, tmp_to_org
 from rbac.permissions import RBACPermission
 from tickets import filters
@@ -49,6 +49,7 @@ class TicketViewSet(ReportExportMixin, CommonApiMixin, viewsets.ModelViewSet):
     rbac_perms = {
         'open': 'tickets.view_ticket',
         'retrieve': 'tickets.view_ticket | audits.view_ticketaudit',
+        'attachment': 'tickets.view_ticket | audits.view_ticketaudit',
     }
 
     def get_serializer_class(self):
@@ -67,6 +68,15 @@ class TicketViewSet(ReportExportMixin, CommonApiMixin, viewsets.ModelViewSet):
         with tmp_to_org(instance.org_id):
             data = self.get_serializer(instance).data
         return Response(data)
+
+    @classmethod
+    def as_view(cls, actions=None, **initkwargs):
+        view = super().as_view(actions, **initkwargs)
+        # 插件动作的事务由 perform_action 按动作自己控制（见 TicketAction.atomic）,
+        # 避免下载录像等耗时动作被请求事务 (ATOMIC_REQUESTS) 包住产生长事务
+        if actions and set(actions.values()) == {'perform_action'}:
+            view = transaction.non_atomic_requests(view)
+        return view
 
     def get_plugin_action(self):
         from tickets.plugins import get_ticket_plugin
@@ -110,7 +120,11 @@ class TicketViewSet(ReportExportMixin, CommonApiMixin, viewsets.ModelViewSet):
         ticket = self._action_ticket
         with tmp_to_org(ticket.org_id):
             self.check_object_permissions(request, ticket)
-            response = handler.execute(ticket, request)
+            if getattr(handler, 'atomic', True):
+                with transaction.atomic():
+                    response = handler.execute(ticket, request)
+            else:
+                response = handler.execute(ticket, request)
         response['Cache-Control'] = 'no-store'
         response['Pragma'] = 'no-cache'
         return response
@@ -125,24 +139,45 @@ class TicketViewSet(ReportExportMixin, CommonApiMixin, viewsets.ModelViewSet):
         raise MethodNotAllowed(self.action)
 
     def get_queryset(self):
-        can_audit = self.action == 'retrieve' and self.request.user.has_perm('audits.view_ticketaudit')
-        audit_org_id = None if current_org.is_root() else str(current_org.id)
-        with tmp_to_root_org():
-            queryset = self.model.get_user_related_tickets(self.request.user)
-            if can_audit:
-                if audit_org_id is None:
-                    return self.model.objects.all()
-                # Auditing one organization must not hide the user's own tickets elsewhere.
-                return self.model.objects.filter(
-                    Q(org_id=audit_org_id) | Q(pk__in=queryset.values('pk')),
-                )
-        return queryset
+        can_audit = self.action in ('retrieve', 'attachment') and self.request.user.has_perm('audits.view_ticketaudit')
+        return self.model.get_viewable_tickets(self.request.user, can_audit)
 
-    @transaction.atomic
     def perform_create(self, serializer):
-        instance = serializer.save()
-        instance.save(update_fields=['applicant'])
-        instance.open()
+        from tickets.attachments import save_attachment
+        from tickets.models import TicketAttachment
+        uploads = serializer.validated_data.pop('attachments', [])
+        records = []
+        try:
+            with transaction.atomic():
+                instance = serializer.save()
+                instance.save(update_fields=['applicant'])
+                instance.open()
+                with tmp_to_org(instance.org_id):
+                    for upload in uploads:
+                        record = TicketAttachment(ticket=instance, name=upload.name, content_type=upload.content_type,
+                                                  org_id=instance.org_id)
+                        records.append(record)
+                        save_attachment(record, upload)
+        except BaseException:
+            # Database rollback does not remove files written to shared storage.
+            for record in records:
+                record.path.unlink(missing_ok=True)
+            raise
+
+    @action(detail=True, methods=['get'], url_path=r'attachments/(?P<attachment_id>[^/.]+)',
+            permission_classes=[RBACPermission])
+    def attachment(self, request, *args, **kwargs):
+        from rest_framework.serializers import UUIDField
+        from tickets.attachments import attachment_response
+        ticket = self.get_object()
+        file_id = UUIDField().run_validation(kwargs['attachment_id'])
+        with tmp_to_org(ticket.org_id):
+            if ticket.applicant_id == request.user.pk or not ticket.has_current_assignee(request.user):
+                throttle = FileTransferThrottle()
+                if not throttle.allow_request(request, self):
+                    self.throttled(request, throttle.wait())
+            record = get_object_or_404(ticket.attachments, pk=file_id, org_id=ticket.org_id)
+        return attachment_response(record)
 
     @action(detail=False, methods=[POST], permission_classes=[RBACPermission, ])
     def open(self, request, *args, **kwargs):

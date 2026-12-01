@@ -2,6 +2,7 @@ from contextlib import contextmanager
 
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
+from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _, override
 
 from common.db.models import JMSBaseModel
@@ -27,7 +28,7 @@ class Workflow(JMSOrgBaseModel):
 
     class Meta:
         verbose_name = _('Approval workflow')
-        default_permissions = ('add', 'change', 'view')
+        default_permissions = ('add', 'change', 'delete', 'view')
         permissions = [('apply_assetforothers', _('Apply for asset access on behalf of another user'))]
         ordering = ['name', 'id']
         constraints = [
@@ -38,9 +39,18 @@ class Workflow(JMSOrgBaseModel):
         return str(self.display_name)
 
     @property
+    def requires_acl_reviewers(self):
+        return bool(self.active_version_id and self.active_version.acl_reviewer_keys)
+
+    @property
     def display_name(self):
         if self.is_system and self.created_by == 'Legacy ticket import':
             return _('Legacy ticket approval')
+        if self.is_system:
+            if self.name.startswith('ACL combined '):
+                return _('Combined approval workflow')
+            if self.name.startswith(f'ACL {self.type} '):
+                return self.get_type_display()
         if self.created_by in ('System', 'Legacy workflow import'):
             with override(None):
                 source_name = str(self.get_type_display())
@@ -51,6 +61,15 @@ class Workflow(JMSOrgBaseModel):
         return self.name
 
     def node_display_name(self, node):
+        if node.type == 'end' and node.key == 'end' and node.name == 'end':
+            return _('End')
+        if self.is_system and node.type == 'approval' and node.name == 'Review':
+            if self.name.startswith(f'ACL {self.type} ') and node.key == 'review':
+                return _('Review')
+            if self.name.startswith('ACL combined '):
+                source = self._combined_source_nodes.get(node.key)
+                if source:
+                    return source.version.workflow.node_display_name(source)
         # Generated labels remain defaults when a workflow version is copied.
         if self.created_by in ('System', 'Legacy workflow import', 'Legacy ticket import'):
             labels = {'start': _('Start'), 'end': _('End'), 'approval': _('Approval'), 'cc': _('CC users')}
@@ -60,6 +79,20 @@ class Workflow(JMSOrgBaseModel):
             if node.type == 'approval' and node.name.startswith('Approval ') and level.isdecimal():
                 return _('Approval {level}').format(level=level)
         return node.name
+
+    @cached_property
+    def _combined_source_nodes(self):
+        source_ids = self.migration_notes.get('source_versions', [])
+        versions = WorkflowVersion.objects.filter(pk__in=source_ids).select_related('workflow').prefetch_related('nodes')
+        by_id = {str(version.pk): version for version in versions}
+        # Composition keys follow source version order, then source node key order.
+        return {
+            f'p{index}_{offset}': node
+            for index, version_id in enumerate(source_ids) if version_id in by_id
+            for offset, node in enumerate(sorted(
+                by_id[version_id].nodes.all(), key=lambda item: item.key,
+            ))
+        }
 
     @classmethod
     def get_org_related_flows(cls, org_id):
@@ -134,7 +167,7 @@ class DefinitionModel(JMSBaseModel):
 
 
 class WorkflowVersion(DefinitionModel):
-    workflow = models.ForeignKey(Workflow, on_delete=models.PROTECT, related_name='versions')
+    workflow = models.ForeignKey(Workflow, on_delete=models.CASCADE, related_name='versions')
     number = models.PositiveIntegerField()
     published_at = models.DateTimeField(null=True, editable=False)
 
@@ -145,6 +178,11 @@ class WorkflowVersion(DefinitionModel):
         constraints = [
             models.UniqueConstraint(fields=['workflow', 'number'], name='tickets_workflow_version_uniq'),
         ]
+
+    @cached_property
+    def acl_reviewer_keys(self):
+        return [node.key for node in self.nodes.all()
+                if node.type == 'approval' and node.config['approvers']['type'] == 'acl_reviewers']
 
     def as_definition(self):
         return {

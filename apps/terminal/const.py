@@ -2,7 +2,7 @@
 #
 
 from django.db.models import TextChoices, IntegerChoices
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import gettext_lazy as _, pgettext_lazy
 
 
 TINKER_MIN_VERSION = 'v0.3.1'
@@ -89,9 +89,47 @@ class PublishStatus(TextChoices):
 class SessionType(TextChoices):
     normal = 'normal', _('Normal')
     web_proxy = 'web_proxy', _('Built-in browser')
+    db_workbench = 'db_workbench', _('Database workbench')
     tunnel = 'tunnel', _('Tunnel')
     command = 'command', _('Command')
     sftp = 'sftp', _('SFTP')
+
+
+class AgentSessionStatus(TextChoices):
+    awaiting_approval = 'awaiting_approval', pgettext_lazy('Agent status', 'Awaiting approval')
+    ready = 'ready', pgettext_lazy('Agent status', 'Ready')
+    rejected = 'rejected', pgettext_lazy('Agent status', 'Rejected')
+    closed = 'closed', pgettext_lazy('Agent status', 'Closed')
+
+
+class AgentActionStatus(TextChoices):
+    accepted = 'accepted', pgettext_lazy('Agent status', 'Accepted')
+    awaiting_approval = 'awaiting_approval', pgettext_lazy('Agent status', 'Awaiting approval')
+    awaiting_input = 'awaiting_input', pgettext_lazy('Agent status', 'Awaiting input')
+    cancelled = 'cancelled', pgettext_lazy('Agent status', 'Cancelled')
+    dispatching = 'dispatching', pgettext_lazy('Agent status', 'Dispatching')
+    expired = 'expired', pgettext_lazy('Agent status', 'Expired')
+    failed = 'failed', pgettext_lazy('Agent status', 'Failed')
+    queued = 'queued', pgettext_lazy('Agent status', 'Queued')
+    rejected = 'rejected', pgettext_lazy('Agent status', 'Rejected')
+    running = 'running', pgettext_lazy('Agent status', 'Running')
+    succeeded = 'succeeded', pgettext_lazy('Agent status', 'Succeeded')
+    unknown = 'unknown', pgettext_lazy('Agent status', 'Unknown')
+
+
+class AgentActionKind(TextChoices):
+    connect_asset = 'connect_asset', _('Connect asset')
+    execute_command = 'execute_command', _('Execute command')
+    file_download = 'file_download', _('Download file')
+    file_list = 'file_list', _('List files')
+    file_mkdir = 'file_mkdir', _('Create directory')
+    file_read = 'file_read', _('Read file')
+    file_remove = 'file_remove', _('Remove file')
+    file_rename = 'file_rename', _('Rename file')
+    file_stat = 'file_stat', _('Get file information')
+    file_upload = 'file_upload', _('Upload file')
+    file_write = 'file_write', _('Write file')
+    open_terminal = 'open_terminal', _('Open terminal')
 
 
 class ActionPermission(TextChoices):
@@ -119,6 +157,8 @@ class LoginFrom(TextChoices):
     WT = 'WT', 'Web Terminal'
     DT = 'DT', 'DB Terminal'
     VT = 'VT', 'VNC Terminal'
+    AG = 'AG', 'Agent'
+    AH = 'AH', _('Agent initiated')
 
     @classmethod
     def as_dict(cls):

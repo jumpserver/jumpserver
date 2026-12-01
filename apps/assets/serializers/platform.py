@@ -4,6 +4,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
 
+from assets.clickhouse import CLICKHOUSE_HTTP_PROTOCOL
 from assets.models import Asset
 from common.serializers import (
     WritableNestedModelSerializer, type_field_map, MethodSerializer,
@@ -89,6 +90,19 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
     port_from_addr = serializers.BooleanField(label=_("Port from addr"), read_only=True)
     port = serializers.IntegerField(label=_("Port"), required=False, min_value=0, max_value=65535)
 
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        name = attrs.get('name', getattr(self.instance, 'name', None))
+        if name == CLICKHOUSE_HTTP_PROTOCOL:
+            raise serializers.ValidationError({'name': _('Configure the ClickHouse HTTP port on the asset.')})
+        if name == Protocol.clickhouse and 'setting' in attrs:
+            # Ignore obsolete input from older clients/imports; ports now belong to assets.
+            attrs['setting'] = {key: value for key, value in attrs['setting'].items() if key != 'http_port'}
+        if name == Protocol.mysql and 'tenant_mode' in attrs.get('setting', {}):
+            if attrs['setting']['tenant_mode'] not in ('mysql', 'oracle'):
+                raise serializers.ValidationError({'setting': {'tenant_mode': _('Invalid choice.')}})
+        return attrs
+
     class Meta:
         model = PlatformProtocol
         fields = [
@@ -132,6 +146,14 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
 
         protocol_settings = Protocol.settings()
         setting_fields = protocol_settings.get(protocol, {}).get('setting')
+        if protocol == Protocol.mysql and request.query_params.get('asset_type') == 'oceanbase':
+            setting_fields = {
+                **(setting_fields or {}),
+                'tenant_mode': {
+                    'type': 'choice', 'default': 'mysql', 'label': _('OceanBase tenant mode'),
+                    'choices': [('mysql', 'MySQL'), ('oracle', 'Oracle')],
+                },
+            }
         if not setting_fields:
             return default_field
 
@@ -259,6 +281,10 @@ class PlatformSerializer(ResourceLabelsMixin, CommonSerializerMixin, WritableNes
         primary = [p for p in protocols if p.get('primary')]
         if not primary:
             protocols[0]['primary'] = True
+        for p in protocols:
+            # LDAP is only an automation channel; users cannot connect with it.
+            if p.get('name') == Protocol.ldap:
+                p['public'] = False
         # 这里不设置不行，write_nested 不使用 validated 中的
         self.initial_data['protocols'] = protocols
         return protocols
@@ -269,6 +295,12 @@ class PlatformSerializer(ResourceLabelsMixin, CommonSerializerMixin, WritableNes
         # objects have been validated and converted to their scalar values.
         category = attrs.get('category', getattr(self.instance, 'category', None))
         tp = attrs.get('type', getattr(self.instance, 'type', None))
+        if tp == 'oceanbase' and self.instance is None:
+            # Creating without opening the protocol dialog must agree with its
+            # MySQL default. Do not rewrite an existing platform on PATCH.
+            for protocol in attrs.get('protocols', []):
+                if protocol.get('name') == Protocol.mysql:
+                    protocol.setdefault('setting', {}).setdefault('tenant_mode', 'mysql')
         constraints = AllTypes.get_constraints(category, tp)
         for name in ('su_enabled', 'gateway_enabled'):
             if name in attrs:

@@ -231,6 +231,7 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
 
 class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
     serializer_class = JobExecutionSerializer
+    schema_included_actions = ('list', 'retrieve')
     http_method_names = ('get', 'post', 'head', 'options',)
     model = JobExecution
     search_fields = ('material',)
@@ -274,6 +275,8 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
 
     def get_queryset(self):
         queryset = super().get_queryset()
+        if getattr(self, 'swagger_fake_view', False):
+            return queryset.none()
         queryset = queryset.filter(creator=self.request.user)
         return queryset
 
@@ -369,12 +372,13 @@ class UsernameHintsAPI(APIView):
 
     @staticmethod
     def get_permed_account_usernames(
-        user, assets, action_required, protocols_required=None,
+        user, assets, action_required, protocols_required=None, query=None,
     ):
-        return PermAssetAccountsBatchUtil(
-            user
-        ).get_permitted_account_usernames(
-            assets, action_required, protocols_required,
+        return PermAssetAccountsBatchUtil(user).get_permitted_account_usernames(
+            assets,
+            action_required,
+            protocols_required=protocols_required,
+            query=query,
         )
 
     def post(self, request, **kwargs):
@@ -397,14 +401,9 @@ class UsernameHintsAPI(APIView):
             request.user,
             assets,
             action_required,
-            protocols_required,
+            protocols_required=protocols_required,
+            query=query,
         )
-        if query:
-            query = str(query).lower()
-            usernames = [
-                username for username in usernames
-                if query in username.lower()
-            ]
 
         counts = Counter(usernames)
         top_accounts = [

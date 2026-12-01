@@ -1,10 +1,7 @@
-import os
-import zipfile
 from uuid import UUID
-from io import BytesIO
 
 from django.conf import settings
-from django.http import HttpResponse
+from django.http import HttpResponseRedirect
 from django.utils.translation import gettext_lazy as _, get_language
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -64,8 +61,11 @@ class IntegrationApplicationViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
         serializer = serializers.ApplicationCommandSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        if data['event'] == SWITCH and not request.user.has_perm('accounts.change_applicationcredential'):
-            raise PermissionDenied()
+        if data['event'] == SWITCH:
+            if not request.user.has_perm('accounts.change_applicationcredential'):
+                raise PermissionDenied()
+            if not settings.XPACK_LICENSE_IS_VALID:
+                raise PermissionDenied(_('A valid license is required'), code='license_required')
         application = self.get_object()
         self.start_audit(AuditEvent.COMMAND_REQUESTED, application=application)
         command = send(application, data, request.user.name)
@@ -98,7 +98,7 @@ class IntegrationApplicationViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
             data=request.data, context={'application': application},
         )
         params.is_valid(raise_exception=True)
-        data = materials(application, params.validated_data, request.build_absolute_uri('/').rstrip('/'))
+        data = materials(application, params.validated_data, settings.SITE_URL.rstrip('/'))
         record(AuditEvent.CONFIGURATION_UPDATED, application=application, summary='Generated application access materials.')
         response = Response(data)
         response['Cache-Control'] = 'no-store'
@@ -179,7 +179,7 @@ class IntegrationApplicationViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
         response = Response(data={
             'id': instance.id, 'secret': instance.secret,
             'org_id': str(instance.org_id),
-            'endpoint': request.build_absolute_uri('/').rstrip('/'),
+            'endpoint': settings.SITE_URL.rstrip('/'),
         })
         response['Cache-Control'] = 'no-store'
         return response
@@ -272,23 +272,8 @@ class PythonSDKDownloadAPI(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request, *args, **kwargs):
-        package_dir = os.path.join(settings.APPS_DIR, 'accounts', 'clients', 'python')
-        buffer = BytesIO()
-        with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
-            for root, dirs, files in os.walk(package_dir):
-                dirs[:] = [
-                    name for name in dirs
-                    if name not in ('__pycache__', '.ruff_cache', 'build', 'dist')
-                    and not name.endswith('.egg-info')
-                ]
-                for filename in files:
-                    if filename.endswith(('.pyc', '.pyo')):
-                        continue
-                    path = os.path.join(root, filename)
-                    archive.write(path, os.path.relpath(path, package_dir))
-        response = HttpResponse(buffer.getvalue(), content_type='application/zip')
-        response['Content-Disposition'] = 'attachment; filename="jms-pam-python.zip"'
-        return response
+        from accounts.credential_client.artifacts import artifact_url
+        return HttpResponseRedirect(artifact_url('jms-pam-python.zip'))
 
 
 class PAMClientSourceDownloadAPI(APIView):
@@ -296,8 +281,9 @@ class PAMClientSourceDownloadAPI(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request, language, *args, **kwargs):
-        from accounts.credential_client.source import source_archive
-        response = HttpResponse(source_archive(language), content_type='application/gzip')
-        response['Content-Disposition'] = f'attachment; filename="jms-pam-{language}-source.tar.gz"'
-        response['Cache-Control'] = 'no-cache'
-        return response
+        from accounts.clients.distribution import SOURCE_FILES
+        from accounts.credential_client.artifacts import artifact_url
+        from rest_framework.exceptions import NotFound
+        if language not in SOURCE_FILES:
+            raise NotFound()
+        return HttpResponseRedirect(artifact_url(f'jms-pam-{language}-source.tar.gz'))

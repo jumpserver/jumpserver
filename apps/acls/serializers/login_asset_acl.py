@@ -38,7 +38,7 @@ class LoginAssetACLSerializer(WorkflowACLSerializerMixin, BaseSerializer, BulkOr
 
     class Meta(BaseSerializer.Meta):
         model = LoginAssetACL
-        fields = BaseSerializer.Meta.fields + ['rules', 'review_duration', 'workflow', 'recipients', *LoginAssetACL.CONTROL_FIELDS]
+        fields = BaseSerializer.Meta.fields + ['rules', 'review_duration', 'workflow', 'workflow_name', 'recipients', *LoginAssetACL.CONTROL_FIELDS]
         extra_kwargs = {
             **BaseSerializer.Meta.extra_kwargs,
             'priority': {
@@ -127,7 +127,8 @@ class LoginAssetACLSerializer(WorkflowACLSerializerMixin, BaseSerializer, BulkOr
         action = attrs.get('action', getattr(self.instance, 'action', ActionChoices.reject))
         review_enabled = attrs.get('review_enabled', getattr(self.instance, 'review_enabled', False))
         workflow = attrs.get('workflow', getattr(self.instance, 'workflow', None))
-        if action == ActionChoices.accept and review_enabled and not workflow:
+        if (action == ActionChoices.accept and review_enabled
+                and (not workflow or workflow.requires_acl_reviewers)):
             reviewers = attrs.get('reviewers')
             if reviewers is None:
                 reviewers = self.instance.reviewers.all() if self.instance else []
@@ -143,8 +144,10 @@ class LoginAssetACLSerializer(WorkflowACLSerializerMixin, BaseSerializer, BulkOr
         if action == ActionChoices.accept and notice_enabled:
             recipients = attrs.get('recipients')
             if recipients is None:
-                recipients = self.instance.recipients.all() if self.instance else []
-            if not recipients:
+                has_recipients = self.instance.recipients.exists() if self.instance else False
+            else:
+                has_recipients = bool(recipients)
+            if not has_recipients:
                 raise serializers.ValidationError({
                     'recipients': _('Select at least one notification recipient.'),
                 })

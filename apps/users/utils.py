@@ -111,10 +111,10 @@ def check_password_rules(password, is_org_admin=False):
     if settings.SECURITY_PASSWORD_LOWER_CASE:
         pattern += '(?=.*[a-z])'
     if settings.SECURITY_PASSWORD_NUMBER:
-        pattern += '(?=.*\d)'
+        pattern += '(?=.*\\d)'
     if settings.SECURITY_PASSWORD_SPECIAL_CHAR:
-        pattern += '(?=.*[`~!@#$%^&*()\-=_+\[\]{}|;:\'",.<>/?])'
-    pattern += '[a-zA-Z\d`~!@#\$%\^&\*\(\)-=_\+\[\]\{\}\|;:\'\",\.<>\/\?]'
+        pattern += '(?=.*[`~!@#$%^&*()\\-=_+\\[\\]{}|;:\'",.<>/?])'
+    pattern += '[a-zA-Z\\d`~!@#\\$%\\^&\\*\\(\\)-=_\\+\\[\\]\\{\\}\\|;:\'\",\\.<>\\/\\?]'
     if is_org_admin:
         min_length = settings.SECURITY_ADMIN_USER_PASSWORD_MIN_LENGTH
     else:
@@ -241,6 +241,8 @@ class BlockGlobalIpUtilBase:
 
         limit_count = settings.SECURITY_LOGIN_IP_LIMIT_COUNT
         if count < limit_count:
+            # Preserve an existing lock when its failure counter has been reset.
+            cache.touch(self.block_key, self.key_ttl)
             return
         newly_blocked = cache.add(self.block_key, True, self.key_ttl)
         cache.set(self.block_key, True, self.key_ttl)
@@ -261,8 +263,15 @@ class BlockGlobalIpUtilBase:
 
 
 class LoginBlockUtil(BlockUtilBase):
-    LIMIT_KEY_TMPL = "_LOGIN_LIMIT_{}"
+    LIMIT_KEY_TMPL = "_LOGIN_LIMIT_USER_{}"
     BLOCK_KEY_TMPL = "_LOGIN_BLOCK_{}"
+
+    def incr_failed_count(self) -> int:
+        remainder = super().incr_failed_count()
+        if remainder > 0:
+            # Preserve an existing lock when its failure counter has been reset.
+            cache.touch(self.block_key, self.key_ttl)
+        return remainder
 
 
 class MFABlockUtils(BlockUtilBase):
@@ -272,7 +281,7 @@ class MFABlockUtils(BlockUtilBase):
 
 
 class LoginIpBlockUtil(BlockGlobalIpUtilBase):
-    LIMIT_KEY_TMPL = "_LOGIN_LIMIT_{}"
+    LIMIT_KEY_TMPL = "_LOGIN_LIMIT_IP_{}"
     BLOCK_KEY_TMPL = "_LOGIN_BLOCK_IP_{}"
 
 
