@@ -6,6 +6,7 @@ from hashlib import md5
 from threading import Thread
 
 from django.core.cache import cache
+from django.db import connections
 from rest_framework.response import Response
 
 from common.utils import lazyproperty
@@ -139,4 +140,8 @@ class AsyncApiMixin(InterceptMixin):
             data["error"] = str(e)
             data["status"] = "error"
             cache.set(key, data, 600)
+        finally:
+            # 后台线程不在 Django 请求周期内，不会自动关闭数据库连接，
+            # 不关的话连接会一直保留到线程对象被回收
+            connections.close_all()
 

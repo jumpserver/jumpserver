@@ -11,7 +11,7 @@ from django.core.files.storage import default_storage
 
 from common.utils import make_dirs, get_logger
 from terminal.models import Session
-from .base import BaseStorageHandler, get_multi_object_storage
+from .base import BaseStorageHandler, get_object_storages, is_storage_available
 
 logger = get_logger(__name__)
 
@@ -69,6 +69,14 @@ class SessionPartReplayStorageHandler(object):
 
     def __init__(self, obj: Session):
         self.obj = obj
+        self._storages = None
+
+    def get_storages(self):
+        # 一次下载可能要拉多个分段文件, 存储只构造一次
+        if self._storages is None:
+            preferred = get_session_preferred_storage_name(self.obj)
+            self._storages = get_object_storages(preferred)
+        return self._storages
 
     def find_local_part_file_path(self, part_filename):
         local_path = self.obj.get_replay_part_file_local_storage_path(part_filename)
@@ -93,22 +101,27 @@ class SessionPartReplayStorageHandler(object):
         os.remove(target_tmp_path)
 
         try:
-            # 优先只查所属终端配置的存储, 未配置或未命中时回退遍历所有存储
-            preferred = get_session_preferred_storage_name(self.obj)
-            storage_names = [preferred, None] if preferred else [None]
-            ok, err, found_storage = False, None, False
-            for name in storage_names:
-                storage = get_multi_object_storage(name)
-                if not storage:
-                    continue
-                found_storage = True
-                ok, err = storage.download(remote_path, target_tmp_path)
+            # 优先查所属终端配置的存储, 未配置或未命中时再查其他存储, 每个存储只查一次
+            storages = self.get_storages()
+            ok, err = False, None
+            for name, storage in storages:
+                try:
+                    if not storage.exists(remote_path):
+                        continue
+                    ok, err = storage.download(remote_path, target_tmp_path)
+                except Exception as e:
+                    ok, err = False, e
                 if ok:
                     break
-            if not found_storage:
+            if not storages:
                 msg = "Not found {} file, and not remote storage set".format(part_filename)
                 return None, msg
             if not ok:
+                if err is None:
+                    unavailable = [name for name, storage in storages if not is_storage_available(storage)]
+                    err = 'not found in storages'
+                    if unavailable:
+                        err += ', unavailable storages: {}'.format(', '.join(unavailable))
                 msg = 'Failed download {} file: {}'.format(part_filename, err)
                 logger.error(msg)
                 return None, msg
