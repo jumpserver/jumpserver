@@ -107,6 +107,7 @@ class AsyncApiDuplicateTaskTests(SimpleTestCase):
         view.async_cache_keepalive_interval = 0.05
         for name, value in attrs.items():
             setattr(view, name, value)
+        self.assertEqual(view.claim_async_task(), (None, True))
         spy = Mock(wraps=cache)
         patcher = patch('common.api.patch.cache', spy)
         patcher.start()
@@ -165,3 +166,70 @@ class AsyncApiDuplicateTaskTests(SimpleTestCase):
         self.assertGreater(count, 0)
         self.assertEqual(spy.touch.call_count, count)
         self.assertEqual(cache.get(view.async_cache_key)['status'], 'running')
+
+    def wait_for_status(self, key, status):
+        for _ in range(100):
+            if (cache.get(key) or {}).get('status') == status:
+                return
+            Event().wait(0.05)
+        self.fail('status {} not reached'.format(status))
+
+    def test_expired_task_does_not_overwrite_newer_result(self):
+        # 旧任务卡住, 状态过期后新的请求重新执行并成功; 旧任务之后不管成功还是失败, 都不能覆盖新结果
+        for old_fails in (False, True):
+            cache.clear()
+            release = Event()
+
+            def old_handler():
+                release.wait(5)
+                if old_fails:
+                    raise RuntimeError('old task failed')
+                return SimpleNamespace(data={'run': 'old'}, status_code=200)
+
+            threads = []
+
+            def start_thread(*args, **kwargs):
+                thread = Thread(*args, **kwargs)
+                threads.append(thread)
+                return thread
+
+            with patch('common.api.patch.Thread', side_effect=start_thread):
+                old = self.make_view()
+                old.do_async(old_handler)
+                # 旧任务的状态过期 (超过续期上限后不再续期)
+                cache.delete(old.async_cache_key)
+                new = self.make_view()
+                new.do_async(lambda: SimpleNamespace(data={'run': 'new'}, status_code=200))
+                self.wait_for_status(new.async_cache_key, 'ok')
+                release.set()
+                for thread in threads:
+                    thread.join(5)
+            data = cache.get(new.async_cache_key)
+            self.assertEqual(data['status'], 'ok', old_fails)
+            self.assertEqual(data['resp']['data'], {'run': 'new'}, old_fails)
+
+    def test_keepalive_stops_when_state_taken_over(self):
+        # 状态过期后已经属于新的执行: 旧任务不再给它续期, 也不写结果
+        release = Event()
+        view, spy, worker = self.run_task(release.wait)
+        newer = dict(view.initial_data, task_id='newer-task')
+        cache.set(view.async_cache_key, newer, 600)
+        Event().wait(0.3)
+        release.set()
+        worker.join(5)
+
+        self.assertEqual(spy.touch.call_count, 0)
+        self.assertEqual(cache.get(view.async_cache_key), newer)
+
+    def test_result_saved_when_state_expired_without_new_task(self):
+        # 状态过期后还没有新的执行: 照常写入结果, 客户端能拿到
+        release = Event()
+        view, spy, worker = self.run_task(
+            lambda: (release.wait(5), SimpleNamespace(data={'ok': 1}, status_code=200))[-1])
+        cache.delete(view.async_cache_key)
+        release.set()
+        worker.join(5)
+
+        data = cache.get(view.async_cache_key)
+        self.assertEqual(data['status'], 'ok')
+        self.assertEqual(data['resp']['data'], {'ok': 1})
