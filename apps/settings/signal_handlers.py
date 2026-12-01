@@ -138,4 +138,14 @@ def register_sqlite_connection(sender, **kwargs):
         'CONN_MAX_AGE': 0,
         'OPTIONS': {},
         'AUTOCOMMIT': True,
+        # Django only fills the TEST defaults for aliases present when the
+        # connection handler is configured. This alias is registered later,
+        # so the test runner would otherwise fail with KeyError: 'TEST'.
+        'TEST': {
+            'CHARSET': None,
+            'COLLATION': None,
+            'MIGRATE': True,
+            'MIRROR': None,
+            'NAME': None,
+        },
     }
