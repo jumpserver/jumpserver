@@ -3,6 +3,7 @@
 from importlib import import_module
 
 from django.conf import settings
+from django.db import transaction
 from django.db.models import F, Value, CharField, Q
 from django.db.models.functions import Cast
 from django.http import HttpResponse, FileResponse
@@ -132,6 +133,15 @@ class FTPLogViewSet(ReportExportMixin, OrgModelViewSet):
     rbac_perms = {
         'download': 'audits.view_ftplog',
     }
+
+    @classmethod
+    def as_view(cls, actions=None, **initkwargs):
+        view = super().as_view(actions, **initkwargs)
+        # 下载文件可能要从外部存储拉取, 耗时取决于文件大小, 放在请求事务 (ATOMIC_REQUESTS)
+        # 里会产生长事务。只对下载路由关闭请求事务, 其他路由不受影响
+        if actions and set(actions.values()) == {'download'}:
+            view = transaction.non_atomic_requests(view)
+        return view
 
     def get_storage(self):
         return FTPFileStorageHandler(self.get_object())
