@@ -39,7 +39,8 @@ class WorkflowOrganizationTests(TestCase):
         request = getattr(self.factory, method)('/', data or {}, format='json')
         force_authenticate(request, self.alice)
         with transaction.atomic(), patch.object(User, 'has_perms', return_value=True):
-            return WorkflowViewSet.as_view({method: action})(
+            kwargs = getattr(getattr(WorkflowViewSet, action), 'kwargs', {})
+            return WorkflowViewSet.as_view({method: action}, **kwargs)(
                 request, **({'pk': str(workflow.pk)} if workflow else {}),
             )
 
@@ -115,6 +116,59 @@ class WorkflowOrganizationTests(TestCase):
         }, method='patch')
         self.assertEqual(response.status_code, 409, response.data)
         self.assertFalse(Workflow.objects.filter(type='general').exists())
+
+    def test_archive_after_approval_keeps_history_and_prevents_new_use(self):
+        shared = self.global_workflow()
+        ticket = Ticket.objects.create(type='general', title='Existing approval', applicant=self.applicant,
+                                      org_id=self.org.pk, workflow=shared)
+        instance = self.engine.start(ticket, shared, {})
+        self.assertEqual(self.request('archive', shared, method='post').status_code, 404)
+        with tmp_to_root_org():
+            blocked = self.request('archive', shared, method='post')
+            self.assertEqual(blocked.data['code'], 'referenced_by_others')
+        self.engine.approve(ticket.approval_tasks.get(assignee=self.alice), self.alice)
+        with tmp_to_root_org():
+            for _ in range(2):
+                self.assertEqual(self.request('archive', shared, method='post').status_code, 204)
+            self.assertEqual(self.request('partial_update', shared, {'enabled': True}, method='patch').status_code, 409)
+            with self.assertRaises(WorkflowConflict):
+                publish_workflow(shared, shared.active_version.as_definition())
+        shared.refresh_from_db()
+        self.assertTrue(shared.archived)
+        self.assertFalse(shared.enabled)
+        self.assertNotIn(str(shared.pk), [r['id'] for r in self.request('list').data['results']])
+        self.assertIn(str(shared.pk), [r['id'] for r in self.request('list', data={'archived': 'true'}).data['results']])
+        options = self.request('options_list', data={'org_id': str(self.org.pk), 'type': shared.type})
+        self.assertEqual(options.status_code, 200)
+        self.assertNotIn(str(shared.pk), [item['id'] for item in options.data])
+        new_ticket = Ticket.objects.create(type='general', applicant=self.applicant, org_id=self.org.pk)
+        with self.assertRaises(WorkflowConfigurationError):
+            self.engine.start(new_ticket, shared, {})
+        instance.refresh_from_db()
+        self.assertEqual(instance.state, 'approved')
+        self.assertEqual(instance.version.workflow_id, shared.pk)
+        self.assertEqual(self.request('versions', shared).data['count'], 2)
+
+    def test_archive_blocks_acl_references_and_running_combined_tickets(self):
+        flows = []
+        for name in ('Source A', 'Source B'):
+            flow = Workflow.objects.create(type='login_asset_confirm', name=name, enabled=True)
+            publish_workflow(flow, fixtures.approval_definition([self.alice]))
+            flow.refresh_from_db()
+            flows.append(flow)
+        acl = LoginAssetACL.objects.create(name='Bound rule', workflow=flows[0])
+        self.assertEqual(self.request('archive', flows[0], method='post').data['code'], 'referenced_by_others')
+        acl.delete()
+        combined, _ = compose_workflows(flows, self.org.pk, 'login_asset_confirm')
+        ticket = Ticket.objects.create(type=combined.type, title='Combined review', applicant=self.applicant,
+                                       org_id=self.org.pk, workflow=combined)
+        instance = self.engine.start(ticket, combined, {})
+        self.assertEqual(self.request('archive', flows[0], method='post').data['code'], 'referenced_by_others')
+        self.engine.cancel(instance, self.applicant)
+        self.assertEqual(self.request('archive', flows[0], method='post').status_code, 204)
+        new_ticket = Ticket.objects.create(type=combined.type, applicant=self.applicant, org_id=self.org.pk)
+        with self.assertRaises(WorkflowConflict):
+            self.engine.start(new_ticket, combined, {})
 
     def test_delete_unused_workflow_and_all_its_versions(self):
         draft = Workflow.objects.create(type='general', name='Draft')

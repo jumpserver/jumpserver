@@ -17,6 +17,7 @@ class Workflow(JMSOrgBaseModel):
     name = models.CharField(max_length=128, verbose_name=_('Name'))
     type = models.CharField(max_length=64, choices=ticket_type_choices, verbose_name=_('Type'))
     enabled = models.BooleanField(default=False, verbose_name=_('Enabled'))
+    archived = models.BooleanField(default=False, db_default=False, editable=False, verbose_name=_('Archived'))
     is_system = models.BooleanField(default=False, editable=False)
     active_version = models.ForeignKey(
         'WorkflowVersion', null=True, blank=True, on_delete=models.PROTECT,
@@ -101,7 +102,7 @@ class Workflow(JMSOrgBaseModel):
         with tmp_to_root_org():
             local = cls.objects.filter(org_id=org_id, is_system=False)
             inherited = cls.objects.filter(org_id=Organization.ROOT_ID)
-            for ticket_type, name in local.values_list('type', 'name'):
+            for ticket_type, name in local.filter(archived=False).values_list('type', 'name'):
                 inherited = inherited.exclude(type=ticket_type, name__iexact=name)
             return local | inherited
 

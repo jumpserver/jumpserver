@@ -27,7 +27,7 @@ class WorkflowSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Workflow
-        fields = ['id', 'name', 'display_name', 'type', 'type_label', 'enabled', 'comment', 'org_id', 'org_name',
+        fields = ['id', 'name', 'display_name', 'type', 'type_label', 'enabled', 'archived', 'comment', 'org_id', 'org_name',
                   'active_version', 'active_version_number', 'expected_version', 'legacy_flow_id', 'migration_notes',
                   'created_by', 'date_created', 'date_updated']
         read_only_fields = ['org_id', 'active_version', 'legacy_flow_id', 'migration_notes',
@@ -36,6 +36,8 @@ class WorkflowSerializer(serializers.ModelSerializer):
         validators = []
 
     def validate(self, attrs):
+        if self.instance and self.instance.archived:
+            raise WorkflowConflict(gettext('Archived workflows are read-only.'))
         current = self.instance.active_version.number if self.instance and self.instance.active_version_id else 0
         if 'expected_version' in attrs and attrs['expected_version'] != current:
             raise WorkflowConflict(gettext('A newer version was published. Reload before publishing.'))

@@ -1,9 +1,12 @@
 from django.db.models import CharField, F, Q, Value
+from django.utils.translation import gettext
 
 from acls.models import CommandFilterACL, LoginACL, LoginAssetACL
+from common.exceptions import ReferencedByOthers
 from orgs.models import Organization
 from orgs.utils import current_org, tmp_to_root_org
-from tickets.models import Ticket, Workflow
+from tickets.models import Ticket, Workflow, WorkflowInstance
+from tickets.workflow.const import InstanceState
 
 
 def combined_workflow_ids(workflow, version_ids):
@@ -15,6 +18,18 @@ def combined_workflow_ids(workflow, version_ids):
             is_system=True, type=workflow.type, migration_notes__has_key='source_versions',
         ).values_list('pk', 'migration_notes__source_versions')
         return [pk for pk, ids in sources.iterator() if not version_ids.isdisjoint(ids)]
+
+
+def check_archive_references(workflow):
+    with tmp_to_root_org():
+        if any(model.objects.filter(workflow=workflow).exists() for model in (LoginACL, LoginAssetACL, CommandFilterACL)):
+            raise ReferencedByOthers(gettext('An access control rule uses this workflow. Unlink the rule before archiving.'))
+        versions = {str(pk) for pk in workflow.versions.values_list('pk', flat=True)}
+        flows = [workflow.pk, *combined_workflow_ids(workflow, versions)]
+        if (Ticket.objects.filter(workflow_id__in=flows, status=Ticket.Status.open).exists()
+                or WorkflowInstance.objects.filter(version__workflow_id__in=flows,
+                                                   state__in=[InstanceState.pending, InstanceState.running]).exists()):
+            raise ReferencedByOthers(gettext('This workflow has unfinished tickets. Finish them before archiving.'))
 
 
 def reference_rows(queryset, label, org, *, ticket=False):
