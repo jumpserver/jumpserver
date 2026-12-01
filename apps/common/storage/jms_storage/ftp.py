@@ -117,6 +117,9 @@ class FTPStorage(ObjectStorage):
     def exists(self, target):
         self.confirm_connected()
         try:
+            # 新连接默认是 ASCII 模式, 部分 FTP 服务 (如 pyftpdlib) 不允许在 ASCII 模式下执行 SIZE,
+            # 先切到二进制模式, 否则存在的文件也会被判断为不存在
+            self.client.voidcmd('TYPE I')
             self.client.size(target)
             return True
         except:
