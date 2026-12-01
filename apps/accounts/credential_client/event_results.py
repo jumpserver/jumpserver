@@ -14,7 +14,7 @@ from .audit import record
 
 def rotation_state(client, source, account_id, account_revision):
     from .manager import client_uses_credential
-    credential = ApplicationCredential.objects.select_for_update(of=('self',)).select_related(
+    credential = ApplicationCredential.objects.select_for_update().prefetch_related(
         'active_account',
     ).filter(id=source.credential_id, is_active=True, applications=client.application).first()
     if not credential or not credential.authorized_applications().filter(id=client.application_id).exists():

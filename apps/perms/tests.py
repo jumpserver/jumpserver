@@ -1,6 +1,6 @@
 from datetime import timedelta
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase
 from django.utils import timezone
@@ -14,6 +14,26 @@ from perms.filters import AssetPermissionFilter
 from perms.models import AssetPermission
 from perms.utils.asset_perm import PermAssetDetailUtil
 from users.models import User
+
+
+class AssetPermissionNoticeClaimTests(SimpleTestCase):
+    def test_claim_uses_blocking_row_lock_when_skip_locked_is_unavailable(self):
+        from perms.tasks import _claim_one_expire_soon_notice
+
+        for supports_skip_locked in (False, True):
+            with self.subTest(supports_skip_locked=supports_skip_locked), \
+                    patch('perms.tasks.connection') as connection, \
+                    patch('perms.tasks.atomic'), \
+                    patch('perms.tasks.AssetPermission') as model:
+                connection.features.has_select_for_update_skip_locked = supports_skip_locked
+                permission = Mock()
+                queryset = model.objects.select_for_update.return_value
+                queryset.filter.return_value.order_by.return_value.first.return_value = permission
+
+                self.assertIs(_claim_one_expire_soon_notice(timezone.now()), permission)
+
+                model.objects.select_for_update.assert_called_once_with(skip_locked=supports_skip_locked)
+                permission.save.assert_called_once_with(update_fields=['expire_soon_notice_sent_at'])
 
 
 class AssetPermissionExclusionTests(SimpleTestCase):

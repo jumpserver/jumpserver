@@ -17,10 +17,10 @@ from common.const.choices import Trigger
 
 def locked_rotation(rotation_id):
     rotation = CredentialRotationRecord.objects.get(pk=rotation_id)
-    credential = ApplicationCredential.objects.select_for_update(of=('self',)).get(
+    credential = ApplicationCredential.objects.select_for_update().get(
         pk=rotation.credential_id,
     )
-    rotation = CredentialRotationRecord.objects.select_for_update(of=('self',)).get(pk=rotation_id)
+    rotation = CredentialRotationRecord.objects.select_for_update().get(pk=rotation_id)
     if (
         not credential.is_active or credential.status == credential.Status.idle
         or rotation.date_finished or rotation.status != 'running'

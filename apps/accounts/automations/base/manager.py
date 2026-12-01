@@ -464,7 +464,7 @@ class BaseChangeSecretPushManager(AccountBasePlaybookManager):
     def acquire_account_lock(self, account_id):
         from accounts.models import ApplicationCredential
         from django.db.models import Q
-        credentials = ApplicationCredential.objects.select_for_update(of=('self',)).filter(
+        credentials = ApplicationCredential.objects.select_for_update().filter(
             Q(account_id=account_id) | Q(alternate_account_id=account_id),
             mode=ApplicationCredential.Mode.alternating_rotation,
         ).order_by('key')
