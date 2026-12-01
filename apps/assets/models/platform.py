@@ -5,8 +5,10 @@ from collections import defaultdict
 from django.core.files.storage import default_storage
 from django.db import models
 from django.utils.translation import gettext_lazy as _
+from private_storage.fields import PrivateImageField
 
 from assets.const import AllTypes, Category, Protocol, SuMethodChoices
+from assets.icons import CATEGORY_ICONS, PLATFORM_ICONS, TYPE_ICONS, BUILTIN_ICONS, icon_url
 from common.db.fields import JsonDictTextField
 from common.db.models import JMSBaseModel
 
@@ -378,6 +380,12 @@ class Platform(LabeledMixin, JMSBaseModel):
     name = models.SlugField(verbose_name=_("Name"), unique=True, allow_unicode=True)
     category = models.CharField(default='host', max_length=32, verbose_name=_("Category"))
     type = models.CharField(max_length=32, default='linux', verbose_name=_("Type"))
+    icon = models.CharField(max_length=32, blank=True, default='', verbose_name=_("Icon"))
+    # ponytail: Clones share images; keep replaced files until an unreferenced-file cleanup is added.
+    icon_file = PrivateImageField(
+        upload_to='img/platform-icons', max_length=160, blank=True, default='',
+        verbose_name=_("Uploaded icon"),
+    )
     meta = JsonDictTextField(blank=True, null=True, verbose_name=_("Meta"))
     internal = models.BooleanField(default=False, verbose_name=_("Internal"))
     package = models.ForeignKey(
@@ -395,6 +403,28 @@ class Platform(LabeledMixin, JMSBaseModel):
     su_enabled = models.BooleanField(default=False, verbose_name=_("Su enabled"))
     su_method = models.CharField(max_length=32, blank=True, null=True, verbose_name=_("Su method"))
     custom_fields = models.JSONField(null=True, default=list, verbose_name=_("Custom fields"))
+
+    @property
+    def default_icon(self):
+        if self.internal:
+            icon = BUILTIN_ICONS.get((self.category, self.type, self.name))
+            if icon:
+                return icon
+        return TYPE_ICONS.get((self.category, self.type), CATEGORY_ICONS.get(self.category, 'custom'))
+
+    @property
+    def resolved_icon(self):
+        return self.icon if self.icon in PLATFORM_ICONS else self.default_icon
+
+    @property
+    def default_icon_url(self):
+        return icon_url(self.default_icon)
+
+    @property
+    def icon_url(self):
+        if self.icon_file:
+            return self.icon_file.url
+        return icon_url(self.resolved_icon)
 
     @property
     def type_constraints(self):
