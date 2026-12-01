@@ -1,5 +1,6 @@
 import os
 import re
+from copy import deepcopy
 
 from django.urls import reverse_lazy
 from redis.sentinel import SentinelManagedSSLConnection
@@ -454,9 +455,24 @@ REDIS_CACHE_DEFAULT = {
 REDIS_CACHE_SESSION = dict(REDIS_CACHE_DEFAULT)
 REDIS_CACHE_SESSION['LOCATION'] = REDIS_LOCATION_NO_DB.format(CONFIG.REDIS_DB_SESSION)
 
+REDIS_CACHE_PUBSUB = deepcopy(REDIS_CACHE_DEFAULT)
+pubsub_options = REDIS_CACHE_PUBSUB['OPTIONS']
+pubsub_options.update({
+    'SOCKET_TIMEOUT': 5.0,
+    'SOCKET_CONNECT_TIMEOUT': 5.0,
+    'CONNECTION_FACTORY': 'common.redis.PubSubConnectionFactory',
+})
+if REDIS_SENTINEL_SERVICE_NAME and REDIS_SENTINELS:
+    pubsub_options['CONNECTION_FACTORY'] = 'common.redis.PubSubSentinelConnectionFactory'
+    pubsub_options['SENTINEL_KWARGS'].update({
+        'socket_timeout': REDIS_SENTINEL_SOCKET_TIMEOUT or pubsub_options['SOCKET_TIMEOUT'],
+        'socket_connect_timeout': pubsub_options['SOCKET_CONNECT_TIMEOUT'],
+    })
+
 CACHES = {
     'default': REDIS_CACHE_DEFAULT,
-    'session': REDIS_CACHE_SESSION
+    'session': REDIS_CACHE_SESSION,
+    'pubsub': REDIS_CACHE_PUBSUB,
 }
 SESSION_CACHE_ALIAS = "session"
 
