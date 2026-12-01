@@ -1,4 +1,4 @@
-from threading import Event, Thread
+from threading import Event, Thread, current_thread
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -60,6 +60,36 @@ class AsyncApiDuplicateTaskTests(SimpleTestCase):
             Event().wait(0.05)
         self.assertEqual(handler.call_count, 1)
         self.assertEqual(cache.get(first.async_cache_key)['resp']['data'], {'run': 1})
+
+    def test_concurrent_refresh_starts_one_task(self):
+        # 刷新请求 A 读到旧的 ok 结果后暂停, 刷新请求 B 在这期间完整执行, 然后 A 继续
+        key = 'async-test-key'
+        cache.set(key, {'status': 'ok', 'resp': {'data': {}, 'status': 200}}, 600)
+        a_read, b_done = Event(), Event()
+        spy = Mock(wraps=cache)
+
+        def get(k, *args, **kwargs):
+            value = cache.get(k, *args, **kwargs)
+            if k == key and current_thread().name == 'refresh-a' and not a_read.is_set():
+                a_read.set()
+                b_done.wait(5)
+            return value
+
+        spy.get.side_effect = get
+        responses = {}
+        with patch('common.api.patch.cache', spy), patch('common.api.patch.Thread') as thread:
+            a = Thread(name='refresh-a', target=lambda: responses.update(
+                a=self.make_view(key, refresh=True).do_async(Mock())))
+            a.start()
+            self.assertTrue(a_read.wait(5))
+            responses['b'] = self.make_view(key, refresh=True).do_async(Mock())
+            b_done.set()
+            a.join(5)
+
+        self.assertEqual(thread.call_count, 1)
+        self.assertEqual(responses['a'].data['status'], 'running')
+        self.assertEqual(responses['b'].data['status'], 'running')
+        self.assertEqual(cache.get(key)['status'], 'running')
 
     def test_refresh_after_finish_runs_again(self):
         for status in ('ok', 'error'):
