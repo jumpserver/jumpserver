@@ -40,7 +40,9 @@ def push_accounts_if_need(accounts=()):
             continue
         logger.debug("Push accounts to source: %s", source_id)
         account_ids = [str(ac.id) for ac in accounts]
-        task = push_accounts_to_assets_task.delay(account_ids, params=template.push_params)
+        task = push_accounts_to_assets_task.delay(
+            account_ids, params=template.push_params, accounts_just_created=True,
+        )
         detail = i18n_fmt(
             gettext_noop('Push related accounts to assets: %s, by system'),
             len(account_ids)
