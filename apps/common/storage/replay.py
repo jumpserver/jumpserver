@@ -11,7 +11,7 @@ from django.core.files.storage import default_storage
 
 from common.utils import make_dirs, get_logger
 from terminal.models import Session
-from .base import BaseStorageHandler, get_object_storages, is_storage_available
+from .base import BaseStorageHandler, get_object_storages
 
 logger = get_logger(__name__)
 
@@ -118,7 +118,7 @@ class SessionPartReplayStorageHandler(object):
                 return None, msg
             if not ok:
                 if err is None:
-                    unavailable = [name for name, storage in storages if not is_storage_available(storage)]
+                    unavailable = storages.get_unavailable_names()
                     err = 'not found in storages'
                     if unavailable:
                         err += ', unavailable storages: {}'.format(', '.join(unavailable))

@@ -1,3 +1,5 @@
+import os
+import tempfile
 import uuid
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
@@ -10,15 +12,18 @@ from django.test import SimpleTestCase, override_settings
 from common.api.patch import AsyncApiMixin
 from common.db.utils import close_idle_db_connections
 from common.storage import base as storage_base
+from common.storage.ftp_file import FTPFileStorageHandler
 from common.storage.jms_storage import s3
 from common.storage.replay import ReplayStorageHandler, SessionPartReplayStorageHandler
 from terminal.api.session.session import SessionViewSet
 
 
 class FakeStorage:
-    def __init__(self, files=(), available=True):
+    def __init__(self, files=(), available=True, download_error=None, write=False):
         self.files = set(files)
         self.available = available
+        self.download_error = download_error
+        self.write = write
         self.exists_calls = []
         self.download_calls = []
 
@@ -31,7 +36,24 @@ class FakeStorage:
 
     def download(self, src, target):
         self.download_calls.append((src, target))
+        if self.download_error:
+            raise self.download_error
+        if self.write:
+            with open(target, 'wb') as f:
+                f.write(b'x')
         return True, None
+
+
+def build_fake_storage(config):
+    # 测试用的存储配置里直接放存储对象, 放异常表示初始化失败
+    storage = config['storage']
+    if isinstance(storage, Exception):
+        raise storage
+    return storage
+
+
+def fake_storages(*items, preferred=None):
+    return storage_base.ObjectStorages({name: {'storage': storage} for name, storage in items}, preferred)
 
 
 class DownloadRouteTransactionTests(SimpleTestCase):
@@ -77,6 +99,13 @@ class DbConnectionReleaseTests(SimpleTestCase):
 
 
 class ObjectStorageLookupTests(SimpleTestCase):
+    path = '2026-11-30/x.cast.gz'
+
+    def setUp(self):
+        patcher = patch.object(storage_base.jms_storage, 'get_object_storage', side_effect=build_fake_storage)
+        self.build = patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_preferred_storage_first_and_db_released_before_storage_io(self):
         configs = {'a': {'TYPE': 's3'}, 'b': {'TYPE': 's3'}, 'c': {'TYPE': 's3'}}
         events = Mock()
@@ -84,57 +113,147 @@ class ObjectStorageLookupTests(SimpleTestCase):
                 patch.object(storage_base, 'close_idle_db_connections', events.close), \
                 patch.object(storage_base.jms_storage, 'get_object_storage', events.build):
             storages = storage_base.get_object_storages('b')
-
-        self.assertEqual([name for name, _ in storages], ['b', 'a', 'c'])
-        self.assertEqual(events.mock_calls[0], call.close())
+            # 只查配置, 还没有初始化任何存储
+            self.assertEqual(events.mock_calls, [call.close()])
+            self.assertEqual([name for name, _ in storages], ['b', 'a', 'c'])
         self.assertEqual(events.build.call_count, 3)
 
     def test_unknown_preferred_storage_keeps_order(self):
-        configs = {'a': {}, 'b': {}}
-        with patch.object(storage_base, 'get_replay_storage_configs', return_value=configs), \
-                patch.object(storage_base, 'close_idle_db_connections'), \
-                patch.object(storage_base.jms_storage, 'get_object_storage'):
-            storages = storage_base.get_object_storages('default')
+        storages = fake_storages(('a', FakeStorage()), ('b', FakeStorage()), preferred='default')
         self.assertEqual([name for name, _ in storages], ['a', 'b'])
+
+    def test_storages_built_lazily_and_once(self):
+        storages = fake_storages(('a', FakeStorage()), ('b', FakeStorage()), ('c', FakeStorage()))
+        self.assertTrue(storages)
+        self.build.assert_not_called()
+
+        self.assertEqual(next(iter(storages))[0], 'a')
+        self.assertEqual(self.build.call_count, 1)
+        list(storages)
+        list(storages)
+        self.assertEqual(self.build.call_count, 3)
+        self.assertFalse(fake_storages())
 
     def make_session(self):
         session = Mock(id=uuid.uuid4())
         session.find_ok_relative_path_in_storage.side_effect = lambda storage: next(
-            (path for path in ('2026-11-30/x.cast.gz',) if storage.exists(path)), None
+            (path for path in (self.path,) if storage.exists(path)), None
         )
         session.get_local_path_by_relative_path.side_effect = lambda path: 'replay/' + path
         return session
 
-    def test_replay_downloaded_from_storage_where_found(self):
-        down = FakeStorage(available=False)
-        has_file = FakeStorage(files={'2026-11-30/x.cast.gz'})
+    def download(self, *items, preferred=None):
         handler = ReplayStorageHandler(self.make_session())
         with patch.object(storage_base, 'get_object_storages',
-                          return_value=[('down', down), ('minio', has_file)]), \
-                patch.object(handler, 'get_preferred_storage_name', return_value='down'), \
+                          side_effect=lambda name: fake_storages(*items, preferred=name)), \
+                patch.object(handler, 'get_preferred_storage_name', return_value=preferred), \
                 patch.object(storage_base, 'make_dirs'), \
                 patch.object(storage_base.os.path, 'isdir', return_value=True):
-            local_path, url = handler.download()
+            return handler.download()
 
-        self.assertEqual(local_path, 'replay/2026-11-30/x.cast.gz')
+    def test_other_storages_not_built_when_found_in_preferred(self):
+        minio = FakeStorage(files={self.path})
+        local_path, url = self.download(('ftp', RuntimeError('ftp unreachable')), ('nfs', FakeStorage()),
+                                        ('minio', minio), preferred='minio')
+        self.assertEqual(local_path, 'replay/' + self.path)
+        self.assertEqual(len(minio.download_calls), 1)
+        self.assertEqual(self.build.call_count, 1)
+
+    def test_replay_downloaded_from_storage_where_found(self):
+        down = FakeStorage(available=False)
+        has_file = FakeStorage(files={self.path})
+        local_path, url = self.download(('down', down), ('minio', has_file), preferred='down')
+
+        self.assertEqual(local_path, 'replay/' + self.path)
         self.assertEqual(down.download_calls, [])
         self.assertEqual(len(has_file.download_calls), 1)
         # 找到后不再为下载重新探测
-        self.assertEqual(has_file.exists_calls, ['2026-11-30/x.cast.gz'])
+        self.assertEqual(has_file.exists_calls, [self.path])
+
+    def test_broken_storage_does_not_block_download(self):
+        has_file = FakeStorage(files={self.path})
+        local_path, url = self.download(('broken', RuntimeError('init error')), ('minio', has_file),
+                                        preferred='broken')
+        self.assertEqual(local_path, 'replay/' + self.path)
+        self.assertEqual(len(has_file.download_calls), 1)
+
+    def test_download_error_falls_back_to_next_storage(self):
+        failing = FakeStorage(files={self.path}, download_error=EOFError('connection lost'))
+        backup = FakeStorage(files={self.path})
+        local_path, url = self.download(('ftp', failing), ('minio', backup), preferred='ftp')
+        self.assertEqual(local_path, 'replay/' + self.path)
+        self.assertEqual(len(failing.download_calls), 1)
+        self.assertEqual(len(backup.download_calls), 1)
 
     def test_not_found_message_lists_unavailable_storages(self):
-        handler = ReplayStorageHandler(self.make_session())
-        with patch.object(storage_base, 'get_object_storages',
-                          return_value=[('down', FakeStorage(available=False)), ('minio', FakeStorage())]), \
-                patch.object(handler, 'get_preferred_storage_name', return_value=None):
-            local_path, msg = handler.download()
+        local_path, msg = self.download(('down', FakeStorage(available=False)),
+                                        ('broken', RuntimeError('init error')), ('minio', FakeStorage()))
         self.assertIsNone(local_path)
-        self.assertIn('unavailable storages: down', msg)
+        self.assertIn('unavailable storages: down, broken', msg)
+
+    def test_unavailable_storage_recorded_when_used(self):
+        # 不可用状态有过期时间: 后面的存储很慢时, 前面存储的不可用状态可能在遍历结束前就过期了
+        down = FakeStorage(available=False)
+        slow = FakeStorage()
+        slow.exists = Mock(side_effect=lambda path: setattr(down, 'available', True))
+        local_path, msg = self.download(('down', down), ('slow', slow), ('broken', RuntimeError('init error')),
+                                        preferred='down')
+        self.assertIsNone(local_path)
+        self.assertIn('unavailable storages: down, broken', msg)
+
+    def test_part_file_storages_built_lazily(self):
+        session = Mock(id=uuid.uuid4())
+        session.get_replay_part_file_local_storage_path.side_effect = lambda name: 'replay/parts/' + name
+        session.get_replay_part_file_relative_path.side_effect = lambda name: 'parts/' + name
+        minio = FakeStorage(files={'parts/0.part.mp4'}, write=True)
+        items = (('ftp', RuntimeError('ftp unreachable')), ('minio', minio))
+        with tempfile.TemporaryDirectory() as base, \
+                patch('common.storage.replay.default_storage',
+                      SimpleNamespace(base_location=base, url=lambda path: '/media/' + path)), \
+                patch('common.storage.replay.get_session_preferred_storage_name', return_value='minio'), \
+                patch('common.storage.replay.get_object_storages',
+                      side_effect=lambda name: fake_storages(*items, preferred=name)):
+            handler = SessionPartReplayStorageHandler(session)
+            local_path, url = handler.download_part_file('0.part.mp4')
+            self.assertEqual(local_path, 'replay/parts/0.part.mp4')
+            self.assertTrue(os.path.isfile(os.path.join(base, local_path)))
+            # 在优先存储找到, 没有初始化其他存储
+            self.assertEqual(self.build.call_count, 1)
+
+            local_path, msg = handler.download_part_file('1.part.mp4')
+            self.assertIsNone(local_path)
+            self.assertIn('unavailable storages: ftp', msg)
+            self.assertEqual(self.build.call_count, 2)
+
+    def test_ftp_file_only_downloaded_from_storage_that_has_it(self):
+        path = 'FTP_FILES/2026-11-30/file.txt'
+        without_file = FakeStorage()
+        broken = FakeStorage(files={path})
+        broken.exists = Mock(side_effect=EOFError())
+        has_file = FakeStorage(files={path})
+        handler = FTPFileStorageHandler(SimpleNamespace(filepath=path))
+        items = (('oss', without_file), ('broken', broken), ('server', has_file))
+        with patch.object(storage_base, 'get_object_storages',
+                          side_effect=lambda name: fake_storages(*items, preferred=name)), \
+                patch.object(storage_base, 'make_dirs'), \
+                patch.object(storage_base.os.path, 'isdir', return_value=True):
+            local_path, url = handler.download()
+            self.assertEqual(local_path, path)
+            # 没有该文件的存储不会被调用下载, 不会在本地留下空文件
+            self.assertEqual(without_file.download_calls, [])
+            self.assertEqual(broken.download_calls, [])
+            self.assertEqual(len(has_file.download_calls), 1)
+
+            items = (('oss', without_file),)
+            local_path, msg = handler.download()
+            self.assertIsNone(local_path)
+            self.assertEqual(msg, 'Not found FTP file')
+            self.assertEqual(without_file.download_calls, [])
 
     def test_part_file_storages_built_once(self):
         session = SimpleNamespace(id=uuid.uuid4(), terminal=None)
         handler = SessionPartReplayStorageHandler(session)
-        with patch('common.storage.replay.get_object_storages', return_value=[]) as get_storages:
+        with patch('common.storage.replay.get_object_storages', return_value=fake_storages()) as get_storages:
             handler.get_storages()
             handler.get_storages()
         get_storages.assert_called_once_with(None)
