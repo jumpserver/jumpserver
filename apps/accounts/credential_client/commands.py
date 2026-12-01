@@ -100,13 +100,15 @@ def send(application, data, operator):
     application = type(application).objects.select_for_update().get(id=application.id)
     if not application.is_active:
         raise ValidationError(_('The application is disabled.'))
-    clients = list(clients_for(application).select_for_update(of=('self',)).filter(id__in=data['client_ids']))
+    clients = list(clients_for(application).select_for_update().filter(id__in=data['client_ids']))
     if len(clients) != len(set(data['client_ids'])) or not clients:
         raise ValidationError(_('Select enabled connection instances belonging to this application.'))
     credential = None
     payload = {}
     if data['event'] == SWITCH:
-        credential = credentials_for(application).select_for_update(of=('self',)).filter(id=data.get('credential_id')).first()
+        credential = credentials_for(application).select_related(None).select_for_update().prefetch_related(
+            'active_account__asset',
+        ).filter(id=data.get('credential_id')).first()
         if not credential or not credential.authorized_applications().filter(id=application.id).exists():
             raise PermissionDenied(_('Select an authorized account rotation policy for this application.'))
         if credential.status == 'changing_secret':
