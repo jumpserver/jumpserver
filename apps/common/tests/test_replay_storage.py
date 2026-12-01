@@ -1,4 +1,5 @@
 import os
+import shutil
 import tempfile
 import uuid
 from types import SimpleNamespace
@@ -19,11 +20,11 @@ from terminal.api.session.session import SessionViewSet
 
 
 class FakeStorage:
-    def __init__(self, files=(), available=True, download_error=None, write=False):
+    def __init__(self, files=(), available=True, download_error=None, content=b'x'):
         self.files = set(files)
         self.available = available
         self.download_error = download_error
-        self.write = write
+        self.content = content
         self.exists_calls = []
         self.download_calls = []
 
@@ -36,11 +37,13 @@ class FakeStorage:
 
     def download(self, src, target):
         self.download_calls.append((src, target))
-        if self.download_error:
+        with open(target, 'wb') as f:
+            f.write(self.content)
+        # 出错时已经写入了部分内容, 模拟下载中途失败: 异常时抛出, 其他值作为错误返回
+        if isinstance(self.download_error, Exception):
             raise self.download_error
-        if self.write:
-            with open(target, 'wb') as f:
-                f.write(b'x')
+        if self.download_error:
+            return False, self.download_error
         return True, None
 
 
@@ -142,14 +145,28 @@ class ObjectStorageLookupTests(SimpleTestCase):
         session.get_local_path_by_relative_path.side_effect = lambda path: 'replay/' + path
         return session
 
+    def make_media_dir(self):
+        base = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, base, True)
+        media = SimpleNamespace(base_location=base, url=lambda path: '/media/' + path)
+        patcher = patch.object(storage_base, 'default_storage', media)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return base
+
     def download(self, *items, preferred=None):
         handler = ReplayStorageHandler(self.make_session())
+        self.media = self.make_media_dir()
         with patch.object(storage_base, 'get_object_storages',
                           side_effect=lambda name: fake_storages(*items, preferred=name)), \
-                patch.object(handler, 'get_preferred_storage_name', return_value=preferred), \
-                patch.object(storage_base, 'make_dirs'), \
-                patch.object(storage_base.os.path, 'isdir', return_value=True):
+                patch.object(handler, 'get_preferred_storage_name', return_value=preferred):
             return handler.download()
+
+    def local_files(self):
+        return sorted(
+            os.path.relpath(os.path.join(root, name), self.media)
+            for root, _, names in os.walk(self.media) for name in names
+        )
 
     def test_other_storages_not_built_when_found_in_preferred(self):
         minio = FakeStorage(files={self.path})
@@ -185,6 +202,22 @@ class ObjectStorageLookupTests(SimpleTestCase):
         self.assertEqual(len(failing.download_calls), 1)
         self.assertEqual(len(backup.download_calls), 1)
 
+    def test_failed_download_leaves_no_partial_file(self):
+        # 下载中途失败时不留下不完整的文件, 否则之后会被当成已下载的录像返回
+        failing = FakeStorage(files={self.path}, download_error=EOFError('connection lost'), content=b'half')
+        local_path, msg = self.download(('ftp', failing))
+        self.assertIsNone(local_path)
+        self.assertIn('connection lost', msg)
+        self.assertEqual(self.local_files(), [])
+
+        timeout = FakeStorage(files={self.path}, download_error='read timeout', content=b'half')
+        backup = FakeStorage(files={self.path}, content=b'full')
+        local_path, url = self.download(('oss', timeout), ('minio', backup))
+        self.assertEqual(local_path, 'replay/' + self.path)
+        self.assertEqual(self.local_files(), [local_path])
+        with open(os.path.join(self.media, local_path), 'rb') as f:
+            self.assertEqual(f.read(), b'full')
+
     def test_not_found_message_lists_unavailable_storages(self):
         local_path, msg = self.download(('down', FakeStorage(available=False)),
                                         ('broken', RuntimeError('init error')), ('minio', FakeStorage()))
@@ -205,7 +238,7 @@ class ObjectStorageLookupTests(SimpleTestCase):
         session = Mock(id=uuid.uuid4())
         session.get_replay_part_file_local_storage_path.side_effect = lambda name: 'replay/parts/' + name
         session.get_replay_part_file_relative_path.side_effect = lambda name: 'parts/' + name
-        minio = FakeStorage(files={'parts/0.part.mp4'}, write=True)
+        minio = FakeStorage(files={'parts/0.part.mp4'})
         items = (('ftp', RuntimeError('ftp unreachable')), ('minio', minio))
         with tempfile.TemporaryDirectory() as base, \
                 patch('common.storage.replay.default_storage',
@@ -233,10 +266,9 @@ class ObjectStorageLookupTests(SimpleTestCase):
         has_file = FakeStorage(files={path})
         handler = FTPFileStorageHandler(SimpleNamespace(filepath=path))
         items = (('oss', without_file), ('broken', broken), ('server', has_file))
+        self.make_media_dir()
         with patch.object(storage_base, 'get_object_storages',
-                          side_effect=lambda name: fake_storages(*items, preferred=name)), \
-                patch.object(storage_base, 'make_dirs'), \
-                patch.object(storage_base.os.path, 'isdir', return_value=True):
+                          side_effect=lambda name: fake_storages(*items, preferred=name)):
             local_path, url = handler.download()
             self.assertEqual(local_path, path)
             # 没有该文件的存储不会被调用下载, 不会在本地留下空文件
