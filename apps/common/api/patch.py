@@ -48,6 +48,9 @@ class AsyncApiMixin(InterceptMixin):
     # 异步任务状态的缓存时间, 以及任务运行期间给状态续期的间隔（秒）
     async_cache_timeout = 600
     async_cache_keepalive_interval = 60
+    # 续期的最长时间（秒）: 任务卡住（如外部存储一直无响应）时不再续期,
+    # 状态过期后客户端再次请求可以重新执行, 不会一直卡在运行中
+    async_cache_keepalive_max = 3600
     # refresh 时判断和占位用的锁的过期时间（秒）, 只用于持锁进程异常退出时锁也能释放
     async_refresh_lock_timeout = 10
 
@@ -166,7 +169,10 @@ class AsyncApiMixin(InterceptMixin):
             done.set()
 
     def _keep_async_cache_alive(self, done):
+        deadline = time.monotonic() + self.async_cache_keepalive_max
         while not done.wait(self.async_cache_keepalive_interval):
+            if time.monotonic() >= deadline:
+                break
             try:
                 cache.touch(self.async_cache_key, self.async_cache_timeout)
             except Exception:
