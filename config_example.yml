@@ -38,6 +38,19 @@ DB_USER: jumpserver
 DB_PASSWORD:
 DB_NAME: jumpserver
 
+# Experimental, unsupported MySQL 5.7.13+ compatibility; requires DB_ENGINE: mysql.
+# Enable only when upgrading MySQL is impossible. Users must resolve compatibility issues themselves.
+# MySQL 5.7.13+ 实验性兼容模式，默认关闭，仅 DB_ENGINE: mysql 时生效；不支持 MySQL 5.6。
+# 仅供无法升级数据库的用户自助使用，兼容问题需自行排查和解决。
+# utf8mb4 migrations require innodb_large_prefix=ON, innodb_file_format=Barracuda,
+# innodb_default_row_format=DYNAMIC and the standard 16KB InnoDB page size.
+# Existing COMPACT/REDUNDANT tables must also be converted; changing defaults does not convert them.
+# utf8mb4 迁移需启用大索引前缀、Barracuda 文件格式和 DYNAMIC 行格式（标准 16KB 页）。
+# 从 5.6 升级后仍为 COMPACT/REDUNDANT 的旧表也需转换；仅修改默认值不会转换旧表。
+# MySQL 5.7 does not create/enforce CheckConstraint; only existing application validation applies.
+# CHECK 约束在 5.7 下不会落库，只能依赖已有应用校验；save()/update()/批量或直接 SQL 写入不会自动校验。
+# DB_MYSQL57_COMPAT: false
+
 # When Django start it will bind this host and port
 # ./manage.py runserver 127.0.0.1:8080
 # 运行时绑定端口
