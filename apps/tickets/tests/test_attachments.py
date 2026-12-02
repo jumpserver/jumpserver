@@ -109,6 +109,20 @@ class TicketAttachmentTests(TestCase):
         self.assertEqual(response['Cache-Control'], 'no-store')
         response.close()
 
+    def test_pending_approval_list_includes_attachments_from_each_visible_ticket(self):
+        ticket, _ = self.created([self.file('first.pdf'), self.file('second.pdf')])
+        empty, _ = self.created([])
+        request = APIRequestFactory().get('/', {
+            'assignees__id': str(self.alice.pk), 'state': 'pending', 'limit': 15,
+        })
+        force_authenticate(request, self.alice)
+        with tmp_to_org(self.other_org):
+            response = TicketViewSet.as_view({'get': 'list'})(request)
+        self.assertEqual(response.status_code, 200, response.data)
+        rows = {row['id']: row['attachments'] for row in response.data['results']}
+        self.assertEqual([item['name'] for item in rows[str(ticket.pk)]], ['first.pdf', 'second.pdf'])
+        self.assertEqual(rows[str(empty.pk)], [])
+
     def test_existing_json_submission_and_generic_plugin_still_work(self):
         self.assertEqual(self.open(multipart=False).status_code, 201)
         from terminal.models import Session
