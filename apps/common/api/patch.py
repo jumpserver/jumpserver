@@ -3,7 +3,6 @@
 import contextvars
 import time
 import uuid
-from contextlib import contextmanager
 from hashlib import md5
 from threading import Event, Thread
 
@@ -12,6 +11,7 @@ from django.db import connections
 from rest_framework.response import Response
 
 from common.utils import lazyproperty
+from .async_state import get_async_task_state
 
 
 __all__ = ['InterceptMixin', 'AsyncApiMixin']
@@ -54,8 +54,9 @@ class AsyncApiMixin(InterceptMixin):
     # 续期的最长时间（秒）: 任务卡住（如外部存储一直无响应）时不再续期,
     # 状态过期后客户端再次请求可以重新执行, 不会一直卡在运行中
     async_cache_keepalive_max = 3600
-    # 修改任务状态（占位、续期、写结果）时加的锁的过期时间（秒）, 只用于持锁进程异常退出时锁也能释放
-    async_lock_timeout = 10
+    # 所有权记录的保留时间（秒）, 需要比 async_cache_timeout 长: 任务状态过期后、所有权记录过期前,
+    # 没有新的执行时迟到的结果仍然写入; 之后迟到的结果直接丢弃
+    async_owner_timeout = 86400
 
     def get_request_user_id(self):
         user = self.request.user
@@ -86,7 +87,7 @@ class AsyncApiMixin(InterceptMixin):
             "status": "running",
             "start_time": time.time(),
             "key": self.async_cache_key,
-            # 每次执行的唯一标识: 只有状态仍属于这次执行时, 才能续期和写结果
+            # 每次执行的唯一标识: 只有所有权记录仍是这次执行时, 才能续期和写结果
             "task_id": uuid.uuid4().hex,
         }
         return data
@@ -94,57 +95,36 @@ class AsyncApiMixin(InterceptMixin):
     def get_cache_data(self):
         return cache.get(self.async_cache_key)
 
-    @contextmanager
-    def async_state_lock(self, wait=0):
-        """
-        修改任务状态前加锁, 让"检查状态再修改"成为原子操作: 占位、续期、写结果都在锁内完成。
-        拿不到锁时最多等 wait 秒, 返回是否拿到了锁
-        """
-        lock_key = '{}_lock'.format(self.async_cache_key)
-        deadline = time.monotonic() + wait
-        locked = cache.add(lock_key, 1, self.async_lock_timeout)
-        while not locked and time.monotonic() < deadline:
-            time.sleep(0.05)
-            locked = cache.add(lock_key, 1, self.async_lock_timeout)
-        try:
-            yield locked
-        finally:
-            if locked:
-                cache.delete(lock_key)
-
     def claim_async_task(self, refresh=False):
         """
         没有任务状态时占位启动任务; refresh 时还会丢弃已完成（ok / error）的结果重新执行。
         任务还在运行时复用当前任务, 保证同一时刻只有一个任务在执行。
         返回 (缓存的任务状态, 是否由当前请求启动任务)
         """
-        with self.async_state_lock() as locked:
-            if not locked:
-                # 其他请求正在占位, 或任务正在写结果, 当前请求按运行中返回, 客户端稍后再查
-                return None, False
-            data = cache.get(self.async_cache_key)
-            if data and (not refresh or data.get('status') == 'running'):
-                return data, False
-            cache.set(self.async_cache_key, self.initial_data, self.async_cache_timeout)
-            return None, True
+        return get_async_task_state().claim(
+            self.async_cache_key, self.initial_data,
+            self.async_cache_timeout, self.async_owner_timeout, refresh
+        )
 
-    def is_own_async_state(self, data):
+    def renew_async_task(self):
         task_id = self.initial_data.get('task_id')
-        return bool(data) and task_id is not None and data.get('task_id') == task_id
+        if not task_id:
+            return False
+        return get_async_task_state().renew(
+            self.async_cache_key, task_id, self.async_cache_timeout, self.async_owner_timeout
+        )
 
     def set_async_result(self, data):
         """
-        状态仍属于这次执行时才写结果。超过续期上限的任务, 状态过期后可能已经有新的执行,
-        这时旧任务的结果直接丢弃, 不覆盖新执行的状态或结果; 状态过期后还没有新的执行时照常写入
+        所有权记录仍属于这次执行时才写结果。超过续期上限的任务, 状态过期后可能已经有新的执行,
+        这时旧任务的结果直接丢弃, 不覆盖新执行的状态或结果; 没有新的执行时照常写入
         """
-        with self.async_state_lock(wait=self.async_lock_timeout) as locked:
-            if not locked:
-                return False
-            current = cache.get(self.async_cache_key)
-            if current and not self.is_own_async_state(current):
-                return False
-            cache.set(self.async_cache_key, data, self.async_cache_timeout)
-            return True
+        task_id = self.initial_data.get('task_id')
+        if not task_id:
+            return False
+        return get_async_task_state().publish(
+            self.async_cache_key, task_id, data, self.async_cache_timeout, self.async_owner_timeout
+        )
 
     def do(self, handler, *args, **kwargs):
         if not self.is_need_async():
@@ -205,13 +185,9 @@ class AsyncApiMixin(InterceptMixin):
             if time.monotonic() >= deadline:
                 break
             try:
-                with self.async_state_lock() as locked:
-                    if not locked:
-                        continue
-                    if not self.is_own_async_state(cache.get(self.async_cache_key)):
-                        # 状态已过期, 或已经属于新的执行, 不再续期
-                        break
-                    cache.touch(self.async_cache_key, self.async_cache_timeout)
+                if not self.renew_async_task():
+                    # 状态已过期, 或已经属于新的执行, 不再续期
+                    break
             except Exception:
                 pass
 
