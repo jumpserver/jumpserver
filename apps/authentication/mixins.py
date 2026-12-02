@@ -698,13 +698,16 @@ class AuthMixin(CommonMixin, AuthPreCheckMixin, AuthACLMixin, AuthFaceMixin, MFA
         return need
 
     def check_user_auth(self, valid_data=None):
+        # pre check
         username, password, public_key, ip, auto_login = self.get_auth_data(valid_data)
+        self._check_is_block(username)
+
+        # check auth
         try:
-            self._check_is_block(username)
             user = self._check_auth_user_is_valid(username, password, public_key)
-        except (errors.CredentialError, errors.BlockLoginError) as exc:
+        except errors.CredentialError as exc:
             # The original failure has already recorded its audit reason and counters.
-            raise errors.InvalidCredentials() from exc
+            raise errors.AuthFailedError(error=exc.public_code, msg=exc.public_msg) from exc
 
         # 校验login-acl规则
         self._check_login_acl(user, ip)
