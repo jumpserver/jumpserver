@@ -21408,3 +21408,231 @@ msgstr "隐式 TLS 和 STARTTLS 不能同时启用"
 #: settings/serializers/msg.py:258
 msgid "Enter a valid email address."
 msgstr "请输入有效的邮箱地址。"
+
+#: authentication/services/connection_token.py terminal/agent_service.py
+msgid "MCP connections do not support face verification or online face monitoring. Use Web Terminal."
+msgstr "MCP 连接不支持人脸认证或人脸在线，请使用 Web 终端。"
+
+#: terminal/agent_views.py terminal/templates/terminal/agent_session.html
+msgid "Connected to the asset. Return to your Agent to continue."
+msgstr "资产连接成功，请返回 Agent 继续操作。"
+
+#: terminal/agent_views.py terminal/templates/terminal/agent_session.html
+msgid "Authorization completed. Return to your Agent to continue."
+msgstr "授权已完成，请返回 Agent 继续操作。"
+
+#: terminal/agent_views.py terminal/templates/terminal/agent_session.html
+msgid "Waiting for connection approval or preparation. This page refreshes automatically."
+msgstr "正在等待连接审批或账号准备，页面会自动刷新。"
+
+#: terminal/const.py
+msgctxt "Agent status"
+msgid "Awaiting approval"
+msgstr "等待审批"
+
+#: terminal/const.py
+msgctxt "Agent status"
+msgid "Ready"
+msgstr "已就绪"
+
+#: terminal/const.py
+msgctxt "Agent status"
+msgid "Rejected"
+msgstr "已拒绝"
+
+#: terminal/const.py
+msgctxt "Agent status"
+msgid "Closed"
+msgstr "已关闭"
+
+#: terminal/const.py
+msgctxt "Agent status"
+msgid "Accepted"
+msgstr "已接收"
+
+#: terminal/const.py
+msgctxt "Agent status"
+msgid "Awaiting input"
+msgstr "等待输入"
+
+#: terminal/const.py
+msgctxt "Agent status"
+msgid "Cancelled"
+msgstr "已取消"
+
+#: terminal/const.py
+msgctxt "Agent status"
+msgid "Dispatching"
+msgstr "分发中"
+
+#: terminal/const.py
+msgctxt "Agent status"
+msgid "Expired"
+msgstr "已过期"
+
+#: terminal/const.py
+msgctxt "Agent status"
+msgid "Failed"
+msgstr "失败"
+
+#: terminal/const.py
+msgctxt "Agent status"
+msgid "Queued"
+msgstr "排队中"
+
+#: terminal/const.py
+msgctxt "Agent status"
+msgid "Running"
+msgstr "运行中"
+
+#: terminal/const.py
+msgctxt "Agent status"
+msgid "Succeeded"
+msgstr "成功"
+
+#: terminal/const.py
+msgctxt "Agent status"
+msgid "Unknown"
+msgstr "未知"
+
+#: terminal/const.py
+msgid "Connect asset"
+msgstr "连接资产"
+
+#: terminal/const.py
+msgid "Execute command"
+msgstr "执行命令"
+
+#: terminal/const.py
+msgid "Download file"
+msgstr "下载文件"
+
+#: terminal/const.py
+msgid "List files"
+msgstr "列出文件"
+
+#: terminal/const.py
+msgid "Create directory"
+msgstr "创建目录"
+
+#: terminal/const.py
+msgid "Read file"
+msgstr "读取文件"
+
+#: terminal/const.py
+msgid "Remove file"
+msgstr "删除文件"
+
+#: terminal/const.py
+msgid "Rename file"
+msgstr "重命名文件"
+
+#: terminal/const.py
+msgid "Get file information"
+msgstr "查看文件信息"
+
+#: terminal/const.py
+msgid "Upload file"
+msgstr "上传文件"
+
+#: terminal/const.py
+msgid "Write file"
+msgstr "写入文件"
+
+#: terminal/const.py
+msgid "Open terminal"
+msgstr "打开终端"
+
+#: terminal/templates/terminal/agent_session.html
+msgid "Agent connection authorization"
+msgstr "Agent 连接授权"
+
+#: terminal/templates/terminal/agent_session.html
+msgid "Only your current asset permissions and connection policies apply. Complete the required steps here, then return to your Agent."
+msgstr "本次连接遵循你当前的资产权限和连接策略。请在此完成所需步骤，然后返回 Agent 继续操作。"
+
+#: terminal/templates/terminal/agent_session.html
+msgid "This opens a separate controlled terminal. Commands and recordings appear in the terminal session audit."
+msgstr "此操作将打开独立的受控终端，命令和录像会记录在终端会话审计中。"
+
+#: terminal/templates/terminal/agent_session.html
+msgid "Password or private key"
+msgstr "密码或私钥"
+
+#: terminal/templates/terminal/agent_session.html
+msgid "SSH private key"
+msgstr "SSH 私钥"
+
+#: terminal/templates/terminal/agent_session.html
+msgid "Continue connection"
+msgstr "继续连接"
+
+#: terminal/templates/terminal/agent_session.html
+msgid "Continue"
+msgstr "继续"
+
+#: terminal/templates/terminal/agent_session.html
+msgid "Send verification code"
+msgstr "发送验证码"
+
+#: terminal/templates/terminal/agent_session.html
+msgid "Open approval ticket"
+msgstr "查看审批工单"
+
+#: terminal/templates/terminal/agent_session.html
+msgid "Refresh authorization"
+msgstr "刷新授权"
+
+#: terminal/templates/terminal/agent_session.html
+msgid "Revoke this Agent authorization"
+msgstr "撤销此 Agent 授权"
+
+#: terminal/agent_views.py
+msgid "Agent authorization revoked; active operations are being stopped"
+msgstr "Agent 授权已撤销，正在停止执行中的操作。"
+
+#: terminal/agent_views.py
+msgid "This terminal handoff has finished"
+msgstr "本次终端接管已结束。"
+
+#: terminal/agent_views.py
+msgid "Credentials have already been supplied"
+msgstr "已提供连接凭据，请勿重复提交。"
+
+#: terminal/agent_views.py
+msgid "The terminal action must be authorized first"
+msgstr "请先完成终端操作授权。"
+
+#: authentication/mixins.py
+msgid "Login approval timed out and your request was rejected. Please contact your administrator."
+msgstr "登录复核已超时，本次申请已被自动驳回。请联系管理员。"
+
+#: authentication/mixins.py
+msgid "Login approval timed out and your request expired. Please contact your administrator."
+msgstr "登录复核已超时，本次申请已过期。请联系管理员。"
+
+#: tickets/models/workflow.py
+msgid "Archived"
+msgstr "已归档"
+
+#: tickets/workflow/references.py
+msgid "An access control rule uses this workflow. Unlink the rule before archiving."
+msgstr "访问控制规则正在引用此流程，请先解除引用再归档。"
+
+#: tickets/workflow/references.py
+msgid "This workflow has unfinished tickets. Finish them before archiving."
+msgstr "此流程还有未办结的工单，请在工单办结后归档。"
+
+#: tickets/serializers/workflow.py
+msgid "Archived workflows are read-only."
+msgstr "已归档的流程为只读。"
+
+#: tickets/workflow/const.py
+msgctxt "workflow status"
+msgid "Enabled"
+msgstr "已启用"
+
+#: tickets/workflow/const.py
+msgctxt "workflow status"
+msgid "Disabled"
+msgstr "已禁用"

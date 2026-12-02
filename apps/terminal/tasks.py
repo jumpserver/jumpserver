@@ -4,7 +4,8 @@
 import datetime
 from itertools import chain
 
-from celery import shared_task
+from celery import shared_task, signals
+from celery.exceptions import Ignore
 from celery.utils.log import get_task_logger
 from django.core.files.storage import default_storage
 from django.utils import timezone
@@ -207,34 +208,55 @@ def run_app_provider_deployments(ids):
             raise AppProviderDeploymentError('Virtual application publication failed: ' + ', '.join(failed))
 
 
+def _run_applet_deployments(task, ids, applet_id, operation):
+    from celery.worker import state as worker_state
+
+    task_id = task.request.id
+
+    def stop_requested():
+        return task_id in worker_state.revoked
+
+    with tmp_to_builtin_org(system=1):
+        for did in ids:
+            if stop_requested():
+                break
+            deployment = AppletHostDeployment.objects.get(id=did)
+            operation(deployment, applet_id, cancel_callback=stop_requested)
+            if deployment.status == 'canceled' and stop_requested():
+                break
+        else:
+            return
+
+        AppletHostDeployment.objects.filter(task=task_id, status='pending').update(
+            status='canceled', date_finished=timezone.now(),
+        )
+    task.backend.mark_as_revoked(task_id, 'Task revoked', request=task.request)
+    signals.task_revoked.send(sender=task, request=task.request, terminated=False, signum=None, expired=False)
+    raise Ignore()
+
+
 @shared_task(
-    verbose_name=_('Install applet'),
+    bind=True, verbose_name=_('Install applet'),
     activity_callback=lambda self, ids, applet_id, *args, **kwargs: (ids,),
     description=_(
         """When the 'Deploy' button is clicked in the 'Remote Application' section of the remote 
         application publisher details page, this task will be executed"""
     )
 )
-def run_applet_host_deployment_install_applet(ids, applet_id):
-    with tmp_to_builtin_org(system=1):
-        for did in ids:
-            deployment = AppletHostDeployment.objects.get(id=did)
-            deployment.install_applet(applet_id)
+def run_applet_host_deployment_install_applet(self, ids, applet_id):
+    _run_applet_deployments(self, ids, applet_id, AppletHostDeployment.install_applet)
 
 
 @shared_task(
-    verbose_name=_('Uninstall applet'),
+    bind=True, verbose_name=_('Uninstall applet'),
     activity_callback=lambda self, ids, applet_id, *args, **kwargs: (ids,),
     description=_(
         """When the 'Uninstall' button is clicked in the 'Remote Application' section of the 
         remote application publisher details page, this task will be executed"""
     )
 )
-def run_applet_host_deployment_uninstall_applet(ids, applet_id):
-    with tmp_to_builtin_org(system=1):
-        for did in ids:
-            deployment = AppletHostDeployment.objects.get(id=did)
-            deployment.uninstall_applet(applet_id)
+def run_applet_host_deployment_uninstall_applet(self, ids, applet_id):
+    _run_applet_deployments(self, ids, applet_id, AppletHostDeployment.uninstall_applet)
 
 
 @shared_task(

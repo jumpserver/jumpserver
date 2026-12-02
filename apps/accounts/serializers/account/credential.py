@@ -550,7 +550,7 @@ class CredentialClientInstanceSerializer(BulkOrgResourceModelSerializer):
                 id__in=credential_ids,
             ).order_by('id')
             credentials = {credential.id: credential for credential in locked_credentials}
-            states = list(CredentialClientStatus.objects.select_for_update(of=('self',)).select_related(
+            states = list(CredentialClientStatus.objects.select_for_update().prefetch_related(
                 'binding__credential', 'binding__application',
                 'applied_account',
             ).filter(client=instance, binding__credential_id__in=credentials))

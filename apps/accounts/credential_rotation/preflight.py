@@ -269,7 +269,7 @@ def finish(execution_id):
     from .manager import CredentialRotationManager
     initial = AutomationExecution.objects.get(pk=execution_id)
     expected = initial.snapshot['pam_precheck']
-    credential = ApplicationCredential.objects.select_for_update(of=('self',)).filter(
+    credential = ApplicationCredential.objects.select_for_update().filter(
         pk=expected['credential_id'],
     ).first()
     if not credential:

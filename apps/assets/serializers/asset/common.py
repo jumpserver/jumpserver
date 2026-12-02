@@ -166,6 +166,7 @@ class NodeDisplaySerializer(serializers.ListField):
 
 
 class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, WritableNestedModelSerializer):
+    icon_url = serializers.ReadOnlyField()
     category = LabeledChoiceField(choices=Category.choices, read_only=True, label=_('Category'))
     type = LabeledChoiceField(choices=AllTypes.choices(), read_only=True, label=_('Type'))
     protocols = AssetProtocolsSerializer(many=True, required=False, label=_('Protocols'))
@@ -187,7 +188,7 @@ class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, Writa
         }
         amount_fields = list(relation_count_fields)
         fields_fk = ['zone', 'platform']
-        fields_mini = ['id', 'name', 'address'] + fields_fk
+        fields_mini = ['id', 'name', 'address', 'icon_url'] + fields_fk
         fields_small = fields_mini + ['owner', 'is_active', 'comment']
         fields_m2m = [
             'nodes', 'labels', 'protocols',
@@ -199,7 +200,7 @@ class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, Writa
             'date_verified', 'date_last_login', 'created_by', 'date_created', 'date_updated',
         ]
         fields = fields_small + fields_fk + fields_m2m + read_only_fields
-        fields_unexport = ['auto_config']
+        fields_unexport = ['auto_config', 'icon_url']
         extra_kwargs = {
             'auto_config': {'label': _('Auto info')},
             'name': {'label': _("Name"), 'initial': 'Asset name'},
@@ -607,6 +608,10 @@ class AssetDetailSerializer(DetailMixin, AssetSerializer):
 
 
 class MiniAssetSerializer(serializers.ModelSerializer):
+    @classmethod
+    def setup_eager_loading(cls, queryset):
+        return queryset.select_related('platform')
+
     class Meta:
         model = Asset
         fields = AssetSerializer.Meta.fields_mini

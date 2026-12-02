@@ -6,6 +6,7 @@ from datetime import timedelta
 
 from celery import shared_task
 from django.conf import settings
+from django.db import connection
 from django.db.transaction import atomic
 from django.utils import timezone
 from django.utils.translation import gettext, gettext_lazy as _
@@ -107,7 +108,9 @@ def check_asset_permission_will_expired():
 
 def _claim_one_expire_soon_notice(now):
     with atomic():
-        asset_perm = AssetPermission.objects.select_for_update(skip_locked=True).filter(
+        asset_perm = AssetPermission.objects.select_for_update(
+            skip_locked=connection.features.has_select_for_update_skip_locked,
+        ).filter(
             is_active=True,
             expire_soon_notice_at__isnull=False,
             expire_soon_notice_at__lte=now,

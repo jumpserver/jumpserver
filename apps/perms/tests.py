@@ -1,13 +1,39 @@
 from datetime import timedelta
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase
 from django.utils import timezone
+from rest_framework.test import APITestCase
 
 from accounts.const import AliasAccount
+from orgs.models import Organization
+from orgs.utils import tmp_to_org
 from perms.const import ActionChoices
+from perms.filters import AssetPermissionFilter
+from perms.models import AssetPermission
 from perms.utils.asset_perm import PermAssetDetailUtil
+from users.models import User
+
+
+class AssetPermissionNoticeClaimTests(SimpleTestCase):
+    def test_claim_uses_blocking_row_lock_when_skip_locked_is_unavailable(self):
+        from perms.tasks import _claim_one_expire_soon_notice
+
+        for supports_skip_locked in (False, True):
+            with self.subTest(supports_skip_locked=supports_skip_locked), \
+                    patch('perms.tasks.connection') as connection, \
+                    patch('perms.tasks.atomic'), \
+                    patch('perms.tasks.AssetPermission') as model:
+                connection.features.has_select_for_update_skip_locked = supports_skip_locked
+                permission = Mock()
+                queryset = model.objects.select_for_update.return_value
+                queryset.filter.return_value.order_by.return_value.first.return_value = permission
+
+                self.assertIs(_claim_one_expire_soon_notice(timezone.now()), permission)
+
+                model.objects.select_for_update.assert_called_once_with(skip_locked=supports_skip_locked)
+                permission.save.assert_called_once_with(update_fields=['expire_soon_notice_sent_at'])
 
 
 class AssetPermissionExclusionTests(SimpleTestCase):
@@ -85,3 +111,60 @@ class AssetPermissionExclusionTests(SimpleTestCase):
         self.assertFalse(util.check_perm_actions('alice', [ActionChoices.connect]))
         self.assertFalse(util.check_perm_actions('alice', [ActionChoices.upload]))
         self.assertTrue(util.check_perm_actions('alice', [ActionChoices.download]))
+
+
+class AssetPermissionExpiredFilterTests(APITestCase):
+    """`is_expired` must be the strict complement of AssetPermission.is_expired."""
+
+    def setUp(self):
+        # Organization mapping is process-local and survives test rollbacks.
+        Organization.expire_orgs_mapping()
+        self.org = Organization.default()
+        now = timezone.now()
+        with tmp_to_org(self.org):
+            AssetPermission.objects.create(
+                name='expired-filter-valid',
+                date_start=now - timedelta(days=1),
+                date_expired=now + timedelta(days=1),
+            )
+            AssetPermission.objects.create(
+                name='expired-filter-expired',
+                date_start=now - timedelta(days=10),
+                date_expired=now - timedelta(days=1),
+            )
+            AssetPermission.objects.create(
+                name='expired-filter-pending',
+                date_start=now + timedelta(days=1),
+                date_expired=now + timedelta(days=10),
+            )
+        self.user = User.objects.create_superuser(
+            username='expired-filter-admin', password='password',
+            name='Expired filter admin', email='expired-filter-admin@example.com',
+        )
+        self.client.force_authenticate(self.user)
+
+    def filtered_names(self, is_expired):
+        with tmp_to_org(self.org):
+            filterset = AssetPermissionFilter(
+                data={'is_expired': is_expired},
+                queryset=AssetPermission.objects.all(),
+            )
+            return set(filterset.qs.values_list('name', flat=True))
+
+    def test_is_expired_false_keeps_only_currently_valid_permissions(self):
+        self.assertEqual(self.filtered_names('false'), {'expired-filter-valid'})
+
+    def test_is_expired_true_keeps_expired_and_not_started_permissions(self):
+        self.assertEqual(
+            self.filtered_names('true'),
+            {'expired-filter-expired', 'expired-filter-pending'},
+        )
+
+    def test_list_api_applies_the_same_complement(self):
+        response = self.client.get(
+            '/api/v1/perms/asset-permissions/', {'is_expired': 'false', 'limit': 20},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        names = {item['name'] for item in response.json()['results']}
+        self.assertEqual(names, {'expired-filter-valid'})

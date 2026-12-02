@@ -5,6 +5,7 @@ from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
 
 from assets.clickhouse import CLICKHOUSE_HTTP_PROTOCOL
+from assets.icons import MAX_ICON_UPLOAD_BYTES, PLATFORM_ICONS, decode_icon_upload
 from assets.models import Asset
 from common.serializers import (
     WritableNestedModelSerializer, type_field_map, MethodSerializer,
@@ -198,6 +199,28 @@ class PlatformCustomField(serializers.Serializer):
 
 
 class PlatformSerializer(ResourceLabelsMixin, CommonSerializerMixin, WritableNestedModelSerializer):
+    icon = serializers.ChoiceField(
+        choices=[('', _('Default'))] + [(key, label) for key, (label, _) in PLATFORM_ICONS.items()],
+        required=False, allow_blank=True, label=_("Icon"),
+    )
+    icon_url = serializers.ReadOnlyField()
+    default_icon_url = serializers.ReadOnlyField()
+    icon_file = serializers.SerializerMethodField()
+    icon_upload = serializers.CharField(
+        required=False, allow_null=True, write_only=True,
+        max_length=4 * ((MAX_ICON_UPLOAD_BYTES + 2) // 3) + 64,
+        label=_("Uploaded icon"),
+    )
+    resolved_icon = serializers.ReadOnlyField()
+
+    @staticmethod
+    def get_icon_file(obj):
+        return obj.icon_file.url if obj.icon_file else ''
+
+    @staticmethod
+    def validate_icon_upload(value):
+        return decode_icon_upload(value)
+
     id = serializers.IntegerField(
         label='ID', required=False,
         validators=[UniqueValidator(queryset=Platform.objects.all())]
@@ -218,11 +241,11 @@ class PlatformSerializer(ResourceLabelsMixin, CommonSerializerMixin, WritableNes
 
     class Meta:
         model = Platform
-        fields_mini = ["id", "name", "internal"]
+        fields_mini = ["id", "name", "internal", "icon", "icon_url", "resolved_icon", "default_icon_url", "icon_file"]
         fields_small = fields_mini + [
             "category", "type", "charset",
         ]
-        fields_unexport = ['automation']
+        fields_unexport = ['automation', 'icon_url', 'resolved_icon', 'default_icon_url', 'icon_file', 'icon_upload']
         read_only_fields = [
             'internal', 'date_created', 'date_updated',
             'created_by', 'updated_by'
@@ -230,7 +253,7 @@ class PlatformSerializer(ResourceLabelsMixin, CommonSerializerMixin, WritableNes
         fields_m2m = ['assets', 'assets_amount']
         fields = fields_small + fields_m2m + [
             "protocols", "gateway_enabled", "su_enabled", "su_method",
-            "ds_enabled", "automation", "comment", "custom_fields", "labels", "has_package"
+            "ds_enabled", "automation", "comment", "custom_fields", "labels", "has_package", "icon_upload"
         ] + read_only_fields
         extra_kwargs = {
             "su_enabled": {
@@ -294,6 +317,8 @@ class PlatformSerializer(ResourceLabelsMixin, CommonSerializerMixin, WritableNes
         # Cross-field constraints must run after required fields and choice
         # objects have been validated and converted to their scalar values.
         category = attrs.get('category', getattr(self.instance, 'category', None))
+        if 'icon_upload' in attrs:
+            attrs['icon_file'] = attrs.pop('icon_upload')
         tp = attrs.get('type', getattr(self.instance, 'type', None))
         if tp == 'oceanbase' and self.instance is None:
             # Creating without opening the protocol dialog must agree with its

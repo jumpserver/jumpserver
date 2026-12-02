@@ -197,6 +197,7 @@ class Config(dict):
         'DB_USER': 'root',
         'DB_PASSWORD': '',
         'DB_USE_SSL': False,
+        'DB_MYSQL57_COMPAT': False,
         'REDIS_HOST': '127.0.0.1',
         'REDIS_PORT': 6379,
         'REDIS_PASSWORD': '',
@@ -429,6 +430,9 @@ class Config(dict):
         'RADIUS_ATTRIBUTES': {},
         'RADIUS_ENCRYPT_PASSWORD': True,
         'OTP_IN_RADIUS': False,
+        'RADIUS_PUSH_ENABLED': False,
+        'RADIUS_PUSH_TRIGGER': '',
+        'RADIUS_PUSH_TIMEOUT': 75,
         'RADIUS_ORG_IDS': [DEFAULT_ID],
 
         # Cas 认证
@@ -791,6 +795,12 @@ class Config(dict):
         'SESSION_SAVE_EVERY_REQUEST': False,
         'SESSION_RENEW_ON_REQUEST': False,
         'SERVER_REPLAY_STORAGE': {},
+        # S3 类对象存储（MinIO 等）的连接超时、读超时（秒）、单次请求最大尝试次数,
+        # 以及连不上后多少秒内跳过该存储
+        'OBJECT_STORAGE_CONNECT_TIMEOUT': 5,
+        'OBJECT_STORAGE_READ_TIMEOUT': 60,
+        'OBJECT_STORAGE_MAX_ATTEMPTS': 2,
+        'OBJECT_STORAGE_UNAVAILABLE_TTL': 60,
         'SECURITY_DATA_CRYPTO_ALGO': None,
         'GMSSL_ENABLED': False,
         # 操作日志变更字段的存储ES配置
