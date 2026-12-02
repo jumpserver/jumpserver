@@ -120,7 +120,7 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
             execution.parameters = JobExecutionSerializer().validate_parameters(self._parameters)
         execution.creator = self.request.user
         execution.save()
-        assets = merge_nodes_and_assets(job.nodes.all(), job.assets.all(), self.request.user)
+        assets = merge_nodes_and_assets(job.nodes.all(), list(job.assets.all()), self.request.user)
         self.check_login_asset_acls(
             self.request.user,
             assets,
