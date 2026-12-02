@@ -187,7 +187,7 @@ class CredentialApplicationBinding(JMSOrgBaseModel):
         ordering = ['application__name']
         verbose_name = _('Credential application binding')
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f'{self.application} - {self.credential}'
 
 
@@ -233,7 +233,7 @@ class CredentialClientInstance(JMSOrgBaseModel):
         ordering = ['application__name', 'instance_id']
         verbose_name = _('Credential client instance')
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f'{self.application.name}:{self.instance_id}'
 
     @property
@@ -249,7 +249,7 @@ class CredentialClientInstance(JMSOrgBaseModel):
         return self.is_active and self.application.is_active
 
     @property
-    def online(self):
+    def online(self) -> bool:
         return bool(
             self.is_active
             and self.date_last_seen
@@ -295,7 +295,7 @@ class CredentialClientStatus(JMSOrgBaseModel):
         ordering = ['binding__application__name', 'client__instance_id']
         verbose_name = _('Credential client status')
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f'{self.client} - {self.binding.credential.key}'
 
 

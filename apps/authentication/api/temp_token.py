@@ -1,3 +1,6 @@
+from typing import TYPE_CHECKING, cast
+
+from django.db.models import QuerySet
 from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.decorators import action
@@ -6,6 +9,9 @@ from rbac.permissions import RBACPermission
 from common.api import JMSModelViewSet
 from ..models import TempToken
 from ..serializers import TempTokenSerializer
+
+if TYPE_CHECKING:
+    from users.models import User
 
 
 class TempTokenViewSet(JMSModelViewSet):
@@ -16,12 +22,12 @@ class TempTokenViewSet(JMSModelViewSet):
         'expire': 'authentication.change_temptoken',
     }
 
-    def get_queryset(self):
-        username = self.request.user.username
+    def get_queryset(self) -> QuerySet[TempToken]:
+        username = cast('User', self.request.user).username
         return TempToken.objects.filter(username=username).order_by('-date_created')
 
     @action(methods=['PATCH'], detail=True, url_path='expire')
-    def expire(self, *args, **kwargs):
+    def expire(self, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
         instance.date_expired = timezone.now()
         instance.save()

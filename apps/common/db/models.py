@@ -45,7 +45,7 @@ class JMSBaseModel(BaseCreateUpdateModel):
     class Meta:
         abstract = True
 
-    def __str__(self):
+    def __str__(self) -> str:
         return str(self.id)
 
 

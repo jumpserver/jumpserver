@@ -1,7 +1,9 @@
+from typing import TYPE_CHECKING, cast
 from django_filters import rest_framework as drf_filters
 from django.utils.translation import gettext_lazy as _
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from accounts import serializers
@@ -13,6 +15,9 @@ from authentication.permissions import UserConfirmation, ConfirmType
 from common.drf.filters import BaseFilterSet
 from orgs.mixins.api import OrgBulkModelViewSet
 from rbac.permissions import RBACPermission
+
+if TYPE_CHECKING:
+    from users.models import User
 
 
 class AccountTemplateFilterSet(BaseFilterSet):
@@ -57,7 +62,7 @@ class AccountTemplateViewSet(OrgBulkModelViewSet):
     }
 
     @action(methods=['get'], detail=False, url_path='su-from-account-templates')
-    def su_from_account_templates(self, request, *args, **kwargs):
+    def su_from_account_templates(self, request: Request, *args: object, **kwargs: object) -> Response:
         pk = request.query_params.get('template_id')
         templates = AccountTemplate.get_su_from_account_templates(pk)
         templates = self.filter_queryset(templates)
@@ -65,9 +70,9 @@ class AccountTemplateViewSet(OrgBulkModelViewSet):
         return Response(data=serializer.data)
 
     @action(methods=['patch'], detail=True, url_path='sync-related-accounts')
-    def sync_related_accounts(self, request, *args, **kwargs):
+    def sync_related_accounts(self, request: Request, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
-        user_id = str(request.user.id)
+        user_id = str(cast('User', request.user).id)
         task = template_sync_related_accounts.delay(str(instance.id), user_id)
         return Response({'task': task.id}, status=status.HTTP_200_OK)
 

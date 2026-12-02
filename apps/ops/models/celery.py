@@ -117,7 +117,7 @@ class CeleryTaskExecution(models.Model):
                 self.creator = job.creator
         self.save()
 
-    def __str__(self):
+    def __str__(self) -> str:
         return "{}: {}".format(self.name, self.id)
 
     class Meta:

@@ -55,7 +55,7 @@ class CommandStorageViewSet(BaseStorageViewSetMixin, viewsets.ModelViewSet):
     }
 
     @action(methods=[GET], detail=False)
-    def tree(self, request: Request):
+    def tree(self, request: Request) -> Response:
         storage_qs = self.get_queryset().exclude(name='null')
         valid_storages = []
         invalid_storages = []
@@ -107,7 +107,7 @@ class CommandStorageViewSet(BaseStorageViewSetMixin, viewsets.ModelViewSet):
         methods=[POST], detail=False, url_path='tree-metrics',
         serializer_class=CommandStorageTreeMetricsSerializer,
     )
-    def tree_metrics(self, request: Request):
+    def tree_metrics(self, request: Request) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         node_ids = serializer.validated_data['node_ids']

@@ -1,5 +1,5 @@
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from django.conf import settings
@@ -21,15 +21,15 @@ class TicketAttachment(OrgModelMixin):
     purged_at = models.DateTimeField(null=True)
 
     @property
-    def path(self):
+    def path(self) -> Path:
         return Path(settings.SHARE_DIR) / 'ticket_attachments' / str(uuid.UUID(str(self.org_id))) / str(self.pk)
 
     @property
-    def expires_at(self):
+    def expires_at(self) -> datetime:
         return self.date_created + timedelta(days=settings.TICKET_ATTACHMENT_RETENTION_DAYS)
 
     @property
-    def expired(self):
+    def expired(self) -> bool:
         return bool(self.purged_at or self.expires_at <= timezone.now())
 
     class Meta:

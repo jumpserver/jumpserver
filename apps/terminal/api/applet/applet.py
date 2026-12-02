@@ -66,7 +66,7 @@ class DownloadUploadMixin:
         return manifest, tmp_dir, rel_path, extract_to
 
     @action(detail=False, methods=['post'], serializer_class=FileSerializer)
-    def upload(self, request, *args, **kwargs):
+    def upload(self, request: Request, *args: object, **kwargs: object) -> Response:
         rel_path = None
         extract_to = None
         try:
@@ -88,7 +88,7 @@ class DownloadUploadMixin:
             self.cleanup_tmp_files(rel_path, extract_to)
 
     @action(detail=True, methods=['get'])
-    def download(self, request, *args, **kwargs):
+    def download(self, request: Request, *args: object, **kwargs: object) -> HttpResponse:
         instance = self.get_object()
         path = instance.path
         if not os.path.exists(path):

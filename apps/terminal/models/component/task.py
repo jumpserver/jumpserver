@@ -21,5 +21,5 @@ class Task(JMSBaseModel):
         db_table = "terminal_task"
         verbose_name = _("Task")
 
-    def __str__(self):
+    def __str__(self) -> str:
         return str(dict(SessionTaskChoices.choices).get(self.name))

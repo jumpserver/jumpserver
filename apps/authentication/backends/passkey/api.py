@@ -1,12 +1,14 @@
+from typing import TYPE_CHECKING, cast
 import time
 
 from django.conf import settings
-from django.http import JsonResponse
+from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import render
 from django.utils.translation import gettext as _
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from authentication.mixins import AuthMixin
@@ -17,6 +19,9 @@ from .serializer import PasskeySerializer
 from ...const import ConfirmType
 from ...permissions import UserConfirmation
 from ...views import FlashMessageMixin
+
+if TYPE_CHECKING:
+    from users.models import User
 
 
 class PasskeyViewSet(AuthMixin, FlashMessageMixin, JMSModelViewSet):
@@ -36,8 +41,8 @@ class PasskeyViewSet(AuthMixin, FlashMessageMixin, JMSModelViewSet):
         return Passkey.objects.filter(user=self.request.user)
 
     @action(methods=['get', 'post'], detail=False, url_path='register')
-    def register(self, request):
-        if request.user.source != 'local':
+    def register(self, request: Request) -> JsonResponse:
+        if cast('User', request.user).source != 'local':
             return JsonResponse({'error': _('Only register passkey for local user')}, status=400)
         if request.method == 'GET':
             register_data, state = register_begin(request)
@@ -47,7 +52,7 @@ class PasskeyViewSet(AuthMixin, FlashMessageMixin, JMSModelViewSet):
             return JsonResponse({'id': passkey.id.__str__(), 'name': passkey.name})
 
     @action(methods=['get'], detail=False, url_path='login', permission_classes=[AllowAny])
-    def login(self, request):
+    def login(self, request: Request) -> HttpResponse:
         confirm_mfa = request.GET.get('mfa')
         request.session.pop('passkey_confirm_mfa', None)
         request.session.pop('fido2_state', None)
@@ -57,12 +62,12 @@ class PasskeyViewSet(AuthMixin, FlashMessageMixin, JMSModelViewSet):
             request.session['passkey_confirm_mfa'] = str(request.user.pk)
         return render(request, 'authentication/passkey.html', {})
 
-    def redirect_to_error(self, error):
+    def redirect_to_error(self, error: str) -> HttpResponse:
         self.send_auth_signal(success=False, username='unknown', reason='passkey')
         return render(self.request, 'authentication/passkey.html', {'error': error})
 
     @action(methods=['get', 'post'], detail=False, url_path='auth', permission_classes=[AllowAny])
-    def auth(self, request):
+    def auth(self, request: Request) -> HttpResponse | HttpResponseRedirect | JsonResponse | Response:
         confirm_user_id = request.session.get('passkey_confirm_mfa')
         if confirm_user_id and (
             not request.user.is_authenticated or settings.SAFE_MODE

@@ -4,6 +4,7 @@ from django.utils.translation import gettext_lazy as _
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from common.api.generic import JMSModelViewSet
@@ -33,7 +34,7 @@ class ContentTypeViewSet(JMSModelViewSet):
         return label_resource_types
 
     @action(methods=['GET'], detail=True, serializer_class=serializers.ContentTypeResourceSerializer)
-    def resources(self, request, *args, **kwargs):
+    def resources(self, request: Request, *args: object, **kwargs: object) -> Response:
         self.page_default_limit = 100
         content_type = self.get_object()
         model = content_type.model_class()
@@ -152,7 +153,7 @@ class LabelViewSet(OrgBulkModelViewSet):
     }
 
     @action(methods=['GET'], detail=False)
-    def keys(self, request, *args, **kwargs):
+    def keys(self, request: Request, *args: object, **kwargs: object) -> Response:
         queryset = Label.objects.all()
         keyword = request.query_params.get('search')
         if keyword:

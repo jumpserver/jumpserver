@@ -25,7 +25,7 @@ class ApprovalRule(JMSBaseModel):
     class Meta:
         verbose_name = _('Ticket flow approval rule')
 
-    def __str__(self):
+    def __str__(self) -> str:
         return '{}({})'.format(self.id, self.level)
 
     def get_assignees(self, org_id=None):

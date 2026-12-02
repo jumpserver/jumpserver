@@ -10,7 +10,8 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.generics import ListAPIView, CreateAPIView
 from rest_framework.parsers import JSONParser
 from rest_framework.renderers import JSONRenderer
-from rest_framework.views import Response
+from rest_framework.request import Request
+from rest_framework.response import Response
 from rest_framework_bulk.generics import BulkModelViewSet
 
 from common.api.action import RenderToJsonMixin
@@ -110,7 +111,7 @@ class LeakPasswordViewSet(BulkModelViewSet, RenderToJsonMixin):
         return response
 
     @action(methods=['post', 'put'], detail=False, url_path='render-to-json')
-    def render_to_json(self, request, *args, **kwargs):
+    def render_to_json(self, request: Request, *args: object, **kwargs: object) -> Response:
         rows = request.data
         if (
             not isinstance(rows, (list, tuple)) or not rows
@@ -130,7 +131,7 @@ class LeakPasswordViewSet(BulkModelViewSet, RenderToJsonMixin):
         serializer_class=WeakPasswordImportErrorReportSerializer,
         parser_classes=[JSONParser], renderer_classes=[JSONRenderer],
     )
-    def import_errors(self, request, *args, **kwargs):
+    def import_errors(self, request: Request, *args: object, **kwargs: object) -> HttpResponse:
         serializer = WeakPasswordImportErrorReportSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         # This report contains client-supplied failed input only. It does not

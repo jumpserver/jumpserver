@@ -37,7 +37,7 @@ class AppProvider(JMSBaseModel):
         return self.terminal.load
 
     @property
-    def container_count(self):
+    def container_count(self) -> int:
         containers = cache.get(self.cache_status_key_prefix.format(self.id), [])
         return len(containers)
 

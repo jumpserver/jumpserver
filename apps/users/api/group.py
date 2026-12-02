@@ -3,6 +3,7 @@
 
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from orgs.mixins.api import OrgBulkModelViewSet
@@ -25,7 +26,7 @@ class UserGroupViewSet(OrgBulkModelViewSet):
     )
 
     @action(methods=['post'], detail=True, url_path='add-all-users')
-    def add_all_users(self, request, *args, **kwargs):
+    def add_all_users(self, request: Request, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
         users = User.get_org_users().exclude(groups__id=instance.id)
         instance.users.add(*users)

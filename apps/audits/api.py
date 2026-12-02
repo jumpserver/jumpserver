@@ -16,6 +16,7 @@ from rest_framework import status
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
 from jumpserver.rewriting.pagination import MaxLimitOffsetPagination
@@ -193,7 +194,7 @@ class FTPLogViewSet(ReportExportMixin, OrgModelViewSet):
         throttle_classes=[FileTransferThrottle],
         url_path='file/download'
     )
-    def download(self, request, *args, **kwargs):
+    def download(self, request: Request, *args: object, **kwargs: object) -> FileResponse | JsonResponse:
         ftp_log = self.get_object()
         ftp_storage = self.get_storage()
         local_path, url = ftp_storage.get_file_path_url()
@@ -219,7 +220,7 @@ class FTPLogViewSet(ReportExportMixin, OrgModelViewSet):
     @action(methods=[POST], detail=True, permission_classes=[IsServiceAccount, ],
             throttle_classes=[FileTransferThrottle],
             serializer_class=FileSerializer)
-    def upload(self, request, *args, **kwargs):
+    def upload(self, request: Request, *args: object, **kwargs: object) -> Response:
         ftp_log = self.get_object()
         serializer = self.get_serializer(data=request.data)
         if serializer.is_valid():
@@ -562,7 +563,7 @@ class UserSessionViewSet(CommonApiMixin, viewsets.ModelViewSet):
         return Response(self.get_serializer(self.device_rows([row])[0]).data)
 
     @action(['POST'], detail=False, url_path='offline')
-    def offline(self, request, *args, **kwargs):
+    def offline(self, request: Request, *args: object, **kwargs: object) -> Response:
         ids = request.data.get('ids', [])
         if not isinstance(ids, list) or not all(isinstance(pk, str) and is_uuid(pk) for pk in ids):
             raise ValidationError({'ids': 'Expected a list of session UUIDs.'})

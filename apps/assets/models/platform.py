@@ -307,7 +307,7 @@ class PlatformProtocol(models.Model):
     setting = models.JSONField(verbose_name=_('Setting'), default=dict)
     platform = models.ForeignKey('Platform', on_delete=models.CASCADE, related_name='protocols')
 
-    def __str__(self):
+    def __str__(self) -> str:
         return '{}/{}'.format(self.name, self.port)
 
     @property
@@ -446,7 +446,7 @@ class Platform(LabeledMixin, JMSBaseModel):
         )
         return linux.id
 
-    def is_huawei(self):
+    def is_huawei(self) -> bool:
         if self.category != Category.DEVICE:
             return False
         if 'huawei' in self.name.lower():

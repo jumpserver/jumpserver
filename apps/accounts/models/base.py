@@ -83,7 +83,7 @@ class BaseAccount(VaultModelMixin, JMSOrgBaseModel):
     objects = BaseAccountManager.from_queryset(BaseAccountQuerySet)()
 
     @property
-    def has_secret(self):
+    def has_secret(self) -> bool:
         if self.secret_type == SecretType.SSH_CERTIFICATE:
             return True
         return bool(self.secret)

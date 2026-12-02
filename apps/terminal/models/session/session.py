@@ -218,7 +218,7 @@ class Session(OrgModelMixin):
     def get_active_sessions(cls):
         return cls.objects.filter(is_finished=False)
 
-    def is_active(self):
+    def is_active(self) -> bool:
         key = self.ACTIVE_CACHE_KEY_PREFIX.format(self.id)
         return bool(cache.get(key))
 
@@ -320,5 +320,5 @@ class Session(OrgModelMixin):
             ('validate_sessionactionperm', _('Can validate session action perm')),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return "{0.id} of {0.user} to {0.asset}".format(self)

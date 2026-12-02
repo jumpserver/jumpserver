@@ -17,7 +17,7 @@ class UserMsgSubscription(JMSBaseModel):
     class Meta:
         verbose_name = _('User message')
 
-    def __str__(self):
+    def __str__(self) -> str:
         return _('{} subscription').format(self.user)
 
 
@@ -33,7 +33,7 @@ class SystemMsgSubscription(JMSBaseModel):
     class Meta:
         verbose_name = _('System message')
 
-    def set_message_type_label(self):
+    def set_message_type_label(self) -> None:
         # 采用手动调用，没设置成 property 的方式
         # 因为目前只有界面修改时会用到这个属性，避免实例化时占用资源计算
         from ..notifications import system_msgs
@@ -65,8 +65,8 @@ class SystemMsgSubscription(JMSBaseModel):
 
         return receviers
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f'{self.message_type_label}' or f'{self.message_type}'
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return self.__str__()

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #
-from typing import Callable
+from typing import TYPE_CHECKING, Callable, cast
 
 from django.conf import settings
 from django.utils.translation import gettext as _
@@ -12,6 +12,9 @@ from rest_framework.throttling import UserRateThrottle
 from common.const.http import POST, PUT
 from orgs.models import Organization
 from orgs.utils import current_org
+
+if TYPE_CHECKING:
+    from users.models import User
 
 __all__ = ['SuggestionMixin', 'RenderToJsonMixin']
 
@@ -30,13 +33,14 @@ class SuggestionMixin:
     get_paginated_response: Callable
 
     @action(methods=['get'], detail=False, url_path='suggestions')
-    def match(self, request, *args, **kwargs):
+    def match(self, request: Request, *args: object, **kwargs: object) -> Response:
         queryset = self.get_queryset()
         org_id = str(current_org.id)
+        user = cast('User', request.user)
         if (
-                not request.user.is_superuser and
+                not user.is_superuser and
                 org_id != Organization.ROOT_ID and
-                not request.user.orgs.filter(id=org_id).exists()
+                not user.orgs.filter(id=org_id).exists()
         ):
             queryset = queryset.none()
 
@@ -60,7 +64,7 @@ class SuggestionMixin:
 
 class RenderToJsonMixin:
     @action(methods=[POST, PUT], detail=False, url_path='render-to-json')
-    def render_to_json(self, request: Request, *args, **kwargs):
+    def render_to_json(self, request: Request, *args: object, **kwargs: object) -> Response:
         rows = request.data
         if rows and isinstance(rows[0], dict):
             first = list(rows[0].values())[0]

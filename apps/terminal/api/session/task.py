@@ -1,11 +1,14 @@
 # -*- coding: utf-8 -*-
 #
 import logging
+from typing import TYPE_CHECKING, cast
 
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.views import APIView, Response
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from common.api import JMSBulkModelViewSet
 from common.const.http import POST
@@ -15,6 +18,9 @@ from terminal import serializers
 from terminal.const import TaskNameType
 from terminal.models import Session, Task
 from terminal.utils import is_session_approver
+
+if TYPE_CHECKING:
+    from users.models import User
 
 __all__ = ['TaskViewSet', 'KillSessionAPI', 'KillSessionForTicketAPI', ]
 logger = logging.getLogger(__file__)
@@ -34,7 +40,7 @@ class TaskViewSet(JMSBulkModelViewSet):
     }
 
     @action(methods=[POST], detail=False, url_path='toggle-lock-session')
-    def create_toggle_task(self, request, *args, **kwargs):
+    def create_toggle_task(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         session_id = serializer.validated_data['session_id']
@@ -45,12 +51,12 @@ class TaskViewSet(JMSBulkModelViewSet):
 
     @action(methods=[POST], detail=False, permission_classes=[IsAuthenticated, ],
             url_path='toggle-lock-session-for-ticket', )
-    def handle_ticket_task(self, request, *args, **kwargs):
+    def handle_ticket_task(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         session_id = serializer.validated_data['session_id']
         task_name = serializer.validated_data['task_name']
-        user_id = request.user.id
+        user_id = cast('User', request.user).id
 
         if not is_session_approver(session_id, user_id):
             return Response({}, status=status.HTTP_403_FORBIDDEN)

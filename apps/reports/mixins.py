@@ -2,6 +2,8 @@ import csv
 import datetime
 import io
 from collections import OrderedDict, defaultdict
+from collections.abc import Mapping
+from typing import Any, TypedDict
 
 from django.db import connections
 from django.db.models import CharField, Count, F, Func, Min, Q, Value
@@ -85,7 +87,19 @@ DATE_PRESET_DAYS = {
     'last_year': 365,
 }
 
-def parse_date(raw):
+class ReportDateRange(TypedDict):
+    start: datetime.date
+    end: datetime.date
+    start_datetime: datetime.datetime
+    end_datetime_exclusive: datetime.datetime
+    date_list: list[datetime.date]
+    date_labels: list[str]
+
+
+type _ReportContent = tuple[dict[str, Any], dict[str, Any], ReportDateRange]
+
+
+def parse_date(raw: object) -> datetime.date | None:
     if not raw:
         return None
     if isinstance(raw, datetime.datetime):
@@ -98,35 +112,38 @@ def parse_date(raw):
         return None
 
 
-def resolve_range(*, start=None, end=None, days=7, preset=''):
+def resolve_range(
+        *, start: object = None, end: object = None, days: int | str | None = 7, preset: str = '',
+) -> ReportDateRange:
     if preset:
         days = DATE_PRESET_DAYS.get(preset, days)
     start_date = parse_date(start)
     end_date = parse_date(end)
-    if start_date and end_date and start_date > end_date:
-        start_date, end_date = end_date, start_date
-    if not start_date and not end_date:
-        end_date = timezone.localtime(timezone.now()).date()
-        try:
-            days = max(int(days or 1), 1)
-        except (TypeError, ValueError):
-            days = 1
-        start_date = end_date - timezone.timedelta(days=max(days - 1, 0))
-    elif start_date and not end_date:
+    if start_date is None:
+        if end_date is None:
+            end_date = timezone.localtime(timezone.now()).date()
+            try:
+                days = max(int(days or 1), 1)
+            except (TypeError, ValueError):
+                days = 1
+            start_date = end_date - datetime.timedelta(days=max(days - 1, 0))
+        else:
+            start_date = end_date
+    elif end_date is None:
         end_date = start_date
-    elif end_date and not start_date:
-        start_date = end_date
+    elif start_date > end_date:
+        start_date, end_date = end_date, start_date
     if (end_date - start_date).days > 366:
-        end_date = start_date + timezone.timedelta(days=366)
+        end_date = start_date + datetime.timedelta(days=366)
     start_dt = timezone.make_aware(
         datetime.datetime.combine(start_date, datetime.time.min),
         timezone.get_current_timezone()
     )
     end_dt = timezone.make_aware(
-        datetime.datetime.combine(end_date + timezone.timedelta(days=1), datetime.time.min),
+        datetime.datetime.combine(end_date + datetime.timedelta(days=1), datetime.time.min),
         timezone.get_current_timezone()
     )
-    date_list = [start_date + timezone.timedelta(days=index) for index in range((end_date - start_date).days + 1)]
+    date_list = [start_date + datetime.timedelta(days=index) for index in range((end_date - start_date).days + 1)]
     return {
         'start': start_date,
         'end': end_date,
@@ -257,7 +274,9 @@ def asset_type_category_counts(queryset):
     )
 
 
-def build_user_login_report(filters=None, days=7):
+def build_user_login_report(
+        filters: Mapping[str, Any] | None = None, days: int | str | None = 7,
+) -> _ReportContent:
     range_info = resolve_range(days=days)
     users = User.get_org_users()
     success_qs = UserLoginLog.filter_queryset_by_org(UserLoginLog.objects.filter(status=LoginStatusChoices.success))
@@ -366,7 +385,9 @@ def build_user_login_report(filters=None, days=7):
     return payload, table, range_info
 
 
-def build_user_change_password_report(filters=None, days=7):
+def build_user_change_password_report(
+        filters: Mapping[str, Any] | None = None, days: int | str | None = 7,
+) -> _ReportContent:
     range_info = resolve_range(days=days)
     queryset = PasswordChangeLog.filter_queryset_by_org(PasswordChangeLog.objects.all())
     queryset = filter_by_range(queryset, 'datetime', range_info)
@@ -399,7 +420,9 @@ def build_user_change_password_report(filters=None, days=7):
     return payload, table, range_info
 
 
-def build_asset_activity_report(filters=None, days=7):
+def build_asset_activity_report(
+        filters: Mapping[str, Any] | None = None, days: int | str | None = 7,
+) -> _ReportContent:
     range_info = resolve_range(days=days)
     from reports.api.assets.base import group_stats
     queryset = Session.objects.all()
@@ -457,7 +480,9 @@ def build_asset_activity_report(filters=None, days=7):
     return payload, table, range_info
 
 
-def build_account_automation_report(filters=None, days=7):
+def build_account_automation_report(
+        filters: Mapping[str, Any] | None = None, days: int | str | None = 7,
+) -> _ReportContent:
     range_info = resolve_range(days=days)
     querysets = {
         'push': PushAccountAutomation.objects.all(),
@@ -538,7 +563,9 @@ def build_account_automation_report(filters=None, days=7):
     return payload, table, range_info
 
 
-def build_asset_statistics_report(filters=None, days=7):
+def build_asset_statistics_report(
+        filters: Mapping[str, Any] | None = None, days: int | str | None = 7,
+) -> _ReportContent:
     range_info = resolve_range(days=days)
     qs = Asset.objects.all()
 
@@ -583,7 +610,9 @@ def build_asset_statistics_report(filters=None, days=7):
     return payload, table, range_info
 
 
-def build_account_statistics_report(filters=None, days=30):
+def build_account_statistics_report(
+        filters: Mapping[str, Any] | None = None, days: int | str | None = 30,
+) -> _ReportContent:
     range_info = resolve_range(days=days)
     qs = Account.objects.all()
 
@@ -665,7 +694,9 @@ def build_account_statistics_report(filters=None, days=30):
     return payload, table, range_info
 
 
-def build_report_content(report_type, filters=None, days=7):
+def build_report_content(
+        report_type: str, filters: Mapping[str, Any] | None = None, days: int | str | None = 7,
+) -> _ReportContent:
     if report_type == 'UserLoginReport':
         return build_user_login_report(filters=filters, days=days)
     if report_type == 'UserChangePasswordReport':

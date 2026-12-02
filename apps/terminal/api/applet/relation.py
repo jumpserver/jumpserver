@@ -85,7 +85,7 @@ class AppletHostAppletViewSet(HostMixin, JMSModelViewSet):
         serializer.save(host=self.host)
 
     @action(methods=['post'], detail=False)
-    def reports(self, request, *args, **kwargs):
+    def reports(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = AppletHostAppletReportSerializer(data=request.data, many=True)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data

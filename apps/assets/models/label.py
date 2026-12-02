@@ -31,7 +31,7 @@ class Label(JMSOrgBaseModel):
     def asset_count(self):
         return self.assets.count()
 
-    def __str__(self):
+    def __str__(self) -> str:
         return "{}:{}".format(self.name, self.value)
 
     class Meta:

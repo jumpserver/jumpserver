@@ -31,8 +31,8 @@ class Comment(JMSBaseModel):
         ordering = ('date_created',)
         verbose_name = _("Comment")
 
-    def set_display_fields(self):
+    def set_display_fields(self) -> None:
         self.user_display = str(self.user)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return str(self.ticket)

@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
 #
 
+from collections.abc import Iterable
+from typing import Self
+from uuid import UUID
+
 from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -18,13 +22,13 @@ class AbsConnectivity(models.Model):
     )
     date_verified = models.DateTimeField(null=True, verbose_name=_("Date verified"))
 
-    def set_connectivity(self, val):
+    def set_connectivity(self, val: str) -> None:
         self.connectivity = val
         self.date_verified = timezone.now()
         self.save(update_fields=['connectivity', 'date_verified'])
 
     @staticmethod
-    def get_err_connectivity(msg=None):
+    def get_err_connectivity(msg: str | None = None) -> Connectivity:
         msg = (msg or '').strip().lower()
 
         error_map = {
@@ -45,13 +49,15 @@ class AbsConnectivity(models.Model):
         return Connectivity.ERR
 
     @property
-    def is_connective(self):
+    def is_connective(self) -> bool:
         if self.connectivity == Connectivity.OK:
             return True
         return False
 
     @classmethod
-    def bulk_set_connectivity(cls, queryset_or_id, connectivity):
+    def bulk_set_connectivity(
+            cls, queryset_or_id: models.QuerySet[Self] | Iterable[UUID | int | str], connectivity: str,
+    ) -> None:
         if not isinstance(queryset_or_id, models.QuerySet):
             queryset = cls.objects.filter(id__in=queryset_or_id)
         else:

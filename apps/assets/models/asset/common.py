@@ -146,7 +146,7 @@ class Protocol(models.Model):
     asset = models.ForeignKey('Asset', on_delete=models.CASCADE, related_name='protocols', verbose_name=_("Asset"))
     _setting = None
 
-    def __str__(self):
+    def __str__(self) -> str:
         return '{}/{}'.format(self.name, self.port)
 
     @lazyproperty
@@ -236,7 +236,7 @@ class Asset(NodesRelationMixin, LabeledMixin, AbsConnectivity, JSONFilterMixin, 
 
     objects = AssetManager.from_queryset(AssetQuerySet)()
 
-    def __str__(self):
+    def __str__(self) -> str:
         return '{0.name}({0.address})'.format(self)
 
     def get_labels(self):

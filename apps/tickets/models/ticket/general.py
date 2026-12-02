@@ -119,7 +119,7 @@ class TicketAssignee(JMSBaseModel):
     class Meta:
         verbose_name = _('Ticket assignee')
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f'{self.assignee_display}_{self.step}'
 
 
@@ -317,7 +317,7 @@ class Ticket(StatusMixin, JMSBaseModel):
             ('serial_num',),
         )
 
-    def __str__(self):
+    def __str__(self) -> str:
         return '{}({})'.format(self.title, self.applicant)
 
     def save(self, *args, **kwargs):
@@ -404,7 +404,7 @@ class Ticket(StatusMixin, JMSBaseModel):
         if save:
             self.save(update_fields=('rel_snapshot',))
 
-    def get_next_serial_num(self):
+    def get_next_serial_num(self) -> str:
         date_created = as_current_tz(self.date_created)
         date_prefix = date_created.strftime('%Y%m%d')
 

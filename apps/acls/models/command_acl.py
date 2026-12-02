@@ -88,7 +88,7 @@ class CommandGroup(JMSOrgBaseModel):
             return False, error, None
         return True, '', pattern
 
-    def __str__(self):
+    def __str__(self) -> str:
         return '{} % {}'.format(self.name, self.type)
 
 

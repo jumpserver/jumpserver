@@ -36,7 +36,7 @@ class Workflow(JMSOrgBaseModel):
             models.UniqueConstraint(fields=['org_id', 'type', 'name'], name='tickets_workflow_org_name_uniq'),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return str(self.display_name)
 
     @property
@@ -46,7 +46,7 @@ class Workflow(JMSOrgBaseModel):
         return WorkflowStatus.enabled if self.enabled else WorkflowStatus.disabled
 
     @property
-    def requires_acl_reviewers(self):
+    def requires_acl_reviewers(self) -> bool:
         return bool(self.active_version_id and self.active_version.acl_reviewer_keys)
 
     @property

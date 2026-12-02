@@ -10,6 +10,7 @@ from rest_framework import generics
 from rest_framework import serializers
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import ValidationError
 
@@ -74,7 +75,7 @@ class AssetPlatformViewSet(JMSModelViewSet):
     page_no_limit = True
 
     @action(methods=['get'], detail=False)
-    def icons(self, request, *args, **kwargs):
+    def icons(self, request: Request, *args: object, **kwargs: object) -> Response:
         default = Platform(
             category=request.query_params.get('category', 'host'),
             type=request.query_params.get('type', 'linux'),
@@ -144,7 +145,7 @@ class AssetPlatformViewSet(JMSModelViewSet):
         return super().check_object_permissions(request, obj)
 
     @action(methods=['post'], detail=False, url_path='filter-nodes-assets')
-    def filter_nodes_assets(self, request, *args, **kwargs):
+    def filter_nodes_assets(self, request: Request, *args: object, **kwargs: object) -> Response:
         node_ids = request.data.get('node_ids', [])
         asset_ids = set(request.data.get('asset_ids', []))
         platform_ids = set(request.data.get('platform_ids', []))
@@ -164,7 +165,7 @@ class AssetPlatformViewSet(JMSModelViewSet):
         return Response(serializer.data)
 
     @action(methods=['post'], detail=False)
-    def upload(self, request, *args, **kwargs):
+    def upload(self, request: Request, *args: object, **kwargs: object) -> Response:
         input_serializer = FileSerializer(data=request.data)
         input_serializer.is_valid(raise_exception=True)
 

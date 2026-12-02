@@ -50,7 +50,7 @@ class BackupAccountAutomation(AccountBaseAutomation):
 
     objects = BaseBackupAutomationManager.from_queryset(models.QuerySet)()
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f'{self.name}({self.org_id})'
 
     class Meta:

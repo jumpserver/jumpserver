@@ -1,3 +1,4 @@
+from typing import TYPE_CHECKING, cast
 import base64
 import hashlib
 import hmac
@@ -37,9 +38,13 @@ from rest_framework.exceptions import (
     PermissionDenied,
     ValidationError,
 )
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from common.utils import get_request_ip
+
+if TYPE_CHECKING:
+    from users.models import User
 
 __all__ = [
     'ApplicationCredentialViewSet', 'CredentialApplicationBindingViewSet',
@@ -184,7 +189,7 @@ class ApplicationCredentialViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
         return super().perform_destroy(instance)
 
     @action(methods=['get'], detail=True, url_path='access-applications')
-    def access_applications(self, request, *args, **kwargs):
+    def access_applications(self, request: Request, *args: object, **kwargs: object) -> Response:
         credential = self.get_object()
         scope = Q(credential_clients__isnull=False)
         online = scope & Q(
@@ -210,16 +215,16 @@ class ApplicationCredentialViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
         })
 
     @action(methods=['post'], detail=True, url_path='start-cycle')
-    def start_cycle(self, request, *args, **kwargs):
+    def start_cycle(self, request: Request, *args: object, **kwargs: object) -> Response:
         from accounts.credential_rotation.manual_cycles import start
         credential = self.get_object()
         if (
             credential.mode == ApplicationCredential.Mode.alternating_rotation
             and credential.verify_before_switch
-            and not request.user.has_perm('accounts.verify_account')
+            and not cast('User', request.user).has_perm('accounts.verify_account')
         ):
             raise PermissionDenied()
-        credential, cycle_id = start(credential.id, request.user.name, request.user.id)
+        credential, cycle_id = start(credential.id, cast('User', request.user).name, cast('User', request.user).id)
         return Response({
             'credential': self.get_serializer(credential).data,
             'cycle_id': str(cycle_id),
@@ -228,16 +233,16 @@ class ApplicationCredentialViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
 
 
     @action(methods=['post'], detail=True, url_path='start')
-    def start_rotation(self, request, *args, **kwargs):
+    def start_rotation(self, request: Request, *args: object, **kwargs: object) -> Response:
         credential = self.get_object()
-        if credential.verify_before_switch and not request.user.has_perm('accounts.verify_account'):
+        if credential.verify_before_switch and not cast('User', request.user).has_perm('accounts.verify_account'):
             raise PermissionDenied()
-        credential = CredentialRotationManager(credential.id).start(request.user.name, request.user.id)
+        credential = CredentialRotationManager(credential.id).start(cast('User', request.user).name, cast('User', request.user).id)
         serializer = self.get_serializer(credential)
         return Response(serializer.data)
 
     @action(methods=['post'], detail=True, url_path='change-secret')
-    def change_secret(self, request, *args, **kwargs):
+    def change_secret(self, request: Request, *args: object, **kwargs: object) -> Response:
         credential_id = self.get_object().id
         try:
             credential = CredentialRotationManager(credential_id).change_secret()
@@ -261,7 +266,7 @@ class ApplicationCredentialViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
         return Response(serializer.data)
 
     @action(methods=['post'], detail=True, url_path='check-usage')
-    def check_usage(self, request, *args, **kwargs):
+    def check_usage(self, request: Request, *args: object, **kwargs: object) -> Response:
         credential, blockers = CredentialRotationManager(self.get_object().id).check_usage()
         if blockers:
             from accounts.credential_rotation.participants import build
@@ -273,28 +278,28 @@ class ApplicationCredentialViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
         return Response(serializer.data)
 
     @action(methods=['post'], detail=True, url_path='review-application-failure')
-    def review_application_failure(self, request, *args, **kwargs):
+    def review_application_failure(self, request: Request, *args: object, **kwargs: object) -> Response:
         params = serializers.CredentialFailureReviewSerializer(data=request.data)
         params.is_valid(raise_exception=True)
         credential = CredentialRotationManager(self.get_object().id).review_application_failure(
-            **params.validated_data, operator=request.user.name,
+            **params.validated_data, operator=cast('User', request.user).name,
         )
         return Response(self.get_serializer(credential).data)
 
     @action(methods=['get'], detail=True, url_path='rotation-status')
-    def rotation_status(self, request, *args, **kwargs):
+    def rotation_status(self, request: Request, *args: object, **kwargs: object) -> Response:
         from accounts.credential_rotation.participants import build
         return Response(build(self.get_object()))
 
     @action(methods=['get'], detail=True, url_path='rotation-events')
-    def rotation_events(self, request, *args, **kwargs):
+    def rotation_events(self, request: Request, *args: object, **kwargs: object) -> Response:
         from accounts.credential_rotation.events import timeline
         query = CredentialEventQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
         return Response(timeline(self.get_object(), query.validated_data.get('rotation_id')))
 
     @action(methods=['get'], detail=True, url_path='event-history')
-    def event_history(self, request, *args, **kwargs):
+    def event_history(self, request: Request, *args: object, **kwargs: object) -> Response:
         from accounts.credential_rotation.history import client_history, directory
         credential = self.get_object()
         query = CredentialEventQuerySerializer(data=request.query_params)
@@ -307,7 +312,7 @@ class ApplicationCredentialViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
         return Response({'count': len(clients), 'results': clients[offset:offset + limit]})
 
     @action(methods=['get'], detail=True, url_path='event-cycles')
-    def event_cycles(self, request, *args, **kwargs):
+    def event_cycles(self, request: Request, *args: object, **kwargs: object) -> Response:
         from accounts.credential_rotation.cycles import cycle_detail, cycle_directory
         query = CredentialEventQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
@@ -322,13 +327,13 @@ class ApplicationCredentialViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
         ))
 
     @action(methods=['post'], detail=True, url_path='check-secret-change')
-    def check_secret_change(self, request, *args, **kwargs):
+    def check_secret_change(self, request: Request, *args: object, **kwargs: object) -> Response:
         credential = CredentialRotationManager(self.get_object().id).check_secret_change()
         serializer = self.get_serializer(credential)
         return Response(serializer.data)
 
     @action(methods=['post'], detail=True, url_path='complete')
-    def complete_rotation(self, request, *args, **kwargs):
+    def complete_rotation(self, request: Request, *args: object, **kwargs: object) -> Response:
         credential, blockers = CredentialRotationManager(self.get_object().id).complete()
         if blockers:
             from accounts.credential_rotation.participants import build
@@ -340,7 +345,7 @@ class ApplicationCredentialViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
         return Response(serializer.data)
 
     @action(methods=['post'], detail=True, url_path='cancel')
-    def cancel_rotation(self, request, *args, **kwargs):
+    def cancel_rotation(self, request: Request, *args: object, **kwargs: object) -> Response:
         params = serializers.CredentialRotationReasonSerializer(data=request.data)
         params.is_valid(raise_exception=True)
         credential = CredentialRotationManager(self.get_object().id).cancel(**params.validated_data)
@@ -348,16 +353,16 @@ class ApplicationCredentialViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
         return Response(serializer.data)
 
     @action(methods=['post'], detail=True, url_path='force-stop')
-    def force_stop_rotation(self, request, *args, **kwargs):
+    def force_stop_rotation(self, request: Request, *args: object, **kwargs: object) -> Response:
         params = serializers.CredentialRotationForceStopSerializer(data=request.data)
         params.is_valid(raise_exception=True)
         credential = CredentialRotationManager(self.get_object().id).force_stop(
-            params.validated_data['reason'], request.user.name,
+            params.validated_data['reason'], cast('User', request.user).name,
         )
         return Response(self.get_serializer(credential).data)
 
     @action(methods=['post'], detail=True, url_path='retry-change')
-    def retry_change(self, request, *args, **kwargs):
+    def retry_change(self, request: Request, *args: object, **kwargs: object) -> Response:
         from accounts.credential_rotation.execution import execute
         credential = self.get_object()
         params = serializers.CredentialChangeRetrySerializer(data=request.data)
@@ -365,7 +370,7 @@ class ApplicationCredentialViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
         rotation = credential.rotation_records.first()
         if not rotation:
             raise JMSException(_('No active rotation.'))
-        execute(rotation.id, request.user.name,
+        execute(rotation.id, cast('User', request.user).name,
                 previous_execution_id=params.validated_data['execution_id'],
                 reason=params.validated_data['reason'])
         credential.refresh_from_db()
@@ -496,7 +501,7 @@ class CredentialClientViewSet(ApplicationAuditMixin, JMSGenericViewSet):
             raise self.ClientUpgradeRequired()
         return manager
 
-    def metadata_response(self, method):
+    def metadata_response(self, method: str) -> Response:
         serializer = self.get_serializer(data=self.request.query_params)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -507,15 +512,15 @@ class CredentialClientViewSet(ApplicationAuditMixin, JMSGenericViewSet):
         return response
 
     @action(methods=['get'], detail=False, url_path='application')
-    def application(self, request, *args, **kwargs):
+    def application(self, request: Request, *args: object, **kwargs: object) -> Response:
         return self.metadata_response('application_info')
 
     @action(methods=['get'], detail=False, url_path='client')
-    def client(self, request, *args, **kwargs):
+    def client(self, request: Request, *args: object, **kwargs: object) -> Response:
         return self.metadata_response('client_info')
 
     @action(methods=['post'], detail=False, url_path='status')
-    def report_status(self, request, *args, **kwargs):
+    def report_status(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -525,15 +530,15 @@ class CredentialClientViewSet(ApplicationAuditMixin, JMSGenericViewSet):
         return response
 
     @action(methods=['get'], detail=False, url_path='policies')
-    def policies(self, request, *args, **kwargs):
+    def policies(self, request: Request, *args: object, **kwargs: object) -> Response:
         return self.metadata_response('policies')
 
     @action(methods=['get'], detail=False, url_path='policy')
-    def policy(self, request, *args, **kwargs):
+    def policy(self, request: Request, *args: object, **kwargs: object) -> Response:
         return self.metadata_response('policy_info')
 
     @action(methods=['get'], detail=False, url_path='credential')
-    def credential(self, request, *args, **kwargs):
+    def credential(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -545,7 +550,7 @@ class CredentialClientViewSet(ApplicationAuditMixin, JMSGenericViewSet):
         return response
 
     @action(methods=['get'], detail=False, url_path='accounts')
-    def accounts(self, request, *args, **kwargs):
+    def accounts(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -557,7 +562,7 @@ class CredentialClientViewSet(ApplicationAuditMixin, JMSGenericViewSet):
         return response
 
     @action(methods=['post'], detail=False)
-    def confirm(self, request, *args, **kwargs):
+    def confirm(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -567,7 +572,7 @@ class CredentialClientViewSet(ApplicationAuditMixin, JMSGenericViewSet):
         ))
 
     @action(methods=['post'], detail=False, url_path='event-result')
-    def event_result(self, request, *args, **kwargs):
+    def event_result(self, request: Request, *args: object, **kwargs: object) -> Response:
         from accounts.credential_client.event_results import report
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -576,7 +581,7 @@ class CredentialClientViewSet(ApplicationAuditMixin, JMSGenericViewSet):
         return Response(report(manager.client, data['event_id'], data['status'], data['error_code']))
 
     @action(methods=['get'], detail=False, url_path='commands')
-    def commands(self, request, *args, **kwargs):
+    def commands(self, request: Request, *args: object, **kwargs: object) -> Response:
         from accounts.credential_client.commands import pending
         serializer = self.get_serializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
@@ -586,7 +591,7 @@ class CredentialClientViewSet(ApplicationAuditMixin, JMSGenericViewSet):
         return response
 
     @action(methods=['post'], detail=False, url_path='command-result')
-    def command_result(self, request, *args, **kwargs):
+    def command_result(self, request: Request, *args: object, **kwargs: object) -> Response:
         from accounts.credential_client.commands import report
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -595,7 +600,7 @@ class CredentialClientViewSet(ApplicationAuditMixin, JMSGenericViewSet):
         return Response(report(manager.client, data['command_id'], data['status'], data['error_code']))
 
     @action(methods=['post'], detail=False, url_path='agent/sync')
-    def sync_agent(self, request):
+    def sync_agent(self, request: Request) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data

@@ -1,5 +1,7 @@
 # ~*~ coding: utf-8 ~*~
 from collections import defaultdict
+from collections.abc import Callable
+from typing import cast
 
 from django.core.cache import cache
 from django.utils.translation import gettext, gettext as _
@@ -7,6 +9,7 @@ from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import generics
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework_bulk.generics import BulkModelViewSet
 
@@ -72,9 +75,11 @@ class UserViewSet(CommonApiMixin, UserQuerysetMixin, SuggestionMixin, BulkModelV
         super().perform_destroy(instance)
 
     @action(methods=['get'], detail=False, url_path='suggestions', extra_filter_backends=[])
-    def match(self, request, *args, **kwargs):
+    def match(self, request: Request, *args: object, **kwargs: object) -> Response:
         with tmp_to_root_org():
-            return super().match(request, *args, **kwargs)
+            # DRF keeps the action as a bound method with route metadata.
+            match = cast(Callable[..., Response], super().match)
+            return match(request, *args, **kwargs)
 
     def get_serializer(self, *args, **kwargs):
         """重写 get_serializer, 用于设置用户的角色缓存
@@ -184,7 +189,7 @@ class UserViewSet(CommonApiMixin, UserQuerysetMixin, SuggestionMixin, BulkModelV
         super().perform_bulk_destroy(objects)
 
     @action(methods=['post'], detail=False)
-    def invite(self, request):
+    def invite(self, request: Request) -> Response:
         if not current_org or current_org.is_root():
             error = {"error": gettext("Not a valid org")}
             return Response(error, status=400)
@@ -196,8 +201,8 @@ class UserViewSet(CommonApiMixin, UserQuerysetMixin, SuggestionMixin, BulkModelV
 
         users = validated_data['users']
         org_roles = validated_data['org_roles']
-        has_self = any([str(u.id) == str(request.user.id) for u in users])
-        if has_self and not request.user.is_superuser:
+        has_self = any([str(u.id) == str(cast('User', request.user).id) for u in users])
+        if has_self and not cast('User', request.user).is_superuser:
             error = {"error": _("Can not invite self")}
             return Response(error, status=400)
 
@@ -213,13 +218,13 @@ class UserViewSet(CommonApiMixin, UserQuerysetMixin, SuggestionMixin, BulkModelV
         return Response(serializer.data, status=201)
 
     @action(methods=['post'], detail=True)
-    def remove(self, request, *args, **kwargs):
+    def remove(self, request: Request, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
         instance.remove()
         return Response(status=204)
 
     @action(methods=['post'], detail=False, url_path='remove')
-    def bulk_remove(self, request, *args, **kwargs):
+    def bulk_remove(self, request: Request, *args: object, **kwargs: object) -> Response:
         qs = self.get_queryset()
         filtered = self.filter_queryset(qs)
 

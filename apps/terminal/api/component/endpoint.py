@@ -25,7 +25,7 @@ class SmartEndpointViewMixin:
 
     @action(methods=['get'], detail=False, permission_classes=[IsValidUserOrConnectionToken])
     @tmp_to_root_org()
-    def smart(self, request, *args, **kwargs):
+    def smart(self, request: Request, *args: object, **kwargs: object) -> Response:
         self.target_instance = self.get_target_instance()
         self.target_protocol = self.get_target_protocol()
         if not self.target_protocol:

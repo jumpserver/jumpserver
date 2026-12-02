@@ -2,6 +2,7 @@ from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 from rest_framework.decorators import action
 from rest_framework.exceptions import MethodNotAllowed, ValidationError
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from common.const.http import PATCH
@@ -68,7 +69,7 @@ class SessionJoinRecordsViewSet(OrgModelViewSet):
             raise ValidationError(reason)
 
     @action(methods=[PATCH], detail=True)
-    def finished(self, request, *args, **kwargs):
+    def finished(self, request: Request, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
         instance.finished()
         return Response(data={'msg': 'ok'})

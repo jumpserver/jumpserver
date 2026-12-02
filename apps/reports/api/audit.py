@@ -9,6 +9,7 @@ from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.renderers import JSONRenderer
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from common.permissions import IsValidLicense, IsValidUser
@@ -104,7 +105,7 @@ class AuditReportViewSet(AuditReportAccessMixin, viewsets.GenericViewSet):
     serializer_class = ReportConfigSerializer
 
     @action(detail=False, methods=['get'])
-    def catalog(self, request):
+    def catalog(self, request: Request) -> Response:
         org = get_current_org()
         themes = []
         for key, theme in THEMES.items():
@@ -122,7 +123,7 @@ class AuditReportViewSet(AuditReportAccessMixin, viewsets.GenericViewSet):
         })
 
     @action(detail=False, methods=['post'])
-    def preview(self, request):
+    def preview(self, request: Request) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         config = serializer.validated_data

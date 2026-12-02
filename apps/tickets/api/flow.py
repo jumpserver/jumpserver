@@ -5,6 +5,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from common.api import JMSBulkModelViewSet
@@ -73,7 +74,7 @@ class TicketFlowViewSet(JMSBulkModelViewSet):
         detail=False, methods=[GET], permission_classes=[IsAuthenticated],
         url_path='options'
     )
-    def flow_options(self, request, *args, **kwargs):
+    def flow_options(self, request: Request, *args: object, **kwargs: object) -> Response:
         ticket_type = request.query_params.get('type')
         org_id = request.query_params.get('org_id')
         if not ticket_type or not org_id:
@@ -90,7 +91,7 @@ class TicketFlowViewSet(JMSBulkModelViewSet):
         detail=False, methods=[GET], permission_classes=[IsAuthenticated],
         url_path='cc-users'
     )
-    def cc_users(self, request, *args, **kwargs):
+    def cc_users(self, request: Request, *args: object, **kwargs: object) -> Response:
         ticket_type = request.query_params.get('type')
         org_id = request.query_params.get('org_id')
         if not ticket_type or not org_id:

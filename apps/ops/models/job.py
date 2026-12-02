@@ -700,7 +700,7 @@ class JobExecution(JMSOrgBaseModel):
         print(f'\033[31m{message}\033[0m')
         raise Exception(message)
 
-    def is_upload_cancelled(self):
+    def is_upload_cancelled(self) -> bool:
         if self.job_type != Types.upload_file:
             return False
         args = Job.objects.filter(pk=self.job_id).values_list('args', flat=True).first()

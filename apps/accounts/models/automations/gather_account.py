@@ -123,7 +123,7 @@ class GatheredAccount(JMSOrgBaseModel):
         ]
         ordering = ['asset']
 
-    def __str__(self):
+    def __str__(self) -> str:
         return '{}: {}'.format(self.asset_id, self.username)
 
 

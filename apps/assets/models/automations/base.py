@@ -181,7 +181,7 @@ class AutomationExecution(OrgModelMixin):
         verbose_name = _("Automation task execution")
 
     @property
-    def is_finished(self):
+    def is_finished(self) -> bool:
         return bool(self.date_finished)
 
     @property

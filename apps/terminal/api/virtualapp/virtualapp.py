@@ -57,7 +57,7 @@ class UploadMixin:
         return tmp_dir, rel_path, extract_to
 
     @action(detail=False, methods=['post'], serializer_class=FileSerializer)
-    def upload(self, request, *args, **kwargs):
+    def upload(self, request: Request, *args: object, **kwargs: object) -> Response:
         rel_path = None
         extract_to = None
         try:
@@ -87,7 +87,7 @@ class VirtualAppViewSet(UploadMixin, JMSBulkModelViewSet):
     }
 
     @staticmethod
-    def image_response(app, status=200):
+    def image_response(app: VirtualApp, status: int = 200) -> Response:
         fields = ('filename', 'size', 'version', 'image_name', 'os', 'architecture')
         images = [
             {field: archive[field] for field in fields}
@@ -96,11 +96,11 @@ class VirtualAppViewSet(UploadMixin, JMSBulkModelViewSet):
         return Response({'images': images, 'max_size': MAX_IMAGE_SIZE}, status=status)
 
     @action(detail=True, methods=['get'], serializer_class=FileSerializer, parser_classes=[MultiPartParser])
-    def images(self, request, *args, **kwargs):
+    def images(self, request: Request, *args: object, **kwargs: object) -> Response:
         return self.image_response(self.get_object())
 
     @images.mapping.post
-    def upload_image(self, request, *args, **kwargs):
+    def upload_image(self, request: Request, *args: object, **kwargs: object) -> Response:
         app = self.get_object()
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -108,7 +108,7 @@ class VirtualAppViewSet(UploadMixin, JMSBulkModelViewSet):
         return self.image_response(app, status=201)
 
     @images.mapping.delete
-    def delete_image(self, request, *args, **kwargs):
+    def delete_image(self, request: Request, *args: object, **kwargs: object) -> Response:
         app = self.get_object()
         architecture = request.query_params.get('architecture')
         if not architecture:
@@ -152,7 +152,7 @@ class VirtualAppPublicationViewSet(viewsets.ModelViewSet):
         return Response(data, status=201)
 
     @action(detail=True, methods=['post'])
-    def publish(self, request, *args, **kwargs):
+    def publish(self, request: Request, *args: object, **kwargs: object) -> Response:
         publication = self.get_object()
         publication.status = 'pending'
         publication.app_version = ''

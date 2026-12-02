@@ -26,17 +26,17 @@ class AdHoc(JMSBaseModel):
     scope = models.CharField(max_length=64, default=Scope.public, verbose_name=_('Scope'))
 
     @property
-    def row_count(self):
+    def row_count(self) -> int:
         if len(self.args) == 0:
             return 0
         count = str(self.args).count('\n')
         return count + 1
 
     @property
-    def size(self):
+    def size(self) -> int:
         return len(self.args)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return "{}: {}".format(self.module, self.args)
 
     class Meta:

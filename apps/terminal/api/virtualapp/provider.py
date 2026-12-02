@@ -7,6 +7,7 @@ from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as filters
 from rest_framework import viewsets
 from rest_framework.decorators import action
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
 
@@ -99,13 +100,13 @@ class AppProviderViewSet(JMSBulkModelViewSet):
             self.perform_destroy(instance)
 
     @action(detail=True, methods=['post'])
-    def startup(self, request, *args, **kwargs):
+    def startup(self, request: Request, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
         instance.check_terminal_binding(request)
         return Response({'msg': 'ok'})
 
     @action(detail=True, methods=['get'], serializer_class=AppProviderContainerSerializer)
-    def containers(self, request, *args, **kwargs):
+    def containers(self, request: Request, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
         key = self.cache_status_key_prefix.format(instance.id)
         data = cache.get(key)
@@ -114,7 +115,7 @@ class AppProviderViewSet(JMSBulkModelViewSet):
         return self.get_paginated_response_from_queryset(data)
 
     @action(detail=True, methods=['post'], serializer_class=AppProviderContainerSerializer)
-    def status(self, request, *args, **kwargs):
+    def status(self, request: Request, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
         serializer = self.get_serializer(data=request.data, many=True)
         serializer.is_valid(raise_exception=True)
@@ -124,7 +125,7 @@ class AppProviderViewSet(JMSBulkModelViewSet):
         return Response({'msg': 'ok'})
 
     @action(detail=True, methods=['post'], url_path='publish-apps')
-    def publish_apps(self, request, *args, **kwargs):
+    def publish_apps(self, request: Request, *args: object, **kwargs: object) -> Response:
         provider = self.get_object()
         publications = list(provider.publications.all())
         if not publications:

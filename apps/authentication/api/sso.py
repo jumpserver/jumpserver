@@ -1,3 +1,4 @@
+from typing import cast
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -52,7 +53,7 @@ class SSOViewSet(AuthMixin, JMSGenericViewSet):
         return next_url
 
     @action(methods=[POST], detail=False, url_path='login-url')
-    def login_url(self, request, *args, **kwargs):
+    def login_url(self, request: Request, *args: object, **kwargs: object) -> Response:
         if not settings.AUTH_SSO:
             raise SSOAuthClosed()
 
@@ -64,7 +65,7 @@ class SSOViewSet(AuthMixin, JMSGenericViewSet):
         next_url = serializer.validated_data.get(NEXT_URL)
         next_url = safe_next_url(next_url, request=request)
 
-        operator = request.user.username
+        operator = cast('User', request.user).username
         # TODO `created_by` 和 `created_by` 可以通过 `ThreadLocal` 统一处理
         token = SSOToken.objects.create(user=user, created_by=operator, updated_by=operator)
         query = {
@@ -75,7 +76,7 @@ class SSOViewSet(AuthMixin, JMSGenericViewSet):
         return Response(data={'login_url': login_url})
 
     @action(methods=[GET], detail=False, filter_backends=[AuthKeyQueryDeclaration], permission_classes=[AllowAny])
-    def login(self, request: Request, *args, **kwargs):
+    def login(self, request: Request, *args: object, **kwargs: object) -> HttpResponseRedirect | Response:
         """
         此接口违反了 `Restful` 的规范
         `GET` 应该是安全的方法，但此接口是不安全的

@@ -16,7 +16,7 @@ class PermNode(Node):
     FAVORITE_NODE_KEY = 'favorite'
     FAVORITE_NODE_VALUE = _('Favorite')
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f'{self.name}'
 
     @classmethod
@@ -56,7 +56,7 @@ class PermedAsset(Asset):
 
 class PermedAccount(Account):
     @lazyproperty
-    def actions(self):
+    def actions(self) -> int:
         return 0
 
     class Meta:

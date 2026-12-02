@@ -3,6 +3,7 @@ from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from orgs.models import Organization
@@ -14,11 +15,11 @@ from tickets.workflow.approvers import available_users
 class TicketTypeViewSet(viewsets.ViewSet):
     permission_classes = [IsAuthenticated]
 
-    def list(self, request):
+    def list(self, request: Request) -> Response:
         return Response([plugin.metadata() for plugin in ticket_plugins.all(visible=True)])
 
     @action(detail=True, methods=['get'], url_path='options')
-    def resource_options(self, request, pk=None):
+    def resource_options(self, request: Request, pk: str | None = None) -> Response:
         org_id = request.query_params.get('org_id', str(current_org.id))
         if org_id == Organization.ROOT_ID or not Organization.objects.filter(pk=org_id).exists():
             raise ValidationError({'org_id': gettext('Select a concrete organization.')})
@@ -31,7 +32,7 @@ class TicketTypeViewSet(viewsets.ViewSet):
             return Response(get_ticket_plugin(pk).options(request, org_id))
 
     @action(detail=True, methods=['post'], url_path='upload-file')
-    def upload_file(self, request, pk=None):
+    def upload_file(self, request: Request, pk: str | None = None) -> Response:
         from common.drf.throttling import FileTransferThrottle
         from tickets.plugins.file_transfer.storage import stage_upload
         if pk != 'file_transfer':

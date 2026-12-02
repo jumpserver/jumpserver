@@ -1,4 +1,5 @@
 import uuid
+from typing import TYPE_CHECKING, cast
 
 from django.conf import settings
 from django.db import models
@@ -10,8 +11,11 @@ import common.db.models
 from common.db.utils import default_ip_group
 from common.utils.random import random_string
 
+if TYPE_CHECKING:
+    from users.models import User
 
-def default_secret():
+
+def default_secret() -> str:
     return random_string(36)
 
 
@@ -26,19 +30,19 @@ class AccessKey(models.Model):
     date_created = models.DateTimeField(auto_now_add=True)
 
     @property
-    def is_valid(self):
-        return self.is_active and self.user.is_valid
+    def is_valid(self) -> bool:
+        return self.is_active and cast('User', self.user).is_valid
 
-    def get_id(self):
+    def get_id(self) -> str:
         return str(self.id)
 
-    def get_secret(self):
+    def get_secret(self) -> str:
         return str(self.secret)
 
-    def get_full_value(self):
+    def get_full_value(self) -> str:
         return '{}:{}'.format(self.id, self.secret)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return str(self.id)
 
     class Meta:

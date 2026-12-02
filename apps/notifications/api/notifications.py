@@ -5,6 +5,7 @@ from django.utils.translation import gettext
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.mixins import ListModelMixin, UpdateModelMixin, RetrieveModelMixin
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -189,7 +190,7 @@ class TemplateViewSet(JMSGenericViewSet):
         return Response(result)
 
     @action(detail=False, methods=['patch'], url_path='edit', name='edit')
-    def edit(self, request):
+    def edit(self, request: Request) -> Response:
         """保存前端编辑的模板内容到 data/template/<template_name> 目录"""
 
         serializer = TemplateEditSerializer(data=request.data)
@@ -212,7 +213,7 @@ class TemplateViewSet(JMSGenericViewSet):
         return Response({'ok': True, 'path': data_path})
 
     @action(detail=False, methods=['post'], url_path='reset', name='reset')
-    def reset(self, request):
+    def reset(self, request: Request) -> Response:
         template_name = request.data.get('template_name')
         if not template_name:
             return Response({'ok': False, 'error': gettext('template_name is required')}, status=status.HTTP_400_BAD_REQUEST)

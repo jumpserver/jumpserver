@@ -55,8 +55,8 @@ class PersonalAssetCredential(VaultModelMixin, AbsConnectivity, JMSOrgBaseModel)
         ]
 
     @property
-    def has_secret(self):
+    def has_secret(self) -> bool:
         return bool(self.secret)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return '{}@{}'.format(self.username, self.asset)

@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, MethodNotAllowed
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from accounts import serializers
@@ -73,7 +74,7 @@ class CheckAccountExecutionViewSet(AutomationExecutionViewSet):
         return queryset
 
     @action(methods=["get"], detail=False, url_path="adhoc")
-    def adhoc(self, request, *args, **kwargs):
+    def adhoc(self, request: Request, *args: object, **kwargs: object) -> HttpResponse | Response:
         asset_id = request.query_params.get("asset_id")
         if not asset_id:
             return Response(status=400, data={"asset_id": "This field is required."})
@@ -130,7 +131,7 @@ class AccountRiskViewSet(OrgBulkModelViewSet):
         raise MethodNotAllowed(request.method)
 
     @action(methods=["get"], detail=False, url_path="assets")
-    def assets(self, request, *args, **kwargs):
+    def assets(self, request: Request, *args: object, **kwargs: object) -> Response:
         annotations = {
             f"{risk[0]}_count": Count("id", filter=Q(risk=risk[0]))
             for risk in RiskChoice.choices
@@ -148,7 +149,7 @@ class AccountRiskViewSet(OrgBulkModelViewSet):
         return self.get_paginated_response_from_queryset(queryset)
 
     @action(methods=["post"], detail=False, url_path="handle")
-    def handle(self, request, *args, **kwargs):
+    def handle(self, request: Request, *args: object, **kwargs: object) -> Response:
         s = self.get_serializer(data=request.data)
         s.is_valid(raise_exception=True)
 

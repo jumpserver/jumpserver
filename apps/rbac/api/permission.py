@@ -1,5 +1,6 @@
 from django.shortcuts import get_object_or_404
 from rest_framework.decorators import action
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from common.api import JMSModelViewSet
@@ -22,7 +23,7 @@ class PermissionViewSet(JMSModelViewSet):
     http_method_names = ['get', 'option', 'head']
 
     @action(methods=['GET'], detail=False, url_path='tree')
-    def get_tree(self, request, *args, **kwargs):
+    def get_tree(self, request: Request, *args: object, **kwargs: object) -> Response:
         queryset = self.filter_queryset(self.get_queryset()).distinct()
         tree_nodes = Permission.create_tree_nodes(
             queryset, scope=self.scope, check_disabled=self.check_disabled

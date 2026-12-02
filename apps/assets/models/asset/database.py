@@ -18,11 +18,11 @@ class Database(Asset):
         default=PostgresqlSSLMode.PREFER, verbose_name=_('Postgresql SSL mode')
     )
 
-    def __str__(self):
+    def __str__(self) -> str:
         return '{}({}://{}/{})'.format(self.name, self.type, self.address, self.db_name)
 
     @property
-    def ip(self):
+    def ip(self) -> str:
         return self.address
 
     class Meta:

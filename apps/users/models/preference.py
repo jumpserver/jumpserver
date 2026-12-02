@@ -16,7 +16,7 @@ class Preference(models.Model):
         'users.User', verbose_name=_("Users"), related_name='preferences', on_delete=models.CASCADE
     )
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f'{self.name}({self.user.username})'
 
     @classmethod

@@ -78,7 +78,7 @@ class AccountRisk(JMSOrgBaseModel):
         verbose_name = _('Account risk')
         unique_together = ('asset', 'username', 'risk')
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.username}@{self.asset} - {self.risk}"
 
     def set_status(self, status, user):

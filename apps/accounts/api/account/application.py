@@ -1,3 +1,4 @@
+from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
 from django.conf import settings
@@ -6,6 +7,7 @@ from django.utils.translation import gettext_lazy as _, get_language
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -30,6 +32,9 @@ from common.utils import get_request_ip
 from orgs.mixins.api import OrgBulkModelViewSet
 from rbac.permissions import RBACPermission
 
+if TYPE_CHECKING:
+    from users.models import User
+
 
 class IntegrationApplicationViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
     model = IntegrationApplication
@@ -51,28 +56,28 @@ class IntegrationApplicationViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
     }
 
     @action(['GET'], detail=True, url_path='send-event-options')
-    def send_event_options(self, request, *args, **kwargs):
+    def send_event_options(self, request: Request, *args: object, **kwargs: object) -> Response:
         from accounts.credential_client.commands import options
         return Response(options(self.get_object()))
 
     @action(['POST'], detail=True, url_path='send-event')
-    def send_event(self, request, *args, **kwargs):
+    def send_event(self, request: Request, *args: object, **kwargs: object) -> Response:
         from accounts.credential_client.commands import detail, send, SWITCH
         serializer = serializers.ApplicationCommandSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         if data['event'] == SWITCH:
-            if not request.user.has_perm('accounts.change_applicationcredential'):
+            if not cast('User', request.user).has_perm('accounts.change_applicationcredential'):
                 raise PermissionDenied()
             if not settings.XPACK_LICENSE_IS_VALID:
                 raise PermissionDenied(_('A valid license is required'), code='license_required')
         application = self.get_object()
         self.start_audit(AuditEvent.COMMAND_REQUESTED, application=application)
-        command = send(application, data, request.user.name)
+        command = send(application, data, cast('User', request.user).name)
         return Response(detail(command), status=201)
 
     @action(['GET'], detail=True, url_path='manual-events')
-    def manual_events(self, request, *args, **kwargs):
+    def manual_events(self, request: Request, *args: object, **kwargs: object) -> Response:
         from accounts.credential_client.commands import detail
         try:
             limit = min(max(int(request.query_params.get('limit', 30)), 1), 100)
@@ -91,7 +96,7 @@ class IntegrationApplicationViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
         ['POST'], detail=True, url_path='access-materials',
         permission_classes=[RBACPermission, UserConfirmation.require(ConfirmType.MFA)],
     )
-    def access_materials(self, request, *args, **kwargs):
+    def access_materials(self, request: Request, *args: object, **kwargs: object) -> Response:
         from accounts.credential_client.access import materials
         application = self.get_object()
         params = serializers.CredentialAccessWizardSerializer(
@@ -107,13 +112,13 @@ class IntegrationApplicationViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
     @action(
         ['GET'], detail=False, url_path='sdks',
     )
-    def get_sdks_info(self, request, *args, **kwargs):
+    def get_sdks_info(self, request: Request, *args: object, **kwargs: object) -> Response:
         from accounts.credential_client.documentation import get_sdk_documentation
         sdk_language = request.query_params.get('language', 'python')
         return Response(get_sdk_documentation(sdk_language, get_language()))
 
     @action(['GET'], detail=True, url_path='credential-events')
-    def credential_events(self, request, *args, **kwargs):
+    def credential_events(self, request: Request, *args: object, **kwargs: object) -> Response:
         from accounts.credential_rotation.cycles import event_account_context, event_account_data
 
         application = self.get_object()
@@ -174,7 +179,7 @@ class IntegrationApplicationViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
         ['GET'], detail=True, url_path='secret',
         permission_classes=[RBACPermission, UserConfirmation.require(ConfirmType.MFA)]
     )
-    def get_once_secret(self, request, *args, **kwargs):
+    def get_once_secret(self, request: Request, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
         response = Response(data={
             'id': instance.id, 'secret': instance.secret,
@@ -188,7 +193,7 @@ class IntegrationApplicationViewSet(ApplicationAuditMixin, OrgBulkModelViewSet):
         ['POST'], detail=True, url_path='reset-secret',
         permission_classes=[RBACPermission, UserConfirmation.require(ConfirmType.MFA)]
     )
-    def reset_secret(self, request, *args, **kwargs):
+    def reset_secret(self, request: Request, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
         self.start_audit(AuditEvent.APPLICATION_SECRET_RESET, application=instance)
         secret = instance.refresh_secret()
@@ -211,7 +216,7 @@ class ApplicationWebhookViewSet(OrgBulkModelViewSet):
     ordering_fields = ('name', 'date_created')
 
     @action(['GET'], detail=False)
-    def metadata(self, request, *args, **kwargs):
+    def metadata(self, request: Request, *args: object, **kwargs: object) -> Response:
         return Response({
             'event_options': [
                 {'value': value, 'label': str(label)}
@@ -235,7 +240,7 @@ class ApplicationWebhookViewSet(OrgBulkModelViewSet):
             raise ValidationError({'body_template': str(exc)}) from exc
 
     @action(['POST'], detail=True, url_path='test')
-    def test_webhook(self, request, *args, **kwargs):
+    def test_webhook(self, request: Request, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
         data = {key: value for key, value in request.data.items() if key != 'event'}
         serializer = self.get_serializer(instance, data=data, partial=True)

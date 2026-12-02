@@ -1,3 +1,4 @@
+from typing import TYPE_CHECKING, cast
 import base64
 import json
 import os
@@ -55,6 +56,9 @@ from ..serializers import (
     ConnectionTokenReusableSerializer, ConnectTokenVirtualAppOptionSerializer,
     AdminConnectionTokenSerializer,
 )
+
+if TYPE_CHECKING:
+    from users.models import User
 
 __all__ = ['ConnectionTokenViewSet', 'SuperConnectionTokenViewSet', 'AdminConnectionTokenViewSet']
 logger = get_logger(__name__)
@@ -557,7 +561,7 @@ class ExtraActionApiMixin(RDPFileClientProtocolURLMixin):
     create_face_verify: callable
 
     @action(methods=['POST', 'GET'], detail=True, url_path='rdp-file')
-    def get_rdp_file(self, request, *args, **kwargs):
+    def get_rdp_file(self, request: Request, *args: object, **kwargs: object) -> HttpResponse:
         token = self.get_object()
         token.is_valid()
         filename, content = self.get_rdp_file_info(token)
@@ -572,7 +576,7 @@ class ExtraActionApiMixin(RDPFileClientProtocolURLMixin):
         return response
 
     @action(methods=['POST', 'GET'], detail=True, url_path='client-url')
-    def get_client_protocol_url(self, *args, **kwargs):
+    def get_client_protocol_url(self, *args: object, **kwargs: object) -> Response:
         token = self.get_object()
         token.is_valid()
         try:
@@ -587,13 +591,13 @@ class ExtraActionApiMixin(RDPFileClientProtocolURLMixin):
         return Response(data=data)
 
     @action(methods=['PATCH'], detail=True)
-    def expire(self, request, *args, **kwargs):
+    def expire(self, request: Request, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
         instance.expire()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(methods=['PATCH'], detail=True, url_path='reuse')
-    def reuse(self, request, *args, **kwargs):
+    def reuse(self, request: Request, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
         if not settings.CONNECTION_TOKEN_REUSABLE:
             error = _('Reusable connection token is not allowed, global setting not enabled')
@@ -606,7 +610,7 @@ class ExtraActionApiMixin(RDPFileClientProtocolURLMixin):
 
     @action(methods=['POST'], detail=False)
     @transaction.atomic
-    def exchange(self, request, *args, **kwargs):
+    def exchange(self, request: Request, *args: object, **kwargs: object) -> Response:
         pk = request.data.get('id', None) or request.data.get('pk', None)
         # 只能兑换自己使用的 Token
         instance = get_object_or_404(ConnectionToken, pk=pk, user=request.user)
@@ -682,7 +686,7 @@ class ConnectionTokenViewSet(
 
     @action(methods=['GET', 'POST'], detail=True, url_path='acl')
     @transaction.atomic
-    def acl_controls(self, request, *args, **kwargs):
+    def acl_controls(self, request: Request, *args: object, **kwargs: object) -> Response:
         from authentication.services.connection_acl import advance_acl
         instance = self.get_object()
         if request.method == 'GET':
@@ -695,7 +699,7 @@ class ConnectionTokenViewSet(
 
     @action(methods=['POST'], detail=False, url_path='acl/batch')
     @transaction.atomic
-    def acl_batch(self, request, *args, **kwargs):
+    def acl_batch(self, request: Request, *args: object, **kwargs: object) -> Response:
         from authentication.serializers.connection_token import ConnectionACLBatchInputSerializer
         from authentication.services.connection_acl_batch import advance_acl_batch
         serializer = ConnectionACLBatchInputSerializer(data=request.data)
@@ -864,7 +868,7 @@ class SuperConnectionTokenViewSet(ConnectionTokenViewSet):
         return serializer.validated_data.get('user')
 
     @action(methods=['GET'], detail=True, url_path='check')
-    def check(self, request, *args, **kwargs):
+    def check(self, request: Request, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
         data = {
             "detail": "OK",
@@ -896,7 +900,7 @@ class SuperConnectionTokenViewSet(ConnectionTokenViewSet):
         return Response(data=data, status=status.HTTP_200_OK)
 
     @action(methods=['PATCH'], detail=False)
-    def renewal(self, request, *args, **kwargs):
+    def renewal(self, request: Request, *args: object, **kwargs: object) -> Response:
         from common.utils.timezone import as_current_tz
 
         token_id = request.data.get('id') or ''
@@ -912,10 +916,10 @@ class SuperConnectionTokenViewSet(ConnectionTokenViewSet):
         return Response(data=data, status=status.HTTP_200_OK)
 
     @action(methods=['POST'], detail=False, url_path='secret')
-    def get_secret_detail(self, request, *args, **kwargs):
+    def get_secret_detail(self, request: Request, *args: object, **kwargs: object) -> Response:
         """ 非常重要的 api, 在逻辑层再判断一下 rbac 权限, 双重保险 """
         rbac_perm = 'authentication.view_superconnectiontokensecret'
-        if not request.user.has_perm(rbac_perm):
+        if not cast('User', request.user).has_perm(rbac_perm):
             raise PermissionDenied(gettext('Not allow to view secret'))
 
         from .rdp_login import is_tinker
@@ -933,11 +937,11 @@ class SuperConnectionTokenViewSet(ConnectionTokenViewSet):
         ))
 
     @action(methods=['POST'], detail=False, url_path='applet-option')
-    def get_applet_info(self, request, *args, **kwargs):
+    def get_applet_info(self, request: Request, *args: object, **kwargs: object) -> Response:
         from .rdp_login import issue_applet_ticket, private_response
         from ..serializers.rdp_login import NonzeroUUIDField
 
-        user = request.user
+        user = cast('User', request.user)
         terminal = getattr(user, 'terminal', None)
         if (not user.is_service_account or not terminal
                 or terminal.type not in ('razor', 'koko', 'lion')
@@ -952,7 +956,7 @@ class SuperConnectionTokenViewSet(ConnectionTokenViewSet):
             return private_response(ConnectTokenAppletOptionSerializer(data).data)
 
     @action(methods=['POST'], detail=False, url_path='virtual-app-option')
-    def get_virtual_app_info(self, *args, **kwargs):
+    def get_virtual_app_info(self, *args: object, **kwargs: object) -> Response:
         token_id = self.request.data.get('id')
         token = get_object_or_404(ConnectionToken, pk=token_id)
         if token.is_expired:
@@ -962,7 +966,7 @@ class SuperConnectionTokenViewSet(ConnectionTokenViewSet):
         return Response(serializer.data)
 
     @action(methods=['DELETE', 'POST'], detail=False, url_path='applet-account/release')
-    def release_applet_account(self, *args, **kwargs):
+    def release_applet_account(self, *args: object, **kwargs: object) -> Response:
         # Older components still send this after disconnect. Account ownership
         # and safe reuse now follow the actual Windows session in Tinker.
         return Response({'msg': 'released'})

@@ -34,7 +34,7 @@ class AccountTemplate(LabeledMixin, BaseAccount, SecretWithRandomMixin):
             ('view_accounttemplatesecret', _('Can view asset account template secret')),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f'{self.name}({self.username})'
 
     @classmethod

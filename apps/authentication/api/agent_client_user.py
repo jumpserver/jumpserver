@@ -8,6 +8,7 @@ from rest_framework import mixins, serializers, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
 from rest_framework.pagination import LimitOffsetPagination
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet
 
@@ -91,7 +92,7 @@ class UserAgentClientViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, G
         ).order_by('-created', '-pk')
 
     @action(methods=['post'], detail=True)
-    def revoke(self, request, *args, **kwargs):
+    def revoke(self, request: Request, *args: object, **kwargs: object) -> Response:
         client = self.get_object()
         with transaction.atomic():
             # Match token issuance's application-first lock order. A refresh

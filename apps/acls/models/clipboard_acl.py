@@ -42,8 +42,8 @@ class ClipboardACL(UserAssetAccountBaseACL):
         verbose_name = _('Clipboard acl')
         abstract = False
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
-    def matches_operation(self, operation):
+    def matches_operation(self, operation: int) -> bool:
         return self.operations & operation == operation

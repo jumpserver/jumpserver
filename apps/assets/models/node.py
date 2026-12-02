@@ -213,7 +213,7 @@ class FamilyMixin:
         self.save()
         return key
 
-    def get_next_child_preset_name(self):
+    def get_next_child_preset_name(self) -> str:
         name = gettext("New node")
         values = [
             child.value[child.value.rfind(' '):]
@@ -699,7 +699,7 @@ class Node(JMSOrgBaseModel, SomeNodesMixin, FamilyMixin, NodeAssetsMixin):
         return '/' + '/'.join(values)
 
     @property
-    def level(self):
+    def level(self) -> int:
         return len(self.key.split(':'))
 
     def as_tree_node(self):

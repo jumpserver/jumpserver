@@ -56,7 +56,7 @@ class AutomationExecution(AssetAutomationExecution):
             ('add_verifyaccountexecution', _('Can add verify account execution')),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return '{}: {}'.format(self.snapshot.get('name', ''), self.id)
 
     @property

@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 #
 import uuid
+from typing import TYPE_CHECKING
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser, UserManager as _UserManager
@@ -24,6 +25,9 @@ from ._json import JSONFilterMixin
 from ._role import RoleMixin, SystemRoleManager, OrgRoleManager
 from ._source import SourceMixin, Source
 from ._token import TokenMixin
+
+if TYPE_CHECKING:
+    from orgs.models import Organization
 
 logger = get_logger(__file__)
 __all__ = [
@@ -107,6 +111,9 @@ class User(
     User can have multiple roles, and each role can have multiple permissions.
     User can connect to multiple assets, If he has the permission. Permission was defined in Asset Permission.
     """
+    if TYPE_CHECKING:
+        orgs: models.Manager[Organization]
+
     id = models.UUIDField(default=uuid.uuid4, primary_key=True)
     username = models.CharField(max_length=128, unique=True, verbose_name=_("Username"))
     name = models.CharField(max_length=128, verbose_name=_("Name"))
@@ -212,7 +219,7 @@ class User(
     objects = UserManager()
     DATE_EXPIRED_WARNING_DAYS = 5
 
-    def __str__(self):
+    def __str__(self) -> str:
         return "{0.name}({0.username})".format(self)
 
     @classmethod
@@ -243,7 +250,7 @@ class User(
             return []
 
     @property
-    def is_otp_secret_key_bound(self):
+    def is_otp_secret_key_bound(self) -> bool:
         return bool(self.otp_secret_key)
 
     def get_absolute_url(self):
@@ -289,7 +296,7 @@ class User(
         return PreferenceManager(self)
 
     @property
-    def is_valid(self):
+    def is_valid(self) -> bool:
         if self.is_active and not self.is_expired:
             return True
         return False
@@ -349,7 +356,7 @@ class User(
         MFABlockUtils.unblock_user(self.username)
 
     @lazyproperty
-    def login_blocked(self):
+    def login_blocked(self) -> bool:
         from users.utils import LoginBlockUtil, MFABlockUtils
 
         if LoginBlockUtil.is_user_block(self.username):
@@ -382,7 +389,7 @@ class User(
             ("match_user", _("Can match user")),
         ]
 
-    def can_send_created_mail(self):
+    def can_send_created_mail(self) -> bool:
         if self.email and self.source == self.Source.local.value:
             return True
         return False
@@ -407,7 +414,7 @@ class UserPasswordHistory(models.Model):
         auto_now_add=True, verbose_name=_("Date created")
     )
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.user} set at {self.date_created}"
 
     def __repr__(self):

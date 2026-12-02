@@ -6,6 +6,7 @@ from django.utils import timezone
 from django.utils.translation import gettext, gettext_lazy as _
 from rest_framework import status, mixins
 from rest_framework.decorators import action
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from accounts import serializers
@@ -131,7 +132,7 @@ class ChangeSecretRecordViewSet(mixins.ListModelMixin, OrgGenericViewSet):
         return ChangeSecretRecord.get_valid_records()
 
     @action(methods=['post'], detail=False, url_path='execute')
-    def execute(self, request, *args, **kwargs):
+    def execute(self, request: Request, *args: object, **kwargs: object) -> Response:
         record_ids = request.data.get('record_ids')
         records = self.get_queryset().filter(id__in=record_ids)
         if not records.exists():
@@ -145,7 +146,7 @@ class ChangeSecretRecordViewSet(mixins.ListModelMixin, OrgGenericViewSet):
         return Response({'task': task.id}, status=status.HTTP_200_OK)
 
     @action(methods=['post'], detail=False, url_path='verify')
-    def verify(self, request, *args, **kwargs):
+    def verify(self, request: Request, *args: object, **kwargs: object) -> Response:
         record_ids = request.data.get('record_ids')
         if not isinstance(record_ids, list) or not record_ids:
             return Response(
@@ -171,7 +172,7 @@ class ChangeSecretRecordViewSet(mixins.ListModelMixin, OrgGenericViewSet):
         return Response({'task': task.id}, status=status.HTTP_200_OK)
 
     @action(methods=['post'], detail=False, url_path='restore')
-    def restore(self, request, *args, **kwargs):
+    def restore(self, request: Request, *args: object, **kwargs: object) -> Response:
         record_ids = request.data.get('record_ids')
         force = request.data.get('force', False)
         if not isinstance(record_ids, list) or not record_ids:
@@ -270,17 +271,17 @@ class ChangeSecretRecordViewSet(mixins.ListModelMixin, OrgGenericViewSet):
         return Response(result, status=status.HTTP_200_OK)
 
     @action(methods=['get'], detail=True, url_path='secret')
-    def secret(self, request, *args, **kwargs):
+    def secret(self, request: Request, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
         serializer = self.get_serializer(instance)
         return Response(serializer.data)
 
     @action(methods=['get'], detail=False, url_path='dashboard')
-    def dashboard(self, request, *args, **kwargs):
+    def dashboard(self, request: Request, *args: object, **kwargs: object) -> Response:
         return super().list(request, *args, **kwargs)
 
     @action(methods=['patch'], detail=True, url_path='ignore-fail')
-    def ignore_fail(self, request, *args, **kwargs):
+    def ignore_fail(self, request: Request, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
         instance.ignore_fail = True
         instance.save(update_fields=['ignore_fail'])

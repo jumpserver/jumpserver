@@ -2,6 +2,7 @@ from django.db.models import Q, Count
 from django.utils.translation import gettext as _
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.response import Response
 
 from common.api import JMSModelViewSet
 from orgs.utils import current_org
@@ -108,7 +109,7 @@ class RoleViewSet(JMSModelViewSet):
         return super().perform_update(serializer)
 
     @action(methods=['GET'], detail=True)
-    def users(self, *args, **kwargs):
+    def users(self, *args: object, **kwargs: object) -> Response:
         role = self.get_object()
         queryset = role.users
         return self.get_paginated_response_from_queryset(queryset)

@@ -1,3 +1,7 @@
+from collections.abc import Iterable
+from typing import Literal, TypedDict
+from uuid import UUID
+
 from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
@@ -13,7 +17,12 @@ from common.utils import random_string
 from orgs.mixins.models import JMSOrgBaseModel
 
 
-def empty_application_accounts():
+class _ApplicationAccountIDs(TypedDict):
+    type: Literal['ids']
+    ids: list[str]
+
+
+def empty_application_accounts() -> _ApplicationAccountIDs:
     return {'type': 'ids', 'ids': []}
 
 
@@ -42,12 +51,12 @@ class IntegrationApplication(JMSOrgBaseModel):
         unique_together = [('name', 'org_id')]
         verbose_name = _('Integration App')
 
-    def get_accounts(self):
+    def get_accounts(self) -> models.QuerySet[Account]:
         qs = Account.objects.filter(org_id=self.org_id)
         query = RelatedManager.get_to_filter_qs(self.accounts.value, Account)
         return qs.filter(*query)
 
-    def assert_account_limit(self):
+    def assert_account_limit(self) -> None:
         if not self.enforce_account_limit:
             return
         limit = settings.APPLICATION_ACCOUNT_SCOPE_LIMIT
@@ -62,24 +71,27 @@ class IntegrationApplication(JMSOrgBaseModel):
         return self.get_accounts().count()
 
     @property
-    def is_valid(self):
+    def is_valid(self) -> bool:
         return self.is_active
 
     @property
-    def is_authenticated(self):
+    def is_authenticated(self) -> bool:
         return self.is_active
 
     @staticmethod
-    def has_perms(perms):
+    def has_perms(perms: Iterable[str]) -> bool:
         support_perms = ['accounts.view_integrationapplication']
         return all([perm in support_perms for perm in perms])
 
-    def refresh_secret(self):
+    def refresh_secret(self) -> str:
         self.secret = random_string(36)
         self.save(update_fields=['secret'])
         return self.secret
 
-    def get_account(self, asset='', asset_id='', account='', account_id=''):
+    def get_account(
+            self, asset: str | None = '', asset_id: UUID | str | None = '',
+            account: str | None = '', account_id: UUID | str | None = '',
+    ) -> Account | None:
         self.assert_account_limit()
         qs = Account.objects.filter(org_id=self.org_id)
         if account_id:
@@ -94,11 +106,11 @@ class IntegrationApplication(JMSOrgBaseModel):
         return qs.filter(*query).distinct().first()
 
 
-def default_application_webhook_events():
+def default_application_webhook_events() -> list[str]:
     return list(ApplicationEvent.values)
 
 
-def default_application_webhook_template():
+def default_application_webhook_template() -> dict[str, str]:
     return {
         'event_id': '{{ event.id }}',
         'event': '{{ event.code }}',

@@ -103,13 +103,13 @@ class AssetPermission(LabeledMixin, JMSOrgBaseModel):
         return self.name
 
     @property
-    def is_expired(self):
+    def is_expired(self) -> bool:
         if self.date_expired > timezone.now() > self.date_start:
             return False
         return True
 
     @property
-    def is_valid(self):
+    def is_valid(self) -> bool:
         if not self.is_expired and self.is_active:
             return True
         return False

@@ -101,7 +101,7 @@ class FTPLog(OrgModelMixin):
             models.Index(fields=['date_start', 'org_id'], name='idx_date_start_org'),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return "{0.id} of {0.user} to {0.asset}".format(self)
 
     @property
@@ -136,7 +136,7 @@ class OperateLog(OrgModelMixin):
     datetime = models.DateTimeField(auto_now=True, verbose_name=_('Datetime'), db_index=True)
     diff = models.JSONField(default=dict, encoder=ModelJSONFieldEncoder, null=True)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return "<{}> {} <{}>".format(self.user, self.action, self.resource)
 
     @lazyproperty
@@ -196,7 +196,7 @@ class ActivityLog(OrgModelMixin):
         verbose_name = _("Activity log")
         ordering = ('-datetime',)
 
-    def __str__(self):
+    def __str__(self) -> str:
         detail = i18n_trans(self.detail)
         return "{} {}".format(detail, self.resource_id)
 
@@ -226,7 +226,7 @@ class PasswordChangeLog(models.Model):
     )
     datetime = models.DateTimeField(auto_now=True, verbose_name=_("Datetime"), db_index=True)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return "{} change {}'s password".format(self.change_by, self.user)
 
     class Meta:

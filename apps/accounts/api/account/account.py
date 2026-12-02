@@ -6,6 +6,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers as drf_serializers
 from rest_framework.decorators import action
 from rest_framework.generics import ListAPIView, CreateAPIView
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.status import HTTP_200_OK, HTTP_400_BAD_REQUEST
 
@@ -78,7 +79,7 @@ class AccountViewSet(OrgBulkModelViewSet):
 
     @action(methods=['post'], detail=False, url_path='tree-metrics',
             serializer_class=serializers.AccountTreeMetricsQuerySerializer)
-    def tree_metrics(self, request):
+    def tree_metrics(self, request: Request) -> Response:
         serializer = serializers.AccountTreeMetricsQuerySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -140,7 +141,7 @@ class AccountViewSet(OrgBulkModelViewSet):
         return result
 
     @action(methods=['get'], detail=False, url_path='su-from-accounts')
-    def su_from_accounts(self, request, *args, **kwargs):
+    def su_from_accounts(self, request: Request, *args: object, **kwargs: object) -> Response:
         account_id = request.query_params.get('account')
         asset_id = request.query_params.get('asset')
 
@@ -160,7 +161,7 @@ class AccountViewSet(OrgBulkModelViewSet):
         methods=['post'], detail=False, url_path='username-suggestions',
         permission_classes=[IsValidUser]
     )
-    def username_suggestions(self, request, *args, **kwargs):
+    def username_suggestions(self, request: Request, *args: object, **kwargs: object) -> Response:
         raw_asset_ids = request.data.get('assets', [])
         node_ids = request.data.get('nodes', [])
         username = request.data.get('username', '')
@@ -191,7 +192,7 @@ class AccountViewSet(OrgBulkModelViewSet):
         return Response(data=usernames)
 
     @action(methods=['patch'], detail=False, url_path='clear-secret')
-    def clear_secret(self, request, *args, **kwargs):
+    def clear_secret(self, request: Request, *args: object, **kwargs: object) -> Response:
         account_ids = request.data.get('account_ids', [])
         detach = not drf_serializers.BooleanField().run_validation(
             request.data.get('follow_template', True)
@@ -210,7 +211,7 @@ class AccountViewSet(OrgBulkModelViewSet):
                 account._save_with_locked_previous(previous, update_fields=update_fields)
         return Response(status=HTTP_200_OK)
 
-    def _copy_or_move_to_assets(self, request, move=False):
+    def _copy_or_move_to_assets(self, request: Request, move: bool = False) -> Response:
         account = self.get_object()
         asset_ids = request.data.get('assets', [])
         assets = Asset.objects.filter(id__in=asset_ids)
@@ -256,15 +257,15 @@ class AccountViewSet(OrgBulkModelViewSet):
         return Response(results, status=HTTP_200_OK)
 
     @action(methods=['post'], detail=True, url_path='move-to-assets')
-    def move_to_assets(self, request, *args, **kwargs):
+    def move_to_assets(self, request: Request, *args: object, **kwargs: object) -> Response:
         return self._copy_or_move_to_assets(request, move=True)
 
     @action(methods=['post'], detail=True, url_path='copy-to-assets')
-    def copy_to_assets(self, request, *args, **kwargs):
+    def copy_to_assets(self, request: Request, *args: object, **kwargs: object) -> Response:
         return self._copy_or_move_to_assets(request, move=False)
 
     @action(methods=['get'], detail=False, url_path='chat')
-    def chat(self, request, *args, **kwargs):
+    def chat(self, request: Request, *args: object, **kwargs: object) -> Response:
         with tmp_to_root_org():
             __, account = create_or_update_chatx_resources()
             serializer = self.get_serializer(account)

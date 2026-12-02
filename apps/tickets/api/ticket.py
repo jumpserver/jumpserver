@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
 #
+from typing import Never, cast
+
+from django.http import FileResponse, HttpResponseBase
 from django.utils.translation import gettext
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -8,6 +11,7 @@ from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import MethodNotAllowed, NotFound, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.renderers import JSONRenderer
 
@@ -115,7 +119,7 @@ class TicketViewSet(ReportExportMixin, CommonApiMixin, viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get', 'post'], url_path=r'actions/(?P<action_name>[a-z][a-z0-9_]*)',
             permission_classes=[IsAuthenticated], renderer_classes=[JSONRenderer])
-    def perform_action(self, request, *args, **kwargs):
+    def perform_action(self, request: Request, *args: object, **kwargs: object) -> HttpResponseBase:
         handler = self.get_plugin_action()
         ticket = self._action_ticket
         with tmp_to_org(ticket.org_id):
@@ -166,7 +170,7 @@ class TicketViewSet(ReportExportMixin, CommonApiMixin, viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get'], url_path=r'attachments/(?P<attachment_id>[^/.]+)',
             permission_classes=[RBACPermission])
-    def attachment(self, request, *args, **kwargs):
+    def attachment(self, request: Request, *args: object, **kwargs: object) -> FileResponse:
         from rest_framework.serializers import UUIDField
         from tickets.attachments import attachment_response
         ticket = self.get_object()
@@ -180,7 +184,7 @@ class TicketViewSet(ReportExportMixin, CommonApiMixin, viewsets.ModelViewSet):
         return attachment_response(record)
 
     @action(detail=False, methods=[POST], permission_classes=[RBACPermission, ])
-    def open(self, request, *args, **kwargs):
+    def open(self, request: Request, *args: object, **kwargs: object) -> Response:
         with tmp_to_root_org():
             return super().create(request, *args, **kwargs)
 
@@ -200,15 +204,15 @@ class TicketViewSet(ReportExportMixin, CommonApiMixin, viewsets.ModelViewSet):
             )
 
     @action(detail=True, methods=[PUT, PATCH], permission_classes=[IsAssignee, ])
-    def approve(self, request, *args, **kwargs):
-        raise MethodNotAllowed(request.method, detail=gettext('Use the approval-task endpoint with an exact task ID.'))
+    def approve(self, request: Request, *args: object, **kwargs: object) -> Never:
+        raise MethodNotAllowed(cast(str, request.method), detail=gettext('Use the approval-task endpoint with an exact task ID.'))
 
     @action(detail=True, methods=[PUT], permission_classes=[IsAssignee, ])
-    def reject(self, request, *args, **kwargs):
-        raise MethodNotAllowed(request.method, detail=gettext('Use the approval-task endpoint with an exact task ID.'))
+    def reject(self, request: Request, *args: object, **kwargs: object) -> Never:
+        raise MethodNotAllowed(cast(str, request.method), detail=gettext('Use the approval-task endpoint with an exact task ID.'))
 
     @action(detail=True, methods=[PUT], permission_classes=[IsApplicant, ])
-    def close(self, request, *args, **kwargs):
+    def close(self, request: Request, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
         with tmp_to_org(instance.org_id):
             instance.close(user=request.user)
@@ -216,5 +220,5 @@ class TicketViewSet(ReportExportMixin, CommonApiMixin, viewsets.ModelViewSet):
         return Response('ok')
 
     @action(detail=False, methods=[PUT], permission_classes=[IsAuthenticated, ])
-    def bulk(self, request, *args, **kwargs):
-        raise MethodNotAllowed(request.method, detail=gettext('Use exact approval-task IDs.'))
+    def bulk(self, request: Request, *args: object, **kwargs: object) -> Never:
+        raise MethodNotAllowed(cast(str, request.method), detail=gettext('Use exact approval-task IDs.'))

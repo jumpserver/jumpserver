@@ -1,5 +1,12 @@
+from typing import TYPE_CHECKING
+from uuid import UUID
+
 from django.db import models
 from django.utils.translation import gettext_lazy as _
+
+if TYPE_CHECKING:
+    from terminal.models import Session
+    from tickets.models import Ticket
 
 
 class TicketSession(models.Model):
@@ -12,7 +19,7 @@ class TicketSession(models.Model):
         verbose_name = _("Ticket session relation")
 
     @classmethod
-    def get_ticket_by_session_id(cls, session_id):
+    def get_ticket_by_session_id(cls, session_id: UUID | str | Session | None) -> Ticket | None:
         relation = cls.objects.filter(session=session_id).first()
         if relation:
             return relation.ticket

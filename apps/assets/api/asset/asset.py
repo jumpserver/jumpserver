@@ -11,6 +11,7 @@ from django_filters import rest_framework as drf_filters
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.status import HTTP_200_OK
 
@@ -284,13 +285,13 @@ class AssetViewSet(SuggestionMixin, BaseAssetViewSet):
     chat_ai_excluded_actions = ('create',)
 
     @action(methods=["GET"], detail=True, url_path="platform")
-    def platform(self, *args, **kwargs):
+    def platform(self, *args: object, **kwargs: object) -> Response:
         asset = super().get_object()
         serializer = super().get_serializer(instance=asset.platform)
         return Response(serializer.data)
 
     @action(methods=["GET"], detail=True, url_path="gateways")
-    def gateways(self, *args, **kwargs):
+    def gateways(self, *args: object, **kwargs: object) -> Response:
         asset = self.get_object()
         if not asset.zone:
             gateways = Gateway.objects.none()
@@ -300,7 +301,7 @@ class AssetViewSet(SuggestionMixin, BaseAssetViewSet):
 
     @extend_schema(request=serializers.SyncPlatformProtocolsSerializer, responses={200: None})
     @action(methods=['post'], detail=False, url_path='sync-platform-protocols')
-    def sync_platform_protocols(self, request, *args, **kwargs):
+    def sync_platform_protocols(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = serializers.SyncPlatformProtocolsSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         platform = get_object_or_404(Platform, pk=serializer.validated_data['platform_id'])

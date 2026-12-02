@@ -124,7 +124,7 @@ class EndpointRule(JMSBaseModel):
         verbose_name = _('Endpoint rule')
         ordering = ('priority', 'is_active', 'name')
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f'{self.name}({self.priority})'
 
     @classmethod

@@ -2,10 +2,13 @@ import json
 import os
 import uuid
 from collections import Counter
+from collections.abc import Hashable, Iterable
 from functools import partial
+from typing import TYPE_CHECKING, cast
 
 from celery.result import AsyncResult
 from django.conf import settings
+from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -14,7 +17,9 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import mixins
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.serializers import BaseSerializer
 from rest_framework.views import APIView
 
 from assets.const import Protocol
@@ -49,8 +54,11 @@ from perms.const import ActionChoices
 from perms.utils.asset_perm import PermAssetAccountsBatchUtil
 from jumpserver.settings import get_file_md5
 
+if TYPE_CHECKING:
+    from users.models import User
 
-def set_task_to_serializer_data(serializer, task_id):
+
+def set_task_to_serializer_data(serializer: BaseSerializer, task_id: uuid.UUID | str) -> None:
     data = getattr(serializer, "_data", {})
     data["task_id"] = task_id
     setattr(serializer, "_data", data)
@@ -114,7 +122,7 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         if run_after_save:
             self.run_job(instance, serializer)
 
-    def run_job(self, job, serializer):
+    def run_job(self, job: Job, serializer: BaseSerializer) -> None:
         execution = job.create_execution()
         if self._parameters:
             execution.parameters = JobExecutionSerializer().validate_parameters(self._parameters)
@@ -136,7 +144,7 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         )
 
     @staticmethod
-    def get_duplicates_files(files):
+    def get_duplicates_files[FileT: Hashable](files: Iterable[FileT]) -> list[FileT]:
         seen = set()
         duplicates = set()
         for file in files:
@@ -147,7 +155,7 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         return list(duplicates)
 
     @staticmethod
-    def get_exceeds_limit_files(files):
+    def get_exceeds_limit_files[FileT: UploadedFile](files: Iterable[FileT]) -> list[FileT]:
         exceeds_limit_files = []
         for file in files:
             if file.size > settings.FILE_UPLOAD_SIZE_LIMIT_MB * 1024 * 1024:
@@ -159,7 +167,7 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
             throttle_classes=[FileTransferThrottle],
             url_path='upload')
     @transaction.atomic
-    def upload(self, request, *args, **kwargs):
+    def upload(self, request: Request, *args: object, **kwargs: object) -> Response:
         uploaded_files = request.FILES.getlist('files')
         serializer = self.get_serializer(data=request.data)
 
@@ -205,7 +213,7 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
     @action(methods=[POST], detail=False, serializer_class=FileUploadCancelSerializer,
             permission_classes=[IsValidUser], url_path='cancel-upload')
     @transaction.atomic
-    def cancel_upload(self, request, *args, **kwargs):
+    def cancel_upload(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         job = get_object_or_404(
@@ -247,7 +255,7 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         return super().check_permissions(request)
 
     @staticmethod
-    def start_deploy(instance, serializer):
+    def start_deploy(instance: JobExecution, serializer: BaseSerializer) -> None:
         run_ops_job_execution.apply_async((str(instance.id),), task_id=str(instance.id))
 
     def perform_create(self, serializer):
@@ -282,13 +290,13 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
 
     @action(methods=[POST], detail=False, serializer_class=JobTaskStopSerializer, permission_classes=[IsValidUser, ],
             url_path='stop')
-    def stop(self, request, *args, **kwargs):
+    def stop(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.data)
         if not serializer.is_valid():
             return Response({'error': serializer.errors}, status=400)
         task_id = serializer.validated_data['task_id']
         try:
-            user = request.user
+            user = cast('User', request.user)
             if user.has_perm("audits.view_joblog"):
                 instance = get_object_or_404(JobExecution, task_id=task_id)
             else:

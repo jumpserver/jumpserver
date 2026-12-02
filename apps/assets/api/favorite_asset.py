@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 #
 from collections import defaultdict
+from typing import TYPE_CHECKING, cast
 
 from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework_bulk.generics import BulkModelViewSet
 
@@ -17,6 +19,9 @@ from ..serializers import (
     FavoriteAssetSerializer, FavoriteAssetsToFolderSerializer,
     FavoriteFolderSerializer,
 )
+
+if TYPE_CHECKING:
+    from users.models import User
 
 __all__ = ['FavoriteAssetViewSet', 'FavoriteFolderViewSet']
 
@@ -160,7 +165,7 @@ class FavoriteFolderViewSet(BulkModelViewSet):
         instance.delete()
 
     @action(methods=['post'], detail=True, url_path='assets')
-    def add_assets(self, request, *args, **kwargs):
+    def add_assets(self, request: Request, *args: object, **kwargs: object) -> Response:
         folder = self.get_object()
         input_serializer = FavoriteAssetsToFolderSerializer(data=request.data)
         input_serializer.is_valid(raise_exception=True)
@@ -195,7 +200,7 @@ class FavoriteAssetViewSet(BulkModelViewSet):
                 favorites = list(instance)
             MyAsset.set_asset_custom_value(
                 [favorite.asset for favorite in favorites],
-                self.request.user,
+                cast('User', self.request.user),
             )
         return super().get_serializer(*args, **kwargs)
 
@@ -227,7 +232,7 @@ class FavoriteAssetViewSet(BulkModelViewSet):
         return Response(output_serializer.data, status=status.HTTP_201_CREATED)
 
     @action(methods=['post', 'delete'], detail=False, url_path='batch')
-    def batch(self, request, *args, **kwargs):
+    def batch(self, request: Request, *args: object, **kwargs: object) -> Response:
         input_serializer = FavoriteAssetsToFolderSerializer(
             data=request.data, context={'request': request}
         )

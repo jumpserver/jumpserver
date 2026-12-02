@@ -1,9 +1,12 @@
+from typing import TYPE_CHECKING, cast
+
 from django.http import Http404
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, Throttled, ValidationError
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
@@ -27,6 +30,9 @@ from common.utils import get_logger, get_request_ip, is_uuid
 from orgs.mixins.api import OrgBulkModelViewSet
 from orgs.models import Organization
 from orgs.utils import current_org
+
+if TYPE_CHECKING:
+    from users.models import User
 
 logger = get_logger(__name__)
 
@@ -87,7 +93,7 @@ class PersonalAssetCredentialViewSet(OrgBulkModelViewSet):
         methods=['post'], detail=True,
         throttle_classes=[PersonalCredentialTestThrottle],
     )
-    def test(self, request, *args, **kwargs):
+    def test(self, request: Request, *args: object, **kwargs: object) -> Response:
         credential = self.get_object()
         if not credential.is_active:
             raise ValidationError({
@@ -121,7 +127,7 @@ class PersonalAssetCredentialViewSet(OrgBulkModelViewSet):
         try:
             task = verify_personal_credentials_task.delay(
                 [str(credential.id)],
-                str(request.user.id),
+                str(cast('User', request.user).id),
                 str(credential.org_id),
                 [str(credential.asset_id)],
                 remote_addr,

@@ -311,7 +311,7 @@ class Account(AbsConnectivity, LabeledMixin, BaseAccount, JSONFilterMixin):
         self.__dict__.pop('_secret_explicitly_set', None)
         return result
 
-    def __str__(self):
+    def __str__(self) -> str:
         if self.asset_id:
             host = self.asset.name
         else:

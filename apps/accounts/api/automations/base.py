@@ -5,6 +5,7 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 from drf_spectacular.utils import extend_schema, OpenApiParameter
 from rest_framework import status, mixins, viewsets
 from rest_framework.decorators import action
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from accounts.filters import AutomationAssetFilterSet, AutomationExecutionFilterSet
@@ -166,7 +167,7 @@ class AutomationExecutionViewSet(
 
     @xframe_options_sameorigin
     @action(methods=['get'], detail=True, url_path='report')
-    def report(self, request, *args, **kwargs):
+    def report(self, request: Request, *args: object, **kwargs: object) -> HttpResponse:
         execution = self.get_object()
         report = execution.manager.gen_report()
         return HttpResponse(report)

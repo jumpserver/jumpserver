@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 from rest_framework.decorators import action
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from common.api.generic import JMSModelViewSet
@@ -20,6 +21,6 @@ class VariableViewSet(JMSModelViewSet):
 
     @action(methods=[GET], detail=False, serializer_class=VariableFormDataSerializer,
             permission_classes=[IsValidUser, ], url_path='form-data')
-    def form_data(self, request, *args, **kwargs):
+    def form_data(self, request: Request, *args: object, **kwargs: object) -> Response:
         # 只是为了动态返回serializer fields info
         return Response({})

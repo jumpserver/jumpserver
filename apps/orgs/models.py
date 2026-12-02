@@ -94,7 +94,7 @@ class Organization(OrgRoleMixin, JMSBaseModel):
             ('view_alljoinedorg', _('Can view all joined org')),
         )
 
-    def __str__(self):
+    def __str__(self) -> str:
         return str(self.name)
 
     @classmethod

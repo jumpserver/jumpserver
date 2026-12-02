@@ -1,5 +1,6 @@
 from rest_framework.decorators import action
 from rest_framework.mixins import ListModelMixin
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from assets.const import AllTypes
@@ -22,13 +23,13 @@ class CategoryViewSet(ListModelMixin, JMSGenericViewSet):
         return AllTypes.categories()
 
     @action(methods=['get'], detail=False)
-    def types(self, request, *args, **kwargs):
+    def types(self, request: Request, *args: object, **kwargs: object) -> Response:
         queryset = AllTypes.types()
         serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
 
     @action(methods=['get'], detail=False)
-    def constraints(self, request, *args, **kwargs):
+    def constraints(self, request: Request, *args: object, **kwargs: object) -> Response:
         category = request.query_params.get('category')
         tp = request.query_params.get('type')
         constraints = AllTypes.get_constraints(category, tp)

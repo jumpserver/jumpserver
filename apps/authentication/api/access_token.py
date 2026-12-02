@@ -5,6 +5,7 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from rest_framework.decorators import action
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.status import HTTP_204_NO_CONTENT, HTTP_404_NOT_FOUND
 
@@ -39,7 +40,7 @@ class AccessTokenViewSet(JMSModelViewSet):
         return queryset.order_by('-created')
 
     @action(methods=['DELETE'], detail=True, url_path='revoke')
-    def revoke(self, request, *args, **kwargs):
+    def revoke(self, request: Request, *args: object, **kwargs: object) -> Response:
         """
         撤销 access token 及其关联的 refresh token
         如果 token 不存在或不属于当前用户，返回 404

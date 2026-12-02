@@ -184,7 +184,7 @@ class AuthMixin:
         else:
             return False
 
-    def is_public_key_valid(self):
+    def is_public_key_valid(self) -> bool:
         """
         Check if the user's ssh public key is valid.
         This function is used in base.html.
@@ -239,18 +239,18 @@ class AuthMixin:
         return date_remain.days
 
     @property
-    def password_has_expired(self):
+    def password_has_expired(self) -> bool:
         if self.is_local and self.password_expired_remain_days < 0:
             return True
         return False
 
     @property
-    def password_will_expired(self):
+    def password_will_expired(self) -> bool:
         if self.is_local and 0 <= self.password_expired_remain_days < 5:
             return True
         return False
 
-    def check_need_update_password(self):
+    def check_need_update_password(self) -> bool:
         if self.is_local and self.need_update_password:
             return True
         return False

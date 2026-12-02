@@ -27,7 +27,7 @@ class Label(JMSOrgBaseModel):
     def display_name(self) -> str:
         return "{}:{}".format(self.name, self.value)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return "{}:{}".format(self.name, self.value)
 
 
@@ -48,5 +48,5 @@ class LabeledResource(JMSOrgBaseModel):
         unique_together = [("label", "res_type", "res_id", "org_id")]
         verbose_name = _("Tagged resource")
 
-    def __str__(self):
+    def __str__(self) -> str:
         return "{} => {}".format(self.label, self.resource)

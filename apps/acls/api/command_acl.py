@@ -1,4 +1,5 @@
 from rest_framework.decorators import action
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from orgs.mixins.api import OrgBulkModelViewSet
@@ -59,7 +60,7 @@ class CommandFilterACLViewSet(OrgBulkModelViewSet):
     }
 
     @action(['POST'], detail=False, url_path='command-review')
-    def command_review(self, request, *args, **kwargs):
+    def command_review(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = serializers.CommandReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = {

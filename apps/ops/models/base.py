@@ -59,7 +59,7 @@ class BaseAnsibleExecution(models.Model):
         abstract = True
         ordering = ["-date_start"]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return str(self.id)
 
     @property

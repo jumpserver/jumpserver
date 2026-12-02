@@ -1,5 +1,6 @@
 import uuid
 from pathlib import Path
+from typing import TypedDict
 
 from django.conf import settings
 from django.db import models
@@ -7,6 +8,13 @@ from django.db import models
 from orgs.mixins.models import OrgModelMixin
 
 __all__ = ['TicketTransferFile', 'TicketTransferExecution']
+
+
+class TicketTransferFileSummary(TypedDict):
+    id: str
+    name: str
+    size: int
+    sha256: str
 
 
 class TicketTransferFile(OrgModelMixin):
@@ -22,11 +30,11 @@ class TicketTransferFile(OrgModelMixin):
     purged_at = models.DateTimeField(null=True)
 
     @property
-    def path(self):
+    def path(self) -> Path:
         # File content is private shared worker data, never a media URL or a user path.
         return Path(settings.SHARE_DIR) / 'ticket_transfers' / str(uuid.UUID(str(self.org_id))) / str(self.pk)
 
-    def summary(self):
+    def summary(self) -> TicketTransferFileSummary:
         return {'id': str(self.pk), 'name': self.name, 'size': self.size, 'sha256': self.sha256}
 
     class Meta:

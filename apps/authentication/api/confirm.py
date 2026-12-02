@@ -7,6 +7,7 @@ from drf_spectacular.utils import OpenApiExample, extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.generics import RetrieveAPIView
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
@@ -54,7 +55,7 @@ class UserConfirmationViewSet(JMSGenericViewSet):
                    412: CONFIRMATION_REQUIRED_RESPONSE},
     )
     @action(methods=['get'], detail=False)
-    def check(self, request):
+    def check(self, request: Request) -> Response:
         confirm_type = self.get_query_confirm_type()
         permission = UserConfirmation.require(confirm_type)()
         permission.has_permission(request, self)

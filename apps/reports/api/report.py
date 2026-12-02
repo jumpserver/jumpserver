@@ -1,8 +1,12 @@
+from typing import cast
+
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from common.permissions import IsValidLicense
@@ -241,11 +245,11 @@ class ReportViewSet(viewsets.ModelViewSet):
         instance.delete()
 
     @action(methods=['get'], detail=False, url_path='templates')
-    def templates(self, request, *args, **kwargs):
+    def templates(self, request: Request, *args: object, **kwargs: object) -> Response:
         return Response([build_template_item(report_type) for report_type in self.get_visible_report_types()])
 
     @action(methods=['get'], detail=False, url_path='catalog')
-    def catalog(self, request, *args, **kwargs):
+    def catalog(self, request: Request, *args: object, **kwargs: object) -> Response:
         visible_types = self.get_visible_report_types()
         custom_reports = Report.objects.filter(is_builtin=False, tp__in=visible_types).order_by('tp', 'name', '-date_created')
         grouped = {report_type: [] for report_type in visible_types}
@@ -265,7 +269,7 @@ class ReportViewSet(viewsets.ModelViewSet):
         return Response(data)
 
     @action(methods=['get'], detail=True, url_path='data')
-    def data(self, request, *args, **kwargs):
+    def data(self, request: Request, *args: object, **kwargs: object) -> HttpResponse | Response:
         report = self.get_object()
         filters = dict(report.filters or {})
         days = request.query_params.get('days', 7)
@@ -275,5 +279,5 @@ class ReportViewSet(viewsets.ModelViewSet):
             response = export_table_response(table, export)
             if export == 'table':
                 return Response(response)
-            return response
+            return cast(HttpResponse, response)
         return Response(payload)

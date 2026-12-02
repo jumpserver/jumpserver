@@ -5,6 +5,7 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from accounts import serializers
@@ -61,7 +62,7 @@ class DiscoverAccountsExecutionViewSet(AutomationExecutionViewSet):
 
     @xframe_options_sameorigin
     @action(methods=["get"], detail=False, url_path="adhoc")
-    def adhoc(self, request, *args, **kwargs):
+    def adhoc(self, request: Request, *args: object, **kwargs: object) -> HttpResponse | Response:
         asset_id = request.query_params.get("asset_id")
         if not asset_id:
             return Response(status=400, data={"asset_id": "This field is required."})
@@ -99,7 +100,7 @@ class GatheredAccountViewSet(OrgBulkModelViewSet):
     }
 
     @action(methods=["put"], detail=False, url_path="status")
-    def status(self, request, *args, **kwargs):
+    def status(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -140,7 +141,7 @@ class GatheredAccountViewSet(OrgBulkModelViewSet):
         handler.handle_delete_remote()
 
     @action(methods=["get"], detail=True, url_path="details")
-    def details(self, request, *args, **kwargs):
+    def details(self, request: Request, *args: object, **kwargs: object) -> Response:
         pk = kwargs.get('pk')
         account = get_object_or_404(GatheredAccount, pk=pk)
         serializer = self.get_serializer(account.detail)

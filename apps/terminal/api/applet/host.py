@@ -7,6 +7,7 @@ from rest_framework import status
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from common.api import JMSBulkModelViewSet
@@ -66,7 +67,7 @@ class AppletHostViewSet(JMSBulkModelViewSet):
         return super().get_permissions()
 
     @action(methods=['post'], detail=True, serializer_class=AppletHostStartupSerializer)
-    def startup(self, request, *args, **kwargs):
+    def startup(self, request: Request, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -74,7 +75,7 @@ class AppletHostViewSet(JMSBulkModelViewSet):
         return Response({'msg': 'ok'})
 
     @action(methods=['put'], detail=True, url_path='generate-accounts')
-    def generate_accounts(self, request, *args, **kwargs):
+    def generate_accounts(self, request: Request, *args: object, **kwargs: object) -> Response:
         return Response(
             {'detail': gettext('Windows runtime accounts are managed locally by Tinker.')},
             status=status.HTTP_410_GONE,
@@ -108,7 +109,7 @@ class AppletHostDeploymentViewSet(viewsets.ModelViewSet):
         return Response({'task': str(instance.id)}, status=201)
 
     @action(methods=['post'], detail=False)
-    def applets(self, request, *args, **kwargs):
+    def applets(self, request: Request, *args: object, **kwargs: object) -> Response:
         hosts = request.data.get('hosts', [])
         applet_id = request.data.get('applet_id', '')
         if applet_id:
@@ -135,7 +136,7 @@ class AppletHostDeploymentViewSet(viewsets.ModelViewSet):
         return Response({'task': str(task_id)}, status=201)
 
     @action(methods=['post'], detail=False)
-    def uninstall(self, request, *args, **kwargs):
+    def uninstall(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = AppletSetupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         validated_data = serializer.validated_data

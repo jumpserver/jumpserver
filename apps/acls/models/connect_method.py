@@ -1,8 +1,14 @@
+from typing import TYPE_CHECKING, cast
+
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from common.db.fields import JSONManyToManyField
+from common.db.fields import JSONManyToManyDescriptor, JSONManyToManyField
 from .base import UserBaseACL
+
+if TYPE_CHECKING:
+    from assets.models import Asset
+    from users.models import User
 
 __all__ = ['ConnectMethodACL']
 
@@ -20,7 +26,7 @@ class ConnectMethodACL(UserBaseACL):
         abstract = False
 
     @classmethod
-    def get_user_disabled_methods(cls, user, asset=None):
+    def get_user_disabled_methods(cls, user: User, asset: Asset | None = None) -> set[str]:
         queryset = cls.get_user_acls(user).filter(
             action__in=[cls.ActionChoices.accept, cls.ActionChoices.reject]
         )
@@ -28,7 +34,8 @@ class ConnectMethodACL(UserBaseACL):
         if asset is None:
             queryset = queryset.filter(global_filter)
         else:
-            queryset = queryset.filter(global_filter | cls.assets.get_filter_q(asset))
+            descriptor = cast(JSONManyToManyDescriptor, cls.assets)
+            queryset = queryset.filter(global_filter | descriptor.get_filter_q(asset))
 
         accepted = set()
         rejected = set()
@@ -58,7 +65,7 @@ class ConnectMethodACL(UserBaseACL):
         return disabled
 
     @classmethod
-    def is_method_allowed(cls, user, asset, method, protocol=None):
+    def is_method_allowed(cls, user: User, asset: Asset | None, method: str, protocol: str | None = None) -> bool:
         # Koko's direct SSH/SFTP sessions send the protocol as the method.
         # They are the same native entry points shown in the method picker.
         if method == 'sftp' or (method == 'ssh' and protocol == 'sftp'):

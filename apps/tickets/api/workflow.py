@@ -1,3 +1,5 @@
+from typing import TYPE_CHECKING, Literal, cast
+
 from django.db import transaction
 from django.db.models import Q
 from django.db.models.deletion import ProtectedError
@@ -6,6 +8,7 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from common.exceptions import ReferencedByOthers
@@ -24,6 +27,9 @@ from tickets.workflow.engine import WorkflowEngine
 from tickets.workflow.publication import publish_workflow
 from tickets.workflow.references import check_archive_references, combined_workflow_ids, visible_workflow_references
 from tickets.plugins import get_ticket_plugin
+
+if TYPE_CHECKING:
+    from users.models import User
 
 __all__ = ['WorkflowViewSet', 'WorkflowInstanceViewSet', 'ApprovalTaskViewSet']
 
@@ -53,7 +59,7 @@ class WorkflowViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     @transaction.atomic
-    def archive(self, request, **kwargs):
+    def archive(self, request: Request, **kwargs: object) -> Response:
         workflow = self.get_object()
         if not workflow.archived:
             check_archive_references(workflow)
@@ -83,7 +89,7 @@ class WorkflowViewSet(viewsets.ModelViewSet):
             ).format(references=', '.join(references))) from exc
 
     @action(detail=True, methods=['get'])
-    def references(self, request, **kwargs):
+    def references(self, request: Request, **kwargs: object) -> Response:
         rows = visible_workflow_references(self.get_object(), request.user)
         page = self.paginate_queryset(rows)
         for row in page:
@@ -92,15 +98,15 @@ class WorkflowViewSet(viewsets.ModelViewSet):
         return self.get_paginated_response(page)
 
     @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated], url_path='options')
-    def options_list(self, request, **kwargs):
+    def options_list(self, request: Request, **kwargs: object) -> Response:
         org_id = request.query_params.get('org_id', str(current_org.id))
         ticket_type = request.query_params.get('type', 'apply_asset')
         plugin = get_ticket_plugin(ticket_type)
         if org_id == Organization.ROOT_ID:
-            if not plugin.allow_global or not plugin.global_options_permission or not request.user.has_perm(plugin.global_options_permission):
+            if not plugin.allow_global or not plugin.global_options_permission or not cast('User', request.user).has_perm(plugin.global_options_permission):
                 raise PermissionDenied()
         elif not Organization.objects.filter(pk=org_id).exists() or not (
-            available_users(org_id).filter(pk=request.user.pk).exists() or request.user.is_superuser
+            available_users(org_id).filter(pk=request.user.pk).exists() or cast('User', request.user).is_superuser
         ):
             raise PermissionDenied()
         with tmp_to_root_org():
@@ -118,7 +124,7 @@ class WorkflowViewSet(viewsets.ModelViewSet):
             ])
 
     @action(detail=True, methods=['post'])
-    def publish(self, request, **kwargs):
+    def publish(self, request: Request, **kwargs: object) -> Response:
         workflow = self.get_object()
         serializer = WorkflowPublishSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -126,7 +132,7 @@ class WorkflowViewSet(viewsets.ModelViewSet):
         return Response(WorkflowVersionSerializer(version).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['get'])
-    def versions(self, request, **kwargs):
+    def versions(self, request: Request, **kwargs: object) -> Response:
         versions = self.get_object().versions.filter(published_at__isnull=False)
         page = self.paginate_queryset(versions)
         data = WorkflowVersionSerializer(page if page is not None else versions, many=True).data
@@ -148,8 +154,8 @@ class WorkflowInstanceViewSet(viewsets.ReadOnlyModelViewSet):
             qs = qs.prefetch_related('version__nodes', 'version__edges')
         if not current_org.is_root():
             qs = qs.filter(org_id=str(current_org.id))
-        if not (self.request.user.has_perm('tickets.view_workflowinstance') or
-                self.request.user.has_perm('audits.view_ticketaudit')):
+        if not (cast('User', self.request.user).has_perm('tickets.view_workflowinstance') or
+                cast('User', self.request.user).has_perm('audits.view_ticketaudit')):
             qs = qs.filter(Q(applicant=self.request.user) | Q(node_instances__tasks__assignee=self.request.user) |
                            Q(ticket__cc_users=self.request.user) |
                            Q(ticket__beneficiaries__user=self.request.user)).distinct()
@@ -161,7 +167,7 @@ class WorkflowInstanceViewSet(viewsets.ReadOnlyModelViewSet):
         return self.serializer_class
 
     @action(detail=True, methods=['get'])
-    def events(self, request, **kwargs):
+    def events(self, request: Request, **kwargs: object) -> Response:
         instance = self.get_object()
         events = instance.events.all()
         page = self.paginate_queryset(events)
@@ -170,7 +176,7 @@ class WorkflowInstanceViewSet(viewsets.ReadOnlyModelViewSet):
         return self.get_paginated_response(data) if page is not None else Response(data)
 
     @action(detail=True, methods=['post'])
-    def cancel(self, request, **kwargs):
+    def cancel(self, request: Request, **kwargs: object) -> Response:
         instance = self.get_object()
         serializer = WorkflowDecisionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -193,7 +199,9 @@ class ApprovalTaskViewSet(viewsets.ReadOnlyModelViewSet):
             qs = qs.filter(node_instance__instance__org_id=current_org.id)
         return qs
 
-    def _decide(self, request, operation):
+    def _decide(
+            self, request: Request, operation: Literal['approve', 'reject', 'transfer', 'add_approver'],
+    ) -> Response:
         task = self.get_object()
         serializer_class = WorkflowReassignSerializer if operation in ('transfer', 'add_approver') else WorkflowDecisionSerializer
         if operation == 'approve':
@@ -211,7 +219,7 @@ class ApprovalTaskViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(WorkflowInstanceSerializer(instance).data)
 
     @action(detail=True, methods=['get'])
-    def candidates(self, request, **kwargs):
+    def candidates(self, request: Request, **kwargs: object) -> Response:
         task = self.get_object()
         users = available_users(task.node_instance.instance.org_id).exclude(
             pk__in=task.node_instance.tasks.filter(assignee__isnull=False).values('assignee_id')
@@ -227,13 +235,13 @@ class ApprovalTaskViewSet(viewsets.ReadOnlyModelViewSet):
         return self.get_paginated_response(page)
 
     @action(detail=True, methods=['get'], url_path='resource-options')
-    def resource_options(self, request, **kwargs):
+    def resource_options(self, request: Request, **kwargs: object) -> Response:
         from tickets.workflow.resources import resource_options
         task = self.get_object()
         return Response(resource_options(task.node_instance.instance, task, request.user, request.query_params))
 
     @action(detail=True, methods=['post'], url_path='adjust-resources')
-    def adjust_resources(self, request, **kwargs):
+    def adjust_resources(self, request: Request, **kwargs: object) -> Response:
         from tickets.serializers.workflow import WorkflowResourceSerializer
         serializer = WorkflowResourceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -241,17 +249,17 @@ class ApprovalTaskViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(WorkflowInstanceSerializer(instance).data)
 
     @action(detail=True, methods=['post'])
-    def approve(self, request, **kwargs):
+    def approve(self, request: Request, **kwargs: object) -> Response:
         return self._decide(request, 'approve')
 
     @action(detail=True, methods=['post'])
-    def reject(self, request, **kwargs):
+    def reject(self, request: Request, **kwargs: object) -> Response:
         return self._decide(request, 'reject')
 
     @action(detail=True, methods=['post'])
-    def transfer(self, request, **kwargs):
+    def transfer(self, request: Request, **kwargs: object) -> Response:
         return self._decide(request, 'transfer')
 
     @action(detail=True, methods=['post'], url_path='add-approver')
-    def add_approver(self, request, **kwargs):
+    def add_approver(self, request: Request, **kwargs: object) -> Response:
         return self._decide(request, 'add_approver')

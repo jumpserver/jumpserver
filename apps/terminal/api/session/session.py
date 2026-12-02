@@ -2,6 +2,7 @@
 #
 import os
 import tarfile
+from collections.abc import Callable
 
 from django.conf import settings
 from django.core.cache import cache
@@ -18,6 +19,7 @@ from rest_framework import generics
 from rest_framework import viewsets, views
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST
 
@@ -179,12 +181,14 @@ class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
     @action(methods=[GET], detail=True, renderer_classes=(PassthroughRenderer,), url_path='replay/download',
             throttle_classes=[FileTransferThrottle],
             url_name='replay-download')
-    def download(self, request, *args, **kwargs):
+    def download(self, request: Request, *args: object, **kwargs: object) -> FileResponse | HttpResponse | Response:
         session = self.get_object()
         return self.build_replay_download_response(session, request)
 
     @classmethod
-    def build_replay_download_response(cls, session, request, before_send=None):
+    def build_replay_download_response(
+            cls, session: Session, request: Request, before_send: Callable[[], object] | None = None,
+    ) -> FileResponse | HttpResponse | Response:
         storage = ReplayStorageHandler(session)
         local_path, url = storage.get_file_path_url()
         if local_path is None:
@@ -224,7 +228,7 @@ class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
         return response
 
     @action(methods=[GET], detail=False, permission_classes=[IsAuthenticated], url_path='online-info', )
-    def online_info(self, request, *args, **kwargs):
+    def online_info(self, request: Request, *args: object, **kwargs: object) -> Response:
         if not settings.VIEW_ASSET_ONLINE_SESSION_INFO:
             return self.permission_denied(request, "view asset online session info disabled")
         asset = self.request.query_params.get('asset_id')
@@ -244,7 +248,7 @@ class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
 
     @action(methods=[POST], detail=True, permission_classes=[IsServiceAccount], url_path='lifecycle_log',
             url_name='lifecycle_log')
-    def lifecycle_log(self, request, *args, **kwargs):
+    def lifecycle_log(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         validated_data = serializer.validated_data

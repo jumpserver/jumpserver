@@ -52,7 +52,7 @@ class SessionSharing(JMSBaseModel, OrgModelMixin):
             ('add_supersessionsharing', _("Can add super session sharing"))
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return 'Creator: {}'.format(self.creator_display)
 
     @property
@@ -164,7 +164,7 @@ class SessionJoinRecord(JMSBaseModel, OrgModelMixin):
         ordering = ('-date_joined',)
         verbose_name = _("Session join record")
 
-    def __str__(self):
+    def __str__(self) -> str:
         return 'Joiner: {}'.format(self.joiner_display)
 
     def can_join(self):
