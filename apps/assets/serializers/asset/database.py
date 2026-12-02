@@ -73,7 +73,7 @@ class DatabaseSerializer(AssetSerializer):
     def validate(self, attrs):
         attrs = super().validate(attrs)
         platform = self.get_platform()
-        if not platform or platform.type not in ('mysql', 'mariadb', 'postgresql'):
+        if not platform or platform.type not in ('mysql', 'mariadb', 'postgresql', 'clickhouse'):
             return attrs
         fields = ('use_ssl', 'ca_cert', 'client_cert', 'client_key', 'allow_invalid_cert', 'pg_ssl_mode')
         if self.instance and not any(field in attrs for field in fields):

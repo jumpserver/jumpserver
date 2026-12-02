@@ -151,13 +151,17 @@ class JMSInventory:
 
     @staticmethod
     def make_protocol_setting_vars(host, protocols):
-        spec = host['jms_asset'].get('spec_info', {})
+        asset = host['jms_asset']
+        spec = asset.get('spec_info', {})
+        if asset.get('type') == 'clickhouse' and spec.get('use_ssl'):
+            # The native module needs PEM contents before the host callback converts them to paths.
+            spec = {**spec, **escape_jinja2_syntax(asset.get('secret_info', {}))}
         options = {key: spec.get(key) for key in (
             'use_ssl', 'allow_invalid_cert', 'ca_cert', 'client_cert', 'client_key',
         ) if spec.get(key) is not None}
-        options['server_name'] = host['jms_asset'].get('origin_address', host['jms_asset']['address'])
+        options['server_name'] = asset.get('origin_address', asset['address'])
         options['tenant_mode'] = 'mysql'
-        host['jms_asset']['database_options'] = options
+        asset['database_options'] = options
         # 针对协议的特殊处理
         for p in protocols:
             if p.name == 'mysql':
