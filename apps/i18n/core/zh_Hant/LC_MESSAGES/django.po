@@ -18993,3 +18993,99 @@ msgstr "請輸入完整的 HTTP 或 HTTPS MCP 位址，不含身分憑證、結�
 #: settings/serializers/mcp.py:59
 msgid "Configure a valid HTTP or HTTPS Site URL in Basic settings first."
 msgstr "請先在基本設定中設定有效的 HTTP 或 HTTPS 網站位址。"
+
+#: settings/api/email.py:133
+msgid "Email server authentication failed"
+msgstr "郵件伺服器驗證失敗"
+
+#: settings/api/email.py:135
+msgid "The email server rejected the sender"
+msgstr "郵件伺服器拒絕了寄件者地址"
+
+#: settings/api/email.py:137
+msgid "The email server rejected the recipient"
+msgstr "郵件伺服器拒絕了收件者地址"
+
+#: settings/api/email.py:139
+msgid "Unable to establish a secure connection to the email server"
+msgstr "無法與郵件伺服器建立安全連線"
+
+#: settings/api/email.py:141
+msgid "Unable to resolve the email server address"
+msgstr "無法解析郵件伺服器地址"
+
+#: settings/api/email.py:143
+msgid "Unable to connect to the email server"
+msgstr "無法連線至郵件伺服器"
+
+#: settings/api/email.py:145
+msgid "Unable to send the test email. Check the email server settings"
+msgstr "無法傳送測試郵件，請檢查郵件伺服器設定"
+
+#: settings/serializers/msg.py:233 settings/serializers/msg.py:271
+msgid "Invalid choice"
+msgstr "無效的選項"
+
+#: settings/serializers/msg.py:250
+msgid "Enter a valid server address"
+msgstr "請輸入有效的伺服器地址"
+
+#: settings/serializers/msg.py:267
+msgid "Implicit TLS and STARTTLS cannot be enabled together"
+msgstr "隱式 TLS 和 STARTTLS 不能同時啟用"
+
+#: settings/serializers/msg.py:258
+msgid "Enter a valid email address."
+msgstr "請輸入有效的電子郵件地址。"
+
+#: settings/serializers/security.py:27
+msgid "Set how long administrator passwords remain valid"
+msgstr "設定管理員密碼的有效天數"
+
+#: settings/serializers/security.py:34
+msgid "Set how long user passwords remain valid"
+msgstr "設定一般使用者密碼的有效天數"
+
+#: settings/serializers/security.py:115
+msgid "Allow only users who already exist in JumpServer to sign in"
+msgstr "僅允許 JumpServer 中已存在的使用者登入"
+
+#: settings/serializers/security.py:121
+msgid "Authenticate users only through the method associated with their source"
+msgstr "僅使用使用者來源對應的驗證方式進行登入驗證"
+
+#: settings/serializers/security.py:156
+msgid "Allow clock differences between the authenticator and server in 30-second steps"
+msgstr "允許驗證器與伺服器存在時間偏差，以 30 秒為一個時間區間"
+
+#: settings/serializers/security.py:163
+msgid "Reuse successful MFA verification for sensitive operations in the same session until it expires"
+msgstr "在同一登入工作階段中，敏感操作通過 MFA 後可在有效期內免除重複驗證"
+
+#: settings/serializers/security.py:197
+msgid "Disable inactive users based on their last login or API key use; 999 days or more disables this feature"
+msgstr "依最近登入或 API 金鑰使用時間自動停用不活躍使用者，999 天及以上會關閉此功能"
+
+#: settings/serializers/security.py:228
+msgid "Set how long a login or renewed session remains valid"
+msgstr "設定每次登入或工作階段續期後的有效時間"
+
+#: settings/serializers/security.py:234
+msgid "Allow eligible requests to extend the login session"
+msgstr "允許符合條件的請求自動延長登入工作階段"
+
+#: settings/serializers/security.py:248
+msgid "Require a new login after the maximum session duration; 0 means unlimited"
+msgstr "達到最長登入時間後需要重新登入，0 表示不限制"
+
+#: settings/serializers/security.py:255
+msgid "Lock the client after the idle timeout; 0 disables automatic locking"
+msgstr "閒置達到設定時間後鎖定用戶端，0 表示關閉自動鎖定"
+
+#: settings/serializers/security.py:262
+msgid "Lock the console and Web terminal after the idle timeout; 0 disables automatic locking"
+msgstr "閒置達到設定時間後鎖定控制台和 Web 終端機，0 表示關閉自動鎖定"
+
+#: settings/serializers/security.py:297
+msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
+msgstr "關閉本次登入的所有控制台和 Web 終端機頁面後，10 秒後登出"

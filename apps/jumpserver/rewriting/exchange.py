@@ -20,10 +20,11 @@ class EmailBackend(BaseEmailBackend):
             username=None,
             password=None,
             fail_silently=False,
+            host=None,
             **kwargs,
     ):
         super().__init__(fail_silently=fail_silently)
-        self.service_endpoint = service_endpoint or settings.EMAIL_HOST
+        self.service_endpoint = service_endpoint or host or settings.EMAIL_HOST
         self.username = settings.EMAIL_HOST_USER if username is None else username
         self.password = settings.EMAIL_HOST_PASSWORD if password is None else password
         self._connection = None

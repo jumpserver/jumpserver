@@ -19222,6 +19222,102 @@ msgstr "Сертификаты ЦС в формате PEM для проверк�
 msgid "The currently managed password is required when AD passwords are changed with the current password"
 msgstr "Для смены пароля AD с текущим паролем требуется текущий управляемый пароль"
 
+#: settings/api/email.py:133
+msgid "Email server authentication failed"
+msgstr "Ошибка аутентификации на почтовом сервере"
+
+#: settings/api/email.py:135
+msgid "The email server rejected the sender"
+msgstr "Почтовый сервер отклонил отправителя"
+
+#: settings/api/email.py:137
+msgid "The email server rejected the recipient"
+msgstr "Почтовый сервер отклонил получателя"
+
+#: settings/api/email.py:139
+msgid "Unable to establish a secure connection to the email server"
+msgstr "Не удалось установить защищённое соединение с почтовым сервером"
+
+#: settings/api/email.py:141
+msgid "Unable to resolve the email server address"
+msgstr "Не удалось разрешить адрес почтового сервера"
+
+#: settings/api/email.py:143
+msgid "Unable to connect to the email server"
+msgstr "Не удалось подключиться к почтовому серверу"
+
+#: settings/api/email.py:145
+msgid "Unable to send the test email. Check the email server settings"
+msgstr "Не удалось отправить тестовое письмо. Проверьте настройки почтового сервера"
+
+#: settings/serializers/msg.py:233 settings/serializers/msg.py:271
+msgid "Invalid choice"
+msgstr "Недопустимый вариант"
+
+#: settings/serializers/msg.py:250
+msgid "Enter a valid server address"
+msgstr "Введите корректный адрес сервера"
+
+#: settings/serializers/msg.py:267
+msgid "Implicit TLS and STARTTLS cannot be enabled together"
+msgstr "Неявный TLS и STARTTLS нельзя включить одновременно"
+
+#: settings/serializers/msg.py:258
+msgid "Enter a valid email address."
+msgstr "Введите корректный адрес электронной почты."
+
+#: settings/serializers/security.py:27
+msgid "Set how long administrator passwords remain valid"
+msgstr "Укажите срок действия паролей администраторов"
+
+#: settings/serializers/security.py:34
+msgid "Set how long user passwords remain valid"
+msgstr "Укажите срок действия паролей пользователей"
+
+#: settings/serializers/security.py:115
+msgid "Allow only users who already exist in JumpServer to sign in"
+msgstr "Разрешить вход только пользователям, уже существующим в JumpServer"
+
+#: settings/serializers/security.py:121
+msgid "Authenticate users only through the method associated with their source"
+msgstr "Аутентифицировать пользователей только способом, соответствующим их источнику"
+
+#: settings/serializers/security.py:156
+msgid "Allow clock differences between the authenticator and server in 30-second steps"
+msgstr "Допускать расхождение часов приложения-аутентификатора и сервера с шагом 30 секунд"
+
+#: settings/serializers/security.py:163
+msgid "Reuse successful MFA verification for sensitive operations in the same session until it expires"
+msgstr "Повторно использовать успешную проверку MFA для чувствительных операций в том же сеансе до истечения срока её действия"
+
+#: settings/serializers/security.py:197
+msgid "Disable inactive users based on their last login or API key use; 999 days or more disables this feature"
+msgstr "Отключать неактивных пользователей по времени последнего входа или использования ключа API; значение 999 дней и более отключает эту функцию"
+
+#: settings/serializers/security.py:228
+msgid "Set how long a login or renewed session remains valid"
+msgstr "Укажите срок действия нового или продлённого сеанса"
+
+#: settings/serializers/security.py:234
+msgid "Allow eligible requests to extend the login session"
+msgstr "Разрешить подходящим запросам продлевать сеанс входа"
+
+#: settings/serializers/security.py:248
+msgid "Require a new login after the maximum session duration; 0 means unlimited"
+msgstr "Требовать повторный вход по достижении максимальной длительности сеанса; 0 означает отсутствие ограничения"
+
+#: settings/serializers/security.py:255
+msgid "Lock the client after the idle timeout; 0 disables automatic locking"
+msgstr "Блокировать клиент по истечении времени бездействия; 0 отключает автоматическую блокировку"
+
+#: settings/serializers/security.py:262
+msgid "Lock the console and Web terminal after the idle timeout; 0 disables automatic locking"
+msgstr "Блокировать консоль и веб-терминал по истечении времени бездействия; 0 отключает автоматическую блокировку"
+
+#: settings/serializers/security.py:297
+msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
+msgstr "Завершать сеанс через 10 секунд после закрытия всех его страниц консоли и веб-терминала"
+
 msgid "RADIUS Push"
 msgstr "RADIUS Push"
 
