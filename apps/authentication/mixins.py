@@ -703,7 +703,11 @@ class AuthMixin(CommonMixin, AuthPreCheckMixin, AuthACLMixin, AuthFaceMixin, MFA
         self._check_is_block(username)
 
         # check auth
-        user = self._check_auth_user_is_valid(username, password, public_key)
+        try:
+            user = self._check_auth_user_is_valid(username, password, public_key)
+        except errors.CredentialError as exc:
+            # The original failure has already recorded its audit reason and counters.
+            raise errors.AuthFailedError(error=exc.public_code, msg=exc.public_msg) from exc
 
         # 校验login-acl规则
         self._check_login_acl(user, ip)
