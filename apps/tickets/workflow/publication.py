@@ -15,7 +15,9 @@ def publish_workflow(workflow, definition, *, actor=None, expected_version=None)
     definition = validate_definition(definition)
     workflow = Workflow.objects.select_for_update().get(pk=workflow.pk)
     if workflow.archived:
-        raise WorkflowConflict(gettext('Archived workflows are read-only.'))
+        raise WorkflowConflict(gettext(
+            'This workflow is archived and cannot be edited or published. Refresh the page to view it.'
+        ))
     for node in definition['nodes']:
         if (node['type'] == 'approval' and node['config']['approvers']['type'] == 'acl_reviewers'
                 and workflow.type not in ACL_TICKET_TYPES):
