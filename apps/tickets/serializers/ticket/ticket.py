@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 from django.utils.translation import gettext
-from django.db.models import Prefetch
+from django.db.models import F, Prefetch
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
@@ -11,7 +11,7 @@ from orgs.mixins.serializers import OrgResourceModelSerializerMixin
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from tickets.const import TicketType, TicketStatus, TicketState, TicketOrigin, TicketLevel, StepState
-from tickets.models import Ticket, TicketAssignee, Workflow
+from tickets.models import Ticket, TicketAssignee, TicketAttachment, Workflow
 from users.models import User
 from tickets.plugins import get_ticket_plugin, ticket_type_choices
 from tickets.workflow.const import NodeState
@@ -124,7 +124,7 @@ class TicketSerializer(OrgResourceModelSerializerMixin):
 
     def get_attachments(self, obj):
         view = self.context.get('view')
-        if view and view.action not in ('retrieve', 'open'):
+        if view and view.action not in ('list', 'retrieve', 'open'):
             return []
         return [{
             'id': str(record.pk), 'name': record.name, 'size': record.size,
@@ -282,6 +282,8 @@ class TicketSerializer(OrgResourceModelSerializerMixin):
                 'ticket_steps__ticket_assignees',
                 queryset=ticket_assignees,
             ),
+            # Visible tickets can belong to different organizations on the same page.
+            Prefetch('attachments', queryset=TicketAttachment._base_manager.filter(org_id=F('ticket__org_id'))),
             'cc_users', 'beneficiaries',
         )
 
