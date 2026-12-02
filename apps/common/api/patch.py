@@ -4,6 +4,7 @@ import contextvars
 import time
 from hashlib import md5
 from threading import Event, Thread
+from uuid import uuid4
 
 from django.core.cache import cache
 from django.db import connections
@@ -55,6 +56,16 @@ class AsyncApiMixin(InterceptMixin):
     # refresh 时判断和占位用的锁的过期时间（秒）, 只用于持锁进程异常退出时锁也能释放
     async_refresh_lock_timeout = 10
 
+    # Compare the complete running state and publish/renew in one Redis operation.
+    # A worker whose state expired must never modify a later task's state.
+    async_cache_update_script = """
+        if redis.call('GET', KEYS[1]) ~= ARGV[1] then
+            return 0
+        end
+        redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3])
+        return 1
+    """
+
     def get_request_user_id(self):
         user = self.request.user
         if hasattr(user, 'id'):
@@ -84,6 +95,7 @@ class AsyncApiMixin(InterceptMixin):
             "status": "running",
             "start_time": time.time(),
             "key": self.async_cache_key,
+            "task_id": uuid4().hex,
         }
         return data
 
@@ -93,6 +105,14 @@ class AsyncApiMixin(InterceptMixin):
     def claim_async_task(self):
         # 用 add 占位, 并发的请求只有一个能占位成功并启动任务
         return cache.add(self.async_cache_key, self.initial_data, self.async_cache_timeout)
+
+    def update_async_task(self, data):
+        client = cache.client
+        return bool(client.get_client(write=True).eval(
+            self.async_cache_update_script, 1, client.make_key(self.async_cache_key),
+            client.encode(self.initial_data), client.encode(data),
+            max(1, int(self.async_cache_timeout * 1000)),
+        ))
 
     def refresh_async_task(self):
         """
@@ -175,26 +195,28 @@ class AsyncApiMixin(InterceptMixin):
             if time.monotonic() >= deadline:
                 break
             try:
-                cache.touch(self.async_cache_key, self.async_cache_timeout)
+                if not self.update_async_task(self.initial_data):
+                    break
             except Exception:
                 pass
 
     def do_in_thread(self, handler, *args, **kwargs):
-        key = self.async_cache_key
-        data = self.initial_data
-        cache.set(key, data, 600)
+        data = self.initial_data.copy()
         try:
+            # The worker may not have started until after its claim expired.
+            if not self.update_async_task(self.initial_data):
+                return
             response = handler(*args, **kwargs)
             data["status"] = "ok"
             data["resp"] = {
                 "data": response.data,
                 "status": response.status_code
             }
-            cache.set(key, data, 600)
+            self.update_async_task(data)
         except Exception as e:
             data["error"] = str(e)
             data["status"] = "error"
-            cache.set(key, data, 600)
+            self.update_async_task(data)
         finally:
             # 后台线程不在 Django 请求周期内，不会自动关闭数据库连接，
             # 不关的话连接会一直保留到线程对象被回收

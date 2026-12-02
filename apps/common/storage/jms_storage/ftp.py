@@ -117,6 +117,9 @@ class FTPStorage(ObjectStorage):
     def exists(self, target):
         self.confirm_connected()
         try:
+            # SIZE is rejected in ASCII mode by servers such as vsftpd.
+            # A new/reconnected FTP session starts in ASCII mode.
+            self.client.voidcmd('TYPE I')
             self.client.size(target)
             return True
         except:
