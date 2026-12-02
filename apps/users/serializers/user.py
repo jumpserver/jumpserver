@@ -340,11 +340,12 @@ class UserSerializer(
                 attrs.pop(field, None)
         return attrs
 
-    @staticmethod
-    def clean_ukey_fields(attrs):
-        for field in ("ukey_sn",):
-            if field in attrs:
-                attrs[field] = attrs[field] or None
+    def clean_ukey_fields(self, attrs):
+        if "ukey_sn" not in self.initial_data:
+            # A full update can supply the model default for an omitted field.
+            attrs.pop("ukey_sn", None)
+        elif "ukey_sn" in attrs:
+            attrs["ukey_sn"] = attrs["ukey_sn"] or None
         return attrs
 
     def check_disallow_self_update_fields(self, attrs):
