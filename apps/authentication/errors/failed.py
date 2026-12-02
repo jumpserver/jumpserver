@@ -58,6 +58,11 @@ class SSOAuthKeyTTLError(Exception):
     msg = 'sso_authkey_timeout'
 
 
+class InvalidCredentials(AuthFailedError):
+    error = const.reason_password_failed
+    msg = const.reason_choices[error]
+
+
 class BlockGlobalIpLoginError(AuthFailedError):
     error = 'block_global_ip_login'
 
@@ -75,7 +80,7 @@ class CredentialError(
 ):
     def __init__(self, error, username, ip, request):
         util = LoginBlockUtil(username, ip)
-        # Include this failure in both the response and the audit reason.
+        # Include this failure in the audit reason.
         # Count here instead of AuthFailedNeedBlockMixin to avoid counting twice.
         times_remainder = util.incr_failed_count()
         block_time = settings.SECURITY_LOGIN_LIMIT_TIME
