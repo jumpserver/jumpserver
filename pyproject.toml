@@ -155,6 +155,62 @@ dependencies = [
 Homepage = "https://www.jumpserver.com"
 Documentation = "https://www.jumpserver.com/docs"
 
+[tool.pyright]
+extraPaths = ["apps"]
+include = [
+    "apps/accounts/credential_client/protocol.py",
+    "apps/assets/automations/base/account_results.py",
+    "apps/assets/clickhouse.py",
+    "apps/assets/utils/cidr.py",
+    "apps/assets/utils/platform_package.py",
+    "apps/assets/validators.py",
+    "apps/authentication/models/client_login_session.py",
+    "apps/authentication/services/client_login_session.py",
+    "apps/authentication/services/client_login_types.py",
+    "apps/authentication/services/idle_lock.py",
+    "apps/authentication/services/ssh_certificate.py",
+    "apps/authentication/services/web_session_lock.py",
+    "apps/authentication/views/utils.py",
+    "apps/common/auth/cache.py",
+    "apps/common/db/utils.py",
+    "apps/common/migration_checks.py",
+    "apps/common/permissions.py",
+    "apps/common/utils/common.py",
+    "apps/common/utils/django.py",
+    "apps/common/utils/file.py",
+    "apps/common/utils/http.py",
+    "apps/common/utils/inspect.py",
+    "apps/common/utils/integer.py",
+    "apps/common/utils/ip",
+    "apps/common/utils/mcp.py",
+    "apps/common/utils/phone.py",
+    "apps/common/utils/random.py",
+    "apps/common/utils/safe.py",
+    "apps/common/utils/strings.py",
+    "apps/common/utils/timezone.py",
+    "apps/common/utils/translate.py",
+    "apps/common/utils/zip.py",
+    "apps/common/views/template.py",
+    "apps/jumpserver/ws_origin.py",
+    "apps/ops/ansible/cleaner.py",
+    "apps/ops/celery/task_logging.py",
+    "apps/ops/database.py",
+    "apps/ops/utils.py",
+    "apps/perms/utils/expire_soon_notice.py",
+    "apps/reports/services/evidence.py",
+    "apps/reports/services/queries.py",
+    "apps/settings/weak_passwords.py",
+    "apps/terminal/utils/common.py",
+    "apps/terminal/utils/tinker.py",
+    "apps/tickets/workflow/composition.py",
+    "apps/tickets/workflow/conditions.py",
+    "apps/tickets/workflow/definition.py",
+    "apps/tickets/workflow/publication.py",
+    "utils/check_migrations.py",
+]
+pythonVersion = "3.14"
+typeCheckingMode = "basic"
+
 [tool.uv]
 default-groups = ["xpack", "dev"]
 

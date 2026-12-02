@@ -2,10 +2,12 @@
 #
 from urllib.parse import urlencode, parse_qsl
 
-from django.shortcuts import reverse, redirect
+from django.http import HttpResponseRedirect
+from django.shortcuts import redirect
+from django.urls import reverse
 
 
-def redirect_to_guard_view(comment='', query_string=None):
+def redirect_to_guard_view(comment: str = '', query_string: str | None = None) -> HttpResponseRedirect:
     params = {'_': comment}
     base_url = reverse('authentication:login-guard')
 

@@ -6,7 +6,7 @@ from django.core.exceptions import ImproperlyConfigured, ValidationError
 from common.validators import validate_mcp_resource_url
 
 
-def get_mcp_authorization_server(site_url=None):
+def get_mcp_authorization_server(site_url: str | None = None) -> str:
     """Use the configured public site origin for Agent OAuth and components."""
     value = settings.SITE_URL if site_url is None else site_url
     try:

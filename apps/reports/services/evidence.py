@@ -1,11 +1,24 @@
 """Evidence labels derived from recorded fields, never inferred root causes."""
 import uuid
+from typing import NotRequired, TypedDict
 
 from django.db.models import Case, CharField, Q, Value, When
 from django.utils.translation import gettext as _
 
 
-def reference(value, path='', org_id=''):
+class EvidenceReference(TypedDict):
+    id: str
+    label: str
+    path: str
+    org_id: str
+
+
+class _ConnectionRow(TypedDict):
+    is_success: bool
+    error_reason: NotRequired[str | None]
+
+
+def reference(value: object, path: str = '', org_id: object = '') -> EvidenceReference | str:
     try:
         identifier = str(uuid.UUID(str(value)))
     except (ValueError, TypeError, AttributeError):
@@ -14,7 +27,7 @@ def reference(value, path='', org_id=''):
             'path': f'{path}/{identifier}' if path else '', 'org_id': str(org_id)}
 
 
-def replay_expression():
+def replay_expression() -> Case:
     return Case(
         When(is_success=False, then=Value('not_applicable')),
         When(has_replay=True, then=Value('recorded')),
@@ -27,7 +40,7 @@ def replay_expression():
     )
 
 
-def replay_labels():
+def replay_labels() -> dict[str, str]:
     return {
         'recorded': _('Recording marked present'), 'unsupported': _('Recording unsupported'),
         'pending': _('Session in progress'), 'create_failed': _('Recording creation failed'),
@@ -36,7 +49,7 @@ def replay_labels():
     }
 
 
-def connection_reason(row):
+def connection_reason(row: _ConnectionRow) -> str:
     if row['is_success']:
         return '—'
     code = row.get('error_reason', '')
@@ -47,7 +60,7 @@ def connection_reason(row):
     return code
 
 
-def error_category_expression(field='error'):
+def error_category_expression(field: str = 'error') -> Case:
     # Report categories, never arbitrary error payloads: task errors may contain
     # credentials or connection strings. The original stays in permissioned logs.
     groups = [
@@ -67,7 +80,7 @@ def error_category_expression(field='error'):
     return Case(*conditions, default=Value('other'), output_field=CharField())
 
 
-def error_category_labels():
+def error_category_labels() -> dict[str, str]:
     return {
         'authentication': _('Authentication-related'), 'timeout': _('Execution or connection timeout'),
         'connection': _('Network or connection-related'), 'permission': _('Permission denial-related'),

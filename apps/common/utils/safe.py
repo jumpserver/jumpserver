@@ -1,22 +1,27 @@
 import logging
 import subprocess
+from collections.abc import Iterable
+from os import PathLike
 
 logger = logging.getLogger(__name__)
 
 
-def safe_run_cmd(cmd_args, shell=False, quiet=False):
+def safe_run_cmd(
+        cmd_args: Iterable[object], shell: bool = False, quiet: bool = False,
+) -> subprocess.CompletedProcess[bytes] | None:
     if shell:
         raise ValueError("shell=True is not allowed in safe_run_cmd. " "Pass command as a list with shell=False.")
-    cmd_args = [str(arg) for arg in cmd_args]
+    command = [str(arg) for arg in cmd_args]
     try:
-        kwargs = {'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL} if quiet else {}
-        return subprocess.run(cmd_args, shell=False, **kwargs)
+        if quiet:
+            return subprocess.run(command, shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return subprocess.run(command, shell=False)
     except Exception as e:
-        logger.error("Failed to run command %s: %s", cmd_args, e)
+        logger.error("Failed to run command %s: %s", command, e)
         return None
 
 
-def truncate_file(file_path):
+def truncate_file(file_path: str | bytes | PathLike[str] | PathLike[bytes] | int) -> None:
     try:
         with open(file_path, "w"):
             pass
@@ -24,7 +29,9 @@ def truncate_file(file_path):
         logger.error("Failed to truncate file %s: %s", file_path, e)
 
 
-def find_and_delete_files(directory, name_pattern=None, mtime_days=None):
+def find_and_delete_files(
+        directory: str | PathLike[str], name_pattern: str | None = None, mtime_days: str | int | float | None = None,
+) -> subprocess.CompletedProcess[bytes] | None:
     cmd = ["find", str(directory), "-type", "f"]
     if mtime_days is not None:
         cmd.extend(["-mtime", "+%s" % int(mtime_days)])
@@ -34,6 +41,6 @@ def find_and_delete_files(directory, name_pattern=None, mtime_days=None):
     return safe_run_cmd(cmd)
 
 
-def find_and_delete_empty_dirs(directory):
+def find_and_delete_empty_dirs(directory: str | PathLike[str]) -> subprocess.CompletedProcess[bytes] | None:
     cmd = ["find", str(directory), "-type", "d", "-empty", "-delete"]
     return safe_run_cmd(cmd)

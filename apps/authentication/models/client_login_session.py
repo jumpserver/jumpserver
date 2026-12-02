@@ -1,9 +1,13 @@
 import uuid
+from typing import TYPE_CHECKING, cast
 
 from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 from oauth2_provider.settings import oauth2_settings
+
+if TYPE_CHECKING:
+    from authentication.services.client_login_types import ClientLoginPolicy
 
 
 class ClientLoginSession(models.Model):
@@ -18,7 +22,7 @@ class ClientLoginSession(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
-    application = models.ForeignKey(oauth2_settings.APPLICATION_MODEL, on_delete=models.CASCADE)
+    application = models.ForeignKey(cast(str, oauth2_settings.APPLICATION_MODEL), on_delete=models.CASCADE)
     token_family = models.UUIDField()
     authenticated_at = models.DateTimeField()
     ip = models.GenericIPAddressField(null=True, blank=True)
@@ -29,6 +33,12 @@ class ClientLoginSession(models.Model):
     lock_password_failures = models.PositiveSmallIntegerField(default=0)
     revoked_at = models.DateTimeField(null=True, blank=True, db_index=True)
     revoke_reason = models.CharField(max_length=32, choices=RevokeReason.choices, blank=True, default='')
+
+    if TYPE_CHECKING:
+        user_id: uuid.UUID
+        application_id: int
+        client_login_policy: ClientLoginPolicy
+        client_login_reason: str | None
 
     class Meta:
         constraints = [

@@ -1,8 +1,9 @@
 import os
 import re
+from os import PathLike
 
 
-def is_ignored_pkg_path(path):
+def is_ignored_pkg_path(path: str | PathLike[str]) -> bool:
     parts = os.path.normpath(path).split(os.sep)
     for part in parts:
         if not part:
@@ -12,7 +13,9 @@ def is_ignored_pkg_path(path):
     return False
 
 
-def locate_package_root(extract_to, filename, required_file):
+def locate_package_root[Root: str | PathLike[str]](
+        extract_to: Root, filename: str, required_file: str | PathLike[str],
+) -> Root | str:
     candidates = []
     if os.path.exists(os.path.join(extract_to, required_file)):
         candidates.append(extract_to)

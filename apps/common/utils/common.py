@@ -13,43 +13,63 @@ import uuid
 import hmac
 import hashlib
 from collections import OrderedDict
+from collections.abc import Callable as _Callable
+from collections.abc import Hashable as _Hashable
+from collections.abc import Iterable as _Iterable
+from collections.abc import Iterator as _Iterator
+from collections.abc import Mapping as _Mapping
+from collections.abc import Sequence as _Sequence
 from functools import wraps, cached_property
 from itertools import chain
+from typing import Any as _Any, Literal as _Literal, cast as _cast, overload as _overload
 
 from bs4 import BeautifulSoup
 from markdownify import markdownify
 import psutil
 from django.conf import settings
+from django.http import HttpRequest as _HttpRequest
 from django.templatetags.static import static
+from rest_framework.request import Request as _Request
 
 from common.permissions import ServiceAccountSignaturePermission
 
 UUID_PATTERN = re.compile(r'\w{8}(-\w{4}){3}-\w{12}')
 ipip_db = None
+type _RequestType = _HttpRequest | _Request
 
 
-def combine_seq(s1, s2, callback=None):
+@_overload
+def combine_seq[T](s1: _Iterable[T], s2: _Iterable[T], callback: None = None) -> _Iterable[T]: ...
+
+
+@_overload
+def combine_seq[T, R](s1: _Iterable[T], s2: _Iterable[T], callback: _Callable[[T], R]) -> _Iterable[R]: ...
+
+
+def combine_seq[T, R](
+        s1: _Iterable[T], s2: _Iterable[T], callback: _Callable[[T], R] | None = None,
+) -> _Iterable[T | R]:
     for s in (s1, s2):
         if not hasattr(s, '__iter__'):
             return []
 
     seq = chain(s1, s2)
-    if callback:
-        seq = map(callback, seq)
-    return seq
+    return map(callback, seq) if callback else seq
 
 
-def get_logger(name=''):
+def get_logger(name: str = '') -> logging.Logger:
     if '/' in name:
         name = os.path.basename(name).replace('.py', '')
     return logging.getLogger('jumpserver.%s' % name)
 
 
-def get_syslogger(name=''):
+def get_syslogger(name: object = '') -> logging.Logger:
     return logging.getLogger('syslog.%s' % name)
 
 
-def timesince(dt, since='', default="just now"):
+def timesince(
+        dt: datetime.datetime, since: datetime.datetime | _Literal[''] | None = '', default: str = "just now",
+) -> str:
     """
     Returns string representing "time since" e.g.
     3 days, 5 hours.
@@ -79,15 +99,15 @@ def timesince(dt, since='', default="just now"):
     return default
 
 
-def setattr_bulk(seq, key, value):
-    def set_attr(obj):
+def setattr_bulk[T](seq: _Iterable[T], key: str, value: object) -> _Iterator[T]:
+    def set_attr(obj: T) -> T:
         setattr(obj, key, value)
         return obj
 
     return map(set_attr, seq)
 
 
-def set_or_append_attr_bulk(seq, key, value):
+def set_or_append_attr_bulk(seq: _Iterable[object], key: str, value: str) -> None:
     for obj in seq:
         ori = getattr(obj, key, None)
         if ori:
@@ -95,7 +115,7 @@ def set_or_append_attr_bulk(seq, key, value):
         setattr(obj, key, value)
 
 
-def capacity_convert(size, expect='auto', rate=1000):
+def capacity_convert(size: str, expect: str = 'auto', rate: float = 1000) -> tuple[float, str]:
     """
     :param size: '100MB', '1G'
     :param expect: 'K, M, G, T
@@ -136,7 +156,7 @@ def capacity_convert(size, expect='auto', rate=1000):
     return expect_size, expect
 
 
-def sum_capacity(cap_list):
+def sum_capacity(cap_list: _Iterable[str]) -> tuple[float, str]:
     total = 0
     for cap in cap_list:
         size, _ = capacity_convert(cap, expect='K')
@@ -145,11 +165,11 @@ def sum_capacity(cap_list):
     return capacity_convert(total, expect='auto')
 
 
-def get_short_uuid_str():
+def get_short_uuid_str() -> str:
     return str(uuid.uuid4()).split('-')[-1]
 
 
-def is_uuid(seq):
+def is_uuid(seq: object) -> bool:
     if isinstance(seq, uuid.UUID):
         return True
     elif isinstance(seq, str) and UUID_PATTERN.match(seq):
@@ -159,7 +179,7 @@ def is_uuid(seq):
     return False
 
 
-def get_request_ip(request):
+def get_request_ip(request: _RequestType) -> str:
     if settings.TRUSTED_IP_VERIFY_ENABLED:
         login_ip = get_trusted_request_ip(request)
     else:
@@ -167,7 +187,7 @@ def get_request_ip(request):
     return login_ip
 
 
-def get_trusted_request_ip(request):
+def get_trusted_request_ip(request: _RequestType) -> str:
     trusted_ip = request.headers.get(settings.TRUSTED_IP_SOURCE_HEADER, '')
     if not trusted_ip:
         logger.warning(
@@ -199,7 +219,7 @@ def get_trusted_request_ip(request):
     return trusted_ip
 
 
-def get_common_request_ip(request):
+def get_common_request_ip(request: _RequestType) -> str:
     x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR', '').split(',')
     if x_forwarded_for and x_forwarded_for[0]:
         login_ip = x_forwarded_for[0]
@@ -211,23 +231,24 @@ def get_common_request_ip(request):
     return login_ip
 
 
-def get_request_ip_or_data(request):
+def get_request_ip_or_data(request: _RequestType) -> object:
     ip = ''
 
-    if hasattr(request, 'data') and isinstance(request.data, dict) and request.data.get('remote_addr', ''):
+    data = getattr(request, 'data', None)
+    if isinstance(data, dict) and data.get('remote_addr', ''):
         permission = ServiceAccountSignaturePermission()
         if permission.has_permission(request, None):
-            ip = request.data.get('remote_addr', '')
+            ip = data.get('remote_addr', '')
     ip = ip or get_request_ip(request)
     return ip
 
 
-def get_request_user_agent(request):
+def get_request_user_agent(request: _RequestType) -> str:
     user_agent = request.META.get('HTTP_USER_AGENT', '')
     return user_agent
 
 
-def validate_ip(ip):
+def validate_ip(ip: str | bytes | int | ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     try:
         ipaddress.ip_address(ip)
         return True
@@ -236,12 +257,12 @@ def validate_ip(ip):
     return False
 
 
-def with_cache(func):
-    cache = {}
+def with_cache[**P, R](func: _Callable[P, R]) -> _Callable[P, R]:
+    cache: dict[str, R] = {}
     key = "_{}.{}".format(func.__module__, func.__name__)
 
     @wraps(func)
-    def wrapper(*args, **kwargs):
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
         cached = cache.get(key)
         if cached:
             return cached
@@ -255,8 +276,8 @@ def with_cache(func):
 logger = get_logger(__name__)
 
 
-def timeit(func):
-    def wrapper(*args, **kwargs):
+def timeit[**P, R](func: _Callable[P, R]) -> _Callable[P, R]:
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
         name = func
         for attr in ('__qualname__', '__name__'):
             if hasattr(func, attr):
@@ -274,14 +295,14 @@ def timeit(func):
     return wrapper
 
 
-def group_obj_by_count(objs, count=50):
+def group_obj_by_count[T](objs: _Sequence[T], count: int = 50) -> list[_Sequence[T]]:
     objs_grouped = [
         objs[i:i + count] for i in range(0, len(objs), count)
     ]
     return objs_grouped
 
 
-def dict_get_any(d, keys):
+def dict_get_any[K, V](d: _Mapping[K, V], keys: _Iterable[K]) -> V | None:
     for key in keys:
         value = d.get(key)
         if value:
@@ -304,19 +325,20 @@ def dict_get_any(d, keys):
 lazyproperty = cached_property
 
 
-def get_disk_usage(path):
-    return psutil.disk_usage(path=path).percent
+def get_disk_usage(path: str | os.PathLike[str]) -> float:
+    return psutil.disk_usage(path=os.fspath(path)).percent
 
 
-def get_cpu_load():
+def get_cpu_load() -> float:
     cpu_load_1, cpu_load_5, cpu_load_15 = psutil.getloadavg()
     cpu_count = psutil.cpu_count()
-    single_cpu_load_1 = cpu_load_1 / cpu_count
+    # Preserve the existing TypeError when the host provides no CPU count.
+    single_cpu_load_1 = cpu_load_1 / cpu_count  # pyright: ignore[reportOperatorIssue]
     single_cpu_load_1 = '%.2f' % single_cpu_load_1
     return float(single_cpu_load_1)
 
 
-def get_docker_mem_usage_if_limit():
+def get_docker_mem_usage_if_limit() -> float | None:
     try:
         with open('/sys/fs/cgroup/memory/memory.limit_in_bytes') as f:
             limit_in_bytes = int(f.readline())
@@ -345,7 +367,7 @@ def get_docker_mem_usage_if_limit():
         return None
 
 
-def get_memory_usage():
+def get_memory_usage() -> float:
     usage = get_docker_mem_usage_if_limit()
     if usage is not None:
         return usage
@@ -353,36 +375,44 @@ def get_memory_usage():
 
 
 class Time:
-    def __init__(self):
+    def __init__(self) -> None:
         self._timestamps = []
         self._msgs = []
 
-    def begin(self):
+    def begin(self) -> None:
         self._timestamps.append(time.time())
 
-    def time(self, msg):
+    def time(self, msg: object) -> None:
         self._timestamps.append(time.time())
         self._msgs.append(msg)
 
-    def print(self):
+    def print(self) -> None:
         last, *timestamps = self._timestamps
         for timestamp, msg in zip(timestamps, self._msgs):
             logger.debug(f'TIME_IT: {msg} {timestamp - last}')
             last = timestamp
 
 
-def bulk_get(d, keys, default=None):
+def bulk_get[K, V, D](d: _Mapping[K, V], keys: _Iterable[K], default: D | None = None) -> list[V | D | None]:
     values = []
     for key in keys:
         values.append(d.get(key, default))
     return values
 
 
-def unique(objects, key=None):
+@_overload
+def unique[T: _Hashable](objects: _Iterable[T], key: None = None) -> list[T]: ...
+
+
+@_overload
+def unique[T](objects: _Iterable[T], key: _Callable[[T], _Hashable]) -> list[T]: ...
+
+
+def unique[T](objects: _Iterable[T], key: _Callable[[T], _Hashable] | None = None) -> list[T]:
     seen = OrderedDict()
 
     if key is None:
-        key = lambda item: item
+        key = lambda item: _cast(_Hashable, item)
 
     for obj in objects:
         v = key(obj)
@@ -391,7 +421,7 @@ def unique(objects, key=None):
     return list(seen.values())
 
 
-def get_file_by_arch(dir, filename):
+def get_file_by_arch(dir: str | os.PathLike[str], filename: str | os.PathLike[str]) -> str:
     platform_name = platform.system()
     arch = platform.machine()
 
@@ -401,7 +431,7 @@ def get_file_by_arch(dir, filename):
     return file_path
 
 
-def pretty_string(data, max_length=128, ellipsis_str='...'):
+def pretty_string(data: object, max_length: int = 128, ellipsis_str: str = '...') -> str:
     """
     params:
        data: abcdefgh
@@ -423,11 +453,11 @@ def pretty_string(data, max_length=128, ellipsis_str='...'):
     return data
 
 
-def group_by_count(it, count):
+def group_by_count[T](it: _Sequence[T], count: int) -> list[_Sequence[T]]:
     return [it[i:i + count] for i in range(0, len(it), count)]
 
 
-def test_ip_connectivity(host, port, timeout=0.5):
+def test_ip_connectivity(host: str, port: int | str, timeout: float | None = 0.5) -> bool:
     """
     timeout: seconds
     """
@@ -442,22 +472,31 @@ def test_ip_connectivity(host, port, timeout=0.5):
     return connectivity
 
 
-def static_or_direct(logo_path):
+def static_or_direct(logo_path: str) -> str:
     if logo_path.startswith('img/'):
         return static(logo_path)
     else:
         return logo_path
 
 
-def make_dirs(name, mode=0o755, exist_ok=False):
+def make_dirs(name: str | bytes | os.PathLike[str] | os.PathLike[bytes], mode: int = 0o755,
+              exist_ok: bool = False) -> None:
     """ 默认权限设置为 0o755 """
     return os.makedirs(name, mode=mode, exist_ok=exist_ok)
 
 
-def distinct(seq, key=None):
+@_overload
+def distinct[T: _Hashable](seq: _Iterable[T], key: None = None) -> list[T]: ...
+
+
+@_overload
+def distinct[T](seq: _Iterable[T], key: _Callable[[T], _Hashable]) -> list[T]: ...
+
+
+def distinct[T](seq: _Iterable[T], key: _Callable[[T], _Hashable] | None = None) -> list[T]:
     if key is None:
         # 如果未提供关键字参数，则默认使用元素本身作为比较键
-        key = lambda x: x
+        key = lambda item: _cast(_Hashable, item)
     seen = set()
     result = []
     for item in seq:
@@ -468,17 +507,17 @@ def distinct(seq, key=None):
     return result
 
 
-def is_macos():
+def is_macos() -> bool:
     return platform.system() == 'Darwin'
 
 
-def convert_html_to_markdown(html_str, **options):
+def convert_html_to_markdown(html_str: str, **options: _Any) -> str:
     markdown = markdownify(html_str, **options)
     markdown = markdown.replace('\n ', '\n')
     return markdown
 
 
-def convert_html_to_text(html_str, body_width=90):
+def convert_html_to_text(html_str: str | bytes | None, body_width: int = 90) -> str:
     soup = BeautifulSoup(html_str or '', 'html.parser')
 
     for tag in soup(['script', 'style']):
@@ -500,17 +539,16 @@ def convert_html_to_text(html_str, body_width=90):
     return '\n'.join(wrapped_lines).strip()
 
 
-def many_get(d, keys, default=None):
+def many_get[K, V, D](d: _Mapping[K, V], keys: _Iterable[K], default: D | None = None) -> list[V | D | None]:
     res = [d.get(key, default) for key in keys]
     return res
 
 
-def text_hmac_sha256(text: str, secret_key: str = None):
-    if secret_key is None:
-        secret_key = settings.SECRET_KEY
+def text_hmac_sha256(text: str, secret_key: str | None = None) -> str:
+    secret = settings.SECRET_KEY if secret_key is None else secret_key
     try:
         msg = text.strip().lower().encode('utf-8')
-        key = secret_key.encode("utf-8")
+        key = secret.encode("utf-8")
         digest = hmac.new(key, msg, hashlib.sha256).hexdigest()  # 64位十六进制字符串
     except Exception as e:
         logger.error(f"Failed to hmac hash text: {text}, error: {e}")

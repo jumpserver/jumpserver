@@ -1,7 +1,9 @@
+from collections.abc import Iterator
 from contextlib import contextmanager
 import base64
 
-from django.db import connections, transaction, connection
+from django.db import models, connections, transaction, connection
+from django.db.backends.base.base import BaseDatabaseWrapper
 from django.utils.encoding import force_str
 
 from common.utils import get_logger, signer, crypto
@@ -9,11 +11,11 @@ from common.utils import get_logger, signer, crypto
 logger = get_logger(__file__)
 
 
-def default_ip_group():
+def default_ip_group() -> list[str]:
     return ["*"]
 
 
-def get_object_if_need(model, pk):
+def get_object_if_need[ModelT: models.Model](model: type[ModelT], pk: object) -> ModelT:
     if not isinstance(pk, model):
         try:
             return model.objects.get(id=pk)
@@ -51,12 +53,12 @@ def get_objects(model, pks):
 
 
 # 复制 django.db.close_old_connections, 因为它没有导出，ide 提示有问题
-def close_old_connections(**kwargs):
+def close_old_connections(**kwargs: object) -> None:
     for conn in connections.all(initialized_only=True):
         conn.close_if_unusable_or_obsolete()
 
 
-def close_idle_db_connections():
+def close_idle_db_connections() -> None:
     """
     关闭当前线程中空闲（不在事务中）的数据库连接，下次查询时 Django 会自动重新连接。
     在耗时的非数据库操作（如从外部存储下载录像）之前调用，避免长时间占用数据库连接。
@@ -70,7 +72,7 @@ def close_idle_db_connections():
 
 # 这个要是在 Django 请求周期外使用的，不能影响 Django 的事务管理， 在 api 中使用会影响 api 事务
 @contextmanager
-def safe_db_connection():
+def safe_db_connection() -> Iterator[None]:
     close_old_connections()
     try:
         yield
@@ -79,7 +81,7 @@ def safe_db_connection():
 
 
 @contextmanager
-def safe_atomic_db_connection(auto_close=False):
+def safe_atomic_db_connection(auto_close: bool = False) -> Iterator[None]:
     """
     通用数据库连接管理器（线程安全、事务感知）：
     - 在连接不可用时主动重建连接
@@ -103,7 +105,7 @@ def safe_atomic_db_connection(auto_close=False):
 
 
 @contextmanager
-def open_db_connection(alias="default"):
+def open_db_connection(alias: str = "default") -> Iterator[BaseDatabaseWrapper]:
     connection = transaction.get_connection(alias)
     try:
         connection.connect()
@@ -114,10 +116,10 @@ def open_db_connection(alias="default"):
 
 
 class Encryptor:
-    def __init__(self, value):
+    def __init__(self, value: object) -> None:
         self.value = force_str(value)
 
-    def is_encrypted_data(self):
+    def is_encrypted_data(self) -> bool:
         """
         检测数据是否为加密格式
         返回 True 表示是加密数据，False 表示是原始数据
@@ -173,5 +175,5 @@ class Encryptor:
             plain_value = signer.unsign(self.value) or ""
         return plain_value
 
-    def encrypt(self):
+    def encrypt(self) -> str:
         return crypto.encrypt(self.value)

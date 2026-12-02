@@ -2,17 +2,19 @@
 #
 import ipaddress
 import os
+from typing import cast
 
 import geoip2.database
 from django.conf import settings
+from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
 from geoip2.errors import GeoIP2Error
 
 __all__ = ['get_ip_city_by_geoip']
-reader = None
+reader: geoip2.database.Reader | None = None
 
 
-def init_ip_reader():
+def init_ip_reader() -> None:
     global reader
     if reader:
         return
@@ -26,7 +28,7 @@ def init_ip_reader():
     reader = geoip2.database.Reader(path)
 
 
-def get_ip_city_by_geoip(ip):
+def get_ip_city_by_geoip(ip: str) -> str | Promise:
     init_ip_reader()
 
     try:
@@ -37,7 +39,7 @@ def get_ip_city_by_geoip(ip):
         return _("Invalid ip")
 
     try:
-        response = reader.city(ip)
+        response = cast(geoip2.database.Reader, reader).city(ip)
     except GeoIP2Error:
         return _("Unknown")
 

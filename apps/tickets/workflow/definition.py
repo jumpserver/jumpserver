@@ -2,6 +2,8 @@ from django.utils.translation import gettext
 import json
 import re
 from collections import defaultdict, deque
+from collections.abc import Mapping, Sequence
+from typing import Any, Literal, TypedDict, cast
 from uuid import UUID
 
 from .conditions import validate_condition
@@ -13,7 +15,27 @@ RESOLVERS = {
 ACL_TICKET_TYPES = {'login_confirm', 'login_asset_confirm', 'command_confirm'}
 
 
-def validate_user_filter_string(value, match):
+class WorkflowNodeDefinition(TypedDict):
+    id: str
+    type: Literal['start', 'approval', 'condition', 'cc', 'end']
+    name: str
+    config: dict[str, Any]
+    position: dict[str, int]
+
+
+class WorkflowEdgeDefinition(TypedDict):
+    source: str
+    target: str
+    condition: bool | None
+    priority: int
+
+
+class WorkflowDefinition(TypedDict):
+    nodes: list[WorkflowNodeDefinition]
+    edges: list[WorkflowEdgeDefinition]
+
+
+def validate_user_filter_string(value: object, match: object) -> None:
     if match == 'in':
         if (not isinstance(value, list) or not value
                 or any(not isinstance(v, str) for v in value)):
@@ -23,12 +45,12 @@ def validate_user_filter_string(value, match):
         raise ValueError('Invalid user filter.')
     if match == 'regex':
         try:
-            re.compile(value)
+            re.compile(cast(str, value))
         except re.error as exc:
             raise ValueError('Invalid user filter.') from exc
 
 
-def validate_user_filter_attribute(attr):
+def validate_user_filter_attribute(attr: object) -> None:
     if (not isinstance(attr, dict) or attr.keys() - {'name', 'match', 'value', 'rel', 'index'}
             or 'name' not in attr or 'value' not in attr):
         raise ValueError('Invalid user filter.')
@@ -48,7 +70,7 @@ def validate_user_filter_attribute(attr):
         raise ValueError('Invalid user filter.')
 
 
-def validate_user_selector(selector):
+def validate_user_selector(selector: object) -> None:
     """Validate the fields exposed by the existing user attribute selector."""
     if isinstance(selector, dict) and selector == {'type': 'all'}:
         return
@@ -60,7 +82,7 @@ def validate_user_selector(selector):
         validate_user_filter_attribute(attr)
 
 
-def json_snapshot(value, max_bytes=262144):
+def json_snapshot(value: object, max_bytes: int = 262144) -> Any:
     try:
         encoded = json.dumps(value, allow_nan=False)
     except (TypeError, ValueError, RecursionError):
@@ -70,7 +92,7 @@ def json_snapshot(value, max_bytes=262144):
     return json.loads(encoded)
 
 
-def validate_approvers(spec):
+def validate_approvers(spec: object) -> None:
     if not isinstance(spec, dict) or not isinstance(spec.get('type'), str) or spec['type'] not in RESOLVERS:
         raise WorkflowConfigurationError(gettext('Unknown approver resolver.'))
     if spec.keys() - {'type', 'value'}:
@@ -96,7 +118,7 @@ def validate_approvers(spec):
         raise WorkflowConfigurationError(gettext('This resolver reads IDs from the request snapshot or organization.'))
 
 
-def validate_approval(config):
+def validate_approval(config: dict[str, Any]) -> None:
     if config.keys() - {'approvers', 'strategy', 'required', 'allow_transfer', 'allow_add_approver', 'timeout', 'timeout_action', 'exclude_applicant'}:
         raise WorkflowConfigurationError(gettext('Unknown approval configuration field.'))
     validate_approvers(config.get('approvers'))
@@ -123,7 +145,7 @@ def validate_approval(config):
         raise WorkflowConfigurationError(gettext('Timeout action must be expire or reject.'))
 
 
-def validate_cc(config):
+def validate_cc(config: dict[str, Any]) -> None:
     if set(config) != {'users'} or not isinstance(config['users'], list) or len(config['users']) > 1000:
         raise WorkflowConfigurationError(gettext('A CC node accepts a list of up to 1000 user IDs.'))
     try:
@@ -132,7 +154,10 @@ def validate_cc(config):
         raise WorkflowConfigurationError(gettext('CC user IDs must be UUIDs.'))
 
 
-def validate_approval_paths(start, end, nodes, outgoing):
+def validate_approval_paths(
+        start: str, end: str, nodes: Mapping[str, WorkflowNodeDefinition],
+        outgoing: Mapping[str, Sequence[WorkflowEdgeDefinition]],
+) -> None:
     """Find a path to the end using only nodes that can advance without approval."""
     pending = deque([start])
     previous_edge = {}
@@ -163,7 +188,7 @@ def validate_approval_paths(start, end, nodes, outgoing):
     ))
 
 
-def validate_definition(definition, *, require_approval_on_every_path=False):
+def validate_definition(definition: object, *, require_approval_on_every_path: bool = False) -> WorkflowDefinition:
     """Return a canonical, bounded, exclusive-branch DAG; never execute source code."""
     definition = json_snapshot(definition)
     if not isinstance(definition, dict) or set(definition) != {'nodes', 'edges'}:
@@ -173,7 +198,7 @@ def validate_definition(definition, *, require_approval_on_every_path=False):
         raise WorkflowConfigurationError(gettext('A workflow requires between 2 and 128 nodes.'))
     if not isinstance(edges, list) or len(edges) > 256:
         raise WorkflowConfigurationError(gettext('A workflow supports at most 256 edges.'))
-    by_id = {}
+    by_id: dict[str, WorkflowNodeDefinition] = {}
     for node in nodes:
         if not isinstance(node, dict) or node.keys() - {'id', 'type', 'name', 'config', 'position'}:
             raise WorkflowConfigurationError(gettext('Invalid workflow node.'))
@@ -201,12 +226,15 @@ def validate_definition(definition, *, require_approval_on_every_path=False):
             type(v) is not int or abs(v) > 1000000 for v in position.values()
         ):
             raise WorkflowConfigurationError(gettext('Positions require bounded integer x and y coordinates.'))
-        by_id[key] = node
+        by_id[key] = cast(WorkflowNodeDefinition, node)
     starts = [n['id'] for n in nodes if n['type'] == 'start']
     ends = [n['id'] for n in nodes if n['type'] == 'end']
     if len(starts) != 1 or len(ends) != 1:
         raise WorkflowConfigurationError(gettext('A workflow requires exactly one start and one end.'))
-    incoming, outgoing, pairs, normalized = defaultdict(list), defaultdict(list), set(), []
+    incoming: defaultdict[str, list[WorkflowEdgeDefinition]] = defaultdict(list)
+    outgoing: defaultdict[str, list[WorkflowEdgeDefinition]] = defaultdict(list)
+    pairs: set[tuple[str, str]] = set()
+    normalized: list[WorkflowEdgeDefinition] = []
     for edge in edges:
         if isinstance(edge, list) and len(edge) == 2 and all(isinstance(v, str) for v in edge):
             source, target = edge
@@ -230,10 +258,11 @@ def validate_definition(definition, *, require_approval_on_every_path=False):
             raise WorkflowConfigurationError(gettext('Branch conditions must be booleans.'))
         if type(edge['priority']) is not int or not 0 <= edge['priority'] <= 1000000:
             raise WorkflowConfigurationError(gettext('Edge priority must be a nonnegative bounded integer.'))
-        incoming[target].append(edge)
-        outgoing[source].append(edge)
+        normalized_edge = cast(WorkflowEdgeDefinition, edge)
+        incoming[target].append(normalized_edge)
+        outgoing[source].append(normalized_edge)
         pairs.add((source, target))
-        normalized.append(edge)
+        normalized.append(normalized_edge)
     for key, node in by_id.items():
         ins, outs, kind = incoming[key], outgoing[key], node['type']
         if kind == 'start' and ins or kind != 'start' and not ins:
@@ -259,4 +288,4 @@ def validate_definition(definition, *, require_approval_on_every_path=False):
     if require_approval_on_every_path:
         validate_approval_paths(starts[0], ends[0], by_id, outgoing)
     definition['edges'] = normalized
-    return definition
+    return cast(WorkflowDefinition, definition)

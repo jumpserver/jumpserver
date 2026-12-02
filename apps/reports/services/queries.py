@@ -1,11 +1,28 @@
 """Bounded queries used by audit reports."""
 from collections import Counter
+from collections.abc import Mapping, Sequence
+from datetime import datetime
+from typing import TYPE_CHECKING, Any, TypedDict
 from uuid import UUID
 
-from django.db.models import Count, Max
+from django.db.models import Count, Max, QuerySet
+
+if TYPE_CHECKING:
+    from assets.models import Asset
+    from common.plugins.es import ES
+    from terminal.models import Session
 
 
-def session_identity_counts(sessions, field, identity):
+class IdentityCount(TypedDict):
+    name: str
+    count: int
+
+
+class _IdentityAggregate(IdentityCount):
+    latest: datetime | None
+
+
+def session_identity_counts(sessions: QuerySet[Session], field: str, identity: str) -> list[IdentityCount]:
     """Count resources by identity, displaying their latest non-empty session label.
 
     Aggregate snapshot variants in SQL first, then fold them into one row per
@@ -15,7 +32,7 @@ def session_identity_counts(sessions, field, identity):
     grouped = sessions.order_by().values(identity, field).annotate(
         count=Count('id'), latest=Max('date_start'),
     )
-    counts = {}
+    counts: dict[str | None, _IdentityAggregate] = {}
     for row in grouped.iterator():
         item = counts.setdefault(row[identity], {'name': '', 'count': 0, 'latest': None})
         item['count'] += row['count']
@@ -29,7 +46,9 @@ def session_identity_counts(sessions, field, identity):
     return [{'name': item['name'], 'count': item['count']} for _, item in ordered]
 
 
-def session_platform_counts(sessions, assets, batch_size=500):
+def session_platform_counts(
+        sessions: QuerySet[Session], assets: QuerySet[Asset], batch_size: int = 500,
+) -> Counter[str | None]:
     """Resolve platforms once per asset, using indexed primary-key lookups.
 
     Both querysets must already have the caller's organization scope. Grouped
@@ -59,7 +78,9 @@ def session_platform_counts(sessions, assets, batch_size=500):
     return counts
 
 
-def es_counts(store, filters, categories):
+def es_counts(
+        store: ES, filters: Sequence[Mapping[str, Any]], categories: Mapping[str, Mapping[str, Any]],
+) -> tuple[int, dict[str, int]]:
     """Get exact total/category counts in one request, including on ES 6.
 
     A filter aggregation for the total avoids the search API's hit-count cap.

@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 from django.core.exceptions import ImproperlyConfigured
 
 
-def normalize_origin(value, allow_path=False):
+def normalize_origin(value: object, allow_path: bool = False) -> str:
     if not isinstance(value, str) or not value.isascii() or any(
         char.isspace() or ord(char) < 32 or ord(char) == 127 or char in '\\%*'
         for char in value
@@ -29,7 +29,7 @@ def normalize_origin(value, allow_path=False):
     return f'{parsed.scheme}://{host}{suffix}'
 
 
-def build_allowed_origins(configured, site_url, domains):
+def build_allowed_origins(configured: object, site_url: str | None, domains: str | None) -> list[str]:
     if configured is not None:
         values = configured
         if isinstance(values, str):

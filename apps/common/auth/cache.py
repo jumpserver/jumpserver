@@ -1,6 +1,7 @@
 """Server-owned credential namespaces. Never fall back to raw cache keys."""
 
 import re
+from typing import TypedDict, cast
 from uuid import UUID
 
 from django.core.cache import cache
@@ -15,14 +16,19 @@ PASSWORD_PREVIEW_SEND_AT_KEY = 'auth:password-preview-send-at:{token}'
 PASSWORD_PREVIEW_USER_SEND_AT_KEY = 'auth:password-preview-user-send-at:{username}'
 
 
-def valid_token_format(token, length):
+class PasswordPreview(TypedDict):
+    username: str
+    phone: str | None
+
+
+def valid_token_format(token: object, length: int) -> bool:
     return (
         isinstance(token, str) and len(token) == length
         and re.fullmatch(r'[a-zA-Z0-9]+', token) is not None
     )
 
 
-def valid_uuid(value):
+def valid_uuid(value: object) -> bool:
     if isinstance(value, UUID):
         return True
     if not isinstance(value, str):
@@ -34,7 +40,7 @@ def valid_uuid(value):
     return True
 
 
-def get_password_preview(token):
+def get_password_preview(token: object) -> PasswordPreview | None:
     if not valid_token_format(token, 36):
         return None
     data = cache.get(PASSWORD_PREVIEW_KEY.format(token=token))
@@ -45,4 +51,4 @@ def get_password_preview(token):
         return None
     if 'phone' not in data or not isinstance(data['phone'], (str, type(None))):
         return None
-    return data
+    return cast(PasswordPreview, data)

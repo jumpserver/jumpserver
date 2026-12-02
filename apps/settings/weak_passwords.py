@@ -1,9 +1,12 @@
 """Schema maintenance for the independently managed weak-password dictionary."""
 import sqlite3
+from collections.abc import Iterable
 from contextlib import closing
+from os import PathLike
+from typing import TypedDict
 
 
-def ensure_unique_passwords(db_path):
+def ensure_unique_passwords(db_path: str | bytes | PathLike[str] | PathLike[bytes]) -> int:
     # This database is not managed by Django migrations, and its connection alias
     # is not registered when migrate runs. Upgrade it directly after initialization.
     with closing(sqlite3.connect(db_path)) as connection:
@@ -22,7 +25,13 @@ def ensure_unique_passwords(db_path):
     return removed
 
 
-def render_import_errors(rows, file_format='xlsx'):
+class ImportErrorRow(TypedDict):
+    row: int
+    password: str
+    reason: str
+
+
+def render_import_errors(rows: Iterable[ImportErrorRow], file_format: str = 'xlsx') -> bytes:
     from django.utils.translation import gettext as _
     from common.drf.renders.csv import CSVFileRenderer
     from common.drf.renders.excel import ExcelFileRenderer

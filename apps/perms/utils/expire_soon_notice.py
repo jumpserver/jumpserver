@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any
 
 from django.core.exceptions import ValidationError
 from django.utils import timezone
@@ -18,7 +19,9 @@ class ExpireSoonNoticeState:
     notice_at: datetime | None
 
 
-def get_expire_soon_notice_state(date_expired, minutes, now=None, allow_past=False):
+def get_expire_soon_notice_state(
+        date_expired: datetime | None, minutes: int | None, now: datetime | None = None, allow_past: bool = False,
+) -> ExpireSoonNoticeState:
     if minutes is None:
         return ExpireSoonNoticeState(None, None)
     if date_expired is None:
@@ -40,12 +43,13 @@ def get_expire_soon_notice_state(date_expired, minutes, now=None, allow_past=Fal
 
 
 def sync_expire_soon_notice(
-        instance, attrs, *, now=None, allow_past=False, disable_if_past=False
-):
+        instance: object, attrs: dict[str, Any], *, now: datetime | None = None,
+        allow_past: bool = False, disable_if_past: bool = False,
+) -> dict[str, Any]:
     """Normalize persistable expiration-soon notice values."""
     is_create = instance is None
 
-    def current(name, default=None):
+    def current(name: str, default: Any = None) -> Any:
         return getattr(instance, name, default) if instance is not None else default
 
     related_changed = is_create or any(
@@ -73,9 +77,9 @@ def sync_expire_soon_notice(
 
 
 def sync_ticket_expire_soon_notice(
-        instance, attrs, *, now=None, allow_past=False
-):
-    def current(name, default=None):
+        instance: object, attrs: dict[str, Any], *, now: datetime | None = None, allow_past: bool = False,
+) -> dict[str, Any]:
+    def current(name: str, default: Any = None) -> Any:
         return getattr(instance, name, default) if instance is not None else default
 
     date_expired = attrs.get('apply_date_expired', current('apply_date_expired'))

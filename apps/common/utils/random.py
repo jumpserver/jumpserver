@@ -5,20 +5,31 @@ import secrets
 import socket
 import string
 import struct
+from collections.abc import Iterable as _Iterable, MutableSequence as _MutableSequence, Sequence as _Sequence
+from datetime import date as _date, datetime as _datetime
+from typing import overload as _overload
 
 string_punctuation = '!#$%&()*+,-.:;<=?@[]_~'
 
 
-def random_datetime(date_start, date_end):
+@_overload
+def random_datetime(date_start: _datetime, date_end: _datetime) -> _datetime: ...
+
+
+@_overload
+def random_datetime(date_start: _date, date_end: _date) -> _date: ...
+
+
+def random_datetime(date_start: _date, date_end: _date) -> _date:
     random_delta = (date_end - date_start) * random.random()
     return date_start + random_delta
 
 
-def random_ip():
+def random_ip() -> str:
     return socket.inet_ntoa(struct.pack('>I', random.randint(1, 0xffffffff)))
 
 
-def random_replace_char(seq, chars, length):
+def random_replace_char[T](seq: _MutableSequence[T], chars: _Sequence[T], length: int) -> _MutableSequence[T]:
     using_index = set()
 
     if length > len(seq):
@@ -34,16 +45,16 @@ def random_replace_char(seq, chars, length):
     return seq
 
 
-def remove_exclude_char(s, exclude_chars):
+def remove_exclude_char(s: str, exclude_chars: _Iterable[str]) -> str:
     for i in exclude_chars:
         s = s.replace(i, '')
     return s
 
 
 def random_string(
-        length: int, lower=True, upper=True, digit=True,
-        special_char=False, exclude_chars='', symbols=string_punctuation
-):
+        length: int, lower: bool = True, upper: bool = True, digit: bool = True,
+        special_char: bool = False, exclude_chars: _Iterable[str] = '', symbols: str = string_punctuation
+) -> str:
     if not any([lower, upper, digit]):
         raise ValueError('At least one of `lower`, `upper`, `digit` must be `True`')
     if length < 4:

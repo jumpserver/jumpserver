@@ -1,11 +1,15 @@
 """Consistent summaries for maintenance tasks, without logging task arguments."""
 from collections import Counter
+from logging import Logger, LoggerAdapter
+from types import TracebackType
+from typing import Literal, Self
 
+from django.db.models import Model, QuerySet
 from django.utils.translation import gettext
 
 
 class TaskLog:
-    def __init__(self, logger, name):
+    def __init__(self, logger: Logger | LoggerAdapter, name: str) -> None:
         self.logger = logger
         self.name = name
         self.checked = 0
@@ -14,20 +18,20 @@ class TaskLog:
         self.failures = Counter()
         self.metrics = Counter()
 
-    def __enter__(self):
+    def __enter__(self) -> Self:
         self.logger.info(gettext('Task started: %(name)s.'), {'name': self.name})
         return self
 
-    def skip(self, reason, count=1):
+    def skip(self, reason: object, count: int = 1) -> None:
         self.skips[str(reason)] += count
 
-    def fail(self, reason, count=1):
+    def fail(self, reason: object, count: int = 1) -> None:
         self.failures[str(reason)] += count
 
-    def metric(self, name, count):
+    def metric(self, name: object, count: int) -> None:
         self.metrics[str(name)] += count
 
-    def delete(self, queryset, *, label=None):
+    def delete(self, queryset: QuerySet[Model], *, label: object = None) -> tuple[int, dict[str, int]]:
         """Count matching targets separately from cascaded deletions."""
         matched = queryset.count()
         self.checked += matched
@@ -39,7 +43,9 @@ class TaskLog:
             self.skip(gettext('The record was already handled by another task.'), matched - deleted)
         return result
 
-    def __exit__(self, exc_type, exc, traceback):
+    def __exit__(
+            self, exc_type: type[BaseException] | None, exc: BaseException | None, traceback: TracebackType | None,
+    ) -> Literal[False]:
         if exc_type is not None:
             # Some callers are transactional: do not report rolled-back work
             # as completed. Celery retains the original exception traceback.

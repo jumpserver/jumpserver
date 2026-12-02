@@ -2,40 +2,48 @@
 #
 import hmac
 import time
+from typing import TYPE_CHECKING, cast
 
 from django.conf import settings
+from django.http import HttpRequest
 from rest_framework import permissions
+from rest_framework.request import Request
+
+if TYPE_CHECKING:
+    from rest_framework.views import APIView
+    from users.models import User
 
 
 class IsValidUser(permissions.IsAuthenticated):
     """Allows access to valid user, is active and not expired"""
 
-    def has_permission(self, request, view):
+    def has_permission(self, request: Request, view: APIView) -> bool:
         return super().has_permission(request, view) \
-            and request.user.is_valid
+            and cast('User', request.user).is_valid
 
 
 class OnlySuperUser(IsValidUser):
-    def has_permission(self, request, view):
+    def has_permission(self, request: Request, view: APIView) -> bool:
         return super().has_permission(request, view) \
-            and request.user.is_superuser
+            and cast('User', request.user).is_superuser
 
 
 class OnlyAdminSuperUser(IsValidUser):
-    def has_permission(self, request, view):
-        return super().has_permission(request, view) \
-            and request.user.is_superuser \
-            and request.user.username == 'admin'
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        if not super().has_permission(request, view):
+            return False
+        user = cast('User', request.user)
+        return user.is_superuser and user.username == 'admin'
 
 
 class IsServiceAccount(IsValidUser):
-    def has_permission(self, request, view):
+    def has_permission(self, request: Request, view: APIView) -> bool:
         return super().has_permission(request, view) \
-            and request.user.is_service_account
+            and cast('User', request.user).is_service_account
 
 
 class WithBootstrapToken(permissions.BasePermission):
-    def check_can_register(self):
+    def check_can_register(self) -> bool:
         enabled = settings.SECURITY_SERVICE_ACCOUNT_REGISTRATION
         if enabled == 'auto':
             return time.time() - settings.JUMPSERVER_UPTIME < 300
@@ -44,7 +52,7 @@ class WithBootstrapToken(permissions.BasePermission):
         else:
             return False
 
-    def has_permission(self, request, view):
+    def has_permission(self, request: Request, view: APIView) -> bool:
         authorization = request.META.get('HTTP_AUTHORIZATION', '')
         if not authorization:
             return False
@@ -60,7 +68,7 @@ class WithBootstrapToken(permissions.BasePermission):
 
 
 class ServiceAccountSignaturePermission(permissions.BasePermission):
-    def has_permission(self, request, view):
+    def has_permission(self, request: HttpRequest | Request, view: object) -> bool:
         from authentication.models import AccessKey
         from common.utils.crypto import get_aes_crypto
         signature = request.META.get('HTTP_X_JMS_SVC', '')
@@ -90,21 +98,21 @@ class ServiceAccountSignaturePermission(permissions.BasePermission):
         except Exception:
             return False
 
-    def has_object_permission(self, request, view, obj):
+    def has_object_permission(self, request: Request, view: APIView, obj: object) -> bool:
         return False
 
 
 class IsValidLicense(permissions.BasePermission):
     code = 'license_required'
 
-    def has_permission(self, request, view):
+    def has_permission(self, request: Request, view: APIView) -> bool:
         return settings.XPACK_LICENSE_IS_VALID
 
 
 class IsValidLicenseForWriteAction(permissions.BasePermission):
     """Allow read for all, require valid license for write operations"""
 
-    def has_permission(self, request, view):
+    def has_permission(self, request: Request, view: APIView) -> bool:
         if request.method in permissions.SAFE_METHODS:
             return True
         return settings.XPACK_LICENSE_IS_VALID
@@ -112,7 +120,7 @@ class IsValidLicenseForWriteAction(permissions.BasePermission):
 
 class IsOwnerOrAdminWritable(IsValidUser):
     def has_object_permission(self, request, view, obj):
-        if request.user.is_superuser:
+        if cast('User', request.user).is_superuser:
             return super().has_permission(request, view)
         if request.method != 'GET' and obj.creator != request.user:
             return False

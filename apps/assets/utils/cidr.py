@@ -1,16 +1,25 @@
 from collections import defaultdict
-from ipaddress import ip_address, ip_network
+from collections.abc import Iterable
+from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network, ip_address, ip_network
+from typing import TYPE_CHECKING
+
+from django.db.models import QuerySet
+
+if TYPE_CHECKING:
+    from assets.models import Asset
 
 
-def address_in_networks(address, networks):
+def address_in_networks(
+        address: str | bytes | int | IPv4Address | IPv6Address, networks: Iterable[IPv4Network | IPv6Network],
+) -> bool:
     try:
-        address = ip_address(address)
+        ip = ip_address(address)
     except ValueError:
         return False
-    return any(address in network for network in networks)
+    return any(ip in network for network in networks)
 
 
-def filter_assets_by_cidrs(queryset, cidrs):
+def filter_assets_by_cidrs[AssetT: Asset](queryset: QuerySet[AssetT], cidrs: Iterable[str]) -> QuerySet[AssetT]:
     networks = [ip_network(cidr) for cidr in cidrs]
     # Inspect stored addresses; never expand networks (IPv6 and /0 can be huge).
     matches = [
@@ -20,12 +29,12 @@ def filter_assets_by_cidrs(queryset, cidrs):
     return queryset.filter(pk__in=matches)
 
 
-def assign_assets_to_zones(assets):
+def assign_assets_to_zones(assets: Iterable[Asset]) -> None:
     from assets.models import Zone
 
     assets_by_org = defaultdict(list)
     for asset in assets:
-        if asset.zone_id or not asset.org_id:
+        if getattr(asset, 'zone_id') or not asset.org_id:
             continue
         try:
             address = ip_address(asset.address)
@@ -50,5 +59,5 @@ def assign_assets_to_zones(assets):
         for asset, address in candidates:
             for network, zone_id in rules:
                 if address in network:
-                    asset.zone_id = zone_id
+                    setattr(asset, 'zone_id', zone_id)
                     break

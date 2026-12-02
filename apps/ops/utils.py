@@ -1,6 +1,9 @@
 # ~*~ coding: utf-8 ~*~
 import os
 import uuid
+from collections.abc import Iterable
+from typing import TYPE_CHECKING
+
 from django.conf import settings
 
 from common.utils import get_logger, make_dirs
@@ -9,10 +12,13 @@ from perms.models import PermNode
 from perms.utils import UserPermAssetUtil
 from assets.models import Asset, Node
 
+if TYPE_CHECKING:
+    from users.models import User
+
 logger = get_logger(__file__)
 
 
-def get_task_log_path(base_path, task_id, level=2, create=True):
+def get_task_log_path(base_path: str | os.PathLike[str], task_id: object, level: int = 2, create: bool = True) -> str:
     task_id = str(task_id)
     try:
         uuid.UUID(task_id)
@@ -26,7 +32,7 @@ def get_task_log_path(base_path, task_id, level=2, create=True):
     return path
 
 
-def get_ansible_log_verbosity(verbosity=0):
+def get_ansible_log_verbosity(verbosity: int | None = 0) -> int | None:
     if settings.DEBUG_ANSIBLE:
         return 10
     if verbosity is None and settings.DEBUG:
@@ -34,7 +40,9 @@ def get_ansible_log_verbosity(verbosity=0):
     return verbosity
 
 
-def merge_nodes_and_assets(nodes, assets, user):
+def merge_nodes_and_assets(
+        nodes: Iterable[str | uuid.UUID | Node] | None, assets: list[Asset], user: User,
+) -> list[Asset]:
     if not nodes:
         return assets
     perm_util = UserPermAssetUtil(user=user)

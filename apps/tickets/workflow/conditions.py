@@ -1,7 +1,10 @@
 """Bounded, structured conditions evaluated only against an instance snapshot."""
-from django.utils.translation import gettext
 import math
 import re
+from collections.abc import Iterable, Mapping
+from typing import Any, TypeGuard, cast
+
+from django.utils.translation import gettext
 
 from .errors import WorkflowConfigurationError
 
@@ -11,7 +14,7 @@ MISSING = object()
 RISK_LEVELS = {'low': 0, 'medium': 1, 'high': 2, 'critical': 3}
 
 
-def validate_condition(condition, depth=0):
+def validate_condition(condition: object, depth: int = 0) -> None:
     if depth > 8 or not isinstance(condition, dict):
         raise WorkflowConfigurationError(gettext('Conditions must be objects nested at most eight levels.'))
     groups = {'and', 'or', 'not'} & condition.keys()
@@ -49,20 +52,20 @@ def validate_condition(condition, depth=0):
             raise WorkflowConfigurationError(gettext('Ordered comparisons require a number or a known risk level.'))
 
 
-def is_number(value):
+def is_number(value: object) -> TypeGuard[int | float]:
     try:
-        return type(value) in (int, float) and math.isfinite(value)
+        return (type(value) is int or type(value) is float) and math.isfinite(value)
     except OverflowError:
         return False
 
 
-def values_at_path(context, field):
+def values_at_path(context: Mapping[str, object], field: str) -> list[object]:
     parts = field.split('.')
     # The singular spelling in the domain DSL means each requested asset/account.
     if parts[0] in ('asset', 'account') and parts[0] not in context:
         parts[0] += 's'
 
-    def walk(value, remaining):
+    def walk(value: object, remaining: list[str]) -> list[object]:
         if not remaining:
             return [value]
         if isinstance(value, list):
@@ -74,13 +77,13 @@ def values_at_path(context, field):
     return walk(context, parts)
 
 
-def equal(left, right):
+def equal(left: object, right: object) -> bool:
     if is_number(left) and is_number(right):
         return left == right
     return type(left) is type(right) and left == right
 
 
-def compare(actual, operator, expected, field):
+def compare(actual: object, operator: str, expected: object, field: str) -> bool:
     if operator == 'exists':
         return (actual is not MISSING and actual is not None) == expected
     if actual is MISSING or actual is None:
@@ -91,7 +94,7 @@ def compare(actual, operator, expected, field):
         result = equal(actual, expected)
         return result if operator == 'eq' else not result
     if operator in ('in', 'not_in'):
-        result = any(equal(actual, item) for item in expected)
+        result = any(equal(actual, item) for item in cast(Iterable[object], expected))
         return result if operator == 'in' else not result
     if operator == 'contains':
         if isinstance(actual, list):
@@ -102,17 +105,17 @@ def compare(actual, operator, expected, field):
     if field in ('risk_level', 'risk.level'):
         if not isinstance(actual, str) or actual not in RISK_LEVELS:
             raise WorkflowConfigurationError(gettext('Unknown risk level in the snapshot.'))
-        actual, expected = RISK_LEVELS[actual], RISK_LEVELS[expected]
+        actual, expected = RISK_LEVELS[actual], RISK_LEVELS[cast(str, expected)]
     if not is_number(actual) or not is_number(expected):
         raise WorkflowConfigurationError(gettext('Invalid ordered comparison: {field}.').format(field=field))
     return {'gt': actual > expected, 'gte': actual >= expected,
             'lt': actual < expected, 'lte': actual <= expected}[operator]
 
 
-def evaluate_condition(condition, context):
+def evaluate_condition(condition: object, context: Mapping[str, object]) -> bool:
     validate_condition(condition)
 
-    def evaluate(item):
+    def evaluate(item: dict[str, Any]) -> bool:
         # Evaluate all children so incomplete snapshots never silently select a path.
         if 'and' in item:
             return all([evaluate(child) for child in item['and']])
@@ -125,4 +128,4 @@ def evaluate_condition(condition, context):
         default = 'all' if item['operator'] in ('ne', 'not_in') else 'any'
         return (all if item.get('quantifier', default) == 'all' else any)(results)
 
-    return evaluate(condition)
+    return evaluate(cast(dict[str, Any], condition))

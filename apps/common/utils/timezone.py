@@ -1,43 +1,50 @@
-from datetime import datetime, timedelta
+from collections.abc import Sequence
+from datetime import date, datetime, timedelta
+from typing import TypedDict
 
 from django.utils import timezone as dj_timezone
 from rest_framework.fields import DateTimeField
 
 
-def as_current_tz(dt: datetime):
+class _TimePeriod(TypedDict):
+    id: int | str
+    value: str
+
+
+def as_current_tz(dt: datetime) -> datetime:
     return dt.astimezone(dj_timezone.get_current_timezone())
 
 
-def utc_now():
+def utc_now() -> datetime:
     return dj_timezone.now()
 
 
-def local_now():
+def local_now() -> datetime:
     return dj_timezone.localtime(dj_timezone.now())
 
 
-def local_now_display(fmt='%Y-%m-%d %H:%M:%S'):
+def local_now_display(fmt: str = '%Y-%m-%d %H:%M:%S') -> str:
     return local_now().strftime(fmt)
 
 
-def local_now_filename():
+def local_now_filename() -> str:
     return local_now().strftime('%Y%m%d-%H%M%S')
 
 
-def local_now_date_display(fmt='%Y-%m-%d'):
+def local_now_date_display(fmt: str = '%Y-%m-%d') -> str:
     return local_now().strftime(fmt)
 
 
-def local_zero_hour(fmt='%Y-%m-%d'):
+def local_zero_hour(fmt: str = '%Y-%m-%d') -> datetime:
     return datetime.strptime(local_now().strftime(fmt), fmt)
 
 
-def local_monday():
+def local_monday() -> datetime:
     zero_hour_time = local_zero_hour()
     return zero_hour_time - timedelta(zero_hour_time.weekday())
 
 
-def is_date_more_than(d1, d2, threshold='1d'):
+def is_date_more_than(d1: date | None, d2: date | None, threshold: str = '1d') -> bool:
     if d1 is None:
         return False
     if d2 is None:
@@ -53,11 +60,11 @@ def is_date_more_than(d1, d2, threshold='1d'):
     else:
         raise ValueError('Invalid threshold format')
 
-    delta = dj_timezone.timedelta(**kwargs)
+    delta = timedelta(**kwargs)
     return d1 - d2 > delta
 
 
-def contains_time_period(time_periods, ctime=None):
+def contains_time_period(time_periods: Sequence[_TimePeriod] | None, ctime: datetime | None = None) -> bool:
     """
     time_periods: [{"id": 1, "value": "00:00~07:30、10:00~13:00"}, {"id": 2, "value": "00:00~00:00"}]
     """

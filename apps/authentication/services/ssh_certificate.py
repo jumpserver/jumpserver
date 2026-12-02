@@ -1,4 +1,5 @@
 import time
+from typing import TYPE_CHECKING, TypedDict, cast
 
 import sshpubkeys
 from django.conf import settings
@@ -11,12 +12,25 @@ from accounts.exceptions import SSHCertificateSigningException
 from assets.const import Protocol
 from common.utils import get_logger, validate_ssh_public_key
 
+if TYPE_CHECKING:
+    from accounts.models import Account
+    from authentication.models import ConnectionToken
+
 logger = get_logger(__name__)
 
 __all__ = ['sign_connection_token_ssh_certificate', 'get_ssh_ca_client']
 
 
-def get_ssh_ca_client(config=None):
+class SSHCertificate(TypedDict):
+    signed_key: str
+    serial_number: str | int
+    lease_duration: int
+    key_id: str
+    principal: str
+    public_key_fingerprint: str
+
+
+def get_ssh_ca_client(config: object = None) -> OpenBaoSSHCAClient:
     config = config or settings
     addr = getattr(config, 'SSH_CA_OPENBAO_ADDR', '') or getattr(
         config, 'VAULT_OPENBAO_ADDR', ''
@@ -42,7 +56,7 @@ def get_ssh_ca_client(config=None):
     )
 
 
-def _validate_public_key(public_key):
+def _validate_public_key(public_key: str | None) -> str:
     if public_key and len(public_key) > 16384:
         raise ValidationError({'public_key': _('SSH public key is too long')})
     if not public_key or not validate_ssh_public_key(public_key):
@@ -57,7 +71,7 @@ def _validate_public_key(public_key):
     return key.hash_sha256()
 
 
-def _get_ttl(token):
+def _get_ttl(token: ConnectionToken) -> int:
     configured_ttl = int(getattr(settings, 'SSH_CA_OPENBAO_TTL', 300) or 300)
     permission_ttl = int(token.expire_at - time.time())
     if permission_ttl <= 0:
@@ -65,11 +79,11 @@ def _get_ttl(token):
     return max(1, min(configured_ttl, permission_ttl))
 
 
-def sign_connection_token_ssh_certificate(token, public_key):
+def sign_connection_token_ssh_certificate(token: ConnectionToken, public_key: str) -> SSHCertificate:
     if not getattr(settings, 'SSH_CA_ENABLED', False):
         raise SSHCertificateSigningException(_('SSH certificate signing is disabled'))
 
-    account = token.account_object
+    account = cast('Account | None', token.account_object)
     if not account or account.secret_type != SecretType.SSH_CERTIFICATE:
         raise ValidationError(_('The account does not use SSH certificate authentication'))
     if account.is_virtual():
@@ -114,9 +128,9 @@ def sign_connection_token_ssh_certificate(token, public_key):
         token.id, account.id, account.full_username,
         result.get('serial_number', ''), fingerprint, result.get('lease_duration', ttl),
     )
-    return {
+    return cast(SSHCertificate, {
         **result,
         'key_id': key_id,
         'principal': account.full_username,
         'public_key_fingerprint': fingerprint,
-    }
+    })

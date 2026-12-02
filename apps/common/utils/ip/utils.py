@@ -1,15 +1,26 @@
 import ipaddress
 import socket
+from collections.abc import Iterable as _Iterable
 from ipaddress import ip_network, ip_address
+from typing import cast as _cast
 
 from django.conf import settings
+from django.utils.functional import Promise as _Promise
 from django.utils.translation import gettext_lazy as _
 
 from .geoip import get_ip_city_by_geoip
 from .ipip import get_ip_city_by_ipip
 
 
-def is_ip_address(address):
+type _IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
+type _AddressInput = str | bytes | int | _IPAddress
+type _NetworkInput = (
+    _AddressInput | tuple[_AddressInput] | tuple[_AddressInput, int]
+    | ipaddress.IPv4Network | ipaddress.IPv6Network
+)
+
+
+def is_ip_address(address: _AddressInput) -> bool:
     """ 192.168.10.1 """
     try:
         ip_address(address)
@@ -19,7 +30,7 @@ def is_ip_address(address):
         return True
 
 
-def is_ip_network(ip):
+def is_ip_network(ip: _NetworkInput) -> bool:
     """ 192.168.1.0/24 """
     try:
         ip_network(ip)
@@ -29,21 +40,20 @@ def is_ip_network(ip):
         return True
 
 
-def is_ip_segment(ip):
+def is_ip_segment(ip: str) -> bool:
     """ 10.1.1.1-10.1.1.20 """
     endpoints = ip.split('-')
     return len(endpoints) == 2 and all(is_ip_address(endpoint) for endpoint in endpoints)
 
 
-def in_ip_segment(ip, ip_segment):
+def in_ip_segment(ip: _AddressInput, ip_segment: str) -> bool:
     ip1, ip2 = ip_segment.split('-')
-    ip1 = int(ip_address(ip1))
-    ip2 = int(ip_address(ip2))
-    ip = int(ip_address(ip))
-    return min(ip1, ip2) <= ip <= max(ip1, ip2)
+    endpoints = int(ip_address(ip1)), int(ip_address(ip2))
+    address = int(ip_address(ip))
+    return min(endpoints) <= address <= max(endpoints)
 
 
-def contains_ip(ip, ip_group):
+def contains_ip(ip: _AddressInput, ip_group: _Iterable[str]) -> bool:
     """
     ip_group:
     [192.168.10.1, 192.168.1.0/24, 10.1.1.1-10.1.1.20, 2001:db8:2de::e13, 2001:db8:1a:1110::/64.]
@@ -91,7 +101,7 @@ def is_ip(self, ip, rule_value):
         return ip.startswith(rule_value)
 
 
-def get_ip_city(ip):
+def get_ip_city(ip: object) -> str | _Promise:
     if not ip or not isinstance(ip, str):
         return _("Invalid address")
     if ':' in ip:
@@ -109,16 +119,14 @@ def get_ip_city(ip):
     return get_ip_city_by_geoip(ip)
 
 
-def lookup_domain(domain):
+def lookup_domain(domain: str) -> tuple[str | None, str]:
     try:
         addrinfos = socket.getaddrinfo(
             domain, None, socket.AF_UNSPEC, socket.SOCK_DGRAM
         )
         family, _, _, _, sockaddr = addrinfos[0]
-        if family == socket.AF_INET:
-            return sockaddr[0], ''
-        if family == socket.AF_INET6:
-            return sockaddr[0], ''
+        if family in (socket.AF_INET, socket.AF_INET6):
+            return _cast(str, sockaddr[0]), ''
         return domain, ''
     except Exception as e:
         return None, f'Cannot resolve {domain}: Unknown host, {e}'

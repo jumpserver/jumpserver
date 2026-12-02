@@ -1,14 +1,21 @@
 # -*- coding: utf-8 -*-
 #
 import os
+from typing import TypedDict, cast
+
 from django.conf import settings
 import ipdb
 
 __all__ = ['get_ip_city_by_ipip']
-ipip_db = None
+ipip_db: ipdb.City | None = None
 
 
-def init_ipip_db():
+class IpipCity(TypedDict):
+    city: str
+    country: str
+
+
+def init_ipip_db() -> None:
     global ipip_db
     if ipip_db is not None:
         return
@@ -21,11 +28,11 @@ def init_ipip_db():
     ipip_db = ipdb.City(ipip_db_path)
 
 
-def get_ip_city_by_ipip(ip):
+def get_ip_city_by_ipip(ip: str) -> IpipCity | None:
     init_ipip_db()
 
     try:
-        info = ipip_db.find_info(ip, 'CN')
+        info = cast(ipdb.City, ipip_db).find_info(ip, 'CN')
     except ValueError:
         return None
     if not info:

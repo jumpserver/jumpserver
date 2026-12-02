@@ -1,9 +1,12 @@
 import stat
 import shutil
 from contextlib import nullcontext
+from os import PathLike
 from pathlib import Path
+from typing import BinaryIO, cast
+from zipfile import ZipFile, BadZipFile, ZipInfo
+
 from rest_framework.exceptions import ValidationError
-from zipfile import ZipFile, BadZipFile
 
 
 # -------------------------
@@ -22,7 +25,7 @@ class ZipSecurityError(ValidationError):
 # -------------------------
 # 工具函数
 # -------------------------
-def _is_symlink(zip_info):
+def _is_symlink(zip_info: ZipInfo) -> bool:
     return stat.S_ISLNK(zip_info.external_attr >> 16)
 
 
@@ -34,18 +37,19 @@ def _is_safe_path(base_dir: Path, target: Path) -> bool:
         return str(target.resolve()).startswith(str(base_dir.resolve()))
 
 
-def _verify_signature(zip_path: Path, sig_path: Path, public_key_pem: bytes):
+def _verify_signature(zip_path: Path, sig_path: Path, public_key_pem: bytes) -> None:
     """
     示例：RSA + SHA256
     你可以替换成你们自己的验签逻辑
     """
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import padding
+    from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 
     data = zip_path.read_bytes()
     signature = sig_path.read_bytes()
 
-    public_key = serialization.load_pem_public_key(public_key_pem)
+    public_key = cast(RSAPublicKey, serialization.load_pem_public_key(public_key_pem))
 
     public_key.verify(
         signature,
@@ -56,13 +60,13 @@ def _verify_signature(zip_path: Path, sig_path: Path, public_key_pem: bytes):
 
 
 def validate_zip_file(
-    zip_file,
+    zip_file: str | PathLike[str] | BinaryIO | ZipFile,
     *,
-    max_files=MAX_FILES,
-    max_single_file_size=MAX_SINGLE_FILE_SIZE,
-    max_total_size=MAX_TOTAL_SIZE,
-    max_compression_ratio=MAX_COMPRESSION_RATIO,
-):
+    max_files: int = MAX_FILES,
+    max_single_file_size: int = MAX_SINGLE_FILE_SIZE,
+    max_total_size: int = MAX_TOTAL_SIZE,
+    max_compression_ratio: float = MAX_COMPRESSION_RATIO,
+) -> list[ZipInfo]:
     """Validate a ZIP path, binary stream or open ZipFile without extracting it."""
     try:
         archive = nullcontext(zip_file) if isinstance(zip_file, ZipFile) else ZipFile(zip_file)
@@ -103,12 +107,12 @@ def validate_zip_file(
 
 
 def safe_extract_zip(
-    zip_path: str | Path,
-    extract_dir: str | Path,
-    zip_sign_path: str | Path | None = None,
+    zip_path: str | PathLike[str],
+    extract_dir: str | PathLike[str],
+    zip_sign_path: str | PathLike[str] | None = None,
     *,
     public_key_pem: bytes | None = None,
-):
+) -> None:
     """
     安全解压 zip
 

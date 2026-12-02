@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 
-def main():
+def main() -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'apps'))
     from common.migration_checks import check_migration_numbers
 

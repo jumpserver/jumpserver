@@ -6,18 +6,27 @@ import requests
 import zipfile
 
 from hashlib import md5
+from collections.abc import Iterable
+from os import PathLike
+from typing import BinaryIO
 
 from django.conf import settings
 
 
-def create_csv_file(filename, headers, rows, ):
+def create_csv_file(
+        filename: str | PathLike[str], headers: Iterable[object], rows: Iterable[Iterable[object]],
+) -> None:
     with open(filename, 'w', encoding='utf-8-sig') as f:
         w = csv.writer(f)
         w.writerow(headers)
         w.writerows(rows)
 
 
-def encrypt_and_compress_zip_file(filename, secret_password, encrypted_filenames):
+def encrypt_and_compress_zip_file(
+        filename: str | PathLike[str] | BinaryIO,
+        secret_password: str | bytes | None,
+        encrypted_filenames: Iterable[str | PathLike[str]],
+) -> None:
     with pyzipper.AESZipFile(
             filename, 'w', compression=pyzipper.ZIP_LZMA, encryption=pyzipper.WZ_AES
     ) as zf:
@@ -29,7 +38,7 @@ def encrypt_and_compress_zip_file(filename, secret_password, encrypted_filenames
                 zf.writestr(os.path.basename(encrypted_filename), f.read())
 
 
-def zip_files(output_file, file_list):
+def zip_files(output_file: str | PathLike[str] | BinaryIO, file_list: Iterable[str | PathLike[str]]) -> None:
     """
     将多个文件打包成zip文件
     Args:
@@ -43,7 +52,7 @@ def zip_files(output_file, file_list):
             zipf.write(file, arcname=os.path.basename(file))
 
 
-def download_file(src, path):
+def download_file(src: str, path: str | PathLike[str]) -> None:
     with requests.get(src, stream=True) as r:
         r.raise_for_status()
         with open(path, 'wb') as f:
@@ -51,7 +60,7 @@ def download_file(src, path):
                 f.write(chunk)
 
 
-def save_content_to_temp_path(content, file_mode=0o400):
+def save_content_to_temp_path(content: str | None, file_mode: int = 0o400) -> str | None:
     if not content:
         return
 

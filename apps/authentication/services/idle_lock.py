@@ -1,9 +1,14 @@
+from collections.abc import Mapping
+from typing import TypedDict, cast
+from uuid import UUID
+
 from django.conf import settings
 from django.core.cache import cache
 from django.db.models import IntegerField, Q
 from django.db.models.functions import Cast
 
 from users.models import Preference
+from authentication.services.client_login_types import ClientLoginPolicy
 
 
 IDLE_LOCK_SETTINGS = {
@@ -16,7 +21,38 @@ IDLE_LOCK_CATEGORY = 'security'
 IDLE_LOCK_LIMITS_CACHE_KEY = 'idle-lock-limits:v1'
 
 
-def idle_lock_limits(*, use_cache=False):
+class IdleLockLimits(TypedDict):
+    web_idle_lock_time: int
+    client_idle_lock_time: int
+    client_max_session_time: int
+
+
+class PersonalClientLoginPolicy(ClientLoginPolicy):
+    idle_lock_time_limit: int
+    idle_lock_time_user: int | None
+    max_session_time_limit: int
+    max_session_time_user: int | None
+    reauth_on_exit_required: bool
+    reauth_on_exit_user: bool | None
+
+
+class IdleLockPreferences(TypedDict):
+    web_idle_lock_time: int | None
+    web_idle_lock_limit: int
+    effective_web_idle_lock_time: int
+    client_idle_lock_time: int | None
+    client_idle_lock_limit: int
+    effective_client_idle_lock_time: int
+    client_max_session_time: int | None
+    client_max_session_limit: int
+    effective_client_max_session_time: int
+    client_reauth_on_exit: bool | None
+    client_reauth_on_exit_required: bool
+    effective_client_reauth_on_exit: bool
+    client_login_policy: PersonalClientLoginPolicy
+
+
+def idle_lock_limits(*, use_cache: bool = False) -> IdleLockLimits:
     if use_cache:
         limits = cache.get(IDLE_LOCK_LIMITS_CACHE_KEY)
         if limits is not None:
@@ -29,23 +65,25 @@ def idle_lock_limits(*, use_cache=False):
     limits = {key: int(values[name]) for key, name in TIME_SETTINGS.items()}
     if use_cache:
         cache.set(IDLE_LOCK_LIMITS_CACHE_KEY, limits, timeout=60)
-    return limits
+    return cast(IdleLockLimits, limits)
 
 
-def personal_idle_lock_time(user_id, name):
+def personal_idle_lock_time(user_id: UUID | str, name: str) -> int | None:
     value = Preference.objects.filter(
         user_id=user_id, category=IDLE_LOCK_CATEGORY, name=name,
     ).values_list('value', flat=True).first()
     return int(value) if value is not None else None
 
 
-def effective_idle_lock_time(maximum, personal):
+def effective_idle_lock_time(maximum: int, personal: int | None) -> int:
     if maximum == 0:
         return personal or 0
     return maximum if personal in (None, 0) else min(personal, maximum)
 
 
-def personal_client_login_policy(user_id, policy, *, preferences=None):
+def personal_client_login_policy(
+        user_id: UUID | str, policy: ClientLoginPolicy, *, preferences: Mapping[str, str | int] | None = None,
+) -> PersonalClientLoginPolicy:
     if preferences is None:
         preferences = dict(Preference.objects.filter(
             user_id=user_id, category=IDLE_LOCK_CATEGORY, name__in=PERSONAL_SETTINGS,
@@ -60,10 +98,10 @@ def personal_client_login_policy(user_id, policy, *, preferences=None):
     personal = bool(int(preferences['client_reauth_on_exit'])) if 'client_reauth_on_exit' in preferences else None
     result.update(reauth_on_exit=policy['reauth_on_exit'] or bool(personal),
                   reauth_on_exit_required=policy['reauth_on_exit'], reauth_on_exit_user=personal)
-    return result
+    return cast(PersonalClientLoginPolicy, result)
 
 
-def idle_lock_preferences(user_id):
+def idle_lock_preferences(user_id: UUID | str) -> IdleLockPreferences:
     from authentication.services.client_login_session import client_login_policy
 
     policy = personal_client_login_policy(user_id, client_login_policy(use_cache=False))
@@ -86,7 +124,7 @@ def idle_lock_preferences(user_id):
     }
 
 
-def clamp_idle_lock_preferences(setting_name, maximum):
+def clamp_idle_lock_preferences(setting_name: str, maximum: int) -> None:
     if maximum <= 0:
         return
     for name, setting in TIME_SETTINGS.items():

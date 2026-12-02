@@ -1,7 +1,7 @@
 from django.utils.translation import gettext, gettext_noop
 
 
-def translate_value(value):
+def translate_value(value: str | None) -> str | None:
     if not value:
         return value
     sps = ['. ', ': ']
@@ -14,34 +14,33 @@ def translate_value(value):
     return gettext(tpl + sp) + data
 
 
-def i18n_fmt(tpl, *args):
+def i18n_fmt(tpl: str, *args: object) -> str:
     if '%' not in tpl:
         raise ValueError('Invalid template, should contains %')
     if not args:
         return tpl
 
-    args = [str(arg) for arg in args]
-    args = [arg.replace(', ', ' ') for arg in args]
+    formatted_args = [str(arg) for arg in args]
+    formatted_args = [arg.replace(', ', ' ') for arg in formatted_args]
 
     try:
-        tpl % tuple(args)
+        _ = tpl % tuple(formatted_args)
     except TypeError:
-        raise ValueError('Invalid template, args not match: {} {}'.format(tpl, args))
-    return tpl + ' % ' + ', '.join(args)
+        raise ValueError('Invalid template, args not match: {} {}'.format(tpl, formatted_args))
+    return tpl + ' % ' + ', '.join(formatted_args)
 
 
-def i18n_trans(s):
+def i18n_trans(s: str) -> str:
     if ' % ' not in s:
         return gettext(s)
     tpl, args = s.split(' % ', 1)
-    args = args.split(', ')
-    args = [gettext(arg) for arg in args]
+    translated_args = [gettext(arg) for arg in args.split(', ')]
     try:
-        return gettext(tpl) % tuple(args)
+        return gettext(tpl) % tuple(translated_args)
     except TypeError:
         return gettext(tpl)
 
 
-def hello():
+def hello() -> None:
     log = i18n_fmt(gettext_noop('Hello %s'), 'world')
     print(i18n_trans(log))

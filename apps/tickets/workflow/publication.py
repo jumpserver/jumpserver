@@ -11,7 +11,9 @@ from .errors import WorkflowConfigurationError, WorkflowConflict
 
 
 @transaction.atomic
-def publish_workflow(workflow, definition, *, actor=None, expected_version=None):
+def publish_workflow(
+        workflow: Workflow, definition: object, *, actor: object = None, expected_version: int | None = None,
+) -> WorkflowVersion:
     definition = validate_definition(definition)
     workflow = Workflow.objects.select_for_update().get(pk=workflow.pk)
     if workflow.archived:
@@ -46,10 +48,11 @@ def publish_workflow(workflow, definition, *, actor=None, expected_version=None)
         valid_ids = {str(pk) for pk in available_users(workflow.org_id).filter(pk__in=cc_user_ids).values_list('pk', flat=True)}
         if valid_ids != cc_user_ids:
             raise WorkflowConfigurationError(gettext('CC recipients must be active organization members.'))
-    current = workflow.active_version.number if workflow.active_version_id else 0
+    current = workflow.active_version.number if getattr(workflow, 'active_version_id') else 0
     if expected_version is not None and expected_version != current:
         raise WorkflowConflict(gettext('A newer version was published. Reload before publishing.'))
-    number = (workflow.versions.aggregate(latest=Max('number'))['latest'] or 0) + 1
+    versions = getattr(workflow, 'versions')
+    number = (versions.aggregate(latest=Max('number'))['latest'] or 0) + 1
     version = WorkflowVersion.objects.create(
         workflow=workflow, number=number, created_by=str(actor)[:128] if actor else '',
     )

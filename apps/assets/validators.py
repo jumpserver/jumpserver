@@ -10,7 +10,7 @@ _JINJA_DELIMITER_RE = re.compile(r'\{\{|\}\}|\{%|%\}|\{#|#\}')
 _HOST_LABEL_RE = re.compile(r'^(?!-)[A-Za-z0-9_-]{1,63}(?<!-)$')
 
 
-def validate_asset_address(value):
+def validate_asset_address(value: object) -> None:
     if not isinstance(value, str):
         raise ValidationError(_('Invalid address'))
 
@@ -35,7 +35,7 @@ def validate_asset_address(value):
         )
 
 
-def validate_ip_or_hostname(value):
+def validate_ip_or_hostname(value: str) -> None:
     try:
         ipaddress.ip_address(value)
         return
@@ -60,7 +60,7 @@ def validate_ip_or_hostname(value):
         raise ValidationError(_('Enter a valid IP address or hostname'))
 
 
-def normalize_web_origin(value):
+def normalize_web_origin(value: object) -> str:
     message = _('Enter an HTTP/HTTPS origin without a path, credentials or wildcard.')
     if not isinstance(value, str) or len(value) > 512 or re.search(r'[\s\\%*?#]', value):
         raise ValidationError(message)
@@ -83,7 +83,7 @@ def normalize_web_origin(value):
         raise ValidationError(message)
 
 
-def validate_web_script(value):
+def validate_web_script(value: object) -> None:
     if not isinstance(value, list) or len(value) > 128:
         raise ValidationError(_('Enter at most 128 script steps.'))
     numbers = set()
