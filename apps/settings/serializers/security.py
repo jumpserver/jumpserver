@@ -25,18 +25,14 @@ class SecurityPasswordRuleSerializer(serializers.Serializer):
         min_value=1, max_value=99999, required=True,
         label=_('Admin password expiration (day)'),
         help_text=_(
-            'If the admin does not update the password during the time, '
-            'the admin password will expire failure;The password expiration reminder mail will be '
-            'automatic sent to the admin by system within 5 days (daily) before the password expires'
+            'Set how long administrator passwords remain valid'
         )
     )
     SECURITY_PASSWORD_EXPIRATION_TIME = serializers.IntegerField(
         min_value=1, max_value=99999, required=True,
         label=_('User password expiration (day)'),
         help_text=_(
-            'If the user does not update the password during the time, '
-            'the user password will expire failure;The password expiration reminder mail will be '
-            'automatic sent to the user by system within 5 days (daily) before the password expires'
+            'Set how long user passwords remain valid'
         )
     )
     SECURITY_EXPIRED_TOKEN_RECORD_KEEP_DAYS = serializers.IntegerField(
@@ -117,18 +113,13 @@ class SecurityLoginLimitSerializer(serializers.Serializer):
     ONLY_ALLOW_EXIST_USER_AUTH = serializers.BooleanField(
         required=False, default=False, label=_("Only exist user login"),
         help_text=_(
-            "If enabled, non-existent users will not be allowed to log in; if disabled, "
-            "users of other authentication methods except local authentication methods are allowed "
-            "to log in and automatically create users (if the user does not exist)"
+            'Allow only users who already exist in JumpServer to sign in'
         )
     )
     ONLY_ALLOW_AUTH_FROM_SOURCE = serializers.BooleanField(
         required=False, default=False, label=_("Only from source login"),
         help_text=_(
-            "If it is enabled, the user will only authenticate to the source when logging in; "
-            "if it is disabled, the user will authenticate all the enabled authentication methods "
-            "in a certain order when logging in, and as long as one of the authentication methods is successful, "
-            "they can log in directly"
+            'Authenticate users only through the method associated with their source'
         )
     )
 
@@ -157,25 +148,20 @@ class SecurityAuthSerializer(serializers.Serializer):
         help_text=_('Email as a method for multi-factor authentication')
     )
     OTP_ISSUER_NAME = serializers.CharField(
-        required=False, max_length=16, label=_('OTP issuer name'),
+        required=False, max_length=32, label=_('OTP issuer name'),
     )
     OTP_VALID_WINDOW = serializers.IntegerField(
         min_value=0, max_value=10,
         label=_("OTP valid window"),
         help_text=_(
-            "Allows clock differences between the authenticator and the server. Each time step is 30 seconds. "
-            "A value of 2 accepts codes from the current step and the 2 steps before and after it "
-            "(5 steps in total); 0 accepts only the current step."
+            'Allow clock differences between the authenticator and server in 30-second steps'
         )
     )
     SECURITY_MFA_VERIFY_TTL = serializers.IntegerField(
         min_value=5, max_value=60 * 60 * 10,
         label=_("MFA verify TTL"),
         help_text=_(
-            "Applies to MFA confirmation for sensitive operations, such as viewing asset account passwords "
-            "and resetting user MFA. After successful verification, the same user in the same session "
-            "can perform these operations without repeating MFA until the validity period expires. "
-            "The period starts at verification and is not extended by subsequent operations."
+            'Reuse successful MFA verification for sensitive operations in the same session until it expires'
         )
     )
     SECURITY_MFA_IN_LOGIN_PAGE = serializers.BooleanField(
@@ -209,9 +195,7 @@ class SecurityAuthSerializer(serializers.Serializer):
         min_value=30, max_value=99999, required=False,
         label=_('Automatically disable inactive users'),
         help_text=_(
-            "Checked daily. Users who have neither logged in nor used an API key for the configured number "
-            "of days are automatically disabled, except for the built-in admin user. "
-            "A value of 999 days or more disables automatic deactivation."
+            'Disable inactive users based on their last login or API key use; 999 days or more disables this feature'
         )
     )
 
@@ -242,17 +226,13 @@ class SecuritySessionSerializer(serializers.Serializer):
     SESSION_COOKIE_AGE = serializers.IntegerField(
         min_value=300, max_value=31536000, required=False, label=_('Web session lifetime (second)'),
         help_text=_(
-            'When renewal is disabled, the login expires after this duration, even if the session is saved or identity is verified again. '
-            'When renewal is enabled, each renewal grants this duration again. '
-            'Changes apply to new logins without restarting Core.'
+            'Set how long a login or renewed session remains valid'
         ),
     )
     SESSION_RENEW_ON_REQUEST = serializers.BooleanField(
         required=False, label=_('Renew session on request'),
         help_text=_(
-            'Requests can extend the session at most once per minute. Background business requests also count; '
-            'profile, online-status and lock-status polling do not. '
-            'Disabled: the expiry time stays fixed. Changes apply to new logins without restarting Core.'
+            'Allow eligible requests to extend the login session'
         ),
     )
     SECURITY_CLIENT_REAUTH_ON_EXIT = serializers.BooleanField(
@@ -266,28 +246,21 @@ class SecuritySessionSerializer(serializers.Serializer):
         min_value=0, max_value=99999, required=False,
         label=_('Maximum client login lifetime (minute)'),
         help_text=_(
-            '0 means unlimited. Counted from login. Sign in again when it expires; activity does not extend '
-            'it. A login already overdue after a change gets up to 10 more minutes.'
+            'Require a new login after the maximum session duration; 0 means unlimited'
         ),
     )
     SECURITY_CLIENT_IDLE_LOCK_TIME = serializers.IntegerField(
         min_value=0, max_value=99999, required=False,
         label=_('Client idle screen lock (minute)'),
         help_text=_(
-            '0 disables automatic locking. Locks after the idle timeout. Switching accounts does not reset '
-            'the previous account’s idle time. Enter the lock password to unlock. '
-            'External application windows are not protected.'
+            'Lock the client after the idle timeout; 0 disables automatic locking'
         ),
     )
     SECURITY_WEB_IDLE_LOCK_TIME = serializers.IntegerField(
         min_value=0, max_value=99999, required=False,
         label=_('Web idle screen lock (minute)'),
         help_text=_(
-            '0 disables idle locking. Locks the console and Web terminal after the specified idle time. '
-            'Enter the lock password to unlock. With idle locking enabled, closing all pages also locks this login '
-            'after 10 seconds. Close-page sign-out takes priority. Refreshing or reopening within 10 seconds cancels this. '
-            'Administrator settings are defaults and limits. Users may choose stricter settings; otherwise they follow '
-            'the administrator.'
+            'Lock the console and Web terminal after the idle timeout; 0 disables automatic locking'
         ),
     )
     SECURITY_WATERMARK_ENABLED = serializers.BooleanField(
@@ -322,10 +295,7 @@ class SecuritySessionSerializer(serializers.Serializer):
     SESSION_EXPIRE_AT_BROWSER_CLOSE = serializers.BooleanField(
         required=False, default=False, label=_('Log in again when the browser closes'),
         help_text=_(
-            'End this login 10 seconds after all console and Web terminal pages for it close. '
-            'Refreshing or reopening a page within 10 seconds cancels sign-out. '
-            'A browser crash may prevent the close report; use Sign out to reliably end the login. '
-            'Changes apply to new logins.'
+            'Sign out 10 seconds after all console and Web terminal pages for this login close'
         )
     )
     VIEW_ASSET_ONLINE_SESSION_INFO = serializers.BooleanField(

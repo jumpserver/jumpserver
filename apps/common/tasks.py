@@ -14,13 +14,14 @@ from .utils import get_logger
 logger = get_logger(__file__)
 
 
-def get_email_connection(**kwargs):
+def get_email_connection(protocol=None, **kwargs):
     email_backend_map = {
         'smtp': 'jumpserver.rewriting.smtp.EmailBackend',
         'exchange': 'jumpserver.rewriting.exchange.EmailBackend'
     }
     return get_connection(
-        backend=email_backend_map.get(settings.EMAIL_PROTOCOL), **kwargs
+        backend=email_backend_map.get(settings.EMAIL_PROTOCOL if protocol is None else protocol),
+        **kwargs
     )
 
 

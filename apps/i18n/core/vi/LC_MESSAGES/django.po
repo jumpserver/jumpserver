@@ -19088,3 +19088,99 @@ msgstr "Chứng chỉ CA định dạng PEM dùng để xác thực chứng ch�
 #: accounts/automations/change_secret/manager.py:66
 msgid "The currently managed password is required when AD passwords are changed with the current password"
 msgstr "Cần mật khẩu đang được quản lý khi đổi mật khẩu AD bằng mật khẩu hiện tại"
+
+#: settings/api/email.py:133
+msgid "Email server authentication failed"
+msgstr "Xác thực máy chủ email không thành công"
+
+#: settings/api/email.py:135
+msgid "The email server rejected the sender"
+msgstr "Máy chủ email đã từ chối người gửi"
+
+#: settings/api/email.py:137
+msgid "The email server rejected the recipient"
+msgstr "Máy chủ email đã từ chối người nhận"
+
+#: settings/api/email.py:139
+msgid "Unable to establish a secure connection to the email server"
+msgstr "Không thể thiết lập kết nối bảo mật với máy chủ email"
+
+#: settings/api/email.py:141
+msgid "Unable to resolve the email server address"
+msgstr "Không thể phân giải địa chỉ máy chủ email"
+
+#: settings/api/email.py:143
+msgid "Unable to connect to the email server"
+msgstr "Không thể kết nối với máy chủ email"
+
+#: settings/api/email.py:145
+msgid "Unable to send the test email. Check the email server settings"
+msgstr "Không thể gửi email thử nghiệm. Hãy kiểm tra cấu hình máy chủ email"
+
+#: settings/serializers/msg.py:233 settings/serializers/msg.py:271
+msgid "Invalid choice"
+msgstr "Lựa chọn không hợp lệ"
+
+#: settings/serializers/msg.py:250
+msgid "Enter a valid server address"
+msgstr "Nhập địa chỉ máy chủ hợp lệ"
+
+#: settings/serializers/msg.py:267
+msgid "Implicit TLS and STARTTLS cannot be enabled together"
+msgstr "Không thể bật đồng thời TLS ngầm định và STARTTLS"
+
+#: settings/serializers/msg.py:258
+msgid "Enter a valid email address."
+msgstr "Nhập địa chỉ email hợp lệ."
+
+#: settings/serializers/security.py:27
+msgid "Set how long administrator passwords remain valid"
+msgstr "Đặt thời hạn hiệu lực của mật khẩu quản trị viên"
+
+#: settings/serializers/security.py:34
+msgid "Set how long user passwords remain valid"
+msgstr "Đặt thời hạn hiệu lực của mật khẩu người dùng"
+
+#: settings/serializers/security.py:115
+msgid "Allow only users who already exist in JumpServer to sign in"
+msgstr "Chỉ cho phép người dùng đã tồn tại trong JumpServer đăng nhập"
+
+#: settings/serializers/security.py:121
+msgid "Authenticate users only through the method associated with their source"
+msgstr "Chỉ xác thực người dùng bằng phương thức tương ứng với nguồn của họ"
+
+#: settings/serializers/security.py:156
+msgid "Allow clock differences between the authenticator and server in 30-second steps"
+msgstr "Cho phép chênh lệch đồng hồ giữa ứng dụng xác thực và máy chủ theo từng khoảng 30 giây"
+
+#: settings/serializers/security.py:163
+msgid "Reuse successful MFA verification for sensitive operations in the same session until it expires"
+msgstr "Tái sử dụng kết quả xác thực MFA thành công cho các thao tác nhạy cảm trong cùng phiên cho đến khi hết hạn"
+
+#: settings/serializers/security.py:197
+msgid "Disable inactive users based on their last login or API key use; 999 days or more disables this feature"
+msgstr "Vô hiệu hóa người dùng không hoạt động dựa trên lần đăng nhập hoặc sử dụng khóa API gần nhất; đặt từ 999 ngày trở lên để tắt tính năng này"
+
+#: settings/serializers/security.py:228
+msgid "Set how long a login or renewed session remains valid"
+msgstr "Đặt thời hạn hiệu lực của phiên đăng nhập mới hoặc được gia hạn"
+
+#: settings/serializers/security.py:234
+msgid "Allow eligible requests to extend the login session"
+msgstr "Cho phép các yêu cầu đủ điều kiện gia hạn phiên đăng nhập"
+
+#: settings/serializers/security.py:248
+msgid "Require a new login after the maximum session duration; 0 means unlimited"
+msgstr "Yêu cầu đăng nhập lại khi đạt thời lượng phiên tối đa; 0 nghĩa là không giới hạn"
+
+#: settings/serializers/security.py:255
+msgid "Lock the client after the idle timeout; 0 disables automatic locking"
+msgstr "Khóa ứng dụng khách khi hết thời gian chờ không hoạt động; 0 để tắt khóa tự động"
+
+#: settings/serializers/security.py:262
+msgid "Lock the console and Web terminal after the idle timeout; 0 disables automatic locking"
+msgstr "Khóa bảng điều khiển và thiết bị đầu cuối web khi hết thời gian chờ không hoạt động; 0 để tắt khóa tự động"
+
+#: settings/serializers/security.py:297
+msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
+msgstr "Đăng xuất sau 10 giây kể từ khi đóng tất cả các trang bảng điều khiển và thiết bị đầu cuối web của phiên đăng nhập này"

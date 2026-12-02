@@ -1,73 +1,148 @@
 # -*- coding: utf-8 -*-
 #
 
-from smtplib import SMTPSenderRefused
+import socket
+import ssl
+from smtplib import SMTPAuthenticationError, SMTPRecipientsRefused, SMTPSenderRefused
 
 from django.conf import settings
 from django.core.mail import send_mail
+from django.db import transaction
+from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
 from rest_framework.views import Response, APIView
 
+from common.serializers import EmptySerializer
 from common.tasks import get_email_connection as get_connection
 from common.utils import get_logger
+from rbac.permissions import RBACPermission
 from .. import serializers
+from ..email_settings import (
+    email_settings_lock, get_email_connection_settings, get_email_tls_settings,
+)
+from ..models import Setting
 
 logger = get_logger(__file__)
 
-__all__ = ['MailTestingAPI']
+__all__ = [
+    'MailTestingAPI', 'MailCertificatePreviewAPI', 'MailCertificateClearAPI',
+    'MailPasswordClearAPI',
+]
+
+
+class MailCertificatePreviewAPI(APIView):
+    serializer_class = serializers.EmailCertificatePreviewSerializer
+    rbac_perms = {'POST': 'settings.change_email'}
+
+    def post(self, request):
+        serializer = self.serializer_class(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(serializer.summary)
+
+
+@method_decorator(transaction.non_atomic_requests, name='dispatch')
+class MailCertificateClearAPI(APIView):
+    serializer_class = EmptySerializer
+    permission_classes = (RBACPermission,)
+    rbac_perms = {'POST': 'settings.change_email'}
+
+    def post(self, request):
+        serializer = self.serializer_class(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with email_settings_lock(), transaction.atomic():
+            current = get_email_tls_settings()
+            verify_mode = current['EMAIL_CERT_VERIFY_MODE']
+            # Clearing the stored material does not change verification policy.
+            # Normal settings validation still requires a CA in custom_ca mode.
+            # Keep explicit empty overrides: deleting rows could reactivate a
+            # certificate supplied by config.yml or the environment on restart.
+            Setting.update_or_create(
+                name='EMAIL_CACERT_CONTENT', value='', encrypted=True, category='email'
+            )
+            Setting.update_or_create(
+                name='EMAIL_CACERT_FILENAME', value='', category='email'
+            )
+        return Response({
+            'EMAIL_CACERT_SUMMARY': None,
+            'EMAIL_CACERT_FILENAME': '',
+            'EMAIL_CERT_VERIFY_MODE': verify_mode,
+        })
+
+
+@method_decorator(transaction.non_atomic_requests, name='dispatch')
+class MailPasswordClearAPI(APIView):
+    serializer_class = EmptySerializer
+    permission_classes = (RBACPermission,)
+    rbac_perms = {'POST': 'settings.change_email'}
+
+    def post(self, request):
+        serializer = self.serializer_class(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with email_settings_lock(), transaction.atomic():
+            # Empty ordinary PATCH values preserve existing credentials. This
+            # explicit command stores an empty override so config/environment
+            # credentials cannot reappear when settings are refreshed.
+            Setting.update_or_create(
+                name='EMAIL_HOST_PASSWORD', value='', encrypted=True, category='email'
+            )
+        return Response({'EMAIL_HOST_PASSWORD_CONFIGURED': False})
 
 
 class MailTestingAPI(APIView):
     serializer_class = serializers.MailTestSerializer
+    permission_classes = (RBACPermission,)
     success_message = _("Test mail sent to {}, please check")
     rbac_perms = {
         'POST': 'settings.change_email'
     }
 
     def post(self, request):
-        serializer = self.serializer_class(data=request.data)
+        serializer = self.serializer_class(
+            data=request.data, context={'email_settings': get_email_connection_settings()}
+        )
         serializer.is_valid(raise_exception=True)
-
-        # 测试邮件时，邮件服务器信息从配置中获取
-        email_host = settings.EMAIL_HOST
-        email_port = settings.EMAIL_PORT
-        email_host_user = settings.EMAIL_HOST_USER
-        email_host_password = settings.EMAIL_HOST_PASSWORD
-        email_from = serializer.validated_data.get('EMAIL_FROM')
-        email_use_ssl = settings.EMAIL_USE_SSL
-        email_use_tls = settings.EMAIL_USE_TLS
-        email_recipient = serializer.validated_data.get('EMAIL_RECIPIENT')
-
-        # 设置 settings 的值，会导致动态配置在当前进程失效
-        # for k, v in serializer.validated_data.items():
-        #     if k.startswith('EMAIL'):
-        #         setattr(settings, k, v)
-        try:
-            subject = settings.EMAIL_SUBJECT_PREFIX or '' + "Test"
-            message = _("Test smtp setting")
-            email_from = email_from or email_host_user
-            email_recipient = email_recipient or email_from
-            connection = get_connection(
-                host=email_host, port=email_port,
-                username=email_host_user, password=email_host_password,
-                use_tls=email_use_tls, use_ssl=email_use_ssl,
+        values = serializer.validated_data
+        email_from = values['EMAIL_FROM']
+        email_recipient = values['EMAIL_RECIPIENT']
+        connection_options = {
+            'protocol': values['EMAIL_PROTOCOL'],
+            'host': values['EMAIL_HOST'],
+            'username': values['EMAIL_HOST_USER'],
+            'password': values['EMAIL_HOST_PASSWORD'],
+        }
+        if values['EMAIL_PROTOCOL'] == 'smtp':
+            connection_options.update(
+                port=values['EMAIL_PORT'], use_tls=values['EMAIL_USE_TLS'],
+                use_ssl=values['EMAIL_USE_SSL'], verify_mode=values['EMAIL_CERT_VERIFY_MODE'],
+                ca_content=values['EMAIL_CACERT_CONTENT'],
             )
-            send_mail(
+        try:
+            subject = (settings.EMAIL_SUBJECT_PREFIX or '') + "Test"
+            message = _("Test smtp setting")
+            connection = get_connection(**connection_options)
+            sent = send_mail(
                 subject, message, email_from, [email_recipient],
                 connection=connection
             )
-        except SMTPSenderRefused as e:
-            error = e.smtp_error
-            if isinstance(error, bytes):
-                for coding in ('gbk', 'utf8'):
-                    try:
-                        error = error.decode(coding)
-                    except UnicodeDecodeError:
-                        continue
-                    else:
-                        break
-            return Response({"error": str(error)}, status=400)
+            if not sent:
+                raise RuntimeError('No email was sent')
         except Exception as e:
-            logger.error(e)
-            return Response({"error": str(e)}, status=400)
+            # Server replies may echo credentials or certificate material. Keep
+            # diagnostics useful without reflecting remote exception contents.
+            if isinstance(e, SMTPAuthenticationError):
+                error = _('Email server authentication failed')
+            elif isinstance(e, SMTPSenderRefused):
+                error = _('The email server rejected the sender')
+            elif isinstance(e, SMTPRecipientsRefused):
+                error = _('The email server rejected the recipient')
+            elif isinstance(e, ssl.SSLError):
+                error = _('Unable to establish a secure connection to the email server')
+            elif isinstance(e, socket.gaierror):
+                error = _('Unable to resolve the email server address')
+            elif isinstance(e, (ConnectionError, TimeoutError)):
+                error = _('Unable to connect to the email server')
+            else:
+                error = _('Unable to send the test email. Check the email server settings')
+            logger.warning('Test email failed (%s)', type(e).__name__)
+            return Response({"error": error}, status=400)
         return Response({"msg": self.success_message.format(email_recipient)})

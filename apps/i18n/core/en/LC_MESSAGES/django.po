@@ -19313,3 +19313,99 @@ msgstr "PEM encoded CA certificates used to validate the server certificate; the
 #: accounts/automations/change_secret/manager.py:66
 msgid "The currently managed password is required when AD passwords are changed with the current password"
 msgstr "The currently managed password is required when AD passwords are changed with the current password"
+
+#: settings/api/email.py:133
+msgid "Email server authentication failed"
+msgstr "Email server authentication failed"
+
+#: settings/api/email.py:135
+msgid "The email server rejected the sender"
+msgstr "The email server rejected the sender"
+
+#: settings/api/email.py:137
+msgid "The email server rejected the recipient"
+msgstr "The email server rejected the recipient"
+
+#: settings/api/email.py:139
+msgid "Unable to establish a secure connection to the email server"
+msgstr "Unable to establish a secure connection to the email server"
+
+#: settings/api/email.py:141
+msgid "Unable to resolve the email server address"
+msgstr "Unable to resolve the email server address"
+
+#: settings/api/email.py:143
+msgid "Unable to connect to the email server"
+msgstr "Unable to connect to the email server"
+
+#: settings/api/email.py:145
+msgid "Unable to send the test email. Check the email server settings"
+msgstr "Unable to send the test email. Check the email server settings"
+
+#: settings/serializers/msg.py:233 settings/serializers/msg.py:271
+msgid "Invalid choice"
+msgstr "Invalid choice"
+
+#: settings/serializers/msg.py:250
+msgid "Enter a valid server address"
+msgstr "Enter a valid server address"
+
+#: settings/serializers/msg.py:267
+msgid "Implicit TLS and STARTTLS cannot be enabled together"
+msgstr "Implicit TLS and STARTTLS cannot be enabled together"
+
+#: settings/serializers/msg.py:258
+msgid "Enter a valid email address."
+msgstr "Enter a valid email address."
+
+#: settings/serializers/security.py:27
+msgid "Set how long administrator passwords remain valid"
+msgstr "Set how long administrator passwords remain valid"
+
+#: settings/serializers/security.py:34
+msgid "Set how long user passwords remain valid"
+msgstr "Set how long user passwords remain valid"
+
+#: settings/serializers/security.py:115
+msgid "Allow only users who already exist in JumpServer to sign in"
+msgstr "Allow only users who already exist in JumpServer to sign in"
+
+#: settings/serializers/security.py:121
+msgid "Authenticate users only through the method associated with their source"
+msgstr "Authenticate users only through the method associated with their source"
+
+#: settings/serializers/security.py:156
+msgid "Allow clock differences between the authenticator and server in 30-second steps"
+msgstr "Allow clock differences between the authenticator and server in 30-second steps"
+
+#: settings/serializers/security.py:163
+msgid "Reuse successful MFA verification for sensitive operations in the same session until it expires"
+msgstr "Reuse successful MFA verification for sensitive operations in the same session until it expires"
+
+#: settings/serializers/security.py:197
+msgid "Disable inactive users based on their last login or API key use; 999 days or more disables this feature"
+msgstr "Disable inactive users based on their last login or API key use; 999 days or more disables this feature"
+
+#: settings/serializers/security.py:228
+msgid "Set how long a login or renewed session remains valid"
+msgstr "Set how long a login or renewed session remains valid"
+
+#: settings/serializers/security.py:234
+msgid "Allow eligible requests to extend the login session"
+msgstr "Allow eligible requests to extend the login session"
+
+#: settings/serializers/security.py:248
+msgid "Require a new login after the maximum session duration; 0 means unlimited"
+msgstr "Require a new login after the maximum session duration; 0 means unlimited"
+
+#: settings/serializers/security.py:255
+msgid "Lock the client after the idle timeout; 0 disables automatic locking"
+msgstr "Lock the client after the idle timeout; 0 disables automatic locking"
+
+#: settings/serializers/security.py:262
+msgid "Lock the console and Web terminal after the idle timeout; 0 disables automatic locking"
+msgstr "Lock the console and Web terminal after the idle timeout; 0 disables automatic locking"
+
+#: settings/serializers/security.py:297
+msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
+msgstr "Sign out 10 seconds after all console and Web terminal pages for this login close"

@@ -19317,3 +19317,99 @@ msgstr "Certificados de CA en formato PEM para validar el certificado del servid
 #: accounts/automations/change_secret/manager.py:66
 msgid "The currently managed password is required when AD passwords are changed with the current password"
 msgstr "Se requiere la contraseña administrada actual para cambiar contraseñas de AD con la contraseña actual"
+
+#: settings/api/email.py:133
+msgid "Email server authentication failed"
+msgstr "Error de autenticación en el servidor de correo"
+
+#: settings/api/email.py:135
+msgid "The email server rejected the sender"
+msgstr "El servidor de correo rechazó al remitente"
+
+#: settings/api/email.py:137
+msgid "The email server rejected the recipient"
+msgstr "El servidor de correo rechazó al destinatario"
+
+#: settings/api/email.py:139
+msgid "Unable to establish a secure connection to the email server"
+msgstr "No se puede establecer una conexión segura con el servidor de correo"
+
+#: settings/api/email.py:141
+msgid "Unable to resolve the email server address"
+msgstr "No se puede resolver la dirección del servidor de correo"
+
+#: settings/api/email.py:143
+msgid "Unable to connect to the email server"
+msgstr "No se puede conectar con el servidor de correo"
+
+#: settings/api/email.py:145
+msgid "Unable to send the test email. Check the email server settings"
+msgstr "No se puede enviar el correo de prueba. Revise la configuración del servidor de correo"
+
+#: settings/serializers/msg.py:233 settings/serializers/msg.py:271
+msgid "Invalid choice"
+msgstr "Opción no válida"
+
+#: settings/serializers/msg.py:250
+msgid "Enter a valid server address"
+msgstr "Introduzca una dirección de servidor válida"
+
+#: settings/serializers/msg.py:267
+msgid "Implicit TLS and STARTTLS cannot be enabled together"
+msgstr "TLS implícito y STARTTLS no pueden activarse al mismo tiempo"
+
+#: settings/serializers/msg.py:258
+msgid "Enter a valid email address."
+msgstr "Introduzca una dirección de correo electrónico válida."
+
+#: settings/serializers/security.py:27
+msgid "Set how long administrator passwords remain valid"
+msgstr "Establezca durante cuánto tiempo son válidas las contraseñas de los administradores"
+
+#: settings/serializers/security.py:34
+msgid "Set how long user passwords remain valid"
+msgstr "Establezca durante cuánto tiempo son válidas las contraseñas de los usuarios"
+
+#: settings/serializers/security.py:115
+msgid "Allow only users who already exist in JumpServer to sign in"
+msgstr "Permita iniciar sesión solo a los usuarios que ya existen en JumpServer"
+
+#: settings/serializers/security.py:121
+msgid "Authenticate users only through the method associated with their source"
+msgstr "Autentique a los usuarios solo mediante el método asociado a su origen"
+
+#: settings/serializers/security.py:156
+msgid "Allow clock differences between the authenticator and server in 30-second steps"
+msgstr "Permita diferencias de reloj entre el autenticador y el servidor en intervalos de 30 segundos"
+
+#: settings/serializers/security.py:163
+msgid "Reuse successful MFA verification for sensitive operations in the same session until it expires"
+msgstr "Reutilice una verificación MFA satisfactoria para las operaciones sensibles de la misma sesión hasta que caduque"
+
+#: settings/serializers/security.py:197
+msgid "Disable inactive users based on their last login or API key use; 999 days or more disables this feature"
+msgstr "Deshabilite a los usuarios inactivos según su último inicio de sesión o uso de una clave API; 999 días o más desactiva esta función"
+
+#: settings/serializers/security.py:228
+msgid "Set how long a login or renewed session remains valid"
+msgstr "Establezca durante cuánto tiempo es válida una sesión nueva o renovada"
+
+#: settings/serializers/security.py:234
+msgid "Allow eligible requests to extend the login session"
+msgstr "Permita que las solicitudes que cumplan los requisitos prolonguen la sesión"
+
+#: settings/serializers/security.py:248
+msgid "Require a new login after the maximum session duration; 0 means unlimited"
+msgstr "Exija volver a iniciar sesión al alcanzar la duración máxima; 0 significa sin límite"
+
+#: settings/serializers/security.py:255
+msgid "Lock the client after the idle timeout; 0 disables automatic locking"
+msgstr "Bloquee el cliente al superar el tiempo de inactividad; 0 desactiva el bloqueo automático"
+
+#: settings/serializers/security.py:262
+msgid "Lock the console and Web terminal after the idle timeout; 0 disables automatic locking"
+msgstr "Bloquee la consola y el terminal web al superar el tiempo de inactividad; 0 desactiva el bloqueo automático"
+
+#: settings/serializers/security.py:297
+msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
+msgstr "Cierre la sesión 10 segundos después de cerrar todas sus páginas de consola y terminal web"

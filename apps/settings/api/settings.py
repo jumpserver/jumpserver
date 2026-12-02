@@ -24,6 +24,7 @@ from rbac.models import RoleBinding
 from rbac.permissions import RBACPermission
 from users.models import User
 from .. import serializers
+from ..email_settings import email_password_configured, email_settings_lock, get_email_tls_settings
 from ..models import Setting
 from ..signals import category_setting_updated
 from ..utils import get_interface_setting_or_default
@@ -167,6 +168,12 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
     def get_serializer_class(self):
         return self.serializer_class_mapper[self.get_category()]
 
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        if self.get_category() == 'email':
+            context['email_settings'] = get_email_tls_settings()
+        return context
+
     category_parameters = [
         OpenApiParameter(
             'category', str, OpenApiParameter.QUERY,
@@ -221,6 +228,9 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
                 'SESSION_RENEW_ON_REQUEST': policy['renew'],
                 'SESSION_EXPIRE_AT_BROWSER_CLOSE': policy['browser_close'],
             })
+        if self.get_category() == 'email':
+            obj.update(get_email_tls_settings())
+            obj['EMAIL_HOST_PASSWORD_CONFIGURED'] = email_password_configured()
         return obj
 
     def parse_serializer_data(self, serializer):
@@ -243,6 +253,17 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
         category_setting_updated.send(sender=self.__class__, category=category, serializer=serializer)
 
     def perform_update(self, serializer):
+        if self.get_category() == 'email':
+            with email_settings_lock(), transaction.atomic():
+                current = get_email_tls_settings()
+                serializer.context['email_settings'] = current
+                serializer.instance.update(current)
+                serializer.instance['EMAIL_HOST_PASSWORD_CONFIGURED'] = email_password_configured()
+                # A clear operation may have committed after initial validation.
+                # Recheck omitted dependencies before writing a concurrent PATCH.
+                serializer._validated_data = serializer.validate(dict(serializer.validated_data))
+                self.save_settings(serializer)
+            return
         self.validate_ssh_ca_fallback_destination(serializer)
         self.prepare_openbao_mount_change(serializer)
         self.prepare_ssh_ca_config(serializer)
@@ -268,6 +289,8 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
 
     def save_settings(self, serializer):
         post_data_names = list(self.request.data.keys())
+        if self.get_category() == 'email' and serializer.validated_data.get('EMAIL_CACERT_CONTENT'):
+            post_data_names.append('EMAIL_CACERT_FILENAME')
         settings_items = self.parse_serializer_data(serializer)
         serializer_data = getattr(serializer, 'data', {})
 
@@ -280,7 +303,9 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
             from authentication.services.idle_lock import clamp_idle_lock_preferences
             if setting.name in ('SECURITY_WEB_IDLE_LOCK_TIME', 'SECURITY_CLIENT_IDLE_LOCK_TIME', 'SECURITY_CLIENT_MAX_SESSION_TIME'):
                 clamp_idle_lock_preferences(setting.name, setting.cleaned_value)
-            serializer_data[setting.name] = setting.cleaned_value
+            # Preserve the serializer's write-only contract in PATCH responses.
+            if not serializer.fields[setting.name].write_only:
+                serializer_data[setting.name] = setting.cleaned_value
 
         setattr(serializer, '_data', serializer_data)
         if hasattr(serializer, 'post_save'):

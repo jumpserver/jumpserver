@@ -19085,3 +19085,99 @@ msgstr "サーバー証明書の検証に使用する PEM 形式の CA 証明書
 #: accounts/automations/change_secret/manager.py:66
 msgid "The currently managed password is required when AD passwords are changed with the current password"
 msgstr "現在のパスワードで AD のパスワードを変更する場合は、現在管理中のパスワードが必要です"
+
+#: settings/api/email.py:133
+msgid "Email server authentication failed"
+msgstr "メールサーバーの認証に失敗しました"
+
+#: settings/api/email.py:135
+msgid "The email server rejected the sender"
+msgstr "メールサーバーが送信者を拒否しました"
+
+#: settings/api/email.py:137
+msgid "The email server rejected the recipient"
+msgstr "メールサーバーが受信者を拒否しました"
+
+#: settings/api/email.py:139
+msgid "Unable to establish a secure connection to the email server"
+msgstr "メールサーバーとの安全な接続を確立できません"
+
+#: settings/api/email.py:141
+msgid "Unable to resolve the email server address"
+msgstr "メールサーバーのアドレスを解決できません"
+
+#: settings/api/email.py:143
+msgid "Unable to connect to the email server"
+msgstr "メールサーバーに接続できません"
+
+#: settings/api/email.py:145
+msgid "Unable to send the test email. Check the email server settings"
+msgstr "テストメールを送信できません。メールサーバーの設定を確認してください"
+
+#: settings/serializers/msg.py:233 settings/serializers/msg.py:271
+msgid "Invalid choice"
+msgstr "無効な選択肢です"
+
+#: settings/serializers/msg.py:250
+msgid "Enter a valid server address"
+msgstr "有効なサーバーアドレスを入力してください"
+
+#: settings/serializers/msg.py:267
+msgid "Implicit TLS and STARTTLS cannot be enabled together"
+msgstr "暗黙的 TLS と STARTTLS を同時に有効にすることはできません"
+
+#: settings/serializers/msg.py:258
+msgid "Enter a valid email address."
+msgstr "有効なメールアドレスを入力してください。"
+
+#: settings/serializers/security.py:27
+msgid "Set how long administrator passwords remain valid"
+msgstr "管理者パスワードの有効期間を設定します"
+
+#: settings/serializers/security.py:34
+msgid "Set how long user passwords remain valid"
+msgstr "ユーザーパスワードの有効期間を設定します"
+
+#: settings/serializers/security.py:115
+msgid "Allow only users who already exist in JumpServer to sign in"
+msgstr "JumpServer に既に存在するユーザーのみログインを許可します"
+
+#: settings/serializers/security.py:121
+msgid "Authenticate users only through the method associated with their source"
+msgstr "ユーザーの認証元に対応する認証方式のみを使用します"
+
+#: settings/serializers/security.py:156
+msgid "Allow clock differences between the authenticator and server in 30-second steps"
+msgstr "認証アプリとサーバーの時刻のずれを 30 秒単位で許容します"
+
+#: settings/serializers/security.py:163
+msgid "Reuse successful MFA verification for sensitive operations in the same session until it expires"
+msgstr "同じセッション内の機密操作では、有効期限が切れるまで成功済みの MFA 検証を再利用します"
+
+#: settings/serializers/security.py:197
+msgid "Disable inactive users based on their last login or API key use; 999 days or more disables this feature"
+msgstr "最終ログインまたは API キーの最終使用日時に基づいて非アクティブなユーザーを無効化します。999 日以上に設定すると、この機能は無効になります"
+
+#: settings/serializers/security.py:228
+msgid "Set how long a login or renewed session remains valid"
+msgstr "ログインまたはセッション更新後の有効期間を設定します"
+
+#: settings/serializers/security.py:234
+msgid "Allow eligible requests to extend the login session"
+msgstr "条件を満たすリクエストによるログインセッションの延長を許可します"
+
+#: settings/serializers/security.py:248
+msgid "Require a new login after the maximum session duration; 0 means unlimited"
+msgstr "セッションの最大期間に達したら再ログインを要求します。0 は無制限です"
+
+#: settings/serializers/security.py:255
+msgid "Lock the client after the idle timeout; 0 disables automatic locking"
+msgstr "アイドルタイムアウト後にクライアントをロックします。0 は自動ロックを無効にします"
+
+#: settings/serializers/security.py:262
+msgid "Lock the console and Web terminal after the idle timeout; 0 disables automatic locking"
+msgstr "アイドルタイムアウト後にコンソールと Web ターミナルをロックします。0 は自動ロックを無効にします"
+
+#: settings/serializers/security.py:297
+msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
+msgstr "このログインのコンソールと Web ターミナルのページをすべて閉じてから 10 秒後にログアウトします"

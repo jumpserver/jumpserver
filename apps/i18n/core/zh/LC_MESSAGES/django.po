@@ -21312,3 +21312,99 @@ msgstr "请输入完整的 HTTP 或 HTTPS MCP 地址，不含身份凭据、末�
 #: settings/serializers/mcp.py:59
 msgid "Configure a valid HTTP or HTTPS Site URL in Basic settings first."
 msgstr "请先在基本设置中配置有效的 HTTP 或 HTTPS 网站地址。"
+
+#: settings/serializers/security.py:28
+msgid "Set how long administrator passwords remain valid"
+msgstr "设置管理员密码的有效天数"
+
+#: settings/serializers/security.py:35
+msgid "Set how long user passwords remain valid"
+msgstr "设置普通用户密码的有效天数"
+
+#: settings/serializers/security.py:116
+msgid "Allow only users who already exist in JumpServer to sign in"
+msgstr "仅允许 JumpServer 中已存在的用户登录"
+
+#: settings/serializers/security.py:122
+msgid "Authenticate users only through the method associated with their source"
+msgstr "仅使用用户来源对应的认证方式进行登录认证"
+
+#: settings/serializers/security.py:157
+msgid "Allow clock differences between the authenticator and server in 30-second steps"
+msgstr "允许身份验证器与服务器存在时间偏差，每个窗口为 30 秒"
+
+#: settings/serializers/security.py:164
+msgid "Reuse successful MFA verification for sensitive operations in the same session until it expires"
+msgstr "同一登录会话中，敏感操作通过 MFA 后可在有效期内免重复验证"
+
+#: settings/serializers/security.py:198
+msgid "Disable inactive users based on their last login or API key use; 999 days or more disables this feature"
+msgstr "按最近登录或 API Key 使用时间自动禁用不活跃用户，999 天及以上关闭此功能"
+
+#: settings/serializers/security.py:229
+msgid "Set how long a login or renewed session remains valid"
+msgstr "设置每次登录或续期后的有效时长"
+
+#: settings/serializers/security.py:235
+msgid "Allow eligible requests to extend the login session"
+msgstr "允许符合条件的请求自动延长登录有效期"
+
+#: settings/serializers/security.py:249
+msgid "Require a new login after the maximum session duration; 0 means unlimited"
+msgstr "达到最长登录时长后需要重新登录，0 表示不限制"
+
+#: settings/serializers/security.py:256
+msgid "Lock the client after the idle timeout; 0 disables automatic locking"
+msgstr "空闲达到设定时长后锁定客户端，0 表示关闭"
+
+#: settings/serializers/security.py:263
+msgid "Lock the console and Web terminal after the idle timeout; 0 disables automatic locking"
+msgstr "空闲达到设定时长后锁定控制台和 Web 终端，0 表示关闭"
+
+#: settings/serializers/security.py:298
+msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
+msgstr "关闭本次登录的全部控制台和 Web 终端页面后，10 秒后退出登录"
+
+#: settings/api/email.py:133
+msgid "Email server authentication failed"
+msgstr "邮件服务器身份验证失败"
+
+#: settings/api/email.py:135
+msgid "The email server rejected the sender"
+msgstr "邮件服务器拒绝了发件人地址"
+
+#: settings/api/email.py:137
+msgid "The email server rejected the recipient"
+msgstr "邮件服务器拒绝了收件人地址"
+
+#: settings/api/email.py:139
+msgid "Unable to establish a secure connection to the email server"
+msgstr "无法与邮件服务器建立安全连接"
+
+#: settings/api/email.py:141
+msgid "Unable to resolve the email server address"
+msgstr "无法解析邮件服务器地址"
+
+#: settings/api/email.py:143
+msgid "Unable to connect to the email server"
+msgstr "无法连接邮件服务器"
+
+#: settings/api/email.py:145
+msgid "Unable to send the test email. Check the email server settings"
+msgstr "无法发送测试邮件，请检查邮件服务器配置"
+
+#: settings/serializers/msg.py:233 settings/serializers/msg.py:271
+msgid "Invalid choice"
+msgstr "无效的选项"
+
+#: settings/serializers/msg.py:250
+msgid "Enter a valid server address"
+msgstr "请输入有效的服务器地址"
+
+#: settings/serializers/msg.py:267
+msgid "Implicit TLS and STARTTLS cannot be enabled together"
+msgstr "隐式 TLS 和 STARTTLS 不能同时启用"
+
+#: settings/serializers/msg.py:258
+msgid "Enter a valid email address."
+msgstr "请输入有效的邮箱地址。"
