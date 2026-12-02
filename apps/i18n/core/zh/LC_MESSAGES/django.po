@@ -21623,7 +21623,11 @@ msgstr "访问控制规则正在引用此流程，请先解除引用再归档。
 msgid "This workflow has unfinished tickets. Finish them before archiving."
 msgstr "此流程还有未办结的工单，请在工单办结后归档。"
 
-#: tickets/serializers/workflow.py
+#: tickets/serializers/workflow.py tickets/workflow/publication.py
+msgid "This workflow is archived and cannot be edited or published. Refresh the page to view it."
+msgstr "流程已归档，无法修改或发布，请刷新页面查看。"
+
+#: tickets/workflow/engine.py
 msgid "Archived workflows are read-only."
 msgstr "已归档的流程为只读。"
 

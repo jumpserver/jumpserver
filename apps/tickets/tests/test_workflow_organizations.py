@@ -146,10 +146,16 @@ class WorkflowOrganizationTests(TestCase):
         with tmp_to_root_org():
             for _ in range(2):
                 self.assertEqual(self.request('archive', shared, method='post').status_code, 204)
-            self.assertEqual(self.request('partial_update', shared, {'enabled': True}, method='patch').status_code, 409)
-            with self.assertRaises(WorkflowConflict):
-                publish_workflow(shared, shared.active_version.as_definition())
+            with override('zh-hans'):
+                message = '流程已归档，无法修改或发布，请刷新页面查看。'
+                response = self.request('partial_update', shared, {'comment': 'Stale edit'}, method='patch')
+                self.assertEqual(response.status_code, 409)
+                self.assertEqual(response.data['detail'], message)
+                with self.assertRaisesMessage(WorkflowConflict, message):
+                    publish_workflow(shared, shared.active_version.as_definition())
         shared.refresh_from_db()
+        self.assertEqual(shared.comment, 'Original comment')
+        self.assertEqual(shared.versions.count(), 2)
         self.assertTrue(shared.archived)
         self.assertFalse(shared.enabled)
         self.assertNotIn(str(shared.pk), [r['id'] for r in self.request('list').data['results']])
