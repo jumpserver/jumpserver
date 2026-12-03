@@ -459,6 +459,11 @@ REDIS_CACHE_SESSION['LOCATION'] = REDIS_LOCATION_NO_DB.format(CONFIG.REDIS_DB_SE
 
 REDIS_CACHE_PUBSUB = deepcopy(REDIS_CACHE_DEFAULT)
 pubsub_options = REDIS_CACHE_PUBSUB['OPTIONS']
+pubsub_options.get('REDIS_CLIENT_KWARGS', {}).pop('health_check_interval', None)
+pubsub_options['CONNECTION_POOL_KWARGS'].update({
+    'health_check_interval': 30,
+    'socket_keepalive': True,
+})
 pubsub_options.update({
     'SOCKET_TIMEOUT': 5.0,
     'SOCKET_CONNECT_TIMEOUT': 5.0,

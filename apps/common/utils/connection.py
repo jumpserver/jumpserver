@@ -1,5 +1,6 @@
 import json
 import threading
+import time
 
 import redis
 from django.core.cache import caches
@@ -9,6 +10,8 @@ from common.db.utils import safe_db_connection
 from common.utils import get_logger
 
 logger = get_logger(__name__)
+
+PUBSUB_POLL_INTERVAL = 0.2
 
 
 def get_redis_client(db=0, *, cache_alias='default'):
@@ -33,17 +36,22 @@ class RedisPubSub:
         return ps
 
     def subscribe(self, _next, error=None, complete=None):
-        sub = Subscription(self, self._new_pubsub())
+        try:
+            ps = self._new_pubsub()
+        except redis.ConnectionError as exc:
+            # redis-py 5.0 reports pool exhaustion as a generic ConnectionError.
+            # Allow a closing listener to finish its read before retrying once.
+            if str(exc) != 'Too many connections':
+                raise
+            time.sleep(PUBSUB_POLL_INTERVAL + 0.05)
+            ps = self._new_pubsub()
+        sub = Subscription(self, ps)
         try:
             sub.keep_handle_msg(_next, error, complete)
         except BaseException:
             sub.unsubscribe()
             raise
         return sub
-
-    def resubscribe(self, _next, error=None, complete=None):
-        self.redis = get_redis_client(self.db)
-        return self.subscribe(_next, error, complete)
 
     def publish(self, data):
         data_json = json.dumps(data)
@@ -86,7 +94,7 @@ class Subscription:
                         with self._pubsub_lock:
                             if self.unsubscribed:
                                 break
-                            msg = self.sub.get_message(timeout=1)
+                            msg = self.sub.get_message(timeout=PUBSUB_POLL_INTERVAL)
                         if self.unsubscribed:
                             break
                         if not msg or msg['type'] != 'message':
@@ -107,7 +115,7 @@ class Subscription:
                     if not self.retry():
                         break
         finally:
-            self.unsubscribe()
+            self._stopped.set()
             with self._pubsub_lock:
                 self._close_pubsub()
             try:
