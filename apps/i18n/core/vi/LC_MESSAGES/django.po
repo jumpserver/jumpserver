@@ -4172,6 +4172,14 @@ msgstr ""
 "phí. Tôi muốn đảm bảo rằng tôi kết nối với máy chủ mà tôi tin tưởng, và nó "
 "là máy chủ mà tôi đã chỉ định."
 
+#: assets/serializers/asset/database.py:98
+msgid "Upload the private key that matches the client certificate."
+msgstr "Tải lên khóa riêng khớp với chứng chỉ máy khách."
+
+#: assets/serializers/asset/database.py:102
+msgid "Upload the client certificate that matches the private key."
+msgstr "Tải lên chứng chỉ máy khách khớp với khóa riêng."
+
 #: assets/serializers/asset/ds.py:18
 msgid ""
 "The domain part used by the directory service (e.g., AD) and appended to the "
