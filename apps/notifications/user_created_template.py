@@ -54,8 +54,12 @@ def _customized_legacy_fields(values, names=USER_CREATED_FIELDS):
         if actual[name] != str(Config.defaults[name])
     }
     subject = USER_CREATED_FIELDS[0]
-    if actual.get(subject) == 'Create account successfully':
+    if actual.get(subject) in ('Create account successfully', 'User created successfully'):
         unmatched.discard(subject)
+    # An earlier Korean catalog shipped this unrelated text as the stock body.
+    body = USER_CREATED_LEGACY_FIELDS['content']
+    if actual.get(body) == 'JumpServer 오픈소스 방화벽':
+        unmatched.discard(body)
     # Older forms also persisted unchanged, translated defaults. Compare with
     # every builtin language so the status does not depend on the editor's locale.
     for language in Language.values:

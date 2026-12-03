@@ -36,21 +36,10 @@ class SMSBackendAPI(ListAPIView):
 
 
 class SMSTestingAPI(GenericAPIView):
-    backends_serializer = {
-        'alibaba': serializers.AlibabaSMSSettingSerializer,
-        'tencent': serializers.TencentSMSSettingSerializer,
-        'huawei': serializers.HuaweiSMSSettingSerializer,
-        'cmpp2': serializers.CMPP2SMSSettingSerializer,
-        'custom': serializers.CustomSMSSettingSerializer,
-        'custom_file': serializers.BaseSMSSettingSerializer,
-    }
+    backends_serializer = serializers.SMS_PROVIDER_SERIALIZERS
     rbac_perms = {
         'POST': 'settings.change_sms'
     }
-
-    @property
-    def test_code(self):
-        return '6' * settings.SMS_CODE_LENGTH
 
     @staticmethod
     def get_or_from_setting(key, value=''):
@@ -71,7 +60,6 @@ class SMSTestingAPI(GenericAPIView):
         send_sms_params = {
             'sign_name': data['ALIBABA_VERIFY_SIGN_NAME'],
             'template_code': data['ALIBABA_VERIFY_TEMPLATE_CODE'],
-            'template_param': {'code': self.test_code}
         }
         return init_params, send_sms_params
 
@@ -86,7 +74,6 @@ class SMSTestingAPI(GenericAPIView):
         send_sms_params = {
             'sign_name': data['TENCENT_VERIFY_SIGN_NAME'],
             'template_code': data['TENCENT_VERIFY_TEMPLATE_CODE'],
-            'template_param': OrderedDict(code=self.test_code)
         }
         return init_params, send_sms_params
 
@@ -102,14 +89,13 @@ class SMSTestingAPI(GenericAPIView):
         send_sms_params = {
             'sign_name': data['HUAWEI_VERIFY_SIGN_NAME'],
             'template_code': data['HUAWEI_VERIFY_TEMPLATE_CODE'],
-            'template_param': OrderedDict(code=self.test_code)
         }
         return init_params, send_sms_params
 
     def get_cmpp2_params(self, data):
         init_params = {
             'host': data['CMPP2_HOST'], 'port': data['CMPP2_PORT'],
-            'sp_id': data['CMPP2_SP_ID'], 'src_id': data['CMPP2_SRC_ID'],
+            'sp_id': data['CMPP2_SP_ID'], 'src_id': data.get('CMPP2_SRC_ID', ''),
             'sp_secret': self.get_or_from_setting(
                 'CMPP2_SP_SECRET', data.get('CMPP2_SP_SECRET')
             ),
@@ -118,17 +104,19 @@ class SMSTestingAPI(GenericAPIView):
         send_sms_params = {
             'sign_name': data['CMPP2_VERIFY_SIGN_NAME'],
             'template_code': data['CMPP2_VERIFY_TEMPLATE_CODE'],
-            'template_param': OrderedDict(code=self.test_code)
         }
         return init_params, send_sms_params
 
     def get_custom_params(self, data):
-        init_params = {}
-        send_sms_params = {'template_param': OrderedDict(code=self.test_code)}
-        return init_params, send_sms_params
+        init_params = {
+            'url': data['CUSTOM_SMS_URL'],
+            'method': data['CUSTOM_SMS_REQUEST_METHOD'],
+            'params': data['CUSTOM_SMS_API_PARAMS'],
+        }
+        return init_params, {}
 
     def get_custom_file_params(self, data):
-        return self.get_custom_params(data)
+        return {}, {}
 
     def get_params_by_backend(self, backend, data):
         """
@@ -151,6 +139,11 @@ class SMSTestingAPI(GenericAPIView):
             raise JMSException(code='test_phone_required', detail=_('test_phone is required'))
 
         init_params, send_sms_params = self.get_params_by_backend(backend, serializer.validated_data)
+        code_settings = serializers.SMSSettingSerializer(data={
+            'SMS_CODE_LENGTH': request.data.get('SMS_CODE_LENGTH', settings.SMS_CODE_LENGTH),
+        }, partial=True)
+        code_settings.is_valid(raise_exception=True)
+        send_sms_params['template_param'] = OrderedDict(code='6' * code_settings.validated_data['SMS_CODE_LENGTH'])
 
         m = importlib.import_module(f'common.sdk.sms.{backend}', __package__)
         try:

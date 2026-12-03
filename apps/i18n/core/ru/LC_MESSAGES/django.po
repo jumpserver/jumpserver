@@ -19362,3 +19362,31 @@ msgstr "Нажмите «Отправить push», чтобы подтверд�
 
 msgid "Continue to send a push notification."
 msgstr "Продолжите вход, чтобы отправить push."
+
+#: jumpserver/conf.py users/notifications.py
+msgid "User created successfully"
+msgstr "Пользователь создан"
+
+#: notifications/serializers/notifications.py notifications/user_created_template.py
+msgid "Invalid user placeholder syntax"
+msgstr "Неверный формат подстановки данных пользователя"
+
+#: notifications/serializers/notifications.py
+msgid "Email subjects cannot contain line breaks"
+msgstr "Тема письма не может содержать переносы строк"
+
+#: notifications/user_created_template.py
+msgid "Unable to save the notification template"
+msgstr "Не удалось сохранить шаблон уведомления"
+
+#: notifications/serializers/notifications.py notifications/template_preview.py
+msgid "Invalid notification template"
+msgstr "Недопустимый шаблон уведомления"
+
+#: notifications/api/notifications.py
+msgid "Unable to preview the notification template"
+msgstr "Не удалось открыть предварительный просмотр шаблона уведомления"
+
+#: notifications/api/notifications.py
+msgid "Unable to load the notification template"
+msgstr "Не удалось загрузить шаблон уведомления"

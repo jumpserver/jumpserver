@@ -7162,7 +7162,7 @@ msgstr "Archivo"
 
 #: common/serializers/fields.py:139
 msgid "Invalid data type"
-msgstr "Datos no válidos"
+msgstr "Tipo de datos no válido"
 
 #: common/serializers/fields.py:154
 #, python-brace-format
@@ -19413,3 +19413,31 @@ msgstr "Bloquee la consola y el terminal web al superar el tiempo de inactividad
 #: settings/serializers/security.py:297
 msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
 msgstr "Cierre la sesión 10 segundos después de cerrar todas sus páginas de consola y terminal web"
+
+#: jumpserver/conf.py users/notifications.py
+msgid "User created successfully"
+msgstr "Usuario creado"
+
+#: notifications/serializers/notifications.py notifications/user_created_template.py
+msgid "Invalid user placeholder syntax"
+msgstr "La sintaxis del marcador de posición de usuario no es válida"
+
+#: notifications/serializers/notifications.py
+msgid "Email subjects cannot contain line breaks"
+msgstr "El asunto del correo electrónico no puede contener saltos de línea"
+
+#: notifications/user_created_template.py
+msgid "Unable to save the notification template"
+msgstr "No se pudo guardar la plantilla de notificación"
+
+#: notifications/serializers/notifications.py notifications/template_preview.py
+msgid "Invalid notification template"
+msgstr "La plantilla de notificación no es válida"
+
+#: notifications/api/notifications.py
+msgid "Unable to preview the notification template"
+msgstr "No se pudo generar la vista previa de la plantilla de notificación"
+
+#: notifications/api/notifications.py
+msgid "Unable to load the notification template"
+msgstr "No se pudo cargar la plantilla de notificación"

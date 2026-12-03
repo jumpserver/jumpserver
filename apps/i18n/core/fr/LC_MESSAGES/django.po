@@ -19404,3 +19404,31 @@ msgstr "Verrouiller la console et le terminal web après le délai d’inactivit
 #: settings/serializers/security.py:297
 msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
 msgstr "Fermer la session 10 secondes après la fermeture de toutes ses pages de console et de terminal web"
+
+#: jumpserver/conf.py users/notifications.py
+msgid "User created successfully"
+msgstr "Utilisateur créé"
+
+#: notifications/serializers/notifications.py notifications/user_created_template.py
+msgid "Invalid user placeholder syntax"
+msgstr "La syntaxe de la variable utilisateur est incorrecte"
+
+#: notifications/serializers/notifications.py
+msgid "Email subjects cannot contain line breaks"
+msgstr "L’objet du courriel ne peut pas contenir de saut de ligne"
+
+#: notifications/user_created_template.py
+msgid "Unable to save the notification template"
+msgstr "Impossible d’enregistrer le modèle de notification"
+
+#: notifications/serializers/notifications.py notifications/template_preview.py
+msgid "Invalid notification template"
+msgstr "Modèle de notification non valide"
+
+#: notifications/api/notifications.py
+msgid "Unable to preview the notification template"
+msgstr "Impossible de prévisualiser le modèle de notification"
+
+#: notifications/api/notifications.py
+msgid "Unable to load the notification template"
+msgstr "Impossible de charger le modèle de notification"

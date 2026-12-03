@@ -7001,7 +7001,7 @@ msgstr "파일"
 
 #: common/serializers/fields.py:139
 msgid "Invalid data type"
-msgstr "유효하지 않은 데이터"
+msgstr "잘못된 데이터 유형입니다"
 
 #: common/serializers/fields.py:154
 #, python-brace-format
@@ -7142,7 +7142,7 @@ msgstr "귀하의 계정이 성공적으로 생성되었습니다"
 
 #: jumpserver/conf.py:582
 msgid "Your account has been created successfully"
-msgstr "JumpServer 오픈소스 방화벽"
+msgstr "계정이 생성되었습니다"
 
 #: jumpserver/context_processor.py:16
 msgid "JumpServer - An open-source PAM"
@@ -18992,3 +18992,31 @@ msgstr "유휴 시간이 초과되면 콘솔과 웹 터미널을 잠급니다. 0
 #: settings/serializers/security.py:297
 msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
 msgstr "이 로그인에 속한 모든 콘솔 및 웹 터미널 페이지를 닫으면 10초 후 로그아웃합니다"
+
+#: jumpserver/conf.py users/notifications.py
+msgid "User created successfully"
+msgstr "사용자 생성 완료"
+
+#: notifications/serializers/notifications.py notifications/user_created_template.py
+msgid "Invalid user placeholder syntax"
+msgstr "사용자 변수의 자리표시자 형식이 올바르지 않습니다"
+
+#: notifications/serializers/notifications.py
+msgid "Email subjects cannot contain line breaks"
+msgstr "이메일 제목에는 줄바꿈을 사용할 수 없습니다"
+
+#: notifications/user_created_template.py
+msgid "Unable to save the notification template"
+msgstr "알림 템플릿을 저장할 수 없습니다"
+
+#: notifications/serializers/notifications.py notifications/template_preview.py
+msgid "Invalid notification template"
+msgstr "유효하지 않은 알림 템플릿입니다"
+
+#: notifications/api/notifications.py
+msgid "Unable to preview the notification template"
+msgstr "알림 템플릿을 미리 볼 수 없습니다"
+
+#: notifications/api/notifications.py
+msgid "Unable to load the notification template"
+msgstr "알림 템플릿을 불러올 수 없습니다"
