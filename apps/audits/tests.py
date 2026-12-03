@@ -5,7 +5,10 @@ from unittest.mock import MagicMock, call, patch
 from django.test import RequestFactory, SimpleTestCase
 from django.utils import translation
 
+from audits.backends.db import OperateLogStore
 from audits.handler import OperatorLogHandler
+from audits.models import OperateLog
+from audits.serializers import OperateLogActionDetailSerializer, OperateLogFullSerializer, OperateLogSyslogSerializer
 from audits.tasks import batch_delete, delete_expired_commands_by_day
 
 
@@ -15,6 +18,32 @@ class OperateLogRedactionTestCase(SimpleTestCase):
         request = RequestFactory().post('/', REMOTE_ADDR='127.0.0.1')
         request.user = MagicMock(is_authenticated=True)
         self.enterContext(patch('audits.handler.current_request', request))
+
+    def test_historical_cloud_credentials_are_masked_in_detail_and_exports(self):
+        before = "{'region': 'shanghai', 'password': 'example-before'}"
+        after = '{"enabled": true, "profiles": [{"client_secret": "example-after"}]}'
+        for resource, field, sep in (
+            ('Cloud account', 'Attrs', OperateLogStore.OLD_SEP),
+            ('Cloud Account', 'Properties', OperateLogStore.SEP),
+        ):
+            with self.subTest(resource=resource):
+                raw = {field: before + sep + after, 'Name': 'cloud' + sep + 'demo'}
+                log = OperateLog(resource_type=resource, diff=raw.copy())
+                detail = OperateLogActionDetailSerializer(log).data['diff']
+                self.assertEqual(OperateLogSyslogSerializer.get_diff(log), detail)
+                export_field = OperateLogFullSerializer().fields['diff']
+                exported = export_field.to_representation(export_field.get_attribute(log))
+                export_field._row = {'resource_type': resource}
+                self.assertEqual(export_field.to_file_representation(exported), detail)
+                for output in (str(detail), str(exported)):
+                    self.assertNotIn('example-', output)
+                    self.assertIn('shanghai', output)
+                    self.assertEqual(output.count('******'), 2)
+                self.assertEqual(log.diff, raw)
+
+    def test_unreadable_cloud_attributes_are_hidden(self):
+        log = OperateLog(resource_type='Cloud Account', diff={'Properties': "\0{'password': 'truncated"})
+        self.assertEqual(OperateLogStore.get_display_diff(log), {'Properties': OperateLogStore.SEP + '******'})
 
     def test_masks_nested_dicts_without_changing_source_data(self):
         before = {'Attrs': {'name': 'attrs', 'value': {

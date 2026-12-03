@@ -2,6 +2,7 @@
 from django.utils.translation import gettext_lazy as _
 
 from audits.models import OperateLog
+from audits.redaction import mask_stored_cloud_attrs
 from perms.const import ActionChoices
 
 
@@ -63,6 +64,18 @@ class OperateLogStore(object):
             before[k], after[k] = before_value, after_value
         return before, after
 
+    @classmethod
+    def get_display_diff(cls, op_log):
+        diff = op_log.diff or {}
+        if op_log.resource_type.casefold() != 'cloud account':
+            return diff
+        result = diff.copy()
+        for field, value in diff.items():
+            if field.casefold() in ('properties', 'attrs'):
+                before, after = cls.split_value(value)
+                result[field] = cls.SEP.join(map(mask_stored_cloud_attrs, (before, after)))
+        return result
+
     @staticmethod
     def _get_special_handler(resource_type):
         # 根据资源类型，处理特殊字段
@@ -72,13 +85,13 @@ class OperateLogStore(object):
         return resource_map.get(resource_type, lambda k, v: _(v))
 
     @classmethod
-    def convert_diff_friendly(cls, op_log):
+    def convert_diff_friendly(cls, resource_type, diff):
         diff_list = list()
         # 标记翻译字符串
         labels = _("labels")
         operate_log_id = _("operate_log_id")
-        handler = cls._get_special_handler(op_log.resource_type)
-        for k, v in op_log.diff.items():
+        handler = cls._get_special_handler(resource_type)
+        for k, v in diff.items():
             before_value, after_value = cls.split_value(v)
             diff_list.append({
                 'field': _(k),
