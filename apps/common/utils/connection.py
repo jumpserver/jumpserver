@@ -1,4 +1,5 @@
 import json
+import random
 import threading
 import time
 
@@ -164,6 +165,8 @@ class Subscription:
             except Exception as e:
                 logger.error('Retry #{} {} subscribe channel error: {}'.format(times, self.ch, e))
                 times += 1
-                if self._stopped.wait(min(times * 2, 30)):
+                # Stagger retries across subscribers after a shared Redis outage.
+                delay = min(times * 2, 30) + random.uniform(0, 1)
+                if self._stopped.wait(delay):
                     break
         return False
