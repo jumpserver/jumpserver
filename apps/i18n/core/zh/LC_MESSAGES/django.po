@@ -6954,7 +6954,7 @@ msgstr "文件"
 
 #: common/serializers/fields.py:139
 msgid "Invalid data type"
-msgstr "无效的数据"
+msgstr "数据类型无效"
 
 #: common/serializers/fields.py:154
 #, python-brace-format
@@ -21652,3 +21652,31 @@ msgstr "已启用"
 msgctxt "workflow status"
 msgid "Disabled"
 msgstr "已禁用"
+
+#: notifications/user_created_template.py
+msgid "User created successfully"
+msgstr "创建用户成功"
+
+#: notifications/user_created_template.py
+msgid "Invalid user placeholder syntax"
+msgstr "用户变量占位符格式不正确"
+
+#: notifications/user_created_template.py
+msgid "Email subjects cannot contain line breaks"
+msgstr "邮件主题不能包含换行符"
+
+#: notifications/user_created_template.py
+msgid "Unable to save the notification template"
+msgstr "无法保存通知模板"
+
+#: notifications/template_preview.py
+msgid "Invalid notification template"
+msgstr "通知模板无效"
+
+#: notifications/api/notifications.py
+msgid "Unable to preview the notification template"
+msgstr "无法预览通知模板"
+
+#: notifications/api/notifications.py
+msgid "Unable to load the notification template"
+msgstr "无法加载通知模板"

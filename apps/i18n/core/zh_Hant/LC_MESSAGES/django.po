@@ -6879,7 +6879,7 @@ msgstr "文件"
 
 #: common/serializers/fields.py:139
 msgid "Invalid data type"
-msgstr "无效的数据"
+msgstr "資料類型無效"
 
 #: common/serializers/fields.py:154
 #, python-brace-format
@@ -19101,3 +19101,31 @@ msgstr "閒置達到設定時間後鎖定控制台和 Web 終端機，0 表示�
 #: settings/serializers/security.py:297
 msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
 msgstr "關閉本次登入的所有控制台和 Web 終端機頁面後，10 秒後登出"
+
+#: jumpserver/conf.py users/notifications.py
+msgid "User created successfully"
+msgstr "用戶建立成功"
+
+#: notifications/serializers/notifications.py notifications/user_created_template.py
+msgid "Invalid user placeholder syntax"
+msgstr "使用者變數的預留位置格式不正確"
+
+#: notifications/serializers/notifications.py
+msgid "Email subjects cannot contain line breaks"
+msgstr "郵件主旨不能包含換行符號"
+
+#: notifications/user_created_template.py
+msgid "Unable to save the notification template"
+msgstr "無法儲存通知範本"
+
+#: notifications/serializers/notifications.py notifications/template_preview.py
+msgid "Invalid notification template"
+msgstr "通知範本無效"
+
+#: notifications/api/notifications.py
+msgid "Unable to preview the notification template"
+msgstr "無法預覽通知範本"
+
+#: notifications/api/notifications.py
+msgid "Unable to load the notification template"
+msgstr "無法載入通知範本"

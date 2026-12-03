@@ -7073,7 +7073,7 @@ msgstr "File"
 
 #: common/serializers/fields.py:139
 msgid "Invalid data type"
-msgstr "Invalid data"
+msgstr "Invalid data type"
 
 #: common/serializers/fields.py:154
 #, python-brace-format
@@ -19421,3 +19421,31 @@ msgstr "Lock the console and Web terminal after the idle timeout; 0 disables aut
 #: settings/serializers/security.py:297
 msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
 msgstr "Sign out 10 seconds after all console and Web terminal pages for this login close"
+
+#: notifications/user_created_template.py
+msgid "User created successfully"
+msgstr "User created"
+
+#: notifications/user_created_template.py
+msgid "Invalid user placeholder syntax"
+msgstr "Invalid user placeholder syntax"
+
+#: notifications/user_created_template.py
+msgid "Email subjects cannot contain line breaks"
+msgstr "Email subjects cannot contain line breaks"
+
+#: notifications/user_created_template.py
+msgid "Unable to save the notification template"
+msgstr "Unable to save the notification template"
+
+#: notifications/api/notifications.py
+msgid "Unable to load the notification template"
+msgstr "Unable to load the notification template"
+
+#: notifications/serializers/notifications.py notifications/template_preview.py
+msgid "Invalid notification template"
+msgstr "Invalid notification template"
+
+#: notifications/api/notifications.py
+msgid "Unable to preview the notification template"
+msgstr "Unable to preview the notification template"

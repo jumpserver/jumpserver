@@ -71,6 +71,7 @@ class CustomMsgTemplateBase:
         return {
             "template_name": cls.template_name,
             "subject": cls.subject,
+            "label": getattr(cls, 'template_label', cls.subject),
             "contexts": cls.contexts,
         }
 

@@ -69,11 +69,7 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
         'clean': serializers.CleaningSerializer,
         'other': serializers.OtherSettingSerializer,
         'sms': serializers.SMSSettingSerializer,
-        'alibaba': serializers.AlibabaSMSSettingSerializer,
-        'tencent': serializers.TencentSMSSettingSerializer,
-        'huawei': serializers.HuaweiSMSSettingSerializer,
-        'cmpp2': serializers.CMPP2SMSSettingSerializer,
-        'custom': serializers.CustomSMSSettingSerializer,
+        **serializers.SMS_PROVIDER_SERIALIZERS,
         'vault': serializers.VaultSettingSerializer,
         'openbao': serializers.OpenBaoSerializer,
         'ssh_ca': serializers.SSHCAOpenBaoSerializer,
@@ -133,6 +129,8 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
         'tencent': 'settings.change_sms',
         'huawei': 'settings.change_sms',
         'cmpp2': 'settings.change_sms',
+        'custom': 'settings.change_sms',
+        'custom_file': 'settings.change_sms',
         'vault': 'settings.change_vault',
         'openbao': 'settings.change_vault',
         'ssh_ca': 'settings.change_vault',
@@ -155,6 +153,11 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
 
     def check_permissions(self, request):
         category = self.get_category()
+        # User-created content now shares the message-template permission
+        # boundary. Keep the old URL for existing clients, not as a lower-
+        # privilege bypass. Ordinary prefix editing uses category=email.
+        if category == 'email_content' and not request.user.is_superuser:
+            self.permission_denied(request)
         perm_required = self.rbac_category_permissions.get(category)
 
         if perm_required == 'settings.view_setting' and \
@@ -166,7 +169,16 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
             self.permission_denied(request)
 
     def get_serializer_class(self):
-        return self.serializer_class_mapper[self.get_category()]
+        category = self.get_category()
+        if category == 'sms':
+            if self.request.query_params.get('providers') == 'all':
+                return serializers.SMSServicesReadSerializer
+            if self.request.method == 'PATCH' and isinstance(self.request.data, dict) and self.request.data:
+                backend = self.request.data.get('SMS_BACKEND', settings.SMS_BACKEND)
+                return serializers.sms_service_serializer(
+                    backend if isinstance(backend, str) else '', self.request.data
+                )
+        return self.serializer_class_mapper[category]
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
@@ -242,9 +254,15 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
             encrypted = name in encrypted_items
             if encrypted and value in ['', None]:
                 continue
+            field_category = category
+            if name == 'EMAIL_SUBJECT_PREFIX':
+                field_category = 'email_content'
+            elif category == 'sms':
+                field_category = serializers.SMS_FIELD_PROVIDERS.get(name, category)
             data.append({
                 'name': name, 'value': value,
-                'encrypted': encrypted, 'category': category
+                'encrypted': encrypted,
+                'category': field_category,
             })
         return data
 
@@ -253,6 +271,11 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
         category_setting_updated.send(sender=self.__class__, category=category, serializer=serializer)
 
     def perform_update(self, serializer):
+        if self.get_category() == 'email_content':
+            from notifications.user_created_template import user_created_template_lock
+            with user_created_template_lock(), transaction.atomic():
+                self.save_settings(serializer)
+            return
         if self.get_category() == 'email':
             with email_settings_lock(), transaction.atomic():
                 current = get_email_tls_settings()

@@ -7047,7 +7047,7 @@ msgstr "書類"
 
 #: common/serializers/fields.py:139
 msgid "Invalid data type"
-msgstr "無効なデータ"
+msgstr "データ型が正しくありません"
 
 #: common/serializers/fields.py:154
 #, python-brace-format
@@ -19193,3 +19193,31 @@ msgstr "アイドルタイムアウト後にコンソールと Web ターミナ�
 #: settings/serializers/security.py:297
 msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
 msgstr "このログインのコンソールと Web ターミナルのページをすべて閉じてから 10 秒後にログアウトします"
+
+#: jumpserver/conf.py users/notifications.py
+msgid "User created successfully"
+msgstr "ユーザー作成完了"
+
+#: notifications/serializers/notifications.py notifications/user_created_template.py
+msgid "Invalid user placeholder syntax"
+msgstr "ユーザー情報のプレースホルダーの形式が正しくありません"
+
+#: notifications/serializers/notifications.py
+msgid "Email subjects cannot contain line breaks"
+msgstr "メールの件名に改行は使用できません"
+
+#: notifications/user_created_template.py
+msgid "Unable to save the notification template"
+msgstr "通知テンプレートを保存できません"
+
+#: notifications/serializers/notifications.py notifications/template_preview.py
+msgid "Invalid notification template"
+msgstr "通知テンプレートが無効です"
+
+#: notifications/api/notifications.py
+msgid "Unable to preview the notification template"
+msgstr "通知テンプレートをプレビューできません"
+
+#: notifications/api/notifications.py
+msgid "Unable to load the notification template"
+msgstr "通知テンプレートを読み込めません"

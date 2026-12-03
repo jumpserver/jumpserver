@@ -6245,12 +6245,12 @@ msgstr "Nhấp vào đây để đặt lại mật khẩu"
 #: authentication/templates/authentication/_msg_reset_password.html:17
 #: users/templates/users/_msg_user_created.html:20
 msgid "This link is valid for 1 hour. After it expires"
-msgstr "Liên kết này có hiệu lực trong 1 giờ, quá thời gian bạn có thể"
+msgstr "Liên kết này có hiệu lực trong 1 giờ. Sau khi hết hạn, bạn có thể"
 
 #: authentication/templates/authentication/_msg_reset_password.html:18
 #: users/templates/users/_msg_user_created.html:21
 msgid "request new one"
-msgstr "Cài đặt lại"
+msgstr "yêu cầu liên kết mới"
 
 #: authentication/templates/authentication/_msg_reset_password_code.html:12
 #: terminal/models/session/sharing.py:27 terminal/models/session/sharing.py:104
@@ -7080,7 +7080,7 @@ msgstr "Tài liệu"
 
 #: common/serializers/fields.py:139
 msgid "Invalid data type"
-msgstr "Dữ liệu không hợp lệ"
+msgstr "Kiểu dữ liệu không hợp lệ"
 
 #: common/serializers/fields.py:154
 #, python-brace-format
@@ -10062,7 +10062,7 @@ msgstr "Phải cung cấp chứng chỉ CA"
 
 #: settings/serializers/msg.py:118
 msgid "Subject prefix"
-msgstr "Chủ đề tiền tố"
+msgstr "Tiền tố tiêu đề"
 
 #: settings/serializers/msg.py:123
 msgid ""
@@ -13345,7 +13345,7 @@ msgstr "Khóa SSH của bạn đã được quản trị viên đặt lại"
 
 #: users/templates/users/_msg_user_created.html:15
 msgid "click here to set your password"
-msgstr "Nhấp vào đây để đặt lại mật khẩu"
+msgstr "Nhấn vào đây để đặt mật khẩu"
 
 #: users/templates/users/forgot_password.html:46
 msgid "Input your email account, that will send a email to your"
@@ -19196,3 +19196,31 @@ msgstr "Khóa bảng điều khiển và thiết bị đầu cuối web khi hế
 #: settings/serializers/security.py:297
 msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
 msgstr "Đăng xuất sau 10 giây kể từ khi đóng tất cả các trang bảng điều khiển và thiết bị đầu cuối web của phiên đăng nhập này"
+
+#: jumpserver/conf.py users/notifications.py
+msgid "User created successfully"
+msgstr "Tạo người dùng thành công"
+
+#: notifications/serializers/notifications.py notifications/user_created_template.py
+msgid "Invalid user placeholder syntax"
+msgstr "Cú pháp biến đại diện cho thông tin người dùng không hợp lệ"
+
+#: notifications/serializers/notifications.py
+msgid "Email subjects cannot contain line breaks"
+msgstr "Tiêu đề email không được chứa ký tự xuống dòng"
+
+#: notifications/user_created_template.py
+msgid "Unable to save the notification template"
+msgstr "Không thể lưu mẫu thông báo"
+
+#: notifications/serializers/notifications.py notifications/template_preview.py
+msgid "Invalid notification template"
+msgstr "Mẫu thông báo không hợp lệ"
+
+#: notifications/api/notifications.py
+msgid "Unable to preview the notification template"
+msgstr "Không thể xem trước mẫu thông báo"
+
+#: notifications/api/notifications.py
+msgid "Unable to load the notification template"
+msgstr "Không thể tải mẫu thông báo"

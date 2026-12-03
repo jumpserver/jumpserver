@@ -14,7 +14,7 @@ from rest_framework.views import Response, APIView
 
 from common.serializers import EmptySerializer
 from common.tasks import get_email_connection as get_connection
-from common.utils import get_logger
+from common.utils import get_logger, format_email_subject
 from rbac.permissions import RBACPermission
 from .. import serializers
 from ..email_settings import (
@@ -117,7 +117,7 @@ class MailTestingAPI(APIView):
                 ca_content=values['EMAIL_CACERT_CONTENT'],
             )
         try:
-            subject = (settings.EMAIL_SUBJECT_PREFIX or '') + "Test"
+            subject = format_email_subject('Test')
             message = _("Test smtp setting")
             connection = get_connection(**connection_options)
             sent = send_mail(

@@ -1,6 +1,8 @@
 import os
+from contextlib import nullcontext
 
-from django.template.loader import render_to_string
+from django.db import transaction
+from django.utils.decorators import method_decorator
 from django.utils.translation import gettext
 from rest_framework import status
 from rest_framework.decorators import action
@@ -10,7 +12,9 @@ from rest_framework.views import APIView
 
 from common.api import JMSGenericViewSet
 from common.permissions import OnlySuperUser, IsValidUser
-from common.views.template import _get_data_template_path, _get_edit_template_path
+from common.views.template import (
+    _get_data_template_path, _get_edit_template_path, get_template_editable_source,
+)
 from notifications.backends import BACKEND
 from notifications.models import SystemMsgSubscription, UserMsgSubscription
 from notifications.notifications import CustomMsgTemplateBase
@@ -19,20 +23,19 @@ from notifications.serializers import (
     SystemMsgSubscriptionSerializer, SystemMsgSubscriptionByCategorySerializer,
     UserMsgSubscriptionSerializer,
 )
-from notifications.serializers import TemplateEditSerializer
+from notifications.serializers import TemplateEditSerializer, TemplatePreviewSerializer
+from notifications.template_preview import preview_notification_template
+from notifications.user_created_template import (
+    USER_CREATED_TEMPLATE, save_user_created_template_content,
+    USER_CREATED_FIELDS, is_user_created_template_customized, user_created_template_lock,
+    get_user_created_effective_content, inline_user_created_legacy_content,
+)
+from settings.email_settings import get_email_settings
 
 __all__ = (
     'BackendListView', 'SystemMsgSubscriptionViewSet',
     'UserMsgSubscriptionViewSet', 'get_all_test_messages', 'TemplateViewSet',
 )
-
-
-def _get_placeholder_context(contexts):
-    return {
-        item['name']: '{{ ' + item['name'] + ' }}'
-        for item in contexts
-        if item.get('name')
-    }
 
 
 class BackendListView(APIView):
@@ -150,6 +153,7 @@ def get_all_test_messages(request):
     return HttpResponse(html_data + text_data)
 
 
+@method_decorator(transaction.non_atomic_requests, name='dispatch')
 class TemplateViewSet(JMSGenericViewSet):
     permission_classes = [OnlySuperUser]
 
@@ -160,33 +164,101 @@ class TemplateViewSet(JMSGenericViewSet):
             item = {
                 'template_name': meta['template_name'],
                 'subject': meta.get('subject', ''),
+                'label': meta.get('label', meta.get('subject', '')),
                 'contexts': meta.get('contexts', []),
                 'content': None,
+                'effective_content': None,
+                'editor_content': None,
+                'editor_format': None,
                 'content_error': None,
                 'source': None,
             }
 
             edit_path = _get_edit_template_path(meta['template_name'])
+            data_path = _get_data_template_path(meta['template_name'])
+            item['is_customized'] = (
+                is_user_created_template_customized()
+                if meta['template_name'] == USER_CREATED_TEMPLATE else os.path.isfile(data_path)
+            )
+            has_edit = os.path.exists(edit_path)
+            has_data = os.path.exists(data_path)
             try:
-                if os.path.exists(edit_path):
-                    with open(edit_path, 'r', encoding='utf-8') as f:
+                legacy_values = None
+                if meta['template_name'] == USER_CREATED_TEMPLATE:
+                    legacy_values = get_email_settings(USER_CREATED_FIELDS)
+                    item['editable_subject'] = str(legacy_values[USER_CREATED_FIELDS[0]])
+                if has_edit or has_data:
+                    with open(edit_path if has_edit else data_path, 'r', encoding='utf-8') as f:
                         item['content'] = f.read()
                     item['source'] = 'data'
+                if has_data:
+                    # New HTML editors need the same file delivery renders,
+                    # not a legacy Markdown source from the .edit companion.
+                    if has_edit:
+                        with open(data_path, 'r', encoding='utf-8') as f:
+                            item['effective_content'] = f.read()
+                    else:
+                        item['effective_content'] = item['content']
                 else:
-                    ctx = _get_placeholder_context(item['contexts'])
-                    try:
-                        rendered = render_to_string(meta['template_name'], ctx)
+                    rendered = get_template_editable_source(meta['template_name'])
+                    item['effective_content'] = rendered
+                    if not has_edit:
                         item['template_content'] = rendered
                         item['content'] = rendered
                         item['source'] = 'original'
-                    except Exception as e:
-                        item['content_error'] = str(e)
-                        item['source'] = 'original_error'
-            except Exception as e:
-                item['content_error'] = str(e)
+                effective_source = item['effective_content']
+                if legacy_values is not None:
+                    item['effective_content'] = inline_user_created_legacy_content(
+                        get_user_created_effective_content(legacy_values), legacy_values,
+                    )
+                if has_edit:
+                    # Source and effective HTML are independent. Older editors
+                    # had no format marker and always rendered Markdown source.
+                    format_path = edit_path + '.format'
+                    if os.path.exists(format_path):
+                        with open(format_path, encoding='utf-8') as f:
+                            editor_format = f.read().strip()
+                        if editor_format not in ('html', 'markdown'):
+                            raise ValueError('Invalid stored template format')
+                    else:
+                        editor_format = 'html' if item['content'] == effective_source else 'markdown'
+                    item['editor_content'] = item['content']
+                    if legacy_values is not None:
+                        item['editor_content'] = inline_user_created_legacy_content(
+                            item['editor_content'], legacy_values,
+                        )
+                    item['editor_format'] = editor_format
+                else:
+                    item['editor_content'] = item['effective_content']
+                    item['editor_format'] = 'html'
+            except Exception:
+                # Keep the editor closed on unreadable effective HTML rather
+                # than offering source text that could overwrite live content.
+                item['effective_content'] = None
+                item['editor_content'] = None
+                item['editor_format'] = None
+                item['content_error'] = gettext('Unable to load the notification template')
+                if not has_edit and not has_data:
+                    item['source'] = 'original_error'
             result.append(item)
 
         return Response(result)
+
+    @action(detail=False, methods=['post'], url_path='preview')
+    def preview(self, request):
+        # Keep the editor's email-settings permission in addition to the
+        # viewset's existing OnlySuperUser gate. License behavior is unchanged.
+        if not request.user.has_perm('settings.change_email'):
+            self.permission_denied(request)
+        serializer = TemplatePreviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            return Response(preview_notification_template(serializer.validated_data))
+        except Exception:
+            return Response(
+                {'detail': gettext('Unable to preview the notification template')},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
     @action(detail=False, methods=['patch'], url_path='edit', name='edit')
     def edit(self, request):
@@ -195,21 +267,32 @@ class TemplateViewSet(JMSGenericViewSet):
         serializer = TemplateEditSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         template_name = serializer.validated_data['template_name']
-        content = serializer.validated_data['template_content']
+        content = serializer.validated_data.get('template_content')
+        render_html = serializer.validated_data.get('render_html')
+        subject = serializer.validated_data.get('subject')
+        editor_format = serializer.validated_data.get(
+            'format', 'html' if content == render_html else 'markdown',
+        )
 
         data_path = _get_data_template_path(template_name)
         edit_path = _get_edit_template_path(template_name)
         data_dir = os.path.dirname(data_path)
         try:
-            os.makedirs(data_dir, exist_ok=True)
-            with open(data_path, 'w', encoding='utf-8') as f:
-                f.write(content)
-            with open(edit_path, 'w', encoding='utf-8') as f:
-                f.write(content)
+            if template_name == USER_CREATED_TEMPLATE:
+                is_customized = save_user_created_template_content(content, render_html, subject, editor_format)
+            else:
+                os.makedirs(data_dir, exist_ok=True)
+                with open(data_path, 'w', encoding='utf-8') as f:
+                    f.write(render_html)
+                with open(edit_path, 'w', encoding='utf-8') as f:
+                    f.write(content)
+                with open(edit_path + '.format', 'w', encoding='utf-8') as f:
+                    f.write(editor_format)
+                is_customized = True
         except Exception as e:
             return Response({'ok': False, 'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-        return Response({'ok': True, 'path': data_path})
+        return Response({'ok': True, 'path': data_path, 'is_customized': is_customized})
 
     @action(detail=False, methods=['post'], url_path='reset', name='reset')
     def reset(self, request):
@@ -219,10 +302,14 @@ class TemplateViewSet(JMSGenericViewSet):
         data_path = _get_data_template_path(template_name)
         edit_path = _get_edit_template_path(template_name)
         try:
-            if os.path.exists(data_path) and os.path.isfile(data_path):
-                os.remove(data_path)
-            if os.path.exists(edit_path) and os.path.isfile(edit_path):
-                os.remove(edit_path)
+            lock = user_created_template_lock() if template_name == USER_CREATED_TEMPLATE else nullcontext()
+            with lock:
+                if os.path.exists(data_path) and os.path.isfile(data_path):
+                    os.remove(data_path)
+                if os.path.exists(edit_path) and os.path.isfile(edit_path):
+                    os.remove(edit_path)
+                if os.path.isfile(edit_path + '.format'):
+                    os.remove(edit_path + '.format')
         except Exception as e:
             return Response({'ok': False, 'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         return Response({'ok': True, 'path': data_path})
