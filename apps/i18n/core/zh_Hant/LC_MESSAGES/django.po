@@ -4056,6 +4056,14 @@ msgstr ""
 "Verify Full：我希望我的資料被加密，我接受負擔。我想確保我連接到我信任的伺服"
 "器，並且它是我指定的伺服器。"
 
+#: assets/serializers/asset/database.py:98
+msgid "Upload the private key that matches the client certificate."
+msgstr "請上傳與用戶端證書相符的用戶端金鑰。"
+
+#: assets/serializers/asset/database.py:102
+msgid "Upload the client certificate that matches the private key."
+msgstr "請上傳與用戶端金鑰相符的用戶端證書。"
+
 #: assets/serializers/asset/ds.py:18
 msgid ""
 "The domain part used by the directory service (e.g., AD) and appended to the "

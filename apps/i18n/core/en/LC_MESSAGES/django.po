@@ -4166,6 +4166,14 @@ msgstr ""
 "Verify Full: Data must be encrypted, the server certificate must be trusted, "
 "and its hostname must match."
 
+#: assets/serializers/asset/database.py:98
+msgid "Upload the private key that matches the client certificate."
+msgstr "Upload the private key that matches the client certificate."
+
+#: assets/serializers/asset/database.py:102
+msgid "Upload the client certificate that matches the private key."
+msgstr "Upload the client certificate that matches the private key."
+
 #: assets/serializers/asset/ds.py:18
 msgid ""
 "The domain part used by the directory service (e.g., AD) and appended to the "

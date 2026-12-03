@@ -93,9 +93,14 @@ class DatabaseSerializer(AssetSerializer):
                     'allow_invalid_cert': _('Certificate verification cannot be disabled in verify-ca or verify-full mode.')
                 })
         cert, key = value('client_cert'), value('client_key')
-        if bool(cert) != bool(key):
-            missing = 'client_key' if cert else 'client_cert'
-            raise serializers.ValidationError({missing: _('Configure the client certificate and private key together.')})
+        if cert and not key:
+            raise serializers.ValidationError({
+                'client_key': _('Upload the private key that matches the client certificate.')
+            })
+        if key and not cert:
+            raise serializers.ValidationError({
+                'client_cert': _('Upload the client certificate that matches the private key.')
+            })
         certificates = {}
         for field in ('ca_cert', 'client_cert'):
             pem = value(field)

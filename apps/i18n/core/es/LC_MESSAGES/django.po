@@ -4231,6 +4231,14 @@ msgstr ""
 "Quiero estar seguro de que estoy conectado al servidor en el que confío y "
 "que es el servidor que he especificado."
 
+#: assets/serializers/asset/database.py:98
+msgid "Upload the private key that matches the client certificate."
+msgstr "Suba la clave privada que corresponde al certificado de cliente."
+
+#: assets/serializers/asset/database.py:102
+msgid "Upload the client certificate that matches the private key."
+msgstr "Suba el certificado de cliente que corresponde a la clave privada."
+
 #: assets/serializers/asset/ds.py:18
 msgid ""
 "The domain part used by the directory service (e.g., AD) and appended to the "

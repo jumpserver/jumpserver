@@ -4195,6 +4195,14 @@ msgstr ""
 "При этом я хочу быть уверен, что подключаюсь именно к тому серверу, которому "
 "доверяю, и который соответствует указанным параметрам."
 
+#: assets/serializers/asset/database.py:98
+msgid "Upload the private key that matches the client certificate."
+msgstr "Загрузите закрытый ключ, соответствующий клиентскому сертификату."
+
+#: assets/serializers/asset/database.py:102
+msgid "Upload the client certificate that matches the private key."
+msgstr "Загрузите клиентский сертификат, соответствующий закрытому ключу."
+
 #: assets/serializers/asset/ds.py:18
 msgid ""
 "The domain part used by the directory service (e.g., AD) and appended to the "
