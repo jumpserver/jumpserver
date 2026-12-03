@@ -103,7 +103,8 @@ class OperateLogActionDetailSerializer(serializers.ModelSerializer):
         fields = ('diff',)
 
     def to_representation(self, instance):
-        return {'diff': OperateLogStore.convert_diff_friendly(instance)}
+        diff = OperateLogStore.get_display_diff(instance)
+        return {'diff': OperateLogStore.convert_diff_friendly(instance.resource_type, diff)}
 
 
 class OperateLogSerializer(BulkOrgResourceModelSerializer):
@@ -131,11 +132,11 @@ class OperateLogSerializer(BulkOrgResourceModelSerializer):
 
 
 class DiffFieldSerializer(serializers.JSONField):
+    def get_attribute(self, instance):
+        return OperateLogStore.get_display_diff(instance)
+
     def to_file_representation(self, value):
-        row = getattr(self, '_row') or {}
-        attrs = {'diff': value, 'resource_type': row.get('resource_type')}
-        instance = type('OperateLog', (), attrs)
-        return OperateLogStore.convert_diff_friendly(instance)
+        return OperateLogStore.convert_diff_friendly(self._row.get('resource_type'), value)
 
 
 class OperateLogFullSerializer(OperateLogSerializer):
@@ -153,7 +154,8 @@ class OperateLogSyslogSerializer(OperateLogSerializer):
 
     @staticmethod
     def get_diff(instance):
-        return OperateLogStore.convert_diff_friendly(instance)
+        diff = OperateLogStore.get_display_diff(instance)
+        return OperateLogStore.convert_diff_friendly(instance.resource_type, diff)
 
 
 class PasswordChangeLogSerializer(serializers.ModelSerializer):
