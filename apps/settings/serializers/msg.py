@@ -37,6 +37,13 @@ class EmailCertificatePreviewSerializer(serializers.Serializer):
 class EmailSettingSerializer(serializers.Serializer):
     PREFIX_TITLE = _('Email')
 
+    # The same legacy setting is available on the server page as an independent
+    # auto-saved field. Spaces are intentional separators in mail subjects.
+    EMAIL_SUBJECT_PREFIX = serializers.CharField(
+        max_length=1024, required=False, allow_blank=True, trim_whitespace=False,
+        label=_('Subject prefix')
+    )
+
     class EmailProtocol(models.TextChoices):
         smtp = 'smtp', _('SMTP')
         exchange = 'exchange', _('Microsoft Exchange Server')
@@ -284,20 +291,21 @@ class EmailContentSettingSerializer(serializers.Serializer):
     PREFIX_TITLE = _('Email')
 
     EMAIL_SUBJECT_PREFIX = serializers.CharField(
-        max_length=1024, required=True, label=_('Subject prefix')
+        max_length=1024, required=True, allow_blank=True, trim_whitespace=False,
+        label=_('Subject prefix')
     )
     EMAIL_CUSTOM_USER_CREATED_SUBJECT = serializers.CharField(
-        max_length=1024, allow_blank=True, required=False,
+        read_only=True,
         label=_('Subject'),
         help_text=_('Tips: When creating a user, send the subject of the email (eg:Create account successfully)')
     )
     EMAIL_CUSTOM_USER_CREATED_HONORIFIC = serializers.CharField(
-        max_length=1024, allow_blank=True, required=False,
+        read_only=True,
         label=_('Honorific'),
         help_text=_('Tips: When creating a user, send the honorific of the email (eg:Hello)')
     )
     EMAIL_CUSTOM_USER_CREATED_BODY = serializers.CharField(
-        max_length=4096, allow_blank=True, required=False,
+        read_only=True,
         label=_('Content'),
         help_text=_(
             'Tips: When creating a user, send the content of the email, support {username} {name} {email} label')
@@ -306,6 +314,13 @@ class EmailContentSettingSerializer(serializers.Serializer):
         max_length=512, allow_blank=True, required=False, label=_('Signature'),
         help_text=_('Tips: Email signature (eg:jumpserver)')
     )
+
+    def to_internal_value(self, data):
+        from notifications.user_created_template import USER_CREATED_FIELDS
+        errors = {name: _('Read only') for name in USER_CREATED_FIELDS if name in data}
+        if errors:
+            raise serializers.ValidationError(errors)
+        return super().to_internal_value(data)
 
 
 class SMSBackendSerializer(serializers.Serializer):

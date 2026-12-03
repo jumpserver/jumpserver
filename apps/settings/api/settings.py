@@ -155,6 +155,11 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
 
     def check_permissions(self, request):
         category = self.get_category()
+        # User-created content now shares the message-template permission
+        # boundary. Keep the old URL for existing clients, not as a lower-
+        # privilege bypass. Ordinary prefix editing uses category=email.
+        if category == 'email_content' and not request.user.is_superuser:
+            self.permission_denied(request)
         perm_required = self.rbac_category_permissions.get(category)
 
         if perm_required == 'settings.view_setting' and \
@@ -244,7 +249,8 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
                 continue
             data.append({
                 'name': name, 'value': value,
-                'encrypted': encrypted, 'category': category
+                'encrypted': encrypted,
+                'category': 'email_content' if name == 'EMAIL_SUBJECT_PREFIX' else category
             })
         return data
 
@@ -253,6 +259,11 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
         category_setting_updated.send(sender=self.__class__, category=category, serializer=serializer)
 
     def perform_update(self, serializer):
+        if self.get_category() == 'email_content':
+            from notifications.user_created_template import user_created_template_lock
+            with user_created_template_lock(), transaction.atomic():
+                self.save_settings(serializer)
+            return
         if self.get_category() == 'email':
             with email_settings_lock(), transaction.atomic():
                 current = get_email_tls_settings()
