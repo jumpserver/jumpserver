@@ -491,13 +491,20 @@ REDIS_CACHE_BLOCKING['OPTIONS']['CONNECTION_FACTORY'] = (
     else 'common.redis.BlockingConnectionFactory'
 )
 
-# Long-lived subscriptions must not consume the connections needed for locks.
+# Keep subscription timeouts independent of cache and blocking lock settings.
 REDIS_CACHE_PUBSUB = deepcopy(REDIS_CACHE_DEFAULT)
-REDIS_CACHE_PUBSUB['OPTIONS']['CONNECTION_FACTORY'] = (
-    'common.redis.PubSubSentinelConnectionFactory'
-    if REDIS_SENTINEL_SERVICE_NAME and REDIS_SENTINELS
-    else 'common.redis.PubSubConnectionFactory'
-)
+pubsub_options = REDIS_CACHE_PUBSUB['OPTIONS']
+pubsub_options.update({
+    'SOCKET_TIMEOUT': 5.0,
+    'SOCKET_CONNECT_TIMEOUT': 5.0,
+    'CONNECTION_FACTORY': 'common.redis.PubSubConnectionFactory',
+})
+if REDIS_SENTINEL_SERVICE_NAME and REDIS_SENTINELS:
+    pubsub_options['CONNECTION_FACTORY'] = 'common.redis.PubSubSentinelConnectionFactory'
+    pubsub_options['SENTINEL_KWARGS'].update({
+        'socket_timeout': REDIS_SENTINEL_SOCKET_TIMEOUT or pubsub_options['SOCKET_TIMEOUT'],
+        'socket_connect_timeout': pubsub_options['SOCKET_CONNECT_TIMEOUT'],
+    })
 
 CACHES = {
     'default': REDIS_CACHE_DEFAULT,
