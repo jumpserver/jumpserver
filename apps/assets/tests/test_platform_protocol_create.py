@@ -62,6 +62,13 @@ class PlatformProtocolCreateTests(APITestCase):
         response = self.client.post(self.url, {'platform': website.pk, 'name': 'http', 'port': 0}, format='json')
         self.assertEqual(response.status_code, 201, response.content)
 
+        # Renaming a port-0 protocol without sending the port is checked too.
+        self.sign_in_with('add_platform')
+        response = self.client.patch(f"{self.url}{response.data['id']}/", {'name': 'ssh'}, format='json')
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn('port', response.data)
+        self.assertEqual(website.protocols.get().name, 'http')
+
     def test_editor_cannot_add_protocol_to_internal_platform(self):
         self.sign_in_with('change_platform')
         self.platform.internal = True
