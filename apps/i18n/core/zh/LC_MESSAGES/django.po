@@ -7195,8 +7195,8 @@ msgid ""
 "Feature Settings > Job Center. To continue using the Docker execution "
 "environment, run this command on the Ansible worker: docker pull %(image)s"
 msgstr ""
-"未找到 Ansible Docker 镜像“%(image)s”。如需改为本地运行，请前往“系统设置 > 功"
-"能设置 > 作业中心”，关闭“Ansible Docker 隔离”；如需继续使用 Docker 执行环境，"
+"未找到 Ansible Docker 镜像「%(image)s」。如需改为本地运行，请前往「系统设置 > 功"
+"能设置 > 作业中心」，关闭「Ansible Docker 隔离」；如需继续使用 Docker 执行环境，"
 "请在 Ansible Worker 节点执行：docker pull %(image)s"
 
 #: ops/ansible/inventory.py:194 ops/ansible/inventory.py:281
@@ -9511,7 +9511,7 @@ msgid ""
 "command on the Ansible worker: docker pull %(image)s"
 msgstr ""
 "Ansible 作业将在 Docker 执行环境（%(image)s）中运行。如需改为本地运行，请前"
-"往“系统设置 > 功能设置 > 作业中心”，关闭“Ansible Docker 隔离”。若镜像不存在，"
+"往「系统设置 > 功能设置 > 作业中心」，关闭「Ansible Docker 隔离」。若镜像不存在，"
 "请在 Ansible Worker 节点执行：docker pull %(image)s"
 
 #: settings/serializers/feature.py:36 settings/serializers/msg.py:122
@@ -17704,8 +17704,8 @@ msgid ""
 "Settings > Feature Settings > Job Center. Configure the executor address and"
 " SSH credentials before enabling isolation."
 msgstr ""
-"通过 SSH 在常驻容器（%(image)s）中运行 Ansible 作业。如需在本地运行，请在系统设置 > 功能设置 > 作业中心关闭“Ansible"
-" Docker 隔离”。启用隔离前，请配置执行器地址和 SSH 凭据。"
+"通过 SSH 在常驻容器（%(image)s）中运行 Ansible 作业。如需在本地运行，请前往「系统设置 > 功能设置 > 作业中心」，关闭「Ansible"
+" Docker 隔离」。启用隔离前，请配置执行器地址和 SSH 凭据。"
 
 #: terminal/api/applet/host.py:120
 msgid "This builtin applet is retired and cannot be published again."

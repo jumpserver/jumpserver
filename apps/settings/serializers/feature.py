@@ -113,8 +113,8 @@ def validate_ssh_ca_source_addresses(value):
 
 class AnnouncementSerializer(serializers.Serializer):
     ID = serializers.CharField(required=False, allow_blank=True, allow_null=True)
-    SUBJECT = serializers.CharField(required=True, max_length=1024, label=_("Subject"))
-    CONTENT = serializers.CharField(label=_("Content"), trim_whitespace=False)
+    SUBJECT = serializers.CharField(required=False, allow_blank=True, max_length=1024, label=_("Subject"))
+    CONTENT = serializers.CharField(required=False, allow_blank=True, label=_("Content"), trim_whitespace=False)
     LINK = serializers.URLField(
         required=False, allow_null=True, allow_blank=True,
         label=_("More Link"), default='',
@@ -122,26 +122,37 @@ class AnnouncementSerializer(serializers.Serializer):
     DATE_START = serializers.DateTimeField(default=timezone.now, label=_("Date start"))
     DATE_END = serializers.DateTimeField(default=date_expired_default, label=_("Date end"))
 
-    def validate_CONTENT(self, value):
-        if not value.strip():
-            raise serializers.ValidationError(self.fields['CONTENT'].error_messages['blank'], code='blank')
-        return value
-
     def to_representation(self, instance):
         defaults = {'ID': '', 'SUBJECT': '', 'CONTENT': '', 'LINK': '', 'ENABLED': False}
         data = {**defaults, **instance}
         return super().to_representation(data)
 
     def to_internal_value(self, data):
-        data['ID'] = str(uuid.uuid4())
-        return super().to_internal_value(data)
+        result = super().to_internal_value(data)
+        result['ID'] = str(uuid.uuid4())
+        return result
 
 
 class AnnouncementSettingSerializer(serializers.Serializer):
     PREFIX_TITLE = _('Announcement')
 
     ANNOUNCEMENT_ENABLED = serializers.BooleanField(label=_('Announcement'), default=True)
-    ANNOUNCEMENT = AnnouncementSerializer(label=_("Announcement"))
+    ANNOUNCEMENT = AnnouncementSerializer(required=False, label=_("Announcement"))
+
+    def validate(self, attrs):
+        current = self.instance or {}
+        if not attrs.get('ANNOUNCEMENT_ENABLED', current.get('ANNOUNCEMENT_ENABLED', True)):
+            return attrs
+        # A toggle-only PATCH publishes the saved draft. A supplied document replaces it.
+        announcement = attrs.get('ANNOUNCEMENT', current.get('ANNOUNCEMENT')) or {}
+        fields = self.fields['ANNOUNCEMENT'].fields
+        errors = {
+            name: [fields[name].error_messages['blank' if name in announcement else 'required']]
+            for name in ('SUBJECT', 'CONTENT') if not (announcement.get(name) or '').strip()
+        }
+        if errors:
+            raise serializers.ValidationError({'ANNOUNCEMENT': errors})
+        return attrs
 
 
 class BaseVaultSettingSerializer(serializers.Serializer):

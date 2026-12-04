@@ -19129,3 +19129,15 @@ msgstr "無法預覽通知範本"
 #: notifications/api/notifications.py
 msgid "Unable to load the notification template"
 msgstr "無法載入通知範本"
+
+#: settings/serializers/feature.py:28
+#, python-format
+msgid ""
+"Run Ansible jobs in the persistent container (%(image)s) over SSH. To run "
+"jobs locally instead, disable \"Docker isolation for Ansible\" under System "
+"Settings > Feature Settings > Job Center. Configure the executor address and"
+" SSH credentials before enabling isolation."
+msgstr ""
+"透過 SSH 在常駐容器（%(image)s）中執行 Ansible 作業。如需改為在本機執行，"
+"請前往「系統設定 > 功能設定 > 作業中心」，關閉「Ansible Docker 隔離」。"
+"啟用隔離前，請先設定執行器位址及 SSH 憑證。"
