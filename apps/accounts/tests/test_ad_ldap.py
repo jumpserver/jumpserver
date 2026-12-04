@@ -80,6 +80,24 @@ class ADLdapHelperTests(SimpleTestCase):
         })
         self.assertEqual(hints.reason_code, 'POLICY_HINTS_UNSUPPORTED')
 
+    def test_errors_drop_the_nul_that_ends_ad_messages(self):
+        # Real AD messages end with "\n\x00"; PostgreSQL cannot store NUL.
+        policy = ad_ldap.classify_modify_result({
+            'result': 19, 'description': 'constraintViolation',
+            'message': '0000052D: AtrErr: DSID-03191077, #1:\n\t0: 0000052D: DSID-03191077, '
+                       'problem 1005 (CONSTRAINT_ATT_TYPE), data 0, Att 9005a (unicodePwd)\n\x00',
+        })
+        bind = ad_ldap.classify_bind_result({
+            'result': RESULT_INVALID_CREDENTIALS,
+            'message': '80090308: LdapErr: DSID-0C090569, comment: '
+                       'AcceptSecurityContext error, data 52e, v4f7c\x00',
+        })
+        for error in (policy, bind):
+            self.assertNotIn('\x00', str(error))
+        self.assertEqual(policy.reason_code, 'PASSWORD_POLICY_VIOLATION')
+        self.assertIn('(unicodePwd)', str(policy))
+        self.assertEqual(bind.reason_code, 'AUTHENTICATION_FAILED')
+
     def test_tls_validates_by_default(self):
         tls = ad_ldap.StrictTls('dc01.corp.example.com')
         context = tls.create_context()

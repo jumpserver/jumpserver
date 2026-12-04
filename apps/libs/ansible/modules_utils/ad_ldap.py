@@ -100,7 +100,9 @@ def connection_argument_spec():
 class ADLdapError(Exception):
     def __init__(self, message, reason_code='LDAP_ERROR',
                  auth_status='unknown', win32_code=None):
-        super().__init__(message)
+        # AD diagnostic messages end with a NUL byte, which PostgreSQL rejects
+        # when the error is saved to task records.
+        super().__init__(str(message).replace('\x00', ''))
         self.reason_code = reason_code
         self.auth_status = auth_status
         self.win32_code = win32_code
