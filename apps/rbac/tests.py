@@ -39,7 +39,7 @@ class PermissionTreeTranslationTests(TestCase):
             by_title = {node.title: node for node in nodes}
             self.assertEqual(by_title['rbac.view_usercredential'].name, '查看用户凭据')
             self.assertEqual(by_title['terminal.agentoauthbinding'].name, 'Agent OAuth 绑定 (0/4)')
-            self.assertEqual(by_title['terminal.add_agentoauthbinding'].name, '创建Agent OAuth 绑定')
+            self.assertEqual(by_title['terminal.add_agentoauthbinding'].name, '创建 Agent OAuth 绑定')
             self.assertTrue(by_title['chat_ai.apicallaudit'].name.startswith('聊天 AI API 调用审计 ('))
             self.assertEqual(by_title['chat_ai.view_apicallaudit'].name, '查看聊天 AI API 调用审计')
             self.assertTrue(by_title['chat_ai.view_apicallaudit'].checked)

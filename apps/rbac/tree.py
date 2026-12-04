@@ -4,6 +4,7 @@ from typing import Callable
 from django.apps import apps
 from django.conf import settings
 from django.db.models import F
+from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _, gettext, get_language
 from treelib import Tree
 from treelib.exceptions import NodeIDAbsentError
@@ -208,21 +209,81 @@ special_pid_mapper.update(special_setting_pid_mapper)
 
 verbose_name_mapper = {
     'terminal.agentapplication': _('Agent application'),
+    'terminal.view_agentapplication': format_lazy(_('{} Agent application'), _('View')),
+    'terminal.add_agentapplication': format_lazy(_('{} Agent application'), _('Create')),
+    'terminal.change_agentapplication': format_lazy(_('{} Agent application'), _('Update')),
+    'terminal.delete_agentapplication': format_lazy(_('{} Agent application'), _('Delete')),
     'terminal.agentsession': _('Agent session'),
+    'terminal.view_agentsession': format_lazy(_('{} Agent session'), _('View')),
+    'terminal.add_agentsession': format_lazy(_('{} Agent session'), _('Create')),
+    'terminal.change_agentsession': format_lazy(_('{} Agent session'), _('Update')),
+    'terminal.delete_agentsession': format_lazy(_('{} Agent session'), _('Delete')),
     'terminal.agentaction': _('Agent action'),
+    'terminal.view_agentaction': format_lazy(_('{} Agent action'), _('View')),
+    'terminal.add_agentaction': format_lazy(_('{} Agent action'), _('Create')),
+    'terminal.change_agentaction': format_lazy(_('{} Agent action'), _('Update')),
+    'terminal.delete_agentaction': format_lazy(_('{} Agent action'), _('Delete')),
     'terminal.agentevent': _('Agent event'),
+    'terminal.view_agentevent': format_lazy(_('{} Agent event'), _('View')),
+    'terminal.add_agentevent': format_lazy(_('{} Agent event'), _('Create')),
+    'terminal.change_agentevent': format_lazy(_('{} Agent event'), _('Update')),
+    'terminal.delete_agentevent': format_lazy(_('{} Agent event'), _('Delete')),
     'terminal.agentoauthbinding': _('Agent OAuth binding'),
+    'terminal.view_agentoauthbinding': format_lazy(_('{} Agent OAuth binding'), _('View')),
+    'terminal.add_agentoauthbinding': format_lazy(_('{} Agent OAuth binding'), _('Create')),
+    'terminal.change_agentoauthbinding': format_lazy(_('{} Agent OAuth binding'), _('Update')),
+    'terminal.delete_agentoauthbinding': format_lazy(_('{} Agent OAuth binding'), _('Delete')),
     'audits.integrationapplicationlog': _('Integration application log'),
+    'audits.view_integrationapplicationlog': format_lazy(_('{} Integration application log'), _('View')),
+    'audits.add_integrationapplicationlog': format_lazy(_('{} Integration application log'), _('Create')),
+    'audits.change_integrationapplicationlog': format_lazy(_('{} Integration application log'), _('Update')),
+    'audits.delete_integrationapplicationlog': format_lazy(_('{} Integration application log'), _('Delete')),
     'settings.leakpasswords': _('Leaked passwords'),
+    'settings.view_leakpasswords': format_lazy(_('{} Leaked passwords'), _('View')),
+    'settings.add_leakpasswords': format_lazy(_('{} Leaked passwords'), _('Create')),
+    'settings.change_leakpasswords': format_lazy(_('{} Leaked passwords'), _('Update')),
+    'settings.delete_leakpasswords': format_lazy(_('{} Leaked passwords'), _('Delete')),
     # Upgraded databases may still contain permissions for these removed models.
     'settings.chatprompt': _('Chat prompt'),
+    'settings.view_chatprompt': format_lazy(_('{} Chat prompt'), _('View')),
+    'settings.add_chatprompt': format_lazy(_('{} Chat prompt'), _('Create')),
+    'settings.change_chatprompt': format_lazy(_('{} Chat prompt'), _('Update')),
+    'settings.delete_chatprompt': format_lazy(_('{} Chat prompt'), _('Delete')),
     'chat_ai.conversation': _('Chat AI conversation'),
+    'chat_ai.view_conversation': format_lazy(_('{} Chat AI conversation'), _('View')),
+    'chat_ai.add_conversation': format_lazy(_('{} Chat AI conversation'), _('Create')),
+    'chat_ai.change_conversation': format_lazy(_('{} Chat AI conversation'), _('Update')),
+    'chat_ai.delete_conversation': format_lazy(_('{} Chat AI conversation'), _('Delete')),
     'chat_ai.agentrun': _('Chat AI agent run'),
+    'chat_ai.view_agentrun': format_lazy(_('{} Chat AI agent run'), _('View')),
+    'chat_ai.add_agentrun': format_lazy(_('{} Chat AI agent run'), _('Create')),
+    'chat_ai.change_agentrun': format_lazy(_('{} Chat AI agent run'), _('Update')),
+    'chat_ai.delete_agentrun': format_lazy(_('{} Chat AI agent run'), _('Delete')),
     'chat_ai.approval': _('Chat AI approval'),
+    'chat_ai.view_approval': format_lazy(_('{} Chat AI approval'), _('View')),
+    'chat_ai.add_approval': format_lazy(_('{} Chat AI approval'), _('Create')),
+    'chat_ai.change_approval': format_lazy(_('{} Chat AI approval'), _('Update')),
+    'chat_ai.delete_approval': format_lazy(_('{} Chat AI approval'), _('Delete')),
     'chat_ai.message': _('Chat AI message'),
+    'chat_ai.view_message': format_lazy(_('{} Chat AI message'), _('View')),
+    'chat_ai.add_message': format_lazy(_('{} Chat AI message'), _('Create')),
+    'chat_ai.change_message': format_lazy(_('{} Chat AI message'), _('Update')),
+    'chat_ai.delete_message': format_lazy(_('{} Chat AI message'), _('Delete')),
     'chat_ai.apicallaudit': _('Chat AI API call audit'),
+    'chat_ai.view_apicallaudit': format_lazy(_('{} Chat AI API call audit'), _('View')),
+    'chat_ai.add_apicallaudit': format_lazy(_('{} Chat AI API call audit'), _('Create')),
+    'chat_ai.change_apicallaudit': format_lazy(_('{} Chat AI API call audit'), _('Update')),
+    'chat_ai.delete_apicallaudit': format_lazy(_('{} Chat AI API call audit'), _('Delete')),
     'chat_ai.messagefile': _('Chat AI message file'),
+    'chat_ai.view_messagefile': format_lazy(_('{} Chat AI message file'), _('View')),
+    'chat_ai.add_messagefile': format_lazy(_('{} Chat AI message file'), _('Create')),
+    'chat_ai.change_messagefile': format_lazy(_('{} Chat AI message file'), _('Update')),
+    'chat_ai.delete_messagefile': format_lazy(_('{} Chat AI message file'), _('Delete')),
     'chat_ai.messageimage': _('Chat AI message image'),
+    'chat_ai.view_messageimage': format_lazy(_('{} Chat AI message image'), _('View')),
+    'chat_ai.add_messageimage': format_lazy(_('{} Chat AI message image'), _('Create')),
+    'chat_ai.change_messageimage': format_lazy(_('{} Chat AI message image'), _('Update')),
+    'chat_ai.delete_messageimage': format_lazy(_('{} Chat AI message image'), _('Delete')),
     'xpack.cloudaccount': _('Cloud account'),
     'orgs.organization': _("App organizations"),
     'tickets.comment': _("Ticket comment"),
@@ -420,9 +481,14 @@ class PermissionTreeUtil:
             if model_id in special_pid_mapper:
                 app = special_pid_mapper[model_id]
 
+            # 获取 name
+            name = f'{ct.name}'
+            if model_id in verbose_name_mapper:
+                name = verbose_name_mapper[model_id]
+
             node = self._create_node({
                 'id': model_id,
-                'name': verbose_name_mapper.get(model_id, ct.name),
+                'name': name,
                 'pId': app,
             }, 'model', is_open=False)
             nodes[model_id] = node
@@ -447,16 +513,14 @@ class PermissionTreeUtil:
         # 手动创建的 permission
         else:
             name = gettext(p.name)
-        name = name.removeprefix('Can ').removeprefix('可以')
-        return name[:1].upper() + name[1:], icon
+        name = name.replace('Can ', '').replace('可以', '').capitalize()
+        return name, icon
 
     def _create_perms_nodes(self):
         permissions_id = set(self.permissions.values_list('id', flat=True))
         nodes = {}
         content_types = ContentType.objects.all()
-        content_types_name_mapper = {
-            ct.app_model: verbose_name_mapper.get(ct.app_model, ct.name) for ct in content_types
-        }
+        content_types_name_mapper = {ct.app_model: ct.name for ct in content_types}
 
         for p in self.all_permissions:
             model_id = f'{p.app}.{p.model}'
