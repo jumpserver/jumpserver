@@ -365,8 +365,7 @@ class TicketSettingSerializer(serializers.Serializer):
 
     TICKET_ATTACHMENT_RETENTION_DAYS = serializers.IntegerField(
         min_value=1, max_value=3650, required=False, label=_('Attachment retention days'),
-        help_text=_('Days to retain attachments from ticket submission, regardless of ticket status. '
-                    'Changes apply to existing attachments; deleted files cannot be recovered.'),
+        help_text=_('How many days to keep ticket attachments before automatic cleanup'),
     )
 
     TICKETS_ENABLED = serializers.BooleanField(required=False, default=True, label=_("Ticket"))
@@ -389,7 +388,7 @@ class TicketSettingSerializer(serializers.Serializer):
     TICKET_AUTHORIZE_DEFAULT_TIME = serializers.IntegerField(
         min_value=1, max_value=999999, required=False,
         label=_("Period"),
-        help_text=_("The default authorization time period when applying for assets via a ticket")
+        help_text=_('New asset access requests use this duration to prefill the end time')
     )
     TICKET_AUTHORIZE_DEFAULT_TIME_UNIT = serializers.ChoiceField(
         choices=[('day', _("day")), ('hour', _("hour"))],

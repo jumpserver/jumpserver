@@ -9620,9 +9620,8 @@ msgid "Period"
 msgstr "时段"
 
 #: settings/serializers/feature.py:219
-msgid ""
-"The default authorization time period when applying for assets via a ticket"
-msgstr "工单申请资产的默认授权时间段"
+msgid "New asset access requests use this duration to prefill the end time"
+msgstr "系统按此时长预填资产申请工单的授权结束时间"
 
 #: settings/serializers/feature.py:222
 msgid "hour"
@@ -21240,11 +21239,8 @@ msgstr "附件"
 msgid "Attachment retention days"
 msgstr "附件保留天数"
 
-msgid ""
-"Days to retain attachments from ticket submission, regardless of ticket "
-"status. Changes apply to existing attachments; deleted files cannot be "
-"recovered."
-msgstr "从工单提交时起计算附件保留天数，与工单状态无关。修改后适用于现有附件，已删除的文件无法恢复。"
+msgid "How many days to keep ticket attachments before automatic cleanup"
+msgstr "工单附件的保留天数，到期后自动清理"
 
 msgid "Supported attachments: JPG, PNG, PDF, Word and Excel."
 msgstr "附件支持 JPG、PNG、PDF、Word 和 Excel 文件。"
