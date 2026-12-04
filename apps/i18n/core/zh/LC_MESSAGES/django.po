@@ -21680,3 +21680,11 @@ msgstr "无法预览通知模板"
 #: notifications/api/notifications.py
 msgid "Unable to load the notification template"
 msgstr "无法加载通知模板"
+
+#: xpack/plugins/cloud/serializers/task.py:141
+msgid "Use the instance name (append a unique ID if the name is taken)"
+msgstr "使用实例名称（重名时追加唯一标识）"
+
+#: xpack/plugins/cloud/serializers/task.py:145
+msgid "Auto-match by host OS (Windows or Linux) or database engine"
+msgstr "按主机系统（Windows 或 Linux）或数据库引擎自动匹配"
