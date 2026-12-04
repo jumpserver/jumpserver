@@ -2,11 +2,13 @@ import tempfile
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 
 from django.test import TestCase, override_settings
 
 from audits.models import FTPLog
+from ops.const import Types
+from ops.models import JobExecution
 from ops.upload_audit import record_upload_results
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
@@ -25,6 +27,20 @@ class UploadAuditTests(TestCase):
     def record(self, filename):
         record_upload_results(self.execution, self.targets, self.root, [filename], '/tmp/out', {('first', filename)})
         return list(FTPLog.objects.filter(session=self.execution.id).order_by('asset'))
+
+    def test_upload_runner_enables_auditing_only_when_configured(self):
+        inventory_path = self.root / 'inventory.json'
+        inventory_path.write_text('{"all": {"hosts": {}}}')
+        self.execution.inventory = Mock(exclude_hosts=[])
+        self.execution.inventory_path = str(inventory_path)
+        self.execution.private_dir = str(self.root)
+        self.execution.extra_vars = {}
+        self.execution.current_job = SimpleNamespace(id=uuid.uuid4(), type=Types.upload_file, args='{"dst_path":"qa"}')
+
+        for enabled in (False, True):
+            with self.subTest(enabled=enabled), override_settings(BATCH_UPLOAD_AUDIT_ENABLED=enabled):
+                runner = JobExecution.get_runner(self.execution)
+                self.assertEqual(runner.record_results is not None, enabled)
 
     def test_each_target_archives_the_exact_source_under_its_log_id(self):
         filename = '原件.bin'

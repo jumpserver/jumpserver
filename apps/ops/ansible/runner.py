@@ -316,7 +316,7 @@ class UploadFileRunner(WorkPostRunCleaner):
             'inventory': stage_inventory_for_docker(self.project_dir, self.inventory),
             'clean_workspace': False,
             'verbosity': verbosity,
-            'event_handler': self.event_handler,
+            'event_handler': self.event_handler if self.record_results else self.cb.event_handler,
             'status_handler': self.cb.status_handler,
             'envvars': self.envs,
             **kwargs,

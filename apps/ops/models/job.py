@@ -493,7 +493,7 @@ class JobExecution(JMSOrgBaseModel):
             from ops.upload_audit import record_upload_results
             runner = UploadFileRunner(
                 self.inventory_path, self.private_dir, source, dst_path,
-                record_results=partial(record_upload_results, self),
+                record_results=partial(record_upload_results, self) if settings.BATCH_UPLOAD_AUDIT_ENABLED else None,
             )
         else:
             raise Exception("unsupported job type")
