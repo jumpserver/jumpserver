@@ -140,5 +140,4 @@ if CONFIG.SYSLOG_ADDR != '' and len(CONFIG.SYSLOG_ADDR.split(':')) == 2:
         'socktype': CONFIG.SYSLOG_SOCKTYPE,
     })
 
-if not os.path.isdir(LOG_DIR):
-    os.makedirs(LOG_DIR, mode=0o755)
+os.makedirs(LOG_DIR, mode=0o755, exist_ok=True)
