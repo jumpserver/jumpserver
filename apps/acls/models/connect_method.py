@@ -30,32 +30,19 @@ class ConnectMethodACL(UserBaseACL):
         else:
             queryset = queryset.filter(global_filter | cls.assets.get_filter_q(asset))
 
-        accepted = set()
-        rejected = set()
-        # A scoped rule wins over a global rule. Within scoped rules the lowest
-        # priority number wins, and a reject wins a tie.
-        scoped = {}
-        for acl in queryset.order_by('priority', 'name'):
-            methods = acl.connect_methods or []
-            scope = acl.assets.value.get('type') if isinstance(acl.assets.value, dict) else None
-            if scope in ('ids', 'attrs'):
-                for method in methods:
-                    decision = scoped.get(method)
-                    candidate = (acl.priority, acl.action != cls.ActionChoices.reject)
-                    if decision is None or candidate < decision[0]:
-                        scoped[method] = (candidate, acl.action)
-            elif acl.action == cls.ActionChoices.accept:
-                accepted.update(methods)
-            else:
-                rejected.update(methods)
+        # Asset-specific rules take precedence. In either scope, the lowest
+        # priority number wins and a reject wins a tie.
+        decisions = {}
+        for acl in queryset.order_by():
+            assets = acl.assets.value or {}
+            is_global = assets.get('type') not in ('ids', 'attrs')
+            allowed = acl.action == cls.ActionChoices.accept
+            candidate = (is_global, acl.priority, allowed)
+            for method in acl.connect_methods or []:
+                if method not in decisions or candidate < decisions[method]:
+                    decisions[method] = candidate
 
-        disabled = rejected - accepted
-        for method, (_, action) in scoped.items():
-            if action == cls.ActionChoices.reject:
-                disabled.add(method)
-            else:
-                disabled.discard(method)
-        return disabled
+        return {method for method, (_, _, allowed) in decisions.items() if not allowed}
 
     @classmethod
     def is_method_allowed(cls, user, asset, method, protocol=None):
