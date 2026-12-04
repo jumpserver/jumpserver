@@ -96,6 +96,9 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
         name = attrs.get('name', getattr(self.instance, 'name', None))
         if name == CLICKHOUSE_HTTP_PROTOCOL:
             raise serializers.ValidationError({'name': _('Configure the ClickHouse HTTP port on the asset.')})
+        # Port 0 only makes sense where the asset address supplies the port.
+        if attrs.get('port') == 0 and not Protocol.settings().get(name, {}).get('port_from_addr'):
+            raise serializers.ValidationError({'port': _('Port must be between 1 and 65535.')})
         if name == Protocol.clickhouse and 'setting' in attrs:
             # Ignore obsolete input from older clients/imports; ports now belong to assets.
             attrs['setting'] = {key: value for key, value in attrs['setting'].items() if key != 'http_port'}

@@ -19032,3 +19032,7 @@ msgstr "알림 템플릿을 미리 볼 수 없습니다"
 #: notifications/api/notifications.py
 msgid "Unable to load the notification template"
 msgstr "알림 템플릿을 불러올 수 없습니다"
+
+#: assets/serializers/asset/common.py assets/serializers/platform.py
+msgid "Port must be between 1 and 65535."
+msgstr "포트는 1에서 65535 사이여야 합니다."

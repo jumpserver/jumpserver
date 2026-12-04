@@ -19449,3 +19449,7 @@ msgstr "Invalid notification template"
 #: notifications/api/notifications.py
 msgid "Unable to preview the notification template"
 msgstr "Unable to preview the notification template"
+
+#: assets/serializers/asset/common.py assets/serializers/platform.py
+msgid "Port must be between 1 and 65535."
+msgstr "Port must be between 1 and 65535."

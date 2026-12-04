@@ -19402,3 +19402,7 @@ msgstr "Не удалось открыть предварительный про
 #: notifications/api/notifications.py
 msgid "Unable to load the notification template"
 msgstr "Не удалось загрузить шаблон уведомления"
+
+#: assets/serializers/asset/common.py assets/serializers/platform.py
+msgid "Port must be between 1 and 65535."
+msgstr "Порт должен быть в диапазоне от 1 до 65535."
