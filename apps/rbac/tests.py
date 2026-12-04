@@ -1,7 +1,7 @@
 from django.test import TestCase, override_settings
 from django.utils.translation import override
 
-from rbac.models import ContentType, Permission
+from rbac.models import Permission
 
 # Create your tests here.
 
@@ -28,22 +28,11 @@ from rbac.models import ContentType, Permission
 
 @override_settings(DEBUG_DEV=False)
 class PermissionTreeTranslationTests(TestCase):
-    def test_chinese_labels_for_current_and_legacy_permissions(self):
-        legacy, _ = ContentType.objects.get_or_create(app_label='settings', model='chatprompt')
-        selected, _ = Permission.objects.get_or_create(
-            content_type=legacy, codename='view_chatprompt',
-            defaults={'name': 'Can view chat prompt'},
-        )
+    def test_chinese_permission_labels(self):
         with override('zh-hans'):
-            nodes = Permission.create_tree_nodes(Permission.objects.filter(pk=selected.pk), 'system')
+            nodes = Permission.create_tree_nodes(Permission.objects.none(), 'system')
             by_title = {node.title: node for node in nodes}
             self.assertEqual(by_title['rbac.view_usercredential'].name, '查看用户凭据')
+            self.assertEqual(by_title['terminal.agentsession'].name, 'Agent 会话 (0/4)')
             self.assertEqual(by_title['audits.integrationapplicationlog'].name, '集成应用日志 (0/4)')
             self.assertEqual(by_title['audits.add_integrationapplicationlog'].name, '创建集成应用日志')
-            self.assertEqual(by_title['settings.chatprompt'].name.partition(' (')[0], '聊天提示')
-            self.assertEqual(by_title['settings.view_chatprompt'].name, '查看聊天提示')
-            self.assertTrue(by_title['settings.view_chatprompt'].checked)
-
-    def test_unknown_content_type_keeps_its_model_name(self):
-        with override('zh-hans'):
-            self.assertEqual(ContentType(app_label='terminal', model='chatprompt').name, 'chatprompt')

@@ -20,13 +20,6 @@ class ContentType(DjangoContentType):
     _apps_map = {}
 
     @property
-    def name(self):
-        # Upgrades from v3.10 or v4 can retain the removed ChatPrompt permissions.
-        if self.app_model == 'settings.chatprompt' and self.model_class() is None:
-            return str(_('Chat prompt'))
-        return super().name
-
-    @property
     def app_model(self):
         return '%s.%s' % (self.app_label, self.model)
 

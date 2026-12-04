@@ -8411,10 +8411,6 @@ msgstr "集成应用日志"
 msgid "Leaked passwords"
 msgstr "已泄露密码"
 
-#: rbac/models/permission.py:26
-msgid "Chat prompt"
-msgstr "聊天提示"
-
 #: rbac/tree.py:206
 msgid "View permission tree"
 msgstr "查看授权树"
