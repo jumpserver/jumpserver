@@ -311,6 +311,11 @@ class PlatformProtocol(models.Model):
         return '{}/{}'.format(self.name, self.port)
 
     @property
+    def auto_assign_to_assets(self):
+        # An optional SVNC endpoint needs a per-asset agent identity and host key.
+        return self.name != Protocol.svnc or self.primary or self.required or self.default
+
+    @property
     def secret_types(self) -> list:
         return Protocol.settings().get(self.name, {}).get('secret_types', ['password'])
 
