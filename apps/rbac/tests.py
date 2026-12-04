@@ -1,4 +1,7 @@
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from django.utils.translation import override
+
+from rbac.models import Permission
 
 # Create your tests here.
 
@@ -21,3 +24,15 @@ from django.test import TestCase
 #  8. 权限位名称翻译 (整理一个dict，key为codename，value为翻译)
 #  9. 修改用户-组织关联的角色，修改表结构
 #  10. 前端获取所有权限，给每个按钮添加对应的权限控制指令
+
+
+@override_settings(DEBUG_DEV=False)
+class PermissionTreeTranslationTests(TestCase):
+    def test_chinese_permission_labels(self):
+        with override('zh-hans'):
+            nodes = Permission.create_tree_nodes(Permission.objects.none(), 'system')
+            by_title = {node.title: node for node in nodes}
+            self.assertEqual(by_title['rbac.view_usercredential'].name, '查看用户凭据')
+            self.assertEqual(by_title['terminal.agentsession'].name, 'Agent 会话 (0/4)')
+            self.assertEqual(by_title['audits.integrationapplicationlog'].name, '集成应用日志 (0/4)')
+            self.assertEqual(by_title['audits.add_integrationapplicationlog'].name, '创建集成应用日志')

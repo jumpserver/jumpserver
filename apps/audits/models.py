@@ -433,3 +433,6 @@ class IntegrationApplicationLog(models.Model):
     result = models.CharField(max_length=16, default='success')
     revision = models.PositiveIntegerField(null=True, blank=True)
     summary = models.CharField(max_length=512, blank=True, default='')
+
+    class Meta:
+        verbose_name = _('Integration application log')

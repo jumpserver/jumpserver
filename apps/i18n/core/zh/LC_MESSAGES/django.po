@@ -8142,6 +8142,10 @@ msgid "Can view audit view"
 msgstr "可以显示审计台"
 
 #: rbac/models/menu.py:18
+msgid "Can view user credentials"
+msgstr "可以查看用户凭据"
+
+#: rbac/models/menu.py:19
 msgid "Can view workbench view"
 msgstr "可以显示工作台"
 
@@ -8378,6 +8382,34 @@ msgstr "工单"
 #: rbac/tree.py:205
 msgid "Common setting"
 msgstr "一般设置"
+
+#: terminal/models/agent.py:34
+msgid "Agent application"
+msgstr "Agent 应用"
+
+#: terminal/models/agent.py:102
+msgid "Agent session"
+msgstr "Agent 会话"
+
+#: terminal/models/agent.py:151
+msgid "Agent action"
+msgstr "Agent 操作"
+
+#: terminal/models/agent.py:171
+msgid "Agent event"
+msgstr "Agent 事件"
+
+#: terminal/models/agent.py:52
+msgid "Agent OAuth binding"
+msgstr "Agent OAuth 绑定"
+
+#: audits/models.py:438
+msgid "Integration application log"
+msgstr "集成应用日志"
+
+#: settings/models.py:217
+msgid "Leaked passwords"
+msgstr "已泄露密码"
 
 #: rbac/tree.py:206
 msgid "View permission tree"
