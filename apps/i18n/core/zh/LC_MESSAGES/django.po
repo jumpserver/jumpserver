@@ -9520,7 +9520,7 @@ msgstr "主题"
 
 #: settings/serializers/feature.py:40
 msgid "More Link"
-msgstr "更多信息 URL"
+msgstr "查看更多 URL"
 
 #: settings/serializers/feature.py:56 settings/serializers/feature.py:58
 #: settings/serializers/feature.py:59

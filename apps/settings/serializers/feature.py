@@ -114,13 +114,18 @@ def validate_ssh_ca_source_addresses(value):
 class AnnouncementSerializer(serializers.Serializer):
     ID = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     SUBJECT = serializers.CharField(required=True, max_length=1024, label=_("Subject"))
-    CONTENT = serializers.CharField(label=_("Content"))
+    CONTENT = serializers.CharField(label=_("Content"), trim_whitespace=False)
     LINK = serializers.URLField(
         required=False, allow_null=True, allow_blank=True,
         label=_("More Link"), default='',
     )
     DATE_START = serializers.DateTimeField(default=timezone.now, label=_("Date start"))
     DATE_END = serializers.DateTimeField(default=date_expired_default, label=_("Date end"))
+
+    def validate_CONTENT(self, value):
+        if not value.strip():
+            raise serializers.ValidationError(self.fields['CONTENT'].error_messages['blank'], code='blank')
+        return value
 
     def to_representation(self, instance):
         defaults = {'ID': '', 'SUBJECT': '', 'CONTENT': '', 'LINK': '', 'ENABLED': False}

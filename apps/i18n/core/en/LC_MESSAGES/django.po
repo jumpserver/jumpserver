@@ -9692,7 +9692,7 @@ msgstr "Theme"
 
 #: settings/serializers/feature.py:40
 msgid "More Link"
-msgstr "More info URL"
+msgstr "View more URL"
 
 #: settings/serializers/feature.py:56 settings/serializers/feature.py:58
 #: settings/serializers/feature.py:59
