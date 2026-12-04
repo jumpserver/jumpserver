@@ -6,15 +6,17 @@ from django.utils import timezone
 
 from assets.const.web import WEB_ADVANCED_FIELDS
 from assets.models import Web, PlatformProtocol
+from assets.serializers.asset.info.spec import WebSpecSerializer
 from assets.serializers.asset.web import WebSerializer
 from assets.serializers.platform import PlatformProtocolSerializer
 from authentication.models.connection_token import ConnectionToken
+from perms.const import ActionChoices
 
 
 @override_settings(XPACK_LICENSE_IS_VALID=False)
 class WebLicenseTests(SimpleTestCase):
+    allowed_urls = ['https://sso.example.com:8443']
     advanced = {
-        'allowed_urls': ['https://sso.example.com'],
         'script': [{'step': 1, 'command': 'click', 'target': 'id=login'}],
         'success_selector': 'id=done',
         'interactive_selector': 'id=mfa',
@@ -36,6 +38,22 @@ class WebLicenseTests(SimpleTestCase):
         self.assertNotIn('script', WebSerializer().fields['autofill'].choices)
         self.assertEqual(web.script, self.advanced['script'])
 
+    def test_asset_accepts_and_clears_allowed_sites_without_license(self):
+        web = Web(allowed_urls=self.allowed_urls)
+        for sites in (['https://login.example.com:9443'], []):
+            with self.subTest(sites=sites):
+                serializer = WebSerializer(instance=web, data={'allowed_urls': sites}, partial=True)
+                self.assertTrue(serializer.is_valid(), serializer.errors)
+                self.assertEqual(serializer.validated_data, {'allowed_urls': sites})
+        self.assertEqual(WebSpecSerializer(web).data['allowed_urls'], self.allowed_urls)
+
+    def test_asset_validates_allowed_sites_without_license(self):
+        for site in ('*', 'https://sso.example.com/login', 'ftp://sso.example.com'):
+            with self.subTest(site=site):
+                serializer = WebSerializer(instance=Web(), data={'allowed_urls': [site]}, partial=True)
+                self.assertFalse(serializer.is_valid())
+                self.assertIn('allowed_urls', serializer.errors)
+
     def test_ignored_asset_fields_do_not_apply_defaults_on_full_update(self):
         class WebSettingsSerializer(WebSerializer):
             class Meta(WebSerializer.Meta):
@@ -46,7 +64,7 @@ class WebLicenseTests(SimpleTestCase):
         self.assertEqual(serializer.validated_data, {'autofill': 'no'})
 
     def test_platform_accepts_advanced_configuration_without_license(self):
-        config = {'autofill': 'script', **self.advanced}
+        config = {'autofill': 'script', 'allowed_urls': self.allowed_urls, **self.advanced}
         for protocol in ('http', 'https'):
             for instance in (None, PlatformProtocol(name=protocol, setting={})):
                 with self.subTest(protocol=protocol, update=instance is not None):
@@ -79,8 +97,10 @@ class WebLicenseTests(SimpleTestCase):
 
     @override_settings(XPACK_LICENSE_IS_VALID=True)
     def test_licensed_asset_still_validates_and_accepts_advanced_fields(self):
-        serializer = WebSerializer(instance=Web(), data={'autofill': 'script', **self.advanced}, partial=True)
+        config = {'autofill': 'script', 'allowed_urls': self.allowed_urls, **self.advanced}
+        serializer = WebSerializer(instance=Web(), data=config, partial=True)
         self.assertTrue(serializer.is_valid(), serializer.errors)
+        self.assertEqual(serializer.validated_data['allowed_urls'], self.allowed_urls)
         for field in WEB_ADVANCED_FIELDS:
             self.assertEqual(serializer.validated_data[field], self.advanced[field])
         serializer = WebSerializer(
@@ -101,18 +121,24 @@ class WebLicenseTests(SimpleTestCase):
                 self.assertTrue(serializer.is_valid(), serializer.errors)
                 self.assertEqual(serializer.validated_data['script'], script)
 
+    @patch('authentication.services.connection_acl.validate_connection_policy')
     @patch('acls.models.ConnectMethodACL.is_method_allowed', return_value=True)
-    def test_existing_asset_and_platform_configuration_can_connect(self, _allowed):
+    def test_existing_asset_and_platform_configuration_can_connect(self, _allowed, _policy):
+        account = SimpleNamespace(
+            actions=ActionChoices.connect, date_expired=timezone.now() + timezone.timedelta(days=1),
+        )
         for autofill in ('no', 'basic', 'script'):
             for inherited in (False, True):
                 for protocol in ('http', 'https'):
                     with self.subTest(autofill=autofill, inherited=inherited, protocol=protocol):
-                        config = {'autofill': autofill, **self.advanced}
+                        config = {'autofill': autofill, 'allowed_urls': self.allowed_urls, **self.advanced}
                         token = SimpleNamespace(
-                            is_active=True, is_expired=False, user=SimpleNamespace(is_valid=True),
-                            asset=SimpleNamespace(is_active=True, spec_info={} if inherited else config),
+                            acl_ready=True, is_active=True, is_expired=False, user=SimpleNamespace(is_valid=True),
+                            asset=SimpleNamespace(org_id=None, is_active=True, spec_info={} if inherited else config),
                             protocol=protocol, connect_method='web', platform=SimpleNamespace(protocols=Mock()),
                             account='user', personal_credential_id=None, date_created=timezone.now(),
+                            get_permed_account=Mock(return_value=account),
+                            has_account_permission=ConnectionToken.has_account_permission,
                         )
                         token.platform.protocols.filter.return_value.first.return_value = SimpleNamespace(
                             setting=config if inherited else {}
