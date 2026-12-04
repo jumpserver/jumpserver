@@ -1,4 +1,7 @@
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from django.utils.translation import override
+
+from rbac.models import ContentType, Permission
 
 # Create your tests here.
 
@@ -21,3 +24,22 @@ from django.test import TestCase
 #  8. 权限位名称翻译 (整理一个dict，key为codename，value为翻译)
 #  9. 修改用户-组织关联的角色，修改表结构
 #  10. 前端获取所有权限，给每个按钮添加对应的权限控制指令
+
+
+@override_settings(DEBUG_DEV=False)
+class PermissionTreeTranslationTests(TestCase):
+    def test_chinese_labels_for_current_and_legacy_permissions(self):
+        legacy, _ = ContentType.objects.get_or_create(app_label='chat_ai', model='apicallaudit')
+        selected, _ = Permission.objects.get_or_create(
+            content_type=legacy, codename='view_apicallaudit',
+            defaults={'name': 'Can view API call audit'},
+        )
+        with override('zh-hans'):
+            nodes = Permission.create_tree_nodes(Permission.objects.filter(pk=selected.pk), 'system')
+            by_title = {node.title: node for node in nodes}
+            self.assertEqual(by_title['rbac.view_usercredential'].name, '查看用户凭据')
+            self.assertEqual(by_title['terminal.agentoauthbinding'].name, 'Agent OAuth 绑定 (0/4)')
+            self.assertEqual(by_title['terminal.add_agentoauthbinding'].name, '创建Agent OAuth 绑定')
+            self.assertTrue(by_title['chat_ai.apicallaudit'].name.startswith('聊天 AI API 调用审计 ('))
+            self.assertEqual(by_title['chat_ai.view_apicallaudit'].name, '查看聊天 AI API 调用审计')
+            self.assertTrue(by_title['chat_ai.view_apicallaudit'].checked)

@@ -8142,6 +8142,10 @@ msgid "Can view audit view"
 msgstr "可以显示审计台"
 
 #: rbac/models/menu.py:18
+msgid "Can view user credentials"
+msgstr "可以查看用户凭据"
+
+#: rbac/models/menu.py:19
 msgid "Can view workbench view"
 msgstr "可以显示工作台"
 
@@ -8378,6 +8382,66 @@ msgstr "工单"
 #: rbac/tree.py:205
 msgid "Common setting"
 msgstr "一般设置"
+
+#: rbac/tree.py:210
+msgid "Agent application"
+msgstr "Agent 应用"
+
+#: rbac/tree.py:211
+msgid "Agent session"
+msgstr "Agent 会话"
+
+#: rbac/tree.py:212
+msgid "Agent action"
+msgstr "Agent 操作"
+
+#: rbac/tree.py:213
+msgid "Agent event"
+msgstr "Agent 事件"
+
+#: rbac/tree.py:214
+msgid "Agent OAuth binding"
+msgstr "Agent OAuth 绑定"
+
+#: rbac/tree.py:215
+msgid "Integration application log"
+msgstr "集成应用日志"
+
+#: rbac/tree.py:216
+msgid "Leaked passwords"
+msgstr "已泄露密码"
+
+#: rbac/tree.py:218
+msgid "Chat prompt"
+msgstr "聊天提示"
+
+#: rbac/tree.py:219
+msgid "Chat AI conversation"
+msgstr "聊天 AI 会话"
+
+#: rbac/tree.py:220
+msgid "Chat AI agent run"
+msgstr "聊天 AI 助手执行"
+
+#: rbac/tree.py:221
+msgid "Chat AI approval"
+msgstr "聊天 AI 操作审批"
+
+#: rbac/tree.py:222
+msgid "Chat AI message"
+msgstr "聊天 AI 消息"
+
+#: rbac/tree.py:223
+msgid "Chat AI API call audit"
+msgstr "聊天 AI API 调用审计"
+
+#: rbac/tree.py:224
+msgid "Chat AI message file"
+msgstr "聊天 AI 消息文件"
+
+#: rbac/tree.py:225
+msgid "Chat AI message image"
+msgstr "聊天 AI 消息图片"
 
 #: rbac/tree.py:206
 msgid "View permission tree"

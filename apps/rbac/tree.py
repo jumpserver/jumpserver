@@ -207,6 +207,22 @@ special_setting_pid_mapper = {
 special_pid_mapper.update(special_setting_pid_mapper)
 
 verbose_name_mapper = {
+    'terminal.agentapplication': _('Agent application'),
+    'terminal.agentsession': _('Agent session'),
+    'terminal.agentaction': _('Agent action'),
+    'terminal.agentevent': _('Agent event'),
+    'terminal.agentoauthbinding': _('Agent OAuth binding'),
+    'audits.integrationapplicationlog': _('Integration application log'),
+    'settings.leakpasswords': _('Leaked passwords'),
+    # Upgraded databases may still contain permissions for these removed models.
+    'settings.chatprompt': _('Chat prompt'),
+    'chat_ai.conversation': _('Chat AI conversation'),
+    'chat_ai.agentrun': _('Chat AI agent run'),
+    'chat_ai.approval': _('Chat AI approval'),
+    'chat_ai.message': _('Chat AI message'),
+    'chat_ai.apicallaudit': _('Chat AI API call audit'),
+    'chat_ai.messagefile': _('Chat AI message file'),
+    'chat_ai.messageimage': _('Chat AI message image'),
     'xpack.cloudaccount': _('Cloud account'),
     'orgs.organization': _("App organizations"),
     'tickets.comment': _("Ticket comment"),
@@ -404,14 +420,9 @@ class PermissionTreeUtil:
             if model_id in special_pid_mapper:
                 app = special_pid_mapper[model_id]
 
-            # 获取 name
-            name = f'{ct.name}'
-            if model_id in verbose_name_mapper:
-                name = verbose_name_mapper[model_id]
-
             node = self._create_node({
                 'id': model_id,
-                'name': name,
+                'name': verbose_name_mapper.get(model_id, ct.name),
                 'pId': app,
             }, 'model', is_open=False)
             nodes[model_id] = node
@@ -436,14 +447,16 @@ class PermissionTreeUtil:
         # 手动创建的 permission
         else:
             name = gettext(p.name)
-        name = name.replace('Can ', '').replace('可以', '').capitalize()
-        return name, icon
+        name = name.removeprefix('Can ').removeprefix('可以')
+        return name[:1].upper() + name[1:], icon
 
     def _create_perms_nodes(self):
         permissions_id = set(self.permissions.values_list('id', flat=True))
         nodes = {}
         content_types = ContentType.objects.all()
-        content_types_name_mapper = {ct.app_model: ct.name for ct in content_types}
+        content_types_name_mapper = {
+            ct.app_model: verbose_name_mapper.get(ct.app_model, ct.name) for ct in content_types
+        }
 
         for p in self.all_permissions:
             model_id = f'{p.app}.{p.model}'
