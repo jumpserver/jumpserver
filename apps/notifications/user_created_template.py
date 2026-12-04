@@ -33,6 +33,7 @@ from settings.models import Setting
 
 
 USER_CREATED_TEMPLATE = 'users/_msg_user_created.html'
+USER_CREATED_SUBJECT_MSGID = 'User created successfully'
 USER_CREATED_FIELDS = (
     'EMAIL_CUSTOM_USER_CREATED_SUBJECT',
     'EMAIL_CUSTOM_USER_CREATED_HONORIFIC',
@@ -54,7 +55,7 @@ def _customized_legacy_fields(values, names=USER_CREATED_FIELDS):
         if actual[name] != str(Config.defaults[name])
     }
     subject = USER_CREATED_FIELDS[0]
-    if actual.get(subject) in ('Create account successfully', 'User created successfully'):
+    if actual.get(subject) in ('Create account successfully', USER_CREATED_SUBJECT_MSGID):
         unmatched.discard(subject)
     # An earlier Korean catalog shipped this unrelated text as the stock body.
     body = USER_CREATED_LEGACY_FIELDS['content']
@@ -73,6 +74,14 @@ def _customized_legacy_fields(values, names=USER_CREATED_FIELDS):
             if actual.get(subject) == _('Create account successfully'):
                 unmatched.discard(subject)
     return unmatched
+
+
+def get_user_created_subject(value):
+    """Resolve stock subjects in the active language, preserving custom format strings."""
+    field = USER_CREATED_FIELDS[0]
+    if _customized_legacy_fields({field: value}, (field,)):
+        return str(value)
+    return str(Config.defaults[field])
 
 
 def is_user_created_template_customized(values=None):
@@ -200,7 +209,7 @@ def render_user_created_message(user, links, changes=None, values=None):
     context = {**user, **links}
     raw_subject = changes.get('subject', values[USER_CREATED_FIELDS[0]])
     try:
-        context['subject'] = str(raw_subject).format_map(user)
+        context['subject'] = get_user_created_subject(raw_subject).format_map(user)
         for name in _legacy_template_references(body):
             context[name] = str(values[USER_CREATED_LEGACY_FIELDS[name]]).format_map(user)
     except (ValueError, KeyError, IndexError, AttributeError):
@@ -227,8 +236,8 @@ def _replace_file(path, content):
 
 
 @contextmanager
-def _template_files_change(content, render_html, editor_format):
-    if content is None:
+def _template_files_change(content, render_html, editor_format, *, reset=False):
+    if content is None and not reset:
         yield
         return
     contents = {
@@ -241,7 +250,12 @@ def _template_files_change(content, render_html, editor_format):
     replaced = []
     try:
         for path in paths:
-            _replace_file(path, contents[path].encode('utf-8'))
+            if reset:
+                if before[path] is None:
+                    continue
+                path.unlink()
+            else:
+                _replace_file(path, contents[path].encode('utf-8'))
             replaced.append(path)
         yield
     except Exception:
@@ -253,11 +267,17 @@ def _template_files_change(content, render_html, editor_format):
         raise
 
 
-def save_user_created_template_content(content=None, render_html=None, subject=None, editor_format=None):
+def save_user_created_template_content(content=None, render_html=None, subject=None, editor_format=None, *, reset=False):
     # The generic editor saves its source separately from effective HTML. Never
     # rewrite historical settings when only the template body is edited.
     with user_created_template_lock():
-        with _template_files_change(content, render_html, editor_format):
+        if reset:
+            field = USER_CREATED_FIELDS[0]
+            values = get_email_settings((field,))
+            # Store the untranslated default, so each recipient sees their own language.
+            if _customized_legacy_fields(values, (field,)):
+                subject = USER_CREATED_SUBJECT_MSGID
+        with _template_files_change(content, render_html, editor_format, reset=reset):
             committed = []
             try:
                 with transaction.atomic():

@@ -1,5 +1,4 @@
 import os
-from contextlib import nullcontext
 
 from django.db import transaction
 from django.utils.decorators import method_decorator
@@ -27,7 +26,7 @@ from notifications.serializers import TemplateEditSerializer, TemplatePreviewSer
 from notifications.template_preview import preview_notification_template
 from notifications.user_created_template import (
     USER_CREATED_TEMPLATE, save_user_created_template_content,
-    USER_CREATED_FIELDS, is_user_created_template_customized, user_created_template_lock,
+    USER_CREATED_FIELDS, is_user_created_template_customized, get_user_created_subject,
     get_user_created_effective_content, inline_user_created_legacy_content,
 )
 from settings.email_settings import get_email_settings
@@ -176,17 +175,17 @@ class TemplateViewSet(JMSGenericViewSet):
 
             edit_path = _get_edit_template_path(meta['template_name'])
             data_path = _get_data_template_path(meta['template_name'])
-            item['is_customized'] = (
-                is_user_created_template_customized()
-                if meta['template_name'] == USER_CREATED_TEMPLATE else os.path.isfile(data_path)
-            )
+            item['is_customized'] = os.path.isfile(data_path)
             has_edit = os.path.exists(edit_path)
             has_data = os.path.exists(data_path)
             try:
                 legacy_values = None
                 if meta['template_name'] == USER_CREATED_TEMPLATE:
                     legacy_values = get_email_settings(USER_CREATED_FIELDS)
-                    item['editable_subject'] = str(legacy_values[USER_CREATED_FIELDS[0]])
+                    item['is_customized'] = is_user_created_template_customized(legacy_values)
+                    subject = get_user_created_subject(legacy_values[USER_CREATED_FIELDS[0]])
+                    item['editable_subject'] = subject
+                    item['subject'] = subject
                 if has_edit or has_data:
                     with open(edit_path if has_edit else data_path, 'r', encoding='utf-8') as f:
                         item['content'] = f.read()
@@ -302,8 +301,9 @@ class TemplateViewSet(JMSGenericViewSet):
         data_path = _get_data_template_path(template_name)
         edit_path = _get_edit_template_path(template_name)
         try:
-            lock = user_created_template_lock() if template_name == USER_CREATED_TEMPLATE else nullcontext()
-            with lock:
+            if template_name == USER_CREATED_TEMPLATE:
+                save_user_created_template_content(reset=True)
+            else:
                 if os.path.exists(data_path) and os.path.isfile(data_path):
                     os.remove(data_path)
                 if os.path.exists(edit_path) and os.path.isfile(edit_path):
