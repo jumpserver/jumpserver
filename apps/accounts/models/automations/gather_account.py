@@ -1,4 +1,7 @@
 from collections import defaultdict
+from collections.abc import Iterable, Sequence
+from typing import TYPE_CHECKING
+from uuid import UUID
 
 from django.db import models
 from django.utils.translation import gettext_lazy as _
@@ -30,12 +33,15 @@ class GatheredAccount(JMSOrgBaseModel):
                               choices=ConfirmOrIgnore.choices, verbose_name=_("Status"))
     detail = models.JSONField(default=dict, blank=True, verbose_name=_("Detail"))
 
+    if TYPE_CHECKING:
+        asset_id: UUID
+
     @property
-    def address(self):
+    def address(self) -> str:
         return self.asset.address
 
     @classmethod
-    def update_exists_accounts(cls, ga_accounts_set):  # gathered_account, accounts):
+    def update_exists_accounts(cls, ga_accounts_set: Iterable[tuple[GatheredAccount, Iterable[Account]]]) -> None:
         to_updates = []
 
         for gathered_account, accounts in ga_accounts_set:
@@ -53,7 +59,7 @@ class GatheredAccount(JMSOrgBaseModel):
         Account.objects.bulk_update(to_updates, fields=['date_last_login', 'login_by'])
 
     @classmethod
-    def bulk_create_accounts(cls, gathered_accounts):
+    def bulk_create_accounts(cls, gathered_accounts: Sequence[GatheredAccount] | models.QuerySet[GatheredAccount]) -> None:
         account_objs = []
         skipped_ga_ids = []
         for gathered_account in gathered_accounts:
@@ -83,7 +89,7 @@ class GatheredAccount(JMSOrgBaseModel):
         GatheredAccount.objects.filter(id__in=ga_ids).update(status=ConfirmOrIgnore.confirmed)
 
     @classmethod
-    def sync_accounts(cls, gathered_accounts):
+    def sync_accounts(cls, gathered_accounts: Sequence[GatheredAccount] | models.QuerySet[GatheredAccount]) -> None:
         """
         更新为已存在的账号，或者创建新的账号, 原来的 sync 重构了，如果存在则自动更新一些信息
         """

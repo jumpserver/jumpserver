@@ -1,4 +1,6 @@
 from datetime import timedelta
+from typing import TYPE_CHECKING, TypedDict, cast
+from uuid import UUID
 
 from django.db import models
 from django.core.validators import MinValueValidator, MaxValueValidator
@@ -10,11 +12,20 @@ from common.utils import random_string
 from orgs.mixins.models import JMSOrgBaseModel
 from .application import IntegrationApplication
 
+if TYPE_CHECKING:
+    from assets.models import Asset
+
+    from .account import Account
+
 __all__ = [
     'ApplicationCredential', 'CredentialApplicationBinding',
     'CredentialClientInstance', 'CredentialClientStatus',
     'CredentialRotationRecord', 'CredentialRotationEvent',
 ]
+
+
+class CredentialAccountSwitch(TypedDict):
+    account_ids: list[str]
 
 
 class ApplicationCredential(JMSOrgBaseModel):
@@ -91,12 +102,17 @@ class ApplicationCredential(JMSOrgBaseModel):
     # Existing policies keep their original scope until an administrator selects accounts.
     subscription_all_authorized = models.BooleanField(default=False, editable=False)
 
+    if TYPE_CHECKING:
+        account_id: UUID | None
+        alternate_account_id: UUID | None
+        active_account_id: UUID | None
+
     class Meta:
         unique_together = [('org_id', 'name')]
         ordering = ['name']
         verbose_name = _('Credential policy')
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
     def save(self, *args, **kwargs):
@@ -114,15 +130,15 @@ class ApplicationCredential(JMSOrgBaseModel):
         self.source_no_traffic_minutes = days * 24 * 60
 
     @property
-    def asset(self):
+    def asset(self) -> Asset | None:
         return self.account.asset if self.account_id else None
 
     @staticmethod
-    def account_key(account_id):
+    def account_key(account_id: UUID | str) -> str:
         return f'account:{account_id}'
 
     @property
-    def target_account(self):
+    def target_account(self) -> Account | None:
         if self.mode != self.Mode.alternating_rotation:
             return None
         if self.active_account_id == self.account_id:
@@ -130,7 +146,7 @@ class ApplicationCredential(JMSOrgBaseModel):
         return self.account
 
     @property
-    def account_switch(self):
+    def account_switch(self) -> CredentialAccountSwitch | None:
         if self.mode != self.Mode.alternating_rotation or not self.account_id or not self.alternate_account_id:
             return None
         return {'account_ids': sorted((str(self.account_id), str(self.alternate_account_id)))}
@@ -138,21 +154,20 @@ class ApplicationCredential(JMSOrgBaseModel):
 
 
     @property
-    def current_revision(self):
+    def current_revision(self) -> int:
         return self.revision
 
-    def authorized_applications(self):
+    def authorized_applications(self) -> models.QuerySet[IntegrationApplication]:
         if self.mode == self.Mode.subscription:
             return self.applications.all()
         applications = IntegrationApplication.objects.all()
         for account in (self.account, self.alternate_account):
             if account:
-                applications = applications.filter(
-                    IntegrationApplication.accounts.get_filter_q(account)
-                )
+                accounts_field = cast(fields.JSONManyToManyDescriptor, IntegrationApplication.accounts)
+                applications = applications.filter(accounts_field.get_filter_q(account))
         return applications
 
-    def rotation_statuses(self):
+    def rotation_statuses(self) -> models.QuerySet[CredentialClientStatus]:
         return CredentialClientStatus.objects.filter(
             binding__credential=self,
             binding__application__in=self.authorized_applications(),
@@ -160,7 +175,7 @@ class ApplicationCredential(JMSOrgBaseModel):
             client__application__is_active=True,
         )
 
-    def participant_statuses(self):
+    def participant_statuses(self) -> models.QuerySet[CredentialClientStatus]:
         return self.rotation_statuses().filter(
             is_rotation_participant=True,
         ).select_related(
@@ -339,6 +354,9 @@ class CredentialRotationRecord(JMSOrgBaseModel):
         default=dict, blank=True, verbose_name=_('Participant snapshot')
     )
 
+    if TYPE_CHECKING:
+        credential_id: UUID
+
     class Meta:
         ordering = ['-date_created']
         verbose_name = _('Credential rotation record')
@@ -357,6 +375,9 @@ class CredentialRotationEvent(JMSOrgBaseModel):
     revision = models.PositiveIntegerField(null=True)
     recipients = models.JSONField(default=list)
     notification_enabled = models.BooleanField(default=True)
+
+    if TYPE_CHECKING:
+        rotation_id: UUID | None
 
     class Meta:
         ordering = ['sequence']

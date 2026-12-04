@@ -1,3 +1,6 @@
+from typing import TYPE_CHECKING
+from uuid import UUID
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import models, transaction
 from rest_framework.exceptions import ValidationError
@@ -118,6 +121,9 @@ class Account(AbsConnectivity, LabeledMixin, BaseAccount, JSONFilterMixin):
         'assets.Asset', related_name='accounts',
         on_delete=models.CASCADE, verbose_name=_('Asset')
     )
+    if TYPE_CHECKING:
+        asset_id: UUID
+
     su_from = models.ForeignKey(
         'accounts.Account', related_name='su_to', null=True,
         on_delete=models.SET_NULL, verbose_name=_("Su from")

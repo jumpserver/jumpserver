@@ -158,6 +158,7 @@ Documentation = "https://www.jumpserver.com/docs"
 [tool.pyright]
 extraPaths = ["apps"]
 include = [
+    "apps/accounts/api/account/application.py",
     "apps/accounts/api/account/personal.py",
     "apps/accounts/api/account/template.py",
     "apps/accounts/api/automations/gather_account.py",
@@ -166,6 +167,8 @@ include = [
     "apps/accounts/models/automations/backup_account.py",
     "apps/accounts/models/automations/change_secret.py",
     "apps/accounts/models/automations/check_account.py",
+    "apps/accounts/models/automations/gather_account.py",
+    "apps/accounts/models/credential.py",
     "apps/accounts/models/personal.py",
     "apps/acls/api/command_acl.py",
     "apps/acls/models/clipboard_acl.py",
