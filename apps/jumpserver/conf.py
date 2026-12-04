@@ -854,7 +854,6 @@ class Config(dict):
 
         # FTP 文件上传下载备份阈值，单位(M)，当值小于等于0时，不备份
         'FTP_FILE_MAX_STORE': 0,
-        'BATCH_UPLOAD_AUDIT_ENABLED': False,
 
         # API 分页
         'MAX_LIMIT_PER_PAGE': 10000,  # 给导出用

@@ -29,10 +29,6 @@ BOOTSTRAP_TOKEN:
 # 用于 Kael Runtime Store 请求封装。
 # DATA_UPLOAD_MAX_MEMORY_SIZE: 67117056
 
-# 工作台批量上传审计，默认关闭。开启后按资产和文件记录传输结果。
-# FTP_FILE_MAX_STORE 控制审计原件的大小上限（MiB），0 表示只记结果。
-# BATCH_UPLOAD_AUDIT_ENABLED: false
-
 # Database setting, Support sqlite3, mysql, postgres ....
 # 数据库设置
 # See https://docs.djangoproject.com/en/1.10/ref/settings/#databases

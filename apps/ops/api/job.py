@@ -119,7 +119,7 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         remote_addr = get_request_ip_or_data(self.request)
         if self._parameters:
             execution.parameters = JobExecutionSerializer().validate_parameters(self._parameters)
-        if job.type == Types.upload_file and settings.BATCH_UPLOAD_AUDIT_ENABLED:
+        if job.type == Types.upload_file:
             execution.parameters['upload_remote_addr'] = remote_addr
         execution.creator = self.request.user
         execution.save()
