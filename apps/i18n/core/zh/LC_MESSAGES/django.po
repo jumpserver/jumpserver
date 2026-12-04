@@ -8411,37 +8411,9 @@ msgstr "集成应用日志"
 msgid "Leaked passwords"
 msgstr "已泄露密码"
 
-#: rbac/models/permission.py:23
+#: rbac/models/permission.py:26
 msgid "Chat prompt"
 msgstr "聊天提示"
-
-#: rbac/models/permission.py:24
-msgid "Chat AI conversation"
-msgstr "聊天 AI 会话"
-
-#: rbac/models/permission.py:25
-msgid "Chat AI agent run"
-msgstr "聊天 AI 助手执行"
-
-#: rbac/models/permission.py:26
-msgid "Chat AI approval"
-msgstr "聊天 AI 操作审批"
-
-#: rbac/models/permission.py:27
-msgid "Chat AI message"
-msgstr "聊天 AI 消息"
-
-#: rbac/models/permission.py:28
-msgid "Chat AI API call audit"
-msgstr "聊天 AI API 调用审计"
-
-#: rbac/models/permission.py:29
-msgid "Chat AI message file"
-msgstr "聊天 AI 消息文件"
-
-#: rbac/models/permission.py:30
-msgid "Chat AI message image"
-msgstr "聊天 AI 消息图片"
 
 #: rbac/tree.py:206
 msgid "View permission tree"

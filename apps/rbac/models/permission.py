@@ -18,23 +18,12 @@ class ContentType(DjangoContentType):
         verbose_name = _('ContentType')
 
     _apps_map = {}
-    # Upgraded installations can retain permissions after their model is removed.
-    _removed_model_names = {
-        'settings.chatprompt': _('Chat prompt'),
-        'chat_ai.conversation': _('Chat AI conversation'),
-        'chat_ai.agentrun': _('Chat AI agent run'),
-        'chat_ai.approval': _('Chat AI approval'),
-        'chat_ai.message': _('Chat AI message'),
-        'chat_ai.apicallaudit': _('Chat AI API call audit'),
-        'chat_ai.messagefile': _('Chat AI message file'),
-        'chat_ai.messageimage': _('Chat AI message image'),
-    }
 
     @property
     def name(self):
-        legacy_name = self._removed_model_names.get(self.app_model)
-        if legacy_name is not None and self.model_class() is None:
-            return str(legacy_name)
+        # Upgrades from v3.10 or v4 can retain the removed ChatPrompt permissions.
+        if self.app_model == 'settings.chatprompt' and self.model_class() is None:
+            return str(_('Chat prompt'))
         return super().name
 
     @property
