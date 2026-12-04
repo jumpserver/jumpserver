@@ -1,7 +1,9 @@
 import uuid
+from typing import TYPE_CHECKING, cast
 
 from django.core.cache import cache
 from django.db import transaction
+from django.db.models import QuerySet
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as filters
@@ -21,6 +23,9 @@ from terminal.serializers import (
     AppProviderDeploymentSerializer,
 )
 from terminal.tasks import run_app_provider_deployment, run_app_provider_deployments
+
+if TYPE_CHECKING:
+    from users.models import User
 
 __all__ = ['AppProviderViewSet', 'AppProviderDeploymentViewSet']
 
@@ -58,14 +63,14 @@ class AppProviderViewSet(JMSBulkModelViewSet):
             return [IsServiceAccount()]
         return super().get_permissions()
 
-    def get_object(self):
+    def get_object(self) -> AppProvider:
         # Existing Panda versions discover their provider using the service
         # account UUID before switching to the provider UUID in the response.
         user = self.request.user
         if (
             self.action == 'retrieve'
             and getattr(user, 'is_service_account', False)
-            and str(self.kwargs.get(self.lookup_field)) == str(user.id)
+            and str(self.kwargs.get(self.lookup_field)) == str(cast('User', user).id)
         ):
             provider = self.get_queryset().filter(terminal__user=user).first()
             if provider:
@@ -73,14 +78,15 @@ class AppProviderViewSet(JMSBulkModelViewSet):
                 return provider
         return super().get_object()
 
-    def perform_create(self, serializer):
-        request_terminal = getattr(self.request.user, 'terminal', None)
+    def perform_create(self, serializer: AppProviderSerializer) -> None:
+        user = self.request.user
+        request_terminal = getattr(user, 'terminal', None)
         if not request_terminal:
             serializer.save(terminal=None)
             return
         data = dict()
         data['terminal'] = request_terminal
-        data['id'] = self.request.user.id
+        data['id'] = cast('User', user).id
         # Registration is performed by the provider service account. Runtime
         # routing and host binding remain administrator-controlled settings.
         data['host'] = None
@@ -88,14 +94,14 @@ class AppProviderViewSet(JMSBulkModelViewSet):
         serializer.save(**data)
 
     @transaction.atomic
-    def perform_destroy(self, instance):
+    def perform_destroy(self, instance: AppProvider) -> None:
         instance = AppProvider.objects.select_for_update().get(pk=instance.pk)
         if instance.deployments.filter(status__in=('pending', 'running')).exists():
             raise ValidationError(_('Wait for the current deployment to finish before deleting the provider'))
         super().perform_destroy(instance)
 
     @transaction.atomic
-    def perform_bulk_destroy(self, objects):
+    def perform_bulk_destroy(self, objects: QuerySet[AppProvider]) -> None:
         for instance in objects.order_by('pk'):
             self.perform_destroy(instance)
 
@@ -163,7 +169,7 @@ class AppProviderDeploymentViewSet(viewsets.ModelViewSet):
             return super().dispatch(request, *args, **kwargs)
 
     @staticmethod
-    def start_deploy(instance):
+    def start_deploy(instance: AppProviderDeployment) -> None:
         try:
             run_app_provider_deployment.apply_async(
                 (instance.id,), task_id=str(instance.id)
@@ -175,7 +181,7 @@ class AppProviderDeploymentViewSet(viewsets.ModelViewSet):
             raise
 
     @transaction.atomic
-    def create(self, request, *args, **kwargs):
+    def create(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         provider = AppProvider.objects.select_for_update().get(pk=serializer.validated_data['provider'].pk)

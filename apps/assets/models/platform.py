@@ -1,6 +1,7 @@
 import os
 import shutil
 from collections import defaultdict
+from typing import TYPE_CHECKING, cast
 
 from django.core.files.storage import default_storage
 from django.db import models
@@ -16,6 +17,11 @@ __all__ = ['Platform', 'PlatformPackage', 'PlatformProtocol', 'PlatformAutomatio
 
 from common.utils import lazyproperty
 from labels.mixins import LabeledMixin
+
+if TYPE_CHECKING:
+    from rest_framework.fields import ChoiceField
+
+    from assets.models.asset import Asset
 
 
 class PlatformPackage(JMSBaseModel):
@@ -278,7 +284,8 @@ class PlatformPackage(JMSBaseModel):
         data, tp = cls.prepare_platform_data(source_dir, data)
         automation_data = data.get('automation') or {}
         serializer = PlatformSerializer(data=data, instance=instance)
-        if tp not in serializer.fields['type'].choices:
+        type_field = cast('ChoiceField', serializer.fields['type'])
+        if tp not in type_field.choices:
             serializer.add_type_choices(tp, tp)
         serializer.is_valid(raise_exception=True)
         platform = serializer.save()
@@ -404,6 +411,9 @@ class Platform(LabeledMixin, JMSBaseModel):
     su_method = models.CharField(max_length=32, blank=True, null=True, verbose_name=_("Su method"))
     custom_fields = models.JSONField(null=True, default=list, verbose_name=_("Custom fields"))
 
+    if TYPE_CHECKING:
+        assets: models.Manager[Asset]
+
     @property
     def default_icon(self):
         if self.internal:
@@ -431,7 +441,7 @@ class Platform(LabeledMixin, JMSBaseModel):
         return AllTypes.get_constraints(self.category, self.type)
 
     @lazyproperty
-    def assets_amount(self):
+    def assets_amount(self) -> int:
         return self.assets.count()
 
     def save(self, *args, **kwargs):

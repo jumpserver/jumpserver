@@ -1,3 +1,6 @@
+from typing import TYPE_CHECKING, TypedDict, cast
+from uuid import UUID
+
 from django.db import models, transaction
 from django.core.cache import cache
 from django.utils.translation import gettext, gettext_lazy as _
@@ -7,6 +10,22 @@ from accounts.const import SecretType
 from common.db.models import JMSBaseModel
 
 __all__ = ['AppProvider', 'AppProviderDeployment']
+
+if TYPE_CHECKING:
+    from django.http import HttpRequest
+    from rest_framework.request import Request
+
+    from accounts.models import Account
+    from assets.models import Gateway
+    from terminal.models.component.terminal import Terminal
+    from .virtualapp import VirtualAppPublication
+
+
+class AppProviderDeployOptions(TypedDict):
+    CORE_HOST: str
+    IGNORE_VERIFY_CERTS: bool
+    PANDA_IMAGE: str
+    PANDA_RANGE_PORTS: str
 
 
 class AppProvider(JMSBaseModel):
@@ -26,12 +45,18 @@ class AppProvider(JMSBaseModel):
         through='VirtualAppPublication', through_fields=('provider', 'app'),
     )
 
+    if TYPE_CHECKING:
+        host_id: UUID | None
+        terminal_id: UUID | None
+        deployments: models.Manager[AppProviderDeployment]
+        publications: models.Manager[VirtualAppPublication]
+
     class Meta:
         ordering = ('-date_created',)
         verbose_name = _('App Provider')
 
     @property
-    def load(self):
+    def load(self) -> str:
         if not self.terminal:
             return 'offline'
         return self.terminal.load
@@ -42,15 +67,15 @@ class AppProvider(JMSBaseModel):
         return len(containers)
 
     @property
-    def address(self):
+    def address(self) -> str:
         return self.host.address if self.host else ''
 
-    def select_gateway(self):
+    def select_gateway(self) -> Gateway | None:
         if not self.host or not self.host.zone:
             return None
         return self.host.zone.select_gateway()
 
-    def bind_terminal(self, terminal):
+    def bind_terminal(self, terminal: Terminal | None) -> None:
         if not terminal:
             raise ValidationError(gettext('Request user has no terminal'))
         if terminal.type != 'panda':
@@ -72,10 +97,10 @@ class AppProvider(JMSBaseModel):
             self.terminal = terminal
             self.save(update_fields=['terminal', 'date_updated'])
 
-    def check_terminal_binding(self, request):
+    def check_terminal_binding(self, request: Request | HttpRequest) -> None:
         self.bind_terminal(getattr(request.user, 'terminal', None))
 
-    def select_account(self):
+    def select_account(self) -> Account | None:
         if not self.host:
             return None
         accounts = self.host.accounts.active().filter(
@@ -85,7 +110,7 @@ class AppProvider(JMSBaseModel):
         )
         return next((account for account in accounts if account.username and account.secret), None)
 
-    def select_deploy_account(self):
+    def select_deploy_account(self) -> Account | None:
         if not self.host:
             return None
         accounts = self.host.accounts.active().filter(
@@ -96,12 +121,12 @@ class AppProvider(JMSBaseModel):
         return next((account for account in accounts if account.username and account.secret), None)
 
     @property
-    def latest_deployment(self):
+    def latest_deployment(self) -> AppProviderDeployment | None:
         if self._state.adding:
             return None
         return self.deployments.filter(publication__isnull=True).first()
 
-    def validate_deployment(self):
+    def validate_deployment(self) -> AppProviderDeployOptions:
         from terminal.serializers.virtualapp_provider import AppProviderDeployOptionsSerializer
         from terminal.automations.deploy_app_provider import load_manifest
 
@@ -134,10 +159,10 @@ class AppProvider(JMSBaseModel):
             raise ValidationError({'deploy_options': {
                 'PANDA_RANGE_PORTS': _('Container port range must not include the SSH port')
             }})
-        return options.validated_data
+        return cast(AppProviderDeployOptions, options.validated_data)
 
     @property
-    def connection_ready(self):
+    def connection_ready(self) -> bool:
         if not self.host or not self.host.is_active:
             return False
         deployment = self.latest_deployment
@@ -165,10 +190,10 @@ class AppProviderDeployment(JMSBaseModel):
         ordering = ('-date_created',)
         verbose_name = _('App Provider deployment')
 
-    def start(self):
+    def start(self) -> None:
         from terminal.automations.deploy_app_provider import DeployAppProviderManager
         DeployAppProviderManager(self).run()
 
-    def save_task(self, task):
+    def save_task(self, task: UUID | str | None) -> None:
         self.task = task
         self.save(update_fields=['task'])

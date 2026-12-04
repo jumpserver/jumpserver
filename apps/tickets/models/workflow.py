@@ -1,8 +1,11 @@
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from typing import TYPE_CHECKING, Any, Self, cast
+from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
-from django.utils.functional import cached_property
+from django.utils.functional import Promise, cached_property
 from django.utils.translation import gettext_lazy as _, override
 
 from common.db.models import JMSBaseModel
@@ -27,6 +30,12 @@ class Workflow(JMSOrgBaseModel):
     legacy_flow_id = models.UUIDField(null=True, unique=True, editable=False)
     migration_notes = models.JSONField(default=dict, editable=False)
 
+    if TYPE_CHECKING:
+        active_version_id: UUID | None
+        versions: models.Manager[WorkflowVersion]
+
+        def get_type_display(self) -> str: ...
+
     class Meta:
         verbose_name = _('Approval workflow')
         default_permissions = ('add', 'change', 'delete', 'view')
@@ -40,7 +49,7 @@ class Workflow(JMSOrgBaseModel):
         return str(self.display_name)
 
     @property
-    def status(self):
+    def status(self) -> WorkflowStatus:
         if self.archived:
             return WorkflowStatus.archived
         return WorkflowStatus.enabled if self.enabled else WorkflowStatus.disabled
@@ -50,7 +59,7 @@ class Workflow(JMSOrgBaseModel):
         return bool(self.active_version_id and self.active_version.acl_reviewer_keys)
 
     @property
-    def display_name(self):
+    def display_name(self) -> str | Promise:
         if self.is_system and self.created_by == 'Legacy ticket import':
             return _('Legacy ticket approval')
         if self.is_system:
@@ -67,7 +76,7 @@ class Workflow(JMSOrgBaseModel):
                 return self.get_type_display()
         return self.name
 
-    def node_display_name(self, node):
+    def node_display_name(self, node: WorkflowNode) -> str | Promise:
         if node.type == 'end' and node.key == 'end' and node.name == 'end':
             return _('End')
         if self.is_system and node.type == 'approval' and node.name == 'Review':
@@ -88,7 +97,7 @@ class Workflow(JMSOrgBaseModel):
         return node.name
 
     @cached_property
-    def _combined_source_nodes(self):
+    def _combined_source_nodes(self) -> dict[str, WorkflowNode]:
         source_ids = self.migration_notes.get('source_versions', [])
         versions = WorkflowVersion.objects.filter(pk__in=source_ids).select_related('workflow').prefetch_related('nodes')
         by_id = {str(version.pk): version for version in versions}
@@ -102,7 +111,7 @@ class Workflow(JMSOrgBaseModel):
         }
 
     @classmethod
-    def get_org_related_flows(cls, org_id):
+    def get_org_related_flows(cls, org_id: str | UUID) -> models.QuerySet[Self]:
         from orgs.models import Organization
         from orgs.utils import tmp_to_root_org
         with tmp_to_root_org():
@@ -114,7 +123,7 @@ class Workflow(JMSOrgBaseModel):
 
 
 @contextmanager
-def editable_versions(version_ids, using):
+def editable_versions(version_ids: Iterable[UUID | str], using: str | None) -> Iterator[None]:
     """Serialize graph writes with publication, including bulk ORM writes."""
     with transaction.atomic(using=using):
         versions = list(WorkflowVersion.objects.using(using).select_for_update().filter(pk__in=version_ids))
@@ -124,7 +133,7 @@ def editable_versions(version_ids, using):
 
 
 class DefinitionQuerySet(models.QuerySet):
-    def version_ids(self):
+    def version_ids(self) -> list[UUID]:
         field = 'pk' if self.model.__name__ == 'WorkflowVersion' else 'version_id'
         return list(self.values_list(field, flat=True))
 
@@ -156,7 +165,7 @@ class DefinitionModel(JMSBaseModel):
     class Meta:
         abstract = True
 
-    def save(self, *args, **kwargs):
+    def save(self, *args: Any, **kwargs: Any) -> None:
         using = kwargs.get('using') or self._state.db or 'default'
         is_version = isinstance(self, WorkflowVersion)
         old = type(self).objects.using(using).filter(pk=self.pk).first()
@@ -164,7 +173,7 @@ class DefinitionModel(JMSBaseModel):
             identity = ('workflow_id', 'number') if is_version else ('version_id',)
             if any(getattr(old, field) != getattr(self, field) for field in identity):
                 raise ValidationError(_('Workflow definition identity cannot be changed.'))
-        ids = [self.pk] if is_version else [self.version_id]
+        ids = [self.pk] if is_version else [cast('WorkflowNode | WorkflowEdge', self).version_id]
         with editable_versions(ids, using):
             self.clean()
             return super().save(*args, **kwargs)
@@ -178,6 +187,10 @@ class WorkflowVersion(DefinitionModel):
     number = models.PositiveIntegerField()
     published_at = models.DateTimeField(null=True, editable=False)
 
+    if TYPE_CHECKING:
+        nodes: models.Manager[WorkflowNode]
+        edges: models.Manager[WorkflowEdge]
+
     class Meta:
         verbose_name = _('Workflow version')
         default_permissions = ()
@@ -187,7 +200,7 @@ class WorkflowVersion(DefinitionModel):
         ]
 
     @cached_property
-    def acl_reviewer_keys(self):
+    def acl_reviewer_keys(self) -> list[str]:
         return [node.key for node in self.nodes.all()
                 if node.type == 'approval' and node.config['approvers']['type'] == 'acl_reviewers']
 
@@ -215,6 +228,9 @@ class WorkflowNode(DefinitionModel):
     position_x = models.IntegerField(default=0)
     position_y = models.IntegerField(default=0)
 
+    if TYPE_CHECKING:
+        version_id: UUID
+
     class Meta:
         verbose_name = _('Workflow node')
         default_permissions = ()
@@ -230,6 +246,9 @@ class WorkflowEdge(DefinitionModel):
     condition = models.BooleanField(null=True)
     priority = models.PositiveIntegerField(default=0)
 
+    if TYPE_CHECKING:
+        version_id: UUID
+
     class Meta:
         verbose_name = _('Workflow edge')
         default_permissions = ()
@@ -237,7 +256,7 @@ class WorkflowEdge(DefinitionModel):
             models.UniqueConstraint(fields=['version', 'source', 'target'], name='tickets_workflow_edge_uniq'),
         ]
 
-    def clean(self):
+    def clean(self) -> None:
         super().clean()
         if self.source.version_id != self.version_id or self.target.version_id != self.version_id:
             raise ValidationError(_('Workflow edges must connect nodes in the same version.'))

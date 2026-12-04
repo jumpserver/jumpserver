@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 #
 from collections import defaultdict
+from collections.abc import Sequence
 from contextlib import nullcontext
 from itertools import chain
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
 from django.conf import settings
 from django.core.exceptions import FieldDoesNotExist
@@ -250,16 +251,19 @@ class OrderingFielderFieldsMixin:
     """
     额外的 api ordering
     """
-    ordering_fields = None
     extra_ordering_fields = []
 
-    @lazyproperty
-    def ordering_fields(self):
-        return self._get_ordering_fields()
+    if TYPE_CHECKING:
+        ordering_fields: Sequence[str] | None
+    else:
+        @lazyproperty
+        def ordering_fields(self) -> Sequence[str]:
+            return self._get_ordering_fields()
 
-    def _get_ordering_fields(self):
-        if isinstance(self.__class__.ordering_fields, (list, tuple)):
-            return self.__class__.ordering_fields
+    def _get_ordering_fields(self) -> Sequence[str]:
+        ordering_fields = self.__class__.ordering_fields
+        if isinstance(ordering_fields, (list, tuple)):
+            return ordering_fields
 
         try:
             valid_fields = self.get_valid_ordering_fields()
@@ -275,7 +279,7 @@ class OrderingFielderFieldsMixin:
         ))
         return fields
 
-    def get_valid_ordering_fields(self):
+    def get_valid_ordering_fields(self) -> list[str]:
         model = getattr(self, 'model', None)
         if model is None:
             queryset = getattr(self, 'queryset', None)

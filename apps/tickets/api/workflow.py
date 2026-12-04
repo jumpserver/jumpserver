@@ -91,7 +91,8 @@ class WorkflowViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'])
     def references(self, request: Request, **kwargs: object) -> Response:
         rows = visible_workflow_references(self.get_object(), request.user)
-        page = self.paginate_queryset(rows)
+        # MaxLimitOffsetPagination uses this view's nonzero page_default_limit.
+        page = cast('list[dict[str, object]]', self.paginate_queryset(rows))
         for row in page:
             org = Organization.get_instance(row['record_org'])
             row['org_name'] = str(org.name) if org else row['record_org']

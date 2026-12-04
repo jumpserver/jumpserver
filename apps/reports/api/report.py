@@ -1,5 +1,6 @@
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
+from django.db.models import QuerySet
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext
@@ -19,6 +20,9 @@ from reports.models import (
 )
 from reports.views import charts_map
 from assets.models import Asset
+
+if TYPE_CHECKING:
+    from users.models import User
 
 __all__ = ['ReportViewSet']
 
@@ -210,13 +214,14 @@ class ReportViewSet(viewsets.ModelViewSet):
 
         return None
 
-    def get_visible_report_types(self):
+    def get_visible_report_types(self) -> list[str]:
+        user = cast('User', self.request.user)
         return [
             report_type for report_type in CREATABLE_REPORT_TYPES
-            if self.request.user.has_perm(REPORT_TYPE_ACTION_PERMS[report_type]['view'])
+            if user.has_perm(REPORT_TYPE_ACTION_PERMS[report_type]['view'])
         ]
 
-    def get_queryset(self):
+    def get_queryset(self) -> QuerySet[Report]:
         # OrgManager captures the current organization when constructing the query.
         # New audit layouts share this model, but have their own validation and
         # permissions. Legacy endpoints must never edit or delete those rows.
@@ -234,12 +239,13 @@ class ReportViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(name=name)
         return queryset
 
-    def perform_update(self, serializer):
-        if serializer.instance.is_builtin:
+    def perform_update(self, serializer: ReportSerializer) -> None:
+        instance = cast(Report, serializer.instance)
+        if instance.is_builtin:
             raise serializers.ValidationError({'is_builtin': gettext('Builtin report template can not be modified')})
         serializer.save()
 
-    def perform_destroy(self, instance):
+    def perform_destroy(self, instance: Report) -> None:
         if instance.is_builtin:
             raise serializers.ValidationError({'is_builtin': gettext('Builtin report template can not be deleted')})
         instance.delete()

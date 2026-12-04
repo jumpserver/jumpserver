@@ -1,3 +1,5 @@
+from typing import cast
+
 from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -63,12 +65,13 @@ class CommandFilterACLViewSet(OrgBulkModelViewSet):
     def command_review(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = serializers.CommandReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        acl = cast(models.CommandFilterACL, serializer.cmd_filter_acl)
         data = {
             'run_command': serializer.validated_data['run_command'],
             'session': serializer.session,
-            'cmd_filter_acl': serializer.cmd_filter_acl,
+            'cmd_filter_acl': acl,
             'org_id': serializer.org.id
         }
-        ticket = serializer.cmd_filter_acl.create_command_review_ticket(**data)
+        ticket = acl.create_command_review_ticket(**data)
         info = ticket.get_extra_info_of_review(user=request.user)
         return Response(data=info)

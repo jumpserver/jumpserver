@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
 #
+from typing import TYPE_CHECKING, Self
+from uuid import UUID
+
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -28,7 +31,7 @@ class ApprovalRule(JMSBaseModel):
     def __str__(self) -> str:
         return '{}({})'.format(self.id, self.level)
 
-    def get_assignees(self, org_id=None):
+    def get_assignees(self, org_id: str | UUID | Organization | None = None) -> models.QuerySet[User]:
         org = Organization.get_instance(org_id, default=current_org)
         user_qs = User.get_org_users(org=org)
         with tmp_to_org(org):
@@ -56,14 +59,17 @@ class TicketFlow(JMSBaseModel, OrgModelMixin):
         verbose_name=_('CC users')
     )
 
+    if TYPE_CHECKING:
+        def get_type_display(self) -> str: ...
+
     class Meta:
         verbose_name = _('Ticket flow')
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name or self.get_type_display()
 
     @classmethod
-    def get_org_related_flows(cls, org_id=None):
+    def get_org_related_flows(cls, org_id: str | UUID | Organization | None = None) -> models.QuerySet[Self]:
         if org_id:
             with tmp_to_org(org_id):
                 flows = cls.objects.all()

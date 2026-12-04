@@ -1,4 +1,6 @@
 import logging
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Self
 
 from django.db import models
 from django.db.models import Q
@@ -23,37 +25,40 @@ logger = logging.getLogger('jumpserver.permissions')
 
 
 class AssetPermissionQuerySet(models.QuerySet):
-    def active(self):
+    def active(self) -> Self:
         return self.filter(is_active=True)
 
-    def valid(self):
+    def valid(self) -> Self:
         return self.active().filter(date_start__lt=timezone.now()) \
             .filter(date_expired__gt=timezone.now())
 
-    def inactive(self):
+    def inactive(self) -> Self:
         return self.filter(is_active=False)
 
-    def invalid(self):
+    def invalid(self) -> Self:
         now = timezone.now()
         q = (Q(is_active=False) | Q(date_start__gt=now) | Q(date_expired__lt=now))
         return self.filter(q)
 
-    def filter_by_accounts(self, accounts):
+    def filter_by_accounts(self, accounts: Iterable[str]) -> Self:
         q = Q(accounts__contains=list(accounts)) | \
             Q(accounts__contains=AliasAccount.ALL.value)
         return self.filter(q)
 
 
 class AssetPermissionManager(OrgManager):
-    def valid(self):
+    if TYPE_CHECKING:
+        def get_queryset(self) -> AssetPermissionQuerySet: ...
+
+    def valid(self) -> AssetPermissionQuerySet:
         return self.get_queryset().valid()
 
-    def get_expired_permissions(self):
+    def get_expired_permissions(self) -> AssetPermissionQuerySet:
         now = local_now()
         return self.get_queryset().filter(Q(date_start__lte=now) | Q(date_expired__gte=now))
 
 
-def default_protocols():
+def default_protocols() -> list[str]:
     return ['all']
 
 
@@ -99,7 +104,7 @@ class AssetPermission(LabeledMixin, JMSOrgBaseModel):
         ordering = ('name',)
         permissions = []
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
     @property
@@ -131,19 +136,19 @@ class AssetPermission(LabeledMixin, JMSOrgBaseModel):
         self.accounts += value
 
     @lazyproperty
-    def users_amount(self):
+    def users_amount(self) -> int:
         return self.users.count()
 
     @lazyproperty
-    def user_groups_amount(self):
+    def user_groups_amount(self) -> int:
         return self.user_groups.count()
 
     @lazyproperty
-    def assets_amount(self):
+    def assets_amount(self) -> int:
         return self.assets.count()
 
     @lazyproperty
-    def nodes_amount(self):
+    def nodes_amount(self) -> int:
         return self.nodes.count()
 
     def get_all_users(self):

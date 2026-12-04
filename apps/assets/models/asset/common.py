@@ -92,7 +92,7 @@ class AssetQuerySet(models.QuerySet):
     def has_protocol(self, name):
         return self.filter(protocols__contains=name)
 
-    def group_by_platform(self) -> dict:
+    def group_by_platform(self) -> defaultdict[Platform, list[Asset]]:
         groups = defaultdict(list)
         for asset in self.all():
             groups[asset.platform].append(asset)

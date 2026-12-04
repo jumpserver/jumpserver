@@ -1,3 +1,5 @@
+from typing import TYPE_CHECKING
+
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
@@ -14,6 +16,9 @@ class Label(JMSOrgBaseModel):
     color = models.CharField(
         max_length=32, default="", blank=True, verbose_name=_("Color")
     )
+
+    if TYPE_CHECKING:
+        labeled_resources: models.Manager[LabeledResource]
 
     class Meta:
         unique_together = [("name", "value", "org_id")]

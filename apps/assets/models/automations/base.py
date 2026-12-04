@@ -1,10 +1,12 @@
 import uuid
+from collections import defaultdict
+from typing import TYPE_CHECKING, cast
 
 from celery import current_task
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from assets.models.asset import Asset
+from assets.models.asset import Asset, AssetQuerySet
 from assets.models.node import Node
 from assets.tasks import execute_asset_automation_task
 from common.const.choices import Trigger, Status
@@ -12,6 +14,9 @@ from common.db.fields import EncryptJsonDictTextField
 from ops.mixin import PeriodTaskModelMixin
 from orgs.mixins.models import OrgModelMixin, JMSOrgBaseModel, OrgManager
 from users.models import User
+
+if TYPE_CHECKING:
+    from assets.models.platform import Platform
 
 
 class BaseAutomationManager(OrgManager):
@@ -33,10 +38,13 @@ class BaseAutomation(PeriodTaskModelMixin, JMSOrgBaseModel):
 
     objects = BaseAutomationManager.from_queryset(models.QuerySet)()
 
+    if TYPE_CHECKING:
+        executions: models.Manager[AutomationExecution]
+
     def get_report_template(self):
         raise NotImplementedError
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name + "@" + str(self.created_by)
 
     class Meta:
@@ -44,7 +52,7 @@ class BaseAutomation(PeriodTaskModelMixin, JMSOrgBaseModel):
         verbose_name = _("Automation task")
 
     @classmethod
-    def generate_unique_name(cls, name):
+    def generate_unique_name(cls, name: str) -> str:
         while True:
             name = name + str(uuid.uuid4())[:8]
             try:
@@ -52,14 +60,14 @@ class BaseAutomation(PeriodTaskModelMixin, JMSOrgBaseModel):
             except cls.DoesNotExist:
                 return name
 
-    def get_all_assets(self):
+    def get_all_assets(self) -> AssetQuerySet:
         nodes = self.nodes.only("id", "key")
         node_asset_ids = Node.get_nodes_all_assets(*nodes).values_list("id", flat=True)
         direct_asset_ids = self.assets.all().values_list("id", flat=True)
         asset_ids = set(list(direct_asset_ids) + list(node_asset_ids))
-        return Asset.objects.filter(id__in=asset_ids)
+        return cast(AssetQuerySet, Asset.objects.filter(id__in=asset_ids))
 
-    def all_assets_group_by_platform(self):
+    def all_assets_group_by_platform(self) -> defaultdict[Platform, list[Asset]]:
         assets = self.get_all_assets().prefetch_related("platform")
         return assets.group_by_platform()
 
@@ -74,7 +82,7 @@ class BaseAutomation(PeriodTaskModelMixin, JMSOrgBaseModel):
         kwargs = {}
         return name, task, args, kwargs
 
-    def get_many_to_many_ids(self, field: str):
+    def get_many_to_many_ids(self, field: str) -> list[str]:
         return [str(i) for i in getattr(self, field).all().values_list("id", flat=True)]
 
     def to_attr_json(self):
@@ -94,11 +102,11 @@ class BaseAutomation(PeriodTaskModelMixin, JMSOrgBaseModel):
         return AutomationExecution
 
     @property
-    def executed_amount(self):
+    def executed_amount(self) -> int:
         return self.executions.count()
 
     @property
-    def latest_execution(self):
+    def latest_execution(self) -> AutomationExecution | None:
         return self.executions.first()
 
     def execute(self, trigger=Trigger.manual):
@@ -200,11 +208,11 @@ class AutomationExecution(OrgModelMixin):
         asset_ids = set(list(asset_ids) + list(node_asset_ids))
         return asset_ids
 
-    def get_all_assets(self):
+    def get_all_assets(self) -> AssetQuerySet:
         asset_ids = self.get_all_asset_ids()
-        return Asset.objects.filter(id__in=asset_ids)
+        return cast(AssetQuerySet, Asset.objects.filter(id__in=asset_ids))
 
-    def all_assets_group_by_platform(self):
+    def all_assets_group_by_platform(self) -> defaultdict[Platform, list[Asset]]:
         assets = self.get_all_assets().prefetch_related("platform")
         return assets.group_by_platform()
 

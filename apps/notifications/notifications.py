@@ -1,6 +1,7 @@
 import textwrap
 import traceback
 from itertools import chain
+from typing import Self, cast
 
 from celery import shared_task
 from django.utils.translation import gettext, gettext_lazy as _
@@ -264,7 +265,7 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
         return self.text_msg_with_sign
 
     @classmethod
-    def get_all_sub_messages(cls):
+    def get_all_sub_messages(cls) -> list[type[Self]]:
         def get_subclasses(cls):
             """returns all subclasses of argument, cls"""
             if issubclass(cls, type):
@@ -275,8 +276,7 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
                 subclasses.extend(get_subclasses(subclass))
             return subclasses
 
-        messages_cls = get_subclasses(cls)
-        return messages_cls
+        return cast('list[type[Self]]', get_subclasses(cls))
 
     @classmethod
     def test_all_messages(cls, ding=True, wecom=False):

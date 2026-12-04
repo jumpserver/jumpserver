@@ -1,5 +1,7 @@
 import os
+from typing import TYPE_CHECKING, cast
 
+from django.http import HttpRequest, HttpResponse
 from django.template.loader import render_to_string
 from django.utils.translation import gettext
 from rest_framework import status
@@ -21,6 +23,11 @@ from notifications.serializers import (
     UserMsgSubscriptionSerializer,
 )
 from notifications.serializers import TemplateEditSerializer
+
+if TYPE_CHECKING:
+    from django.contrib.auth.models import AnonymousUser
+
+    from users.models import User
 
 __all__ = (
     'BackendListView', 'SystemMsgSubscriptionViewSet',
@@ -111,11 +118,10 @@ class UserMsgSubscriptionViewSet(ListModelMixin,
         return queryset
 
 
-def get_all_test_messages(request):
+def get_all_test_messages(request: HttpRequest) -> HttpResponse:
     import textwrap
     from ..notifications import Message
-    from django.shortcuts import HttpResponse
-    if not request.user.is_superuser:
+    if not cast('User | AnonymousUser', request.user).is_superuser:
         return HttpResponse('没有权限', status=401)
 
     msgs_cls = Message.get_all_sub_messages()

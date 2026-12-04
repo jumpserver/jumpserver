@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 import re
+from typing import Literal
 
 from django.db import models, transaction
 from django.utils.translation import gettext_lazy as _
@@ -33,7 +34,7 @@ class CommandGroup(JMSOrgBaseModel):
         verbose_name = _("Command group")
 
     @lazyproperty
-    def pattern(self):
+    def pattern(self) -> str:
         content = self.content.replace('\r\n', '\n')
         if self.type == 'command':
             s = self.construct_command_regex(content)
@@ -42,7 +43,7 @@ class CommandGroup(JMSOrgBaseModel):
         return s
 
     @classmethod
-    def construct_command_regex(cls, content):
+    def construct_command_regex(cls, content: str) -> str:
         regex = []
         for _cmd in content.split('\n'):
             cmd = re.sub(r'\s+', ' ', _cmd)
@@ -64,9 +65,9 @@ class CommandGroup(JMSOrgBaseModel):
         s = r'{}'.format('|'.join(regex))
         return s
 
-    def match(self, data):
-        succeed, error, pattern = self.compile_regex(self.pattern, self.ignore_case)
-        if not succeed:
+    def match(self, data: str) -> tuple[bool, str]:
+        _, _, pattern = self.compile_regex(self.pattern, self.ignore_case)
+        if pattern is None:
             return False, ''
 
         found = pattern.search(data)
@@ -76,7 +77,9 @@ class CommandGroup(JMSOrgBaseModel):
             return True, found.group()
 
     @staticmethod
-    def compile_regex(regex, ignore_case):
+    def compile_regex(
+            regex: str, ignore_case: bool,
+    ) -> tuple[Literal[True], str, re.Pattern[str]] | tuple[Literal[False], str, None]:
         args = []
         if ignore_case:
             args.append(re.IGNORECASE)
@@ -106,7 +109,7 @@ class CommandFilterACL(UserAssetAccountBaseACL):
         abstract = False
         verbose_name = _('Command acl')
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
     @transaction.atomic
