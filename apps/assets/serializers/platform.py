@@ -119,9 +119,14 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
             error = _('A CA certificate must not contain a private key')
         else:
             try:
+                # Same 1 MiB limit as database CA certificates; the setting is
+                # sent with every platform list and Ansible inventory.
+                if len(ca_cert) > 1048576:
+                    raise ValueError
                 ssl.create_default_context(cadata=ca_cert)
                 return
-            except (ssl.SSLError, ValueError):
+            except (ssl.SSLError, ValueError, TypeError):
+                # TypeError: cadata only accepts ASCII, e.g. a PEM saved with a BOM.
                 error = _('Invalid PEM CA certificate')
         raise serializers.ValidationError({'setting': {'ca_cert': error}})
 
