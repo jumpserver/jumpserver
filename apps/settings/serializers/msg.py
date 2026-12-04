@@ -11,27 +11,15 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from common.serializers.fields import EncryptedField
-from settings.certificates import certificate_summary
+from settings.certificates import (
+    CertificatePreviewSerializer as EmailCertificatePreviewSerializer,
+    certificate_summary,
+)
 
 __all__ = [
     'MailTestSerializer', 'EmailSettingSerializer',
     'EmailContentSettingSerializer', 'SMSBackendSerializer', 'EmailCertificatePreviewSerializer',
 ]
-
-
-class EmailCertificatePreviewSerializer(serializers.Serializer):
-    content = EncryptedField(max_length=1024 * 1024, write_only=True)
-    filename = serializers.CharField(max_length=255, required=False, allow_blank=True)
-
-    def validate_filename(self, value):
-        return value.replace('\\', '/').rsplit('/', 1)[-1]
-
-    def validate(self, attrs):
-        try:
-            self.summary = certificate_summary(attrs['content'], attrs.get('filename', ''))
-        except serializers.ValidationError as exc:
-            raise serializers.ValidationError({'content': exc.detail})
-        return attrs
 
 
 class EmailSettingSerializer(serializers.Serializer):

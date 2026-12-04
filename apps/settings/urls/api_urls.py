@@ -22,6 +22,7 @@ urlpatterns = [
     path('slack/testing/', api.SlackTestingAPI.as_view(), name='slack-testing'),
     path('sms/<str:backend>/testing/', api.SMSTestingAPI.as_view(), name='sms-testing'),
     path('sms/backend/', api.SMSBackendAPI.as_view(), name='sms-backend'),
+    path('vault/certificate/preview/', api.VaultCertificatePreviewAPI.as_view(), name='vault-certificate-preview'),
     path('vault/<str:backend>/testing/', api.VaultTestingAPI.as_view(), name='vault-testing'),
     path('ssh-ca/openbao/testing/', api.SSHCAOpenBaoTestingAPI.as_view(), name='ssh-ca-openbao-testing'),
     path('ssh-ca/openbao/public-key/', api.SSHCAOpenBaoPublicKeyAPI.as_view(), name='ssh-ca-openbao-public-key'),

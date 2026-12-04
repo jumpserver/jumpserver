@@ -21676,3 +21676,7 @@ msgstr "无法预览通知模板"
 #: notifications/api/notifications.py
 msgid "Unable to load the notification template"
 msgstr "无法加载通知模板"
+
+#: settings/serializers/feature.py:336
+msgid "Unknown field"
+msgstr "未知字段"

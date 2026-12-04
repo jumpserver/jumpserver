@@ -15,13 +15,14 @@ from rest_framework import serializers
 from common.serializers.fields import EncryptedField
 from common.utils import date_expired_default
 from ops.ansible.docker import ANSIBLE_EE_IMAGE
+from settings.certificates import certificate_summary
 from tickets.const import TicketApplyAssetScope
 
 __all__ = [
     'AnnouncementSettingSerializer', 'OpsSettingSerializer', 'VaultSettingSerializer',
     'OpenBaoSerializer', 'HashicorpKVSerializer', 'AzureKVSerializer', 'TicketSettingSerializer',
     'ChatAISettingSerializer', 'VirtualAppSerializer', 'AmazonSMSerializer',
-    'SSHCAOpenBaoSerializer',
+    'SSHCAOpenBaoSerializer', 'active_vault_form_serializer',
 ]
 
 ANSIBLE_DOCKER_HELP_TEXT = lazy(
@@ -209,6 +210,18 @@ class OpenBaoSerializer(BaseVaultSettingSerializer, serializers.Serializer):
         validators=[validate_openbao_ca_certificate],
     )
 
+    VAULT_OPENBAO_CACERT_SUMMARY = serializers.SerializerMethodField()
+
+    def get_VAULT_OPENBAO_CACERT_SUMMARY(self, instance):
+        content = getattr(self, '_validated_data', {}).get('VAULT_OPENBAO_CACERT_CONTENT')
+        content = content or instance.get('VAULT_OPENBAO_CACERT_CONTENT')
+        if not content:
+            return None
+        try:
+            return certificate_summary(content)
+        except serializers.ValidationError:
+            return {'invalid': True, 'certificates': []}
+
     def validate(self, attrs):
         validate_secret_destination(attrs, 'VAULT_OPENBAO_TOKEN', ('VAULT_OPENBAO_ADDR',))
         return attrs
@@ -310,6 +323,44 @@ class AmazonSMSerializer(serializers.Serializer):
         max_length=1024, required=False, allow_blank=True,
         label=_('Access key secret'), default=''
     )
+
+
+class VaultFormSerializer(VaultSettingSerializer):
+    provider_category = None
+
+    def to_internal_value(self, data):
+        # Reject stale provider fields if the deployment changed after the page opened.
+        if isinstance(data, dict):
+            unknown = data.keys() - self.fields.keys()
+            if unknown:
+                raise serializers.ValidationError({key: _('Unknown field') for key in unknown})
+        return super().to_internal_value(data)
+
+
+class OpenBaoFormSerializer(VaultFormSerializer, OpenBaoSerializer):
+    provider_category = 'openbao'
+
+
+class HashicorpFormSerializer(VaultFormSerializer, HashicorpKVSerializer):
+    provider_category = 'hcp'
+
+
+class AzureFormSerializer(VaultFormSerializer, AzureKVSerializer):
+    provider_category = 'azure_kv'
+
+
+class AmazonFormSerializer(VaultFormSerializer, AmazonSMSerializer):
+    provider_category = 'aws_sm'
+
+
+def active_vault_form_serializer():
+    if not settings.VAULT_ENABLED:
+        return VaultFormSerializer
+    providers = {
+        'openbao': OpenBaoFormSerializer, 'hcp': HashicorpFormSerializer,
+        'azure': AzureFormSerializer, 'aws': AmazonFormSerializer,
+    }
+    return providers.get(settings.VAULT_BACKEND, VaultFormSerializer)
 
 
 class ChatAISettingSerializer(serializers.Serializer):
