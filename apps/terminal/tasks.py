@@ -66,6 +66,7 @@ def delete_terminal_status_period():
 @tmp_to_root_org()
 def clean_orphan_session():
     logger.info(gettext('Checking unfinished sessions; active sessions will be kept.'))
+    first_heartbeat_cutoff = timezone.now() - datetime.timedelta(minutes=3)
     active_sessions = Session.objects.filter(is_finished=False)
     checked = finished = active = finished_tasks = 0
     for session in active_sessions:
@@ -77,6 +78,9 @@ def clean_orphan_session():
         # finished session
         if session.is_active():
             active += 1
+            continue
+        if session.date_start > first_heartbeat_cutoff:
+            logger.debug('Skipping new session %s while waiting for its first heartbeat', session.id)
             continue
         session.is_finished = True
         session.date_end = timezone.now()

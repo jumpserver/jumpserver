@@ -116,8 +116,11 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
 
     def run_job(self, job, serializer):
         execution = job.create_execution()
+        remote_addr = get_request_ip_or_data(self.request)
         if self._parameters:
             execution.parameters = JobExecutionSerializer().validate_parameters(self._parameters)
+        if job.type == Types.upload_file:
+            execution.parameters['upload_remote_addr'] = remote_addr
         execution.creator = self.request.user
         execution.save()
         assets = merge_nodes_and_assets(job.nodes.all(), job.assets.all(), self.request.user)
@@ -125,7 +128,7 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
             self.request.user,
             assets,
             job.runas,
-            get_request_ip_or_data(self.request)
+            remote_addr
         )
 
         set_task_to_serializer_data(serializer, execution.id)
@@ -187,7 +190,8 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         if job_args.get('upload_cancelled'):
             return Response({'error': _("Task canceled by user")}, status=409)
         src_path_info = []
-        upload_file_dir = safe_join(settings.SHARE_DIR, 'job_upload_file', job_id)
+        job_args['upload_id'] = str(uuid.uuid4())
+        upload_file_dir = safe_join(settings.SHARE_DIR, 'job_upload_file', f"{job.id}_{job_args['upload_id']}")
         for uploaded_file in uploaded_files:
             filename = uploaded_file.name
             saved_path = safe_join(upload_file_dir, f'{filename}')

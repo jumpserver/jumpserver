@@ -19032,3 +19032,11 @@ msgstr "알림 템플릿을 미리 볼 수 없습니다"
 #: notifications/api/notifications.py
 msgid "Unable to load the notification template"
 msgstr "알림 템플릿을 불러올 수 없습니다"
+
+#: xpack/plugins/cloud/serializers/task.py:141
+msgid "Use the instance name (append a unique ID if the name is taken)"
+msgstr "인스턴스 이름 사용(중복 시 고유 ID 추가)"
+
+#: xpack/plugins/cloud/serializers/task.py:145
+msgid "Auto-match by host OS (Windows or Linux) or database engine"
+msgstr "호스트 OS(Windows 또는 Linux) 또는 데이터베이스 엔진에 따라 자동 선택"
