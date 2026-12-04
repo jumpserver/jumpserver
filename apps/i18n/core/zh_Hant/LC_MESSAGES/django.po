@@ -19129,3 +19129,7 @@ msgstr "無法預覽通知範本"
 #: notifications/api/notifications.py
 msgid "Unable to load the notification template"
 msgstr "無法載入通知範本"
+
+#: assets/serializers/asset/common.py assets/serializers/platform.py
+msgid "Port must be between 1 and 65535."
+msgstr "埠必須介於 1 到 65535 之間。"

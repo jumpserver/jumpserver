@@ -19221,3 +19221,7 @@ msgstr "通知テンプレートをプレビューできません"
 #: notifications/api/notifications.py
 msgid "Unable to load the notification template"
 msgstr "通知テンプレートを読み込めません"
+
+#: assets/serializers/asset/common.py assets/serializers/platform.py
+msgid "Port must be between 1 and 65535."
+msgstr "ポートは 1 から 65535 の範囲で指定してください。"

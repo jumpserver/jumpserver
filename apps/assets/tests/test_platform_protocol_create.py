@@ -42,6 +42,26 @@ class PlatformProtocolCreateTests(APITestCase):
                 self.assertIn(field, response.data)
         self.assertFalse(self.platform.protocols.exists())
 
+    def test_port_zero_is_rejected_unless_the_address_supplies_it(self):
+        self.sign_in_with('change_platform')
+        ssh = self.platform.protocols.create(name='ssh', port=22, primary=True)
+        url = f'/api/v1/assets/platforms/{self.platform.pk}/'
+        for name in ('ssh', 'ldap'):
+            with self.subTest(name=name):
+                response = self.client.post(self.url, {**self.payload, 'name': name, 'port': 0}, format='json')
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertIn('port', response.data)
+                response = self.client.patch(url, {'protocols': [
+                    {'id': ssh.pk, 'name': 'ssh', 'port': 22, 'primary': True},
+                    {'name': name, 'port': 0},
+                ]}, format='json')
+                self.assertEqual(response.status_code, 400, response.content)
+        self.assertCountEqual(self.platform.protocols.values_list('name', 'port'), [('ssh', 22)])
+
+        website = Platform.objects.create(name='Protocol test website', category='web', type='website')
+        response = self.client.post(self.url, {'platform': website.pk, 'name': 'http', 'port': 0}, format='json')
+        self.assertEqual(response.status_code, 201, response.content)
+
     def test_editor_cannot_add_protocol_to_internal_platform(self):
         self.sign_in_with('change_platform')
         self.platform.internal = True

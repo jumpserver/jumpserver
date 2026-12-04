@@ -19444,3 +19444,7 @@ msgstr "Impossible de prévisualiser le modèle de notification"
 #: notifications/api/notifications.py
 msgid "Unable to load the notification template"
 msgstr "Impossible de charger le modèle de notification"
+
+#: assets/serializers/asset/common.py assets/serializers/platform.py
+msgid "Port must be between 1 and 65535."
+msgstr "Le port doit être compris entre 1 et 65535."
