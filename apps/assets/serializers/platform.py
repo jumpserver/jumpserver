@@ -1,3 +1,5 @@
+import ssl
+
 from django.conf import settings
 from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
@@ -99,10 +101,29 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
         if name == Protocol.clickhouse and 'setting' in attrs:
             # Ignore obsolete input from older clients/imports; ports now belong to assets.
             attrs['setting'] = {key: value for key, value in attrs['setting'].items() if key != 'http_port'}
+        if name == Protocol.ldap and 'setting' in attrs:
+            self.validate_ldap_ca_cert(attrs['setting'])
         if name == Protocol.mysql and 'tenant_mode' in attrs.get('setting', {}):
             if attrs['setting']['tenant_mode'] not in ('mysql', 'oracle'):
                 raise serializers.ValidationError({'setting': {'tenant_mode': _('Invalid choice.')}})
         return attrs
+
+    @staticmethod
+    def validate_ldap_ca_cert(setting):
+        # The LDAP automation modules load this value as ssl cadata; check it
+        # the same way so a bad certificate fails here, not at run time.
+        ca_cert = str(setting.get('ca_cert') or '').strip()
+        if not ca_cert:
+            return
+        if 'PRIVATE KEY-----' in ca_cert:
+            error = _('A CA certificate must not contain a private key')
+        else:
+            try:
+                ssl.create_default_context(cadata=ca_cert)
+                return
+            except (ssl.SSLError, ValueError):
+                error = _('Invalid PEM CA certificate')
+        raise serializers.ValidationError({'setting': {'ca_cert': error}})
 
     class Meta:
         model = PlatformProtocol
