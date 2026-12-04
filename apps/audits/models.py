@@ -5,7 +5,7 @@ from functools import lru_cache
 
 from django.apps import apps
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q, CharField, F, Value
 from django.db.models.functions import Cast, Coalesce, Concat
 from django.utils import timezone
@@ -93,6 +93,7 @@ class FTPLog(OrgModelMixin):
     is_success = models.BooleanField(default=True, verbose_name=_("Success"))
     date_start = models.DateTimeField(auto_now_add=True, verbose_name=_("Date start"))
     has_file = models.BooleanField(default=False, verbose_name=_("Can Download"))
+    archive_id = models.UUIDField(null=True, editable=False)
     session = models.CharField(max_length=36, verbose_name=_("Session"), default=uuid.uuid4)
 
     class Meta:
@@ -106,6 +107,8 @@ class FTPLog(OrgModelMixin):
 
     @property
     def filepath(self):
+        if self.archive_id:
+            return os.path.join(self.upload_to, 'batch', str(self.archive_id))
         return os.path.join(self.upload_to, self.date_start.strftime('%Y-%m-%d'), str(self.id))
 
     def save_file_to_storage(self, file):
@@ -116,7 +119,10 @@ class FTPLog(OrgModelMixin):
 
         if settings.SERVER_REPLAY_STORAGE:
             from .tasks import upload_ftp_file_to_external_storage
-            upload_ftp_file_to_external_storage.delay(str(self.id), file.name)
+            transaction.on_commit(
+                lambda: upload_ftp_file_to_external_storage.delay(str(self.id), file.name),
+                robust=True,
+            )
         return name, None
 
 
