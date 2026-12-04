@@ -8383,140 +8383,65 @@ msgstr "工单"
 msgid "Common setting"
 msgstr "一般设置"
 
-#: rbac/tree.py:211
+#: terminal/models/agent.py:34
 msgid "Agent application"
 msgstr "Agent 应用"
 
-#: rbac/tree.py:212 rbac/tree.py:213 rbac/tree.py:214 rbac/tree.py:215
-#, python-brace-format
-msgid "{} Agent application"
-msgstr "{} Agent 应用"
-
-#: rbac/tree.py:216
+#: terminal/models/agent.py:102
 msgid "Agent session"
 msgstr "Agent 会话"
 
-#: rbac/tree.py:217 rbac/tree.py:218 rbac/tree.py:219 rbac/tree.py:220
-#, python-brace-format
-msgid "{} Agent session"
-msgstr "{} Agent 会话"
-
-#: rbac/tree.py:221
+#: terminal/models/agent.py:151
 msgid "Agent action"
 msgstr "Agent 操作"
 
-#: rbac/tree.py:222 rbac/tree.py:223 rbac/tree.py:224 rbac/tree.py:225
-#, python-brace-format
-msgid "{} Agent action"
-msgstr "{} Agent 操作"
-
-#: rbac/tree.py:226
+#: terminal/models/agent.py:171
 msgid "Agent event"
 msgstr "Agent 事件"
 
-#: rbac/tree.py:227 rbac/tree.py:228 rbac/tree.py:229 rbac/tree.py:230
-#, python-brace-format
-msgid "{} Agent event"
-msgstr "{} Agent 事件"
-
-#: rbac/tree.py:231
+#: terminal/models/agent.py:52
 msgid "Agent OAuth binding"
 msgstr "Agent OAuth 绑定"
 
-#: rbac/tree.py:232 rbac/tree.py:233 rbac/tree.py:234 rbac/tree.py:235
-#, python-brace-format
-msgid "{} Agent OAuth binding"
-msgstr "{} Agent OAuth 绑定"
-
-#: rbac/tree.py:236
+#: audits/models.py:438
 msgid "Integration application log"
 msgstr "集成应用日志"
 
-#: rbac/tree.py:237 rbac/tree.py:238 rbac/tree.py:239 rbac/tree.py:240
-#, python-brace-format
-msgid "{} Integration application log"
-msgstr "{}集成应用日志"
-
-#: rbac/tree.py:241
+#: settings/models.py:217
 msgid "Leaked passwords"
 msgstr "已泄露密码"
 
-#: rbac/tree.py:242 rbac/tree.py:243 rbac/tree.py:244 rbac/tree.py:245
-#, python-brace-format
-msgid "{} Leaked passwords"
-msgstr "{}已泄露密码"
-
-#: rbac/tree.py:247
+#: rbac/models/permission.py:23
 msgid "Chat prompt"
 msgstr "聊天提示"
 
-#: rbac/tree.py:248 rbac/tree.py:249 rbac/tree.py:250 rbac/tree.py:251
-#, python-brace-format
-msgid "{} Chat prompt"
-msgstr "{}聊天提示"
-
-#: rbac/tree.py:252
+#: rbac/models/permission.py:24
 msgid "Chat AI conversation"
 msgstr "聊天 AI 会话"
 
-#: rbac/tree.py:253 rbac/tree.py:254 rbac/tree.py:255 rbac/tree.py:256
-#, python-brace-format
-msgid "{} Chat AI conversation"
-msgstr "{}聊天 AI 会话"
-
-#: rbac/tree.py:257
+#: rbac/models/permission.py:25
 msgid "Chat AI agent run"
 msgstr "聊天 AI 助手执行"
 
-#: rbac/tree.py:258 rbac/tree.py:259 rbac/tree.py:260 rbac/tree.py:261
-#, python-brace-format
-msgid "{} Chat AI agent run"
-msgstr "{}聊天 AI 助手执行"
-
-#: rbac/tree.py:262
+#: rbac/models/permission.py:26
 msgid "Chat AI approval"
 msgstr "聊天 AI 操作审批"
 
-#: rbac/tree.py:263 rbac/tree.py:264 rbac/tree.py:265 rbac/tree.py:266
-#, python-brace-format
-msgid "{} Chat AI approval"
-msgstr "{}聊天 AI 操作审批"
-
-#: rbac/tree.py:267
+#: rbac/models/permission.py:27
 msgid "Chat AI message"
 msgstr "聊天 AI 消息"
 
-#: rbac/tree.py:268 rbac/tree.py:269 rbac/tree.py:270 rbac/tree.py:271
-#, python-brace-format
-msgid "{} Chat AI message"
-msgstr "{}聊天 AI 消息"
-
-#: rbac/tree.py:272
+#: rbac/models/permission.py:28
 msgid "Chat AI API call audit"
 msgstr "聊天 AI API 调用审计"
 
-#: rbac/tree.py:273 rbac/tree.py:274 rbac/tree.py:275 rbac/tree.py:276
-#, python-brace-format
-msgid "{} Chat AI API call audit"
-msgstr "{}聊天 AI API 调用审计"
-
-#: rbac/tree.py:277
+#: rbac/models/permission.py:29
 msgid "Chat AI message file"
 msgstr "聊天 AI 消息文件"
 
-#: rbac/tree.py:278 rbac/tree.py:279 rbac/tree.py:280 rbac/tree.py:281
-#, python-brace-format
-msgid "{} Chat AI message file"
-msgstr "{}聊天 AI 消息文件"
-
-#: rbac/tree.py:282
+#: rbac/models/permission.py:30
 msgid "Chat AI message image"
 msgstr "聊天 AI 消息图片"
-
-#: rbac/tree.py:283 rbac/tree.py:284 rbac/tree.py:285 rbac/tree.py:286
-#, python-brace-format
-msgid "{} Chat AI message image"
-msgstr "{}聊天 AI 消息图片"
 
 #: rbac/tree.py:206
 msgid "View permission tree"

@@ -29,17 +29,21 @@ from rbac.models import ContentType, Permission
 @override_settings(DEBUG_DEV=False)
 class PermissionTreeTranslationTests(TestCase):
     def test_chinese_labels_for_current_and_legacy_permissions(self):
-        legacy, _ = ContentType.objects.get_or_create(app_label='chat_ai', model='apicallaudit')
+        legacy, _ = ContentType.objects.get_or_create(app_label='settings', model='chatprompt')
         selected, _ = Permission.objects.get_or_create(
-            content_type=legacy, codename='view_apicallaudit',
-            defaults={'name': 'Can view API call audit'},
+            content_type=legacy, codename='view_chatprompt',
+            defaults={'name': 'Can view chat prompt'},
         )
         with override('zh-hans'):
             nodes = Permission.create_tree_nodes(Permission.objects.filter(pk=selected.pk), 'system')
             by_title = {node.title: node for node in nodes}
             self.assertEqual(by_title['rbac.view_usercredential'].name, '查看用户凭据')
-            self.assertEqual(by_title['terminal.agentoauthbinding'].name, 'Agent OAuth 绑定 (0/4)')
-            self.assertEqual(by_title['terminal.add_agentoauthbinding'].name, '创建 Agent OAuth 绑定')
-            self.assertTrue(by_title['chat_ai.apicallaudit'].name.startswith('聊天 AI API 调用审计 ('))
-            self.assertEqual(by_title['chat_ai.view_apicallaudit'].name, '查看聊天 AI API 调用审计')
-            self.assertTrue(by_title['chat_ai.view_apicallaudit'].checked)
+            self.assertEqual(by_title['audits.integrationapplicationlog'].name, '集成应用日志 (0/4)')
+            self.assertEqual(by_title['audits.add_integrationapplicationlog'].name, '创建集成应用日志')
+            self.assertEqual(by_title['settings.chatprompt'].name.partition(' (')[0], '聊天提示')
+            self.assertEqual(by_title['settings.view_chatprompt'].name, '查看聊天提示')
+            self.assertTrue(by_title['settings.view_chatprompt'].checked)
+
+    def test_unknown_content_type_keeps_its_model_name(self):
+        with override('zh-hans'):
+            self.assertEqual(ContentType(app_label='terminal', model='chatprompt').name, 'chatprompt')

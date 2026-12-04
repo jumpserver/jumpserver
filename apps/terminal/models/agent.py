@@ -5,6 +5,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 
 from orgs.mixins.models import OrgModelMixin
 
@@ -29,6 +30,9 @@ class AgentApplication(models.Model):
     resource = models.URLField(max_length=512)
     date_authorized = models.DateTimeField(null=True)
 
+    class Meta:
+        verbose_name = _('Agent application')
+
 
 class AgentOAuthBinding(models.Model):
     """Bind OAuth subjects to their authorizing user and client."""
@@ -45,6 +49,7 @@ class AgentOAuthBinding(models.Model):
     expires_at = models.DateTimeField(default=agent_oauth_expiry, db_index=True)
 
     class Meta:
+        verbose_name = _('Agent OAuth binding')
         constraints = [
             models.CheckConstraint(
                 condition=(
@@ -94,6 +99,7 @@ class AgentSession(OrgModelMixin):
         return super().save(*args, **kwargs)
 
     class Meta:
+        verbose_name = _('Agent session')
         constraints = [
             models.UniqueConstraint(
                 fields=('org_id', 'user', 'application', 'idempotency_key'),
@@ -142,6 +148,7 @@ class AgentAction(OrgModelMixin):
         return super().save(*args, **kwargs)
 
     class Meta:
+        verbose_name = _('Agent action')
         constraints = [
             models.UniqueConstraint(
                 fields=('org_id', 'user', 'application', 'idempotency_key'),
@@ -161,6 +168,7 @@ class AgentEvent(models.Model):
     date_received = models.DateTimeField(default=timezone.now)
 
     class Meta:
+        verbose_name = _('Agent event')
         constraints = [models.UniqueConstraint(
             fields=('action', 'sequence'), name='agent_event_sequence',
         )]
