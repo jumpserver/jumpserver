@@ -19338,3 +19338,11 @@ msgstr "Não foi possível visualizar a prévia do modelo de notificação"
 #: notifications/api/notifications.py
 msgid "Unable to load the notification template"
 msgstr "Não foi possível carregar o modelo de notificação"
+
+#: xpack/plugins/cloud/serializers/task.py:141
+msgid "Use the instance name (append a unique ID if the name is taken)"
+msgstr "Usar o nome da instância (acrescentar um ID único se o nome já existir)"
+
+#: xpack/plugins/cloud/serializers/task.py:145
+msgid "Auto-match by host OS (Windows or Linux) or database engine"
+msgstr "Seleção automática pelo SO do host (Windows ou Linux) ou pelo mecanismo do banco de dados"

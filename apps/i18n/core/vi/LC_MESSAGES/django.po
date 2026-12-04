@@ -19224,3 +19224,11 @@ msgstr "Không thể xem trước mẫu thông báo"
 #: notifications/api/notifications.py
 msgid "Unable to load the notification template"
 msgstr "Không thể tải mẫu thông báo"
+
+#: xpack/plugins/cloud/serializers/task.py:141
+msgid "Use the instance name (append a unique ID if the name is taken)"
+msgstr "Dùng tên phiên bản (thêm mã định danh duy nhất nếu trùng tên)"
+
+#: xpack/plugins/cloud/serializers/task.py:145
+msgid "Auto-match by host OS (Windows or Linux) or database engine"
+msgstr "Tự động chọn theo hệ điều hành máy chủ (Windows hoặc Linux) hoặc hệ quản trị cơ sở dữ liệu"
