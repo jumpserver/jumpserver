@@ -109,15 +109,15 @@ i18n:
     vi: Mở khóa tài khoản
     zh-hant: 同時解鎖帳號
   Params unlock help text:
-    zh: '管理员重置成功后清除账号的锁定状态，需要对 lockoutTime 属性有写权限'
-    ja: '管理者によるリセットの成功後にアカウントのロックを解除します。lockoutTime 属性への書き込み権限が必要です'
-    en: 'Clear the account lockout after a successful administrator reset. Requires write access to the lockoutTime attribute'
-    es: Elimina el bloqueo de la cuenta tras un restablecimiento correcto. Requiere permiso de escritura en el atributo lockoutTime
-    ko: 관리자 재설정에 성공하면 계정 잠금을 해제합니다. lockoutTime 특성에 대한 쓰기 권한이 필요합니다
-    pt-br: Remove o bloqueio da conta após uma redefinição bem-sucedida. Requer permissão de gravação no atributo lockoutTime
-    ru: Снять блокировку учетной записи после успешного сброса. Требуется право записи атрибута lockoutTime
-    vi: Gỡ khóa tài khoản sau khi quản trị viên đặt lại thành công. Cần quyền ghi thuộc tính lockoutTime
-    zh-hant: 管理員重設成功後清除帳號的鎖定狀態，需要對 lockoutTime 屬性有寫入權限
+    zh: '清除账号的锁定状态，需要对 lockoutTime 属性有写权限。管理员重置时在重置成功后解锁；使用原密码修改时先解锁再修改，因为锁定的账号无法修改密码（修改失败时账号也已解锁）'
+    ja: 'アカウントのロックを解除します。lockoutTime 属性への書き込み権限が必要です。管理者によるリセットでは成功後に解除し、現在のパスワードでの変更ではロック中は変更できないため先に解除してから変更します（変更に失敗してもロックは解除されたままです）'
+    en: 'Clear the account lockout. Requires write access to the lockoutTime attribute. An administrator reset unlocks after it succeeds; a change with the current password unlocks first, because AD rejects the change while the account is locked (the account stays unlocked even if the change fails)'
+    es: 'Elimina el bloqueo de la cuenta. Requiere permiso de escritura en el atributo lockoutTime. El restablecimiento lo elimina al completarse; el cambio con la contraseña actual lo elimina antes, porque AD rechaza el cambio mientras la cuenta está bloqueada (la cuenta queda desbloqueada aunque el cambio falle)'
+    ko: '계정 잠금을 해제합니다. lockoutTime 특성에 대한 쓰기 권한이 필요합니다. 관리자 재설정은 성공한 뒤 해제하고, 현재 비밀번호로 변경할 때는 잠긴 계정을 변경할 수 없으므로 먼저 해제한 뒤 변경합니다(변경에 실패해도 잠금은 해제된 상태로 남습니다)'
+    pt-br: 'Remove o bloqueio da conta. Requer permissão de gravação no atributo lockoutTime. A redefinição remove o bloqueio após ser concluída; a alteração com a senha atual o remove antes, pois o AD recusa a alteração enquanto a conta está bloqueada (a conta continua desbloqueada mesmo se a alteração falhar)'
+    ru: 'Снять блокировку учетной записи. Требуется право записи атрибута lockoutTime. При сбросе администратором блокировка снимается после успешного сброса, при смене с текущим паролем — до смены, так как AD не позволяет сменить пароль заблокированной учетной записи (блокировка остается снятой, даже если смена не удалась)'
+    vi: 'Gỡ khóa tài khoản. Cần quyền ghi thuộc tính lockoutTime. Khi quản trị viên đặt lại, tài khoản được mở khóa sau khi đặt lại thành công; khi đổi bằng mật khẩu hiện tại, tài khoản được mở khóa trước vì AD từ chối đổi mật khẩu khi tài khoản bị khóa (tài khoản vẫn được mở khóa dù việc đổi thất bại)'
+    zh-hant: '清除帳號的鎖定狀態，需要對 lockoutTime 屬性有寫入權限。管理員重設時在重設成功後解鎖；使用原密碼修改時先解鎖再修改，因為鎖定的帳號無法修改密碼（修改失敗時帳號也已解鎖）'
   Params search_base label:
     zh: '搜索根'
     ja: '検索ベース'

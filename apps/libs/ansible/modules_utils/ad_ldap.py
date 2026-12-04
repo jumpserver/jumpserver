@@ -43,6 +43,7 @@ ERROR_GEN_FAILURE = 0x1F
 ERROR_INVALID_PASSWORD = 0x56
 ERROR_PASSWORD_RESTRICTION = 0x52D
 ERROR_USER_EXISTS = 0x524
+ERROR_ACCOUNT_LOCKED_OUT = 0x775
 ERROR_DS_NAME_NOT_UNIQUE = 0x21C8
 
 # Sub-codes in AD bind failures, e.g. "AcceptSecurityContext error, data 52e".
@@ -323,6 +324,9 @@ def classify_modify_result(result):
         reason_code = 'PASSWORD_POLICY_VIOLATION'
         hint = ('the new password does not meet the domain password policy '
                 '(length, complexity, history or minimum password age)')
+    elif win32_code == ERROR_ACCOUNT_LOCKED_OUT:
+        reason_code = 'ACCOUNT_LOCKED'
+        hint = 'the account is locked out; turn on unlock to clear the lockout first'
     elif win32_code == ERROR_INVALID_PASSWORD:
         reason_code = 'OLD_PASSWORD_INCORRECT'
         hint = 'the current managed password was not accepted by AD'
