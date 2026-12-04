@@ -48,8 +48,6 @@ def _run_ops_job_execution(execution):
     except Exception as e:
         execution.set_error(e)
         logger.error("Start adhoc execution error: {}".format(e))
-    finally:
-        execution.clean_upload_source()
 
 
 @shared_task(

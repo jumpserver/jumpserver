@@ -1,6 +1,5 @@
 import json
 import os
-import shutil
 import uuid
 from collections import Counter
 from functools import partial
@@ -106,31 +105,31 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         instance = serializer.save()
 
         if instance.instant or run_after_save:
-            self.run_job(instance, serializer, remote_addr=self.check_job_acl(instance))
+            self.run_job(instance, serializer)
 
     def perform_update(self, serializer):
         run_after_save = serializer.validated_data.pop('run_after_save', False)
         self._parameters = serializer.validated_data.pop('parameters', None)
         instance = serializer.save()
         if run_after_save:
-            self.run_job(instance, serializer, remote_addr=self.check_job_acl(instance))
+            self.run_job(instance, serializer)
 
-    def check_job_acl(self, job):
-        remote_addr = get_request_ip_or_data(self.request)
-        assets = merge_nodes_and_assets(job.nodes.all(), job.assets.all(), self.request.user)
-        self.check_login_asset_acls(self.request.user, assets, job.runas, remote_addr)
-        return remote_addr
-
-    def run_job(self, job, serializer, *, remote_addr, upload_id=None):
+    def run_job(self, job, serializer):
         execution = job.create_execution()
+        remote_addr = get_request_ip_or_data(self.request)
         if self._parameters:
             execution.parameters = JobExecutionSerializer().validate_parameters(self._parameters)
         if job.type == Types.upload_file:
             execution.parameters['upload_remote_addr'] = remote_addr
-        if upload_id:
-            execution.parameters['upload_id'] = upload_id
         execution.creator = self.request.user
         execution.save()
+        assets = merge_nodes_and_assets(job.nodes.all(), job.assets.all(), self.request.user)
+        self.check_login_asset_acls(
+            self.request.user,
+            assets,
+            job.runas,
+            remote_addr
+        )
 
         set_task_to_serializer_data(serializer, execution.id)
         transaction.on_commit(
@@ -190,26 +189,21 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         job_args = json.loads(job.args)
         if job_args.get('upload_cancelled'):
             return Response({'error': _("Task canceled by user")}, status=409)
-        remote_addr = self.check_job_acl(job)
         src_path_info = []
         job_args['upload_id'] = str(uuid.uuid4())
         upload_file_dir = safe_join(settings.SHARE_DIR, 'job_upload_file', f"{job.id}_{job_args['upload_id']}")
-        try:
-            for uploaded_file in uploaded_files:
-                filename = uploaded_file.name
-                saved_path = safe_join(upload_file_dir, f'{filename}')
-                os.makedirs(os.path.dirname(saved_path), exist_ok=True)
-                with open(saved_path, 'wb+') as destination:
-                    for chunk in uploaded_file.chunks():
-                        destination.write(chunk)
-                src_path_info.append({'filename': filename, 'md5': get_file_md5(saved_path)})
-            job_args['src_path_info'] = src_path_info
-            job.args = json.dumps(job_args)
-            job.save()
-            self.run_job(job, serializer, upload_id=job_args['upload_id'], remote_addr=remote_addr)
-        except Exception:
-            shutil.rmtree(upload_file_dir, ignore_errors=True)
-            raise
+        for uploaded_file in uploaded_files:
+            filename = uploaded_file.name
+            saved_path = safe_join(upload_file_dir, f'{filename}')
+            os.makedirs(os.path.dirname(saved_path), exist_ok=True)
+            with open(saved_path, 'wb+') as destination:
+                for chunk in uploaded_file.chunks():
+                    destination.write(chunk)
+            src_path_info.append({'filename': filename, 'md5': get_file_md5(saved_path)})
+        job_args['src_path_info'] = src_path_info
+        job.args = json.dumps(job_args)
+        job.save()
+        self.run_job(job, serializer)
         return Response({'task_id': serializer.data.get('task_id')}, status=201)
 
     @action(methods=[POST], detail=False, serializer_class=FileUploadCancelSerializer,
@@ -222,7 +216,7 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
             Job.objects.select_for_update(), pk=serializer.validated_data['job_id'],
             creator=request.user, type=Types.upload_file,
         )
-        executions = list(job.executions.select_for_update())
+        executions = list(job.executions.all())
         if executions and all(execution.is_finished for execution in executions):
             return Response({'cancelled': False, 'task_id': str(executions[0].id)})
         job_args = json.loads(job.args)
@@ -232,8 +226,6 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         for execution in executions:
             if execution.is_finished:
                 continue
-            if execution.date_start is None:
-                transaction.on_commit(execution.clean_upload_source)
             execution.stop()
             transaction.on_commit(
                 lambda task_id=str(execution.id): AsyncResult(task_id, app=app).revoke()

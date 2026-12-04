@@ -3,7 +3,6 @@ import logging
 import os
 import re
 import shlex
-import shutil
 import sys
 import uuid
 from collections import defaultdict
@@ -455,13 +454,6 @@ class JobExecution(JMSOrgBaseModel):
 
         return module, shell
 
-    def clean_upload_source(self):
-        # Only the upload request that owns this directory stores its ID on the execution.
-        upload_id = self.parameters.get('upload_id') if isinstance(self.parameters, dict) else None
-        if self.job_type == Types.upload_file and upload_id:
-            path = os.path.join(settings.SHARE_DIR, 'job_upload_file', f'{self.job_id}_{uuid.UUID(upload_id)}')
-            shutil.rmtree(path, ignore_errors=True)
-
     def get_runner(self):
         inv = self.inventory
         inv.write_to_file(self.inventory_path)
@@ -497,9 +489,7 @@ class JobExecution(JMSOrgBaseModel):
             job_id = self.current_job.id
             args = json.loads(self.current_job.args)
             dst_path = args.get('dst_path', '/')
-            upload_id = self.parameters.get('upload_id') if isinstance(self.parameters, dict) else None
-            upload_id = upload_id or args.get('upload_id')
-            source = f'{job_id}_{uuid.UUID(upload_id)}' if upload_id else str(job_id)
+            source = f'{job_id}_{uuid.UUID(args["upload_id"])}' if args.get('upload_id') else str(job_id)
             from ops.upload_audit import record_upload_results
             runner = UploadFileRunner(
                 self.inventory_path, self.private_dir, source, dst_path,

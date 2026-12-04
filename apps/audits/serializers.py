@@ -9,7 +9,6 @@ from common.serializers.fields import LabeledChoiceField, ObjectRelatedField
 from common.utils import reverse, i18n_trans
 from common.utils.timezone import as_current_tz
 from ops.celery import app
-from ops.const import Types
 from ops.serializers.job import JobExecutionSerializer, JobSerializer
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 from terminal.models import Session
@@ -106,8 +105,6 @@ class FTPLogSerializer(serializers.ModelSerializer):
 
     def get_login_from(self, obj):
         source = self.context.get('ftp_sources', {}).get(obj.pk)
-        if source == Types.upload_file:
-            return {'value': source, 'label': Types.upload_file.label}
         return {'value': source or '', 'label': dict(LoginFrom.choices).get(source, _('Unknown'))}
 
     class Meta:

@@ -186,6 +186,9 @@ class FTPLogViewSet(ReportExportMixin, OrgModelViewSet):
             context['ftp_sources'] = ftp_log_sources(rows)
         return super().get_serializer(*args, **kwargs)
 
+    def get_storage(self):
+        return FTPFileStorageHandler(self.get_object())
+
     @action(
         methods=[GET], detail=True, permission_classes=[RBACPermission, ],
         throttle_classes=[FileTransferThrottle],
@@ -193,9 +196,8 @@ class FTPLogViewSet(ReportExportMixin, OrgModelViewSet):
     )
     def download(self, request, *args, **kwargs):
         ftp_log = self.get_object()
-        local_path, url = None, 'archive unavailable'
-        if ftp_log.has_file:
-            local_path, url = FTPFileStorageHandler(ftp_log).get_file_path_url()
+        ftp_storage = self.get_storage()
+        local_path, url = ftp_storage.get_file_path_url()
         if local_path is None:
             logger.warning('FTP file unavailable for log %s: %s', ftp_log.id, url)
             return JsonResponse({
