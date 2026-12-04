@@ -15,6 +15,7 @@ class Protocol(ChoicesMixin, models.TextChoices):
     rdp = 'rdp', 'RDP'
     telnet = 'telnet', 'Telnet'
     vnc = 'vnc', 'VNC'
+    svnc = 'svnc', 'SVNC'
     winrm = 'winrm', 'WinRM'
     ldap = 'ldap', 'LDAP'
 
@@ -111,6 +112,20 @@ class Protocol(ChoicesMixin, models.TextChoices):
             cls.vnc: {
                 'port': 5900,
                 'secret_types': ['password'],
+            },
+            cls.svnc: {
+                'port': 5922,
+                'secret_types': ['password'],
+                'setting': {
+                    'vnc_port': {
+                        'type': 'int',
+                        'default': 5900,
+                        'min_value': 1,
+                        'max_value': 65535,
+                        'label': _('Local VNC port'),
+                        'help_text': _('VNC port on the JumpVNC agent loopback address.'),
+                    },
+                },
             },
             cls.telnet: {
                 'port': 23,

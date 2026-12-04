@@ -128,6 +128,8 @@ class ConnectionToken(JMSOrgBaseModel):
         self.save(update_fields=['date_expired'])
 
     def set_reusable(self, is_reusable):
+        if self.connect_method == 'svnc_client':
+            return
         if not settings.CONNECTION_TOKEN_REUSABLE:
             return
         self.is_reusable = is_reusable
@@ -141,6 +143,8 @@ class ConnectionToken(JMSOrgBaseModel):
 
     def renewal(self):
         """ 续期 Token，将来支持用户自定义创建 token 后，续期策略要修改 """
+        if self.connect_method == 'svnc_client':
+            return
         self.date_expired = date_expired_default()
         self.save()
 

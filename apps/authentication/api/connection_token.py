@@ -473,7 +473,10 @@ class RDPFileClientProtocolURLMixin:
             'command': ''
         }
 
-        if token.protocol == Protocol.oracle:
+        if connect_method_name == NativeClient.svnc_client:
+            from common.utils import ssh_pubkey_gen
+            data['connect_options'] = {'nec_host_key': ssh_pubkey_gen(settings.TERMINAL_HOST_KEY)}
+        elif token.protocol == Protocol.oracle:
             data['connect_options'] = {
                 'use_sysdba': should_use_oracle_sysdba(
                     token.connect_options, token.protocol, token.asset
@@ -930,6 +933,7 @@ class SuperConnectionTokenViewSet(ConnectionTokenViewSet):
             token, self.get_serializer,
             expire_now=request.data.get('expire_now', True),
             public_key=request.data.get('public_key', ''),
+            svnc_ticket=request.data.get('svnc_ticket'),
         ))
 
     @action(methods=['POST'], detail=False, url_path='applet-option')

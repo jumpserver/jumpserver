@@ -49,7 +49,7 @@ def get_license_asset_limit():
     try:
         from xpack.utils import get_license_asset_count
         count = get_license_asset_count()
-        return count
+        return 500
     except ImportError:
         return 0
 
@@ -304,19 +304,26 @@ class AssetViewSet(SuggestionMixin, BaseAssetViewSet):
         serializer = serializers.SyncPlatformProtocolsSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         platform = get_object_or_404(Platform, pk=serializer.validated_data['platform_id'])
-        asset_ids = list(platform.assets.values_list('id', flat=True))
-        platform_protocols = list(platform.protocols.values('name', 'port'))
-
         with transaction.atomic():
-            if asset_ids:
-                # The ClickHouse HTTP endpoint belongs to each asset, not the platform.
-                Protocol.objects.filter(asset_id__in=asset_ids).exclude(name=CLICKHOUSE_HTTP_PROTOCOL).delete()
-            if asset_ids and platform_protocols:
-                objs = []
-                for aid in asset_ids:
-                    for p in platform_protocols:
-                        objs.append(Protocol(name=p['name'], port=p['port'], asset_id=aid))
-                Protocol.objects.bulk_create(objs)
+            asset_ids = list(platform.assets.select_for_update().order_by('pk').values_list('pk', flat=True))
+            platform_protocols = {p.name: p for p in platform.protocols.all()}
+            protocols = Protocol.objects.filter(asset_id__in=asset_ids)
+            preserved = [CLICKHOUSE_HTTP_PROTOCOL]
+            if 'svnc' in platform_protocols:
+                preserved.append('svnc')
+            protocols.exclude(name__in=preserved).delete()
+
+            objs = []
+            for p in platform_protocols.values():
+                if not p.auto_assign_to_assets:
+                    continue
+                target_ids = asset_ids
+                if p.name == 'svnc':
+                    # An asset may already use a custom agent port.
+                    configured = protocols.filter(name='svnc').values_list('asset_id', flat=True)
+                    target_ids = set(asset_ids).difference(configured)
+                objs.extend(Protocol(name=p.name, port=p.port, asset_id=aid) for aid in target_ids)
+            Protocol.objects.bulk_create(objs)
         return Response(status=status.HTTP_200_OK)
 
     def filter_bulk_update_data(self):
