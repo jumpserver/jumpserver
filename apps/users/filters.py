@@ -46,6 +46,9 @@ class UserFilter(BaseFilterSet):
     is_long_time_no_login = filters.BooleanFilter(
         method='filter_long_time', label=_('Long time no login')
     )
+    is_never_login = filters.BooleanFilter(
+        method='filter_is_never_login', label=_('Never login')
+    )
     is_login_blocked = filters.BooleanFilter(
         method='filter_is_blocked', label=_('Login blocked')
     )
@@ -58,7 +61,8 @@ class UserFilter(BaseFilterSet):
             'mfa_level',
             'is_active', 'is_valid', 'is_expired', 'is_login_blocked',
             'group_id', 'exclude_group_id',
-            'is_password_expired', 'is_long_time_no_login', 'is_first_login',
+            'is_password_expired', 'is_long_time_no_login', 'is_never_login',
+            'is_first_login',
             'ukey_sn',
         )
 
@@ -123,6 +127,10 @@ class UserFilter(BaseFilterSet):
             Q(last_login__lt=cutoff_time) |
             Q(last_login__isnull=True)
         )
+
+    @staticmethod
+    def filter_is_never_login(queryset, name, value):
+        return queryset.filter(last_login__isnull=value)
 
     def filter_is_valid(self, queryset, name, value):
         if value:
