@@ -93,7 +93,6 @@ class FTPLog(OrgModelMixin):
     is_success = models.BooleanField(default=True, verbose_name=_("Success"))
     date_start = models.DateTimeField(auto_now_add=True, verbose_name=_("Date start"))
     has_file = models.BooleanField(default=False, verbose_name=_("Can Download"))
-    archive_id = models.UUIDField(null=True, editable=False)
     session = models.CharField(max_length=36, verbose_name=_("Session"), default=uuid.uuid4)
 
     class Meta:
@@ -107,8 +106,6 @@ class FTPLog(OrgModelMixin):
 
     @property
     def filepath(self):
-        if self.archive_id:
-            return os.path.join(self.upload_to, 'batch', str(self.archive_id))
         return os.path.join(self.upload_to, self.date_start.strftime('%Y-%m-%d'), str(self.id))
 
     def save_file_to_storage(self, file):

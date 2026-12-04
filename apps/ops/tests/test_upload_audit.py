@@ -2,7 +2,7 @@ import tempfile
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from django.test import TestCase, override_settings
 
@@ -26,7 +26,7 @@ class UploadAuditTests(TestCase):
         record_upload_results(self.execution, self.targets, self.root, [filename], '/tmp/out', {('first', filename)})
         return list(FTPLog.objects.filter(session=self.execution.id).order_by('asset'))
 
-    def test_partial_failure_shares_the_exact_source(self):
+    def test_each_target_archives_the_exact_source_under_its_log_id(self):
         filename = '原件.bin'
         data = bytes(range(256))
         (self.root / filename).write_bytes(data)
@@ -35,9 +35,9 @@ class UploadAuditTests(TestCase):
         self.assertEqual((success.account, failure.account), ('alice', 'bob'))
         self.assertEqual(success.filename, '/tmp/out/' + filename)
         self.assertTrue(success.has_file and failure.has_file)
-        self.assertEqual(success.filepath, failure.filepath)
-        self.assertEqual([p for p in self.media.rglob('*') if p.is_file()], [self.media / success.filepath])
-        self.assertEqual((self.media / failure.filepath).read_bytes(), data)
+        for log in (success, failure):
+            path = self.media / 'FTP_FILES' / log.date_start.strftime('%Y-%m-%d') / str(log.pk)
+            self.assertEqual(path.read_bytes(), data)
 
     def test_disabled_and_at_limit_keep_records_only(self):
         for size, limit in [(0, 0), (1024 * 1024, 1)]:
@@ -46,24 +46,32 @@ class UploadAuditTests(TestCase):
                 (self.root / 'file').write_bytes(bytes(size))
                 logs = self.record('file')
                 self.assertEqual(len(logs), 2)
-                self.assertFalse(any(log.has_file or log.archive_id for log in logs))
+                self.assertFalse(any(log.has_file for log in logs))
                 self.assertFalse(self.media.exists())
 
-    def test_storage_failure_keeps_the_transfer_outcome(self):
+    def test_one_archive_failure_preserves_both_transfer_outcomes(self):
         (self.root / 'file').write_bytes(b'content')
-        with patch.object(FTPLog, 'save_file_to_storage', return_value=(None, OSError('storage full'))), \
+        save_file = FTPLog.save_file_to_storage
+
+        def fail_first(log, file):
+            if log.account == 'alice':
+                return None, OSError('storage full')
+            return save_file(log, file)
+
+        with patch.object(FTPLog, 'save_file_to_storage', fail_first), \
                 self.assertLogs('ops.upload_audit', level='ERROR'):
             success, failure = self.record('file')
         self.assertTrue(success.is_success)
         self.assertFalse(failure.is_success)
-        self.assertFalse(any(row.archive_id or row.has_file for row in (success, failure)))
+        self.assertFalse(success.has_file)
+        self.assertTrue(failure.has_file)
+        self.assertEqual((self.media / failure.filepath).read_bytes(), b'content')
 
     @override_settings(SERVER_REPLAY_STORAGE={'TYPE': 's3'})
-    def test_external_upload_is_scheduled_once_after_logs_are_saved(self):
+    def test_external_upload_is_scheduled_after_commit_for_each_log(self):
         (self.root / 'file').write_bytes(b'content')
         with patch('audits.tasks.upload_ftp_file_to_external_storage.delay') as send:
             with self.captureOnCommitCallbacks(execute=True):
                 success, failure = self.record('file')
                 send.assert_not_called()
-            send.assert_called_once_with(str(success.pk), 'file')
-        self.assertEqual(success.filepath, failure.filepath)
+            self.assertEqual(send.call_args_list, [call(str(success.pk), 'file'), call(str(failure.pk), 'file')])

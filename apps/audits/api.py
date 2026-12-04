@@ -208,7 +208,7 @@ class FTPLogViewSet(ReportExportMixin, OrgModelViewSet):
         file = open(default_storage.path(local_path), 'rb')
         response = FileResponse(file)
         response['Content-Type'] = 'application/octet-stream'
-        filename = escape_uri_path(basename(ftp_log.filename) if ftp_log.archive_id else ftp_log.filename)
+        filename = escape_uri_path(basename(ftp_log.filename))
         response["Content-Disposition"] = "attachment; filename*=UTF-8''{}".format(filename)
 
         record_operate_log_and_activity_log(
