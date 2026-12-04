@@ -47,7 +47,14 @@ class VerifyAccountAutomationSerializer(BaseAutomationSerializer):
 
     class Meta(BaseAutomationSerializer.Meta):
         model = VerifyAccountAutomation
-        fields = BaseAutomationSerializer.Meta.fields + ['account_match_mode']
+        fields = BaseAutomationSerializer.Meta.fields + ['account_match_mode', 'recipients']
+        extra_kwargs = {
+            **BaseAutomationSerializer.Meta.extra_kwargs,
+            'recipients': {
+                'label': _('Recipient'),
+                'help_text': _("Currently only mail sending is supported"),
+            },
+        }
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
@@ -66,7 +73,7 @@ class VerifyAccountAutomationListSerializer(
         relation_count_fields = {'assets_amount': 'assets', 'nodes_amount': 'nodes'}
         fields = [
             field for field in VerifyAccountAutomationSerializer.Meta.fields
-            if field not in ('assets', 'nodes')
+            if field not in ('assets', 'nodes', 'recipients')
         ] + ['assets_amount', 'nodes_amount']
 
 
@@ -76,7 +83,14 @@ class PingAutomationSerializer(BaseAutomationSerializer):
         fields = [
             field for field in BaseAutomationSerializer.Meta.fields
             if field != 'accounts'
-        ]
+        ] + ['recipients']
+        extra_kwargs = {
+            **BaseAutomationSerializer.Meta.extra_kwargs,
+            'recipients': {
+                'label': _('Recipient'),
+                'help_text': _("Currently only mail sending is supported"),
+            },
+        }
 
     @property
     def model_type(self):
@@ -88,7 +102,7 @@ class PingAutomationListSerializer(AutomationListSerializerMixin, PingAutomation
         relation_count_fields = {'assets_amount': 'assets', 'nodes_amount': 'nodes'}
         fields = [
             field for field in PingAutomationSerializer.Meta.fields
-            if field not in ('assets', 'nodes')
+            if field not in ('assets', 'nodes', 'recipients')
         ] + ['assets_amount', 'nodes_amount']
 
 

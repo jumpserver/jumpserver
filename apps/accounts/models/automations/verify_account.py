@@ -1,3 +1,4 @@
+from django.db import models
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
@@ -20,6 +21,9 @@ def get_target_account_details(accounts):
 
 
 class VerifyAccountAutomation(AccountMatchMixin, AccountBaseAutomation):
+    recipients = models.ManyToManyField(
+        'users.User', verbose_name=_("Recipient"), blank=True
+    )
     allow_all_accounts = True
 
     def candidate_accounts(self, assets):
@@ -57,6 +61,9 @@ class VerifyAccountAutomation(AccountMatchMixin, AccountBaseAutomation):
         }
         snapshot['accounts'] = list(details)
         snapshot['target_account_details'] = details
+        snapshot['recipients'] = [
+            str(user.id) for user in self.recipients.all()
+        ]
         return snapshot
 
     def save(self, *args, **kwargs):
