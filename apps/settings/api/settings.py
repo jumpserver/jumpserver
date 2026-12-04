@@ -170,6 +170,8 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
 
     def get_serializer_class(self):
         category = self.get_category()
+        if category == 'vault' and self.request.query_params.get('provider') == 'active':
+            return serializers.active_vault_form_serializer()
         if category == 'sms':
             if self.request.query_params.get('providers') == 'all':
                 return serializers.SMSServicesReadSerializer
@@ -259,6 +261,8 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
                 field_category = 'email_content'
             elif category == 'sms':
                 field_category = serializers.SMS_FIELD_PROVIDERS.get(name, category)
+            elif category == 'vault' and name.startswith('VAULT_'):
+                field_category = getattr(serializer, 'provider_category', None) or category
             data.append({
                 'name': name, 'value': value,
                 'encrypted': encrypted,
@@ -338,7 +342,7 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
             self.clean_ldap_user_dn_cache()
 
     def validate_ssh_ca_fallback_destination(self, serializer):
-        if self.get_category() != 'openbao':
+        if self.get_category() != 'openbao' and getattr(serializer, 'provider_category', None) != 'openbao':
             return
         if settings.SSH_CA_OPENBAO_ADDR or not settings.SSH_CA_OPENBAO_TOKEN:
             return
@@ -377,7 +381,7 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
             raise ValidationError({'SSH_CA_OPENBAO_MOUNT_POINT': error})
 
     def prepare_openbao_mount_change(self, serializer):
-        if self.request.query_params.get('category') != 'openbao':
+        if self.get_category() != 'openbao' and getattr(serializer, 'provider_category', None) != 'openbao':
             return
 
         new_mount_point = serializer.validated_data.get('VAULT_OPENBAO_MOUNT_POINT')

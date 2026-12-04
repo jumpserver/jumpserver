@@ -15,13 +15,14 @@ from rest_framework import serializers
 from common.serializers.fields import EncryptedField
 from common.utils import date_expired_default
 from ops.ansible.docker import ANSIBLE_EE_IMAGE
+from settings.certificates import certificate_summary
 from tickets.const import TicketApplyAssetScope
 
 __all__ = [
     'AnnouncementSettingSerializer', 'OpsSettingSerializer', 'VaultSettingSerializer',
     'OpenBaoSerializer', 'HashicorpKVSerializer', 'AzureKVSerializer', 'TicketSettingSerializer',
     'ChatAISettingSerializer', 'VirtualAppSerializer', 'AmazonSMSerializer',
-    'SSHCAOpenBaoSerializer',
+    'SSHCAOpenBaoSerializer', 'active_vault_form_serializer',
 ]
 
 ANSIBLE_DOCKER_HELP_TEXT = lazy(
@@ -113,8 +114,8 @@ def validate_ssh_ca_source_addresses(value):
 
 class AnnouncementSerializer(serializers.Serializer):
     ID = serializers.CharField(required=False, allow_blank=True, allow_null=True)
-    SUBJECT = serializers.CharField(required=True, max_length=1024, label=_("Subject"))
-    CONTENT = serializers.CharField(label=_("Content"))
+    SUBJECT = serializers.CharField(required=False, allow_blank=True, max_length=1024, label=_("Subject"))
+    CONTENT = serializers.CharField(required=False, allow_blank=True, label=_("Content"), trim_whitespace=False)
     LINK = serializers.URLField(
         required=False, allow_null=True, allow_blank=True,
         label=_("More Link"), default='',
@@ -128,15 +129,31 @@ class AnnouncementSerializer(serializers.Serializer):
         return super().to_representation(data)
 
     def to_internal_value(self, data):
-        data['ID'] = str(uuid.uuid4())
-        return super().to_internal_value(data)
+        result = super().to_internal_value(data)
+        result['ID'] = str(uuid.uuid4())
+        return result
 
 
 class AnnouncementSettingSerializer(serializers.Serializer):
     PREFIX_TITLE = _('Announcement')
 
     ANNOUNCEMENT_ENABLED = serializers.BooleanField(label=_('Announcement'), default=True)
-    ANNOUNCEMENT = AnnouncementSerializer(label=_("Announcement"))
+    ANNOUNCEMENT = AnnouncementSerializer(required=False, label=_("Announcement"))
+
+    def validate(self, attrs):
+        current = self.instance or {}
+        if not attrs.get('ANNOUNCEMENT_ENABLED', current.get('ANNOUNCEMENT_ENABLED', True)):
+            return attrs
+        # A toggle-only PATCH publishes the saved draft. A supplied document replaces it.
+        announcement = attrs.get('ANNOUNCEMENT', current.get('ANNOUNCEMENT')) or {}
+        fields = self.fields['ANNOUNCEMENT'].fields
+        errors = {
+            name: [fields[name].error_messages['blank' if name in announcement else 'required']]
+            for name in ('SUBJECT', 'CONTENT') if not (announcement.get(name) or '').strip()
+        }
+        if errors:
+            raise serializers.ValidationError({'ANNOUNCEMENT': errors})
+        return attrs
 
 
 class BaseVaultSettingSerializer(serializers.Serializer):
@@ -192,6 +209,18 @@ class OpenBaoSerializer(BaseVaultSettingSerializer, serializers.Serializer):
         help_text=_('PEM CA certificate used to verify the OpenBao server'),
         validators=[validate_openbao_ca_certificate],
     )
+
+    VAULT_OPENBAO_CACERT_SUMMARY = serializers.SerializerMethodField()
+
+    def get_VAULT_OPENBAO_CACERT_SUMMARY(self, instance):
+        content = getattr(self, '_validated_data', {}).get('VAULT_OPENBAO_CACERT_CONTENT')
+        content = content or instance.get('VAULT_OPENBAO_CACERT_CONTENT')
+        if not content:
+            return None
+        try:
+            return certificate_summary(content)
+        except serializers.ValidationError:
+            return {'invalid': True, 'certificates': []}
 
     def validate(self, attrs):
         validate_secret_destination(attrs, 'VAULT_OPENBAO_TOKEN', ('VAULT_OPENBAO_ADDR',))
@@ -296,6 +325,44 @@ class AmazonSMSerializer(serializers.Serializer):
     )
 
 
+class VaultFormSerializer(VaultSettingSerializer):
+    provider_category = None
+
+    def to_internal_value(self, data):
+        # Reject stale provider fields if the deployment changed after the page opened.
+        if isinstance(data, dict):
+            unknown = data.keys() - self.fields.keys()
+            if unknown:
+                raise serializers.ValidationError({key: _('Unknown field') for key in unknown})
+        return super().to_internal_value(data)
+
+
+class OpenBaoFormSerializer(VaultFormSerializer, OpenBaoSerializer):
+    provider_category = 'openbao'
+
+
+class HashicorpFormSerializer(VaultFormSerializer, HashicorpKVSerializer):
+    provider_category = 'hcp'
+
+
+class AzureFormSerializer(VaultFormSerializer, AzureKVSerializer):
+    provider_category = 'azure_kv'
+
+
+class AmazonFormSerializer(VaultFormSerializer, AmazonSMSerializer):
+    provider_category = 'aws_sm'
+
+
+def active_vault_form_serializer():
+    if not settings.VAULT_ENABLED:
+        return VaultFormSerializer
+    providers = {
+        'openbao': OpenBaoFormSerializer, 'hcp': HashicorpFormSerializer,
+        'azure': AzureFormSerializer, 'aws': AmazonFormSerializer,
+    }
+    return providers.get(settings.VAULT_BACKEND, VaultFormSerializer)
+
+
 class ChatAISettingSerializer(serializers.Serializer):
     PREFIX_TITLE = _('Chat AI')
 
@@ -360,8 +427,7 @@ class TicketSettingSerializer(serializers.Serializer):
 
     TICKET_ATTACHMENT_RETENTION_DAYS = serializers.IntegerField(
         min_value=1, max_value=3650, required=False, label=_('Attachment retention days'),
-        help_text=_('Days to retain attachments from ticket submission, regardless of ticket status. '
-                    'Changes apply to existing attachments; deleted files cannot be recovered.'),
+        help_text=_('How many days to keep ticket attachments before automatic cleanup'),
     )
 
     TICKETS_ENABLED = serializers.BooleanField(required=False, default=True, label=_("Ticket"))
@@ -384,7 +450,7 @@ class TicketSettingSerializer(serializers.Serializer):
     TICKET_AUTHORIZE_DEFAULT_TIME = serializers.IntegerField(
         min_value=1, max_value=999999, required=False,
         label=_("Period"),
-        help_text=_("The default authorization time period when applying for assets via a ticket")
+        help_text=_('New asset access requests use this duration to prefill the end time')
     )
     TICKET_AUTHORIZE_DEFAULT_TIME_UNIT = serializers.ChoiceField(
         choices=[('day', _("day")), ('hour', _("hour"))],

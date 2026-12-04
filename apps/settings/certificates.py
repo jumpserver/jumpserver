@@ -6,9 +6,11 @@ from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
+from common.serializers.fields import EncryptedField
+
 
 def certificate_summary(content, filename=''):
-    """Validate an SMTP trust bundle and expose metadata, never the PEM itself."""
+    """Validate a PEM trust bundle and expose metadata, never the PEM itself."""
     if 'PRIVATE KEY-----' in content:
         raise serializers.ValidationError(_('A CA certificate must not contain a private key'))
     try:
@@ -41,3 +43,18 @@ def certificate_summary(content, filename=''):
             'public_key_algorithm': algorithm,
         })
     return {'filename': filename, 'size_bytes': len(content.encode('utf-8')), 'certificates': items}
+
+
+class CertificatePreviewSerializer(serializers.Serializer):
+    content = EncryptedField(max_length=1024 * 1024, write_only=True)
+    filename = serializers.CharField(max_length=255, required=False, allow_blank=True)
+
+    def validate_filename(self, value):
+        return value.replace('\\', '/').rsplit('/', 1)[-1]
+
+    def validate(self, attrs):
+        try:
+            self.summary = certificate_summary(attrs['content'], attrs.get('filename', ''))
+        except serializers.ValidationError as exc:
+            raise serializers.ValidationError({'content': exc.detail})
+        return attrs

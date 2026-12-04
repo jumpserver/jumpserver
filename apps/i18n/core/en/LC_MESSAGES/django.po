@@ -9692,7 +9692,7 @@ msgstr "Theme"
 
 #: settings/serializers/feature.py:40
 msgid "More Link"
-msgstr "More info URL"
+msgstr "URL for \"View more\""
 
 #: settings/serializers/feature.py:56 settings/serializers/feature.py:58
 #: settings/serializers/feature.py:59
@@ -9803,10 +9803,10 @@ msgstr "Allow direct approval of work orders without login"
 msgid "Period"
 msgstr "Time period"
 
-#: settings/serializers/feature.py:219
-msgid ""
-"The default authorization time period when applying for assets via a ticket"
-msgstr "Default authorization time period for asset requests in work orders"
+#: settings/serializers/feature.py:453
+msgid "New asset access requests use this duration to prefill the end time"
+msgstr ""
+"When a user requests asset access, this duration sets the default end time."
 
 #: settings/serializers/feature.py:222
 msgid "hour"
@@ -19457,3 +19457,28 @@ msgstr "Use the instance name (append a unique ID if the name is taken)"
 #: xpack/plugins/cloud/serializers/task.py:145
 msgid "Auto-match by host OS (Windows or Linux) or database engine"
 msgstr "Auto-match by host OS (Windows or Linux) or database engine"
+
+#: settings/serializers/feature.py:429
+msgid "Attachment retention days"
+msgstr "Attachment retention (days)"
+
+#: settings/serializers/feature.py:430
+msgid "How many days to keep ticket attachments before automatic cleanup"
+msgstr "How many days to keep ticket attachments before automatic cleanup"
+
+#: settings/serializers/feature.py:336
+msgid "Unknown field"
+msgstr "Unknown field"
+
+#: settings/serializers/feature.py:30
+#, python-format
+msgid ""
+"Run Ansible jobs in the persistent container (%(image)s) over SSH. To run "
+"jobs locally instead, disable \"Docker isolation for Ansible\" under System "
+"Settings > Feature Settings > Job Center. Configure the executor address and"
+" SSH credentials before enabling isolation."
+msgstr ""
+"Ansible jobs run over SSH in a long-running container (%(image)s). To run "
+"them locally, turn off \"Ansible Docker isolation\" under System settings > "
+"Feature settings > Job center. Set the executor address and SSH credentials "
+"before turning isolation on."

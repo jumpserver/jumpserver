@@ -7195,8 +7195,8 @@ msgid ""
 "Feature Settings > Job Center. To continue using the Docker execution "
 "environment, run this command on the Ansible worker: docker pull %(image)s"
 msgstr ""
-"未找到 Ansible Docker 镜像“%(image)s”。如需改为本地运行，请前往“系统设置 > 功"
-"能设置 > 作业中心”，关闭“Ansible Docker 隔离”；如需继续使用 Docker 执行环境，"
+"未找到 Ansible Docker 镜像「%(image)s」。如需改为本地运行，请前往「系统设置 > 功"
+"能设置 > 作业中心」，关闭「Ansible Docker 隔离」；如需继续使用 Docker 执行环境，"
 "请在 Ansible Worker 节点执行：docker pull %(image)s"
 
 #: ops/ansible/inventory.py:194 ops/ansible/inventory.py:281
@@ -9543,7 +9543,7 @@ msgid ""
 "command on the Ansible worker: docker pull %(image)s"
 msgstr ""
 "Ansible 作业将在 Docker 执行环境（%(image)s）中运行。如需改为本地运行，请前"
-"往“系统设置 > 功能设置 > 作业中心”，关闭“Ansible Docker 隔离”。若镜像不存在，"
+"往「系统设置 > 功能设置 > 作业中心」，关闭「Ansible Docker 隔离」。若镜像不存在，"
 "请在 Ansible Worker 节点执行：docker pull %(image)s"
 
 #: settings/serializers/feature.py:36 settings/serializers/msg.py:122
@@ -9552,7 +9552,7 @@ msgstr "主题"
 
 #: settings/serializers/feature.py:40
 msgid "More Link"
-msgstr "更多信息 URL"
+msgstr "查看更多 URL"
 
 #: settings/serializers/feature.py:56 settings/serializers/feature.py:58
 #: settings/serializers/feature.py:59
@@ -9652,9 +9652,8 @@ msgid "Period"
 msgstr "时段"
 
 #: settings/serializers/feature.py:219
-msgid ""
-"The default authorization time period when applying for assets via a ticket"
-msgstr "工单申请资产的默认授权时间段"
+msgid "New asset access requests use this duration to prefill the end time"
+msgstr "系统按此时长预填资产申请工单的授权结束时间"
 
 #: settings/serializers/feature.py:222
 msgid "hour"
@@ -17737,8 +17736,8 @@ msgid ""
 "Settings > Feature Settings > Job Center. Configure the executor address and"
 " SSH credentials before enabling isolation."
 msgstr ""
-"通过 SSH 在常驻容器（%(image)s）中运行 Ansible 作业。如需在本地运行，请在系统设置 > 功能设置 > 作业中心关闭“Ansible"
-" Docker 隔离”。启用隔离前，请配置执行器地址和 SSH 凭据。"
+"通过 SSH 在常驻容器（%(image)s）中运行 Ansible 作业。如需在本地运行，请前往「系统设置 > 功能设置 > 作业中心」，关闭「Ansible"
+" Docker 隔离」。启用隔离前，请配置执行器地址和 SSH 凭据。"
 
 #: terminal/api/applet/host.py:120
 msgid "This builtin applet is retired and cannot be published again."
@@ -21272,11 +21271,8 @@ msgstr "附件"
 msgid "Attachment retention days"
 msgstr "附件保留天数"
 
-msgid ""
-"Days to retain attachments from ticket submission, regardless of ticket "
-"status. Changes apply to existing attachments; deleted files cannot be "
-"recovered."
-msgstr "从工单提交时起计算附件保留天数，与工单状态无关。修改后适用于现有附件，已删除的文件无法恢复。"
+msgid "How many days to keep ticket attachments before automatic cleanup"
+msgstr "工单附件的保留天数，到期后自动清理"
 
 msgid "Supported attachments: JPG, PNG, PDF, Word and Excel."
 msgstr "附件支持 JPG、PNG、PDF、Word 和 Excel 文件。"
@@ -21752,3 +21748,7 @@ msgstr "正则表达式无效或包含不支持的语法。"
 #: accounts/models/automations/change_secret.py
 msgid "A standalone * is invalid. Use .* to match all usernames."
 msgstr "星号 * 不能单独使用。要匹配所有用户名，请输入 .*"
+
+#: settings/serializers/feature.py:336
+msgid "Unknown field"
+msgstr "未知字段"

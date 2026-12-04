@@ -27,7 +27,7 @@ from notifications.template_preview import preview_notification_template
 from notifications.user_created_template import (
     USER_CREATED_TEMPLATE, save_user_created_template_content,
     USER_CREATED_FIELDS, is_user_created_template_customized, get_user_created_subject,
-    get_user_created_effective_content, inline_user_created_legacy_content,
+    get_user_created_default_content, inline_user_created_legacy_content,
 )
 from settings.email_settings import get_email_settings
 
@@ -167,6 +167,7 @@ class TemplateViewSet(JMSGenericViewSet):
                 'contexts': meta.get('contexts', []),
                 'content': None,
                 'effective_content': None,
+                'default_content': None,
                 'editor_content': None,
                 'editor_format': None,
                 'content_error': None,
@@ -181,11 +182,23 @@ class TemplateViewSet(JMSGenericViewSet):
             try:
                 legacy_values = None
                 if meta['template_name'] == USER_CREATED_TEMPLATE:
+                    item['default_subject'] = get_user_created_subject()
                     legacy_values = get_email_settings(USER_CREATED_FIELDS)
                     item['is_customized'] = is_user_created_template_customized(legacy_values)
                     subject = get_user_created_subject(legacy_values[USER_CREATED_FIELDS[0]])
                     item['editable_subject'] = subject
                     item['subject'] = subject
+                try:
+                    if legacy_values is None:
+                        item['default_content'] = get_template_editable_source(meta['template_name'])
+                    else:
+                        item['default_content'] = inline_user_created_legacy_content(
+                            get_user_created_default_content(legacy_values), legacy_values,
+                        )
+                except Exception:
+                    # A missing built-in must not prevent editing a working custom template.
+                    if not has_data:
+                        raise
                 if has_edit or has_data:
                     with open(edit_path if has_edit else data_path, 'r', encoding='utf-8') as f:
                         item['content'] = f.read()
@@ -199,7 +212,10 @@ class TemplateViewSet(JMSGenericViewSet):
                     else:
                         item['effective_content'] = item['content']
                 else:
-                    rendered = get_template_editable_source(meta['template_name'])
+                    rendered = (
+                        item['default_content'] if legacy_values is None
+                        else get_template_editable_source(meta['template_name'])
+                    )
                     item['effective_content'] = rendered
                     if not has_edit:
                         item['template_content'] = rendered
@@ -207,8 +223,9 @@ class TemplateViewSet(JMSGenericViewSet):
                         item['source'] = 'original'
                 effective_source = item['effective_content']
                 if legacy_values is not None:
-                    item['effective_content'] = inline_user_created_legacy_content(
-                        get_user_created_effective_content(legacy_values), legacy_values,
+                    item['effective_content'] = (
+                        inline_user_created_legacy_content(effective_source, legacy_values)
+                        if has_data else item['default_content']
                     )
                 if has_edit:
                     # Source and effective HTML are independent. Older editors

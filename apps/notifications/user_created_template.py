@@ -13,9 +13,8 @@ from pathlib import Path
 from string import Formatter
 
 from django.db import transaction
-from django.template import Engine, TemplateSyntaxError
+from django.template import Context, Engine, TemplateSyntaxError
 from django.template.base import DebugLexer, FilterExpression, Parser, TokenType
-from django.template.loader import render_to_string
 from django.utils.html import escape
 from django.utils.translation import gettext as _, override
 from rest_framework.exceptions import ValidationError
@@ -25,7 +24,7 @@ from common.utils import format_email_subject
 from common.utils.lock import DistributedLock
 from common.views.template import (
     _get_data_template_path, _get_edit_template_path,
-    safe_render_template_string,
+    get_builtin_template, safe_render_template_string,
 )
 from jumpserver.conf import Config
 from settings.email_settings import get_email_settings
@@ -76,7 +75,7 @@ def _customized_legacy_fields(values, names=USER_CREATED_FIELDS):
     return unmatched
 
 
-def get_user_created_subject(value):
+def get_user_created_subject(value=USER_CREATED_SUBJECT_MSGID):
     """Resolve stock subjects in the active language, preserving custom format strings."""
     field = USER_CREATED_FIELDS[0]
     if _customized_legacy_fields({field: value}, (field,)):
@@ -99,6 +98,11 @@ def get_user_created_effective_content(values=None):
     effective = Path(_get_data_template_path(USER_CREATED_TEMPLATE))
     if effective.exists():
         return effective.read_text(encoding='utf-8')
+    return get_user_created_default_content(values)
+
+
+def get_user_created_default_content(values):
+    """Reset removes the override files but preserves legacy greeting and body settings."""
     template = USER_CREATED_TEMPLATE
     if _customized_legacy_fields(values, USER_CREATED_FIELDS[1:]):
         template = USER_CREATED_LEGACY_TEMPLATE
@@ -107,7 +111,7 @@ def get_user_created_effective_content(values=None):
     )
     context = {name: '{{ ' + name + ' }}' for name in names}
     context.update(honorific='{{ honorific }}', content='{{ content | safe }}')
-    return render_to_string(template, context)
+    return get_builtin_template(template).render(Context(context))
 
 
 def _legacy_template_references(content):
