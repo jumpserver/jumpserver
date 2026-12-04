@@ -38,7 +38,7 @@ class NativeClient(TextChoices):
     mstsc = 'mstsc', _('Remote Desktop')
     rdp_guide = 'rdp_guide', _('RDP Guide')
     # NEC
-    svnc_client = 'svnc_client', 'JumpVNC Viewer'
+    svnc_client = 'svnc_client', 'JumpVNC'
     vnc_client = 'vnc_client', _('VNC Client')
     vnc_guide = 'vnc_guide', _('VNC Guide')
 

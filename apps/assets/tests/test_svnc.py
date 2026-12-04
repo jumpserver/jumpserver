@@ -34,6 +34,7 @@ class SVNCWebTests(SimpleTestCase):
         self.addCleanup(ConnectMethodUtil.refresh_methods)
         methods = ConnectMethodUtil.get_protocols_connect_methods()
         self.assertEqual([(m['component'], m['value']) for m in methods['svnc']], [('lion', 'web_gui'), ('nec', 'svnc_client')])
+        self.assertEqual(methods['svnc'][1]['label'], 'JumpVNC')
         with self.assertRaises(ValidationError):
             ConnectionTokenService()._validate(None, None, 'desktop', Protocol.svnc, 'vnc_client')
         for host_type in (HostTypes.LINUX, HostTypes.WINDOWS):

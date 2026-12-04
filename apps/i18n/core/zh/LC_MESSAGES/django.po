@@ -21708,5 +21708,5 @@ msgstr "有多个 SSH 密钥账号符合 SVNC Agent 的连接条件。请使用 
 msgid "Invalid JumpVNC connection ticket."
 msgstr "JumpVNC 连接票据无效。"
 
-msgid "JumpVNC Viewer is unavailable for this connection."
-msgstr "此连接无法使用 JumpVNC Viewer。"
+msgid "JumpVNC is unavailable for this connection."
+msgstr "此连接无法使用 JumpVNC。"

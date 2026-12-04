@@ -435,7 +435,7 @@ class ConnectionTokenService(AuthFaceMixin):
         if protocol == 'svnc' and connect_method not in (WebMethod.web_gui, NativeClient.svnc_client):
             raise ValidationError(_('Unsupported SVNC connection method.'))
         if connect_method == NativeClient.svnc_client and (protocol != 'svnc' or not settings.XPACK_LICENSE_IS_VALID):
-            raise ValidationError(_('JumpVNC Viewer is unavailable for this connection.'))
+            raise ValidationError(_('JumpVNC is unavailable for this connection.'))
         if not ConnectMethodACL.is_method_allowed(user, asset, connect_method, protocol):
             raise JMSException(
                 code='connect_method_rejected',
