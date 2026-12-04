@@ -47,7 +47,10 @@ class LdapProtocolSettingTests(APITestCase):
 
     def test_invalid_ca_certificates_are_rejected(self):
         for value in ('not-a-certificate', '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----',
-                      self.ca + self.key):
+                      self.ca + self.key,
+                      # Non-ASCII input must be a 400, not a TypeError from ssl.
+                      '﻿' + self.ca, '# 内部根证书\n' + self.ca,
+                      self.ca * (1048576 // len(self.ca) + 1)):
             with self.subTest(value=value[:30]):
                 response = self.save_ca(value)
                 self.assertEqual(response.status_code, 400, response.content)
