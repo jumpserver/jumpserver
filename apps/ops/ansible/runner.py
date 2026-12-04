@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import shutil
 import uuid
@@ -251,15 +252,24 @@ class UploadFileRunner(WorkPostRunCleaner):
         self.project_dir = project_dir
         self.cb = callback or DefaultCallback()
         self.record_results = record_results
-        self.succeeded = set()
+        self.outcomes = {}
+        self.targets = {}
+        self.audit_errors = 0
         if record_results:
             # Capture only audit fields before the gateway rewrites the inventory.
-            with open(inventory) as stream:
-                hosts = json.load(stream)['all']['hosts']
-            self.targets = {
-                alias: (host['jms_asset']['name'], host['jms_asset']['address'], host['jms_account']['username'])
-                for alias, host in hosts.items()
-            }
+            try:
+                with open(inventory) as stream:
+                    hosts = json.load(stream)['all']['hosts']
+                for alias, host in hosts.items():
+                    try:
+                        asset = host['jms_asset']
+                        self.targets[alias] = (asset['name'], asset['address'], host['jms_account']['username'])
+                    except (TypeError, KeyError):
+                        self.audit_errors += 1
+                        logging.exception('Missing upload audit metadata for %s in %s', alias, inventory)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                self.audit_errors += 1
+                logging.exception('Unable to read upload audit inventory %s', inventory)
         self.envs = {}
         upload_file_dir = safe_join(settings.SHARE_DIR, 'job_upload_file')
         self.share_src_dir = safe_join(upload_file_dir, str(job_id))
@@ -280,11 +290,24 @@ class UploadFileRunner(WorkPostRunCleaner):
         return staged_dir
 
     def event_handler(self, event):
-        if event.get('event') == 'runner_item_on_ok':
-            data = event['event_data']
-            result = data['res']
-            if not result.get('unreachable') and not result.get('failed') and not result.get('skipped'):
-                self.succeeded.add((data['host'], result['item']))
+        kind = event.get('event', '')
+        data = event.get('event_data') or {}
+        host = data.get('host')
+        result = data.get('res') or {}
+        if host and kind == 'runner_on_unreachable':
+            self.outcomes[host, None] = False
+        elif host and kind in ('runner_item_on_ok', 'runner_item_on_failed', 'runner_item_on_skipped',
+                               'runner_on_ok', 'runner_on_failed'):
+            items = [result] if kind.startswith('runner_item_') else result.get('results', [])
+            for item in items or ():
+                if not isinstance(item, dict) or not isinstance(item.get('item'), str):
+                    continue
+                success = not (kind in ('runner_item_on_failed', 'runner_item_on_skipped') or
+                               item.get('failed') or item.get('unreachable') or item.get('skipped'))
+                if kind.startswith('runner_item_'):
+                    self.outcomes[host, item['item']] = success
+                elif not item.get('censored'):
+                    self.outcomes.setdefault((host, item['item']), success)
         return self.cb.event_handler(event)
 
     @cleanup_post_run
@@ -326,7 +349,14 @@ class UploadFileRunner(WorkPostRunCleaner):
         finally:
             try:
                 if self.record_results:
-                    self.record_results(self.targets, src_path, filenames, self.dest_path, self.succeeded)
+                    issues = self.record_results(self.targets, src_path, filenames, self.dest_path, self.outcomes)
+                    if self.audit_errors:
+                        issues['errors'] = issues.get('errors', 0) + self.audit_errors
+                    if issues:
+                        self.cb.summary['upload_audit'] = issues
+            except Exception:
+                self.cb.summary['upload_audit'] = {'errors': 1}
+                logging.exception('Unable to record upload audit for %s', self.project_dir)
             finally:
                 shutil.rmtree(self.share_src_dir, ignore_errors=True)
         return self.cb

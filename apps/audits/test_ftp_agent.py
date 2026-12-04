@@ -10,6 +10,8 @@ from audits.api import FTPLogViewSet
 from audits.ftp import ftp_log_sources
 from audits.models import FTPLog
 from audits.serializers import FTPLogSerializer
+from ops.const import Types
+from ops.models import JobExecution
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from rbac.models import Permission, Role
@@ -132,3 +134,16 @@ class FTPAgentAuditTests(TestCase):
         self.assertTrue(filtered.is_valid(), filtered.errors)
         self.assertEqual(set(filtered.qs.values_list('login_from', flat=True)), {'AH', 'WT'})
         self.assertEqual(queryset.count(), 3)
+
+    def test_batch_upload_is_a_user_operation_only_in_its_own_org(self):
+        batch = JobExecution.objects.create(job_type=Types.upload_file)
+        with tmp_to_org(self.other_org):
+            foreign = JobExecution.objects.create(job_type=Types.upload_file)
+        other = JobExecution.objects.create(job_type=Types.adhoc)
+        for execution in (batch, foreign, other):
+            FTPLog.objects.create(operate='upload', filename='/batch', session=execution.pk.hex.upper())
+        for category, count in [('user', 3), ('unknown', 7), ('agent', 1)]:
+            response = self.request({'category': category, 'limit': 20})
+            self.assertEqual(response.data['count'], count)
+            batches = [r for r in response.data['results'] if r['login_from']['value'] == Types.upload_file]
+            self.assertEqual([r['session'] for r in batches], [batch.pk.hex.upper()] if category == 'user' else [])

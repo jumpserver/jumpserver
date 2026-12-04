@@ -7,7 +7,9 @@ from unittest.mock import Mock, patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from django.utils.datastructures import MultiValueDict
+from rest_framework.exceptions import PermissionDenied
 
 from ops.api.job import JobViewSet
 from ops.const import Types
@@ -22,8 +24,9 @@ class FileUploadCancelTests(TestCase):
         self.job = SimpleNamespace(
             id=self.job_id, args=json.dumps({'dst_path': 'test'}), save=Mock(), executions=Mock(),
         )
-        self.job.executions.all.return_value = []
+        self.job.executions.select_for_update.return_value = []
         self.view = JobViewSet()
+        self.view.check_job_acl = Mock(return_value='192.0.2.1')
         self.view.get_serializer = FileUploadCancelSerializer
         self.request = SimpleNamespace(user=self.user, data={'job_id': str(self.job_id)})
         lookup = patch('ops.api.job.get_object_or_404', return_value=self.job)
@@ -44,18 +47,19 @@ class FileUploadCancelTests(TestCase):
         self.job.save.assert_called_once_with()
 
     def test_cancel_stops_execution_and_revokes_queued_task_after_commit(self):
-        execution = SimpleNamespace(id=uuid.uuid4(), is_finished=False, stop=Mock())
-        self.job.executions.all.return_value = [execution]
+        execution = SimpleNamespace(id=uuid.uuid4(), is_finished=False, date_start=None, stop=Mock(), clean_upload_source=Mock())
+        self.job.executions.select_for_update.return_value = [execution]
         with patch('ops.api.job.AsyncResult') as task, self.captureOnCommitCallbacks(execute=True):
             self.view.cancel_upload(self.request)
             execution.stop.assert_called_once_with()
             task.assert_not_called()
+        execution.clean_upload_source.assert_called_once_with()
         self.assertEqual(task.call_args.args[0], str(execution.id))
         task.return_value.revoke.assert_called_once_with()
 
     def test_finished_transfer_is_not_reported_as_cancelled(self):
         execution = SimpleNamespace(id=uuid.uuid4(), is_finished=True, stop=Mock())
-        self.job.executions.all.return_value = [execution]
+        self.job.executions.select_for_update.return_value = [execution]
         response = self.view.cancel_upload(self.request)
         self.assertEqual(response.data, {'cancelled': False, 'task_id': str(execution.id)})
         execution.stop.assert_not_called()
@@ -92,6 +96,43 @@ class FileUploadCancelTests(TestCase):
             path = Path(directory) / 'job_upload_file' / f'{self.job_id}_{upload_id}' / 'test.txt'
             self.assertEqual(path.read_bytes(), b'upload cancellation test')
         self.view.run_job.assert_called_once()
+        self.assertEqual(self.view.run_job.call_args.kwargs['upload_id'], upload_id)
+
+    def test_denied_upload_and_partial_write_leave_no_source(self):
+        with tempfile.TemporaryDirectory() as directory, override_settings(SHARE_DIR=directory):
+            self.view.check_job_acl.side_effect = PermissionDenied()
+            with self.assertRaises(PermissionDenied):
+                self.upload()
+            self.assertFalse(list(Path(directory).iterdir()))
+            self.view.check_job_acl.side_effect = None
+            def interrupted_chunks(file):
+                yield b'partial'
+                raise OSError('interrupted upload')
+
+            with patch.object(SimpleUploadedFile, 'chunks', interrupted_chunks), self.assertRaises(OSError):
+                self.upload()
+            self.assertFalse(list((Path(directory) / 'job_upload_file').iterdir()))
+
+    def test_cancel_cleans_only_the_queued_executions_own_directory(self):
+        with tempfile.TemporaryDirectory() as directory, override_settings(SHARE_DIR=directory):
+            executions = []
+            paths = []
+            for started in (False, True):
+                upload_id = str(uuid.uuid4())
+                execution = JobExecution(job_id=self.job_id, job_type=Types.upload_file,
+                                         parameters={'upload_id': upload_id},
+                                         date_start=timezone.now() if started else None)
+                execution.stop = Mock()
+                executions.append(execution)
+                path = Path(directory) / 'job_upload_file' / f'{self.job_id}_{upload_id}'
+                path.mkdir(parents=True)
+                paths.append(path)
+            self.job.executions.select_for_update.return_value = executions
+            with patch('ops.api.job.AsyncResult'), self.captureOnCommitCallbacks(execute=True):
+                self.view.cancel_upload(self.request)
+                self.assertTrue(all(path.exists() for path in paths))
+            self.assertFalse(paths[0].exists())
+            self.assertTrue(paths[1].exists())
 
     def test_queued_execution_checks_live_cancellation_before_starting(self):
         execution = JobExecution(job_id=self.job_id, job_type=Types.upload_file)
