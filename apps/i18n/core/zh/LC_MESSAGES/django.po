@@ -21720,3 +21720,35 @@ msgstr "使用实例名称（重名时追加唯一标识）"
 #: xpack/plugins/cloud/serializers/task.py:145
 msgid "Auto-match by host OS (Windows or Linux) or database engine"
 msgstr "按主机系统（Windows 或 Linux）或数据库引擎自动匹配"
+
+#: accounts/models/automations/change_secret.py
+msgid "Account matching"
+msgstr "匹配方式"
+
+#: accounts/models/automations/change_secret.py
+msgid "Specified accounts"
+msgstr "指定账号"
+
+#: accounts/models/automations/change_secret.py
+msgid "Exclude accounts"
+msgstr "排除账号"
+
+#: accounts/models/automations/change_secret.py
+msgid "Match regex"
+msgstr "正则匹配"
+
+#: accounts/models/automations/change_secret.py
+msgid "Exclude regex matches"
+msgstr "正则排除"
+
+#: accounts/models/automations/change_secret.py
+msgid "Each regular expression must be at most 256 characters."
+msgstr "每条正则表达式最多可输入 256 个字符。"
+
+#: accounts/models/automations/change_secret.py
+msgid "Invalid or unsupported regular expression."
+msgstr "正则表达式无效或包含不支持的语法。"
+
+#: accounts/models/automations/change_secret.py
+msgid "A standalone * is invalid. Use .* to match all usernames."
+msgstr "星号 * 不能单独使用。要匹配所有用户名，请输入 .*"
