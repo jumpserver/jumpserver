@@ -49,7 +49,7 @@ def get_license_asset_limit():
     try:
         from xpack.utils import get_license_asset_count
         count = get_license_asset_count()
-        return 500
+        return count
     except ImportError:
         return 0
 
