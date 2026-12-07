@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from rest_framework.test import APITestCase
 
 from assets.models import Database, Platform
@@ -53,3 +55,33 @@ class DatabaseBulkUpdateTests(APITestCase):
         self.assertEqual(response.status_code, 400, response.data)
         self.assertEqual(response.data[0], {})
         self.assertEqual(response.data[1]['db_name'][0].code, 'required')
+
+    def test_bulk_create_preserves_each_database_protocol(self):
+        self.mysql.platform.protocols.create(name='mysql', port=3306, primary=True)
+        url = '/api/v1/assets/databases/'
+        assets = [
+            {
+                'id': str(uuid4()), 'name': f'mysql-{port}', 'address': '192.0.2.4',
+                'platform': self.mysql.platform_id, 'protocols': [{'name': 'mysql', 'port': port}],
+            }
+            for port in (33061, 33062)
+        ]
+        response = self.client.post(url, assets, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        for asset in assets:
+            detail = self.client.get(f"{url}{asset['id']}/")
+            self.assertEqual(detail.status_code, 200, detail.data)
+            self.assertEqual(detail.data['protocols'], asset['protocols'])
+
+    def test_single_create_keeps_multiple_ports_for_the_same_protocol(self):
+        self.mysql.platform.protocols.create(name='mysql', port=3306, primary=True)
+        protocols = [{'name': 'mysql', 'port': port} for port in (33061, 33062)]
+        url = '/api/v1/assets/databases/'
+        response = self.client.post(url, {
+            'name': 'multi-port', 'address': '192.0.2.5',
+            'platform': self.mysql.platform_id, 'protocols': protocols,
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        detail = self.client.get(f"{url}{response.data['id']}/")
+        self.assertEqual(detail.status_code, 200, detail.data)
+        self.assertCountEqual(detail.data['protocols'], protocols)
