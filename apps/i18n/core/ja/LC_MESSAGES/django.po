@@ -384,7 +384,7 @@ msgstr "手動入力"
 
 #: accounts/const/account.py:16
 msgid "Dynamic user"
-msgstr "動的コード"
+msgstr "同名アカウント"
 
 #: accounts/const/account.py:17
 msgid "Anonymous account"

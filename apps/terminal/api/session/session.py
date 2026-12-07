@@ -59,7 +59,7 @@ REPLAY_OP = gettext_noop('User %s %s session %s replay')
 
 class MySessionAPIView(generics.ListAPIView):
     permission_classes = (IsAuthenticated,)
-    serializer_class = serializers.SessionSerializer
+    serializer_class = serializers.MySessionSerializer
 
     def get_queryset(self):
         user = self.request.user

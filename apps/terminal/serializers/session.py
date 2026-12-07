@@ -1,3 +1,6 @@
+from collections.abc import Iterable
+from functools import lru_cache
+
 from django.conf import settings
 from django.utils import translation
 from django.utils.translation import gettext_lazy as _
@@ -11,7 +14,7 @@ from acls.models import LoginAssetACL
 from assets.models import Asset
 from common.const.choices import Language
 from common.serializers.fields import LabeledChoiceField
-from common.utils import pretty_string, get_logger
+from common.utils import pretty_string, get_logger, is_uuid
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 from orgs.utils import tmp_to_org
 from terminal.session_lifecycle import lifecycle_events_map
@@ -23,7 +26,7 @@ from ..models import Session
 logger = get_logger(__file__)
 
 __all__ = [
-    'SessionSerializer', 'SessionDisplaySerializer',
+    'SessionSerializer', 'SessionDisplaySerializer', 'MySessionSerializer',
     'ReplaySerializer', 'SessionJoinValidateSerializer',
     'SessionLifecycleLogSerializer'
 ]
@@ -302,6 +305,46 @@ class SessionSerializer(BulkOrgResourceModelSerializer):
         ):
             self.enqueue_change_secret_task(instance)
         return super().update(instance, validated_data)
+
+
+@lru_cache(maxsize=1)
+def _virtual_account_names() -> dict[str, AliasAccount]:
+    # Components store the display name in the language used to fetch credentials.
+    names = {'動的コード': AliasAccount.USER}  # Former Japanese translation.
+    for language in [None, *Language.values]:
+        with translation.override(language):
+            for alias in (AliasAccount.INPUT, AliasAccount.USER):
+                names[str(alias.label)] = alias
+    return names
+
+
+class MySessionListSerializer(serializers.ListSerializer):
+    def to_representation(self, data: Iterable[Session]) -> list[dict]:
+        rows = super().to_representation(data)
+        candidates = []
+        names = _virtual_account_names()
+        for row in rows:
+            name, sep, username = row['account'].partition('(')
+            if sep and username.endswith(')') and name in names:
+                candidates.append((row, names[name], sep + username))
+
+        # A real account can have the same name, even if it has since been deleted.
+        ids = [row['account_id'] for row, _, _ in candidates if is_uuid(row['account_id'])]
+        existing = Account.objects.filter(pk__in=ids).values_list('id', flat=True)
+        historical = Account.history.filter(id__in=ids).order_by().values_list('id', flat=True)
+        asset_accounts = {str(pk) for pk in existing.order_by().union(historical)}
+        for row, alias, suffix in candidates:
+            if row['account_id'] not in asset_accounts:
+                row['account_display'] = f'{alias.label}{suffix}'
+        return rows
+
+
+class MySessionSerializer(SessionSerializer):
+    account_display = serializers.CharField(source='account', read_only=True)
+
+    class Meta(SessionSerializer.Meta):
+        fields = [*SessionSerializer.Meta.fields, 'account_display']
+        list_serializer_class = MySessionListSerializer
 
 
 class SessionDisplaySerializer(SessionSerializer):
