@@ -106,7 +106,7 @@ class SMSTestingAPI(GenericAPIView):
     def get_cmpp2_params(self, data):
         init_params = {
             'host': data['CMPP2_HOST'], 'port': data['CMPP2_PORT'],
-            'sp_id': data['CMPP2_SP_ID'], 'src_id': data['CMPP2_SRC_ID'],
+            'sp_id': data['CMPP2_SP_ID'], 'src_id': data.get('CMPP2_SRC_ID', ''),
             'sp_secret': self.get_or_from_setting(
                 'CMPP2_SP_SECRET', data.get('CMPP2_SP_SECRET')
             ),
