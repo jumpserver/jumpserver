@@ -261,7 +261,10 @@ class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, Writa
 
     @staticmethod
     def _get_protocols_required_default(platform):
-        platform_protocols = platform.protocols.all()
+        platform_protocols = [
+            p for p in platform.protocols.all()
+            if p.name != 'svnc' or Platform.supports_svnc(platform.category, platform.type)
+        ]
         protocols_default = [p for p in platform_protocols if p.default]
         protocols_required = [p for p in platform_protocols if p.required or p.primary]
         return protocols_required, protocols_default
@@ -379,7 +382,7 @@ class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, Writa
 
         platform = self._asset_platform
         if 'svnc' in protocols_data_map and (
-            platform.category != 'host' or platform.type not in ('linux', 'windows')
+            not Platform.supports_svnc(platform.category, platform.type)
             or not platform.protocols.filter(name='svnc').exists()
         ):
             raise serializers.ValidationError(_('Enable SVNC on the asset platform first.'))
@@ -536,9 +539,11 @@ class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, Writa
             return
 
         platform_protocols = {p.name: p for p in platform.protocols.all()}
-        if 'svnc' not in platform_protocols:
-            instance.protocols.filter(name='svnc').delete()
+        if not Platform.supports_svnc(platform.category, platform.type):
+            platform_protocols.pop('svnc', None)
         protocols = set(instance.protocols.values_list('name', flat=True))
+        if 'svnc' in protocols and 'svnc' not in platform_protocols:
+            instance.protocols.filter(name='svnc').delete()
         objs = [
             Protocol(name=p.name, port=p.port, asset_id=instance.pk)
             for p in platform_protocols.values() if p.auto_assign_to_assets and p.name not in protocols

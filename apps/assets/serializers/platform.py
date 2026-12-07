@@ -23,6 +23,8 @@ __all__ = [
     "PlatformProtocolCreateSerializer", "PlatformListSerializer",
 ]
 
+SVNC_PLATFORM_ERROR = _('SVNC is only supported on Linux and Windows host platforms.')
+
 
 class PlatformAutomationSerializer(serializers.ModelSerializer):
     class Meta:
@@ -97,6 +99,9 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
         attrs = super().validate(attrs)
         name = attrs.get('name', getattr(self.instance, 'name', None))
         if name == Protocol.svnc:
+            platform = attrs.get('platform') or getattr(self.instance, 'platform', None)
+            if platform and not Platform.supports_svnc(platform.category, platform.type):
+                raise serializers.ValidationError({'name': SVNC_PLATFORM_ERROR})
             if attrs.get('port', 5922) == 0:
                 raise serializers.ValidationError({'port': _('Port must be between 1 and 65535.')})
             port = attrs.get('setting', {}).get('vnc_port', 5900)
@@ -352,6 +357,13 @@ class PlatformSerializer(ResourceLabelsMixin, CommonSerializerMixin, WritableNes
         if 'icon_upload' in attrs:
             attrs['icon_file'] = attrs.pop('icon_upload')
         tp = attrs.get('type', getattr(self.instance, 'type', None))
+        if not Platform.supports_svnc(category, tp):
+            has_svnc = any(p.get('name') == Protocol.svnc for p in attrs.get('protocols', ()))
+            if ('protocols' not in attrs and self.instance
+                    and (category, tp) != (self.instance.category, self.instance.type)):
+                has_svnc = self.instance.protocols.filter(name=Protocol.svnc).exists()
+            if has_svnc:
+                raise serializers.ValidationError({'protocols': SVNC_PLATFORM_ERROR})
         if tp == 'oceanbase' and self.instance is None:
             # Creating without opening the protocol dialog must agree with its
             # MySQL default. Do not rewrite an existing platform on PATCH.

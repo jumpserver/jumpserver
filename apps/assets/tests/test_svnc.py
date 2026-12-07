@@ -3,6 +3,7 @@ from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.test import APITestCase
 
 from accounts.backends import vault_client
 from accounts.const import SecretType, Source
@@ -21,8 +22,60 @@ from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from perms.const import ActionChoices
 from perms.models import AssetPermission
+from rbac.builtin import BuiltinRole
 from users.models import User
 from terminal.connect_methods import ConnectMethodUtil
+
+
+class SVNCPlatformTests(APITestCase):
+    platforms_url = '/api/v1/assets/platforms/'
+    protocols_url = '/api/v1/assets/protocol-settings/'
+
+    def setUp(self):
+        user = User.objects.create(username='svnc-platform-editor')
+        user.system_roles.add(BuiltinRole.system_admin.get_role())
+        self.client.force_authenticate(user)
+        self.svnc = {'name': 'svnc', 'port': 5922}
+
+    def test_platform_and_protocol_creation_follow_the_host_type(self):
+        for category, tp, allowed in (
+            ('host', 'linux', True), ('host', 'windows', True),
+            ('host', 'unix', False), ('database', 'mysql', False),
+        ):
+            with self.subTest(category=category, tp=tp):
+                data = {'name': 'nested-' + tp, 'category': category, 'type': tp, 'protocols': [self.svnc]}
+                nested = self.client.post(self.platforms_url, data, format='json')
+                platform = Platform.objects.create(name='direct-' + tp, category=category, type=tp)
+                direct = self.client.post(self.protocols_url, {**self.svnc, 'platform': platform.pk}, format='json')
+                self.assertEqual(nested.status_code, 201 if allowed else 400, nested.content)
+                self.assertEqual(direct.status_code, 201 if allowed else 400, direct.content)
+                self.assertEqual(Platform.objects.filter(name=data['name'], protocols__name='svnc').exists(), allowed)
+                self.assertEqual(platform.protocols.filter(name='svnc').exists(), allowed)
+                if not allowed:
+                    self.assertIn('protocols', nested.data)
+                    self.assertIn('name', direct.data)
+
+    def test_type_change_can_remove_svnc_in_the_same_patch(self):
+        platform = Platform.objects.create(name='changing-type', category='host', type='linux')
+        platform.protocols.create(**self.svnc)
+        url = f'{self.platforms_url}{platform.pk}/'
+        for change in ({'type': 'unix'}, {'category': 'database'}):
+            rejected = self.client.patch(url, change, format='json')
+            self.assertEqual(rejected.status_code, 400, rejected.content)
+            self.assertIn('protocols', rejected.data)
+        platform.refresh_from_db()
+        self.assertEqual((platform.category, platform.type), ('host', 'linux'))
+        updated = self.client.patch(url, {'type': 'unix', 'protocols': [{'name': 'ssh', 'port': 22}]}, format='json')
+        self.assertEqual(updated.status_code, 200, updated.content)
+        platform.refresh_from_db()
+        self.assertEqual(platform.type, 'unix')
+        ssh = platform.protocols.get()
+        self.assertEqual((ssh.name, ssh.port), ('ssh', 22))
+        nested = self.client.patch(url, {'protocols': [self.svnc]}, format='json')
+        direct = self.client.patch(f'{self.protocols_url}{ssh.pk}/', self.svnc, format='json')
+        self.assertEqual(nested.status_code, 400, nested.content)
+        self.assertEqual(direct.status_code, 400, direct.content)
+        self.assertEqual(platform.protocols.get().name, 'ssh')
 
 
 class SVNCWebTests(SimpleTestCase):

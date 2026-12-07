@@ -21762,6 +21762,9 @@ msgstr "JumpVNC Agent 本机回环地址监听的 VNC 端口。"
 msgid "Enable SVNC on the asset platform first."
 msgstr "请先在资产平台上启用 SVNC。"
 
+msgid "SVNC is only supported on Linux and Windows host platforms."
+msgstr "仅 Linux 和 Windows 主机平台支持 SVNC。"
+
 msgid "This component cannot retrieve the SVNC agent credentials."
 msgstr "此组件无权读取 SVNC Agent 凭据。"
 

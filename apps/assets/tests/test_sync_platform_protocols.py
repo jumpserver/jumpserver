@@ -42,6 +42,12 @@ class SyncPlatformProtocolsTests(APITestCase):
             self.assertEqual(list(asset.protocols.values_list('name', 'port')), [('ssh', 2222)])
         self.assertEqual(list(other.protocols.values_list('name', 'port')), [('telnet', 23)])
 
+    def test_sync_preserves_both_ssh_ports_on_platform(self):
+        self.platform.protocols.create(name='ssh', port=22)
+        response = self.client.post(URL, {'platform_id': self.platform.pk}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertCountEqual(self.asset.protocols.values_list('name', 'port'), [('ssh', 22), ('ssh', 2222)])
+
     def test_optional_svnc_keeps_selected_assets_and_custom_agent_ports(self):
         self.platform.protocols.create(name='svnc', port=5922)
         with tmp_to_org(Organization.default()):
@@ -52,6 +58,22 @@ class SyncPlatformProtocolsTests(APITestCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertFalse(self.asset.protocols.filter(name='svnc').exists())
         self.assertEqual(selected.protocols.get(name='svnc').port, 15922)
+
+    def test_macos_platform_with_old_svnc_setting_only_syncs_ssh(self):
+        self.platform.type = 'macos'
+        self.platform.save(update_fields=['type'])
+        self.platform.protocols.create(name='svnc', port=5922, default=True)
+        self.asset.protocols.create(name='svnc', port=15922)
+
+        response = self.client.post(URL, {'platform_id': self.platform.pk}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(list(self.asset.protocols.values_list('name', 'port')), [('ssh', 2222)])
+
+        created = self.client.post('/api/v1/assets/hosts/', {
+            'name': 'macOS host', 'address': '192.0.2.13', 'nodes': [], 'platform': self.platform.pk,
+        }, format='json')
+        self.assertEqual(created.status_code, 201, created.content)
+        self.assertNotIn('svnc', [p['name'] for p in created.data['protocols']])
 
     def test_sync_assigns_explicit_svnc_defaults_and_preserves_custom_ports(self):
         with tmp_to_org(Organization.default()):
