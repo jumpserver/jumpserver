@@ -6,7 +6,7 @@ from django.utils.translation import gettext_lazy as _, pgettext_lazy
 
 
 TINKER_MIN_VERSION = 'v0.3.1'
-TINKER_TARGET_VERSION = 'v0.3.2'
+TINKER_TARGET_VERSION = 'v0.3.3'
 
 
 class RiskLevelChoices(IntegerChoices):
