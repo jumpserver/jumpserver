@@ -21785,3 +21785,8 @@ msgstr "JumpVNC 连接票据无效。"
 
 msgid "JumpVNC is unavailable for this connection."
 msgstr "此连接无法使用 JumpVNC。"
+
+#: terminal/const.py:90
+msgctxt "session type"
+msgid "Normal"
+msgstr "正常"

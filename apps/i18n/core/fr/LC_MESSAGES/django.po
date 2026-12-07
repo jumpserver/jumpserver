@@ -19452,3 +19452,22 @@ msgstr "Utiliser le nom de l’instance (ajouter un identifiant unique en cas de
 #: xpack/plugins/cloud/serializers/task.py:145
 msgid "Auto-match by host OS (Windows or Linux) or database engine"
 msgstr "Sélection automatique selon le système hôte (Windows ou Linux) ou le moteur de base de données"
+
+#: terminal/const.py:90
+msgctxt "session type"
+msgid "Normal"
+msgstr "Normal"
+
+#: tickets/workflow/const.py:6
+msgctxt "workflow status"
+msgid "Enabled"
+msgstr "Activé"
+
+#: tickets/workflow/const.py:7
+msgctxt "workflow status"
+msgid "Disabled"
+msgstr "Désactivé"
+
+#: tickets/workflow/const.py:8
+msgid "Archived"
+msgstr "Archivé"

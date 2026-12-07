@@ -19232,3 +19232,22 @@ msgstr "Dùng tên phiên bản (thêm mã định danh duy nhất nếu trùng 
 #: xpack/plugins/cloud/serializers/task.py:145
 msgid "Auto-match by host OS (Windows or Linux) or database engine"
 msgstr "Tự động chọn theo hệ điều hành máy chủ (Windows hoặc Linux) hoặc hệ quản trị cơ sở dữ liệu"
+
+#: terminal/const.py:90
+msgctxt "session type"
+msgid "Normal"
+msgstr "Bình thường"
+
+#: tickets/workflow/const.py:6
+msgctxt "workflow status"
+msgid "Enabled"
+msgstr "Đã bật"
+
+#: tickets/workflow/const.py:7
+msgctxt "workflow status"
+msgid "Disabled"
+msgstr "Đã tắt"
+
+#: tickets/workflow/const.py:8
+msgid "Archived"
+msgstr "Đã lưu trữ"

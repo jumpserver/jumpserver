@@ -19040,3 +19040,22 @@ msgstr "인스턴스 이름 사용(중복 시 고유 ID 추가)"
 #: xpack/plugins/cloud/serializers/task.py:145
 msgid "Auto-match by host OS (Windows or Linux) or database engine"
 msgstr "호스트 OS(Windows 또는 Linux) 또는 데이터베이스 엔진에 따라 자동 선택"
+
+#: terminal/const.py:90
+msgctxt "session type"
+msgid "Normal"
+msgstr "정상"
+
+#: tickets/workflow/const.py:6
+msgctxt "workflow status"
+msgid "Enabled"
+msgstr "활성화됨"
+
+#: tickets/workflow/const.py:7
+msgctxt "workflow status"
+msgid "Disabled"
+msgstr "비활성화됨"
+
+#: tickets/workflow/const.py:8
+msgid "Archived"
+msgstr "보관됨"

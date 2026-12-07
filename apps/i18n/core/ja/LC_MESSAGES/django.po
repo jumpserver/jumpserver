@@ -384,7 +384,7 @@ msgstr "手動入力"
 
 #: accounts/const/account.py:16
 msgid "Dynamic user"
-msgstr "動的コード"
+msgstr "同名アカウント"
 
 #: accounts/const/account.py:17
 msgid "Anonymous account"
@@ -19229,3 +19229,26 @@ msgstr "インスタンス名を使用（重複時は一意の ID を付加）"
 #: xpack/plugins/cloud/serializers/task.py:145
 msgid "Auto-match by host OS (Windows or Linux) or database engine"
 msgstr "ホストの OS（Windows または Linux）またはデータベースエンジンに応じて自動選択"
+
+#: terminal/const.py:90
+msgctxt "session type"
+msgid "Normal"
+msgstr "通常"
+
+#: terminal/const.py:92
+msgid "Database workbench"
+msgstr "データベースワークベンチ"
+
+#: tickets/workflow/const.py:6
+msgctxt "workflow status"
+msgid "Enabled"
+msgstr "有効"
+
+#: tickets/workflow/const.py:7
+msgctxt "workflow status"
+msgid "Disabled"
+msgstr "無効"
+
+#: tickets/workflow/const.py:8
+msgid "Archived"
+msgstr "アーカイブ済み"
