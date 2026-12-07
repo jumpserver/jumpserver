@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
 from cryptography import x509
@@ -7,9 +8,21 @@ from rest_framework import serializers
 
 from assets.models import Database, Platform
 from assets.serializers.gateway import GatewayWithAccountSecretSerializer
+from common.serializers import AdaptedBulkListSerializer
 from .common import AssetSerializer
 
 __all__ = ['DatabaseSerializer', 'DatabaseWithGatewaySerializer']
+
+
+class DatabaseBulkListSerializer(AdaptedBulkListSerializer):
+    @transaction.atomic
+    def create(self, validated_data):
+        databases = []
+        for row, attrs in zip(self.initial_data, validated_data, strict=True):
+            # Nested protocols are saved from the child serializer's original input.
+            self.child.initial_data = row
+            databases.append(self.child.create(attrs))
+        return databases
 
 
 class DatabaseSerializer(AssetSerializer):
@@ -17,6 +30,7 @@ class DatabaseSerializer(AssetSerializer):
 
     class Meta(AssetSerializer.Meta):
         model = Database
+        list_serializer_class = DatabaseBulkListSerializer
         extra_fields = [
             'db_name', 'use_ssl', 'ca_cert', 'client_cert',
             'client_key', 'allow_invalid_cert', 'pg_ssl_mode'
