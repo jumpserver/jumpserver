@@ -5,10 +5,52 @@ from django.utils.translation import gettext_lazy as _
 from accounts.const import VaultTypeChoices
 from common.db import fields
 
-__all__ = ['VaultQuerySetMixin', 'VaultManagerMixin', 'VaultModelMixin']
+__all__ = [
+    'VAULT_CREDENTIAL_FIELDS',
+    'VAULT_METADATA_FIELDS',
+    'VaultQuerySetMixin',
+    'VaultManagerMixin',
+    'VaultModelMixin',
+]
 
 
 VAULT_SAVED_SECRET_MARK = '# Secret-has-been-saved-to-vault #'
+VAULT_CREDENTIAL_FIELDS = frozenset({'secret', '_secret', 'secret_type'})
+VAULT_METADATA_FIELDS = frozenset({
+    'name', 'username', 'secret_type',
+    'connectivity', 'su_from', 'su_from_id', 'privileged',
+    'asset', 'asset_id', 'org_id',
+})
+
+
+def _history_tracked_fields(model):
+    if getattr(model, 'history', None) is None:
+        return frozenset()
+    tracked_fields = getattr(model, '_history_tracked_fields', None)
+    if tracked_fields is not None:
+        return tracked_fields
+    return None
+
+
+def _needs_post_save_on_update(model, update_fields):
+    if not update_fields:
+        return False
+    history_fields = _history_tracked_fields(model)
+    if history_fields is None or history_fields.intersection(update_fields):
+        return True
+    if VAULT_CREDENTIAL_FIELDS.intersection(update_fields):
+        return True
+    if not VAULT_METADATA_FIELDS.intersection(update_fields):
+        return False
+    from accounts import signal_handlers
+    return signal_handlers.vault_client.type != VaultTypeChoices.local
+
+
+def _model_has_asset_fk(model):
+    return any(
+        field.name == 'asset' and field.is_relation
+        for field in model._meta.concrete_fields
+    )
 
 
 class VaultSecretField(fields.EncryptTextField):
@@ -39,20 +81,40 @@ class VaultQuerySetMixin(models.QuerySet):
     def update(self, **kwargs):
         """
            1. 替换 secret 为 _secret
-           2. 触发 post_save 信号
+           2. 仅在影响凭据历史或外部 Vault 同步的字段更新时触发 post_save 信号，并传递 update_fields
         """
         if 'secret' in kwargs:
             kwargs.update({
                 '_secret': kwargs.pop('secret')
             })
-        rows = super().update(**kwargs)
+        updated_fields = frozenset(kwargs.keys())
+        if not _needs_post_save_on_update(self.model, updated_fields):
+            return super().update(**kwargs)
 
-        # 为了获取更新后的对象所以单独查询一次
-        ids = self.values_list('id', flat=True)
-        objs = self.model.objects.filter(id__in=ids)
-        for obj in objs:
-            post_save.send(obj.__class__, instance=obj, created=False)
+        # Capture matching PKs before UPDATE so mutations to filtered columns
+        # do not silently drop post_save / Vault / history synchronization.
+        ids = list(dict.fromkeys(self.values_list('id', flat=True)))
+        rows = super().update(**kwargs)
+        if not rows or not ids:
+            return rows
+
+        select_asset = _model_has_asset_fk(self.model)
+        chunk_size = 1000
+        for start in range(0, len(ids), chunk_size):
+            batch_ids = ids[start:start + chunk_size]
+            objs = models.QuerySet(model=self.model, using=self.db).filter(id__in=batch_ids)
+            if select_asset:
+                objs = objs.select_related('asset')
+            for obj in objs:
+                post_save.send(
+                    obj.__class__, instance=obj, created=False,
+                    using=self.db, update_fields=updated_fields,
+                )
         return rows
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        fields = ["_secret" if field == "secret" else field for field in fields]
+        return super().bulk_update(objs, fields, batch_size=batch_size)
 
 
 class VaultManagerMixin(models.Manager):
@@ -66,9 +128,26 @@ class VaultManagerMixin(models.Manager):
 
     def bulk_update(self, objs, fields, batch_size=None):
         fields = ["_secret" if field == "secret" else field for field in fields]
+        qs = self.get_queryset()
+        if isinstance(qs, VaultQuerySetMixin):
+            # QuerySet.bulk_update() delegates each batch to queryset.update(),
+            # so VaultQuerySetMixin.update() already emits post_save once when needed.
+            objs = list(objs)
+            qs.bulk_update(objs, fields, batch_size=batch_size)
+            return objs
+
+        updated_fields = frozenset(fields)
+        if not _needs_post_save_on_update(self.model, updated_fields):
+            super().bulk_update(objs, fields, batch_size=batch_size)
+            return objs
+
+        objs = list(objs)
         super().bulk_update(objs, fields, batch_size=batch_size)
         for obj in objs:
-            post_save.send(obj.__class__, instance=obj, created=False)
+            post_save.send(
+                obj.__class__, instance=obj, created=False,
+                using=self.db, update_fields=updated_fields,
+            )
         return objs
 
 
