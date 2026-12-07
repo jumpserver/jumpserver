@@ -16,6 +16,22 @@ BOOTSTRAP_TOKEN:
 # LOG_LEVEL: DEBUG
 # LOG_DIR:
 
+# Syslog integration. Enabling SYSLOG_ENABLE also sends audit records to syslog.
+# SSL requires TCP and uses the system CA store unless SYSLOG_SSL_CA is set.
+# Syslog 对接；开启 SYSLOG_ENABLE 后审计记录也会发送到 syslog。
+# 开启 SSL 时强制使用 TCP；默认使用系统 CA，可通过 SYSLOG_SSL_CA 指定私有 CA。
+# SYSLOG_ENABLE: false
+# SYSLOG_ADDR: 'syslog.example.com:514'
+# SYSLOG_FACILITY: user
+# SYSLOG_SOCKTYPE: 2  # 1 = TCP, 2 = UDP
+# SYSLOG_USE_SSL: false
+# SYSLOG_SSL_VERIFY: true
+# SYSLOG_SSL_CA: ''
+# SYSLOG_SSL_CERT: ''
+# SYSLOG_SSL_KEY: ''
+# 证书校验使用的主机名；SYSLOG_ADDR 是 IP 而证书签发给域名时填写
+# SYSLOG_SSL_SERVER_HOSTNAME: ''
+
 # Web session lifetime; these settings can also be changed in System settings without restarting.
 # Web 会话有效时长；也可在系统设置中修改，无需重启。
 # When browser-close expiry is enabled, closing all console/Web terminal pages ends this login after 10 seconds.
