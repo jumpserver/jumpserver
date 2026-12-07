@@ -155,6 +155,17 @@ dependencies = [
 Homepage = "https://www.jumpserver.com"
 Documentation = "https://www.jumpserver.com/docs"
 
+[tool.pyright]
+pythonVersion = "3.14"
+typeCheckingMode = "basic"
+extraPaths = ["apps"]
+include = [
+    "apps/common/utils/crypto/base.py",
+    "apps/settings/tools/nmap.py",
+    "apps/users/face_codec.py",
+    "utils/check_migrations.py",
+]
+
 [tool.uv]
 default-groups = ["xpack", "dev"]
 

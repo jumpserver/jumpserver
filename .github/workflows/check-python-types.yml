@@ -1,0 +1,30 @@
+name: Check Python types
+
+on:
+  pull_request:
+    branches: ['dev']
+    paths:
+      - 'apps/**/*.py'
+      - 'utils/**/*.py'
+      - 'pyproject.toml'
+      - 'requirements/typecheck.txt'
+      - '.github/workflows/check-python-types.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  pyright:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Install type-check dependencies
+        run: python -m pip install -r requirements/typecheck.txt
+      - name: Check types
+        run: python -m pyright
