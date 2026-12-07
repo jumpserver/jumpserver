@@ -1,4 +1,4 @@
-from django.db import DatabaseError, models
+from django.db import DatabaseError, models, transaction
 from django.db.models.signals import post_save
 from django.utils.translation import gettext_lazy as _
 
@@ -8,6 +8,7 @@ from common.db import fields
 __all__ = [
     'VAULT_CREDENTIAL_FIELDS',
     'VAULT_METADATA_FIELDS',
+    'VAULT_UPDATE_CHUNK_SIZE',
     'VaultQuerySetMixin',
     'VaultManagerMixin',
     'VaultModelMixin',
@@ -15,6 +16,7 @@ __all__ = [
 
 
 VAULT_SAVED_SECRET_MARK = '# Secret-has-been-saved-to-vault #'
+VAULT_UPDATE_CHUNK_SIZE = 1000
 VAULT_CREDENTIAL_FIELDS = frozenset({'secret', '_secret', 'secret_type'})
 VAULT_METADATA_FIELDS = frozenset({
     'name', 'username', 'secret_type',
@@ -78,48 +80,76 @@ class VaultSecretField(fields.EncryptTextField):
 
 class VaultQuerySetMixin(models.QuerySet):
 
+    def _requires_locked_update(self, updated_fields):
+        return False
+
+    def _validate_locked_update(self, base, ids, updated_fields, chunk_size):
+        pass
+
     def update(self, **kwargs):
         """
            1. 替换 secret 为 _secret
            2. 仅在影响凭据历史或外部 Vault 同步的字段更新时触发 post_save 信号，并传递 update_fields
         """
+        self._not_support_combined_queries('update')
+        if self.query.is_sliced:
+            raise TypeError('Cannot update a query once a slice has been taken.')
+
         if 'secret' in kwargs:
             kwargs.update({
                 '_secret': kwargs.pop('secret')
             })
         updated_fields = frozenset(kwargs.keys())
-        if not _needs_post_save_on_update(self.model, updated_fields):
+        needs_post_save = _needs_post_save_on_update(self.model, updated_fields)
+        needs_lock = needs_post_save or self._requires_locked_update(updated_fields)
+        if not needs_lock:
             return super().update(**kwargs)
 
-        # BaseAccountQuerySet.update() holds the transaction through post_save.
-        # Lock only base rows, even for DISTINCT or outer-joined filters, and
-        # acquire them in a consistent order across overlapping updates.
+        # Resolve the write database before opening the transaction so multi-DB
+        # routing and row-level locks stay on the same connection.
         self._for_write = True
-        base = self.model._base_manager.using(self.db)
-        targets = base.filter(pk__in=self.values('pk')).order_by('pk').select_for_update()
-        ids = list(targets.values_list('pk', flat=True))
+        db = self.db
+        chunk_size = VAULT_UPDATE_CHUNK_SIZE
 
-        # Keep the original predicates and annotations, but exclude rows that
-        # became eligible after selection. A related row can still change the
-        # match set, so abort before any Vault writes if a target dropped out.
-        scoped = self.filter(pk__in=ids)
-        rows = super(VaultQuerySetMixin, scoped).update(**kwargs)
-        self._result_cache = None
-        if rows != len(ids):
-            raise DatabaseError('Vault update targets changed during the transaction.')
-        select_asset = _model_has_asset_fk(self.model)
-        chunk_size = 1000
-        for start in range(0, len(ids), chunk_size):
-            batch_ids = ids[start:start + chunk_size]
-            objs = base.filter(pk__in=batch_ids)
-            if select_asset:
-                objs = objs.select_related('asset')
-            for obj in objs:
-                post_save.send(
-                    obj.__class__, instance=obj, created=False,
-                    using=self.db, update_fields=updated_fields,
-                )
-        return rows
+        with transaction.atomic(using=db):
+            # Lock only base rows, even for DISTINCT or outer-joined filters, and
+            # acquire them in a consistent order across overlapping updates.
+            base = self.model._base_manager.using(db)
+            targets = base.filter(pk__in=self.values('pk')).order_by('pk').select_for_update()
+            ids = list(targets.values_list('pk', flat=True))
+            if not ids:
+                self._result_cache = None
+                return 0
+
+            self._validate_locked_update(base, ids, updated_fields, chunk_size)
+
+            # Keep the original predicates and annotations, but exclude rows that
+            # became eligible after selection. A related row can still change the
+            # match set, so abort before any Vault writes if a target dropped out.
+            rows = 0
+            for start in range(0, len(ids), chunk_size):
+                batch_ids = ids[start:start + chunk_size]
+                scoped = self.filter(pk__in=batch_ids)
+                rows += super(VaultQuerySetMixin, scoped).update(**kwargs)
+            self._result_cache = None
+            if rows != len(ids):
+                raise DatabaseError('Vault update targets changed during the transaction.')
+
+            if not needs_post_save:
+                return rows
+
+            select_asset = _model_has_asset_fk(self.model)
+            for start in range(0, len(ids), chunk_size):
+                batch_ids = ids[start:start + chunk_size]
+                objs = base.filter(pk__in=batch_ids)
+                if select_asset:
+                    objs = objs.select_related('asset')
+                for obj in objs:
+                    post_save.send(
+                        obj.__class__, instance=obj, created=False,
+                        using=db, update_fields=updated_fields,
+                    )
+            return rows
 
     def bulk_update(self, objs, fields, batch_size=None):
         fields = ["_secret" if field == "secret" else field for field in fields]
@@ -146,11 +176,11 @@ class VaultManagerMixin(models.Manager):
             return objs
 
         updated_fields = frozenset(fields)
+        objs = list(objs)
         if not _needs_post_save_on_update(self.model, updated_fields):
             super().bulk_update(objs, fields, batch_size=batch_size)
             return objs
 
-        objs = list(objs)
         super().bulk_update(objs, fields, batch_size=batch_size)
         for obj in objs:
             post_save.send(

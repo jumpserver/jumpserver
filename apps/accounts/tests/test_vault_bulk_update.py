@@ -1,13 +1,15 @@
 import uuid
 from unittest.mock import MagicMock, patch
 
-from django.db import DatabaseError, connection, models
+from django.db import DatabaseError, NotSupportedError, connection, models
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 
-from accounts.const import ChangeSecretRecordStatusChoice, SecretType, VaultTypeChoices
+from accounts.const import ChangeSecretRecordStatusChoice, SecretType, Source, VaultTypeChoices
 from accounts.models import Account, AccountTemplate
+from accounts.models.mixins import vault as vault_mixin
 from accounts.signal_handlers import VaultSignalHandler
 from assets.const import Connectivity
 from assets.models import Asset, Node, Platform
@@ -57,11 +59,7 @@ class VaultBulkUpdateTests(TestCase):
                 )
 
         self.assertEqual(updated, 20)
-        non_savepoint = [
-            q['sql'] for q in ctx
-            if not q['sql'].startswith(('SAVEPOINT', 'RELEASE SAVEPOINT'))
-        ]
-        self.assertEqual(len(non_savepoint), 1, non_savepoint)
+        self.assertEqual(len(ctx), 1, [q['sql'] for q in ctx])
         mock_vault.update.assert_not_called()
         mock_vault.save_metadata.assert_not_called()
 
@@ -107,11 +105,7 @@ class VaultBulkUpdateTests(TestCase):
                 ).update(connectivity=Connectivity.OK)
 
         self.assertEqual(updated, 10)
-        non_savepoint = [
-            q['sql'] for q in ctx
-            if not q['sql'].startswith(('SAVEPOINT', 'RELEASE SAVEPOINT'))
-        ]
-        self.assertEqual(len(non_savepoint), 1, non_savepoint)
+        self.assertEqual(len(ctx), 1, [q['sql'] for q in ctx])
 
     def test_metadata_queryset_update_syncs_only_metadata_on_external_vault_even_when_filtering_mutated_field(self):
         accounts = self._create_accounts(count=5)
@@ -289,3 +283,135 @@ class VaultBulkUpdateTests(TestCase):
                 Account, account, False, update_fields={'_secret'}
             )
             mock_vault.update.assert_called_once_with(account)
+
+    def test_locked_update_uses_queryset_db_for_transaction(self):
+        account = self._create_accounts(count=1)[0]
+        mock_vault = MagicMock()
+        mock_vault.type = VaultTypeChoices.openbao
+
+        with tmp_to_org(self.org), \
+             patch('accounts.signal_handlers.vault_client', mock_vault), \
+             patch('accounts.credential_client.audit_signals.publish_subscription_credentials_for_account'), \
+             patch('accounts.models.mixins.vault.transaction.atomic', wraps=vault_mixin.transaction.atomic) as atomic_spy:
+            Account.objects.filter(pk=account.pk).update(comment='fast-path')
+            atomic_spy.assert_not_called()
+
+            Account.objects.using('default').filter(pk=account.pk).update(secret='tx-secret')
+            atomic_spy.assert_called_once_with(using='default')
+
+    def test_credential_and_source_update_reject_concurrent_follow_template_after_lock(self):
+        with tmp_to_org(self.org):
+            template = AccountTemplate.objects.create(
+                name=f'lock-tpl-{uuid.uuid4().hex[:6]}',
+                username='tpluser',
+                secret='tpl-secret',
+                secret_type=SecretType.PASSWORD,
+            )
+            account = Account.objects.create(
+                name=f'lock-acc-{uuid.uuid4().hex[:6]}',
+                username='tpluser',
+                asset=self.asset,
+                source=Source.TEMPLATE,
+                source_id=str(template.id),
+                follow_template=False,
+                secret='local-copy',
+                secret_type=SecretType.PASSWORD,
+            )
+
+        for update_kwargs in ({'secret': 'should-fail'}, {'source': Source.LOCAL, 'source_id': None}):
+            with self.subTest(update_kwargs=update_kwargs):
+                models.QuerySet(model=Account).filter(pk=account.pk).update(
+                    source=Source.TEMPLATE, follow_template=False, _secret='local-copy'
+                )
+                original_select_for_update = models.QuerySet.select_for_update
+
+                def enable_follow_before_lock(queryset, *args, **kwargs):
+                    if queryset.model is Account:
+                        models.QuerySet(model=Account).filter(pk=account.pk).update(follow_template=True)
+                    return original_select_for_update(queryset, *args, **kwargs)
+
+                mock_vault = MagicMock()
+                mock_vault.type = VaultTypeChoices.openbao
+                history_before = account.history.count()
+                with tmp_to_org(self.org), \
+                     patch('accounts.signal_handlers.vault_client', mock_vault), \
+                     patch.object(models.QuerySet, 'select_for_update', enable_follow_before_lock):
+                    with self.assertRaises(ValidationError):
+                        Account.objects.filter(pk=account.pk).update(**update_kwargs)
+
+                mock_vault.update.assert_not_called()
+                account.refresh_from_db()
+                self.assertEqual(account.source, Source.TEMPLATE)
+                self.assertEqual(account._secret, 'local-copy')
+                self.assertEqual(account.history.count(), history_before)
+
+    def test_empty_locked_update_skips_update_sql_and_clears_cache(self):
+        with tmp_to_org(self.org):
+            qs = Account.objects.filter(pk=uuid.uuid4())
+            self.assertEqual(list(qs), [])
+            self.assertIsNotNone(qs._result_cache)
+            with CaptureQueriesContext(connection) as ctx:
+                rows = qs.update(secret='never-written')
+            self.assertEqual(rows, 0)
+            self.assertIsNone(qs._result_cache)
+            update_sql = [q['sql'] for q in ctx if q['sql'].lstrip().upper().startswith('UPDATE')]
+            self.assertEqual(update_sql, [])
+
+    def test_large_credential_update_chunks_scoped_updates(self):
+        accounts = self._create_accounts(count=5)
+        account_ids = [a.id for a in accounts]
+        mock_vault = MagicMock()
+        mock_vault.type = VaultTypeChoices.openbao
+
+        with tmp_to_org(self.org), \
+             patch.object(vault_mixin, 'VAULT_UPDATE_CHUNK_SIZE', 2), \
+             patch('accounts.signal_handlers.vault_client', mock_vault), \
+             patch('accounts.credential_client.audit_signals.publish_subscription_credentials_for_account'):
+            with CaptureQueriesContext(connection) as ctx:
+                updated = Account.objects.filter(id__in=account_ids).update(secret='chunked-secret')
+
+        self.assertEqual(updated, 5)
+        self.assertEqual(mock_vault.update.call_count, 5)
+        update_sql = [
+            q['sql'] for q in ctx
+            if q['sql'].lstrip().upper().startswith('UPDATE "ACCOUNTS_ACCOUNT" SET "_SECRET"')
+        ]
+        self.assertEqual(len(update_sql), 3)
+        for account in accounts:
+            account.refresh_from_db()
+            self.assertEqual(account._secret, 'chunked-secret')
+            self.assertEqual(account.history.count(), 2)
+
+    def test_sliced_queryset_update_raises_before_locking(self):
+        self._create_accounts(count=2)
+        with tmp_to_org(self.org):
+            with CaptureQueriesContext(connection) as ctx:
+                with self.assertRaisesMessage(TypeError, 'Cannot update a query once a slice has been taken.'):
+                    Account.objects.all()[:1].update(secret='sliced')
+        self.assertEqual(len(ctx), 0, [q['sql'] for q in ctx])
+
+    def test_combined_queryset_update_raises_before_locking(self):
+        first, second = self._create_accounts(count=2)
+        with tmp_to_org(self.org):
+            combined = Account.objects.filter(pk=first.pk).union(Account.objects.filter(pk=second.pk))
+            with CaptureQueriesContext(connection) as ctx:
+                with self.assertRaises(NotSupportedError):
+                    combined.update(secret='combined')
+        self.assertEqual(len(ctx), 0, [q['sql'] for q in ctx])
+
+    def test_manager_bulk_update_fallback_fast_path_materializes_generator(self):
+        accounts = self._create_accounts(count=3)
+        for account in accounts:
+            account.comment = 'fallback-updated'
+
+        plain_qs = models.QuerySet(model=Account, using='default')
+        with patch.object(Account.objects, 'get_queryset', return_value=plain_qs):
+            result = Account.objects.bulk_update((a for a in accounts), fields=['comment'])
+
+        self.assertIsInstance(result, list)
+        self.assertEqual([a.pk for a in result], [a.pk for a in accounts])
+        with tmp_to_org(self.org):
+            comments = set(
+                Account.objects.filter(pk__in=[a.pk for a in accounts]).values_list('comment', flat=True)
+            )
+        self.assertEqual(comments, {'fallback-updated'})
