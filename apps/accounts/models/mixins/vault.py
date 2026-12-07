@@ -1,4 +1,4 @@
-from django.db import models
+from django.db import DatabaseError, models
 from django.db.models.signals import post_save
 from django.utils.translation import gettext_lazy as _
 
@@ -91,18 +91,27 @@ class VaultQuerySetMixin(models.QuerySet):
         if not _needs_post_save_on_update(self.model, updated_fields):
             return super().update(**kwargs)
 
-        # Capture matching PKs before UPDATE so mutations to filtered columns
-        # do not silently drop post_save / Vault / history synchronization.
-        ids = list(dict.fromkeys(self.values_list('id', flat=True)))
-        rows = super().update(**kwargs)
-        if not rows or not ids:
-            return rows
+        # BaseAccountQuerySet.update() holds the transaction through post_save.
+        # Lock only base rows, even for DISTINCT or outer-joined filters, and
+        # acquire them in a consistent order across overlapping updates.
+        self._for_write = True
+        base = self.model._base_manager.using(self.db)
+        targets = base.filter(pk__in=self.values('pk')).order_by('pk').select_for_update()
+        ids = list(targets.values_list('pk', flat=True))
 
+        # Keep the original predicates and annotations, but exclude rows that
+        # became eligible after selection. A related row can still change the
+        # match set, so abort before any Vault writes if a target dropped out.
+        scoped = self.filter(pk__in=ids)
+        rows = super(VaultQuerySetMixin, scoped).update(**kwargs)
+        self._result_cache = None
+        if rows != len(ids):
+            raise DatabaseError('Vault update targets changed during the transaction.')
         select_asset = _model_has_asset_fk(self.model)
         chunk_size = 1000
         for start in range(0, len(ids), chunk_size):
             batch_ids = ids[start:start + chunk_size]
-            objs = models.QuerySet(model=self.model, using=self.db).filter(id__in=batch_ids)
+            objs = base.filter(pk__in=batch_ids)
             if select_asset:
                 objs = objs.select_related('asset')
             for obj in objs:

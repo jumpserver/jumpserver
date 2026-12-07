@@ -1,7 +1,7 @@
 import uuid
 from unittest.mock import MagicMock, patch
 
-from django.db import connection
+from django.db import DatabaseError, connection, models
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -151,6 +151,60 @@ class VaultBulkUpdateTests(TestCase):
         latest_history = account.history.first()
         self.assertEqual(latest_history.secret_type, SecretType.SSH_KEY)
         self.assertEqual(latest_history._secret, 'rotated-ssh-key')
+
+    def test_credential_update_excludes_accounts_that_start_matching_after_selection(self):
+        target, late_match = self._create_accounts(count=2)
+        with tmp_to_org(self.org):
+            Account.objects.filter(pk=late_match.pk).update(is_active=False)
+
+        # Simulate a concurrent commit just before the credential UPDATE.
+        # The newly eligible account was not among the locked targets.
+        original_update = models.QuerySet.update
+
+        def activate_before_update(queryset, **kwargs):
+            if queryset.model is Account and '_secret' in kwargs:
+                Account._base_manager.filter(pk=late_match.pk).update(is_active=True)
+            return original_update(queryset, **kwargs)
+
+        mock_vault = MagicMock()
+        mock_vault.type = VaultTypeChoices.openbao
+        with tmp_to_org(self.org), patch('accounts.signal_handlers.vault_client', mock_vault), \
+             patch('accounts.credential_client.audit_signals.publish_subscription_credentials_for_account'), \
+             patch.object(models.QuerySet, 'update', activate_before_update):
+            updated = Account.objects.filter(
+                pk__in=[target.pk, late_match.pk], is_active=True
+            ).update(secret='rotated')
+
+        self.assertEqual(updated, 1)
+        mock_vault.update.assert_called_once()
+        self.assertEqual(mock_vault.update.call_args.args[0].pk, target.pk)
+        self.assertEqual(target.history.first()._secret, 'rotated')
+        late_match.refresh_from_db()
+        self.assertTrue(late_match.is_active)
+        self.assertEqual(late_match._secret, 'initial-secret-1')
+        self.assertEqual(late_match.history.count(), 1)
+
+    def test_credential_update_rolls_back_if_related_filter_loses_a_target(self):
+        first, second = self._create_accounts(count=2)
+        original_update = models.QuerySet.update
+
+        def change_asset_before_update(queryset, **kwargs):
+            if queryset.model is Account and '_secret' in kwargs:
+                Asset._base_manager.filter(pk=self.asset.pk).update(address='10.10.0.2')
+            return original_update(queryset, **kwargs)
+
+        with tmp_to_org(self.org), patch('accounts.signal_handlers.vault_client') as vault, \
+             patch.object(models.QuerySet, 'update', change_asset_before_update):
+            accounts = Account.objects.filter(pk__in=[first.pk, second.pk]).filter(
+                models.Q(pk=first.pk) | models.Q(asset__address=self.asset.address)
+            )
+            with self.assertRaisesMessage(DatabaseError, 'Vault update targets changed'):
+                accounts.update(secret='rotated')
+
+        vault.update.assert_not_called()
+        first.refresh_from_db()
+        self.assertEqual(first._secret, 'initial-secret-0')
+        self.assertEqual(first.history.count(), 1)
 
     def test_credential_queryset_update_deduplicates_joined_pks(self):
         with tmp_to_org(self.org):
