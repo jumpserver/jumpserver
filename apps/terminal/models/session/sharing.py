@@ -59,7 +59,7 @@ class SessionSharing(JMSBaseModel, OrgModelMixin):
     def share_component(self) -> str:
         if hasattr(self, '_share_component'):
             return self._share_component
-        if self.session.protocol in ('vnc', 'rdp'):
+        if self.session.protocol in ('vnc', 'rdp', 'svnc'):
             return TerminalType.lion
         terminal = self.session.terminal
         if terminal:

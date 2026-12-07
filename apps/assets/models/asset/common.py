@@ -487,6 +487,9 @@ class Asset(NodesRelationMixin, LabeledMixin, AbsConnectivity, JSONFilterMixin, 
 
         for asset_id, protocol in asset_protocol:
             secret_types = set(protocol_secret_types_map.get(protocol, []))
+            if protocol == const.Protocol.svnc:
+                # The agent's transport identity lives alongside desktop password accounts.
+                secret_types.add('ssh_key')
             asset_secret_types_mapp[asset_id].update(secret_types)
 
         return [

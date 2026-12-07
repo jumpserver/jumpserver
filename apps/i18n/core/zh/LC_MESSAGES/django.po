@@ -21752,3 +21752,36 @@ msgstr "星号 * 不能单独使用。要匹配所有用户名，请输入 .*"
 #: settings/serializers/feature.py:336
 msgid "Unknown field"
 msgstr "未知字段"
+
+msgid "Local VNC port"
+msgstr "本机 VNC 端口"
+
+msgid "VNC port on the JumpVNC agent loopback address."
+msgstr "JumpVNC Agent 本机回环地址监听的 VNC 端口。"
+
+msgid "Enable SVNC on the asset platform first."
+msgstr "请先在资产平台上启用 SVNC。"
+
+msgid "SVNC is only supported on Linux and Windows host platforms."
+msgstr "仅 Linux 和 Windows 主机平台支持 SVNC。"
+
+msgid "This component cannot retrieve the SVNC agent credentials."
+msgstr "此组件无权读取 SVNC Agent 凭据。"
+
+msgid "Select a password account for the SVNC desktop."
+msgstr "请选择密码账号用于 SVNC 桌面登录。"
+
+msgid "Unsupported SVNC connection method."
+msgstr "SVNC 不支持此连接方式。"
+
+msgid "Add an active SSH key account with a usable private key to this asset."
+msgstr "请为该资产添加一个启用的 SSH 密钥账号，并配置有效的私钥。"
+
+msgid "Multiple SSH key accounts match the SVNC agent. Use the agent username vncuser or keep one eligible SSH key account."
+msgstr "有多个 SSH 密钥账号符合 SVNC Agent 的连接条件。请使用 Agent 默认用户名 vncuser，或仅保留一个符合条件的密钥账号。"
+
+msgid "Invalid JumpVNC connection ticket."
+msgstr "JumpVNC 连接票据无效。"
+
+msgid "JumpVNC is unavailable for this connection."
+msgstr "此连接无法使用 JumpVNC。"

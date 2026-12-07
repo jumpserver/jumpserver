@@ -1,4 +1,5 @@
 import json
+import secrets
 from ipaddress import ip_address
 from datetime import timedelta
 
@@ -23,7 +24,7 @@ from common.utils import get_logger, get_request_ip_or_data, random_string
 from common.utils.django import get_request_os
 from common.utils.http import is_false, is_true
 from orgs.utils import tmp_to_org, tmp_to_root_org
-from terminal.connect_methods import ConnectMethodUtil, WebMethod
+from terminal.connect_methods import ConnectMethodUtil, NativeClient, WebMethod
 from users.models import Preference
 from authentication.const import ConnectionTokenType
 from authentication.mixins import AuthFaceMixin
@@ -64,11 +65,17 @@ def record_connection_token_credential_audit(token, *, result, error=None, reque
 
 
 @transaction.atomic
-def get_connection_token_secret(token, serializer_factory, *, expire_now=True, public_key=''):
+def get_connection_token_secret(token, serializer_factory, *, expire_now=True, public_key='', svnc_ticket=None):
     """Return credentials using the shared token validation and consumption rules."""
     # Serialize credential release with cancellation and competing consumers;
     # discard properties cached on the model before the lock was acquired.
     token = type(token).objects.select_for_update().get(pk=token.pk)
+    native_svnc = token.protocol == 'svnc' and token.connect_method == NativeClient.svnc_client
+    if native_svnc or svnc_ticket is not None:
+        if not (native_svnc and isinstance(svnc_ticket, str) and svnc_ticket
+                and secrets.compare_digest(token.value.encode(), svnc_ticket.encode())):
+            raise PermissionDenied(_('Invalid JumpVNC connection ticket.'))
+        expire_now = True
     requested_expire_now = expire_now
     try:
         # Only personal tokens load a version-bound credential during validation.
@@ -97,7 +104,9 @@ def get_connection_token_secret(token, serializer_factory, *, expire_now=True, p
     if asset_type in ['k8s', 'kubernetes']:
         expire_now = False
 
-    if token.is_reusable and settings.CONNECTION_TOKEN_REUSABLE:
+    if native_svnc:
+        token.expire()
+    elif token.is_reusable and settings.CONNECTION_TOKEN_REUSABLE:
         logger.debug('Token is reusable, not expire now')
     elif is_false(expire_now):
         logger.debug('API specified, do not expire now')
@@ -423,6 +432,10 @@ class ConnectionTokenService(AuthFaceMixin):
             self, user, asset, account_alias, protocol, connect_method,
             permed_account=None,
     ):
+        if protocol == 'svnc' and connect_method not in (WebMethod.web_gui, NativeClient.svnc_client):
+            raise ValidationError(_('Unsupported SVNC connection method.'))
+        if connect_method == NativeClient.svnc_client and (protocol != 'svnc' or not settings.XPACK_LICENSE_IS_VALID):
+            raise ValidationError(_('JumpVNC is unavailable for this connection.'))
         if not ConnectMethodACL.is_method_allowed(user, asset, connect_method, protocol):
             raise JMSException(
                 code='connect_method_rejected',
@@ -431,7 +444,7 @@ class ConnectionTokenService(AuthFaceMixin):
         data = dict()
         data['org_id'] = asset.org_id
         data['user'] = user
-        data['value'] = random_string(16)
+        data['value'] = secrets.token_urlsafe(32) if connect_method == NativeClient.svnc_client else random_string(16)
 
         if account_alias == AliasAccount.ANON and asset.category not in ['web', 'custom']:
             raise ValidationError(_('Anonymous account is not supported for this asset'))

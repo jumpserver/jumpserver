@@ -19,6 +19,7 @@ from perms.const import ActionChoices as PermActionChoices
 from perms.serializers.permission import ActionChoicesField
 from users.models import User
 from ..models import ConnectionToken
+from ..services.svnc import get_svnc_credentials
 from ..utils import get_effective_connect_options
 
 __all__ = [
@@ -190,6 +191,8 @@ class ConnectionTokenSecretSerializer(OrgResourceModelSerializerMixin):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
+        if instance.protocol == Protocol.svnc:
+            data['svnc'] = get_svnc_credentials(instance, getattr(self.context.get('request'), 'user', None))
         asset = data.get('asset') or {}
         protocols = asset.get('protocols', [])
         http = next((p for p in protocols if p['name'] == CLICKHOUSE_HTTP_PROTOCOL), {})
