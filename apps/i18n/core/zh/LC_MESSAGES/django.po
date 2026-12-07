@@ -7195,8 +7195,8 @@ msgid ""
 "Feature Settings > Job Center. To continue using the Docker execution "
 "environment, run this command on the Ansible worker: docker pull %(image)s"
 msgstr ""
-"未找到 Ansible Docker 镜像“%(image)s”。如需改为本地运行，请前往“系统设置 > 功"
-"能设置 > 作业中心”，关闭“Ansible Docker 隔离”；如需继续使用 Docker 执行环境，"
+"未找到 Ansible Docker 镜像「%(image)s」。如需改为本地运行，请前往「系统设置 > 功"
+"能设置 > 作业中心」，关闭「Ansible Docker 隔离」；如需继续使用 Docker 执行环境，"
 "请在 Ansible Worker 节点执行：docker pull %(image)s"
 
 #: ops/ansible/inventory.py:194 ops/ansible/inventory.py:281
@@ -8142,6 +8142,10 @@ msgid "Can view audit view"
 msgstr "可以显示审计台"
 
 #: rbac/models/menu.py:18
+msgid "Can view user credentials"
+msgstr "可以查看用户凭据"
+
+#: rbac/models/menu.py:19
 msgid "Can view workbench view"
 msgstr "可以显示工作台"
 
@@ -8378,6 +8382,34 @@ msgstr "工单"
 #: rbac/tree.py:205
 msgid "Common setting"
 msgstr "一般设置"
+
+#: terminal/models/agent.py:34
+msgid "Agent application"
+msgstr "Agent 应用"
+
+#: terminal/models/agent.py:102
+msgid "Agent session"
+msgstr "Agent 会话"
+
+#: terminal/models/agent.py:151
+msgid "Agent action"
+msgstr "Agent 操作"
+
+#: terminal/models/agent.py:171
+msgid "Agent event"
+msgstr "Agent 事件"
+
+#: terminal/models/agent.py:52
+msgid "Agent OAuth binding"
+msgstr "Agent OAuth 绑定"
+
+#: audits/models.py:438
+msgid "Integration application log"
+msgstr "集成应用日志"
+
+#: settings/models.py:217
+msgid "Leaked passwords"
+msgstr "已泄露密码"
 
 #: rbac/tree.py:206
 msgid "View permission tree"
@@ -9511,7 +9543,7 @@ msgid ""
 "command on the Ansible worker: docker pull %(image)s"
 msgstr ""
 "Ansible 作业将在 Docker 执行环境（%(image)s）中运行。如需改为本地运行，请前"
-"往“系统设置 > 功能设置 > 作业中心”，关闭“Ansible Docker 隔离”。若镜像不存在，"
+"往「系统设置 > 功能设置 > 作业中心」，关闭「Ansible Docker 隔离」。若镜像不存在，"
 "请在 Ansible Worker 节点执行：docker pull %(image)s"
 
 #: settings/serializers/feature.py:36 settings/serializers/msg.py:122
@@ -9520,7 +9552,7 @@ msgstr "主题"
 
 #: settings/serializers/feature.py:40
 msgid "More Link"
-msgstr "更多信息 URL"
+msgstr "查看更多 URL"
 
 #: settings/serializers/feature.py:56 settings/serializers/feature.py:58
 #: settings/serializers/feature.py:59
@@ -9620,9 +9652,8 @@ msgid "Period"
 msgstr "时段"
 
 #: settings/serializers/feature.py:219
-msgid ""
-"The default authorization time period when applying for assets via a ticket"
-msgstr "工单申请资产的默认授权时间段"
+msgid "New asset access requests use this duration to prefill the end time"
+msgstr "系统按此时长预填资产申请工单的授权结束时间"
 
 #: settings/serializers/feature.py:222
 msgid "hour"
@@ -17705,8 +17736,8 @@ msgid ""
 "Settings > Feature Settings > Job Center. Configure the executor address and"
 " SSH credentials before enabling isolation."
 msgstr ""
-"通过 SSH 在常驻容器（%(image)s）中运行 Ansible 作业。如需在本地运行，请在系统设置 > 功能设置 > 作业中心关闭“Ansible"
-" Docker 隔离”。启用隔离前，请配置执行器地址和 SSH 凭据。"
+"通过 SSH 在常驻容器（%(image)s）中运行 Ansible 作业。如需在本地运行，请前往「系统设置 > 功能设置 > 作业中心」，关闭「Ansible"
+" Docker 隔离」。启用隔离前，请配置执行器地址和 SSH 凭据。"
 
 #: terminal/api/applet/host.py:120
 msgid "This builtin applet is retired and cannot be published again."
@@ -21240,11 +21271,8 @@ msgstr "附件"
 msgid "Attachment retention days"
 msgstr "附件保留天数"
 
-msgid ""
-"Days to retain attachments from ticket submission, regardless of ticket "
-"status. Changes apply to existing attachments; deleted files cannot be "
-"recovered."
-msgstr "从工单提交时起计算附件保留天数，与工单状态无关。修改后适用于现有附件，已删除的文件无法恢复。"
+msgid "How many days to keep ticket attachments before automatic cleanup"
+msgstr "工单附件的保留天数，到期后自动清理"
 
 msgid "Supported attachments: JPG, PNG, PDF, Word and Excel."
 msgstr "附件支持 JPG、PNG、PDF、Word 和 Excel 文件。"
@@ -21680,6 +21708,50 @@ msgstr "无法预览通知模板"
 #: notifications/api/notifications.py
 msgid "Unable to load the notification template"
 msgstr "无法加载通知模板"
+
+#: xpack/plugins/cloud/serializers/task.py:141
+msgid "Use the instance name (append a unique ID if the name is taken)"
+msgstr "使用实例名称（重名时追加唯一标识）"
+
+#: xpack/plugins/cloud/serializers/task.py:145
+msgid "Auto-match by host OS (Windows or Linux) or database engine"
+msgstr "按主机系统（Windows 或 Linux）或数据库引擎自动匹配"
+
+#: accounts/models/automations/change_secret.py
+msgid "Account matching"
+msgstr "匹配方式"
+
+#: accounts/models/automations/change_secret.py
+msgid "Specified accounts"
+msgstr "指定账号"
+
+#: accounts/models/automations/change_secret.py
+msgid "Exclude accounts"
+msgstr "排除账号"
+
+#: accounts/models/automations/change_secret.py
+msgid "Match regex"
+msgstr "正则匹配"
+
+#: accounts/models/automations/change_secret.py
+msgid "Exclude regex matches"
+msgstr "正则排除"
+
+#: accounts/models/automations/change_secret.py
+msgid "Each regular expression must be at most 256 characters."
+msgstr "每条正则表达式最多可输入 256 个字符。"
+
+#: accounts/models/automations/change_secret.py
+msgid "Invalid or unsupported regular expression."
+msgstr "正则表达式无效或包含不支持的语法。"
+
+#: accounts/models/automations/change_secret.py
+msgid "A standalone * is invalid. Use .* to match all usernames."
+msgstr "星号 * 不能单独使用。要匹配所有用户名，请输入 .*"
+
+#: settings/serializers/feature.py:336
+msgid "Unknown field"
+msgstr "未知字段"
 
 msgid "Local VNC port"
 msgstr "本机 VNC 端口"

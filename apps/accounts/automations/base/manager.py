@@ -12,7 +12,7 @@ from django.utils.translation import gettext_lazy as _
 
 from accounts.const import AutomationTypes, SSHKeyStrategy, SecretStrategy, SecretType, ChangeSecretRecordStatusChoice, \
     ChangeSecretAccountStatus
-from accounts.models import Account
+from accounts.models import Account, ChangeSecretAutomation, PushAccountAutomation
 from accounts.utils import SecretGenerator, account_secret_task_status
 from assets.automations.base.manager import BasePlaybookManager
 from assets.const import HostTypes
@@ -246,13 +246,12 @@ class BaseChangeSecretPushManager(AccountBasePlaybookManager):
         ).exclude(secret_type=SecretType.SSH_CERTIFICATE)
         # Permission to rotate credentials must not prevent account provisioning.
         if self.method_type() == AutomationTypes.change_secret:
-            accounts = accounts.filter(secret_reset=True)
+            accounts = ChangeSecretAutomation.eligible_accounts(accounts)
+        else:
+            accounts = PushAccountAutomation.eligible_accounts(accounts)
+
         if self.secret_type:
             accounts = accounts.filter(secret_type=self.secret_type)
-        if settings.CHANGE_AUTH_PLAN_SECURE_MODE_ENABLED:
-            accounts = accounts.filter(privileged=False).exclude(
-                username__in=['root', 'administrator']
-            )
 
         # Account automation can target a large node. Loading the eligible
         # accounts once avoids issuing the complete account-id IN query again

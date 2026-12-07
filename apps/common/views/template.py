@@ -6,7 +6,7 @@ from django.conf import settings
 from django.template import Context
 from django.template import Engine, TemplateSyntaxError
 from django.template.base import DebugLexer, TokenType
-from django.template.loader import get_template, render_to_string
+from django.template.loader import render_to_string
 from django.templatetags.i18n import BlockTranslateNode, TranslateNode
 from django.utils._os import safe_join
 from django.utils.safestring import mark_safe
@@ -71,6 +71,19 @@ def _localize_template_translation(fragment):
     return ''.join(text if runtime else _translated_template_literal(text) for text, runtime in segments)
 
 
+def get_builtin_template(template_name):
+    """Resolve the shipped template even if a loader searches data/template first."""
+    engine = Engine.get_default()
+    override_path = _get_data_template_path(template_name)
+    skip = [
+        origin for loader in engine.template_loaders
+        for origin in loader.get_template_sources(template_name)
+        if origin.name == override_path
+    ]
+    template, _ = engine.find_template(template_name, skip=skip)
+    return template
+
+
 def get_template_editable_source(template_name):
     """Localize a built-in template without executing its runtime control flow.
 
@@ -79,7 +92,7 @@ def get_template_editable_source(template_name):
     leaving variables, filters, loops and conditions untouched. Loading never
     writes a custom template or evaluates a user's runtime data.
     """
-    source = get_template(template_name).template.source
+    source = get_builtin_template(template_name).source
     tokens = DebugLexer(source).tokenize()
     replacements = []
     index = 0

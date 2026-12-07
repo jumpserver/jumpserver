@@ -9,6 +9,11 @@ from accounts.tasks.vault import restore_secret_from_vault, sync_secret_to_vault
 from common.exceptions import JMSException
 from settings.models import Setting
 from .. import serializers
+from .certificate import CertificatePreviewAPI
+
+
+class VaultCertificatePreviewAPI(CertificatePreviewAPI):
+    rbac_perms = {'POST': 'settings.change_vault'}
 
 
 class VaultTestingAPI(GenericAPIView):
@@ -29,7 +34,9 @@ class VaultTestingAPI(GenericAPIView):
         serializer = serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        for name in serializer.fields:
+        for name, field in serializer.fields.items():
+            if field.read_only:
+                continue
             if name in data and data[name] not in ('', None):
                 continue
             # 页面没有传递值, 从 settings 中获取。False 是有效的开关值。

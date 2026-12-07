@@ -16,6 +16,27 @@ BOOTSTRAP_TOKEN:
 # LOG_LEVEL: DEBUG
 # LOG_DIR:
 
+# Syslog integration. Enabling SYSLOG_ENABLE also sends audit records to syslog.
+# TLS uses TCP (typically port 6514).
+# Syslog 对接；开启 SYSLOG_ENABLE 后审计记录也会发送到 syslog。
+# 开启 TLS 时强制使用 TCP，通常使用 6514 端口。
+# SYSLOG_ENABLE: false
+# SYSLOG_ADDR: 'syslog.example.com:514'
+# SYSLOG_FACILITY: user
+# SYSLOG_SOCKTYPE: 2  # 1 = TCP, 2 = UDP
+# SYSLOG_USE_SSL: false
+# SYSLOG_SSL_VERIFY: true
+# SYSLOG_SSL_TIMEOUT: 3  # seconds / 秒
+# PEM file paths visible to JumpServer. Files under data/certs are used if present.
+# Without a CA file, use system trust. Client certificate and key are for mTLS.
+# 填写 JumpServer 进程可读取的 PEM 文件路径。默认查找项目 data/certs 下的同名文件。
+# 未提供 CA 时使用系统信任库。双向认证才需要客户端证书和私钥。设置为空字符串可禁用对应文件的自动加载。
+# SYSLOG_SSL_CA: /opt/jumpserver/data/certs/syslog_ca.crt
+# SYSLOG_SSL_CERT: /opt/jumpserver/data/certs/syslog_client.crt
+# SYSLOG_SSL_KEY: /opt/jumpserver/data/certs/syslog_client.key
+# 证书校验使用的主机名；SYSLOG_ADDR 是 IP 而证书签发给域名时填写
+# SYSLOG_SSL_SERVER_HOSTNAME: ''
+
 # Web session lifetime; these settings can also be changed in System settings without restarting.
 # Web 会话有效时长；也可在系统设置中修改，无需重启。
 # When browser-close expiry is enabled, closing all console/Web terminal pages ends this login after 10 seconds.

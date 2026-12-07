@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('accounts', '0021_alter_personalassetcredential_protocol'),
+        ('accounts', '0022_automation_account_match_mode'),
     ]
 
     operations = [

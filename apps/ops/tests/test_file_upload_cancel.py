@@ -20,7 +20,7 @@ class FileUploadCancelTests(TestCase):
         self.user = SimpleNamespace(username='upload-user')
         self.job_id = uuid.uuid4()
         self.job = SimpleNamespace(
-            args=json.dumps({'dst_path': 'test'}), save=Mock(), executions=Mock(),
+            id=self.job_id, args=json.dumps({'dst_path': 'test'}), save=Mock(), executions=Mock(),
         )
         self.job.executions.all.return_value = []
         self.view = JobViewSet()
@@ -88,7 +88,8 @@ class FileUploadCancelTests(TestCase):
         with tempfile.TemporaryDirectory() as directory, override_settings(SHARE_DIR=directory):
             response = self.upload()
             self.assertEqual(response.status_code, 201)
-            path = Path(directory) / 'job_upload_file' / str(self.job_id) / 'test.txt'
+            upload_id = json.loads(self.job.args)['upload_id']
+            path = Path(directory) / 'job_upload_file' / f'{self.job_id}_{upload_id}' / 'test.txt'
             self.assertEqual(path.read_bytes(), b'upload cancellation test')
         self.view.run_job.assert_called_once()
 
