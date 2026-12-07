@@ -3422,6 +3422,18 @@ msgstr ""
 msgid "AD domain"
 msgstr "AD 网域"
 
+#: assets/const/protocol.py
+msgid "RDS load balancing information"
+msgstr "RDS 负载均衡信息"
+
+#: assets/const/protocol.py
+msgid "Enter the value after loadbalanceinfo:s: in the RDS collection RDP file."
+msgstr "填写 RDS 集合的 RDP 文件中 loadbalanceinfo:s: 后面的值。"
+
+#: assets/serializers/platform.py
+msgid "Enter a single line of text."
+msgstr "请输入单行文本。"
+
 #: assets/const/protocol.py:121
 msgid "Username prompt"
 msgstr "用户名提示"

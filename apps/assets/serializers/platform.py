@@ -114,6 +114,30 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
             },
         }
 
+    def to_internal_value(self, data):
+        validated_data = super().to_internal_value(data)
+        protocol = validated_data.get('name', getattr(self.instance, 'name', None))
+        if protocol != Protocol.rdp:
+            return validated_data
+
+        # Validate raw input so nested writes and CharField coercion follow the same rules.
+        setting = self.fields['setting'].get_value(data)
+        if not isinstance(setting, dict) or 'load_balance_info' not in setting:
+            return validated_data
+
+        value = setting['load_balance_info']
+        try:
+            if not isinstance(value, str) or not value.isprintable():
+                raise serializers.ValidationError(_('Enter a single line of text.'))
+            value = serializers.CharField(allow_blank=True, max_length=4096).run_validation(value)
+        except serializers.ValidationError as exc:
+            raise serializers.ValidationError({
+                'setting': {'load_balance_info': exc.detail}
+            }) from exc
+
+        validated_data['setting'] = {**validated_data['setting'], 'load_balance_info': value}
+        return validated_data
+
     def get_setting_serializer(self):
         request = self.context.get('request')
         default_field = DictSerializer(required=False)

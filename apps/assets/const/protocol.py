@@ -104,6 +104,15 @@ class Protocol(ChoicesMixin, models.TextChoices):
                         'required': False,
                         'default': '',
                         'label': _('AD domain')
+                    },
+                    'load_balance_info': {
+                        'type': 'str',
+                        'required': False,
+                        'default': '',
+                        'label': _('RDS load balancing information'),
+                        'help_text': _(
+                            'Enter the value after loadbalanceinfo:s: in the RDS collection RDP file.'
+                        ),
                     }
                 }
             },
