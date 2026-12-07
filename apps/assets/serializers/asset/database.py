@@ -30,7 +30,14 @@ class DatabaseSerializer(AssetSerializer):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.set_db_name_required()
+        if isinstance(getattr(self, 'initial_data', {}), dict):
+            self.set_db_name_required()
+
+    def to_internal_value(self, data):
+        # Bulk requests reuse this serializer for rows that may use different platforms.
+        if isinstance(self.parent, serializers.ListSerializer) and isinstance(data, dict):
+            self.set_db_name_required()
+        return super().to_internal_value(data)
 
     def get_platform(self):
         platform = None
@@ -59,16 +66,13 @@ class DatabaseSerializer(AssetSerializer):
             return
 
         platform = self.get_platform()
-        if not platform:
-            return
-
-        if platform.type in [
+        optional = platform is not None and platform.type in (
             'mysql', 'mariadb', 'oracle', 'sqlserver',
             'db2', 'dameng', 'oceanbase', 'clickhouse', 'redis'
-        ]:
-            db_field.required = False
-            db_field.allow_blank = True
-            db_field.allow_null = True
+        )
+        db_field.required = not optional
+        db_field.allow_blank = optional
+        db_field.allow_null = optional
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
