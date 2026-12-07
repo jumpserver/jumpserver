@@ -144,6 +144,7 @@ if CONFIG.SYSLOG_ADDR != '' and len(CONFIG.SYSLOG_ADDR.split(':')) == 2:
         LOGGING['handlers']['syslog'].update({
             'class': 'jumpserver.rewriting.logging.TLSSysLogHandler',
             'socktype': socket.SOCK_STREAM,
+            'timeout': CONFIG.SYSLOG_SSL_TIMEOUT,
             'ssl_verify': CONFIG.SYSLOG_SSL_VERIFY,
             'ssl_ca': CONFIG.SYSLOG_SSL_CA,
             'ssl_cert': CONFIG.SYSLOG_SSL_CERT,
