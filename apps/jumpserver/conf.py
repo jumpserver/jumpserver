@@ -33,6 +33,11 @@ DEFAULT_ID = '00000000-0000-0000-0000-000000000002'
 logger = logging.getLogger('jumpserver.conf')
 
 
+def default_cert_path(filename):
+    path = os.path.join(PROJECT_DIR, 'data', 'certs', filename)
+    return path if os.path.isfile(path) else ''
+
+
 def import_string(dotted_path):
     try:
         module_path, class_name = dotted_path.rsplit('.', 1)
@@ -630,7 +635,8 @@ class Config(dict):
         'EMAIL_PROTOCOL': 'smtp',
         'EMAIL_CERT_VERIFY_MODE': 'system',
         'EMAIL_CACERT_CONTENT': '',
-        'EMAIL_CUSTOM_USER_CREATED_SUBJECT': _('Create account successfully'),
+        'EMAIL_CACERT_FILENAME': '',
+        'EMAIL_CUSTOM_USER_CREATED_SUBJECT': _('User created successfully'),
         'EMAIL_CUSTOM_USER_CREATED_HONORIFIC': _('Hello'),
         'EMAIL_CUSTOM_USER_CREATED_BODY': _('Your account has been created successfully'),
 
@@ -756,9 +762,17 @@ class Config(dict):
         # for temporary troubleshooting only.
         'JMS_REMOTE_CLIENT_DEBUG': False,
 
+        'SYSLOG_ENABLE': False,
         'SYSLOG_ADDR': '',  # '192.168.0.1:514'
         'SYSLOG_FACILITY': 'user',
         'SYSLOG_SOCKTYPE': 2,
+        'SYSLOG_USE_SSL': False,
+        'SYSLOG_SSL_TIMEOUT': 3,
+        'SYSLOG_SSL_VERIFY': True,
+        'SYSLOG_SSL_CA': default_cert_path('syslog_ca.crt'),
+        'SYSLOG_SSL_CERT': default_cert_path('syslog_client.crt'),
+        'SYSLOG_SSL_KEY': default_cert_path('syslog_client.key'),
+        'SYSLOG_SSL_SERVER_HOSTNAME': '',
 
         'PERM_EXPIRED_CHECK_PERIODIC': 60 * 60,
         'PERM_EXPIRED_NOTICE_DAYS': 3,

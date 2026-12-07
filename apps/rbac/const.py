@@ -186,7 +186,10 @@ only_system_permissions = (
     ('terminal', 'applethost', '*', '*'),
     ('terminal', 'appletpublication', '*', '*'),
     ('terminal', 'applethostdeployment', '*', '*'),
-    ('terminal', 'virtualapp', 'add,change,delete', 'virtualapp'),
+    ('terminal', 'virtualapp', '*', '*'),
+    ('terminal', 'virtualapppublication', '*', '*'),
+    ('terminal', 'appprovider', '*', '*'),
+    ('terminal', 'appproviderdeployment', '*', '*'),
     ('acls', 'loginacl', '*', '*'),
     ('acls', 'connectmethodacl', '*', '*')
 )

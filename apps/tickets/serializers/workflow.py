@@ -40,7 +40,9 @@ class WorkflowSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         if self.instance and self.instance.archived:
-            raise WorkflowConflict(gettext('Archived workflows are read-only.'))
+            raise WorkflowConflict(gettext(
+                'This workflow is archived and cannot be edited or published. Refresh the page to view it.'
+            ))
         current = self.instance.active_version.number if self.instance and self.instance.active_version_id else 0
         if 'expected_version' in attrs and attrs['expected_version'] != current:
             raise WorkflowConflict(gettext('A newer version was published. Reload before publishing.'))

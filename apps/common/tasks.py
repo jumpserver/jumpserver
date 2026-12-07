@@ -9,18 +9,19 @@ from django.utils.translation import gettext_lazy as _
 from common.storage import jms_storage
 from common.utils import text_hmac_sha256
 from users.models import User
-from .utils import get_logger
+from .utils import get_logger, format_email_subject
 
 logger = get_logger(__file__)
 
 
-def get_email_connection(**kwargs):
+def get_email_connection(protocol=None, **kwargs):
     email_backend_map = {
         'smtp': 'jumpserver.rewriting.smtp.EmailBackend',
         'exchange': 'jumpserver.rewriting.exchange.EmailBackend'
     }
     return get_connection(
-        backend=email_backend_map.get(settings.EMAIL_PROTOCOL), **kwargs
+        backend=email_backend_map.get(settings.EMAIL_PROTOCOL if protocol is None else protocol),
+        **kwargs
     )
 
 
@@ -37,7 +38,7 @@ def deliver_mail(*args, safe_errors=False, **kwargs):
 
     args = list(args)
     if len(args) == 3:
-        args[0] = (settings.EMAIL_SUBJECT_PREFIX or '') + args[0]
+        args[0] = format_email_subject(args[0])
         from_email = settings.EMAIL_FROM or settings.EMAIL_HOST_USER
         args.insert(2, from_email)
 
@@ -114,7 +115,7 @@ def send_mail_attachment_async(subject, message, recipient_list, attachment_list
     if attachment_list is None:
         attachment_list = []
     from_email = settings.EMAIL_FROM or settings.EMAIL_HOST_USER
-    subject = (settings.EMAIL_SUBJECT_PREFIX or '') + subject
+    subject = format_email_subject(subject)
     email = EmailMultiAlternatives(
         subject=subject,
         body=message,

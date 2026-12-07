@@ -489,7 +489,12 @@ class JobExecution(JMSOrgBaseModel):
             job_id = self.current_job.id
             args = json.loads(self.current_job.args)
             dst_path = args.get('dst_path', '/')
-            runner = UploadFileRunner(self.inventory_path, self.private_dir, job_id, dst_path)
+            source = f'{job_id}_{uuid.UUID(args["upload_id"])}' if args.get('upload_id') else str(job_id)
+            from ops.upload_audit import record_upload_results
+            runner = UploadFileRunner(
+                self.inventory_path, self.private_dir, source, dst_path,
+                record_results=partial(record_upload_results, self),
+            )
         else:
             raise Exception("unsupported job type")
         return runner

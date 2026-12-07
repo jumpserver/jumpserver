@@ -4127,6 +4127,18 @@ msgstr ""
 "습니다. 나는 내가 신뢰하는 서버에 연결되기를 원하며, 그것이 내가 지정한 서버"
 "임을 보장받고 싶습니다."
 
+#: assets/serializers/asset/database.py:98
+msgid "Upload the private key that matches the client certificate."
+msgstr "클라이언트 인증서와 일치하는 개인 키를 업로드하세요."
+
+#: assets/serializers/asset/database.py:102
+msgid "Upload the client certificate that matches the private key."
+msgstr "개인 키와 일치하는 클라이언트 인증서를 업로드하세요."
+
+#: assets/serializers/asset/database.py:129
+msgid "Upload an unencrypted PEM private key matching the client certificate (maximum 64 KiB)."
+msgstr "클라이언트 인증서와 일치하는 암호화되지 않은 PEM 개인 키를 업로드하세요(최대 64 KiB)."
+
 #: assets/serializers/asset/ds.py:18
 msgid ""
 "The domain part used by the directory service (e.g., AD) and appended to the "
@@ -7001,7 +7013,7 @@ msgstr "파일"
 
 #: common/serializers/fields.py:139
 msgid "Invalid data type"
-msgstr "유효하지 않은 데이터"
+msgstr "잘못된 데이터 유형입니다"
 
 #: common/serializers/fields.py:154
 #, python-brace-format
@@ -7142,7 +7154,7 @@ msgstr "귀하의 계정이 성공적으로 생성되었습니다"
 
 #: jumpserver/conf.py:582
 msgid "Your account has been created successfully"
-msgstr "JumpServer 오픈소스 방화벽"
+msgstr "계정이 생성되었습니다"
 
 #: jumpserver/context_processor.py:16
 msgid "JumpServer - An open-source PAM"
@@ -18896,3 +18908,135 @@ msgstr "서버 인증서 검증에 사용할 PEM 형식 CA 인증서. 비워 두
 #: accounts/automations/change_secret/manager.py:66
 msgid "The currently managed password is required when AD passwords are changed with the current password"
 msgstr "현재 비밀번호로 AD 비밀번호를 변경하려면 현재 관리 중인 비밀번호가 필요합니다"
+
+#: settings/api/email.py:133
+msgid "Email server authentication failed"
+msgstr "메일 서버 인증에 실패했습니다"
+
+#: settings/api/email.py:135
+msgid "The email server rejected the sender"
+msgstr "메일 서버가 발신자를 거부했습니다"
+
+#: settings/api/email.py:137
+msgid "The email server rejected the recipient"
+msgstr "메일 서버가 수신자를 거부했습니다"
+
+#: settings/api/email.py:139
+msgid "Unable to establish a secure connection to the email server"
+msgstr "메일 서버와 보안 연결을 설정할 수 없습니다"
+
+#: settings/api/email.py:141
+msgid "Unable to resolve the email server address"
+msgstr "메일 서버 주소를 확인할 수 없습니다"
+
+#: settings/api/email.py:143
+msgid "Unable to connect to the email server"
+msgstr "메일 서버에 연결할 수 없습니다"
+
+#: settings/api/email.py:145
+msgid "Unable to send the test email. Check the email server settings"
+msgstr "테스트 메일을 보낼 수 없습니다. 메일 서버 설정을 확인하세요"
+
+#: settings/serializers/msg.py:233 settings/serializers/msg.py:271
+msgid "Invalid choice"
+msgstr "유효하지 않은 선택 항목입니다"
+
+#: settings/serializers/msg.py:250
+msgid "Enter a valid server address"
+msgstr "유효한 서버 주소를 입력하세요"
+
+#: settings/serializers/msg.py:267
+msgid "Implicit TLS and STARTTLS cannot be enabled together"
+msgstr "암시적 TLS와 STARTTLS는 동시에 활성화할 수 없습니다"
+
+#: settings/serializers/msg.py:258
+msgid "Enter a valid email address."
+msgstr "유효한 이메일 주소를 입력하세요."
+
+#: settings/serializers/security.py:27
+msgid "Set how long administrator passwords remain valid"
+msgstr "관리자 비밀번호의 유효 기간을 설정합니다"
+
+#: settings/serializers/security.py:34
+msgid "Set how long user passwords remain valid"
+msgstr "사용자 비밀번호의 유효 기간을 설정합니다"
+
+#: settings/serializers/security.py:115
+msgid "Allow only users who already exist in JumpServer to sign in"
+msgstr "JumpServer에 이미 존재하는 사용자만 로그인하도록 허용합니다"
+
+#: settings/serializers/security.py:121
+msgid "Authenticate users only through the method associated with their source"
+msgstr "사용자 출처에 연결된 인증 방식으로만 인증합니다"
+
+#: settings/serializers/security.py:156
+msgid "Allow clock differences between the authenticator and server in 30-second steps"
+msgstr "인증 앱과 서버 간 시계 오차를 30초 단위로 허용합니다"
+
+#: settings/serializers/security.py:163
+msgid "Reuse successful MFA verification for sensitive operations in the same session until it expires"
+msgstr "동일한 세션의 민감한 작업에서는 유효 기간이 만료될 때까지 성공한 MFA 인증을 재사용합니다"
+
+#: settings/serializers/security.py:197
+msgid "Disable inactive users based on their last login or API key use; 999 days or more disables this feature"
+msgstr "최근 로그인 또는 API 키 사용 이후 활동이 없는 사용자를 비활성화합니다. 999일 이상으로 설정하면 이 기능이 꺼집니다"
+
+#: settings/serializers/security.py:228
+msgid "Set how long a login or renewed session remains valid"
+msgstr "로그인하거나 갱신한 세션의 유효 기간을 설정합니다"
+
+#: settings/serializers/security.py:234
+msgid "Allow eligible requests to extend the login session"
+msgstr "조건을 충족하는 요청이 로그인 세션을 연장하도록 허용합니다"
+
+#: settings/serializers/security.py:248
+msgid "Require a new login after the maximum session duration; 0 means unlimited"
+msgstr "최대 세션 시간에 도달하면 다시 로그인해야 합니다. 0은 무제한입니다"
+
+#: settings/serializers/security.py:255
+msgid "Lock the client after the idle timeout; 0 disables automatic locking"
+msgstr "유휴 시간이 초과되면 클라이언트를 잠급니다. 0은 자동 잠금을 끕니다"
+
+#: settings/serializers/security.py:262
+msgid "Lock the console and Web terminal after the idle timeout; 0 disables automatic locking"
+msgstr "유휴 시간이 초과되면 콘솔과 웹 터미널을 잠급니다. 0은 자동 잠금을 끕니다"
+
+#: settings/serializers/security.py:297
+msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
+msgstr "이 로그인에 속한 모든 콘솔 및 웹 터미널 페이지를 닫으면 10초 후 로그아웃합니다"
+
+#: jumpserver/conf.py users/notifications.py
+msgid "User created successfully"
+msgstr "사용자 생성 완료"
+
+#: notifications/serializers/notifications.py notifications/user_created_template.py
+msgid "Invalid user placeholder syntax"
+msgstr "사용자 변수의 자리표시자 형식이 올바르지 않습니다"
+
+#: notifications/serializers/notifications.py
+msgid "Email subjects cannot contain line breaks"
+msgstr "이메일 제목에는 줄바꿈을 사용할 수 없습니다"
+
+#: notifications/user_created_template.py
+msgid "Unable to save the notification template"
+msgstr "알림 템플릿을 저장할 수 없습니다"
+
+#: notifications/serializers/notifications.py notifications/template_preview.py
+msgid "Invalid notification template"
+msgstr "유효하지 않은 알림 템플릿입니다"
+
+#: notifications/api/notifications.py
+msgid "Unable to preview the notification template"
+msgstr "알림 템플릿을 미리 볼 수 없습니다"
+
+#: notifications/api/notifications.py
+msgid "Unable to load the notification template"
+msgstr "알림 템플릿을 불러올 수 없습니다"
+
+#: xpack/plugins/cloud/serializers/task.py:141
+msgid "Use the instance name (append a unique ID if the name is taken)"
+msgstr "인스턴스 이름 사용(중복 시 고유 ID 추가)"
+
+#: xpack/plugins/cloud/serializers/task.py:145
+msgid "Auto-match by host OS (Windows or Linux) or database engine"
+msgstr "호스트 OS(Windows 또는 Linux) 또는 데이터베이스 엔진에 따라 자동 선택"

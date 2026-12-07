@@ -8,6 +8,7 @@ from accounts.filters import PushAccountRecordFilterSet
 from accounts.models import PushAccountAutomation, PushSecretRecord
 from orgs.mixins.api import OrgBulkModelViewSet, OrgGenericViewSet
 from .base import (
+    AccountPreviewMixin,
     AutomationAssetsListApi, AutomationRemoveAssetApi, AutomationAddAssetApi,
     AutomationNodeAddRemoveApi, AutomationExecutionViewSet
 )
@@ -19,7 +20,8 @@ __all__ = [
 ]
 
 
-class PushAccountAutomationViewSet(OrgBulkModelViewSet):
+class PushAccountAutomationViewSet(AccountPreviewMixin, OrgBulkModelViewSet):
+    preview_serializer = serializers.SecretAccountPreviewSerializer
     model = PushAccountAutomation
     filterset_fields = ('name', 'secret_type', 'secret_strategy')
     search_fields = filterset_fields

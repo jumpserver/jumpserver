@@ -24,6 +24,7 @@ from rbac.models import RoleBinding
 from rbac.permissions import RBACPermission
 from users.models import User
 from .. import serializers
+from ..email_settings import email_password_configured, email_settings_lock, get_email_tls_settings
 from ..models import Setting
 from ..signals import category_setting_updated
 from ..utils import get_interface_setting_or_default
@@ -68,11 +69,7 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
         'clean': serializers.CleaningSerializer,
         'other': serializers.OtherSettingSerializer,
         'sms': serializers.SMSSettingSerializer,
-        'alibaba': serializers.AlibabaSMSSettingSerializer,
-        'tencent': serializers.TencentSMSSettingSerializer,
-        'huawei': serializers.HuaweiSMSSettingSerializer,
-        'cmpp2': serializers.CMPP2SMSSettingSerializer,
-        'custom': serializers.CustomSMSSettingSerializer,
+        **serializers.SMS_PROVIDER_SERIALIZERS,
         'vault': serializers.VaultSettingSerializer,
         'openbao': serializers.OpenBaoSerializer,
         'ssh_ca': serializers.SSHCAOpenBaoSerializer,
@@ -132,6 +129,8 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
         'tencent': 'settings.change_sms',
         'huawei': 'settings.change_sms',
         'cmpp2': 'settings.change_sms',
+        'custom': 'settings.change_sms',
+        'custom_file': 'settings.change_sms',
         'vault': 'settings.change_vault',
         'openbao': 'settings.change_vault',
         'ssh_ca': 'settings.change_vault',
@@ -154,6 +153,11 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
 
     def check_permissions(self, request):
         category = self.get_category()
+        # User-created content now shares the message-template permission
+        # boundary. Keep the old URL for existing clients, not as a lower-
+        # privilege bypass. Ordinary prefix editing uses category=email.
+        if category == 'email_content' and not request.user.is_superuser:
+            self.permission_denied(request)
         perm_required = self.rbac_category_permissions.get(category)
 
         if perm_required == 'settings.view_setting' and \
@@ -165,7 +169,24 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
             self.permission_denied(request)
 
     def get_serializer_class(self):
-        return self.serializer_class_mapper[self.get_category()]
+        category = self.get_category()
+        if category == 'vault' and self.request.query_params.get('provider') == 'active':
+            return serializers.active_vault_form_serializer()
+        if category == 'sms':
+            if self.request.query_params.get('providers') == 'all':
+                return serializers.SMSServicesReadSerializer
+            if self.request.method == 'PATCH' and isinstance(self.request.data, dict) and self.request.data:
+                backend = self.request.data.get('SMS_BACKEND', settings.SMS_BACKEND)
+                return serializers.sms_service_serializer(
+                    backend if isinstance(backend, str) else '', self.request.data
+                )
+        return self.serializer_class_mapper[category]
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        if self.get_category() == 'email':
+            context['email_settings'] = get_email_tls_settings()
+        return context
 
     category_parameters = [
         OpenApiParameter(
@@ -221,6 +242,9 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
                 'SESSION_RENEW_ON_REQUEST': policy['renew'],
                 'SESSION_EXPIRE_AT_BROWSER_CLOSE': policy['browser_close'],
             })
+        if self.get_category() == 'email':
+            obj.update(get_email_tls_settings())
+            obj['EMAIL_HOST_PASSWORD_CONFIGURED'] = email_password_configured()
         return obj
 
     def parse_serializer_data(self, serializer):
@@ -232,9 +256,17 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
             encrypted = name in encrypted_items
             if encrypted and value in ['', None]:
                 continue
+            field_category = category
+            if name == 'EMAIL_SUBJECT_PREFIX':
+                field_category = 'email_content'
+            elif category == 'sms':
+                field_category = serializers.SMS_FIELD_PROVIDERS.get(name, category)
+            elif category == 'vault' and name.startswith('VAULT_'):
+                field_category = getattr(serializer, 'provider_category', None) or category
             data.append({
                 'name': name, 'value': value,
-                'encrypted': encrypted, 'category': category
+                'encrypted': encrypted,
+                'category': field_category,
             })
         return data
 
@@ -243,6 +275,22 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
         category_setting_updated.send(sender=self.__class__, category=category, serializer=serializer)
 
     def perform_update(self, serializer):
+        if self.get_category() == 'email_content':
+            from notifications.user_created_template import user_created_template_lock
+            with user_created_template_lock(), transaction.atomic():
+                self.save_settings(serializer)
+            return
+        if self.get_category() == 'email':
+            with email_settings_lock(), transaction.atomic():
+                current = get_email_tls_settings()
+                serializer.context['email_settings'] = current
+                serializer.instance.update(current)
+                serializer.instance['EMAIL_HOST_PASSWORD_CONFIGURED'] = email_password_configured()
+                # A clear operation may have committed after initial validation.
+                # Recheck omitted dependencies before writing a concurrent PATCH.
+                serializer._validated_data = serializer.validate(dict(serializer.validated_data))
+                self.save_settings(serializer)
+            return
         self.validate_ssh_ca_fallback_destination(serializer)
         self.prepare_openbao_mount_change(serializer)
         self.prepare_ssh_ca_config(serializer)
@@ -268,6 +316,8 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
 
     def save_settings(self, serializer):
         post_data_names = list(self.request.data.keys())
+        if self.get_category() == 'email' and serializer.validated_data.get('EMAIL_CACERT_CONTENT'):
+            post_data_names.append('EMAIL_CACERT_FILENAME')
         settings_items = self.parse_serializer_data(serializer)
         serializer_data = getattr(serializer, 'data', {})
 
@@ -280,7 +330,9 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
             from authentication.services.idle_lock import clamp_idle_lock_preferences
             if setting.name in ('SECURITY_WEB_IDLE_LOCK_TIME', 'SECURITY_CLIENT_IDLE_LOCK_TIME', 'SECURITY_CLIENT_MAX_SESSION_TIME'):
                 clamp_idle_lock_preferences(setting.name, setting.cleaned_value)
-            serializer_data[setting.name] = setting.cleaned_value
+            # Preserve the serializer's write-only contract in PATCH responses.
+            if not serializer.fields[setting.name].write_only:
+                serializer_data[setting.name] = setting.cleaned_value
 
         setattr(serializer, '_data', serializer_data)
         if hasattr(serializer, 'post_save'):
@@ -290,7 +342,7 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
             self.clean_ldap_user_dn_cache()
 
     def validate_ssh_ca_fallback_destination(self, serializer):
-        if self.get_category() != 'openbao':
+        if self.get_category() != 'openbao' and getattr(serializer, 'provider_category', None) != 'openbao':
             return
         if settings.SSH_CA_OPENBAO_ADDR or not settings.SSH_CA_OPENBAO_TOKEN:
             return
@@ -329,7 +381,7 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
             raise ValidationError({'SSH_CA_OPENBAO_MOUNT_POINT': error})
 
     def prepare_openbao_mount_change(self, serializer):
-        if self.request.query_params.get('category') != 'openbao':
+        if self.get_category() != 'openbao' and getattr(serializer, 'provider_category', None) != 'openbao':
             return
 
         new_mount_point = serializer.validated_data.get('VAULT_OPENBAO_MOUNT_POINT')

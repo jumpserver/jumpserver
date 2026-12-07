@@ -1,5 +1,5 @@
 from assets.models import Host, Asset
-from assets.serializers import HostSerializer
+from assets.serializers import HostBulkCreateSerializer, HostSerializer
 from .asset import BaseAssetViewSet
 
 __all__ = ['HostViewSet']
@@ -26,4 +26,6 @@ class HostViewSet(BaseAssetViewSet):
     def get_serializer_classes(self):
         serializer_classes = super().get_serializer_classes()
         serializer_classes['default'] = HostSerializer
+        if self.action == 'create' and isinstance(self.request.data, list):
+            serializer_classes['default'] = HostBulkCreateSerializer
         return serializer_classes

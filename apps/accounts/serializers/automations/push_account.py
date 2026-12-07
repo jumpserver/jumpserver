@@ -12,7 +12,7 @@ class PushAccountAutomationSerializer(ChangeSecretAutomationSerializer):
         model = PushAccountAutomation
         fields = [
             n for n in ChangeSecretAutomationSerializer.Meta.fields
-            if n not in ['recipients']
+            if n != 'recipients'
         ]
 
     @property

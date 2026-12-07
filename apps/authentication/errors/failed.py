@@ -83,21 +83,22 @@ class CredentialError(
             self.reason_code = const.reason_block_user_login
             self.reason_params = {'block_time': block_time}
             self.msg = const.block_user_login_msg.format(**self.reason_params)
+            self.public_code = BlockLoginError.error
+            self.public_msg = self.msg
         else:
             invalid_login_params = {
                 'times_try': times_remainder, 'block_time': block_time,
             }
-            default_msg = const.invalid_login_msg.format(
-                **invalid_login_params
-            )
+            self.public_code = const.reason_password_failed
+            self.public_msg = const.invalid_login_msg.format(**invalid_login_params)
             if error == const.reason_password_failed:
                 self.reason_code = const.reason_invalid_login
                 self.reason_params = invalid_login_params
-                self.msg = default_msg
+                self.msg = self.public_msg
             else:
                 self.reason_code = error
                 self.reason_params = {}
-                self.msg = const.reason_choices.get(error, default_msg)
+                self.msg = const.reason_choices.get(error, self.public_msg)
         # 先处理 msg 在 super，记录日志时原因才准确
         super().__init__(error=error, username=username, ip=ip, request=request)
 

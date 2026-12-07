@@ -4166,6 +4166,18 @@ msgstr ""
 "Verify Full: Data must be encrypted, the server certificate must be trusted, "
 "and its hostname must match."
 
+#: assets/serializers/asset/database.py:98
+msgid "Upload the private key that matches the client certificate."
+msgstr "Upload the private key that matches the client certificate."
+
+#: assets/serializers/asset/database.py:102
+msgid "Upload the client certificate that matches the private key."
+msgstr "Upload the client certificate that matches the private key."
+
+#: assets/serializers/asset/database.py:129
+msgid "Upload an unencrypted PEM private key matching the client certificate (maximum 64 KiB)."
+msgstr "Upload an unencrypted PEM private key matching the client certificate (maximum 64 KiB)."
+
 #: assets/serializers/asset/ds.py:18
 msgid ""
 "The domain part used by the directory service (e.g., AD) and appended to the "
@@ -7061,7 +7073,7 @@ msgstr "File"
 
 #: common/serializers/fields.py:139
 msgid "Invalid data type"
-msgstr "Invalid data"
+msgstr "Invalid data type"
 
 #: common/serializers/fields.py:154
 #, python-brace-format
@@ -9680,7 +9692,7 @@ msgstr "Theme"
 
 #: settings/serializers/feature.py:40
 msgid "More Link"
-msgstr "More info URL"
+msgstr "URL for \"View more\""
 
 #: settings/serializers/feature.py:56 settings/serializers/feature.py:58
 #: settings/serializers/feature.py:59
@@ -9791,10 +9803,10 @@ msgstr "Allow direct approval of work orders without login"
 msgid "Period"
 msgstr "Time period"
 
-#: settings/serializers/feature.py:219
-msgid ""
-"The default authorization time period when applying for assets via a ticket"
-msgstr "Default authorization time period for asset requests in work orders"
+#: settings/serializers/feature.py:453
+msgid "New asset access requests use this duration to prefill the end time"
+msgstr ""
+"When a user requests asset access, this duration sets the default end time."
 
 #: settings/serializers/feature.py:222
 msgid "hour"
@@ -19313,3 +19325,160 @@ msgstr "PEM encoded CA certificates used to validate the server certificate; the
 #: accounts/automations/change_secret/manager.py:66
 msgid "The currently managed password is required when AD passwords are changed with the current password"
 msgstr "The currently managed password is required when AD passwords are changed with the current password"
+
+#: settings/api/email.py:133
+msgid "Email server authentication failed"
+msgstr "Email server authentication failed"
+
+#: settings/api/email.py:135
+msgid "The email server rejected the sender"
+msgstr "The email server rejected the sender"
+
+#: settings/api/email.py:137
+msgid "The email server rejected the recipient"
+msgstr "The email server rejected the recipient"
+
+#: settings/api/email.py:139
+msgid "Unable to establish a secure connection to the email server"
+msgstr "Unable to establish a secure connection to the email server"
+
+#: settings/api/email.py:141
+msgid "Unable to resolve the email server address"
+msgstr "Unable to resolve the email server address"
+
+#: settings/api/email.py:143
+msgid "Unable to connect to the email server"
+msgstr "Unable to connect to the email server"
+
+#: settings/api/email.py:145
+msgid "Unable to send the test email. Check the email server settings"
+msgstr "Unable to send the test email. Check the email server settings"
+
+#: settings/serializers/msg.py:233 settings/serializers/msg.py:271
+msgid "Invalid choice"
+msgstr "Invalid choice"
+
+#: settings/serializers/msg.py:250
+msgid "Enter a valid server address"
+msgstr "Enter a valid server address"
+
+#: settings/serializers/msg.py:267
+msgid "Implicit TLS and STARTTLS cannot be enabled together"
+msgstr "Implicit TLS and STARTTLS cannot be enabled together"
+
+#: settings/serializers/msg.py:258
+msgid "Enter a valid email address."
+msgstr "Enter a valid email address."
+
+#: settings/serializers/security.py:27
+msgid "Set how long administrator passwords remain valid"
+msgstr "Set how long administrator passwords remain valid"
+
+#: settings/serializers/security.py:34
+msgid "Set how long user passwords remain valid"
+msgstr "Set how long user passwords remain valid"
+
+#: settings/serializers/security.py:115
+msgid "Allow only users who already exist in JumpServer to sign in"
+msgstr "Allow only users who already exist in JumpServer to sign in"
+
+#: settings/serializers/security.py:121
+msgid "Authenticate users only through the method associated with their source"
+msgstr "Authenticate users only through the method associated with their source"
+
+#: settings/serializers/security.py:156
+msgid "Allow clock differences between the authenticator and server in 30-second steps"
+msgstr "Allow clock differences between the authenticator and server in 30-second steps"
+
+#: settings/serializers/security.py:163
+msgid "Reuse successful MFA verification for sensitive operations in the same session until it expires"
+msgstr "Reuse successful MFA verification for sensitive operations in the same session until it expires"
+
+#: settings/serializers/security.py:197
+msgid "Disable inactive users based on their last login or API key use; 999 days or more disables this feature"
+msgstr "Disable inactive users based on their last login or API key use; 999 days or more disables this feature"
+
+#: settings/serializers/security.py:228
+msgid "Set how long a login or renewed session remains valid"
+msgstr "Set how long a login or renewed session remains valid"
+
+#: settings/serializers/security.py:234
+msgid "Allow eligible requests to extend the login session"
+msgstr "Allow eligible requests to extend the login session"
+
+#: settings/serializers/security.py:248
+msgid "Require a new login after the maximum session duration; 0 means unlimited"
+msgstr "Require a new login after the maximum session duration; 0 means unlimited"
+
+#: settings/serializers/security.py:255
+msgid "Lock the client after the idle timeout; 0 disables automatic locking"
+msgstr "Lock the client after the idle timeout; 0 disables automatic locking"
+
+#: settings/serializers/security.py:262
+msgid "Lock the console and Web terminal after the idle timeout; 0 disables automatic locking"
+msgstr "Lock the console and Web terminal after the idle timeout; 0 disables automatic locking"
+
+#: settings/serializers/security.py:297
+msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
+msgstr "Sign out 10 seconds after all console and Web terminal pages for this login close"
+
+#: notifications/user_created_template.py
+msgid "User created successfully"
+msgstr "User created"
+
+#: notifications/user_created_template.py
+msgid "Invalid user placeholder syntax"
+msgstr "Invalid user placeholder syntax"
+
+#: notifications/user_created_template.py
+msgid "Email subjects cannot contain line breaks"
+msgstr "Email subjects cannot contain line breaks"
+
+#: notifications/user_created_template.py
+msgid "Unable to save the notification template"
+msgstr "Unable to save the notification template"
+
+#: notifications/api/notifications.py
+msgid "Unable to load the notification template"
+msgstr "Unable to load the notification template"
+
+#: notifications/serializers/notifications.py notifications/template_preview.py
+msgid "Invalid notification template"
+msgstr "Invalid notification template"
+
+#: notifications/api/notifications.py
+msgid "Unable to preview the notification template"
+msgstr "Unable to preview the notification template"
+
+#: xpack/plugins/cloud/serializers/task.py:141
+msgid "Use the instance name (append a unique ID if the name is taken)"
+msgstr "Use the instance name (append a unique ID if the name is taken)"
+
+#: xpack/plugins/cloud/serializers/task.py:145
+msgid "Auto-match by host OS (Windows or Linux) or database engine"
+msgstr "Auto-match by host OS (Windows or Linux) or database engine"
+
+#: settings/serializers/feature.py:429
+msgid "Attachment retention days"
+msgstr "Attachment retention (days)"
+
+#: settings/serializers/feature.py:430
+msgid "How many days to keep ticket attachments before automatic cleanup"
+msgstr "How many days to keep ticket attachments before automatic cleanup"
+
+#: settings/serializers/feature.py:336
+msgid "Unknown field"
+msgstr "Unknown field"
+
+#: settings/serializers/feature.py:30
+#, python-format
+msgid ""
+"Run Ansible jobs in the persistent container (%(image)s) over SSH. To run "
+"jobs locally instead, disable \"Docker isolation for Ansible\" under System "
+"Settings > Feature Settings > Job Center. Configure the executor address and"
+" SSH credentials before enabling isolation."
+msgstr ""
+"Ansible jobs run over SSH in a long-running container (%(image)s). To run "
+"them locally, turn off \"Ansible Docker isolation\" under System settings > "
+"Feature settings > Job center. Set the executor address and SSH credentials "
+"before turning isolation on."

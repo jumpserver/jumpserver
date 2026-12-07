@@ -48,6 +48,7 @@ def validate_parameters(credential, attrs, instance=None, rotation=None):
     if (
         {str(asset.pk) for asset in value('assets', [])} != {str(account.asset_id)}
         or list(value('nodes', []))
+        or value('account_match_mode', 'exact') != 'exact'
         or value('accounts', []) != [account.username]
         or value('secret_type') != account.secret_type
         or value('is_periodic', False)

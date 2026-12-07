@@ -7,7 +7,7 @@ from rest_framework import serializers
 
 from assets.models import Database, Platform
 from assets.serializers.gateway import GatewayWithAccountSecretSerializer
-from .common import AssetSerializer
+from .common import AssetBulkListSerializer, AssetSerializer
 
 __all__ = ['DatabaseSerializer', 'DatabaseWithGatewaySerializer']
 
@@ -17,6 +17,7 @@ class DatabaseSerializer(AssetSerializer):
 
     class Meta(AssetSerializer.Meta):
         model = Database
+        list_serializer_class = AssetBulkListSerializer
         extra_fields = [
             'db_name', 'use_ssl', 'ca_cert', 'client_cert',
             'client_key', 'allow_invalid_cert', 'pg_ssl_mode'
@@ -30,7 +31,14 @@ class DatabaseSerializer(AssetSerializer):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.set_db_name_required()
+        if isinstance(getattr(self, 'initial_data', {}), dict):
+            self.set_db_name_required()
+
+    def to_internal_value(self, data):
+        # Bulk requests reuse this serializer for rows that may use different platforms.
+        if isinstance(self.parent, serializers.ListSerializer) and isinstance(data, dict):
+            self.set_db_name_required()
+        return super().to_internal_value(data)
 
     def get_platform(self):
         platform = None
@@ -59,16 +67,13 @@ class DatabaseSerializer(AssetSerializer):
             return
 
         platform = self.get_platform()
-        if not platform:
-            return
-
-        if platform.type in [
+        optional = platform is not None and platform.type in (
             'mysql', 'mariadb', 'oracle', 'sqlserver',
             'db2', 'dameng', 'oceanbase', 'clickhouse', 'redis'
-        ]:
-            db_field.required = False
-            db_field.allow_blank = True
-            db_field.allow_null = True
+        )
+        db_field.required = not optional
+        db_field.allow_blank = optional
+        db_field.allow_null = optional
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
@@ -93,9 +98,14 @@ class DatabaseSerializer(AssetSerializer):
                     'allow_invalid_cert': _('Certificate verification cannot be disabled in verify-ca or verify-full mode.')
                 })
         cert, key = value('client_cert'), value('client_key')
-        if bool(cert) != bool(key):
-            missing = 'client_key' if cert else 'client_cert'
-            raise serializers.ValidationError({missing: _('Configure the client certificate and private key together.')})
+        if cert and not key:
+            raise serializers.ValidationError({
+                'client_key': _('Upload the private key that matches the client certificate.')
+            })
+        if key and not cert:
+            raise serializers.ValidationError({
+                'client_cert': _('Upload the client certificate that matches the private key.')
+            })
         certificates = {}
         for field in ('ca_cert', 'client_cert'):
             pem = value(field)

@@ -4172,6 +4172,18 @@ msgstr ""
 "phí. Tôi muốn đảm bảo rằng tôi kết nối với máy chủ mà tôi tin tưởng, và nó "
 "là máy chủ mà tôi đã chỉ định."
 
+#: assets/serializers/asset/database.py:98
+msgid "Upload the private key that matches the client certificate."
+msgstr "Tải lên khóa riêng khớp với chứng chỉ máy khách."
+
+#: assets/serializers/asset/database.py:102
+msgid "Upload the client certificate that matches the private key."
+msgstr "Tải lên chứng chỉ máy khách khớp với khóa riêng."
+
+#: assets/serializers/asset/database.py:129
+msgid "Upload an unencrypted PEM private key matching the client certificate (maximum 64 KiB)."
+msgstr "Tải lên khóa riêng PEM không mã hóa khớp với chứng chỉ máy khách (tối đa 64 KiB)."
+
 #: assets/serializers/asset/ds.py:18
 msgid ""
 "The domain part used by the directory service (e.g., AD) and appended to the "
@@ -6233,12 +6245,12 @@ msgstr "Nhấp vào đây để đặt lại mật khẩu"
 #: authentication/templates/authentication/_msg_reset_password.html:17
 #: users/templates/users/_msg_user_created.html:20
 msgid "This link is valid for 1 hour. After it expires"
-msgstr "Liên kết này có hiệu lực trong 1 giờ, quá thời gian bạn có thể"
+msgstr "Liên kết này có hiệu lực trong 1 giờ. Sau khi hết hạn, bạn có thể"
 
 #: authentication/templates/authentication/_msg_reset_password.html:18
 #: users/templates/users/_msg_user_created.html:21
 msgid "request new one"
-msgstr "Cài đặt lại"
+msgstr "yêu cầu liên kết mới"
 
 #: authentication/templates/authentication/_msg_reset_password_code.html:12
 #: terminal/models/session/sharing.py:27 terminal/models/session/sharing.py:104
@@ -7068,7 +7080,7 @@ msgstr "Tài liệu"
 
 #: common/serializers/fields.py:139
 msgid "Invalid data type"
-msgstr "Dữ liệu không hợp lệ"
+msgstr "Kiểu dữ liệu không hợp lệ"
 
 #: common/serializers/fields.py:154
 #, python-brace-format
@@ -10050,7 +10062,7 @@ msgstr "Phải cung cấp chứng chỉ CA"
 
 #: settings/serializers/msg.py:118
 msgid "Subject prefix"
-msgstr "Chủ đề tiền tố"
+msgstr "Tiền tố tiêu đề"
 
 #: settings/serializers/msg.py:123
 msgid ""
@@ -13333,7 +13345,7 @@ msgstr "Khóa SSH của bạn đã được quản trị viên đặt lại"
 
 #: users/templates/users/_msg_user_created.html:15
 msgid "click here to set your password"
-msgstr "Nhấp vào đây để đặt lại mật khẩu"
+msgstr "Nhấn vào đây để đặt mật khẩu"
 
 #: users/templates/users/forgot_password.html:46
 msgid "Input your email account, that will send a email to your"
@@ -19088,3 +19100,135 @@ msgstr "Chứng chỉ CA định dạng PEM dùng để xác thực chứng ch�
 #: accounts/automations/change_secret/manager.py:66
 msgid "The currently managed password is required when AD passwords are changed with the current password"
 msgstr "Cần mật khẩu đang được quản lý khi đổi mật khẩu AD bằng mật khẩu hiện tại"
+
+#: settings/api/email.py:133
+msgid "Email server authentication failed"
+msgstr "Xác thực máy chủ email không thành công"
+
+#: settings/api/email.py:135
+msgid "The email server rejected the sender"
+msgstr "Máy chủ email đã từ chối người gửi"
+
+#: settings/api/email.py:137
+msgid "The email server rejected the recipient"
+msgstr "Máy chủ email đã từ chối người nhận"
+
+#: settings/api/email.py:139
+msgid "Unable to establish a secure connection to the email server"
+msgstr "Không thể thiết lập kết nối bảo mật với máy chủ email"
+
+#: settings/api/email.py:141
+msgid "Unable to resolve the email server address"
+msgstr "Không thể phân giải địa chỉ máy chủ email"
+
+#: settings/api/email.py:143
+msgid "Unable to connect to the email server"
+msgstr "Không thể kết nối với máy chủ email"
+
+#: settings/api/email.py:145
+msgid "Unable to send the test email. Check the email server settings"
+msgstr "Không thể gửi email thử nghiệm. Hãy kiểm tra cấu hình máy chủ email"
+
+#: settings/serializers/msg.py:233 settings/serializers/msg.py:271
+msgid "Invalid choice"
+msgstr "Lựa chọn không hợp lệ"
+
+#: settings/serializers/msg.py:250
+msgid "Enter a valid server address"
+msgstr "Nhập địa chỉ máy chủ hợp lệ"
+
+#: settings/serializers/msg.py:267
+msgid "Implicit TLS and STARTTLS cannot be enabled together"
+msgstr "Không thể bật đồng thời TLS ngầm định và STARTTLS"
+
+#: settings/serializers/msg.py:258
+msgid "Enter a valid email address."
+msgstr "Nhập địa chỉ email hợp lệ."
+
+#: settings/serializers/security.py:27
+msgid "Set how long administrator passwords remain valid"
+msgstr "Đặt thời hạn hiệu lực của mật khẩu quản trị viên"
+
+#: settings/serializers/security.py:34
+msgid "Set how long user passwords remain valid"
+msgstr "Đặt thời hạn hiệu lực của mật khẩu người dùng"
+
+#: settings/serializers/security.py:115
+msgid "Allow only users who already exist in JumpServer to sign in"
+msgstr "Chỉ cho phép người dùng đã tồn tại trong JumpServer đăng nhập"
+
+#: settings/serializers/security.py:121
+msgid "Authenticate users only through the method associated with their source"
+msgstr "Chỉ xác thực người dùng bằng phương thức tương ứng với nguồn của họ"
+
+#: settings/serializers/security.py:156
+msgid "Allow clock differences between the authenticator and server in 30-second steps"
+msgstr "Cho phép chênh lệch đồng hồ giữa ứng dụng xác thực và máy chủ theo từng khoảng 30 giây"
+
+#: settings/serializers/security.py:163
+msgid "Reuse successful MFA verification for sensitive operations in the same session until it expires"
+msgstr "Tái sử dụng kết quả xác thực MFA thành công cho các thao tác nhạy cảm trong cùng phiên cho đến khi hết hạn"
+
+#: settings/serializers/security.py:197
+msgid "Disable inactive users based on their last login or API key use; 999 days or more disables this feature"
+msgstr "Vô hiệu hóa người dùng không hoạt động dựa trên lần đăng nhập hoặc sử dụng khóa API gần nhất; đặt từ 999 ngày trở lên để tắt tính năng này"
+
+#: settings/serializers/security.py:228
+msgid "Set how long a login or renewed session remains valid"
+msgstr "Đặt thời hạn hiệu lực của phiên đăng nhập mới hoặc được gia hạn"
+
+#: settings/serializers/security.py:234
+msgid "Allow eligible requests to extend the login session"
+msgstr "Cho phép các yêu cầu đủ điều kiện gia hạn phiên đăng nhập"
+
+#: settings/serializers/security.py:248
+msgid "Require a new login after the maximum session duration; 0 means unlimited"
+msgstr "Yêu cầu đăng nhập lại khi đạt thời lượng phiên tối đa; 0 nghĩa là không giới hạn"
+
+#: settings/serializers/security.py:255
+msgid "Lock the client after the idle timeout; 0 disables automatic locking"
+msgstr "Khóa ứng dụng khách khi hết thời gian chờ không hoạt động; 0 để tắt khóa tự động"
+
+#: settings/serializers/security.py:262
+msgid "Lock the console and Web terminal after the idle timeout; 0 disables automatic locking"
+msgstr "Khóa bảng điều khiển và thiết bị đầu cuối web khi hết thời gian chờ không hoạt động; 0 để tắt khóa tự động"
+
+#: settings/serializers/security.py:297
+msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
+msgstr "Đăng xuất sau 10 giây kể từ khi đóng tất cả các trang bảng điều khiển và thiết bị đầu cuối web của phiên đăng nhập này"
+
+#: jumpserver/conf.py users/notifications.py
+msgid "User created successfully"
+msgstr "Tạo người dùng thành công"
+
+#: notifications/serializers/notifications.py notifications/user_created_template.py
+msgid "Invalid user placeholder syntax"
+msgstr "Cú pháp biến đại diện cho thông tin người dùng không hợp lệ"
+
+#: notifications/serializers/notifications.py
+msgid "Email subjects cannot contain line breaks"
+msgstr "Tiêu đề email không được chứa ký tự xuống dòng"
+
+#: notifications/user_created_template.py
+msgid "Unable to save the notification template"
+msgstr "Không thể lưu mẫu thông báo"
+
+#: notifications/serializers/notifications.py notifications/template_preview.py
+msgid "Invalid notification template"
+msgstr "Mẫu thông báo không hợp lệ"
+
+#: notifications/api/notifications.py
+msgid "Unable to preview the notification template"
+msgstr "Không thể xem trước mẫu thông báo"
+
+#: notifications/api/notifications.py
+msgid "Unable to load the notification template"
+msgstr "Không thể tải mẫu thông báo"
+
+#: xpack/plugins/cloud/serializers/task.py:141
+msgid "Use the instance name (append a unique ID if the name is taken)"
+msgstr "Dùng tên phiên bản (thêm mã định danh duy nhất nếu trùng tên)"
+
+#: xpack/plugins/cloud/serializers/task.py:145
+msgid "Auto-match by host OS (Windows or Linux) or database engine"
+msgstr "Tự động chọn theo hệ điều hành máy chủ (Windows hoặc Linux) hoặc hệ quản trị cơ sở dữ liệu"

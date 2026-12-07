@@ -136,7 +136,20 @@ class CredentialActivityDigestMessage(UserMessage):
     template_name = 'authentication/_msg_credential_activity_digest.html'
     contexts = [
         {"name": "name", "label": _('Name'), "default": "John"},
-        {"name": "items", "label": _('Credential activity'), "default": []},
+        {"name": "items", "label": _('Credential activity'), "default": [
+            {
+                'credential_type': _('Access key'),
+                'identifier': 'example-access-key',
+                'date_created': '2025-01-01 12:00:00',
+                'date_last_used': '2025-01-01 13:00:00',
+            },
+            {
+                'credential_type': _('Private token'),
+                'identifier': 'example-private-token',
+                'date_created': '2025-01-02 09:00:00',
+                'date_last_used': '',
+            },
+        ]},
     ]
 
     def __init__(self, user, items):
@@ -218,6 +231,7 @@ class OAuthBindMessage(UserMessage):
         {"name": "ip", "label": "IP", "default": "192.168.1.1"},
         {"name": "oauth_name", "label": _('OAuth name'), "default": "WeCom"},
         {"name": "oauth_id", "label": _('OAuth ID'), "default": "000001"},
+        {"name": "time", "label": _('Time'), "default": "2025-01-01 12:00:00"},
     ]
 
     def __init__(self, user, ip, oauth_name, oauth_id):

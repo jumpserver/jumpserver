@@ -281,7 +281,8 @@ def clean_audits_log_period():
 )
 def upload_ftp_file_to_external_storage(ftp_log_id, file_name):
     logger.info(f'Start upload FTP file record to external storage: {ftp_log_id} - {file_name}')
-    ftp_log = FTPLog.objects.filter(id=ftp_log_id).first()
+    with tmp_to_root_org():
+        ftp_log = FTPLog.objects.filter(id=ftp_log_id).first()
     if not ftp_log:
         logger.error(f'FTP db item not found: {ftp_log_id}')
         return

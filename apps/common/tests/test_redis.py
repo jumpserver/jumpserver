@@ -167,14 +167,14 @@ class RedisBlockingIntegrationTests(unittest.TestCase):
         completed = threading.Event()
         publisher = RedisPubSub(f'test:{uuid4()}')
         self.assertIs(publisher.redis.connection_pool, self.client.connection_pool)
-        with patch.object(publisher, 'resubscribe') as resubscribe:
+        with patch.object(publisher, '_new_pubsub', wraps=publisher._new_pubsub) as new_pubsub:
             with patch('common.utils.connection.safe_db_connection', return_value=nullcontext()):
                 subscription = publisher.subscribe(messages.put, complete=completed.set)
                 try:
                     time.sleep(1.5)
                     publisher.publish({'test': 'idle'})
                     self.assertEqual(messages.get(timeout=2), {'test': 'idle'})
-                    resubscribe.assert_not_called()
+                    new_pubsub.assert_called_once_with()
                 finally:
-                    subscription.sub.unsubscribe()
+                    subscription.unsubscribe()
                     self.assertTrue(completed.wait(2))

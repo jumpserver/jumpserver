@@ -7,6 +7,7 @@ from assets.const import AutomationTypes as AssetAutomationTypes
 from assets.models import BaseAutomation, PingAutomation
 from assets.serializers.automations import AutomationExecutionSerializer
 from common.serializers.fields import LabeledChoiceField, ObjectRelatedField
+from .account_match import validate_account_rule
 from .base import AutomationListSerializerMixin, BaseAutomationSerializer
 
 __all__ = [
@@ -46,6 +47,12 @@ class VerifyAccountAutomationSerializer(BaseAutomationSerializer):
 
     class Meta(BaseAutomationSerializer.Meta):
         model = VerifyAccountAutomation
+        fields = BaseAutomationSerializer.Meta.fields + ['account_match_mode']
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        validate_account_rule(self.Meta.model, attrs, self.instance)
+        return attrs
 
     @property
     def model_type(self):

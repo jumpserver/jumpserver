@@ -4061,6 +4061,18 @@ msgstr ""
 "Verify Full：我希望我的数据被加密，我接受开销。我想确保我连接到我信任的服务"
 "器，并且它是我指定的服务器。"
 
+#: assets/serializers/asset/database.py:98
+msgid "Upload the private key that matches the client certificate."
+msgstr "请上传与客户端证书匹配的客户端密钥。"
+
+#: assets/serializers/asset/database.py:102
+msgid "Upload the client certificate that matches the private key."
+msgstr "请上传与客户端密钥匹配的客户端证书。"
+
+#: assets/serializers/asset/database.py:129
+msgid "Upload an unencrypted PEM private key matching the client certificate (maximum 64 KiB)."
+msgstr "请上传与客户端证书匹配的未加密 PEM 私钥（最大 64 KiB）。"
+
 #: assets/serializers/asset/ds.py:18
 msgid ""
 "The domain part used by the directory service (e.g., AD) and appended to the "
@@ -6942,7 +6954,7 @@ msgstr "文件"
 
 #: common/serializers/fields.py:139
 msgid "Invalid data type"
-msgstr "无效的数据"
+msgstr "数据类型无效"
 
 #: common/serializers/fields.py:154
 #, python-brace-format
@@ -7183,8 +7195,8 @@ msgid ""
 "Feature Settings > Job Center. To continue using the Docker execution "
 "environment, run this command on the Ansible worker: docker pull %(image)s"
 msgstr ""
-"未找到 Ansible Docker 镜像“%(image)s”。如需改为本地运行，请前往“系统设置 > 功"
-"能设置 > 作业中心”，关闭“Ansible Docker 隔离”；如需继续使用 Docker 执行环境，"
+"未找到 Ansible Docker 镜像「%(image)s」。如需改为本地运行，请前往「系统设置 > 功"
+"能设置 > 作业中心」，关闭「Ansible Docker 隔离」；如需继续使用 Docker 执行环境，"
 "请在 Ansible Worker 节点执行：docker pull %(image)s"
 
 #: ops/ansible/inventory.py:194 ops/ansible/inventory.py:281
@@ -8130,6 +8142,10 @@ msgid "Can view audit view"
 msgstr "可以显示审计台"
 
 #: rbac/models/menu.py:18
+msgid "Can view user credentials"
+msgstr "可以查看用户凭据"
+
+#: rbac/models/menu.py:19
 msgid "Can view workbench view"
 msgstr "可以显示工作台"
 
@@ -8366,6 +8382,34 @@ msgstr "工单"
 #: rbac/tree.py:205
 msgid "Common setting"
 msgstr "一般设置"
+
+#: terminal/models/agent.py:34
+msgid "Agent application"
+msgstr "Agent 应用"
+
+#: terminal/models/agent.py:102
+msgid "Agent session"
+msgstr "Agent 会话"
+
+#: terminal/models/agent.py:151
+msgid "Agent action"
+msgstr "Agent 操作"
+
+#: terminal/models/agent.py:171
+msgid "Agent event"
+msgstr "Agent 事件"
+
+#: terminal/models/agent.py:52
+msgid "Agent OAuth binding"
+msgstr "Agent OAuth 绑定"
+
+#: audits/models.py:438
+msgid "Integration application log"
+msgstr "集成应用日志"
+
+#: settings/models.py:217
+msgid "Leaked passwords"
+msgstr "已泄露密码"
 
 #: rbac/tree.py:206
 msgid "View permission tree"
@@ -9499,7 +9543,7 @@ msgid ""
 "command on the Ansible worker: docker pull %(image)s"
 msgstr ""
 "Ansible 作业将在 Docker 执行环境（%(image)s）中运行。如需改为本地运行，请前"
-"往“系统设置 > 功能设置 > 作业中心”，关闭“Ansible Docker 隔离”。若镜像不存在，"
+"往「系统设置 > 功能设置 > 作业中心」，关闭「Ansible Docker 隔离」。若镜像不存在，"
 "请在 Ansible Worker 节点执行：docker pull %(image)s"
 
 #: settings/serializers/feature.py:36 settings/serializers/msg.py:122
@@ -9508,7 +9552,7 @@ msgstr "主题"
 
 #: settings/serializers/feature.py:40
 msgid "More Link"
-msgstr "更多信息 URL"
+msgstr "查看更多 URL"
 
 #: settings/serializers/feature.py:56 settings/serializers/feature.py:58
 #: settings/serializers/feature.py:59
@@ -9608,9 +9652,8 @@ msgid "Period"
 msgstr "时段"
 
 #: settings/serializers/feature.py:219
-msgid ""
-"The default authorization time period when applying for assets via a ticket"
-msgstr "工单申请资产的默认授权时间段"
+msgid "New asset access requests use this duration to prefill the end time"
+msgstr "系统按此时长预填资产申请工单的授权结束时间"
 
 #: settings/serializers/feature.py:222
 msgid "hour"
@@ -17693,8 +17736,8 @@ msgid ""
 "Settings > Feature Settings > Job Center. Configure the executor address and"
 " SSH credentials before enabling isolation."
 msgstr ""
-"通过 SSH 在常驻容器（%(image)s）中运行 Ansible 作业。如需在本地运行，请在系统设置 > 功能设置 > 作业中心关闭“Ansible"
-" Docker 隔离”。启用隔离前，请配置执行器地址和 SSH 凭据。"
+"通过 SSH 在常驻容器（%(image)s）中运行 Ansible 作业。如需在本地运行，请前往「系统设置 > 功能设置 > 作业中心」，关闭「Ansible"
+" Docker 隔离」。启用隔离前，请配置执行器地址和 SSH 凭据。"
 
 #: terminal/api/applet/host.py:120
 msgid "This builtin applet is retired and cannot be published again."
@@ -21228,11 +21271,8 @@ msgstr "附件"
 msgid "Attachment retention days"
 msgstr "附件保留天数"
 
-msgid ""
-"Days to retain attachments from ticket submission, regardless of ticket "
-"status. Changes apply to existing attachments; deleted files cannot be "
-"recovered."
-msgstr "从工单提交时起计算附件保留天数，与工单状态无关。修改后适用于现有附件，已删除的文件无法恢复。"
+msgid "How many days to keep ticket attachments before automatic cleanup"
+msgstr "工单附件的保留天数，到期后自动清理"
 
 msgid "Supported attachments: JPG, PNG, PDF, Word and Excel."
 msgstr "附件支持 JPG、PNG、PDF、Word 和 Excel 文件。"
@@ -21312,6 +21352,102 @@ msgstr "请输入完整的 HTTP 或 HTTPS MCP 地址，不含身份凭据、末�
 #: settings/serializers/mcp.py:59
 msgid "Configure a valid HTTP or HTTPS Site URL in Basic settings first."
 msgstr "请先在基本设置中配置有效的 HTTP 或 HTTPS 网站地址。"
+
+#: settings/serializers/security.py:28
+msgid "Set how long administrator passwords remain valid"
+msgstr "设置管理员密码的有效天数"
+
+#: settings/serializers/security.py:35
+msgid "Set how long user passwords remain valid"
+msgstr "设置普通用户密码的有效天数"
+
+#: settings/serializers/security.py:116
+msgid "Allow only users who already exist in JumpServer to sign in"
+msgstr "仅允许 JumpServer 中已存在的用户登录"
+
+#: settings/serializers/security.py:122
+msgid "Authenticate users only through the method associated with their source"
+msgstr "仅使用用户来源对应的认证方式进行登录认证"
+
+#: settings/serializers/security.py:157
+msgid "Allow clock differences between the authenticator and server in 30-second steps"
+msgstr "允许身份验证器与服务器存在时间偏差，每个窗口为 30 秒"
+
+#: settings/serializers/security.py:164
+msgid "Reuse successful MFA verification for sensitive operations in the same session until it expires"
+msgstr "同一登录会话中，敏感操作通过 MFA 后可在有效期内免重复验证"
+
+#: settings/serializers/security.py:198
+msgid "Disable inactive users based on their last login or API key use; 999 days or more disables this feature"
+msgstr "按最近登录或 API Key 使用时间自动禁用不活跃用户，999 天及以上关闭此功能"
+
+#: settings/serializers/security.py:229
+msgid "Set how long a login or renewed session remains valid"
+msgstr "设置每次登录或续期后的有效时长"
+
+#: settings/serializers/security.py:235
+msgid "Allow eligible requests to extend the login session"
+msgstr "允许符合条件的请求自动延长登录有效期"
+
+#: settings/serializers/security.py:249
+msgid "Require a new login after the maximum session duration; 0 means unlimited"
+msgstr "达到最长登录时长后需要重新登录，0 表示不限制"
+
+#: settings/serializers/security.py:256
+msgid "Lock the client after the idle timeout; 0 disables automatic locking"
+msgstr "空闲达到设定时长后锁定客户端，0 表示关闭"
+
+#: settings/serializers/security.py:263
+msgid "Lock the console and Web terminal after the idle timeout; 0 disables automatic locking"
+msgstr "空闲达到设定时长后锁定控制台和 Web 终端，0 表示关闭"
+
+#: settings/serializers/security.py:298
+msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
+msgstr "关闭本次登录的全部控制台和 Web 终端页面后，10 秒后退出登录"
+
+#: settings/api/email.py:133
+msgid "Email server authentication failed"
+msgstr "邮件服务器身份验证失败"
+
+#: settings/api/email.py:135
+msgid "The email server rejected the sender"
+msgstr "邮件服务器拒绝了发件人地址"
+
+#: settings/api/email.py:137
+msgid "The email server rejected the recipient"
+msgstr "邮件服务器拒绝了收件人地址"
+
+#: settings/api/email.py:139
+msgid "Unable to establish a secure connection to the email server"
+msgstr "无法与邮件服务器建立安全连接"
+
+#: settings/api/email.py:141
+msgid "Unable to resolve the email server address"
+msgstr "无法解析邮件服务器地址"
+
+#: settings/api/email.py:143
+msgid "Unable to connect to the email server"
+msgstr "无法连接邮件服务器"
+
+#: settings/api/email.py:145
+msgid "Unable to send the test email. Check the email server settings"
+msgstr "无法发送测试邮件，请检查邮件服务器配置"
+
+#: settings/serializers/msg.py:233 settings/serializers/msg.py:271
+msgid "Invalid choice"
+msgstr "无效的选项"
+
+#: settings/serializers/msg.py:250
+msgid "Enter a valid server address"
+msgstr "请输入有效的服务器地址"
+
+#: settings/serializers/msg.py:267
+msgid "Implicit TLS and STARTTLS cannot be enabled together"
+msgstr "隐式 TLS 和 STARTTLS 不能同时启用"
+
+#: settings/serializers/msg.py:258
+msgid "Enter a valid email address."
+msgstr "请输入有效的邮箱地址。"
 
 #: authentication/services/connection_token.py terminal/agent_service.py
 msgid "MCP connections do not support face verification or online face monitoring. Use Web Terminal."
@@ -21527,7 +21663,11 @@ msgstr "访问控制规则正在引用此流程，请先解除引用再归档。
 msgid "This workflow has unfinished tickets. Finish them before archiving."
 msgstr "此流程还有未办结的工单，请在工单办结后归档。"
 
-#: tickets/serializers/workflow.py
+#: tickets/serializers/workflow.py tickets/workflow/publication.py
+msgid "This workflow is archived and cannot be edited or published. Refresh the page to view it."
+msgstr "流程已归档，无法修改或发布，请刷新页面查看。"
+
+#: tickets/workflow/engine.py
 msgid "Archived workflows are read-only."
 msgstr "已归档的流程为只读。"
 
@@ -21540,3 +21680,75 @@ msgstr "已启用"
 msgctxt "workflow status"
 msgid "Disabled"
 msgstr "已禁用"
+
+#: notifications/user_created_template.py
+msgid "User created successfully"
+msgstr "创建用户成功"
+
+#: notifications/user_created_template.py
+msgid "Invalid user placeholder syntax"
+msgstr "用户变量占位符格式不正确"
+
+#: notifications/user_created_template.py
+msgid "Email subjects cannot contain line breaks"
+msgstr "邮件主题不能包含换行符"
+
+#: notifications/user_created_template.py
+msgid "Unable to save the notification template"
+msgstr "无法保存通知模板"
+
+#: notifications/template_preview.py
+msgid "Invalid notification template"
+msgstr "通知模板无效"
+
+#: notifications/api/notifications.py
+msgid "Unable to preview the notification template"
+msgstr "无法预览通知模板"
+
+#: notifications/api/notifications.py
+msgid "Unable to load the notification template"
+msgstr "无法加载通知模板"
+
+#: xpack/plugins/cloud/serializers/task.py:141
+msgid "Use the instance name (append a unique ID if the name is taken)"
+msgstr "使用实例名称（重名时追加唯一标识）"
+
+#: xpack/plugins/cloud/serializers/task.py:145
+msgid "Auto-match by host OS (Windows or Linux) or database engine"
+msgstr "按主机系统（Windows 或 Linux）或数据库引擎自动匹配"
+
+#: accounts/models/automations/change_secret.py
+msgid "Account matching"
+msgstr "匹配方式"
+
+#: accounts/models/automations/change_secret.py
+msgid "Specified accounts"
+msgstr "指定账号"
+
+#: accounts/models/automations/change_secret.py
+msgid "Exclude accounts"
+msgstr "排除账号"
+
+#: accounts/models/automations/change_secret.py
+msgid "Match regex"
+msgstr "正则匹配"
+
+#: accounts/models/automations/change_secret.py
+msgid "Exclude regex matches"
+msgstr "正则排除"
+
+#: accounts/models/automations/change_secret.py
+msgid "Each regular expression must be at most 256 characters."
+msgstr "每条正则表达式最多可输入 256 个字符。"
+
+#: accounts/models/automations/change_secret.py
+msgid "Invalid or unsupported regular expression."
+msgstr "正则表达式无效或包含不支持的语法。"
+
+#: accounts/models/automations/change_secret.py
+msgid "A standalone * is invalid. Use .* to match all usernames."
+msgstr "星号 * 不能单独使用。要匹配所有用户名，请输入 .*"
+
+#: settings/serializers/feature.py:336
+msgid "Unknown field"
+msgstr "未知字段"

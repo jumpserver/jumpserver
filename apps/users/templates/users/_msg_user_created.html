@@ -1,12 +1,12 @@
 {% load i18n %}
 
 <p>
-    {{ honorific }}
+    {% trans 'Hello' %}
 </p>
 
 <div>
     <p>
-        {{ content | safe }}
+        {% trans 'Your account has been created successfully' %}
     </p>
     <p>
         {% trans 'Username' %}: {{ username }} <br/>

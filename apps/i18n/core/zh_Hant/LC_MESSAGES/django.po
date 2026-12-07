@@ -4056,6 +4056,18 @@ msgstr ""
 "Verify Full：我希望我的資料被加密，我接受負擔。我想確保我連接到我信任的伺服"
 "器，並且它是我指定的伺服器。"
 
+#: assets/serializers/asset/database.py:98
+msgid "Upload the private key that matches the client certificate."
+msgstr "請上傳與用戶端證書相符的用戶端金鑰。"
+
+#: assets/serializers/asset/database.py:102
+msgid "Upload the client certificate that matches the private key."
+msgstr "請上傳與用戶端金鑰相符的用戶端證書。"
+
+#: assets/serializers/asset/database.py:129
+msgid "Upload an unencrypted PEM private key matching the client certificate (maximum 64 KiB)."
+msgstr "請上傳與用戶端證書相符的未加密 PEM 私密金鑰（最大 64 KiB）。"
+
 #: assets/serializers/asset/ds.py:18
 msgid ""
 "The domain part used by the directory service (e.g., AD) and appended to the "
@@ -6867,7 +6879,7 @@ msgstr "文件"
 
 #: common/serializers/fields.py:139
 msgid "Invalid data type"
-msgstr "无效的数据"
+msgstr "資料類型無效"
 
 #: common/serializers/fields.py:154
 #, python-brace-format
@@ -18993,3 +19005,135 @@ msgstr "請輸入完整的 HTTP 或 HTTPS MCP 位址，不含身分憑證、結�
 #: settings/serializers/mcp.py:59
 msgid "Configure a valid HTTP or HTTPS Site URL in Basic settings first."
 msgstr "請先在基本設定中設定有效的 HTTP 或 HTTPS 網站位址。"
+
+#: settings/api/email.py:133
+msgid "Email server authentication failed"
+msgstr "郵件伺服器驗證失敗"
+
+#: settings/api/email.py:135
+msgid "The email server rejected the sender"
+msgstr "郵件伺服器拒絕了寄件者地址"
+
+#: settings/api/email.py:137
+msgid "The email server rejected the recipient"
+msgstr "郵件伺服器拒絕了收件者地址"
+
+#: settings/api/email.py:139
+msgid "Unable to establish a secure connection to the email server"
+msgstr "無法與郵件伺服器建立安全連線"
+
+#: settings/api/email.py:141
+msgid "Unable to resolve the email server address"
+msgstr "無法解析郵件伺服器地址"
+
+#: settings/api/email.py:143
+msgid "Unable to connect to the email server"
+msgstr "無法連線至郵件伺服器"
+
+#: settings/api/email.py:145
+msgid "Unable to send the test email. Check the email server settings"
+msgstr "無法傳送測試郵件，請檢查郵件伺服器設定"
+
+#: settings/serializers/msg.py:233 settings/serializers/msg.py:271
+msgid "Invalid choice"
+msgstr "無效的選項"
+
+#: settings/serializers/msg.py:250
+msgid "Enter a valid server address"
+msgstr "請輸入有效的伺服器地址"
+
+#: settings/serializers/msg.py:267
+msgid "Implicit TLS and STARTTLS cannot be enabled together"
+msgstr "隱式 TLS 和 STARTTLS 不能同時啟用"
+
+#: settings/serializers/msg.py:258
+msgid "Enter a valid email address."
+msgstr "請輸入有效的電子郵件地址。"
+
+#: settings/serializers/security.py:27
+msgid "Set how long administrator passwords remain valid"
+msgstr "設定管理員密碼的有效天數"
+
+#: settings/serializers/security.py:34
+msgid "Set how long user passwords remain valid"
+msgstr "設定一般使用者密碼的有效天數"
+
+#: settings/serializers/security.py:115
+msgid "Allow only users who already exist in JumpServer to sign in"
+msgstr "僅允許 JumpServer 中已存在的使用者登入"
+
+#: settings/serializers/security.py:121
+msgid "Authenticate users only through the method associated with their source"
+msgstr "僅使用使用者來源對應的驗證方式進行登入驗證"
+
+#: settings/serializers/security.py:156
+msgid "Allow clock differences between the authenticator and server in 30-second steps"
+msgstr "允許驗證器與伺服器存在時間偏差，以 30 秒為一個時間區間"
+
+#: settings/serializers/security.py:163
+msgid "Reuse successful MFA verification for sensitive operations in the same session until it expires"
+msgstr "在同一登入工作階段中，敏感操作通過 MFA 後可在有效期內免除重複驗證"
+
+#: settings/serializers/security.py:197
+msgid "Disable inactive users based on their last login or API key use; 999 days or more disables this feature"
+msgstr "依最近登入或 API 金鑰使用時間自動停用不活躍使用者，999 天及以上會關閉此功能"
+
+#: settings/serializers/security.py:228
+msgid "Set how long a login or renewed session remains valid"
+msgstr "設定每次登入或工作階段續期後的有效時間"
+
+#: settings/serializers/security.py:234
+msgid "Allow eligible requests to extend the login session"
+msgstr "允許符合條件的請求自動延長登入工作階段"
+
+#: settings/serializers/security.py:248
+msgid "Require a new login after the maximum session duration; 0 means unlimited"
+msgstr "達到最長登入時間後需要重新登入，0 表示不限制"
+
+#: settings/serializers/security.py:255
+msgid "Lock the client after the idle timeout; 0 disables automatic locking"
+msgstr "閒置達到設定時間後鎖定用戶端，0 表示關閉自動鎖定"
+
+#: settings/serializers/security.py:262
+msgid "Lock the console and Web terminal after the idle timeout; 0 disables automatic locking"
+msgstr "閒置達到設定時間後鎖定控制台和 Web 終端機，0 表示關閉自動鎖定"
+
+#: settings/serializers/security.py:297
+msgid "Sign out 10 seconds after all console and Web terminal pages for this login close"
+msgstr "關閉本次登入的所有控制台和 Web 終端機頁面後，10 秒後登出"
+
+#: jumpserver/conf.py users/notifications.py
+msgid "User created successfully"
+msgstr "用戶建立成功"
+
+#: notifications/serializers/notifications.py notifications/user_created_template.py
+msgid "Invalid user placeholder syntax"
+msgstr "使用者變數的預留位置格式不正確"
+
+#: notifications/serializers/notifications.py
+msgid "Email subjects cannot contain line breaks"
+msgstr "郵件主旨不能包含換行符號"
+
+#: notifications/user_created_template.py
+msgid "Unable to save the notification template"
+msgstr "無法儲存通知範本"
+
+#: notifications/serializers/notifications.py notifications/template_preview.py
+msgid "Invalid notification template"
+msgstr "通知範本無效"
+
+#: notifications/api/notifications.py
+msgid "Unable to preview the notification template"
+msgstr "無法預覽通知範本"
+
+#: notifications/api/notifications.py
+msgid "Unable to load the notification template"
+msgstr "無法載入通知範本"
+
+#: xpack/plugins/cloud/serializers/task.py:141
+msgid "Use the instance name (append a unique ID if the name is taken)"
+msgstr "使用執行個體名稱（名稱重複時附加唯一識別碼）"
+
+#: xpack/plugins/cloud/serializers/task.py:145
+msgid "Auto-match by host OS (Windows or Linux) or database engine"
+msgstr "依主機系統（Windows 或 Linux）或資料庫引擎自動比對"
