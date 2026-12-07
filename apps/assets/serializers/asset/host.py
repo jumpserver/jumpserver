@@ -2,10 +2,10 @@ from django.utils.translation import gettext_lazy as _
 
 from assets.models import Host
 from assets.validators import validate_ip_or_hostname
-from .common import AssetSerializer
+from .common import AssetBulkListSerializer, AssetSerializer
 from .info.gathered import HostGatheredInfoSerializer
 
-__all__ = ['HostSerializer']
+__all__ = ['HostSerializer', 'HostBulkCreateSerializer']
 
 
 class HostSerializer(AssetSerializer):
@@ -25,3 +25,8 @@ class HostSerializer(AssetSerializer):
                 'label': _("IP/Host")
             },
         }
+
+
+class HostBulkCreateSerializer(HostSerializer):
+    class Meta(HostSerializer.Meta):
+        list_serializer_class = AssetBulkListSerializer

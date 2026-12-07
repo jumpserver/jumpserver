@@ -14,7 +14,7 @@ from assets.clickhouse import (
 from common.const import UUID_PATTERN
 from common.serializers import (
     WritableNestedModelSerializer, SecretReadableMixin,
-    CommonModelSerializer, MethodSerializer, ResourceLabelsMixin
+    AdaptedBulkListSerializer, CommonModelSerializer, MethodSerializer, ResourceLabelsMixin
 )
 from common.serializers.common import DictSerializer
 from common.serializers.fields import LabeledChoiceField, ObjectRelatedField
@@ -163,6 +163,17 @@ class NodeDisplaySerializer(serializers.ListField):
 
     def to_representation(self, data):
         return data
+
+
+class AssetBulkListSerializer(AdaptedBulkListSerializer):
+    @atomic
+    def create(self, validated_data):
+        assets = []
+        for row, attrs in zip(self.initial_data, validated_data, strict=True):
+            # Nested protocols are saved from the child serializer's original input.
+            self.child.initial_data = row
+            assets.append(self.child.create(attrs))
+        return assets
 
 
 class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, WritableNestedModelSerializer):
