@@ -19482,3 +19482,22 @@ msgstr ""
 "them locally, turn off \"Ansible Docker isolation\" under System settings > "
 "Feature settings > Job center. Set the executor address and SSH credentials "
 "before turning isolation on."
+
+#: terminal/const.py:90
+msgctxt "session type"
+msgid "Normal"
+msgstr "Normal"
+
+#: tickets/workflow/const.py:6
+msgctxt "workflow status"
+msgid "Enabled"
+msgstr "Enabled"
+
+#: tickets/workflow/const.py:7
+msgctxt "workflow status"
+msgid "Disabled"
+msgstr "Disabled"
+
+#: tickets/workflow/const.py:8
+msgid "Archived"
+msgstr "Archived"

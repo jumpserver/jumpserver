@@ -19137,3 +19137,22 @@ msgstr "使用執行個體名稱（名稱重複時附加唯一識別碼）"
 #: xpack/plugins/cloud/serializers/task.py:145
 msgid "Auto-match by host OS (Windows or Linux) or database engine"
 msgstr "依主機系統（Windows 或 Linux）或資料庫引擎自動比對"
+
+#: terminal/const.py:90
+msgctxt "session type"
+msgid "Normal"
+msgstr "正常"
+
+#: tickets/workflow/const.py:6
+msgctxt "workflow status"
+msgid "Enabled"
+msgstr "已啟用"
+
+#: tickets/workflow/const.py:7
+msgctxt "workflow status"
+msgid "Disabled"
+msgstr "已停用"
+
+#: tickets/workflow/const.py:8
+msgid "Archived"
+msgstr "已封存"

@@ -19410,3 +19410,22 @@ msgstr "Использовать имя экземпляра (при совпа�
 #: xpack/plugins/cloud/serializers/task.py:145
 msgid "Auto-match by host OS (Windows or Linux) or database engine"
 msgstr "Автоподбор по ОС хоста (Windows или Linux) или движку базы данных"
+
+#: terminal/const.py:90
+msgctxt "session type"
+msgid "Normal"
+msgstr "Нормальный"
+
+#: tickets/workflow/const.py:6
+msgctxt "workflow status"
+msgid "Enabled"
+msgstr "Включён"
+
+#: tickets/workflow/const.py:7
+msgctxt "workflow status"
+msgid "Disabled"
+msgstr "Отключён"
+
+#: tickets/workflow/const.py:8
+msgid "Archived"
+msgstr "В архиве"

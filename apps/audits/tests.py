@@ -17,6 +17,13 @@ from audits.tasks import batch_delete, delete_expired_commands_by_day
 from tickets.models import Ticket
 
 
+class OperateLogResourceTypeTestCase(SimpleTestCase):
+    def test_legacy_replay_name_uses_the_current_language(self):
+        with translation.override('ja'):
+            log = OperateLog(resource_type='会话录像')
+            self.assertEqual(log.resource_type_display, translation.gettext('Session replay'))
+
+
 class OperateLogRedactionTestCase(SimpleTestCase):
     def setUp(self):
         self.handler = object.__new__(OperatorLogHandler)
