@@ -15,7 +15,7 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 
 from acls.models import LoginACL, LoginAssetACL, CommandFilterACL
 from acls.serializers.login_asset_acl import LoginAssetACLSerializer
-from assets.models import Asset, Node
+from assets.models import Asset, Node, Protocol
 from authentication.models import ConnectionToken
 from orgs.models import Organization
 from orgs.utils import tmp_to_org, tmp_to_root_org
@@ -48,6 +48,9 @@ def import_ticket(ticket_id):
 
 
 class WorkflowBusinessTests(TestCase):
+    applicant: User
+    alice: User
+
     setUpTestData = classmethod(fixtures.WorkflowTests.setUpTestData.__func__)
 
     def setUp(self):
@@ -157,25 +160,53 @@ class WorkflowBusinessTests(TestCase):
         self.assertEqual(custom.active_version.nodes.get(key='review').name, 'Review')
         self.assertEqual(generated.active_version.nodes.get(key='review').name, 'Review')
 
-    def test_asset_grant_uses_snapshot_and_only_final_approval(self):
+    def test_asset_grant_uses_snapshot_and_only_final_approval(self) -> None:
+        from accounts.models import Account
+        from perms.const import ActionChoices
+        from tickets.plugins import get_ticket_plugin
         ticket = self.ticket(self.workflow(levels=2))
+        Protocol.objects.create(asset=self.asset, name='svnc', port=5922)
+        Protocol.objects.create(asset=self.asset, name='ssh', port=22)
+        account = Account.objects.create(asset=self.asset, name='root', username='root')
+        actions = ActionChoices.connect | ActionChoices.upload
+        ticket.request_data.update(apply_protocols=['svnc'], apply_actions=actions)
+        ticket.save(update_fields=['request_data'])
         instance = submit_ticket(ticket)
         self.assertFalse(ticket.ticket_steps.exists())
         self.engine.approve(self.task(instance), self.alice)
         self.assertFalse(AssetPermission.objects.filter(pk=ticket.pk).exists())
         self.later_asset.nodes.add(self.node)
         Ticket.objects.filter(pk=ticket.pk).update(
-            request_data={**ticket.request_data, 'apply_accounts': ['administrator'], 'apply_actions': 128})
+            request_data={**ticket.request_data, 'apply_accounts': ['administrator'], 'apply_actions': 128,
+                          'apply_protocols': ['ssh']})
         self.engine.approve(self.task(instance), self.alice)
         ticket.refresh_from_db()
         self.assertEqual((ticket.state, ticket.status), ('approved', 'closed'))
         grant = AssetPermission.objects.get(pk=ticket.pk)
         self.assertEqual(grant.accounts, ['root'])
-        self.assertEqual(grant.actions, 2)
+        self.assertEqual(grant.actions, actions)
+        self.assertEqual(grant.protocols, ['svnc'])
+        self.assertEqual(ConnectionToken.get_user_permed_account(
+            self.applicant, self.asset, account.alias, 'svnc'), account)
+        self.assertIsNone(ConnectionToken.get_user_permed_account(self.applicant, self.asset, account.alias, 'ssh'))
+        with override('en'):
+            items = {item['name']: item['value'] for item in get_ticket_plugin('apply_asset').request_items(ticket)}
+            self.assertEqual(items['apply_protocols'], ['JumpVNC desktop'])
+            self.assertEqual(items['apply_actions'], 'Connect, Upload')
         self.assertEqual(list(grant.assets.values_list('pk', flat=True)), [self.asset.pk])
         self.assertFalse(grant.nodes.exists())
         self.assertEqual(list(grant.users.values_list('pk', flat=True)), [self.applicant.pk])
         self.assertEqual(instance.events.filter(type='action.executed').count(), 1)
+
+    def test_scoped_grant_fails_if_the_selected_protocol_was_removed(self) -> None:
+        protocol = Protocol.objects.create(asset=self.asset, name='svnc', port=5922)
+        ticket = self.ticket()
+        ticket.request_data['apply_protocols'] = ['svnc']
+        ticket.save(update_fields=['request_data'])
+        instance = submit_ticket(ticket)
+        protocol.delete()
+        self.assertEqual(self.engine.approve(self.task(instance), self.alice).state, 'error')
+        self.assertFalse(AssetPermission.objects.filter(pk=ticket.pk).exists())
 
     def test_deleted_asset_rolls_back_effect_and_records_error(self):
         ticket = self.ticket()
@@ -975,7 +1006,7 @@ class WorkflowBusinessTests(TestCase):
             self.assertEqual(request(WorkflowInstanceViewSet, 'retrieve', instance.pk).status_code, 404)
             self.assertEqual(request(WorkflowInstanceViewSet, 'events', instance.pk).status_code, 404)
 
-    def test_asset_acl_combines_unique_workflows_before_releasing_connections(self):
+    def test_asset_acl_combines_unique_workflows_before_releasing_connections(self) -> None:
         from authentication.services.connection_acl_batch import create_batch_reviews
         from tickets.serializers.ticket import TicketSerializer
         first = self.workflow('login_asset_confirm')
@@ -985,12 +1016,13 @@ class WorkflowBusinessTests(TestCase):
         rules = [LoginAssetACL.objects.create(
             name=name, action='accept', review_enabled=True, workflow=workflow,
         ) for name, workflow in [('A', first), ('B', first), ('C', second)]]
+        connections = [(self.asset, 'ssh', 'web_cli'), (self.later_asset, 'svnc', 'svnc_client')]
         tokens = [ConnectionToken.objects.create(
-            user=self.applicant, asset=asset, account='root', protocol='ssh',
-            connect_method='web_cli', is_active=False,
+            user=self.applicant, asset=asset, account='root', protocol=protocol,
+            connect_method=method, is_active=False,
             acl_context={'username': 'root', 'review_acls': [str(rule.pk) for rule in rules],
                          'requirements': {'review': 'pending', 'push_account': 'pending'}},
-        ) for asset in (self.asset, self.later_asset)]
+        ) for asset, protocol, method in connections]
         create_batch_reviews(tokens)
         for token in tokens:
             token.refresh_from_db()
@@ -1000,7 +1032,11 @@ class WorkflowBusinessTests(TestCase):
         self.assertEqual(instance.version.nodes.filter(type='approval').count(), 2)
         self.assertEqual({asset['id'] for asset in instance.context['assets']},
                          {str(self.asset.pk), str(self.later_asset.pk)})
-        self.assertEqual(len(TicketSerializer.get_login_asset_connections(ticket)), 2)
+        self.assertEqual(
+            [(row['asset']['id'], row['protocol'], row['connect_method'])
+             for row in TicketSerializer.get_login_asset_connections(ticket)],
+            [(str(asset.pk), protocol, method) for asset, protocol, method in connections],
+        )
         configs = list(instance.version.nodes.filter(type='approval').values_list('config', flat=True))
         self.assertTrue(any(config['strategy'] == 'all' and config['timeout'] == 300 and config['allow_transfer']
                             for config in configs))

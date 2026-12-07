@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 #
 
+from collections.abc import ValuesView
+from typing import Any
+
 from django.db.models import F, Q
 from django.db.transaction import atomic
 from django.utils.translation import gettext_lazy as _
@@ -33,12 +36,17 @@ __all__ = [
     'AssetTaskSerializer', 'AssetsTaskSerializer', 'AssetProtocolsSerializer',
     'AssetDetailSerializer', 'DetailMixin', 'AssetAccountSerializer',
     'AccountSecretSerializer', 'AssetProtocolsPermsSerializer', 'AssetLabelSerializer',
-    'SyncPlatformProtocolsSerializer',
+    'SyncPlatformProtocolsSerializer', 'AssetProtocolOptionsSerializer',
 ]
 
 
 class SyncPlatformProtocolsSerializer(serializers.Serializer):
     platform_id = serializers.IntegerField()
+
+
+class AssetProtocolOptionsSerializer(serializers.Serializer):
+    assets = serializers.ListField(child=serializers.UUIDField(), default=list)
+    nodes = serializers.ListField(child=serializers.UUIDField(), default=list)
 
 
 class AssetProtocolsSerializer(serializers.ModelSerializer):
@@ -371,21 +379,22 @@ class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, Writa
         self._set_protocols_default()
         return super().is_valid(raise_exception=raise_exception)
 
-    def validate_protocols(self, protocols_data):
+    def validate_protocols(self, protocols_data: list[dict[str, Any]]) -> ValuesView[dict[str, Any]]:
         # 目的是去重
         protocols_data_map = {p['name']: p for p in protocols_data}
         for p in protocols_data:
             port = p.get('port', 0)
             if port is None or port < 0 or port > 65535:
-                error = p.get('name') + ': ' + _("port out of range (0-65535)")
+                error = p['name'] + ': ' + _("port out of range (0-65535)")
                 raise serializers.ValidationError(error)
 
         platform = self._asset_platform
-        if 'svnc' in protocols_data_map and (
-            not Platform.supports_svnc(platform.category, platform.type)
-            or not platform.protocols.filter(name='svnc').exists()
-        ):
-            raise serializers.ValidationError(_('Enable SVNC on the asset platform first.'))
+        if 'svnc' in protocols_data_map:
+            existing = (isinstance(self.instance, Asset) and self.instance.platform_id == platform.pk
+                        and self.instance.protocols.filter(name='svnc').exists())
+            if not platform.allows_asset_svnc(platform.protocols.filter(name='svnc').first(),
+                                              already_configured=existing):
+                raise serializers.ValidationError(_('Enable SVNC on the asset platform first.'))
         if CLICKHOUSE_HTTP_PROTOCOL in protocols_data_map:
             if (DatabaseTypes.CLICKHOUSE not in protocols_data_map
                     or not platform.protocols.filter(name=DatabaseTypes.CLICKHOUSE).exists()):
@@ -532,18 +541,19 @@ class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, Writa
         return instance
 
     @staticmethod
-    def sync_platform_protocols(instance, old_platform):
+    def sync_platform_protocols(instance: Asset, old_platform: Platform) -> None:
         platform = instance.platform
 
-        if str(old_platform.id) == str(instance.platform_id):
+        if old_platform.pk == platform.pk:
             return
 
         platform_protocols = {p.name: p for p in platform.protocols.all()}
-        if not Platform.supports_svnc(platform.category, platform.type):
+        if not platform.allows_asset_svnc(platform_protocols.get('svnc')):
             platform_protocols.pop('svnc', None)
-        protocols = set(instance.protocols.values_list('name', flat=True))
+        asset_protocols = Protocol.objects.filter(asset=instance)
+        protocols = set(asset_protocols.values_list('name', flat=True))
         if 'svnc' in protocols and 'svnc' not in platform_protocols:
-            instance.protocols.filter(name='svnc').delete()
+            asset_protocols.filter(name='svnc').delete()
         objs = [
             Protocol(name=p.name, port=p.port, asset_id=instance.pk)
             for p in platform_protocols.values() if p.auto_assign_to_assets and p.name not in protocols

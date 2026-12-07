@@ -2,6 +2,8 @@
 from django.utils.translation import gettext
 import copy
 import json
+from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 from django.db import models
 from django.db.models import Q
@@ -9,10 +11,14 @@ from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.renderers import JSONRenderer
+from rest_framework.request import Request
 
 from orgs.utils import tmp_to_org
 from tickets.plugins import get_ticket_plugin
 from .errors import WorkflowConflict, WorkflowConfigurationError
+
+if TYPE_CHECKING:
+    from tickets.plugins.base import TicketPlugin
 
 
 def application_assets(request, org_id):
@@ -28,7 +34,8 @@ def application_assets(request, org_id):
     return assets
 
 
-def resource_availability(plugin, request, org_id, data=None):
+def resource_availability(plugin: "TicketPlugin", request: Request, org_id: str | UUID,
+                          data: dict[str, Any] | None = None) -> dict[str, Any]:
     if not plugin.resource_serializer:
         raise ValidationError(gettext('This ticket type does not support resource adjustment.'))
     data = data or request.query_params
@@ -64,7 +71,11 @@ def resource_availability(plugin, request, org_id, data=None):
         from accounts.const import SecretType
         accounts = accounts.filter(is_active=True, secret_type=SecretType.PASSWORD)
     empty = not assets.exists() or (bool(ids or nodes) and not accounts.exists())
-    return {'description_allowed': empty, 'has_assets': assets.exists()}
+    result: dict[str, Any] = {'description_allowed': empty, 'has_assets': assets.exists()}
+    if plugin.type == 'apply_asset':
+        from tickets.plugins.apply_asset.resources import protocol_options
+        result.update(protocol_options(selected.values_list('pk', flat=True)))
+    return result
 
 
 def validate_description(plugin, attrs, context):

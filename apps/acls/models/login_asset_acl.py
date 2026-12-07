@@ -1,5 +1,8 @@
 from hashlib import sha256
 from dataclasses import dataclass
+from collections.abc import Collection, Sequence
+from typing import TYPE_CHECKING
+from uuid import UUID
 
 from django.core.cache import cache
 from django.db import models, transaction
@@ -13,6 +16,12 @@ from ..const import ActionChoices
 from common.utils import get_logger
 from orgs.utils import tmp_to_org
 from .base import UserAssetAccountBaseACL
+
+if TYPE_CHECKING:
+    from assets.models import Asset
+    from authentication.models import ConnectionToken
+    from tickets.models import Ticket, Workflow
+    from users.models import User
 
 logger = get_logger(__name__)
 
@@ -219,7 +228,12 @@ class LoginAssetACL(UserAssetAccountBaseACL):
             transaction.on_commit(lambda key=key, timeout=acl.review_duration * 3600: cls._cache_review(key, str(ticket.id), timeout))
 
     @transaction.atomic
-    def create_login_asset_review_ticket(self, user, asset, account_username, assignees, org_id, workflow=None, *, review_acls=None, reason='', connections=None):
+    def create_login_asset_review_ticket(
+        self, user: 'User', asset: 'Asset', account_username: str, assignees: Collection['User'],
+        org_id: UUID | str, workflow: 'Workflow | None' = None, *,
+        review_acls: Collection['LoginAssetACL'] | None = None, reason: str = '',
+        connections: Sequence[tuple['ConnectionToken', Collection['LoginAssetACL']]] | None = None,
+    ) -> 'Ticket':
         from tickets.const import TicketType
         from tickets.models import Ticket
         title = _('Login asset confirm') + ' ({})'.format(user)
@@ -248,13 +262,14 @@ class LoginAssetACL(UserAssetAccountBaseACL):
             if len(connections) > 1:
                 data['title'] += ' ({})'.format(len(connections))
             data['meta']['login_asset_connections'] = [
-                {'token_id': str(token.pk), 'asset_id': str(token.asset_id),
+                {'token_id': str(token.pk), 'asset_id': str(token.asset.pk),
                  'asset_name': token.asset.name, 'asset_address': token.asset.address,
                  'account': token.acl_context['username'],
+                 'protocol': token.protocol, 'connect_method': token.connect_method,
                  'reason': token.acl_context.get('reason', '') or token.comment or '',
                  'reviews': [
                      {'acl_id': str(rule.pk), 'cache_key': rule.get_review_cache_key(
-                         user.pk, token.asset_id, token.acl_context['username'],
+                         user.pk, token.asset.pk, token.acl_context['username'],
                      )} for rule in rules
                  ]}
                 for token, rules in connections
@@ -262,7 +277,7 @@ class LoginAssetACL(UserAssetAccountBaseACL):
         if connections and len(connections) > 1:
             data['comment'] = '\n\n'.join(
                 '{}: {} ({})\n{}: {}\n{}: {}'.format(
-                    _('Asset'), token.asset.name, token.asset_id,
+                    _('Asset'), token.asset.name, token.asset.pk,
                     _('Account'), token.acl_context['username'],
                     _('Connection reason'), token.acl_context.get('reason', '') or '-',
                 ) for token, connection_rules in connections
@@ -277,7 +292,7 @@ class LoginAssetACL(UserAssetAccountBaseACL):
         acl_reviewers = None
         if workflow is None:
             assignees = self.get_review_assignees(ordered_rules)
-            workflow_rules = [rule for rule in ordered_rules if rule.workflow_id]
+            workflow_rules = [rule for rule in ordered_rules if rule.workflow]
             workflows = [rule.workflow for rule in workflow_rules]
             reviewers = {
                 index: [str(user.pk) for user in self.filter_available_reviewers(

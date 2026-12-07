@@ -11,6 +11,7 @@ from django_filters import rest_framework as drf_filters
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.status import HTTP_200_OK
 
@@ -20,10 +21,11 @@ from assets import serializers
 from assets.clickhouse import CLICKHOUSE_HTTP_PROTOCOL
 from assets.exceptions import NotSupportedTemporarilyError
 from assets.filters import IpInFilterBackend, NodeFilterBackend
-from assets.models import Asset, Gateway, Platform, Protocol
+from assets.models import Asset, Gateway, Node, Platform, Protocol
 from assets.tasks import test_assets_connectivity_manual, update_assets_hardware_info_manual
 from assets.utils.cidr import filter_assets_by_cidrs
 from assets.const import AllTypes, Category
+from assets.const import Protocol as ProtocolName
 from common.api import SuggestionMixin
 from common.drf.filters import BaseFilterSet, AttrRulesFilterBackend
 from common.utils import get_logger, is_uuid
@@ -225,6 +227,7 @@ class BaseAssetViewSet(OrgBulkModelViewSet):
         ("gateways", "assets.view_gateway"),
         ("accounts", "assets.view_account"),
         ("spec_info", "assets.view_asset"),
+        ("protocol_options", "assets.view_asset"),
         ("gathered_info", "assets.view_asset"),
         ("sync_platform_protocols", "assets.change_asset"),
     )
@@ -282,6 +285,23 @@ class BaseAssetViewSet(OrgBulkModelViewSet):
 class AssetViewSet(SuggestionMixin, BaseAssetViewSet):
     # Core rejects direct creation on /assets/assets/; use a typed asset API.
     chat_ai_excluded_actions = ('create',)
+
+    @extend_schema(request=serializers.AssetProtocolOptionsSerializer, responses=serializers.ProtocolSerializer(many=True))
+    @action(methods=['post'], detail=False, url_path='protocol-options')
+    def protocol_options(self, request: Request) -> Response:
+        serializer = serializers.AssetProtocolOptionsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        scope = serializer.validated_data
+        options = ProtocolName.protocols()
+        if not scope['assets'] and not scope['nodes']:
+            return Response([p for p in options if p['value'] != ProtocolName.svnc])
+        selected = Q(pk__in=scope['assets'])
+        if scope['nodes']:
+            nodes = Node.objects.filter(pk__in=scope['nodes'])
+            selected |= Q(pk__in=Node.get_nodes_all_assets(*nodes))
+        assets = self.get_queryset().filter(selected)
+        names = set(Protocol.objects.filter(asset__in=assets).order_by().values_list('name', flat=True).distinct())
+        return Response([p for p in options if p['value'] in names])
 
     @action(methods=["GET"], detail=True, url_path="platform")
     def platform(self, *args, **kwargs):

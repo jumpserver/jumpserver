@@ -11,7 +11,8 @@ from accounts.exceptions import VaultUnavailableException
 from accounts.models import Account, AccountTemplate
 from assets.const import Protocol
 from assets.const.host import HostTypes
-from assets.models import Asset, Host, Platform
+from assets.models import Asset, Host, Node, Platform, PlatformProtocol
+from assets.models import Protocol as AssetProtocol
 from assets.serializers.platform import PlatformProtocolSerializer
 from authentication.models import ConnectionToken
 from authentication.serializers import ConnectionTokenSecretSerializer
@@ -36,6 +37,49 @@ class SVNCPlatformTests(APITestCase):
         user.system_roles.add(BuiltinRole.system_admin.get_role())
         self.client.force_authenticate(user)
         self.svnc = {'name': 'svnc', 'port': 5922}
+
+    def test_new_assets_require_an_opted_in_platform_but_existing_endpoints_can_be_edited(self) -> None:
+        with tmp_to_org(Organization.default()):
+            platform = Platform.objects.get(name='Linux', internal=True)
+            required = [{'name': p.name, 'port': p.port} for p in PlatformProtocol.objects.filter(platform=platform)
+                        if p.primary or p.required]
+            data = {'name': 'Scoped host', 'address': '192.0.2.8', 'platform': platform.pk,
+                    'protocols': [*required, self.svnc]}
+            url = '/api/v1/assets/hosts/'
+            legacy = Host.objects.create(name='Existing host', address='192.0.2.7', platform=platform)
+            AssetProtocol.objects.create(asset=legacy, **self.svnc)
+            self.client.credentials(HTTP_X_JMS_ORG=str(Organization.default().pk))
+            self.assertEqual(self.client.post(url, data, format='json').status_code, 400)
+            saved = self.client.patch(f'{url}{legacy.pk}/', {'protocols': [*required, {**self.svnc, 'port': 6922}]},
+                                      format='json')
+            self.assertEqual(saved.status_code, 200, saved.data)
+            self.assertEqual(AssetProtocol.objects.get(asset=legacy, name='svnc').port, 6922)
+            opted_in = Platform.objects.create(name='JumpVNC host', category='host', type='linux')
+            PlatformProtocol.objects.create(platform=opted_in, **self.svnc)
+            data.update(platform=opted_in.pk, protocols=[self.svnc])
+            created = self.client.post(url, data, format='json')
+            self.assertEqual(created.status_code, 201, created.data)
+
+    def test_permission_protocol_options_follow_selected_assets_and_nodes(self) -> None:
+        with tmp_to_org(Organization.default()):
+            platform = Platform.objects.get(name='Linux', internal=True)
+            ordinary = Host.objects.create(name='Shell', address='192.0.2.10', platform=platform)
+            desktop = Host.objects.create(name='Desktop', address='192.0.2.11', platform=platform)
+            AssetProtocol.objects.create(asset=ordinary, name='ssh', port=22)
+            AssetProtocol.objects.create(asset=desktop, **self.svnc)
+            node = Node.org_root().create_child('Desktop hosts')
+            desktop.nodes.add(node)
+            url = '/api/v1/assets/assets/protocol-options/'
+
+            def options(scope: dict[str, list[str]]) -> set[str]:
+                response = self.client.post(url, scope, format='json')
+                self.assertEqual(response.status_code, 200, response.data)
+                return {p['value'] for p in response.data}
+
+            self.assertNotIn('svnc', options({}))
+            self.assertEqual(options({'assets': [str(ordinary.pk)]}), {'ssh'})
+            self.assertEqual(options({'nodes': [str(node.pk)]}), {'svnc'})
+            self.assertEqual(options({'assets': [str(ordinary.pk)], 'nodes': [str(node.pk)]}), {'svnc', 'ssh'})
 
     def test_platform_and_protocol_creation_follow_the_host_type(self):
         for category, tp, allowed in (

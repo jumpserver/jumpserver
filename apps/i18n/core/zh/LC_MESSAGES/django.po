@@ -21785,3 +21785,21 @@ msgstr "JumpVNC 连接票据无效。"
 
 msgid "JumpVNC is unavailable for this connection."
 msgstr "此连接无法使用 JumpVNC。"
+
+msgid "Select protocols supported by every selected asset."
+msgstr "请选择所有已选资产均支持的协议。"
+
+msgid "Copy"
+msgstr "复制"
+
+msgid "Paste"
+msgstr "粘贴"
+
+msgid "JumpVNC desktop"
+msgstr "JumpVNC 远程桌面"
+
+msgid "SSH terminal"
+msgstr "SSH 终端"
+
+msgid "RDP desktop"
+msgstr "RDP 远程桌面"
