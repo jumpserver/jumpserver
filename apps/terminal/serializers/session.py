@@ -1,5 +1,4 @@
-from collections.abc import Iterable
-from functools import lru_cache
+from functools import cache
 
 from django.conf import settings
 from django.utils import translation
@@ -307,7 +306,7 @@ class SessionSerializer(BulkOrgResourceModelSerializer):
         return super().update(instance, validated_data)
 
 
-@lru_cache(maxsize=1)
+@cache
 def _virtual_account_names() -> dict[str, AliasAccount]:
     # Components store the display name in the language used to fetch credentials.
     names = {'動的コード': AliasAccount.USER}  # Former Japanese translation.
@@ -318,33 +317,26 @@ def _virtual_account_names() -> dict[str, AliasAccount]:
     return names
 
 
-class MySessionListSerializer(serializers.ListSerializer):
-    def to_representation(self, data: Iterable[Session]) -> list[dict]:
-        rows = super().to_representation(data)
-        candidates = []
-        names = _virtual_account_names()
-        for row in rows:
-            name, sep, username = row['account'].partition('(')
-            if sep and username.endswith(')') and name in names:
-                candidates.append((row, names[name], sep + username))
-
-        # A real account can have the same name, even if it has since been deleted.
-        ids = [row['account_id'] for row, _, _ in candidates if is_uuid(row['account_id'])]
-        existing = Account.objects.filter(pk__in=ids).values_list('id', flat=True)
-        historical = Account.history.filter(id__in=ids).order_by().values_list('id', flat=True)
-        asset_accounts = {str(pk) for pk in existing.order_by().union(historical)}
-        for row, alias, suffix in candidates:
-            if row['account_id'] not in asset_accounts:
-                row['account_display'] = f'{alias.label}{suffix}'
-        return rows
-
-
 class MySessionSerializer(SessionSerializer):
-    account_display = serializers.CharField(source='account', read_only=True)
+    account_display = serializers.SerializerMethodField()
 
     class Meta(SessionSerializer.Meta):
         fields = [*SessionSerializer.Meta.fields, 'account_display']
-        list_serializer_class = MySessionListSerializer
+
+    @staticmethod
+    def get_account_display(session: Session) -> str:
+        account = session.account
+        name, _, username = account.partition('(')
+        alias = _virtual_account_names().get(name)
+        if not alias or not username.endswith(')'):
+            return account
+        # Keep the original name of a real account, even after it has been deleted.
+        if is_uuid(session.account_id):
+            current = Account.objects.filter(pk=session.account_id).order_by().values_list('id')
+            history = Account.history.filter(id=session.account_id).order_by().values_list('id')
+            if current.union(history).exists():
+                return account
+        return account.replace(name, str(alias.label), 1)
 
 
 class SessionDisplaySerializer(SessionSerializer):
