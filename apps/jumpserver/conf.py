@@ -761,6 +761,13 @@ class Config(dict):
         'SYSLOG_FACILITY': 'user',
         'SYSLOG_SOCKTYPE': 2,
 
+        'SYSLOG_USE_SSL': False,
+        'SYSLOG_SSL_VERIFY': True,
+        'SYSLOG_SSL_CA': '',
+        'SYSLOG_SSL_CERT': '',
+        'SYSLOG_SSL_KEY': '',
+        'SYSLOG_SSL_SERVER_HOSTNAME': '',
+
         'PERM_EXPIRED_CHECK_PERIODIC': 60 * 60,
         'PERM_EXPIRED_NOTICE_DAYS': 3,
         'USER_EXPIRED_FIRST_NOTICE_DAYS': 5,
