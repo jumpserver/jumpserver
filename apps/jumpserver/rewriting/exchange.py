@@ -40,7 +40,12 @@ class EmailBackend(BaseEmailBackend):
                     username=self.username, password=self.password
                 )
             )
-            self._connection = Account(self.username, config=config, access_type=DELEGATE)
+            mailbox = self.username
+            if '@' not in mailbox:
+                mailbox = settings.EMAIL_FROM
+                if not mailbox:
+                    raise ValueError('A sender email address is required for this Exchange login.')
+            self._connection = Account(mailbox, config=config, access_type=DELEGATE)
             return True
         except TransportError:
             if not self.fail_silently:
