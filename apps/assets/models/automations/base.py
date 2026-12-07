@@ -193,7 +193,7 @@ class AutomationExecution(OrgModelMixin):
         return bool(self.date_finished)
 
     @property
-    def is_success(self):
+    def is_success(self) -> bool:
         return self.status == Status.success
 
     @property

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 #
+import datetime as dt
 import os
 import uuid
 
@@ -41,7 +42,7 @@ class CeleryTask(models.Model):
         self.__summary = value
 
     @staticmethod
-    def compute_state_color(states: list, default_count=5):
+    def compute_state_color(states: list[str], default_count: int = 5) -> str:
         color = 'green'
         states = states[:default_count]
         if not states:
@@ -91,22 +92,22 @@ class CeleryTaskExecution(models.Model):
     date_finished = models.DateTimeField(null=True, verbose_name=_('Date finished'))
 
     @property
-    def time_cost(self):
+    def time_cost(self) -> float | None:
         if self.date_finished and self.date_start:
             return (self.date_finished - self.date_start).total_seconds()
         return None
 
     @property
-    def timedelta(self):
+    def timedelta(self) -> dt.timedelta | None:
         if self.date_start and self.date_finished:
             return self.date_finished - self.date_start
         return None
 
     @property
-    def is_success(self):
+    def is_success(self) -> bool:
         return self.state == 'SUCCESS'
 
-    def set_creator_if_need(self):
+    def set_creator_if_need(self) -> None:
         from ops.models import Job
         if self.creator:
             return

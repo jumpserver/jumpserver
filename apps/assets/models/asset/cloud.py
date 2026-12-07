@@ -4,7 +4,7 @@ from .common import Asset
 
 
 class Cloud(Asset):
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
     class Meta:

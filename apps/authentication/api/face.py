@@ -3,6 +3,7 @@ from django.utils.translation import gettext, gettext as _
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.generics import CreateAPIView, RetrieveAPIView
 from rest_framework.permissions import AllowAny
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import ValidationError
 
@@ -61,7 +62,7 @@ class FaceCallbackApi(AuthMixin, CreateAPIView):
         return Response(status=200)
 
     @staticmethod
-    def get_face_cache_key(token):
+    def get_face_cache_key(token: str | None) -> str:
         return f"{FACE_CONTEXT_CACHE_KEY_PREFIX}_{token}"
 
     def _get_context_from_cache(self, token):
@@ -115,17 +116,17 @@ class FaceContextApi(AuthMixin, RetrieveAPIView, CreateAPIView):
     face_token_session_key = FACE_SESSION_KEY
 
     @staticmethod
-    def get_face_cache_key(token):
+    def get_face_cache_key(token: str | None) -> str:
         return f"{FACE_CONTEXT_CACHE_KEY_PREFIX}_{token}"
 
-    def new_face_context(self):
+    def new_face_context(self) -> str:
         return self.create_face_verify_context()
 
-    def post(self, request, *args, **kwargs):
+    def post(self, request: Request, *args: object, **kwargs: object) -> Response:
         token = self.new_face_context()
         return Response({'token': token})
 
-    def get(self, request, *args, **kwargs):
+    def get(self, request: Request, *args: object, **kwargs: object) -> Response:
         session_token = self.request.session.get(self.face_token_session_key)
         requested_token = self.request.query_params.get('token')
         if requested_token and requested_token != session_token:

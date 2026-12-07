@@ -1,4 +1,5 @@
-from uuid import uuid4
+from typing import TYPE_CHECKING
+from uuid import UUID, uuid4
 
 from django.db import models, transaction
 from django.utils.translation import gettext_lazy as _
@@ -8,8 +9,14 @@ from common.utils import get_request_ip, get_ip_city
 from common.utils.timezone import local_now_display
 from .base import UserBaseACL
 
+if TYPE_CHECKING:
+    from users.models import User
+
 
 class LoginACL(UserBaseACL):
+    if TYPE_CHECKING:
+        workflow_id: UUID | None
+
     workflow = models.ForeignKey(
         'tickets.Workflow', null=True, blank=True, on_delete=models.PROTECT,
         related_name='+', verbose_name=_('Workflow'),
@@ -21,13 +28,13 @@ class LoginACL(UserBaseACL):
         verbose_name = _('Login acl')
         abstract = False
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
-    def is_action(self, action):
+    def is_action(self, action: str) -> bool:
         return self.action == action
 
-    def is_user_in_reviewers(self, user):
+    def is_user_in_reviewers(self, user: User) -> bool:
         return self.reviewers.filter(id=user.id).exists()
     
     @transaction.atomic

@@ -1,10 +1,10 @@
 from collections import defaultdict
+from datetime import date, datetime, timedelta
 
 from django.core.cache import cache
 from django.db.models import Count, Max, F, CharField, Q
 from django.db.models.functions import Cast
 from django.http.response import JsonResponse
-from django.utils import timezone
 from django.utils.timesince import timesince
 from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import ValidationError
@@ -36,33 +36,33 @@ class DateTimeMixin:
         return current_org
 
     @lazyproperty
-    def days(self):
+    def days(self) -> int:
         try:
             return int(self.request.query_params.get('days', 1))
         except (TypeError, ValueError):
             raise ValidationError({'days': [_('A valid integer is required.')]}) from None
 
     @property
-    def days_to_datetime(self):
+    def days_to_datetime(self) -> datetime:
         days = self.days
         if days == 1:
             t = local_zero_hour()
         else:
-            t = local_zero_hour() - timezone.timedelta(days=days)
+            t = local_zero_hour() - timedelta(days=days)
         return t
 
     @lazyproperty
-    def date_start_end(self):
+    def date_start_end(self) -> tuple[datetime, datetime]:
         return self.days_to_datetime, local_now()
 
     @lazyproperty
-    def dates_list(self):
+    def dates_list(self) -> list[date]:
         return [
-            (local_now() - timezone.timedelta(days=i)).date()
+            (local_now() - timedelta(days=i)).date()
             for i in range(self.days - 1, -1, -1)
         ]
 
-    def get_dates_metrics_date(self):
+    def get_dates_metrics_date(self) -> list[str]:
         return [d.strftime('%m-%d') for d in self.dates_list] or ['0']
 
     def get_logs_queryset_filter(self, qs, query_field, is_timestamp=False):
@@ -201,19 +201,19 @@ class DatesLoginMetricMixin:
 
         return date_metrics_dict
 
-    def get_dates_metrics_total_count_active_users_and_assets(self):
+    def get_dates_metrics_total_count_active_users_and_assets(self) -> tuple[list[int], list[int]]:
         date_metrics_dict = self.get_date_metrics(
             Session.objects, 'date_start', ('user_id', 'asset_id')
         )
         return date_metrics_dict.get('user_id', []), date_metrics_dict.get('asset_id', [])
 
-    def get_dates_metrics_total_count_login(self):
+    def get_dates_metrics_total_count_login(self) -> list[int]:
         date_metrics_dict = self.get_date_metrics(
             UserLoginLog.objects, 'datetime', 'id'
         )
         return date_metrics_dict.get('id', [])
 
-    def get_dates_metrics_total_count_sessions(self):
+    def get_dates_metrics_total_count_sessions(self) -> list[int]:
         date_metrics_dict = self.get_date_metrics(
             Session.objects, 'date_start', 'id'
         )
@@ -264,27 +264,27 @@ class DatesLoginMetricMixin:
         return sessions
 
     @lazyproperty
-    def user_login_logs_amount(self):
+    def user_login_logs_amount(self) -> int:
         return self.login_logs_queryset.count()
 
     @lazyproperty
-    def user_login_success_logs_amount(self):
+    def user_login_success_logs_amount(self) -> int:
         return self.login_logs_queryset.filter(status=LoginStatusChoices.success).count()
 
     @lazyproperty
-    def user_login_amount(self):
+    def user_login_amount(self) -> int:
         return self.user_login_logs_on_the_system_queryset.values('username').distinct().count()
 
     @lazyproperty
-    def operate_logs_amount(self):
+    def operate_logs_amount(self) -> int:
         return self.operate_logs_queryset.count()
 
     @lazyproperty
-    def change_password_logs_amount(self):
+    def change_password_logs_amount(self) -> int:
         return self.password_change_logs_queryset.count()
 
     @lazyproperty
-    def command_statistics(self):
+    def command_statistics(self) -> tuple[int, int]:
         def _count_pair(_tp, _qs):
             if _tp == CommandStorageType.es:
                 total = _qs.count(limit_to_max_result_window=False)
@@ -307,39 +307,39 @@ class DatesLoginMetricMixin:
         return total_amount, danger_amount
 
     @lazyproperty
-    def commands_amount(self):
+    def commands_amount(self) -> int:
         total_amount, __ = self.command_statistics
         return total_amount
 
     @lazyproperty
-    def commands_danger_amount(self):
+    def commands_danger_amount(self) -> int:
         __, danger_amount = self.command_statistics
         return danger_amount
 
     @lazyproperty
-    def job_logs_running_amount(self):
+    def job_logs_running_amount(self) -> int:
         return self.job_logs_queryset.filter(status=JobStatus.running).count()
 
     @lazyproperty
-    def job_logs_failed_amount(self):
+    def job_logs_failed_amount(self) -> int:
         return self.job_logs_queryset.filter(
             status__in=[JobStatus.failed, JobStatus.timeout]
         ).count()
 
     @lazyproperty
-    def job_logs_amount(self):
+    def job_logs_amount(self) -> int:
         return self.job_logs_queryset.count()
 
     @lazyproperty
-    def sessions_amount(self):
+    def sessions_amount(self) -> int:
         return self.sessions_queryset.count()
 
     @lazyproperty
-    def online_sessions_amount(self):
+    def online_sessions_amount(self) -> int:
         return self.sessions_queryset.filter(is_finished=False).count()
 
     @lazyproperty
-    def ftp_logs_amount(self):
+    def ftp_logs_amount(self) -> int:
         return self.ftp_logs_queryset.count()
 
 
@@ -349,7 +349,7 @@ class IndexApi(DateTimeMixin, DatesLoginMetricMixin, APIView):
         'GET': ['rbac.view_audit | rbac.view_console'],
     }
 
-    def get(self, request, *args, **kwargs):
+    def get(self, request: Request, *args: object, **kwargs: object) -> JsonResponse:
         _ = self.days  # Validate before running any statistics queries.
         data = {}
 

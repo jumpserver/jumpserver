@@ -146,7 +146,7 @@ class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
             self.permission_classes = [RBACPermission | IsSessionAssignee]
         return super().get_permissions()
 
-    def retrieve(self, request, *args, **kwargs):
+    def retrieve(self, request: Request, *args: object, **kwargs: object) -> Response:
         instance = self.get_object()
         serializer = self.get_serializer(instance)
         with translation.override('en'):
@@ -298,7 +298,7 @@ class SessionReplayViewSet(AsyncApiMixin, viewsets.ViewSet):
             view = transaction.non_atomic_requests(view)
         return view
 
-    def create(self, request, *args, **kwargs):
+    def create(self, request: Request, *args: object, **kwargs: object) -> Response:
         session_id = kwargs.get('pk')
         session = get_object_or_404(Session, id=session_id)
         serializer = self.serializer_class(data=request.data)
@@ -347,7 +347,7 @@ class SessionReplayViewSet(AsyncApiMixin, viewsets.ViewSet):
         }
         return data
 
-    def is_need_async(self):
+    def is_need_async(self) -> bool:
         if self.action != 'retrieve':
             return False
         return True
@@ -381,7 +381,7 @@ class SessionReplayViewSet(AsyncApiMixin, viewsets.ViewSet):
         )
         cache.set(key, 1, 10)
 
-    def retrieve(self, request, *args, **kwargs):
+    def retrieve(self, request: Request, *args: object, **kwargs: object) -> Response:
         session_id = kwargs.get('pk')
         session = get_object_or_404(Session, id=session_id)
         part_filename = request.query_params.get('part_filename')
@@ -398,7 +398,7 @@ class SessionReplayViewSet(AsyncApiMixin, viewsets.ViewSet):
         data = self.get_replay_data(session, url)
         return Response(data)
 
-    def index(self, request, *args, **kwargs):
+    def index(self, request: Request, *args: object, **kwargs: object) -> HttpResponse | Response:
         session = get_object_or_404(Session, id=kwargs.get('pk'))
         storage = SessionPartReplayStorageHandler(session)
         try:
@@ -428,7 +428,7 @@ class SessionJoinValidateAPI(views.APIView):
         'POST': 'terminal.validate_sessionactionperm'
     }
 
-    def post(self, request, *args, **kwargs):
+    def post(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.serializer_class(data=request.data)
         if not serializer.is_valid():
             msg = str(serializer.errors)

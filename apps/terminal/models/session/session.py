@@ -53,7 +53,7 @@ class Session(OrgModelMixin):
     DEFAULT_SUFFIXES = ['.replay.gz', '.cast.gz', '.gz', '.replay.mp4']
 
     # Todo: 将来干掉 local_path, 使用 default storage 实现
-    def get_all_possible_local_path(self):
+    def get_all_possible_local_path(self) -> list[str]:
         """
         获取所有可能的本地存储录像文件路径
         :return:
@@ -61,7 +61,7 @@ class Session(OrgModelMixin):
         return [self.get_local_storage_path_by_suffix(suffix)
                 for suffix in self.SUFFIX_MAP.values()]
 
-    def get_all_possible_relative_path(self):
+    def get_all_possible_relative_path(self) -> list[str]:
         """
         获取所有可能的外部存储录像文件路径
         :return:
@@ -69,7 +69,7 @@ class Session(OrgModelMixin):
         return [self.get_relative_path_by_suffix(suffix)
                 for suffix in self.SUFFIX_MAP.values()]
 
-    def get_local_storage_path_by_suffix(self, suffix='.cast.gz'):
+    def get_local_storage_path_by_suffix(self, suffix: str = '.cast.gz') -> str:
         """
         local_path: replay/2021-12-08/session_id.cast.gz
         通过后缀名获取本地存储的录像文件路径
@@ -79,7 +79,7 @@ class Session(OrgModelMixin):
         rel_path = self.get_relative_path_by_suffix(suffix)
         return os.path.join(self.upload_to, rel_path)
 
-    def get_relative_path_by_suffix(self, suffix='.cast.gz'):
+    def get_relative_path_by_suffix(self, suffix: str = '.cast.gz') -> str:
         """
         relative_path: 2021-12-08/session_id.cast.gz
         通过后缀名获取外部存储录像文件路径
@@ -92,7 +92,7 @@ class Session(OrgModelMixin):
         date = self.date_start.strftime('%Y-%m-%d')
         return os.path.join(date, str(self.id) + suffix)
 
-    def get_local_path_by_relative_path(self, rel_path):
+    def get_local_path_by_relative_path(self, rel_path: str | os.PathLike[str]) -> str:
         """
         2021-12-08/session_id.cast.gz
         :param rel_path:
@@ -100,7 +100,7 @@ class Session(OrgModelMixin):
         """
         return '{}/{}'.format(self.upload_to, rel_path)
 
-    def get_relative_path_by_local_path(self, local_path):
+    def get_relative_path_by_local_path(self, local_path: str) -> str:
         return local_path.replace('{}/'.format(self.upload_to), '')
 
     def find_ok_relative_path_in_storage(self, storage):
@@ -115,25 +115,25 @@ class Session(OrgModelMixin):
                 pass
 
     @property
-    def asset_obj(self):
+    def asset_obj(self) -> Asset:
         return Asset.objects.get(id=self.asset_id)
 
     @property
-    def user_obj(self):
+    def user_obj(self) -> User:
         return User.objects.get(id=self.user_id)
 
     @property
-    def account_obj(self):
+    def account_obj(self) -> Account | None:
         try:
             return get_object_or_none(Account, pk=self.account_id)
         except ValidationError:
             return None
 
-    def can_replay(self):
+    def can_replay(self) -> bool:
         return self.has_replay
 
     @property
-    def can_join(self):
+    def can_join(self) -> bool:
         if self.is_finished:
             return False
         if self.type != SessionType.normal:
@@ -143,7 +143,7 @@ class Session(OrgModelMixin):
         return getattr(self.terminal, 'type', None) in support_types
 
     @property
-    def can_terminate(self):
+    def can_terminate(self) -> bool:
         if self.is_finished:
             return False
         else:
@@ -157,7 +157,7 @@ class Session(OrgModelMixin):
         return bool(cache.get(key))
 
     @classmethod
-    def lock_session(cls, session_id):
+    def lock_session(cls, session_id: str | uuid.UUID) -> None:
         key = cls.LOCK_CACHE_KEY_PREFIX.format(session_id)
         # 会话锁定时间为 None，表示永不过期
         # You can set TIMEOUT to None so that, by default, cache keys never expire.
@@ -165,7 +165,7 @@ class Session(OrgModelMixin):
         cache.set(key, True, timeout=None)
 
     @classmethod
-    def unlock_session(cls, session_id):
+    def unlock_session(cls, session_id: str | uuid.UUID) -> None:
         key = cls.LOCK_CACHE_KEY_PREFIX.format(session_id)
         cache.delete(key)
 
@@ -174,14 +174,14 @@ class Session(OrgModelMixin):
         display = self.terminal.name if self.terminal else ''
         return display
 
-    def get_replay_dir_relative_path(self):
+    def get_replay_dir_relative_path(self) -> str:
         date = self.date_start.strftime('%Y-%m-%d')
         return os.path.join(date, str(self.id))
 
-    def get_replay_part_file_relative_path(self, filename):
+    def get_replay_part_file_relative_path(self, filename: str | os.PathLike[str]) -> str:
         return os.path.join(self.get_replay_dir_relative_path(), filename)
 
-    def get_replay_part_file_local_storage_path(self, filename):
+    def get_replay_part_file_local_storage_path(self, filename: str | os.PathLike[str]) -> str:
         return os.path.join(self.upload_to, self.get_replay_part_file_relative_path(filename))
 
     def save_replay_to_storage_with_version(self, f, version=2):
@@ -236,11 +236,11 @@ class Session(OrgModelMixin):
         return cmd_amount
 
     @property
-    def need_update_cmd_amount(self):
+    def need_update_cmd_amount(self) -> bool:
         return self.is_finished and self.need_compute_cmd_amount
 
     @property
-    def need_compute_cmd_amount(self):
+    def need_compute_cmd_amount(self) -> bool:
         return self.cmd_amount == -1
 
     def compute_command_amount(self):
@@ -251,7 +251,7 @@ class Session(OrgModelMixin):
     def login_from_display(self):
         return self.get_login_from_display()
 
-    def get_asset(self):
+    def get_asset(self) -> Asset | None:
         return get_object_or_none(Asset, pk=self.asset_id)
 
     def get_target_ip(self):

@@ -1,6 +1,8 @@
 import base64
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
+from typing import TYPE_CHECKING
+from uuid import UUID
 
 from django.conf import settings
 from django.core.cache import cache
@@ -27,12 +29,16 @@ from perms.const import ActionChoices
 from terminal.models import VirtualApp
 
 
-def date_expired_default():
+def date_expired_default() -> datetime:
     return timezone.now() + timedelta(seconds=settings.CONNECTION_TOKEN_ONETIME_EXPIRATION)
 
 
 class ConnectionToken(JMSOrgBaseModel):
     _type = ConnectionTokenType.USER
+
+    if TYPE_CHECKING:
+        user_id: UUID | None
+        asset_id: UUID | None
 
     value = models.CharField(max_length=64, default='', verbose_name=_("Value"))
     user = models.ForeignKey(
@@ -123,11 +129,11 @@ class ConnectionToken(JMSOrgBaseModel):
         self.user_display = pretty_string(self.user, max_length=128)
         return super().save(*args, **kwargs)
 
-    def expire(self):
+    def expire(self) -> None:
         self.date_expired = timezone.now()
         self.save(update_fields=['date_expired'])
 
-    def set_reusable(self, is_reusable):
+    def set_reusable(self, is_reusable: bool) -> None:
         if not settings.CONNECTION_TOKEN_REUSABLE:
             return
         self.is_reusable = is_reusable
@@ -139,7 +145,7 @@ class ConnectionToken(JMSOrgBaseModel):
         self.date_expired = self.date_created + timedelta(seconds=seconds)
         self.save(update_fields=['is_reusable', 'date_expired'])
 
-    def renewal(self):
+    def renewal(self) -> None:
         """ 续期 Token，将来支持用户自定义创建 token 后，续期策略要修改 """
         self.date_expired = date_expired_default()
         self.save()
@@ -234,7 +240,7 @@ class ConnectionToken(JMSOrgBaseModel):
         return True
 
     @property
-    def acl_ready(self):
+    def acl_ready(self) -> bool:
         context = self.acl_context or {}
         return not context.get('cancelled') and not context.get('error') and all(
             state == 'passed' for state in context.get('requirements', {}).values()

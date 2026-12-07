@@ -44,10 +44,10 @@ class Setting(models.Model):
     objects = SettingManager()
     cache_key_prefix = '_SETTING_'
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
-    def is_name(self, name):
+    def is_name(self, name: str) -> bool:
         return self.name == name
 
     @property

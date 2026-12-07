@@ -1,5 +1,7 @@
 from hashlib import sha256
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+from uuid import UUID
 
 from django.core.cache import cache
 from django.db import models, transaction
@@ -18,6 +20,9 @@ logger = get_logger(__name__)
 
 
 class LoginAssetACL(UserAssetAccountBaseACL):
+    if TYPE_CHECKING:
+        workflow_id: UUID | None
+
     workflow = models.ForeignKey(
         'tickets.Workflow', null=True, blank=True, on_delete=models.PROTECT,
         related_name='+', verbose_name=_('Workflow'),
@@ -147,7 +152,7 @@ class LoginAssetACL(UserAssetAccountBaseACL):
         verbose_name = _('Login asset acl')
         abstract = False
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
     @staticmethod
@@ -164,7 +169,7 @@ class LoginAssetACL(UserAssetAccountBaseACL):
             config[str(rule.pk)] = value
         return config
 
-    def get_review_cache_key(self, user_id, asset_id, account_username):
+    def get_review_cache_key(self, user_id: UUID | str | None, asset_id: UUID | str, account_username: str) -> str:
         account_digest = sha256(account_username.encode('utf-8')).hexdigest()
         key = f'asset-review:v1:{self.org_id}:{self.id}:{user_id}:{asset_id}:{account_digest}'
         if self.workflow_id and self.workflow.requires_acl_reviewers:

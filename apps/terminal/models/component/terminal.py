@@ -190,7 +190,7 @@ class Terminal(StorageMixin, TerminalStatusMixin, JMSBaseModel):
             self.is_deleted = True
             self.save(using=using)
 
-    def __str__(self):
+    def __str__(self) -> str:
         status = "Active"
         if self.is_deleted:
             status = "Deleted"

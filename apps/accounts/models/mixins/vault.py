@@ -127,7 +127,7 @@ class VaultModelMixin(models.Model):
             del self.skip_history_when_saving
 
     @property
-    def secret_has_save_to_vault(self):
+    def secret_has_save_to_vault(self) -> bool:
         return self._secret == self._secret_save_to_vault_mark
 
     def save(self, *args, **kwargs):

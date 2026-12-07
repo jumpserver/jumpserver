@@ -56,7 +56,7 @@ class Applet(JMSBaseModel):
     class Meta:
         verbose_name = _("Applet")
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
     @property

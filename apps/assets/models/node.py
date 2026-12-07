@@ -6,6 +6,7 @@ import threading
 import time
 import uuid
 from collections import defaultdict, OrderedDict
+from collections.abc import Iterable
 from weakref import WeakValueDictionary
 
 from django.core.cache import cache
@@ -27,7 +28,7 @@ __all__ = ['Node', 'FamilyMixin', 'compute_parent_key', 'NodeQuerySet']
 logger = get_logger(__name__)
 
 
-def compute_parent_key(key):
+def compute_parent_key(key: str) -> str:
     try:
         return key[:key.rindex(':')]
     except ValueError:
@@ -86,7 +87,7 @@ class FamilyMixin:
     child_mark: int
 
     @staticmethod
-    def clean_children_keys(nodes_keys):
+    def clean_children_keys(nodes_keys: Iterable[str]) -> list[str]:
         sort_key = lambda k: [int(i) for i in k.split(':')]
         nodes_keys = sorted(list(nodes_keys), key=sort_key)
 
@@ -100,7 +101,7 @@ class FamilyMixin:
         return nodes_keys_clean
 
     @classmethod
-    def get_node_all_children_key_pattern(cls, key, with_self=True):
+    def get_node_all_children_key_pattern(cls, key: str, with_self: bool = True) -> str:
         pattern = r'^{0}:'.format(key)
         if with_self:
             pattern += r'|^{0}$'.format(key)
@@ -124,23 +125,23 @@ class FamilyMixin:
         return Node.objects.filter(key__iregex=pattern)
 
     @classmethod
-    def get_node_children_key_pattern(cls, key, with_self=True):
+    def get_node_children_key_pattern(cls, key: str, with_self: bool = True) -> str:
         pattern = r'^{0}:[0-9]+$'.format(key)
         if with_self:
             pattern += r'|^{0}$'.format(key)
         return pattern
 
-    def get_children_key_pattern(self, with_self=False):
+    def get_children_key_pattern(self, with_self: bool = False) -> str:
         return self.get_node_children_key_pattern(self.key, with_self=with_self)
 
-    def get_all_children_pattern(self, with_self=False):
+    def get_all_children_pattern(self, with_self: bool = False) -> str:
         return self.get_node_all_children_key_pattern(self.key, with_self=with_self)
 
-    def is_children(self, other):
+    def is_children(self, other: FamilyMixin) -> re.Match[str] | None:
         children_pattern = other.get_children_key_pattern(with_self=False)
         return re.match(children_pattern, self.key)
     
-    def is_descendant(self, other):
+    def is_descendant(self, other: FamilyMixin) -> re.Match[str] | None:
         all_children_pattern = other.get_all_children_pattern(with_self=False)
         return re.match(all_children_pattern, self.key)
 
@@ -196,7 +197,7 @@ class FamilyMixin:
             created = True
         return child, created
 
-    def get_valid_child_mark(self):
+    def get_valid_child_mark(self) -> int:
         key = "{}:{}".format(self.key, self.child_mark)
         if not self.__class__.objects.filter(key=key).exists():
             return self.child_mark
@@ -206,7 +207,7 @@ class FamilyMixin:
         max_key_last = max(children_keys_last) if children_keys_last else 1
         return max_key_last + 1
 
-    def get_next_child_key(self):
+    def get_next_child_key(self) -> str:
         child_mark = self.get_valid_child_mark()
         key = "{}:{}".format(self.key, child_mark)
         self.child_mark = child_mark + 1
@@ -226,7 +227,7 @@ class FamilyMixin:
 
     # Parents
     @classmethod
-    def get_node_ancestor_keys(cls, key, with_self=False):
+    def get_node_ancestor_keys(cls, key: str, with_self: bool = False) -> list[str]:
         parent_keys = []
         key_list = key.split(":")
         if not with_self:
@@ -236,7 +237,7 @@ class FamilyMixin:
             key_list.pop()
         return parent_keys
 
-    def get_ancestor_keys(self, with_self=False):
+    def get_ancestor_keys(self, with_self: bool = False) -> list[str]:
         return self.get_node_ancestor_keys(self.key, with_self=with_self)
 
     @property
@@ -247,13 +248,13 @@ class FamilyMixin:
         ancestor_keys = self.get_ancestor_keys(with_self=with_self)
         return self.__class__.objects.filter(key__in=ancestor_keys)
 
-    def compute_parent_key(self):
+    def compute_parent_key(self) -> str:
         return compute_parent_key(self.key)
 
-    def is_parent(self, other):
+    def is_parent(self, other: FamilyMixin) -> re.Match[str] | None:
         return other.is_children(self)
 
-    def is_ancestor(self, other):
+    def is_ancestor(self, other: FamilyMixin) -> re.Match[str] | None:
         return other.is_descendant(self)
 
     @property
@@ -504,7 +505,7 @@ class NodeAssetsMixin(NodeAllAssetsMappingMixin):
         q = Q(nodes__key__startswith=f'{self.key}:') | Q(nodes__key=self.key)
         return Asset.objects.filter(q).distinct()
 
-    def get_assets_amount(self):
+    def get_assets_amount(self) -> int:
         return self.get_all_assets().count()
 
     @classmethod
@@ -573,10 +574,10 @@ class SomeNodesMixin:
     empty_key = '-11'
     empty_value = _("empty")
 
-    def is_default_node(self):
+    def is_default_node(self) -> bool:
         return self.key == self.default_key
 
-    def is_org_root(self):
+    def is_org_root(self) -> bool:
         if self.key.isdigit():
             return True
         else:
@@ -669,7 +670,7 @@ class Node(JMSOrgBaseModel, SomeNodesMixin, FamilyMixin, NodeAssetsMixin):
             ('match_node', _('Can match node')),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.full_value
 
     def __gt__(self, other):
@@ -689,7 +690,7 @@ class Node(JMSOrgBaseModel, SomeNodesMixin, FamilyMixin, NodeAssetsMixin):
     def name(self) -> str:
         return self.value
 
-    def computed_full_value(self):
+    def computed_full_value(self) -> str:
         # 不要在列表中调用该属性
         values = self.__class__.objects.filter(
             key__in=self.get_ancestor_keys()
@@ -726,7 +727,7 @@ class Node(JMSOrgBaseModel, SomeNodesMixin, FamilyMixin, NodeAssetsMixin):
         tree_node = TreeNode(**data)
         return tree_node
 
-    def has_offspring_assets(self):
+    def has_offspring_assets(self) -> bool:
         # 拥有后代资产
         return self.get_all_assets().exists()
 

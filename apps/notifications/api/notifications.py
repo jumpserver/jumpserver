@@ -46,7 +46,7 @@ def _get_placeholder_context(contexts):
 class BackendListView(APIView):
     permission_classes = [IsValidUser]
 
-    def get(self, request):
+    def get(self, request: Request) -> Response:
         data = [
             {
                 'name': backend,
@@ -72,7 +72,7 @@ class SystemMsgSubscriptionViewSet(
         '*': 'settings.change_systemmsgsubscription'
     }
 
-    def list(self, request, *args, **kwargs):
+    def list(self, request: Request, *args: object, **kwargs: object) -> Response:
         data = []
         category_children_mapper = {}
 
@@ -160,7 +160,7 @@ def get_all_test_messages(request: HttpRequest) -> HttpResponse:
 class TemplateViewSet(JMSGenericViewSet):
     permission_classes = [OnlySuperUser]
 
-    def list(self, request):
+    def list(self, request: Request) -> Response:
         result = []
         metas = [cls.as_dict() for cls in CustomMsgTemplateBase._registry]
         for meta in metas:

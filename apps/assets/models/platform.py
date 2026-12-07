@@ -29,35 +29,35 @@ class PlatformPackage(JMSBaseModel):
 
     name = models.CharField(max_length=128, verbose_name=_("Name"))
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
     @property
-    def path(self):
+    def path(self) -> str:
         return default_storage.path(
             'platforms/packages/by-id/{}'.format(self.id)
         )
 
     @property
-    def manifest_path(self):
+    def manifest_path(self) -> str:
         return os.path.join(self.path, 'platform.yml')
 
     @property
-    def exists(self):
+    def exists(self) -> bool:
         return os.path.isfile(self.manifest_path)
 
-    def persist(self, source_dir):
+    def persist(self, source_dir: str | os.PathLike[str]) -> str:
         if os.path.exists(self.path):
             shutil.rmtree(self.path)
         shutil.copytree(source_dir, self.path)
         return self.path
 
-    def delete_files(self):
+    def delete_files(self) -> None:
         if os.path.isdir(self.path):
             shutil.rmtree(self.path)
 
     @staticmethod
-    def source_exists(source_dir):
+    def source_exists(source_dir: str | os.PathLike[str]) -> bool:
         return os.path.isfile(os.path.join(source_dir, 'platform.yml'))
 
     @classmethod
@@ -476,7 +476,7 @@ class Platform(LabeledMixin, JMSBaseModel):
             method = su_method
         return method
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
     class Meta:

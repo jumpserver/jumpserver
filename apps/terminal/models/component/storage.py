@@ -3,7 +3,8 @@ from __future__ import unicode_literals
 import copy
 from importlib import import_module
 from tempfile import NamedTemporaryFile
-from uuid import uuid4
+from typing import TYPE_CHECKING
+from uuid import UUID, uuid4
 
 from django.db import models
 from django.utils.translation import gettext_lazy as _
@@ -23,6 +24,9 @@ logger = get_logger(__file__)
 
 
 class CommonStorageModelMixin(models.Model):
+    if TYPE_CHECKING:
+        id: UUID
+
     name = models.CharField(max_length=128, verbose_name=_("Name"), unique=True)
     meta = EncryptJsonDictTextField(default={})
     is_default = models.BooleanField(default=False, verbose_name=_("Default"))
@@ -30,10 +34,10 @@ class CommonStorageModelMixin(models.Model):
     class Meta:
         abstract = True
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
-    def set_to_default(self):
+    def set_to_default(self) -> None:
         self.is_default = True
         self.save(update_fields=["is_default"])
         self.__class__.objects.select_for_update().filter(is_default=True).exclude(
@@ -59,19 +63,19 @@ class CommandStorage(CommonStorageModelMixin, JMSBaseModel):
     )
 
     @property
-    def type_null(self):
+    def type_null(self) -> bool:
         return self.type == const.CommandStorageType.null.value
 
     @property
-    def type_server(self):
+    def type_server(self) -> bool:
         return self.type == const.CommandStorageType.server.value
 
     @property
-    def type_es(self):
+    def type_es(self) -> bool:
         return self.type == const.CommandStorageType.es.value
 
     @property
-    def type_null_or_server(self):
+    def type_null_or_server(self) -> bool:
         return self.type_null or self.type_server
 
     @property
@@ -105,7 +109,7 @@ class CommandStorage(CommonStorageModelMixin, JMSBaseModel):
         store = engine_mod.CommandStore(self.config)
         return store.ping(timeout=3)
 
-    def used_by(self):
+    def used_by(self) -> models.QuerySet[Terminal]:
         return Terminal.objects.filter(
             command_storage=self.name, is_deleted=False
         )
@@ -153,27 +157,27 @@ class ReplayStorage(CommonStorageModelMixin, JMSBaseModel):
     )
 
     @property
-    def type_null(self):
+    def type_null(self) -> bool:
         return self.type == const.ReplayStorageType.null.value
 
     @property
-    def type_server(self):
+    def type_server(self) -> bool:
         return self.type == const.ReplayStorageType.server.value
 
     @property
-    def type_null_or_server(self):
+    def type_null_or_server(self) -> bool:
         return self.type_null or self.type_server
 
     @property
-    def type_swift(self):
+    def type_swift(self) -> bool:
         return self.type == const.ReplayStorageType.swift.value
 
     @property
-    def type_sftp(self):
+    def type_sftp(self) -> bool:
         return self.type == const.ReplayStorageType.sftp.value
 
     @property
-    def type_ceph(self):
+    def type_ceph(self) -> bool:
         return self.type == const.ReplayStorageType.ceph.value
 
     @property
@@ -205,7 +209,7 @@ class ReplayStorage(CommonStorageModelMixin, JMSBaseModel):
             src.flush()
             return storage.is_valid(src.name, target)
 
-    def used_by(self):
+    def used_by(self) -> models.QuerySet[Terminal]:
         return Terminal.objects.filter(
             replay_storage=self.name, is_deleted=False
         )

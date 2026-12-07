@@ -260,7 +260,7 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
         return self.executions.first()
 
     @property
-    def date_last_run(self) -> datetime:
+    def date_last_run(self) -> datetime | None:
         return self.last_execution.date_created if self.last_execution else None
 
     @property
@@ -336,7 +336,7 @@ class JobExecution(JMSOrgBaseModel):
         return dict(JobStatus.choices).get(self.status, self.status)
 
     @classmethod
-    def clean_unexpected_execution(cls):
+    def clean_unexpected_execution(cls) -> tuple[int, int]:
         checked = cleaned = 0
         for execution in cls.objects.filter(status__in=[JobStatus.running]).all():
             checked += 1
@@ -504,7 +504,7 @@ class JobExecution(JMSOrgBaseModel):
         return default
 
     @property
-    def short_id(self):
+    def short_id(self) -> str:
         return str(self.id).split('-')[-1]
 
     @property

@@ -182,7 +182,7 @@ class PersonalAssetCredentialViewSet(OrgBulkModelViewSet):
             credential=instance, before=before, after=after,
         )
 
-    def perform_destroy(self, instance):
+    def perform_destroy(self, instance: PersonalAssetCredential) -> None:
         metadata = {
             'credential_id': instance.id,
             'asset': instance.asset,
@@ -249,7 +249,7 @@ class PersonalAssetCredentialViewSet(OrgBulkModelViewSet):
         }
 
     @staticmethod
-    def get_failure_reason(exc):
+    def get_failure_reason(exc: Exception) -> str:
         codes = exc.get_codes() if isinstance(exc, APIException) else 'not_found'
         flattened = []
 

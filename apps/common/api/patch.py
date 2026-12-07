@@ -55,21 +55,21 @@ class AsyncApiMixin(InterceptMixin):
     # refresh 时判断和占位用的锁的过期时间（秒）, 只用于持锁进程异常退出时锁也能释放
     async_refresh_lock_timeout = 10
 
-    def get_request_user_id(self):
+    def get_request_user_id(self) -> str:
         user = self.request.user
         if hasattr(user, 'id'):
             return str(user.id)
         return ''
 
     @lazyproperty
-    def async_cache_key(self):
+    def async_cache_key(self) -> str:
         method = self.request.method
         path = self.get_request_md5()
         user = self.get_request_user_id()
         key = '{}_{}_{}'.format(method, path, user)
         return key
 
-    def get_request_md5(self):
+    def get_request_md5(self) -> str:
         path = self.request.path
         query = {k: v for k, v in self.request.GET.items()}
         query.pop("_", None)
@@ -123,12 +123,12 @@ class AsyncApiMixin(InterceptMixin):
         self.async_callback(*args, **kwargs)
         return resp
 
-    def is_need_refresh(self):
+    def is_need_refresh(self) -> bool:
         if self.request.GET.get("refresh"):
             return True
         return False
 
-    def is_need_async(self):
+    def is_need_async(self) -> bool:
         return False
 
     def async_callback(self, *args, **kwargs):

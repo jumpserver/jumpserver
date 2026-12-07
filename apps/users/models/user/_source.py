@@ -61,7 +61,7 @@ class SourceMixin:
     }
 
     @classmethod
-    def get_sources_enabled(cls):
+    def get_sources_enabled(cls) -> list[str]:
         mapper = {
             cls.Source.local: True,
             cls.Source.ldap: settings.AUTH_LDAP,
@@ -81,7 +81,7 @@ class SourceMixin:
         return [str(k) for k, v in mapper.items() if v]
 
     @classmethod
-    def get_third_sources(cls):
+    def get_third_sources(cls) -> list[str]:
         sources = []
         for source, backends in cls.SOURCE_BACKEND_MAPPING.items():
             for backend in backends:
@@ -94,7 +94,7 @@ class SourceMixin:
         return self.get_source_display()
 
     @property
-    def is_local(self):
+    def is_local(self) -> bool:
         return self.source == self.Source.local.value
 
     @classmethod

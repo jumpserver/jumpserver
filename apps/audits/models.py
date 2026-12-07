@@ -105,7 +105,7 @@ class FTPLog(OrgModelMixin):
         return "{0.id} of {0.user} to {0.asset}".format(self)
 
     @property
-    def filepath(self):
+    def filepath(self) -> str:
         return os.path.join(self.upload_to, self.date_start.strftime('%Y-%m-%d'), str(self.id))
 
     def save_file_to_storage(self, file):
@@ -281,7 +281,7 @@ class UserLoginLog(models.Model):
         max_length=32, default="", verbose_name=_("Auth backend")
     )
 
-    def __str__(self):
+    def __str__(self) -> str:
         return '%s(%s)' % (self.username, self.city)
 
     @property
@@ -376,7 +376,7 @@ class UserSession(models.Model):
         'users.User', verbose_name=_('User'), related_name='sessions', on_delete=models.CASCADE
     )
 
-    def __str__(self):
+    def __str__(self) -> str:
         return '%s(%s)' % (self.user, self.ip)
 
     @lazyproperty

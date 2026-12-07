@@ -7,6 +7,7 @@ from django.core.cache import cache
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework import generics, serializers
 from rest_framework.permissions import AllowAny
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -40,7 +41,7 @@ class LogTailApi(generics.RetrieveAPIView):
     mark = ''
     log_path = ''
 
-    def is_file_finish_write(self):
+    def is_file_finish_write(self) -> bool:
         return True
 
     def get_log_path(self):
@@ -76,7 +77,7 @@ class LogTailApi(generics.RetrieveAPIView):
                 _data += new_line + '\r\n'
             return _data, self.end, new_mark
 
-    def get(self, request, *args, **kwargs):
+    def get(self, request: Request, *args: object, **kwargs: object) -> Response:
         self.mark = request.query_params.get("mark") or str(uuid.uuid4())
         self.log_path = self.get_log_path()
 
@@ -91,7 +92,7 @@ class LogTailApi(generics.RetrieveAPIView):
 class ResourcesIDCacheApi(APIView):
     permission_classes = (IsValidUser,)
 
-    def post(self, request, *args, **kwargs):
+    def post(self, request: Request, *args: object, **kwargs: object) -> Response:
         spm = str(uuid.uuid4())
         resources = request.data.get('resources')
         if resources is not None:
@@ -103,7 +104,7 @@ class ResourcesIDCacheApi(APIView):
 class CountryListApi(APIView):
     permission_classes = (IsValidUser,)
 
-    def get(self, request, *args, **kwargs):
+    def get(self, request: Request, *args: object, **kwargs: object) -> Response:
         return Response(COUNTRY_CALLING_CODES)
 
 

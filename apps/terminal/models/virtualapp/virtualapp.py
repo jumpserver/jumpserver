@@ -43,11 +43,11 @@ class VirtualApp(JMSBaseModel):
     class Meta:
         verbose_name = _('Virtual app')
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
     @property
-    def path(self):
+    def path(self) -> str:
         return default_storage.path('virtual_apps/{}'.format(self.name))
 
     @lazyproperty

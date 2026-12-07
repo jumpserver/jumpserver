@@ -257,7 +257,7 @@ class Asset(NodesRelationMixin, LabeledMixin, AbsConnectivity, JSONFilterMixin, 
         return info
 
     @lazyproperty
-    def is_directory_service(self):
+    def is_directory_service(self) -> bool:
         return self.category == const.Category.DS and hasattr(self, 'ds')
 
     @lazyproperty
@@ -334,20 +334,20 @@ class Asset(NodesRelationMixin, LabeledMixin, AbsConnectivity, JSONFilterMixin, 
         return queryset
 
     @lazyproperty
-    def accounts_amount(self):
+    def accounts_amount(self) -> int:
         return self.all_accounts.count()
 
-    def get_target_ip(self):
+    def get_target_ip(self) -> str:
         return self.address
 
-    def get_target_ssh_port(self):
+    def get_target_ssh_port(self) -> int:
         return self.get_protocol_port('ssh')
 
-    def get_protocol_port(self, protocol):
-        protocol = self.protocols.all().filter(name=protocol).first()
-        return protocol.port if protocol else 0
+    def get_protocol_port(self, protocol: str) -> int:
+        asset_protocol = self.protocols.all().filter(name=protocol).first()
+        return asset_protocol.port if asset_protocol else 0
 
-    def is_dir_svc(self):
+    def is_dir_svc(self) -> bool:
         return self.category == const.Category.DS
 
     @property
@@ -411,14 +411,14 @@ class Asset(NodesRelationMixin, LabeledMixin, AbsConnectivity, JSONFilterMixin, 
     def category(self) -> str:
         return self.platform.category
 
-    def is_category(self, category):
+    def is_category(self, category: str) -> bool:
         return self.category == category
 
-    def is_type(self, tp):
+    def is_type(self, tp: str) -> bool:
         return self.type == tp
 
     @property
-    def is_gateway(self):
+    def is_gateway(self) -> bool:
         return self.platform.name == const.GATEWAY_NAME
 
     @lazyproperty
@@ -443,7 +443,7 @@ class Asset(NodesRelationMixin, LabeledMixin, AbsConnectivity, JSONFilterMixin, 
     def icon_url(self):
         return self.platform.icon_url
 
-    def get_icon_skin(self):
+    def get_icon_skin(self) -> str:
         if self.category == 'device':
             return 'switch'
         if self.platform.name.lower() == 'macos':

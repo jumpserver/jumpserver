@@ -118,7 +118,7 @@ class CheckAccountEngine(JMSBaseModel):
     name = models.CharField(max_length=128, verbose_name=_('Name'), unique=True)
     slug = models.SlugField(max_length=128, verbose_name=_('Slug'), unique=True)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
     class Meta:

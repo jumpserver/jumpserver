@@ -45,16 +45,16 @@ class Role(JMSBaseModel):
         unique_together = [('name', 'scope')]
         verbose_name = _('Role')
 
-    def __str__(self):
+    def __str__(self) -> str:
         return '%s(%s)' % (self.name, self.get_scope_display())
 
-    def is_system_admin(self):
+    def is_system_admin(self) -> bool:
         return str(self.id) == self.BuiltinRole.system_admin.id and self.builtin
 
-    def is_org_admin(self):
+    def is_org_admin(self) -> bool:
         return str(self.id) == self.BuiltinRole.org_admin.id and self.builtin
 
-    def is_admin(self):
+    def is_admin(self) -> bool:
         yes = self.is_system_admin() or self.is_org_admin()
         return yes
 
@@ -109,7 +109,7 @@ class Role(JMSBaseModel):
         return self.permissions.count()
 
     @classmethod
-    def create_builtin_roles(cls):
+    def create_builtin_roles(cls) -> None:
         BuiltinRole.sync_to_db()
 
     @property
@@ -118,7 +118,7 @@ class Role(JMSBaseModel):
             return self.name
         return gettext(self.name)
 
-    def is_org(self):
+    def is_org(self) -> bool:
         return self.scope == const.Scope.org
 
     @classmethod

@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
 #
 from collections import defaultdict
+from datetime import date, datetime, timedelta
 
 from django.core.cache import cache
 from django.http.response import JsonResponse
 from django.utils import timezone
+from rest_framework.request import Request
 from rest_framework.views import APIView
 
 from accounts.const import AutomationTypes, ChangeSecretRecordStatusChoice
@@ -31,32 +33,32 @@ class ChangeSecretDashboardApi(APIView):
     tp = AutomationTypes.change_secret
     task_name = 'accounts.tasks.automation.execute_account_automation_task'
     @property
-    def ongoing_change_secret_cache_key(self):
+    def ongoing_change_secret_cache_key(self) -> str:
         return f"ongoing_change_secret_cache_key:{current_org.id}"
 
     @lazyproperty
-    def days(self):
+    def days(self) -> int:
         count = self.request.query_params.get('days', 1)
         return int(count)
 
     @property
-    def days_to_datetime(self):
+    def days_to_datetime(self) -> datetime:
         if self.days == 1:
             return local_zero_hour()
-        return local_now() - timezone.timedelta(days=self.days)
+        return local_now() - timedelta(days=self.days)
 
     def get_queryset_date_filter(self, qs, query_field='date_updated'):
         return qs.filter(**{f'{query_field}__gte': self.days_to_datetime})
 
     @lazyproperty
-    def date_range_list(self):
+    def date_range_list(self) -> list[date]:
         return [
-            (local_now() - timezone.timedelta(days=i)).date()
+            (local_now() - timedelta(days=i)).date()
             for i in range(self.days - 1, -1, -1)
         ]
 
     def filter_by_date_range(self, queryset, field_name):
-        date_range_bounds = self.days_to_datetime.date(), (local_now() + timezone.timedelta(days=1)).date()
+        date_range_bounds = self.days_to_datetime.date(), (local_now() + timedelta(days=1)).date()
         return queryset.filter(**{f'{field_name}__range': date_range_bounds})
 
     def calculate_daily_metrics(self, queryset, date_field):
@@ -84,7 +86,7 @@ class ChangeSecretDashboardApi(APIView):
 
         return metrics
 
-    def get_daily_success_and_failure_metrics(self):
+    def get_daily_success_and_failure_metrics(self) -> tuple[list[int], list[int]]:
         metrics = self.calculate_daily_metrics(self.change_secret_records_queryset, 'date_finished')
         return metrics.get('success', []), metrics.get('failed', [])
 
@@ -126,7 +128,7 @@ class ChangeSecretDashboardApi(APIView):
             'total_count_failed_change_secret_executions': failed,
         }
 
-    def get(self, request, *args, **kwargs):
+    def get(self, request: Request, *args: object, **kwargs: object) -> JsonResponse:
         query_params = self.request.query_params
         data = {}
 

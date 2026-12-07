@@ -92,13 +92,13 @@ class AppletHostDeploymentViewSet(viewsets.ModelViewSet):
     )
 
     @staticmethod
-    def start_deploy(instance, install_applets):
+    def start_deploy(instance: AppletHostDeployment, install_applets: bool) -> None:
         run_applet_host_deployment.apply_async(
             (instance.id, install_applets,),
             task_id=str(instance.id)
         )
 
-    def create(self, request, *args, **kwargs):
+    def create(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         validated_data = serializer.validated_data
@@ -162,7 +162,9 @@ class AppletHostDeploymentViewSet(viewsets.ModelViewSet):
         )
 
     @staticmethod
-    def start_uninstall_applet(applet_host_deployment_ids, applet_id, task_id):
+    def start_uninstall_applet(
+            applet_host_deployment_ids: list[str], applet_id: uuid.UUID | str, task_id: str,
+    ) -> None:
         run_applet_host_deployment_uninstall_applet.apply_async(
             (applet_host_deployment_ids, applet_id),
             task_id=str(task_id)

@@ -55,5 +55,5 @@ class SelfOrPKUserMixin:
             raise JMSObjectDoesNotExist(object_name=_('User'))
         return user
 
-    def request_user_is_self(self):
+    def request_user_is_self(self) -> bool:
         return self.kwargs.get('user') in ['my', 'self']

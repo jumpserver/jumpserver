@@ -30,10 +30,10 @@ class Endpoint(JMSBaseModel):
         verbose_name = _('Endpoint')
         ordering = ('name',)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
-    def get_port(self, target_instance, protocol):
+    def get_port(self, target_instance: object, protocol: str) -> int:
         from assets.const import Protocol
         magnus_protocols = {
             Protocol.mysql, Protocol.mariadb, Protocol.postgresql,
@@ -48,7 +48,7 @@ class Endpoint(JMSBaseModel):
         port = getattr(self, f'{protocol}_port', 0)
         return port
 
-    def is_default(self):
+    def is_default(self) -> bool:
         return str(self.id) == self.default_id
 
     def delete(self, using=None, keep_parents=False):
@@ -56,7 +56,7 @@ class Endpoint(JMSBaseModel):
             return
         return super().delete(using, keep_parents)
 
-    def is_valid_for(self, target_instance, protocol):
+    def is_valid_for(self, target_instance: object, protocol: str) -> bool:
         if self.is_default():
             return True
         if self.get_port(target_instance, protocol) != 0:

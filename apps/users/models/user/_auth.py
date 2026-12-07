@@ -66,7 +66,7 @@ class MFAMixin:
     def disable_mfa(self):
         self.mfa_level = 0
 
-    def no_active_mfa(self):
+    def no_active_mfa(self) -> bool:
         return len(self.active_mfa_backends) == 0
 
     @lazyproperty
@@ -150,7 +150,7 @@ class AuthMixin:
             )
             post_user_change_password.send(self.__class__, user=self)
 
-    def can_create_ssh_key(self):
+    def can_create_ssh_key(self) -> bool:
         return self.ssh_keys.count() < settings.TERMINAL_SSH_KEY_LIMIT_COUNT
 
     @lazyproperty

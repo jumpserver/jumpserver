@@ -35,11 +35,11 @@ class AppletHost(Host):
     class Meta:
         verbose_name = _('Hosting')
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
     @property
-    def load(self):
+    def load(self) -> str:
         if not self.terminal:
             return 'offline'
         return self.terminal.load

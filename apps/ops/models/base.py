@@ -1,3 +1,4 @@
+import datetime as dt
 import logging
 import os.path
 import uuid
@@ -63,18 +64,18 @@ class BaseAnsibleExecution(models.Model):
         return str(self.id)
 
     @property
-    def private_dir(self):
+    def private_dir(self) -> str:
         uniq = self.date_created.strftime('%Y%m%d_%H%M%S') + '_' + self.short_id
         return os.path.join(settings.ANSIBLE_DIR, self.task.name, uniq)
 
     @property
-    def inventory_path(self):
+    def inventory_path(self) -> str:
         return os.path.join(self.private_dir, 'inventory', 'hosts')
 
     def get_runner(self):
         raise NotImplementedError
 
-    def finish_task(self):
+    def finish_task(self) -> None:
         self.date_finished = timezone.now()
         self.save(update_fields=['result', 'status', 'summary', 'date_finished'])
         self.update_task()
@@ -96,7 +97,7 @@ class BaseAnsibleExecution(models.Model):
         this.finish_task()
         print("Finished")
 
-    def update_task(self):
+    def update_task(self) -> None:
         self.task.last_execution = self
         self.task.date_last_run = timezone.now()
         self.task.save(update_fields=['last_execution', 'date_last_run'])
@@ -112,25 +113,25 @@ class BaseAnsibleExecution(models.Model):
             self.set_error(e)
 
     @property
-    def is_finished(self):
+    def is_finished(self) -> bool:
         return self.status in ['success', 'failed']
 
     @property
-    def is_success(self):
+    def is_success(self) -> bool:
         return self.status == 'success'
 
     @property
-    def short_id(self):
+    def short_id(self) -> str:
         return str(self.id).split('-')[-1]
 
     @property
-    def timedelta(self):
+    def timedelta(self) -> dt.timedelta | None:
         if self.date_start and self.date_finished:
             return self.date_finished - self.date_start
         return None
 
     @property
-    def time_cost(self):
+    def time_cost(self) -> float | None:
         if self.date_finished and self.date_start:
             return (self.date_finished - self.date_start).total_seconds()
         return None

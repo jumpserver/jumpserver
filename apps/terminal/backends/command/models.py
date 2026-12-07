@@ -29,11 +29,11 @@ class AbstractSessionCommand(OrgModelMixin):
         abstract = True
 
     @lazyproperty
-    def timestamp_display(self):
+    def timestamp_display(self) -> datetime:
         return datetime.fromtimestamp(self.timestamp)
 
     @lazyproperty
-    def remote_addr(self):
+    def remote_addr(self) -> str | None:
         from terminal.models import Session
         session = Session.objects.filter(id=self.session).first()
         if session:
@@ -47,5 +47,5 @@ class AbstractSessionCommand(OrgModelMixin):
             d[field.name] = getattr(self, field.name)
         return d
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.input

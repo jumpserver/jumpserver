@@ -44,7 +44,7 @@ class CommandFilter(OrgModelMixin):
         max_length=128, blank=True, default='', verbose_name=_('Created by')
     )
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
     class Meta:

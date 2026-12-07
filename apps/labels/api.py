@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError
+from django.db.models import Model
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.utils import extend_schema, extend_schema_view
@@ -92,7 +93,7 @@ class LabelContentTypeResourceViewSet(JMSModelViewSet):
             queryset = content_type.filter_queryset(queryset, keyword)
         return queryset
 
-    def perform_destroy(self, instance):
+    def perform_destroy(self, instance: Model) -> None:
         binding = get_object_or_404(
             LabeledResource,
             label_id=self.kwargs['label'],
@@ -102,7 +103,7 @@ class LabelContentTypeResourceViewSet(JMSModelViewSet):
         binding.delete()
 
     @staticmethod
-    def validate_res_ids(content_type: ContentType, res_ids: list):
+    def validate_res_ids[T](content_type: ContentType, res_ids: list[T]) -> list[T]:
         model_cls = content_type.model_class()
         pk_field = model_cls._meta.pk
         pk_python_type = pk_field.to_python
@@ -114,7 +115,7 @@ class LabelContentTypeResourceViewSet(JMSModelViewSet):
                 invalid_ids.append(_id)
         return invalid_ids
 
-    def put(self, request, *args, **kwargs):
+    def put(self, request: Request, *args: object, **kwargs: object) -> Response:
         label_pk = self.kwargs.get('label')
         res_type = self.kwargs.get('res_type')
         content_type = get_object_or_404(ContentType, id=res_type)

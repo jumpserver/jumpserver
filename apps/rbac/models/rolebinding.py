@@ -65,7 +65,7 @@ class RoleBinding(JMSBaseModel):
             ('user', 'role', 'org'),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         display = '{role} -> {user}'.format(user=self.user, role=self.role)
         if self.org:
             display += ' | {org}'.format(org=self.org)
@@ -101,14 +101,14 @@ class RoleBinding(JMSBaseModel):
         return Role.objects.filter(id__in=roles_id)
 
     @lazyproperty
-    def user_display(self):
+    def user_display(self) -> str:
         return self.user.name
 
     @lazyproperty
-    def role_display(self):
+    def role_display(self) -> str:
         return self.role.display_name
 
-    def is_scope_org(self):
+    def is_scope_org(self) -> bool:
         return self.scope == Scope.org
 
     @classmethod

@@ -15,5 +15,5 @@ class Passkey(JMSBaseModel):
     credential_id = models.CharField(max_length=255, unique=True, null=False, verbose_name=_("Credential ID"))
     token = models.CharField(max_length=1024, null=False, verbose_name=_("Token"))
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name

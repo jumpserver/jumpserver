@@ -87,7 +87,7 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
         return super().get_serializer(*args, **kwargs)
 
     @lazyproperty
-    def need_custom_value_user(self):
+    def need_custom_value_user(self) -> bool:
         return True
 
     @abc.abstractmethod
