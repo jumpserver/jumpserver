@@ -5,7 +5,8 @@ on:
     branches: ['dev']
     paths:
       - 'apps/**/*.py'
-      - 'utils/**/*.py'
+      - 'utils/check_python_types.py'
+      - 'utils/test_check_python_types.py'
       - 'pyproject.toml'
       - 'requirements/typecheck.txt'
       - '.github/workflows/check-python-types.yml'
@@ -21,10 +22,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 2  # The PR merge commit and both parents.
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
       - name: Install type-check dependencies
         run: python -m pip install -r requirements/typecheck.txt
-      - name: Check types
-        run: python -m pyright
+      - name: Test incremental checks
+        run: python -m unittest utils.test_check_python_types
+      - name: Check changed Python files under apps
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python utils/check_python_types.py "$BASE_SHA"
