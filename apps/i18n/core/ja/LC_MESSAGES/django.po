@@ -4545,7 +4545,7 @@ msgstr "企業微信"
 #: settings/serializers/auth/feishu.py:14 users/models/user/__init__.py:141
 #: users/models/user/_source.py:23
 msgid "FeiShu"
-msgstr "本を飛ばす"
+msgstr "FeiShu"
 
 #: audits/auth_backends.py:23 authentication/utils.py:138
 #: authentication/views/slack.py:80 notifications/backends/__init__.py:16
@@ -4761,7 +4761,7 @@ msgstr "業務監査"
 #: terminal/notifications.py:171 terminal/notifications.py:238
 #: terminal/reporting.py:133
 msgid "Remote addr"
-msgstr "リモートaddr"
+msgstr "リモートアドレス"
 
 #: audits/models.py:70 audits/reporting.py:99 audits/serializers.py:63
 msgid "Operate"
@@ -5083,7 +5083,7 @@ msgstr "業務監査"
 
 #: audits/reporting.py:443
 msgid "Periodic jobs"
-msgstr "定期的なパフォーマンス"
+msgstr "定期ジョブ"
 
 #: audits/reporting.py:444
 msgid "One-time jobs"
@@ -5653,7 +5653,7 @@ msgstr "DingTalkはバインドされていません"
 
 #: authentication/errors/mfa.py:33 authentication/views/feishu.py:136
 msgid "FeiShu is not bound"
-msgstr "本を飛ばすは拘束されていません"
+msgstr "FeiShuは連携されていません"
 
 #: authentication/errors/mfa.py:38 authentication/views/lark.py:48
 msgid "Lark is not bound"
@@ -6519,7 +6519,7 @@ msgstr "FeiShuはすでにバインドされています"
 
 #: authentication/views/feishu.py:137
 msgid "Failed to get user from FeiShu"
-msgstr "本を飛ばすからユーザーを取得できませんでした"
+msgstr "FeiShuからユーザーを取得できませんでした"
 
 #: authentication/views/lark.py:19 authentication/views/lark.py:47
 msgid "Lark Error"
@@ -7530,7 +7530,7 @@ msgstr "ジョブID"
 #: ops/mixin.py:34 ops/mixin.py:166 settings/serializers/auth/ldap.py:81
 #: settings/serializers/auth/ldap_ha.py:63
 msgid "Periodic run"
-msgstr "定期的なパフォーマンス"
+msgstr "定期実行"
 
 #: ops/mixin.py:36 ops/mixin.py:113 ops/mixin.py:172
 #: settings/serializers/auth/ldap.py:88 settings/serializers/auth/ldap_ha.py:70
