@@ -144,9 +144,6 @@ class OperateLog(OrgModelMixin):
 
     @lazyproperty
     def resource_type_display(self):
-        if self.resource_type == '会话录像':
-            # Older replay audit records can contain the translated resource name.
-            return gettext('Session replay')
         translated = gettext(self.resource_type)
         if translated != self.resource_type:
             return translated

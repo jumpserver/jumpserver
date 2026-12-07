@@ -1,5 +1,3 @@
-from functools import cache
-
 from django.conf import settings
 from django.utils import translation
 from django.utils.translation import gettext_lazy as _
@@ -13,7 +11,7 @@ from acls.models import LoginAssetACL
 from assets.models import Asset
 from common.const.choices import Language
 from common.serializers.fields import LabeledChoiceField
-from common.utils import pretty_string, get_logger, is_uuid
+from common.utils import pretty_string, get_logger
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 from orgs.utils import tmp_to_org
 from terminal.session_lifecycle import lifecycle_events_map
@@ -25,7 +23,7 @@ from ..models import Session
 logger = get_logger(__file__)
 
 __all__ = [
-    'SessionSerializer', 'SessionDisplaySerializer', 'MySessionSerializer',
+    'SessionSerializer', 'SessionDisplaySerializer',
     'ReplaySerializer', 'SessionJoinValidateSerializer',
     'SessionLifecycleLogSerializer'
 ]
@@ -304,39 +302,6 @@ class SessionSerializer(BulkOrgResourceModelSerializer):
         ):
             self.enqueue_change_secret_task(instance)
         return super().update(instance, validated_data)
-
-
-@cache
-def _virtual_account_names() -> dict[str, AliasAccount]:
-    # Components store the display name in the language used to fetch credentials.
-    names = {'動的コード': AliasAccount.USER}  # Former Japanese translation.
-    for language in [None, *Language.values]:
-        with translation.override(language):
-            for alias in (AliasAccount.INPUT, AliasAccount.USER):
-                names[str(alias.label)] = alias
-    return names
-
-
-class MySessionSerializer(SessionSerializer):
-    account_display = serializers.SerializerMethodField()
-
-    class Meta(SessionSerializer.Meta):
-        fields = [*SessionSerializer.Meta.fields, 'account_display']
-
-    @staticmethod
-    def get_account_display(session: Session) -> str:
-        account = session.account
-        name, _, username = account.partition('(')
-        alias = _virtual_account_names().get(name)
-        if not alias or not username.endswith(')'):
-            return account
-        # Keep the original name of a real account, even after it has been deleted.
-        if is_uuid(session.account_id):
-            current = Account.objects.filter(pk=session.account_id).order_by().values_list('id')
-            history = Account.history.filter(id=session.account_id).order_by().values_list('id')
-            if current.union(history).exists():
-                return account
-        return account.replace(name, str(alias.label), 1)
 
 
 class SessionDisplaySerializer(SessionSerializer):
