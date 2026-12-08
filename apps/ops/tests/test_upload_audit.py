@@ -1,25 +1,26 @@
 import tempfile
 import uuid
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import call, patch
+from unittest.mock import DEFAULT, Mock, call, patch
 
+from django.db import IntegrityError
 from django.test import TestCase, override_settings
 
 from audits.models import FTPLog
+from ops.models import JobExecution
 from ops.upload_audit import record_upload_results
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
 
 
 class UploadAuditTests(TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.enterContext(tmp_to_org(Organization.DEFAULT_ID))
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.media = self.root / 'media'
         self.enterContext(override_settings(MEDIA_ROOT=self.media, FTP_FILE_MAX_STORE=1, SERVER_REPLAY_STORAGE={}))
-        self.execution = SimpleNamespace(id=uuid.uuid4(), org_id=Organization.DEFAULT_ID,
-                                         creator='Uploader', parameters={'upload_remote_addr': '192.0.2.1'})
+        self.execution = Mock(spec=JobExecution, id=uuid.uuid4(), org_id=Organization.DEFAULT_ID,
+                              creator='Uploader', parameters={'upload_remote_addr': '192.0.2.1'})
         self.targets = {'first': ('Asset A', 'a.test', 'alice'), 'second': ('Asset B', 'b.test', 'bob')}
 
     def record(self, filename):
@@ -66,6 +67,21 @@ class UploadAuditTests(TestCase):
         self.assertFalse(success.has_file)
         self.assertTrue(failure.has_file)
         self.assertEqual((self.media / failure.filepath).read_bytes(), b'content')
+
+    @override_settings(FTP_FILE_MAX_STORE=0)
+    def test_database_error_is_reported_after_other_uploads_are_recorded(self) -> None:
+        writes = [IntegrityError('audit write failed'), DEFAULT, DEFAULT, DEFAULT]
+        with patch.object(FTPLog.objects, 'create', wraps=FTPLog.objects.create, side_effect=writes), \
+                self.assertLogs('ops.upload_audit', level='ERROR') as logs, \
+                self.assertRaisesRegex(RuntimeError, 'Failed upload audit records: 1'):
+            record_upload_results(self.execution, self.targets, self.root, ['one', 'two'], '/tmp', {('first', 'two')})
+        records = FTPLog.objects.filter(session=self.execution.id).values_list('filename', 'account', 'is_success')
+        self.assertCountEqual(records, [
+            ('/tmp/one', 'bob', False), ('/tmp/two', 'alice', True), ('/tmp/two', 'bob', False),
+        ])
+        self.assertIn(str(self.execution.id), logs.output[0])
+        self.assertIn('first', logs.output[0])
+        self.assertIn('one', logs.output[0])
 
     @override_settings(SERVER_REPLAY_STORAGE={'TYPE': 's3'})
     def test_external_upload_is_scheduled_after_commit_for_each_log(self):

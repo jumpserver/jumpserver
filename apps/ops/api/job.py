@@ -1,5 +1,7 @@
 import json
+import logging
 import os
+import shutil
 import uuid
 from collections import Counter
 from functools import partial
@@ -14,6 +16,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import mixins
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -48,6 +51,8 @@ from orgs.utils import tmp_to_org, get_current_org
 from perms.const import ActionChoices
 from perms.utils.asset_perm import PermAssetAccountsBatchUtil
 from jumpserver.settings import get_file_md5
+
+logger = logging.getLogger(__name__)
 
 
 def set_task_to_serializer_data(serializer, task_id):
@@ -162,7 +167,7 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
             throttle_classes=[FileTransferThrottle],
             url_path='upload')
     @transaction.atomic
-    def upload(self, request, *args, **kwargs):
+    def upload(self, request: Request, *args: object, **kwargs: object) -> Response:
         uploaded_files = request.FILES.getlist('files')
         serializer = self.get_serializer(data=request.data)
 
@@ -192,19 +197,26 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         src_path_info = []
         job_args['upload_id'] = str(uuid.uuid4())
         upload_file_dir = safe_join(settings.SHARE_DIR, 'job_upload_file', f"{job.id}_{job_args['upload_id']}")
-        for uploaded_file in uploaded_files:
-            filename = uploaded_file.name
-            saved_path = safe_join(upload_file_dir, f'{filename}')
-            os.makedirs(os.path.dirname(saved_path), exist_ok=True)
-            with open(saved_path, 'wb+') as destination:
-                for chunk in uploaded_file.chunks():
-                    destination.write(chunk)
-            src_path_info.append({'filename': filename, 'md5': get_file_md5(saved_path)})
-        job_args['src_path_info'] = src_path_info
-        job.args = json.dumps(job_args)
-        job.save()
-        self.run_job(job, serializer)
-        return Response({'task_id': serializer.data.get('task_id')}, status=201)
+        os.makedirs(upload_file_dir)
+        try:
+            for uploaded_file in uploaded_files:
+                filename = uploaded_file.name
+                saved_path = safe_join(upload_file_dir, f'{filename}')
+                with open(saved_path, 'wb+') as destination:
+                    for chunk in uploaded_file.chunks():
+                        destination.write(chunk)
+                src_path_info.append({'filename': filename, 'md5': get_file_md5(saved_path)})
+            job_args['src_path_info'] = src_path_info
+            job.args = json.dumps(job_args)
+            job.save()
+            self.run_job(job, serializer)
+            return Response({'task_id': serializer.data.get('task_id')}, status=201)
+        except Exception:
+            try:
+                shutil.rmtree(upload_file_dir)
+            except OSError:
+                logger.exception('Unable to clean upload directory %s', upload_file_dir)
+            raise
 
     @action(methods=[POST], detail=False, serializer_class=FileUploadCancelSerializer,
             permission_classes=[IsValidUser], url_path='cancel-upload')
