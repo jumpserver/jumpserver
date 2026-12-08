@@ -438,6 +438,12 @@ class Platform(LabeledMixin, JMSBaseModel):
     def supports_svnc(category, platform_type):
         return category == Category.HOST and platform_type in (HostTypes.LINUX, HostTypes.WINDOWS)
 
+    def allows_asset_svnc(self, protocol, *, already_configured=False):
+        # Built-in platforms have a seeded optional row for existing SVNC assets.
+        return bool(protocol and self.supports_svnc(self.category, self.type) and (
+            not self.internal or protocol.auto_assign_to_assets or already_configured
+        ))
+
     @lazyproperty
     def assets_amount(self):
         return self.assets.count()

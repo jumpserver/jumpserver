@@ -22543,6 +22543,22 @@ msgstr "许可证导入成功"
 msgid "Invalid license"
 msgstr "许可证无效"
 
+#: tickets/plugins/file_transfer/policy.py
+msgid "Use an absolute path in the JumpVNC shared directory, such as /reports."
+msgstr "请填写 JumpVNC 共享目录中的绝对路径，例如 /reports。"
+
+msgid "Select protocols supported by every selected asset."
+msgstr "请选择所有已选资产均支持的协议。"
+
+msgid "JumpVNC desktop"
+msgstr "JumpVNC 远程桌面"
+
+msgid "SSH terminal"
+msgstr "SSH 终端"
+
+msgid "RDP desktop"
+msgstr "RDP 远程桌面"
+
 #, python-format
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr "已存在相同%(field_label)s的%(model_name)s，请修改%(field_label)s。"

@@ -24,6 +24,7 @@ from common.utils.timezone import as_current_tz
 from orgs.mixins.models import JMSOrgBaseModel
 from orgs.utils import tmp_to_org
 from perms.const import ActionChoices
+from terminal.connect_methods import NativeClient
 from terminal.models import VirtualApp
 
 
@@ -193,6 +194,8 @@ class ConnectionToken(JMSOrgBaseModel):
         return self.permed_account.date_expired.timestamp()
 
     def is_valid(self, include_personal_secret=False, *, check_expiration=True) -> bool:
+        if self.connect_method == NativeClient.svnc_client and not settings.XPACK_LICENSE_IS_VALID:
+            raise PermissionDenied(_('JumpVNC is unavailable for this connection.'))
         if not self.acl_ready:
             raise PermissionDenied(_('Connection ACL requirements are incomplete'))
         if not self.is_active:

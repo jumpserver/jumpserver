@@ -1,3 +1,5 @@
+import base64
+import json
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -11,7 +13,8 @@ from accounts.exceptions import VaultUnavailableException
 from accounts.models import Account, AccountTemplate
 from assets.const import Protocol
 from assets.const.host import HostTypes
-from assets.models import Asset, Host, Platform
+from assets.models import Asset, Host, Node, Platform, PlatformProtocol
+from assets.models import Protocol as AssetProtocol
 from assets.serializers.platform import PlatformProtocolSerializer
 from authentication.models import ConnectionToken
 from authentication.serializers import ConnectionTokenSecretSerializer
@@ -36,6 +39,98 @@ class SVNCPlatformTests(APITestCase):
         user.system_roles.add(BuiltinRole.system_admin.get_role())
         self.client.force_authenticate(user)
         self.svnc = {'name': 'svnc', 'port': 5922}
+
+    def test_new_assets_require_an_opted_in_platform_but_existing_endpoints_can_be_edited(self):
+        with tmp_to_org(Organization.default()):
+            platform = Platform.objects.get(name='Linux', internal=True)
+            required = [{'name': p.name, 'port': p.port} for p in PlatformProtocol.objects.filter(platform=platform)
+                        if p.primary or p.required]
+            data = {'name': 'Scoped host', 'address': '192.0.2.8', 'platform': platform.pk,
+                    'protocols': [*required, self.svnc]}
+            url = '/api/v1/assets/hosts/'
+            legacy = Host.objects.create(name='Existing host', address='192.0.2.7', platform=platform)
+            original = AssetProtocol.objects.create(asset=legacy, **self.svnc)
+            self.client.credentials(HTTP_X_JMS_ORG=str(Organization.default().pk))
+            self.assertEqual(self.client.post(url, data, format='json').status_code, 400)
+            saved = self.client.patch(f'{url}{legacy.pk}/', {'protocols': [*required, {**self.svnc, 'port': 6922}]},
+                                      format='json')
+            self.assertEqual(saved.status_code, 200, saved.data)
+            saved_protocol = AssetProtocol.objects.get(asset=legacy, name='svnc')
+            self.assertEqual((saved_protocol.pk, saved_protocol.port), (original.pk, 6922))
+            opted_in = Platform.objects.create(name='JumpVNC host', category='host', type='linux')
+            PlatformProtocol.objects.create(platform=opted_in, **self.svnc)
+            data.update(platform=opted_in.pk, protocols=[self.svnc])
+            created = self.client.post(url, data, format='json')
+            self.assertEqual(created.status_code, 201, created.data)
+
+    @override_settings(XPACK_LICENSE_IS_VALID=True)
+    def test_permission_protocol_options_follow_selected_assets_and_nodes(self):
+        with tmp_to_org(Organization.default()):
+            platform = Platform.objects.get(name='Linux', internal=True)
+            ordinary = Host.objects.create(name='Shell', address='192.0.2.10', platform=platform)
+            desktop = Host.objects.create(name='Desktop', address='192.0.2.11', platform=platform)
+            AssetProtocol.objects.create(asset=ordinary, name='ssh', port=22)
+            AssetProtocol.objects.create(asset=desktop, **self.svnc)
+            node = Node.org_root().create_child('Desktop hosts')
+            desktop.nodes.add(node)
+            url = '/api/v1/assets/assets/protocol-options/'
+
+            def options(scope):
+                response = self.client.post(url, scope, format='json')
+                self.assertEqual(response.status_code, 200, response.data)
+                return {p['value'] for p in response.data}
+
+            default = options({})
+            self.assertNotIn('svnc', default)
+            self.assertIn('rdp', default)
+            self.assertEqual(options({'assets': [str(ordinary.pk)]}), default)
+            self.assertEqual(options({'nodes': [str(node.pk)]}), default | {'svnc'})
+            self.assertEqual(options({'assets': [str(ordinary.pk)], 'nodes': [str(node.pk)]}), default | {'svnc'})
+
+            acl_url = '/api/v1/terminal/components/connect-methods/'
+
+            def offers_jumpvnc(**params):
+                response = self.client.get(acl_url, {'flat': '1', 'acl_options': '1', **params})
+                self.assertEqual(response.status_code, 200)
+                return any(item['value'] == 'svnc_client' for item in response.data)
+
+            self.assertFalse(offers_jumpvnc())
+            self.assertTrue(offers_jumpvnc(search='JumpVNC'))
+            result = self.client.get(acl_url, {'flat': '1', 'acl_options': '1', 'search': 'svnc'})
+            self.assertEqual([method['value'] for method in result.data], ['svnc_client'])
+            self.assertTrue(offers_jumpvnc(selected='svnc_client'))
+            for asset, expected in ((desktop, True), (ordinary, False)):
+                scope = base64.b64encode(json.dumps({'type': 'ids', 'ids': [str(asset.pk)]}).encode()).decode()
+                self.assertEqual(offers_jumpvnc(attr_rules=scope), expected)
+
+            self.client.force_authenticate(User.objects.create(username='protocol-catalog-reader'))
+            self.assertEqual(options({'assets': [str(desktop.pk)]}), default)
+            self.assertFalse(offers_jumpvnc(attr_rules=base64.b64encode(json.dumps({
+                'type': 'ids', 'ids': [str(desktop.pk)],
+            }).encode()).decode()))
+
+    @override_settings(XPACK_LICENSE_IS_VALID=False)
+    def test_community_user_can_open_web_but_not_nec(self):
+        org = Organization.default()
+        with tmp_to_org(org):
+            user = User.objects.create(username='community-desktop')
+            user.system_roles.add(BuiltinRole.system_user.get_role())
+            org.add_member(user)
+            host = Host.objects.create(name='Desktop', address='192.0.2.12', platform=Platform.objects.get(name='Linux'))
+            AssetProtocol.objects.create(asset=host, **self.svnc)
+            account = Account.objects.create(asset=host, name='Desktop', username='desktop', secret='sample')
+            rule = AssetPermission.objects.create(name='JumpVNC access', protocols=['svnc'], accounts=['desktop'],
+                                                 actions=ActionChoices.connect)
+            rule.users.add(user)
+            rule.assets.add(host)
+            self.client.force_authenticate(user)
+            self.client.credentials(HTTP_X_JMS_ORG=str(org.pk))
+            url = '/api/v1/authentication/connection-token/'
+            payload = {'asset': str(host.pk), 'account': str(account.pk), 'protocol': 'svnc',
+                       'connect_method': 'svnc_client'}
+            self.assertEqual(self.client.post(url, payload, format='json').status_code, 400)
+            payload['connect_method'] = 'web_gui'
+            self.assertEqual(self.client.post(url, payload, format='json').status_code, 201)
 
     def test_platform_and_protocol_creation_follow_the_host_type(self):
         for category, tp, allowed in (
@@ -81,15 +176,22 @@ class SVNCPlatformTests(APITestCase):
 class SVNCWebTests(SimpleTestCase):
     @patch('terminal.connect_methods.AppletMethod.get_methods', return_value={'svnc': [{'value': 'fixture'}]})
     @patch('terminal.connect_methods.VirtualAppMethod.get_methods', return_value={'svnc': [{'value': 'fixture'}]})
-    @override_settings(XPACK_LICENSE_IS_VALID=True)
     def test_only_web_and_jumpvnc_desktops_are_advertised(self, *_):
-        ConnectMethodUtil.refresh_methods()
         self.addCleanup(ConnectMethodUtil.refresh_methods)
-        methods = ConnectMethodUtil.get_protocols_connect_methods()
-        self.assertEqual([(m['component'], m['value']) for m in methods['svnc']], [('lion', 'web_gui'), ('nec', 'svnc_client')])
-        self.assertEqual(methods['svnc'][1]['label'], 'JumpVNC')
+        for licensed in (False, True):
+            with self.subTest(licensed=licensed), override_settings(XPACK_LICENSE_IS_VALID=licensed):
+                ConnectMethodUtil.refresh_methods()
+                methods = ConnectMethodUtil.get_protocols_connect_methods()
+                expected = [('lion', 'web_gui')]
+                if licensed:
+                    expected.append(('nec', 'svnc_client'))
+                    self.assertEqual(methods['svnc'][1]['label'], 'JumpVNC')
+                self.assertEqual([(m['component'], m['value']) for m in methods['svnc']], expected)
+                self.assertEqual(any(m['value'] == 'mstsc' for m in methods['rdp']), licensed)
         with self.assertRaises(ValidationError):
-            ConnectionTokenService()._validate(None, None, 'desktop', Protocol.svnc, 'vnc_client')
+            ConnectionTokenService()._validate(Mock(), Mock(), 'desktop', Protocol.svnc, 'vnc_client')
+        with self.assertRaises(ValidationError):
+            ConnectionTokenService()._validate(Mock(), Mock(), 'desktop', Protocol.ssh, 'svnc_client')
         for host_type in (HostTypes.LINUX, HostTypes.WINDOWS):
             options = HostTypes.get_constrains()[host_type]['protocols']
             entry = next(p for p in options if p['name'] == 'svnc')
@@ -140,6 +242,7 @@ class SVNCWebTests(SimpleTestCase):
                 ConnectionTokenSecretSerializer().to_representation(token)
 
 class SVNCAssetTests(TestCase):
+    @override_settings(XPACK_LICENSE_IS_VALID=True)
     def test_native_ticket_can_only_be_redeemed_once(self):
         org = Organization.default()
         with tmp_to_org(org):
@@ -158,6 +261,8 @@ class SVNCAssetTests(TestCase):
                                                    protocol='svnc', connect_method='svnc_client', value='test-ticket',
                                                    is_reusable=True)
             serializer = Mock(return_value=SimpleNamespace(data={'ok': True}))
+            with override_settings(XPACK_LICENSE_IS_VALID=False), self.assertRaises(PermissionDenied):
+                get_connection_token_secret(token, serializer, svnc_ticket=token.value)
             with self.assertRaises(PermissionDenied):
                 get_connection_token_secret(token, serializer, svnc_ticket='incorrect')
             with self.assertRaises(ValidationError):
@@ -266,7 +371,7 @@ class SVNCAssetTests(TestCase):
             Account.objects.create(asset=host, name='From template', username='vncuser',
                                    secret_type=SecretType.SSH_KEY, source=Source.TEMPLATE,
                                    source_id=str(template.pk), follow_template=True)
-            token = SimpleNamespace(asset_id=host.pk, org_id=host.org_id)
+            token = ConnectionToken(asset=host, org_id=host.org_id, protocol=Protocol.svnc)
             with patch.object(vault_client, 'get', side_effect=lambda obj: key if obj.pk == template.pk else None):
                 self.assertEqual(select_agent_credentials(token), ('vncuser', key))
             with patch.object(vault_client, 'get', side_effect=VaultUnavailableException), self.assertRaises(VaultUnavailableException):

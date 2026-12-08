@@ -7,12 +7,14 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from accounts.const import AliasAccount
+from accounts.models import Account
+from assets.models import Host, Node, Platform, Protocol
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from perms.const import ActionChoices
 from perms.filters import AssetPermissionFilter
 from perms.models import AssetPermission
-from perms.utils.asset_perm import PermAssetDetailUtil
+from perms.utils.asset_perm import PermAssetAccountsBatchUtil, PermAssetDetailUtil
 from users.models import User
 
 
@@ -168,3 +170,42 @@ class AssetPermissionExpiredFilterTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         names = {item['name'] for item in response.json()['results']}
         self.assertEqual(names, {'expired-filter-valid'})
+
+
+class SVNCWildcardGrantTests(APITestCase):
+    def test_wildcard_grant_follows_the_assets_configured_protocols(self):
+        org = Organization.default()
+        with tmp_to_org(org):
+            asset = Host.objects.create(name='Desktop', address='192.0.2.81',
+                                        platform=Platform.objects.get(name='Windows', internal=True))
+            node = Node.org_root().create_child('Desktops')
+            asset.nodes.add(node)
+            Protocol.objects.create(asset=asset, name='rdp', port=3389)
+            user = User.objects.create(username='desktop-owner')
+            org.add_member(user)
+            account = Account.objects.create(asset=asset, name='Desktop', username='desktop')
+            grant = AssetPermission.objects.create(name='Original grant', accounts=[account.username])
+            grant.users.add(user)
+            grant.nodes.add(node)
+
+            def check(protocol, allowed):
+                detail = PermAssetDetailUtil(user, asset)
+                self.assertEqual(protocol in detail.get_permed_protocols_for_user(only_name=True), allowed)
+                self.assertEqual(detail.validate_permission(str(account.pk), protocol) is not None, allowed)
+                self.assertEqual(PermAssetAccountsBatchUtil(user).get_permitted_account_usernames(
+                    [asset], ActionChoices.connect, [protocol],
+                ), [account.username] if allowed else [])
+
+            check('rdp', True)
+            check('svnc', False)
+            svnc = Protocol.objects.create(asset=asset, name='svnc', port=5922)
+            check('svnc', True)
+            svnc.delete()
+            check('svnc', False)
+            Protocol.objects.create(asset=asset, name='svnc', port=6922)
+            check('svnc', True)
+
+            grant.protocols = ['rdp']
+            grant.save(update_fields=['protocols'])
+            check('rdp', True)
+            check('svnc', False)

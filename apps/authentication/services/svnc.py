@@ -10,22 +10,24 @@ from common.utils import validate_ssh_private_key
 from perms.const import ActionChoices
 
 
-def can_use_agent_account(token, account):
+def can_use_agent_account(token, account, transfer_actions=None):
     if account.username == 'vncuser' and not account.privileged:
         return True
     permed = token.get_user_permed_account(token.user, token.asset, str(account.pk), Protocol.svnc)
-    required = ActionChoices.connect | (token.actions & ActionChoices.transfer())
-    return bool(permed and permed.date_expired > timezone.now() and ActionChoices.contains(permed.actions, required))
+    actions = token.actions if transfer_actions is None else transfer_actions
+    required = ActionChoices.connect | (actions & ActionChoices.transfer())
+    return bool(permed and getattr(permed, 'date_expired', timezone.now()) > timezone.now() and
+                ActionChoices.contains(getattr(permed, 'actions', 0), required))
 
 
-def select_agent_credentials(token):
+def select_agent_credentials(token, *, transfer_actions=None):
     candidates = Account.objects.filter(
-        asset_id=token.asset_id, org_id=token.org_id, is_active=True, secret_type=SecretType.SSH_KEY,
+        asset=token.asset, org_id=token.org_id, is_active=True, secret_type=SecretType.SSH_KEY,
     ).exclude(username='').defer('_secret')
     for group in (candidates.filter(username='vncuser'), candidates.exclude(username='vncuser')):
         selected = None
         for account in group:
-            if not can_use_agent_account(token, account):
+            if not can_use_agent_account(token, account, transfer_actions):
                 continue
             try:
                 key = account.secret  # Resolves local, vaulted and template-following accounts.

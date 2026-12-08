@@ -2,6 +2,9 @@ from django.utils.translation import gettext
 import ntpath
 import posixpath
 import re
+
+from accounts.models import Account
+from assets.models import Asset, Protocol
 from datetime import timedelta
 
 from django.utils import timezone
@@ -14,7 +17,7 @@ def path_module(protocol):
     return ntpath if protocol == 'winrm' else posixpath
 
 
-def validate_path(path, *, windows=False):
+def validate_path(path, *, windows=False, svnc=False):
     if windows:
         path = path.replace('/', '\\')
         parts = path[3:].rstrip('\\').split('\\')
@@ -29,7 +32,10 @@ def validate_path(path, *, windows=False):
         return ntpath.normpath(path)
     if (not path.startswith('/') or path.startswith('//') or '\\' in path or
             any(ord(c) < 32 or ord(c) == 127 for c in path) or
-            any(part in ('.', '..') for part in path.split('/')) or any(c in path for c in '*?[]')):
+            any(part in ('.', '..') for part in path.split('/')) or any(c in path for c in '*?[]') or
+            (svnc and any(':' in part or ntpath.isreserved(part) for part in path.split('/') if part))):
+        if svnc:
+            raise ValidationError(gettext('Use an absolute path in the JumpVNC shared directory, such as /reports.'))
         raise ValidationError(gettext('Use an absolute Linux path without wildcards or relative components.'))
     return posixpath.normpath(path)
 
@@ -40,8 +46,6 @@ def expires_at(ticket):
 
 
 def validate_context(ticket, *, approved=False, user=None, remote_addr=None):
-    from accounts.models import Account
-    from assets.models import Asset
     from ops.models.job import match_rejected_login_asset_acl
     from perms.const import ActionChoices
     from perms.utils.asset_perm import PermAssetDetailUtil
@@ -50,8 +54,8 @@ def validate_context(ticket, *, approved=False, user=None, remote_addr=None):
 
     instance = ticket.workflow_instance
     context = instance.context
-    if (context.get('file_transfer_version') != 2 or instance.ticket_id != ticket.pk or
-            str(instance.org_id) != str(ticket.org_id) or instance.applicant_id != ticket.applicant_id):
+    if (context.get('file_transfer_version') != 2 or instance.ticket != ticket or
+            str(instance.org_id) != str(ticket.org_id) or instance.applicant != ticket.applicant):
         raise PermissionDenied(gettext('Invalid file transfer approval.'))
     if user and user.pk != ticket.applicant_id:
         raise PermissionDenied(gettext('Only the applicant can execute or download this transfer.'))
@@ -68,11 +72,11 @@ def validate_context(ticket, *, approved=False, user=None, remote_addr=None):
                                      username=snapshot['username'], secret_type=snapshot['secret_type']).first()
     protocol = context['transfer_protocol']
     if (not account or protocol not in executable_protocols(asset) or
-            (protocol == 'winrm' and account.secret_type != 'password') or
+            (protocol in ('winrm', 'svnc') and account.secret_type != 'password') or
             protocol not in access.get(str(account.pk), {}).get('protocols', [])):
         raise PermissionDenied(gettext('The approved account access changed.'))
     if (asset.address != context['transfer_address'] or
-            not asset.protocols.filter(name=protocol, port=context['transfer_port']).exists()):
+            not Protocol.objects.filter(asset=asset, name=protocol, port=context['transfer_port']).exists()):
         raise PermissionDenied(gettext('The approved asset connection changed.'))
     if remote_addr is not None:
         blocked_asset, acl = match_rejected_login_asset_acl(ticket.applicant, [asset], account.username, ip=remote_addr)
@@ -81,7 +85,7 @@ def validate_context(ticket, *, approved=False, user=None, remote_addr=None):
             raise PermissionDenied(f"{gettext('The connection is restricted by an access control rule.')} {rules}")
     # Preserve explicit action exclusions while granting only this operation.
     permissions = list(AssetPermissionUtil().get_permissions_for_user_asset(ticket.applicant, asset))
-    permissions = [p for p in permissions if protocol in p.protocols or 'all' in p.protocols]
+    permissions = [p for p in permissions if p.allows_protocol(protocol)]
     bit = {'upload': ActionChoices.upload, 'download': ActionChoices.download}[context['request']['direction']]
     extra = SimpleNamespace(accounts=[account.username], actions=bit,
                             date_expired=timezone.now() + timedelta(seconds=1))

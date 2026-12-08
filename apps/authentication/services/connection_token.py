@@ -25,7 +25,7 @@ from common.utils.django import get_request_os
 from common.utils.http import is_false, is_true
 from orgs.utils import tmp_to_org, tmp_to_root_org
 from terminal.connect_methods import ConnectMethodUtil, NativeClient, WebMethod
-from users.models import Preference
+from users.models import Preference, User
 from authentication.const import ConnectionTokenType
 from authentication.mixins import AuthFaceMixin
 from authentication.models import AdminConnectionToken, ConnectionToken
@@ -162,7 +162,10 @@ class ConnectionTokenService(AuthFaceMixin):
         return get_request_ip_or_data(self.request)
 
     def get_user(self, serializer):
-        return self.request.user
+        user = self.request.user
+        if not isinstance(user, User):
+            raise PermissionDenied(_('Invalid user'))
+        return user
 
     @transaction.atomic
     def create_token(self, serializer):
@@ -486,7 +489,7 @@ class ConnectionTokenService(AuthFaceMixin):
         if token_type == ConnectionTokenType.ADMIN:
             get_permed_account = AdminConnectionToken.get_user_permed_account
         account = get_permed_account(user, asset, account_alias, protocol)
-        if not ConnectionToken.has_account_permission(account, protocol):
+        if account is None or not ConnectionToken.has_account_permission(account, protocol):
             msg = _('Account not found')
             raise JMSException(code='perm_account_invalid', detail=msg)
         if account.date_expired < timezone.now():
@@ -526,9 +529,9 @@ class ConnectionTokenService(AuthFaceMixin):
                 detail=_('ACL action is reject: {}({})').format(policy.name, policy.id),
             )
         username = (
-            self.input_username if account.username == AliasAccount.INPUT else account.username
+            (self.input_username or '') if account.username == AliasAccount.INPUT else account.username
         )
-        reviews = policy.pending_reviews(user, asset, username)
+        reviews = policy.pending_reviews(user, asset, username, protocol)
         requirements = {}
         for control in ('reason', 'mfa'):
             if policy.enabled(f'{control}_enabled'):
