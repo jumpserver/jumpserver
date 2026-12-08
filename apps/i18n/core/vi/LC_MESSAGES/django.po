@@ -13183,6 +13183,22 @@ msgstr "Không thể sửa mẫu báo cáo tích hợp"
 msgid "Builtin report template can not be deleted"
 msgstr "Không thể xóa mẫu báo cáo tích hợp"
 
+#: reports/api/delivery.py:165
+msgid "Invalid PDF file."
+msgstr "Tệp PDF không hợp lệ."
+
+#: reports/models.py:52
+msgid "Report subscription"
+msgstr "Đăng ký nhận báo cáo"
+
+#: reports/serializers/delivery.py:47
+msgid "Select a PDF file up to 10 MB."
+msgstr "Chọn tệp PDF có dung lượng tối đa 10 MB."
+
+#: reports/services/delivery.py:35
+msgid "Select active users with email addresses in this organization."
+msgstr "Chọn người dùng đang hoạt động trong tổ chức này đã có địa chỉ email."
+
 #: reports/audit_contract.py:5 reports/services/audit_data.py:1091
 msgid "Management Summary and Recommendations"
 msgstr "Tóm tắt quản trị và khuyến nghị"

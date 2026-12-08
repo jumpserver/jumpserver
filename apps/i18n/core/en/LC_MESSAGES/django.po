@@ -13107,6 +13107,22 @@ msgstr "Builtin report template can not be modified"
 msgid "Builtin report template can not be deleted"
 msgstr "Builtin report template can not be deleted"
 
+#: reports/api/delivery.py:165
+msgid "Invalid PDF file."
+msgstr "Invalid PDF file."
+
+#: reports/models.py:52
+msgid "Report subscription"
+msgstr "Report subscription"
+
+#: reports/serializers/delivery.py:47
+msgid "Select a PDF file up to 10 MB."
+msgstr "Select a PDF file up to 10 MB."
+
+#: reports/services/delivery.py:35
+msgid "Select active users with email addresses in this organization."
+msgstr "Select active users with email addresses in this organization."
+
 #: reports/audit_contract.py:5 reports/services/audit_data.py:1091
 msgid "Management Summary and Recommendations"
 msgstr "Management Summary and Recommendations"

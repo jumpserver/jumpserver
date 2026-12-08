@@ -13290,6 +13290,22 @@ msgstr "Встроенный шаблон отчёта нельзя измени
 msgid "Builtin report template can not be deleted"
 msgstr "Встроенный шаблон отчёта нельзя удалить"
 
+#: reports/api/delivery.py:165
+msgid "Invalid PDF file."
+msgstr "Недопустимый PDF-файл."
+
+#: reports/models.py:52
+msgid "Report subscription"
+msgstr "Подписка на отчёты"
+
+#: reports/serializers/delivery.py:47
+msgid "Select a PDF file up to 10 MB."
+msgstr "Выберите PDF-файл размером не более 10 МБ."
+
+#: reports/services/delivery.py:35
+msgid "Select active users with email addresses in this organization."
+msgstr "Выберите активных пользователей этой организации с указанным адресом электронной почты."
+
 #: reports/audit_contract.py:5 reports/services/audit_data.py:1091
 msgid "Management Summary and Recommendations"
 msgstr "Управленческое резюме и рекомендации"

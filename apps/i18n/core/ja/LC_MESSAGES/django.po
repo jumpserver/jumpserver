@@ -13131,6 +13131,22 @@ msgstr "内蔵レポートテンプレートは変更できません"
 msgid "Builtin report template can not be deleted"
 msgstr "内蔵レポートテンプレートは削除できません"
 
+#: reports/api/delivery.py:165
+msgid "Invalid PDF file."
+msgstr "PDF ファイルが無効です。"
+
+#: reports/models.py:52
+msgid "Report subscription"
+msgstr "レポートの定期購読"
+
+#: reports/serializers/delivery.py:47
+msgid "Select a PDF file up to 10 MB."
+msgstr "10 MB 以下の PDF ファイルを選択してください。"
+
+#: reports/services/delivery.py:35
+msgid "Select active users with email addresses in this organization."
+msgstr "この組織で有効になっているユーザーのうち、メールアドレスが設定されているユーザーを選択してください。"
+
 #: reports/audit_contract.py:5 reports/services/audit_data.py:1091
 msgid "Management Summary and Recommendations"
 msgstr "管理サマリーと推奨事項"

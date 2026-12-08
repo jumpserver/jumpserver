@@ -13411,6 +13411,22 @@ msgstr "Le modèle de rapport intégré ne peut pas être modifié"
 msgid "Builtin report template can not be deleted"
 msgstr "Le modèle de rapport intégré ne peut pas être supprimé"
 
+#: reports/api/delivery.py:165
+msgid "Invalid PDF file."
+msgstr "Fichier PDF non valide."
+
+#: reports/models.py:52
+msgid "Report subscription"
+msgstr "Abonnement aux rapports"
+
+#: reports/serializers/delivery.py:47
+msgid "Select a PDF file up to 10 MB."
+msgstr "Sélectionnez un fichier PDF de 10 Mo maximum."
+
+#: reports/services/delivery.py:35
+msgid "Select active users with email addresses in this organization."
+msgstr "Sélectionnez des utilisateurs actifs de cette organisation disposant d’une adresse e-mail."
+
 #: reports/audit_contract.py:5 reports/services/audit_data.py:1091
 msgid "Management Summary and Recommendations"
 msgstr "Synthèse de gestion et recommandations"
