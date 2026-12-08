@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from cryptography.exceptions import UnsupportedAlgorithm
@@ -49,8 +51,8 @@ class AuthSettingSerializer(serializers.Serializer):
     AUTH_DINGTALK = serializers.BooleanField(default=False, label=_('DingTalk Auth'))
     AUTH_FEISHU = serializers.BooleanField(default=False, label=_('FeiShu Auth'))
     AUTH_LARK = serializers.BooleanField(default=False, label=_('Lark Auth'))
-    AUTH_WECOM = serializers.BooleanField(default=False, label=_('Slack Auth'))
-    AUTH_SLACK = serializers.BooleanField(default=False, label=_('WeCom Auth'))
+    AUTH_WECOM = serializers.BooleanField(default=False, label=_('WeCom Auth'))
+    AUTH_SLACK = serializers.BooleanField(default=False, label=_('Slack Auth'))
     AUTH_SSO = serializers.BooleanField(default=False, label=_("SSO Auth"))
     AUTH_PASSKEY = serializers.BooleanField(default=False, label=_("Passkey Auth"))
     AUTH_UKEY = serializers.BooleanField(default=False, label=_("UKey Auth"))
@@ -77,13 +79,12 @@ class AuthSettingSerializer(serializers.Serializer):
 
 
 class OrgListField(serializers.ListField):
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         defaults = {
             'required': False,
-            'label': _('Organization'),
+            'label': _('Organizations to join on first sign-in'),
             'help_text': _(
-                'When you create a user, you associate the user to the organization of your choice. '
-                'Users always belong to the Default organization.'
+                'New users automatically join these organizations on first sign-in. Existing users are unaffected.'
             )
         }
         defaults.update(kwargs)

@@ -2259,8 +2259,7 @@ msgstr "Проверка подключения после изменения"
 #: accounts/models/automations/check_account.py:19
 #: accounts/models/automations/gather_account.py:134
 #: accounts/serializers/automations/change_secret.py:138
-#: settings/serializers/auth/ldap.py:120
-#: settings/serializers/auth/ldap_ha.py:95 settings/serializers/msg.py:64
+#: settings/serializers/msg.py:64
 msgid "Recipient"
 msgstr "Получатель"
 
@@ -8734,7 +8733,7 @@ msgstr "Распознавание лиц"
 #: authentication/const.py:40 settings/serializers/auth/radius.py:14
 #: settings/serializers/auth/radius.py:16
 msgid "Radius"
-msgstr "Radius"
+msgstr "RADIUS"
 
 #: authentication/const.py:41 settings/serializers/auth/radius.py:27
 msgid "RADIUS Push"
@@ -9331,9 +9330,8 @@ msgstr "Тип блокировки"
 
 #: authentication/notifications.py:58
 #: authentication/templates/authentication/_msg_login_blocked.html:7
-#: settings/serializers/security.py:82 settings/serializers/security.py:92
 msgid "Login failures count"
-msgstr "Количество неудачных попыток входа"
+msgstr "Неудачные попытки входа"
 
 #: authentication/notifications.py:59
 #: authentication/templates/authentication/_msg_login_blocked.html:8
@@ -10657,7 +10655,7 @@ msgstr "Ревизия хранилища среды выполнения изм
 #: chat_ai/apps.py:7 rbac/tree.py:44 settings/serializers/feature.py:367
 #: settings/serializers/feature.py:370
 msgid "Chat AI"
-msgstr "Чат AI"
+msgstr "ИИ-ассистент"
 
 #: chat_ai/authentication.py:21
 msgid "Invalid Chat AI delegation credential."
@@ -11985,7 +11983,6 @@ msgid "Periodic run"
 msgstr "Периодическое выполнение"
 
 #: ops/mixin.py:36 ops/mixin.py:113 ops/mixin.py:172
-#: settings/serializers/auth/ldap.py:96 settings/serializers/auth/ldap_ha.py:71
 #: xpack/plugins/cloud/models.py:180
 msgid "Interval"
 msgstr "Интервал"
@@ -11994,7 +11991,7 @@ msgstr "Интервал"
 #: settings/serializers/auth/ldap.py:93 settings/serializers/auth/ldap_ha.py:68
 #: xpack/plugins/cloud/models.py:178
 msgid "Crontab"
-msgstr "Crontab"
+msgstr "Выражение crontab"
 
 #: ops/mixin.py:43 ops/mixin.py:177
 msgid "Start Datetime"
@@ -12023,7 +12020,7 @@ msgstr "Минуты в Crontab нельзя указывать со '*'"
 #: ops/mixin.py:208 settings/serializers/auth/mixin.py:16
 #: xpack/plugins/cloud/serializers/task.py:314
 msgid "Require interval or crontab setting"
-msgstr "Требуется настройка интервала или Crontab"
+msgstr "Укажите интервал или выражение crontab."
 
 #: ops/models/adhoc.py:20
 msgid "Pattern"
@@ -12554,8 +12551,7 @@ msgstr "Пожалуйста, выберите организацию перед
 #: orgs/mixins/models.py:58 orgs/mixins/serializers.py:25 orgs/models.py:91
 #: perms/templates/perms/_msg_asset_permission_expire_soon.html:11
 #: rbac/const.py:7 rbac/models/rolebinding.py:57
-#: rbac/serializers/rolebinding.py:44 settings/serializers/auth/base.py:54
-#: terminal/notifications.py:311
+#: rbac/serializers/rolebinding.py:44 terminal/notifications.py:311
 #: terminal/templates/terminal/_msg_command_warning.html:27
 #: terminal/templates/terminal/_msg_session_sharing.html:14
 #: tickets/models/ticket/general.py:308 tickets/reporting.py:87
@@ -14910,7 +14906,7 @@ msgstr "Аутентификация CAS"
 
 #: settings/serializers/auth/base.py:16
 msgid "OPENID Auth"
-msgstr "Аутентификация OPENID"
+msgstr "Аутентификация OIDC"
 
 #: settings/serializers/auth/base.py:17
 msgid "SAML2 Auth"
@@ -14922,7 +14918,7 @@ msgstr "Аутентификация OAuth2"
 
 #: settings/serializers/auth/base.py:19
 msgid "RADIUS Auth"
-msgstr "Аутентификация OAuth2"
+msgstr "Аутентификация RADIUS"
 
 #: settings/serializers/auth/base.py:20
 msgid "DingTalk Auth"
@@ -14930,17 +14926,17 @@ msgstr "Аутентификация DingTalk"
 
 #: settings/serializers/auth/base.py:21
 msgid "FeiShu Auth"
-msgstr "Аутентификация FeiShu"
+msgstr "Аутентификация Feishu"
 
 #: settings/serializers/auth/base.py:22
 msgid "Lark Auth"
 msgstr "Аутентификация Lark"
 
-#: settings/serializers/auth/base.py:23
+#: settings/serializers/auth/base.py:55
 msgid "Slack Auth"
 msgstr "Аутентификация Slack"
 
-#: settings/serializers/auth/base.py:24
+#: settings/serializers/auth/base.py:54
 msgid "WeCom Auth"
 msgstr "Аутентификация WeCom"
 
@@ -14954,11 +14950,11 @@ msgstr "Аутентификация Passkey"
 
 #: settings/serializers/auth/base.py:27
 msgid "UKey Auth"
-msgstr "Аутентификация Passkey"
+msgstr "Аутентификация UKey"
 
 #: settings/serializers/auth/base.py:29
 msgid "Email suffix"
-msgstr "Суффикс e-mail"
+msgstr "Почтовый домен по умолчанию"
 
 #: settings/serializers/auth/base.py:31
 msgid ""
@@ -14967,10 +14963,8 @@ msgid ""
 "information, the system will automatically create the user using this email "
 "suffix"
 msgstr ""
-"После успешной аутентификации через сторонний сервис, если платформа "
-"сторонней аутентификации не возвращает адрес электронной почты пользователя, "
-"система автоматически создаст пользователя с использованием данного "
-"почтового домена"
+"Если поставщик удостоверений не передаёт адрес электронной почты, система "
+"создаёт его с этим доменом"
 
 #: settings/serializers/auth/base.py:38
 msgid "Forgot Password URL"
@@ -14982,7 +14976,7 @@ msgstr "URL для восстановления пароля на страниц
 
 #: settings/serializers/auth/base.py:42
 msgid "Login redirection"
-msgstr "Включить уведомление о перенаправлении при входе"
+msgstr "Уведомление о перенаправлении при входе"
 
 #: settings/serializers/auth/base.py:44
 msgid ""
@@ -14990,17 +14984,20 @@ msgid ""
 "party authentication when the administrator enables third-party redirect "
 "authentication"
 msgstr ""
-"Должна ли отображаться флэш-страница перед перенаправлением пользователя на "
-"стороннюю аутентификацию, если администратор включает стороннюю "
-"аутентификацию с перенаправлением"
+"Перед переходом к поставщику удостоверений показывать обратный отсчёт. У "
+"пользователя будет 3 секунды, чтобы отменить переход"
 
-#: settings/serializers/auth/base.py:56
+#: settings/serializers/auth/base.py:85
+msgid "Organizations to join on first sign-in"
+msgstr "Организации, в которые добавляется пользователь при первом входе"
+
+#: settings/serializers/auth/base.py:86
 msgid ""
-"When you create a user, you associate the user to the organization of your "
-"choice. Users always belong to the Default organization."
+"New users automatically join these organizations on first sign-in. Existing "
+"users are unaffected."
 msgstr ""
-"При создании пользователя вы связываете его с выбранной вами организацией. "
-"Пользователь всегда принадлежит организации по умолчанию."
+"При первом входе новые пользователи автоматически добавляются в выбранные "
+"организации. На существующих пользователей эта настройка не влияет."
 
 #: settings/serializers/auth/cas.py:12 settings/serializers/auth/cas.py:14
 msgid "CAS"
@@ -15013,12 +15010,12 @@ msgstr "Адрес сервера"
 
 #: settings/serializers/auth/cas.py:18
 msgid "Proxy Server"
-msgstr "Адрес обратного вызова"
+msgstr "Базовый URL обратного вызова"
 
 #: settings/serializers/auth/cas.py:21 settings/serializers/auth/oauth2.py:73
 #: settings/serializers/auth/saml2.py:60
 msgid "Logout completely"
-msgstr "Синхронный выход"
+msgstr "Выход из обоих сервисов"
 
 #: settings/serializers/auth/cas.py:22
 msgid "When the user signs out, they also be logged out from the CAS server"
@@ -15039,7 +15036,7 @@ msgstr "Включить сопоставление атрибутов"
 #: settings/serializers/auth/saml2.py:53 settings/serializers/auth/slack.py:18
 #: settings/serializers/auth/wecom.py:18
 msgid "User attribute"
-msgstr "Сопоставление атрибутов"
+msgstr "Сопоставление атрибутов пользователя"
 
 #: settings/serializers/auth/cas.py:36
 msgid ""
@@ -15112,28 +15109,29 @@ msgstr "URI сервера LDAP"
 
 #: settings/serializers/auth/ldap.py:61 settings/serializers/auth/ldap_ha.py:36
 msgid "Bind DN"
-msgstr "DN привязки"
+msgstr "DN для привязки"
 
 #: settings/serializers/auth/ldap.py:62 settings/serializers/auth/ldap_ha.py:37
 msgid "Binding Distinguished Name"
 msgstr ""
-"Отличительное имя (Distinguished Name) пользователя для чтения каталога LDAP"
+"Введите отличительное имя (DN) учётной записи для поиска в каталоге, "
+"например cn=reader,dc=example,dc=com"
 
 #: settings/serializers/auth/ldap.py:66 settings/serializers/auth/ldap_ha.py:41
 msgid "Binding password"
-msgstr "Пароль пользователя Bind DN"
+msgstr "Пароль для привязки"
 
 #: settings/serializers/auth/ldap.py:69 settings/serializers/auth/ldap_ha.py:44
 msgid "Search OU"
-msgstr "OU для поиска"
+msgstr "База поиска (OU)"
 
 #: settings/serializers/auth/ldap.py:71 settings/serializers/auth/ldap_ha.py:46
 msgid ""
 "User Search Base, if there are multiple OUs, you can separate them with the "
 "`|` symbol"
 msgstr ""
-"База поиска пользователей. При наличии нескольких OU их можно разделить "
-"символом `|`"
+"Укажите базовый DN для поиска пользователей. Если базовых DN несколько, "
+"разделите их символом `|`."
 
 #: settings/serializers/auth/ldap.py:75 settings/serializers/auth/ldap_ha.py:50
 msgid "Search filter"
@@ -15142,7 +15140,9 @@ msgstr "Фильтр поиска"
 #: settings/serializers/auth/ldap.py:76 settings/serializers/auth/ldap_ha.py:51
 #, python-format
 msgid "Selection could include (cn|uid|sAMAccountName=%(user)s)"
-msgstr "Возможные варианты: (cn или uid или sAMAccountName=%(user)s)"
+msgstr ""
+"В фильтре LDAP используйте %(user)s для подстановки имени пользователя, "
+"введённого при входе."
 
 #: settings/serializers/auth/ldap.py:81 settings/serializers/auth/ldap_ha.py:56
 msgid ""
@@ -15157,7 +15157,7 @@ msgstr ""
 #: settings/serializers/auth/oauth2.py:85 settings/serializers/auth/oidc.py:117
 #: settings/serializers/auth/saml2.py:63
 msgid "Always update user"
-msgstr "Всегда обновлять пользователя"
+msgstr "Обновлять данные пользователя при входе"
 
 #: settings/serializers/auth/ldap.py:100
 #: settings/serializers/auth/ldap_ha.py:75
@@ -15167,7 +15167,7 @@ msgstr "Таймаут соединения (сек)"
 #: settings/serializers/auth/ldap.py:103
 #: settings/serializers/auth/ldap_ha.py:78
 msgid "Strict sync"
-msgstr "Строгий режим"
+msgstr "Строгая синхронизация"
 
 #: settings/serializers/auth/ldap.py:104
 #: settings/serializers/auth/ldap_ha.py:79
@@ -15175,30 +15175,49 @@ msgid ""
 "In strict mode, users not found in LDAP will be disabled during full or "
 "automatic sync"
 msgstr ""
-"После включения строгого режима полная или автоматическая синхронизация "
-"будет отключать пользователей, не найденных в LDAP"
+"При полном импорте или синхронизации по расписанию отключать учётные записи "
+"AD/LDAP, которых нет в каталоге"
 
 #: settings/serializers/auth/ldap.py:109
 #: settings/serializers/auth/ldap_ha.py:84
 msgid "User DN cache timeout (s)"
 msgstr "Время кэширования User DN (сек)"
 
-#: settings/serializers/auth/ldap.py:111
-msgid ""
-"Caching the User DN obtained during user login authentication can "
-"effectively improve the speed of user authentication., 0 means no "
-"cache<br>If the user OU structure has been adjusted, click Submit to clear "
-"the user DN cache"
+#: settings/serializers/auth/ldap.py:104
+#: settings/serializers/auth/ldap_ha.py:71
+msgid "Sync interval"
+msgstr "Интервал синхронизации"
+
+#: settings/serializers/auth/ldap.py:124
+#: settings/serializers/auth/ldap_ha.py:91
+msgid "Sync report recipients"
+msgstr "Получатели отчёта о синхронизации"
+
+#: settings/serializers/auth/ldap.py:129
+#: settings/serializers/auth/ldap_ha.py:96
+msgid "Sync to organizations"
+msgstr "Синхронизировать с организациями"
+
+#: settings/serializers/auth/ldap.py:130
+#: settings/serializers/auth/ldap_ha.py:97
+msgid "Scheduled sync adds LDAP users to the selected organizations."
 msgstr ""
-"Кэширование DN пользователя, полученного при аутентификации пользователя, "
-"может значительно ускорить процесс аутентификации.<br>Значение 0 означает "
-"отсутствие кэша.<br>Если структура OU пользователя изменена, нажмите "
-"\"Отправить\", чтобы очистить кэш DN пользователя"
+"При синхронизации по расписанию пользователи LDAP добавляются в выбранные "
+"организации."
+
+#: settings/serializers/auth/ldap.py:118
+#: settings/serializers/auth/ldap_ha.py:85
+msgid ""
+"Cache the user’s DN to reduce lookups at sign-in. Set to 0 to disable "
+"caching"
+msgstr ""
+"Кеширование DN пользователей сокращает число запросов к каталогу при входе. "
+"Укажите 0, чтобы отключить кеширование."
 
 #: settings/serializers/auth/ldap.py:117
 #: settings/serializers/auth/ldap_ha.py:92
 msgid "Search paged size (piece)"
-msgstr "Размер страницы поиска (шт.)"
+msgstr "Число записей на странице"
 
 #: settings/serializers/auth/ldap.py:126
 #: settings/serializers/auth/ldap_ha.py:101
@@ -15239,23 +15258,11 @@ msgstr "Закрытый ключ клиента для двустороннег
 #: settings/serializers/auth/ldap_ha.py:29
 #: settings/serializers/auth/ldap_ha.py:98
 msgid "LDAP HA"
-msgstr "Высокая доступность LDAP"
+msgstr "LDAP HA"
 
 #: settings/serializers/auth/ldap_ha.py:33
 msgid "LDAP HA server URI"
 msgstr "URI сервера LDAP HA"
-
-#: settings/serializers/auth/ldap_ha.py:86
-msgid ""
-"Caching the User DN obtained during user login authentication can "
-"effectivelyimprove the speed of user authentication., 0 means no cache<br>If "
-"the user OU structure has been adjusted, click Submit to clear the user DN "
-"cache"
-msgstr ""
-"Кэширование DN пользователя, полученного при аутентификации пользователя, "
-"может значительно ускорить процесс аутентификации.<br>Значение 0 означает "
-"отсутствие кэша.<br>Если структура OU пользователя изменена, нажмите "
-"\"Отправить\", чтобы очистить кэш DN пользователя"
 
 #: settings/serializers/auth/oauth2.py:30
 msgid "Service provider"
@@ -15273,11 +15280,11 @@ msgstr "Конечная точка авторизации"
 
 #: settings/serializers/auth/oauth2.py:45 settings/serializers/auth/oidc.py:84
 msgid "Token endpoint"
-msgstr "Конечная точка токена"
+msgstr "Конечная точка выдачи токенов"
 
 #: settings/serializers/auth/oauth2.py:52 settings/serializers/auth/oidc.py:90
 msgid "Userinfo endpoint"
-msgstr "Конечная точка информации о пользователе"
+msgstr "Конечная точка UserInfo"
 
 #: settings/serializers/auth/oauth2.py:57 settings/serializers/auth/saml2.py:29
 #: settings/serializers/msg.py:80
@@ -15325,7 +15332,7 @@ msgstr "OIDC"
 
 #: settings/serializers/auth/oidc.py:17
 msgid "Base site URL"
-msgstr "Базовый URL сайта"
+msgstr "URL сайта"
 
 #: settings/serializers/auth/oidc.py:18
 msgid "The current site's URL is used to construct the callback address"
@@ -15358,7 +15365,7 @@ msgstr "Включить PKCE"
 
 #: settings/serializers/auth/oidc.py:47
 msgid "Code challenge method"
-msgstr "Метод проверки кода"
+msgstr "Метод формирования контрольного значения PKCE"
 
 #: settings/serializers/auth/oidc.py:55
 msgid "Use Keycloak"
@@ -15374,7 +15381,7 @@ msgstr ""
 
 #: settings/serializers/auth/oidc.py:64
 msgid "Realm name"
-msgstr "Имя области"
+msgstr "Имя области (realm)"
 
 #: settings/serializers/auth/oidc.py:71
 msgid "OpenID Connect"
@@ -15382,11 +15389,12 @@ msgstr "OpenID Connect"
 
 #: settings/serializers/auth/oidc.py:74
 msgid "Provider endpoint"
-msgstr "Конечная точка провайдера"
+msgstr "URL издателя"
 
 #: settings/serializers/auth/oidc.py:114
 msgid "The issuer URL must match the iss claim in the ID token"
-msgstr "URL издателя должен совпадать со значением поля iss в ID-токене"
+msgstr ""
+"Введите URL издателя в точности так, как он указан в поле iss ID-токена."
 
 #: settings/serializers/auth/oidc.py:87
 msgid "JWKS endpoint"
@@ -15398,27 +15406,27 @@ msgstr "Алгоритм подписи"
 
 #: settings/serializers/auth/oidc.py:99
 msgid "Signing key"
-msgstr "Подпись ключа"
+msgstr "Ключ подписи"
 
 #: settings/serializers/auth/oidc.py:102
 msgid "Scopes"
-msgstr "Области действия"
+msgstr "Области доступа"
 
 #: settings/serializers/auth/oidc.py:105
 msgid "ID Token max age (s)"
-msgstr "Время действия токена ID (сек)"
+msgstr "Максимальный срок действия ID-токена (с)"
 
 #: settings/serializers/auth/oidc.py:108
 msgid "ID Token include claims"
-msgstr "ID токен с включёнными утверждениями"
+msgstr "Получать сведения о пользователе из ID-токена"
 
 #: settings/serializers/auth/oidc.py:111
 msgid "Use state"
-msgstr "Статус использования"
+msgstr "Проверять параметр state"
 
 #: settings/serializers/auth/oidc.py:114
 msgid "Use nonce"
-msgstr "Временное использование"
+msgstr "Проверять параметр nonce"
 
 #: settings/serializers/auth/passkey.py:12
 msgid "Only SSL domain can use passkey auth"
@@ -15426,7 +15434,7 @@ msgstr "Только SSL домены могут использовать аут
 
 #: settings/serializers/auth/passkey.py:15
 msgid "FIDO Server ID"
-msgstr "ID сервера FIDO"
+msgstr "Домены для входа по ключу доступа"
 
 #: settings/serializers/auth/passkey.py:17
 msgid ""
@@ -15439,11 +15447,11 @@ msgstr ""
 
 #: settings/serializers/auth/passkey.py:22
 msgid "FIDO Server name"
-msgstr "Название службы Passkey"
+msgstr "Отображаемое название сайта"
 
 #: settings/serializers/auth/radius.py:23
 msgid "OTP in RADIUS"
-msgstr "Использовать Radius OTP"
+msgstr "Использовать одноразовые пароли RADIUS"
 
 #: settings/serializers/auth/radius.py:24
 msgid "* Using OTP in RADIUS means users can employ RADIUS as a method for MFA"
@@ -15485,7 +15493,7 @@ msgstr "Источник метаданных IdP"
 
 #: settings/serializers/auth/saml2.py:21
 msgid "IDP Metadata URL"
-msgstr "Адрес метаданных IDP"
+msgstr "URL метаданных IdP"
 
 #: settings/serializers/auth/saml2.py:24
 msgid "IDP Metadata XML"
@@ -15493,27 +15501,29 @@ msgstr "XML метаданных IDP"
 
 #: settings/serializers/auth/saml2.py:30
 msgid "Controls verification when downloading IDP Metadata"
-msgstr "Управляет проверкой при загрузке метаданных IDP"
+msgstr ""
+"Выберите способ проверки сертификата сервера при загрузке метаданных "
+"поставщика удостоверений."
 
 #: settings/serializers/auth/saml2.py:42
 msgid "SP advanced settings"
-msgstr "Расширенные настройки SP"
+msgstr "Расширенные настройки поставщика услуг"
 
 #: settings/serializers/auth/saml2.py:50
 msgid ""
 "Configure the organization details in the service provider’s metadata and "
 "the signing and validation rules for SAML sign-in."
 msgstr ""
-"Укажите сведения об организации для метаданных поставщика услуг и настройте "
+"Настройте сведения об организации в метаданных поставщика услуг, а также "
 "правила подписи и проверки при входе через SAML."
 
 #: settings/serializers/auth/saml2.py:46
 msgid "SP private key"
-msgstr "Закрытый ключ SP"
+msgstr "Закрытый ключ поставщика услуг"
 
 #: settings/serializers/auth/saml2.py:50
 msgid "SP cert"
-msgstr "Сертификат SP"
+msgstr "Сертификат поставщика услуг"
 
 #: settings/serializers/auth/saml2.py:55
 msgid ""
@@ -15529,7 +15539,7 @@ msgstr "При выходе пользователя из системы он т
 
 #: settings/serializers/auth/slack.py:16
 msgid "Client bot Token"
-msgstr "Токен клиентского бота"
+msgstr "Токен бота"
 
 #: settings/serializers/auth/slack.py:20
 msgid ""
@@ -15611,7 +15621,7 @@ msgstr "Код компании (SP ID)"
 
 #: settings/serializers/auth/sms.py:84
 msgid "Shared secret"
-msgstr "Общий секрет (Shared secret)"
+msgstr "Общий секрет"
 
 #: settings/serializers/auth/sms.py:86
 msgid "Original number"
@@ -15770,17 +15780,18 @@ msgstr "URL руководства пользователя"
 #: settings/serializers/basic.py:23
 msgid "User first login update profile done redirect to it"
 msgstr ""
-"Когда пользователь впервые входит в систему и меняет свой профиль, он "
-"перенаправляется на адрес, который может быть вики-страницей или другой "
-"документацией"
+"При первом входе пользователь будет перенаправлен на этот адрес после "
+"заполнения профиля."
 
 #: settings/serializers/basic.py:26
 msgid "Global org display"
-msgstr "Название глобальной организации"
+msgstr "Отображаемое имя глобальной организации"
 
 #: settings/serializers/basic.py:27
 msgid "The name of global organization to display"
-msgstr "Отображаемое имя глобальной организации. По умолчанию - Global"
+msgstr ""
+"Задайте отображаемое имя глобальной организации. По умолчанию используется "
+"«Глобальная организация»."
 
 #: settings/serializers/basic.py:30
 msgid "Document URL"
@@ -15789,9 +15800,7 @@ msgstr "URL документации"
 #: settings/serializers/basic.py:32
 msgid ""
 "Document URL refers to the address in the top navigation bar Help - Document"
-msgstr ""
-"URL документации относится к адресу в верхней навигационной панели, Помощь - "
-"Документация"
+msgstr "Адрес ссылки «Помощь → Документация» на верхней панели навигации."
 
 #: settings/serializers/basic.py:35
 msgid "Support URL"
@@ -15800,9 +15809,7 @@ msgstr "URL поддержки"
 #: settings/serializers/basic.py:37
 msgid ""
 "Support URL refers to the address in the top navigation bar Help - Support"
-msgstr ""
-"URL поддержки относится к адресу в верхней навигационной панели, Помощь - "
-"Поддержка"
+msgstr "Адрес ссылки «Помощь → Поддержка» на верхней панели навигации."
 
 #: settings/serializers/basic.py:50
 msgid "Agent MCP requires an HTTP or HTTPS Site URL."
@@ -15818,15 +15825,15 @@ msgstr "Периодическая очистка"
 
 #: settings/serializers/cleaning.py:14
 msgid "Login log retention days"
-msgstr "Время хранения журнала входа"
+msgstr "Срок хранения журналов входа пользователей (дни)"
 
 #: settings/serializers/cleaning.py:18
 msgid "Task log retention days"
-msgstr "Время хранения журнала задач"
+msgstr "Срок хранения журналов системных задач (дни)"
 
 #: settings/serializers/cleaning.py:22
 msgid "Operate log retention days"
-msgstr "Время хранения журнала действий"
+msgstr "Срок хранения журналов действий пользователей (дни)"
 
 #: settings/serializers/cleaning.py:26
 msgid "Password change log retention days"
@@ -15834,7 +15841,7 @@ msgstr "Время хранения журнала изменения парол
 
 #: settings/serializers/cleaning.py:30
 msgid "FTP log retention days"
-msgstr "Время хранения записей загрузки и скачивания"
+msgstr "Срок хранения записей о загрузке и скачивании файлов (дни)"
 
 #: settings/serializers/cleaning.py:34
 msgid "Cloud sync task history retention days"
@@ -15846,23 +15853,25 @@ msgstr "Время хранения истории выполнения зада
 
 #: settings/serializers/cleaning.py:42
 msgid "Activity log retention days"
-msgstr "Время хранения журнала активности"
+msgstr "Срок хранения записей о событиях на ресурсах (дни)"
 
 #: settings/serializers/cleaning.py:45
 msgid "Session log retention days"
-msgstr "Время хранения журнала сессий"
+msgstr "Срок хранения записей о сессиях на активах (дни)"
 
 #: settings/serializers/cleaning.py:47
 msgid ""
 "Session, record, command will be delete if more than duration, only in "
 "database, OSS will not be affected."
 msgstr ""
-"Сессии, видеозаписи и записи команд, превышающие этот временной лимит, будут "
-"удалены (влияет на хранение базы данных, но на OSS не влияет)"
+"По истечении срока хранения удаляются журналы сеансов на активах, история "
+"команд и локальные видеозаписи. Записи во внешнем объектном хранилище "
+"сохраняются."
 
 #: settings/serializers/cleaning.py:52
 msgid "Change secret and push record retention days"
-msgstr "Время хранения записей об изменении и публикации пароля"
+msgstr ""
+"Срок хранения записей о смене паролей и отправке учётных записей (дни)"
 
 #: settings/serializers/cleaning.py:56
 msgid "Application record retention days"
@@ -15922,11 +15931,11 @@ msgstr "Включить Vault"
 
 #: settings/serializers/feature.py:173
 msgid "Vault provider"
-msgstr "Поставщик услуг хранилища"
+msgstr "Тип хранилища учётных данных"
 
 #: settings/serializers/feature.py:177
 msgid "Record limit"
-msgstr "Ограничение записи"
+msgstr "Лимит версий учётных данных"
 
 #: settings/serializers/feature.py:179
 msgid ""
@@ -15935,10 +15944,9 @@ msgid ""
 "accounts that exceed the predetermined number. If the value reaches or "
 "exceeds 999 (default), no historical account deletion will be performed"
 msgstr ""
-"Если заданное значение меньше 999, система будет автоматически выполнять "
-"задачу каждый вечер: проверять и удалять устаревшие учётные записи, "
-"превышающие установленное количество. Если значение равно или превышает 999, "
-"удаление исторических учётных записей не производится"
+"Ежедневно в 02:00 удаляются старые версии сверх лимита для каждой учётной "
+"записи и соответствующие данные во внешнем хранилище. Текущая версия в лимит"
+" не входит. Значение 999 (по умолчанию) отключает автоматическую очистку."
 
 #: settings/serializers/feature.py:191 settings/serializers/feature.py:235
 msgid "OpenBao address"
@@ -16042,7 +16050,7 @@ msgstr "Получите список моделей поставщика или
 
 #: settings/serializers/feature.py:429
 msgid "Attachment retention days"
-msgstr "Срок хранения вложений в днях"
+msgstr "Срок хранения вложений в заявках (дни)"
 
 #: settings/serializers/feature.py:430
 msgid "How many days to keep ticket attachments before automatic cleanup"
@@ -16058,7 +16066,7 @@ msgstr "Разрешить одобрение заявок без необход
 
 #: settings/serializers/feature.py:440
 msgid "Asset application scope"
-msgstr "Область запроса доступа к активам"
+msgstr "Видимость активов"
 
 #: settings/serializers/feature.py:442
 msgid ""
@@ -16083,7 +16091,7 @@ msgstr ""
 
 #: settings/serializers/feature.py:452
 msgid "Period"
-msgstr "Период"
+msgstr "Срок доступа по умолчанию"
 
 #: settings/serializers/feature.py:453
 msgid "New asset access requests use this duration to prefill the end time"
@@ -16097,11 +16105,11 @@ msgstr "час"
 
 #: settings/serializers/feature.py:457
 msgid "Unit"
-msgstr "Единицы"
+msgstr "Единица времени"
 
 #: settings/serializers/feature.py:457
 msgid "The unit of period"
-msgstr "Единица периода"
+msgstr "Выберите единицу измерения срока доступа по умолчанию — часы или дни."
 
 #: settings/serializers/feature.py:465
 msgid "Job Center"
@@ -16122,7 +16130,7 @@ msgstr "Черный список команд"
 
 #: settings/serializers/feature.py:476
 msgid "Command blacklist in Adhoc"
-msgstr "Чёрный список команд Быстрых команд"
+msgstr "Задайте команды, которые нельзя выполнять в быстрых заданиях."
 
 #: settings/serializers/feature.py:482
 #: terminal/models/virtualapp/provider.py:25
@@ -16141,8 +16149,8 @@ msgid ""
 "Virtual applications, you can use the Linux operating system as an "
 "application server in remote applications."
 msgstr ""
-"Виртуальные приложения. Вы можете использовать операционную систему Linux в "
-"качестве сервера удаленных приложений."
+"После включения этой функции сервер Linux можно использовать как сервер "
+"удалённых приложений."
 
 #: settings/serializers/luna.py:21
 msgid "Luna default"
@@ -16154,7 +16162,7 @@ msgstr "Асинхронная загрузка дерева активов"
 
 #: settings/serializers/luna.py:28 users/serializers/preference/luna.py:30
 msgid "Connect default open method"
-msgstr "Подключить с настройками по умолчанию"
+msgstr "Способ открытия подключения по умолчанию"
 
 #: settings/serializers/luna.py:31 users/serializers/preference/luna.py:34
 #: xpack/plugins/interface/models.py:44
@@ -16176,11 +16184,11 @@ msgstr "Опции клиента RDP"
 
 #: settings/serializers/luna.py:45 users/serializers/preference/luna.py:60
 msgid "RDP color quality"
-msgstr "Качество цвета RDP"
+msgstr "Глубина цвета RDP"
 
 #: settings/serializers/luna.py:48 users/serializers/preference/luna.py:64
 msgid "RDP smart size"
-msgstr "Умный размер RDP"
+msgstr "Интеллектуальное масштабирование RDP"
 
 #: settings/serializers/luna.py:50 users/serializers/preference/luna.py:65
 msgid ""
@@ -16188,9 +16196,8 @@ msgid ""
 "remote computer to fit the window size of the client computer when the "
 "window is resized."
 msgstr ""
-"При изменении размера окна, должно ли клиентское устройство масштабировать "
-"содержимое на удалённом устройстве, чтобы оно соответствовало размеру окна "
-"клиентского устройства?"
+"При изменении размера окна клиента удалённый рабочий стол автоматически "
+"масштабируется по размеру окна."
 
 #: settings/serializers/luna.py:56 users/serializers/preference/luna.py:70
 msgid "Remote app connect method"
@@ -16199,15 +16206,15 @@ msgstr "Метод подключения к удалённому приложе
 #: settings/serializers/luna.py:60 users/serializers/preference/koko.py:10
 #: users/serializers/preference/luna.py:74
 msgid "File name conflict resolution"
-msgstr "Разрешение конфликтов имен файлов"
+msgstr "Действие при совпадении имён загружаемых файлов"
 
 #: settings/serializers/luna.py:64 users/serializers/preference/luna.py:81
 msgid "Terminal font size"
-msgstr "Размер шрифта в терминале"
+msgstr "Размер шрифта терминала"
 
 #: settings/serializers/luna.py:67 users/serializers/preference/luna.py:84
 msgid "Backspace as Ctrl+H"
-msgstr "Backspace как Ctrl+H"
+msgstr "Использовать Ctrl+H для Backspace"
 
 #: settings/serializers/luna.py:70 users/serializers/preference/luna.py:87
 msgid "Right click quickly paste"
@@ -16216,7 +16223,7 @@ msgstr "Быстрая вставка правой кнопкой мыши"
 #: settings/serializers/luna.py:73 users/serializers/preference/koko.py:14
 #: users/serializers/preference/luna.py:91
 msgid "Terminal theme name"
-msgstr "Название темы терминала"
+msgstr "Тема терминала"
 
 #: settings/serializers/mcp.py:13
 msgid "Agent / MCP"
@@ -16302,15 +16309,15 @@ msgstr "Служба"
 
 #: settings/serializers/msg.py:51
 msgid "The user to be used for email server authentication"
-msgstr "Имя пользователя для входа на почтовый сервер"
+msgstr ""
+"Имя пользователя для входа на почтовый сервер. Обычно это полный адрес "
+"электронной почты."
 
 #: settings/serializers/msg.py:56
 msgid ""
 "Password to use for the email server. It is used in conjunction with "
 "`Account` when authenticating to the email server"
-msgstr ""
-"Пароль для почтового сервера. Он используется вместе с «Учетной записью» при "
-"аутентификации на почтовом сервере"
+msgstr "Почтовый сервер проверяет этот пароль вместе с именем пользователя."
 
 #: settings/serializers/msg.py:60
 msgid "Sender"
@@ -16318,11 +16325,14 @@ msgstr "Отправитель"
 
 #: settings/serializers/msg.py:61
 msgid "Sender email address (default to using the `Account`)"
-msgstr "Адрес электронной почты отправителя (по умолчанию - «Учетная запись»)"
+msgstr ""
+"Адрес отправителя. По умолчанию используется адрес электронной почты учётной"
+" записи для аутентификации."
 
 #: settings/serializers/msg.py:65
 msgid "The recipient is used for testing the email server's connectivity"
-msgstr "Получатель для проверки связи с почтовым сервером"
+msgstr ""
+"Адрес получателя тестового письма для проверки работы почтового сервера."
 
 #: settings/serializers/msg.py:70
 msgid ""
@@ -16330,9 +16340,8 @@ msgid ""
 "server. In most email documentation this type of TLS connection is referred "
 "to as SSL. It is generally used on port 465"
 msgstr ""
-"Использовать ли неявное TLS-соединение (защищённое) при взаимодействии с "
-"SMTP-сервером. В большинстве документации по электронной почте такой тип TLS-"
-"соединения обозначается как SSL. Обычно используется порт 465"
+"Подключаться к SMTP-серверу по неявному TLS, обычно через порт 465. Почтовые"
+" службы часто называют этот режим SSL."
 
 #: settings/serializers/msg.py:73
 msgid "Use TLS"
@@ -16343,12 +16352,12 @@ msgid ""
 "Whether to use a TLS (secure) connection when talking to the SMTP server. "
 "This is used for explicit TLS connections, generally on port 587"
 msgstr ""
-"Использовать ли TLS (защищённое) соединение при взаимодействии с SMTP-"
-"сервером. Применяется для явного TLS-соединения, обычно используется порт 587"
+"Переводить SMTP-соединение в защищённый режим с помощью STARTTLS, обычно "
+"через порт 587."
 
 #: settings/serializers/msg.py:81
 msgid "Controls verification of the SMTP TLS certificate"
-msgstr "Управление проверкой TLS-сертификата SMTP"
+msgstr "Определяет, проверяется ли TLS-сертификат SMTP-сервера."
 
 #: settings/serializers/msg.py:228 settings/serializers/msg.py:266
 msgid "Invalid choice"
@@ -16413,7 +16422,7 @@ msgstr ""
 
 #: settings/serializers/security.py:26
 msgid "Admin password expiration (day)"
-msgstr "Срок действия пароля пользователя (дни)"
+msgstr "Срок действия пароля администратора (дни)"
 
 #: settings/serializers/security.py:28
 msgid "Set how long administrator passwords remain valid"
@@ -16421,7 +16430,7 @@ msgstr "Укажите срок действия паролей админист
 
 #: settings/serializers/security.py:33
 msgid "User password expiration (day)"
-msgstr "Срок действия пароля пользователя (дни)"
+msgstr "Срок действия пароля обычного пользователя (дни)"
 
 #: settings/serializers/security.py:35
 msgid "Set how long user passwords remain valid"
@@ -16429,35 +16438,34 @@ msgstr "Укажите срок действия паролей пользова
 
 #: settings/serializers/security.py:40
 msgid "User expired tokens record keep days"
-msgstr "Срок хранения просроченных токенов пользователя"
+msgstr "Срок хранения записей об истёкших токенах (дни)"
 
 #: settings/serializers/security.py:41
 msgid ""
 "Retention period (in days) for expired user tokens before automatic cleanup."
 msgstr ""
-"Количество дней, в течение которых система хранит записи о пользовательских "
-"токенах с истекшим сроком действия, прежде чем окончательно удалить их при "
-"ежедневной очистке."
+"После истечения срока действия токена его запись хранится указанное число "
+"дней, а затем автоматически удаляется."
 
 #: settings/serializers/security.py:45
 msgid "Recent password count"
-msgstr "Количество последних паролей"
+msgstr "Количество последних паролей, которые нельзя использовать повторно"
 
 #: settings/serializers/security.py:47
 msgid ""
 "Tip: When the user resets the password, it cannot be the previous n "
 "historical passwords of the user"
 msgstr ""
-"Подсказка: При сбросе пароля пользователю нельзя использовать пароль, "
-"который он использовал в предыдущие n раз"
+"При сбросе пароля нельзя использовать ни один из указанного числа последних "
+"паролей."
 
 #: settings/serializers/security.py:53
 msgid "Minimum length (User)"
-msgstr "Минимальная длина (Пользователь)"
+msgstr "Минимальная длина пароля обычного пользователя"
 
 #: settings/serializers/security.py:57
 msgid "Minimum length (Admin)"
-msgstr "Минимальная длина (Админ)"
+msgstr "Минимальная длина пароля администратора"
 
 #: settings/serializers/security.py:66
 msgid "Digits"
@@ -16467,15 +16475,27 @@ msgstr "Цифры"
 msgid "Special characters"
 msgstr "Специальные символы"
 
-#: settings/serializers/security.py:74
-msgid ""
-"If the user has failed to log in for a limited number of times, no login is "
-"allowed during this time interval."
-msgstr ""
-"Когда количество неудачных попыток входа пользователя достигнет лимита, вход "
-"будет запрещен на этот период времени."
+#: settings/serializers/security.py:76
+msgid "User login failure limit"
+msgstr "Лимит неудачных входов пользователя"
 
-#: settings/serializers/security.py:86 settings/serializers/security.py:96
+#: settings/serializers/security.py:81
+msgid "How long the user is locked out after reaching the failure limit."
+msgstr ""
+"Срок блокировки учётной записи после достижения лимита неудачных попыток "
+"входа."
+
+#: settings/serializers/security.py:86
+msgid "IP login failure limit"
+msgstr "Лимит неудачных входов с IP-адреса"
+
+#: settings/serializers/security.py:91
+msgid "How long the IP address is blocked after reaching the failure limit."
+msgstr ""
+"Срок блокировки IP-адреса после достижения лимита неудачных попыток входа с "
+"этого адреса."
+
+#: settings/serializers/security.py:80 settings/serializers/security.py:90
 msgid "Login lockout duration"
 msgstr "Длительность блокировки входа"
 
@@ -16489,7 +16509,7 @@ msgstr "Вход: черный список IP"
 
 #: settings/serializers/security.py:110
 msgid "Only single device login"
-msgstr "Вход только с одного устройства"
+msgstr "Разрешить вход только с одного устройства"
 
 #: settings/serializers/security.py:111
 msgid ""
@@ -16501,7 +16521,7 @@ msgstr ""
 
 #: settings/serializers/security.py:114
 msgid "Only exist user login"
-msgstr "Вход только для существующих пользователей"
+msgstr "Разрешить вход только существующим пользователям"
 
 #: settings/serializers/security.py:116
 msgid "Allow only users who already exist in JumpServer to sign in"
@@ -16509,7 +16529,8 @@ msgstr "Разрешить вход только пользователям, у�
 
 #: settings/serializers/security.py:120
 msgid "Only from source login"
-msgstr "Только из источника входа"
+msgstr ""
+"Разрешить вход только через исходный способ аутентификации пользователя"
 
 #: settings/serializers/security.py:122
 msgid "Authenticate users only through the method associated with their source"
@@ -16553,7 +16574,7 @@ msgstr "МФА по email"
 
 #: settings/serializers/security.py:148
 msgid "Email as a method for multi-factor authentication"
-msgstr "Получение кода многофакторной аутентификации по электронной почте"
+msgstr "Использовать электронную почту для многофакторной аутентификации"
 
 #: settings/serializers/security.py:151
 msgid "OTP issuer name"
@@ -16585,23 +16606,20 @@ msgstr ""
 
 #: settings/serializers/security.py:169
 msgid "MFA in login page"
-msgstr "МФА на странице входа"
+msgstr "Ввод кода MFA на странице входа"
 
-#: settings/serializers/security.py:170
-msgid "Eu security regulations(GDPR) require MFA to be on the login page"
-msgstr ""
-"Регламент безопасности данных ЕС (GDPR) требует, чтобы МФА была на странице "
-"входа систему"
+#: settings/serializers/security.py:164
+msgid "Show the MFA code field on the login page"
+msgstr "Показывать поле для кода MFA на странице входа"
 
 #: settings/serializers/security.py:174
 msgid "Verify code TTL (second)"
-msgstr "Время действия кода подтверждения (мин)"
+msgstr "Срок действия кода подтверждения (с)"
 
 #: settings/serializers/security.py:175
 msgid "Reset password and send SMS code expiration time"
 msgstr ""
-"Срок действия кода подтверждения для сброса пароля и срока действия кода "
-"подтверждения для отправки SMS"
+"Задайте срок действия кодов для сброса пароля и кодов подтверждения из SMS."
 
 #: settings/serializers/security.py:179
 msgid "Login dynamic code"
@@ -16612,8 +16630,8 @@ msgid ""
 "The password and additional code are sent to a third party authentication "
 "system for verification"
 msgstr ""
-"Пароль и дополнительный код передаются в стороннюю систему аутентификации "
-"для проверки"
+"Пароль и дополнительный код отправляются вместе в стороннюю систему "
+"аутентификации для проверки."
 
 #: settings/serializers/security.py:184
 msgid "Login CAPTCHA"
@@ -16655,7 +16673,7 @@ msgstr "Выберите хотя бы один метод МФА"
 
 #: settings/serializers/security.py:227
 msgid "Web session lifetime (second)"
-msgstr "Срок действия Web-сеанса (секунда)"
+msgstr "Срок действия сеанса в веб-интерфейсе (с)"
 
 #: settings/serializers/security.py:229
 msgid "Set how long a login or renewed session remains valid"
@@ -16663,7 +16681,7 @@ msgstr "Укажите срок действия нового или продл�
 
 #: settings/serializers/security.py:233
 msgid "Renew session on request"
-msgstr "Продлевать сеанс при запросах"
+msgstr "Продлевать сеанс при каждом запросе"
 
 #: settings/serializers/security.py:235
 msgid "Allow eligible requests to extend the login session"
@@ -16683,7 +16701,7 @@ msgstr ""
 
 #: settings/serializers/security.py:247 users/serializers/profile.py:304
 msgid "Maximum client login lifetime (minute)"
-msgstr "Максимальный срок входа в клиент (мин)"
+msgstr "Максимальная длительность сеанса в клиенте (мин)"
 
 #: settings/serializers/security.py:249
 msgid ""
@@ -16694,7 +16712,7 @@ msgstr ""
 
 #: settings/serializers/security.py:254 users/serializers/profile.py:299
 msgid "Client idle screen lock (minute)"
-msgstr "Блокировка клиента при бездействии (мин)"
+msgstr "Автоблокировка клиента при бездействии (мин)"
 
 #: settings/serializers/security.py:256
 msgid "Lock the client after the idle timeout; 0 disables automatic locking"
@@ -16704,7 +16722,7 @@ msgstr ""
 
 #: settings/serializers/security.py:261 users/serializers/profile.py:294
 msgid "Web idle screen lock (minute)"
-msgstr "Блокировка Web при бездействии (мин)"
+msgstr "Автоблокировка веб-интерфейса при бездействии (мин)"
 
 #: settings/serializers/security.py:263
 msgid ""
@@ -16720,11 +16738,11 @@ msgstr "Водяной знак"
 
 #: settings/serializers/security.py:270
 msgid "Session content"
-msgstr "Настраиваемый водяной знак для сессии"
+msgstr "Текст водяного знака для сессий на активах"
 
 #: settings/serializers/security.py:273
 msgid "Console content"
-msgstr "Настраиваемый водяной знак для консоли"
+msgstr "Текст водяного знака для консоли"
 
 #: settings/serializers/security.py:276
 msgid "Font color"
@@ -16748,24 +16766,25 @@ msgstr "Поворот (градусы)"
 
 #: settings/serializers/security.py:292
 msgid "Max idle time (minute)"
-msgstr "Максимальное время простоя (минуты)"
+msgstr "Максимальное время бездействия в сессии на активе (мин)"
 
 #: settings/serializers/security.py:293
 msgid "If idle time more than it, disconnect connection."
 msgstr ""
-"Если время простоя сессии больше указанного, соединение будет разорвано."
+"Система разрывает соединение с активом, если время бездействия превышает "
+"заданный предел."
 
 #: settings/serializers/security.py:296
 msgid "Log in again when the browser closes"
-msgstr "Входить заново при закрытии браузера"
+msgstr "Требовать повторного входа после закрытия всех страниц"
 
 #: settings/serializers/security.py:298
 msgid ""
 "Sign out 10 seconds after all console and Web terminal pages for this login "
 "close"
 msgstr ""
-"Завершать сеанс через 10 секунд после закрытия всех его страниц консоли и "
-"веб-терминала"
+"Система завершает сеанс через 10 секунд после закрытия всех его страниц "
+"консоли и веб-терминала."
 
 #: settings/serializers/security.py:304
 msgid "Allow users to view asset session information"
@@ -16776,18 +16795,18 @@ msgid ""
 "When a user connects to an asset, the account selection popup displays the "
 "number of active sessions for the current asset (RDP protocol only)."
 msgstr ""
-"Когда пользователь подключается к активу, во всплывающем окне выбора учетной "
-"записи отображается количество активных сессий для текущего актива (только "
-"протокол RDP)."
+"При подключении по RDP в окне выбора учётной записи отображается число "
+"активных сессий на этом активе."
 
 #: settings/serializers/security.py:312
 msgid "Max online time (hour)"
-msgstr "Максимальное время онлайн (часы)"
+msgstr "Максимальная длительность сессии на активе (ч)"
 
 #: settings/serializers/security.py:313
 msgid "If session connection time more than it, disconnect connection."
 msgstr ""
-"Если время сессии превысит заданное значение, соединение будет разорвано."
+"Когда сессия на активе достигает максимальной длительности, система "
+"разрывает соединение."
 
 #: settings/serializers/security.py:316
 msgid "Remember manual auth"
@@ -16801,8 +16820,8 @@ msgstr "Поделиться сессией"
 #: settings/serializers/security.py:320
 msgid "Enabled, Allows user active session to be shared with other users"
 msgstr ""
-"Если включено, позволяет использовать активный сеанс пользователя совместно "
-"с другими пользователями"
+"Пользователи смогут делиться активными сессиями на активах для совместной "
+"работы."
 
 #: settings/serializers/security.py:326
 msgid "Insecure command alert"
@@ -16818,7 +16837,7 @@ msgstr "Получатель письма"
 
 #: settings/serializers/security.py:334
 msgid "Multiple user using , split"
-msgstr "Несколько пользователей; разделитель - запятая"
+msgstr "Разделяйте адреса электронной почты запятыми."
 
 #: settings/serializers/security.py:361 settings/serializers/security.py:365
 #: settings/serializers/security.py:371
@@ -16867,15 +16886,13 @@ msgid ""
 "Allow component register, after all component setup, you should disable this "
 "for security"
 msgstr ""
-"Разрешить регистрацию компонента. После настройки всех компонентов следует "
-"отключить эту функцию в целях безопасности"
+"Разрешить регистрацию компонентов. В целях безопасности отключите эту "
+"настройку после регистрации всех компонентов."
 
 #: settings/serializers/terminal.py:34
 msgid ""
 "* Allow users to log in to the KoKo component via password authentication"
-msgstr ""
-"* Разрешить пользователям входить в компонент KoKo с использованием "
-"аутентификации по паролю"
+msgstr "* Разрешить пользователям входить в Koko по паролю."
 
 #: settings/serializers/terminal.py:40
 msgid ""
@@ -16884,18 +16901,18 @@ msgid ""
 "are enabled, you should disable this option to prevent users from logging in "
 "after being deleted from the AD/LDAP server"
 msgstr ""
-"* Разрешить пользователям входить в компонент KoKo с помощью аутентификации "
-"с открытым ключом<br/>Если включены сторонние службы аутентификации, такие "
-"как AD/LDAP, следует отключить эту опцию, чтобы запретить пользователям "
-"входить в систему после их удаления с сервера AD/LDAP"
+"* Разрешить пользователям входить в Koko по открытому ключу.<br/>Если "
+"используется сторонняя аутентификация, например AD/LDAP, рекомендуется "
+"отключить эту настройку, чтобы пользователи, удалённые из внешней службы, "
+"больше не могли войти."
 
 #: settings/serializers/terminal.py:47
 msgid "Asset sorting"
-msgstr "Сортировка активов"
+msgstr "Способ сортировки активов"
 
 #: settings/serializers/terminal.py:50
 msgid "Asset page size"
-msgstr "Количество активов на странице"
+msgstr "Число активов на странице"
 
 #: settings/serializers/terminal.py:55
 msgid ""
@@ -16936,15 +16953,15 @@ msgstr "Инструменты"
 
 #: settings/serializers/tool.py:13
 msgid "Tools in the Workbench"
-msgstr "Инструменты на Рабочем столе"
+msgstr "Включить инструменты на рабочем столе"
 
 #: settings/serializers/tool.py:15
 msgid ""
 "*! If enabled, users with RBAC permissions will be able to utilize all tools "
 "in the workbench"
 msgstr ""
-"*! При включении пользователям с правами RBAC становятся доступны все "
-"инструменты рабочего стола"
+"*! После включения пользователи с правом доступа к системным инструментам "
+"смогут открыть их в разделе «Рабочий стол → Прочее → Инструменты»."
 
 #: settings/tasks/ldap.py:67
 msgid "Periodic import ldap user"
@@ -21354,8 +21371,8 @@ msgid ""
 "Leave blank to follow the administrator. A personal value must not exceed "
 "the administrator limit."
 msgstr ""
-"Оставьте пустым для настройки администратора. Личное значение не может "
-"превышать его предел."
+"Оставьте поле пустым, чтобы использовать настройку администратора. Ваше "
+"значение не должно превышать установленный администратором предел."
 
 #: users/serializers/profile.py:325
 msgid "The administrator requires reauthentication after client exit."

@@ -2251,8 +2251,7 @@ msgstr "Kiểm tra kết nối sau khi thay đổi"
 #: accounts/models/automations/check_account.py:19
 #: accounts/models/automations/gather_account.py:134
 #: accounts/serializers/automations/change_secret.py:138
-#: settings/serializers/auth/ldap.py:120
-#: settings/serializers/auth/ldap_ha.py:95 settings/serializers/msg.py:64
+#: settings/serializers/msg.py:64
 msgid "Recipient"
 msgstr "Recipients"
 
@@ -8254,7 +8253,7 @@ msgstr "Máy khách MCP của tác nhân"
 #: terminal/serializers/agent.py:12
 #: xpack/plugins/cloud/serializers/account_attrs.py:50
 msgid "Client ID"
-msgstr "ID khách hàng"
+msgstr "ID máy khách"
 
 #: authentication/api/agent_client_user.py:48 users/notifications.py:214
 msgid "Expiration date"
@@ -8672,7 +8671,7 @@ msgstr "Nhận diện khuôn mặt"
 #: authentication/const.py:40 settings/serializers/auth/radius.py:14
 #: settings/serializers/auth/radius.py:16
 msgid "Radius"
-msgstr "Radius"
+msgstr "RADIUS"
 
 #: authentication/const.py:41 settings/serializers/auth/radius.py:27
 msgid "RADIUS Push"
@@ -9266,9 +9265,8 @@ msgstr "Loại khóa"
 
 #: authentication/notifications.py:58
 #: authentication/templates/authentication/_msg_login_blocked.html:7
-#: settings/serializers/security.py:82 settings/serializers/security.py:92
 msgid "Login failures count"
-msgstr "Giới hạn số lần đăng nhập không thành công của người dùng"
+msgstr "Số lần đăng nhập thất bại"
 
 #: authentication/notifications.py:59
 #: authentication/templates/authentication/_msg_login_blocked.html:8
@@ -10575,7 +10573,7 @@ msgstr "Phiên bản kho thời gian chạy đã thay đổi."
 #: chat_ai/apps.py:7 rbac/tree.py:44 settings/serializers/feature.py:367
 #: settings/serializers/feature.py:370
 msgid "Chat AI"
-msgstr "AI trò chuyện"
+msgstr "Trợ lý AI"
 
 #: chat_ai/authentication.py:21
 msgid "Invalid Chat AI delegation credential."
@@ -11893,7 +11891,6 @@ msgid "Periodic run"
 msgstr "Periodic"
 
 #: ops/mixin.py:36 ops/mixin.py:113 ops/mixin.py:172
-#: settings/serializers/auth/ldap.py:96 settings/serializers/auth/ldap_ha.py:71
 #: xpack/plugins/cloud/models.py:180
 msgid "Interval"
 msgstr "Khoảng cách"
@@ -11902,7 +11899,7 @@ msgstr "Khoảng cách"
 #: settings/serializers/auth/ldap.py:93 settings/serializers/auth/ldap_ha.py:68
 #: xpack/plugins/cloud/models.py:178
 msgid "Crontab"
-msgstr "Crontab"
+msgstr "Biểu thức crontab"
 
 #: ops/mixin.py:43 ops/mixin.py:177
 msgid "Start Datetime"
@@ -11932,7 +11929,7 @@ msgstr "Phút trong Crontab không thể chứa “*”"
 #: ops/mixin.py:208 settings/serializers/auth/mixin.py:16
 #: xpack/plugins/cloud/serializers/task.py:314
 msgid "Require interval or crontab setting"
-msgstr "Cần thiết lập theo chu kỳ hoặc định kỳ"
+msgstr "Nhập khoảng thời gian hoặc biểu thức crontab."
 
 #: ops/models/adhoc.py:20
 msgid "Pattern"
@@ -12450,8 +12447,7 @@ msgstr "Vui lòng chọn một tổ chức trước khi lưu"
 #: orgs/mixins/models.py:58 orgs/mixins/serializers.py:25 orgs/models.py:91
 #: perms/templates/perms/_msg_asset_permission_expire_soon.html:11
 #: rbac/const.py:7 rbac/models/rolebinding.py:57
-#: rbac/serializers/rolebinding.py:44 settings/serializers/auth/base.py:54
-#: terminal/notifications.py:311
+#: rbac/serializers/rolebinding.py:44 terminal/notifications.py:311
 #: terminal/templates/terminal/_msg_command_warning.html:27
 #: terminal/templates/terminal/_msg_session_sharing.html:14
 #: tickets/models/ticket/general.py:308 tickets/reporting.py:87
@@ -14830,11 +14826,11 @@ msgstr "Xác thực Feishu"
 msgid "Lark Auth"
 msgstr "Xác thực Lark"
 
-#: settings/serializers/auth/base.py:23
+#: settings/serializers/auth/base.py:55
 msgid "Slack Auth"
 msgstr "Xác thực Slack"
 
-#: settings/serializers/auth/base.py:24
+#: settings/serializers/auth/base.py:54
 msgid "WeCom Auth"
 msgstr "Xác thực WeChat doanh nghiệp"
 
@@ -14848,11 +14844,11 @@ msgstr "Xác thực Passkey"
 
 #: settings/serializers/auth/base.py:27
 msgid "UKey Auth"
-msgstr "Xác thực Passkey"
+msgstr "Xác thực UKey"
 
 #: settings/serializers/auth/base.py:29
 msgid "Email suffix"
-msgstr "Hậu tố email"
+msgstr "Tên miền email mặc định"
 
 #: settings/serializers/auth/base.py:31
 msgid ""
@@ -14861,9 +14857,8 @@ msgid ""
 "information, the system will automatically create the user using this email "
 "suffix"
 msgstr ""
-"Sau khi xác thực người dùng bên thứ ba thành công, nếu nền tảng dịch vụ xác "
-"thực bên thứ ba không trả về thông tin email của người dùng, hệ thống sẽ tự "
-"động tạo người dùng với hậu tố email này."
+"Nếu nhà cung cấp danh tính không trả về địa chỉ email, hệ thống sẽ dùng tên "
+"miền này để tạo địa chỉ email cho người dùng"
 
 #: settings/serializers/auth/base.py:38
 msgid "Forgot Password URL"
@@ -14875,7 +14870,7 @@ msgstr "URL quên mật khẩu của trang đăng nhập người dùng"
 
 #: settings/serializers/auth/base.py:42
 msgid "Login redirection"
-msgstr "Kích hoạt thông báo chuyển hướng đăng nhập"
+msgstr "Thông báo chuyển hướng khi đăng nhập"
 
 #: settings/serializers/auth/base.py:44
 msgid ""
@@ -14883,17 +14878,20 @@ msgid ""
 "party authentication when the administrator enables third-party redirect "
 "authentication"
 msgstr ""
-"Khi quản trị viên kích hoạt xác thực định danh chuyển hướng từ bên thứ ba, "
-"có hiển thị trang Flash trước khi người dùng được chuyển hướng đến xác thực "
-"bên thứ ba hay không."
+"Hiển thị đồng hồ đếm ngược 3 giây để người dùng có thể hủy việc tự động "
+"chuyển hướng đến nhà cung cấp danh tính"
 
-#: settings/serializers/auth/base.py:56
+#: settings/serializers/auth/base.py:85
+msgid "Organizations to join on first sign-in"
+msgstr "Tổ chức tham gia sau khi đăng nhập"
+
+#: settings/serializers/auth/base.py:86
 msgid ""
-"When you create a user, you associate the user to the organization of your "
-"choice. Users always belong to the Default organization."
+"New users automatically join these organizations on first sign-in. Existing "
+"users are unaffected."
 msgstr ""
-"Khi tạo người dùng, bạn sẽ liên kết người dùng đó với tổ chức mà bạn đã "
-"chọn. Người dùng luôn thuộc về tổ chức Default."
+"Người dùng mới sẽ tự động được thêm vào các tổ chức đã chọn khi đăng nhập "
+"lần đầu bằng phương thức này. Người dùng hiện có không bị ảnh hưởng."
 
 #: settings/serializers/auth/cas.py:12 settings/serializers/auth/cas.py:14
 msgid "CAS"
@@ -14906,12 +14904,12 @@ msgstr "Địa chỉ máy chủ dịch vụ"
 
 #: settings/serializers/auth/cas.py:18
 msgid "Proxy Server"
-msgstr "Địa chỉ callback"
+msgstr "URL cơ sở của địa chỉ gọi lại"
 
 #: settings/serializers/auth/cas.py:21 settings/serializers/auth/oauth2.py:73
 #: settings/serializers/auth/saml2.py:60
 msgid "Logout completely"
-msgstr "Đăng xuất đồng bộ"
+msgstr "Đăng xuất đồng thời"
 
 #: settings/serializers/auth/cas.py:22
 msgid "When the user signs out, they also be logged out from the CAS server"
@@ -14932,7 +14930,7 @@ msgstr "Kích hoạt ánh xạ thuộc tính"
 #: settings/serializers/auth/saml2.py:53 settings/serializers/auth/slack.py:18
 #: settings/serializers/auth/wecom.py:18
 msgid "User attribute"
-msgstr "Ánh xạ thuộc tính"
+msgstr "Ánh xạ thuộc tính người dùng"
 
 #: settings/serializers/auth/cas.py:36
 msgid ""
@@ -14954,7 +14952,7 @@ msgstr "Khóa ứng dụng"
 #: settings/serializers/auth/feishu.py:16 settings/serializers/auth/lark.py:15
 #: settings/serializers/auth/sms.py:73 settings/serializers/auth/wecom.py:15
 msgid "App Secret"
-msgstr "Bí mật ứng dụng"
+msgstr "Khóa bí mật của ứng dụng"
 
 #: settings/serializers/auth/dingtalk.py:16
 msgid "Dingtalk"
@@ -14998,7 +14996,7 @@ msgstr "LDAP"
 
 #: settings/serializers/auth/ldap.py:58
 msgid "LDAP server URI"
-msgstr "Tên miền dịch vụ LDAP"
+msgstr "URI máy chủ LDAP"
 
 #: settings/serializers/auth/ldap.py:61 settings/serializers/auth/ldap_ha.py:36
 msgid "Bind DN"
@@ -15006,7 +15004,9 @@ msgstr "DN liên kết"
 
 #: settings/serializers/auth/ldap.py:62 settings/serializers/auth/ldap_ha.py:37
 msgid "Binding Distinguished Name"
-msgstr "Quản trị viên thư mục liên kết"
+msgstr ""
+"Nhập tên phân biệt (DN) của tài khoản dịch vụ dùng để truy vấn thư mục, ví "
+"dụ cn=reader,dc=example,dc=com"
 
 #: settings/serializers/auth/ldap.py:66 settings/serializers/auth/ldap_ha.py:41
 msgid "Binding password"
@@ -15014,23 +15014,26 @@ msgstr "Mật khẩu liên kết"
 
 #: settings/serializers/auth/ldap.py:69 settings/serializers/auth/ldap_ha.py:44
 msgid "Search OU"
-msgstr "OU người dùng"
+msgstr "Phạm vi tìm kiếm (OU)"
 
 #: settings/serializers/auth/ldap.py:71 settings/serializers/auth/ldap_ha.py:46
 msgid ""
 "User Search Base, if there are multiple OUs, you can separate them with the "
 "`|` symbol"
 msgstr ""
-"Kho tìm kiếm người dùng, nếu có nhiều OU, có thể phân tách bằng ký hiệu `|`"
+"Chỉ định thư mục bắt đầu tìm kiếm người dùng. Dùng dấu gạch đứng `|` để phân"
+" cách các thư mục."
 
 #: settings/serializers/auth/ldap.py:75 settings/serializers/auth/ldap_ha.py:50
 msgid "Search filter"
-msgstr "Bộ lọc người dùng."
+msgstr "Bộ lọc tìm kiếm"
 
 #: settings/serializers/auth/ldap.py:76 settings/serializers/auth/ldap_ha.py:51
 #, python-format
 msgid "Selection could include (cn|uid|sAMAccountName=%(user)s)"
-msgstr "Các tùy chọn có thể là (cn|uid|sAMAccountName=%(user)s)"
+msgstr ""
+"Nhập bộ lọc LDAP để tìm người dùng. %(user)s đại diện cho tên người dùng "
+"nhập khi đăng nhập."
 
 #: settings/serializers/auth/ldap.py:81 settings/serializers/auth/ldap_ha.py:56
 msgid ""
@@ -15044,7 +15047,7 @@ msgstr ""
 #: settings/serializers/auth/oauth2.py:85 settings/serializers/auth/oidc.py:117
 #: settings/serializers/auth/saml2.py:63
 msgid "Always update user"
-msgstr "Luôn cập nhật thông tin người dùng"
+msgstr "Cập nhật thông tin người dùng khi đăng nhập"
 
 #: settings/serializers/auth/ldap.py:100
 #: settings/serializers/auth/ldap_ha.py:75
@@ -15054,7 +15057,7 @@ msgstr "Thời gian kết nối tối đa (giây)"
 #: settings/serializers/auth/ldap.py:103
 #: settings/serializers/auth/ldap_ha.py:78
 msgid "Strict sync"
-msgstr "Chế độ nghiêm ngặt."
+msgstr "Đồng bộ nghiêm ngặt"
 
 #: settings/serializers/auth/ldap.py:104
 #: settings/serializers/auth/ldap_ha.py:79
@@ -15062,30 +15065,49 @@ msgid ""
 "In strict mode, users not found in LDAP will be disabled during full or "
 "automatic sync"
 msgstr ""
-"Khi chế độ nghiêm ngặt được kích hoạt, việc đồng bộ toàn bộ hoặc tự động sẽ "
-"vô hiệu hóa những người dùng không được tìm thấy trong LDAP trong hệ thống"
+"Khi nhập toàn bộ hoặc đồng bộ theo lịch, vô hiệu hóa những người dùng "
+"AD/LDAP không còn trong thư mục"
 
 #: settings/serializers/auth/ldap.py:109
 #: settings/serializers/auth/ldap_ha.py:84
 msgid "User DN cache timeout (s)"
 msgstr "Thời gian hết hạn bộ nhớ cache User DN (giây)"
 
-#: settings/serializers/auth/ldap.py:111
-msgid ""
-"Caching the User DN obtained during user login authentication can "
-"effectively improve the speed of user authentication., 0 means no "
-"cache<br>If the user OU structure has been adjusted, click Submit to clear "
-"the user DN cache"
+#: settings/serializers/auth/ldap.py:104
+#: settings/serializers/auth/ldap_ha.py:71
+msgid "Sync interval"
+msgstr "Khoảng thời gian đồng bộ"
+
+#: settings/serializers/auth/ldap.py:124
+#: settings/serializers/auth/ldap_ha.py:91
+msgid "Sync report recipients"
+msgstr "Người nhận báo cáo đồng bộ"
+
+#: settings/serializers/auth/ldap.py:129
+#: settings/serializers/auth/ldap_ha.py:96
+msgid "Sync to organizations"
+msgstr "Đồng bộ vào tổ chức"
+
+#: settings/serializers/auth/ldap.py:130
+#: settings/serializers/auth/ldap_ha.py:97
+msgid "Scheduled sync adds LDAP users to the selected organizations."
 msgstr ""
-"Bộ nhớ cache User DN được truy vấn trong quá trình xác thực người dùng có "
-"thể cải thiện hiệu suất xác thực người dùng một cách hiệu quả<br>Nếu cấu "
-"trúc OU của người dùng có thay đổi, chỉ cần nhấp vào nút gửi để làm sạch bộ "
-"nhớ cache User DN"
+"Khi đồng bộ theo lịch, hệ thống sẽ thêm người dùng LDAP vào các tổ chức đã "
+"chọn."
+
+#: settings/serializers/auth/ldap.py:118
+#: settings/serializers/auth/ldap_ha.py:85
+msgid ""
+"Cache the user’s DN to reduce lookups at sign-in. Set to 0 to disable "
+"caching"
+msgstr ""
+"Lưu DN tìm được khi đăng nhập để giảm truy vấn lặp lại. Đặt thành 0 để tắt "
+"bộ nhớ đệm."
 
 #: settings/serializers/auth/ldap.py:117
 #: settings/serializers/auth/ldap_ha.py:92
 msgid "Search paged size (piece)"
-msgstr "Số lượng phân trang tìm kiếm (mục)"
+msgstr "Số bản ghi mỗi trang"
 
 #: settings/serializers/auth/ldap.py:126
 #: settings/serializers/auth/ldap_ha.py:101
@@ -15125,23 +15147,11 @@ msgstr "Khóa riêng tư của máy khách, dùng cho TLS hai chiều (tùy ch�
 #: settings/serializers/auth/ldap_ha.py:29
 #: settings/serializers/auth/ldap_ha.py:98
 msgid "LDAP HA"
-msgstr "Xác thực LDAP"
+msgstr "LDAP HA"
 
 #: settings/serializers/auth/ldap_ha.py:33
 msgid "LDAP HA server URI"
-msgstr "Tên miền dịch vụ LDAP HA"
-
-#: settings/serializers/auth/ldap_ha.py:86
-msgid ""
-"Caching the User DN obtained during user login authentication can "
-"effectivelyimprove the speed of user authentication., 0 means no cache<br>If "
-"the user OU structure has been adjusted, click Submit to clear the user DN "
-"cache"
-msgstr ""
-"Bộ nhớ cache User DN được truy vấn trong quá trình xác thực người dùng có "
-"thể cải thiện hiệu suất xác thực người dùng một cách hiệu quả<br>Nếu cấu "
-"trúc OU của người dùng có thay đổi, chỉ cần nhấp vào nút gửi để làm sạch bộ "
-"nhớ cache User DN"
+msgstr "URI máy chủ LDAP HA"
 
 #: settings/serializers/auth/oauth2.py:30
 msgid "Service provider"
@@ -15151,19 +15161,19 @@ msgstr "Nhà cung cấp dịch vụ"
 #: settings/serializers/auth/slack.py:15 settings/serializers/feature.py:307
 #: xpack/plugins/cloud/serializers/account_attrs.py:53
 msgid "Client Secret"
-msgstr "Mật khẩu khách hàng"
+msgstr "Khóa bí mật của máy khách"
 
 #: settings/serializers/auth/oauth2.py:42 settings/serializers/auth/oidc.py:81
 msgid "Authorization endpoint"
-msgstr "Địa chỉ đầu cuối được ủy quyền"
+msgstr "Điểm cuối ủy quyền"
 
 #: settings/serializers/auth/oauth2.py:45 settings/serializers/auth/oidc.py:84
 msgid "Token endpoint"
-msgstr "Địa chỉ đầu cuối token"
+msgstr "Điểm cuối cấp token"
 
 #: settings/serializers/auth/oauth2.py:52 settings/serializers/auth/oidc.py:90
 msgid "Userinfo endpoint"
-msgstr "Địa chỉ đầu cuối thông tin người dùng"
+msgstr "Điểm cuối thông tin người dùng"
 
 #: settings/serializers/auth/oauth2.py:57 settings/serializers/auth/saml2.py:29
 #: settings/serializers/msg.py:80
@@ -15181,7 +15191,7 @@ msgstr "Chứng chỉ CA PEM được tin cậy thêm ngoài kho tin cậy hệ 
 
 #: settings/serializers/auth/oauth2.py:70 settings/serializers/auth/oidc.py:93
 msgid "End session endpoint"
-msgstr "Địa chỉ đầu cuối đăng xuất phiên"
+msgstr "Điểm cuối đăng xuất"
 
 #: settings/serializers/auth/oauth2.py:74
 msgid "When the user signs out, they also be logged out from the OAuth2 server"
@@ -15209,7 +15219,7 @@ msgstr "OIDC"
 
 #: settings/serializers/auth/oidc.py:17
 msgid "Base site URL"
-msgstr "Địa chỉ JumpServer"
+msgstr "URL của trang này"
 
 #: settings/serializers/auth/oidc.py:18
 msgid "The current site's URL is used to construct the callback address"
@@ -15217,7 +15227,7 @@ msgstr "URL của trang hiện tại được sử dụng để tạo địa ch�
 
 #: settings/serializers/auth/oidc.py:21
 msgid "Client Id"
-msgstr "ID khách hàng"
+msgstr "ID máy khách"
 
 #: settings/serializers/auth/oidc.py:34
 msgid "Share session"
@@ -15241,7 +15251,7 @@ msgstr "Kích hoạt PKCE"
 
 #: settings/serializers/auth/oidc.py:47
 msgid "Code challenge method"
-msgstr "Xác thực mã kiểm tra cách"
+msgstr "Phương thức tạo mã thử thách PKCE"
 
 #: settings/serializers/auth/oidc.py:55
 msgid "Use Keycloak"
@@ -15257,25 +15267,25 @@ msgstr ""
 
 #: settings/serializers/auth/oidc.py:64
 msgid "Realm name"
-msgstr "miền"
+msgstr "Tên Realm"
 
 #: settings/serializers/auth/oidc.py:71
 msgid "OpenID Connect"
-msgstr "Kết nối OpenID"
+msgstr "OpenID Connect"
 
 #: settings/serializers/auth/oidc.py:74
 msgid "Provider endpoint"
-msgstr "địa chỉ điểm cuối"
+msgstr "URL của bên phát hành (Issuer URL)"
 
 #: settings/serializers/auth/oidc.py:114
 msgid "The issuer URL must match the iss claim in the ID token"
 msgstr ""
-"URL của bên phát hành phải khớp với giá trị của trường iss trong mã thông "
-"báo ID"
+"Nhập URL của bên phát hành do nhà cung cấp danh tính cung cấp. URL phải khớp"
+" hoàn toàn với giá trị iss trong ID token."
 
 #: settings/serializers/auth/oidc.py:87
 msgid "JWKS endpoint"
-msgstr "địa chỉ điểm cuối jwks"
+msgstr "Điểm cuối JWKS"
 
 #: settings/serializers/auth/oidc.py:96
 msgid "Signature algorithm"
@@ -15287,23 +15297,23 @@ msgstr "Khóa ký"
 
 #: settings/serializers/auth/oidc.py:102
 msgid "Scopes"
-msgstr "phạm vi kết nối"
+msgstr "Phạm vi ủy quyền (scope)"
 
 #: settings/serializers/auth/oidc.py:105
 msgid "ID Token max age (s)"
-msgstr "thời gian hiệu lực token (giây)"
+msgstr "Thời hạn tối đa của ID token (giây)"
 
 #: settings/serializers/auth/oidc.py:108
 msgid "ID Token include claims"
-msgstr "khai báo"
+msgstr "Đọc thông tin người dùng từ ID token"
 
 #: settings/serializers/auth/oidc.py:111
 msgid "Use state"
-msgstr "trạng thái sử dụng"
+msgstr "Xác minh state"
 
 #: settings/serializers/auth/oidc.py:114
 msgid "Use nonce"
-msgstr "sử dụng tạm thời"
+msgstr "Xác minh nonce"
 
 #: settings/serializers/auth/passkey.py:12
 msgid "Only SSL domain can use passkey auth"
@@ -15312,7 +15322,7 @@ msgstr ""
 
 #: settings/serializers/auth/passkey.py:15
 msgid "FIDO Server ID"
-msgstr "Tên miền dịch vụ Passkey"
+msgstr "Tên miền cho phép dùng khóa truy cập"
 
 #: settings/serializers/auth/passkey.py:17
 msgid ""
@@ -15326,11 +15336,11 @@ msgstr ""
 
 #: settings/serializers/auth/passkey.py:22
 msgid "FIDO Server name"
-msgstr "Tên dịch vụ Passkey"
+msgstr "Tên hiển thị của trang"
 
 #: settings/serializers/auth/radius.py:23
 msgid "OTP in RADIUS"
-msgstr "Sử dụng Radius OTP"
+msgstr "Dùng mật khẩu một lần qua RADIUS"
 
 #: settings/serializers/auth/radius.py:24
 msgid "* Using OTP in RADIUS means users can employ RADIUS as a method for MFA"
@@ -15374,7 +15384,7 @@ msgstr "Nguồn siêu dữ liệu của IdP"
 
 #: settings/serializers/auth/saml2.py:21
 msgid "IDP Metadata URL"
-msgstr "Địa chỉ Metadata IDP"
+msgstr "URL siêu dữ liệu IdP"
 
 #: settings/serializers/auth/saml2.py:24
 msgid "IDP Metadata XML"
@@ -15382,11 +15392,13 @@ msgstr "XML Metadata IDP"
 
 #: settings/serializers/auth/saml2.py:30
 msgid "Controls verification when downloading IDP Metadata"
-msgstr "Điều khiển xác minh khi tải siêu dữ liệu IDP"
+msgstr ""
+"Chọn cách xác minh chứng chỉ máy chủ khi tải siêu dữ liệu của nhà cung cấp "
+"danh tính."
 
 #: settings/serializers/auth/saml2.py:42
 msgid "SP advanced settings"
-msgstr "Cài đặt nâng cao"
+msgstr "Cài đặt nâng cao của nhà cung cấp dịch vụ"
 
 #: settings/serializers/auth/saml2.py:50
 msgid ""
@@ -15394,15 +15406,15 @@ msgid ""
 "the signing and validation rules for SAML sign-in."
 msgstr ""
 "Thiết lập thông tin tổ chức trong siêu dữ liệu của nhà cung cấp dịch vụ và "
-"các quy tắc ký, xác thực khi đăng nhập qua SAML."
+"các quy tắc ký, xác minh khi đăng nhập qua SAML."
 
 #: settings/serializers/auth/saml2.py:46
 msgid "SP private key"
-msgstr "Khóa SP"
+msgstr "Khóa riêng của nhà cung cấp dịch vụ"
 
 #: settings/serializers/auth/saml2.py:50
 msgid "SP cert"
-msgstr "Chứng chỉ SP"
+msgstr "Chứng chỉ của nhà cung cấp dịch vụ"
 
 #: settings/serializers/auth/saml2.py:55
 msgid ""
@@ -15418,7 +15430,7 @@ msgstr "Khi người dùng đăng xuất, họ cũng sẽ bị đăng xuất kh�
 
 #: settings/serializers/auth/slack.py:16
 msgid "Client bot Token"
-msgstr "Mã bot máy khách"
+msgstr "Token của bot"
 
 #: settings/serializers/auth/slack.py:20
 msgid ""
@@ -15499,7 +15511,7 @@ msgstr "Mã số doanh nghiệp (SP id)"
 
 #: settings/serializers/auth/sms.py:84
 msgid "Shared secret"
-msgstr "Mật khẩu chia sẻ (Shared secret)"
+msgstr "Khóa bí mật dùng chung"
 
 #: settings/serializers/auth/sms.py:86
 msgid "Original number"
@@ -15648,21 +15660,22 @@ msgstr ""
 
 #: settings/serializers/basic.py:22
 msgid "User guide url"
-msgstr "URL hướng dẫn người dùng"
+msgstr "URL hướng dẫn sử dụng"
 
 #: settings/serializers/basic.py:23
 msgid "User first login update profile done redirect to it"
 msgstr ""
-"Khi người dùng lần đầu tiên đăng nhập, sau khi chỉnh sửa hồ sơ sẽ được "
-"chuyển hướng đến địa chỉ, có thể là wiki hoặc tài liệu hướng dẫn khác"
+"Trong lần đăng nhập đầu tiên, người dùng sẽ được chuyển đến địa chỉ này sau "
+"khi hoàn tất hồ sơ cá nhân."
 
 #: settings/serializers/basic.py:26
 msgid "Global org display"
-msgstr "Tên tổ chức toàn cầu"
+msgstr "Tên hiển thị của tổ chức toàn cầu"
 
 #: settings/serializers/basic.py:27
 msgid "The name of global organization to display"
-msgstr "Tên hiển thị của tổ chức toàn cầu, mặc định là Tổ chức toàn cầu"
+msgstr ""
+"Đặt tên hiển thị của tổ chức toàn cầu. Tên mặc định là “Tổ chức toàn cầu”."
 
 #: settings/serializers/basic.py:30
 msgid "Document URL"
@@ -15672,8 +15685,7 @@ msgstr "Liên kết tài liệu"
 msgid ""
 "Document URL refers to the address in the top navigation bar Help - Document"
 msgstr ""
-"URL tài liệu chỉ địa chỉ trong thanh điều hướng cấp cao nhất, giúp đỡ - tài "
-"liệu"
+"Địa chỉ liên kết “Giúp đỡ → Tài liệu” trên thanh điều hướng phía trên."
 
 #: settings/serializers/basic.py:35
 msgid "Support URL"
@@ -15682,8 +15694,7 @@ msgstr "Hỗ trợ liên kết"
 #: settings/serializers/basic.py:37
 msgid ""
 "Support URL refers to the address in the top navigation bar Help - Support"
-msgstr ""
-"Hỗ trợ URL đề cập đến địa chỉ trong thanh điều hướng chính, trợ giúp - Hỗ trợ"
+msgstr "Địa chỉ liên kết “Giúp đỡ → Hỗ trợ” trên thanh điều hướng phía trên."
 
 #: settings/serializers/basic.py:50
 msgid "Agent MCP requires an HTTP or HTTPS Site URL."
@@ -15699,15 +15710,15 @@ msgstr "Dọn dẹp định kỳ"
 
 #: settings/serializers/cleaning.py:14
 msgid "Login log retention days"
-msgstr "Ngày lưu giữ nhật ký đăng nhập"
+msgstr "Số ngày lưu nhật ký đăng nhập của người dùng"
 
 #: settings/serializers/cleaning.py:18
 msgid "Task log retention days"
-msgstr "Ngày lưu giữ nhật ký nhiệm vụ"
+msgstr "Số ngày lưu nhật ký tác vụ hệ thống"
 
 #: settings/serializers/cleaning.py:22
 msgid "Operate log retention days"
-msgstr "Ngày lưu giữ nhật ký hành động"
+msgstr "Số ngày lưu nhật ký thao tác của người dùng"
 
 #: settings/serializers/cleaning.py:26
 msgid "Password change log retention days"
@@ -15715,7 +15726,7 @@ msgstr "Ngày lưu giữ nhật ký thay đổi mật khẩu người dùng"
 
 #: settings/serializers/cleaning.py:30
 msgid "FTP log retention days"
-msgstr "Ngày lưu giữ nhật ký tải lên và tải xuống"
+msgstr "Số ngày lưu bản ghi tải tệp lên và xuống"
 
 #: settings/serializers/cleaning.py:34
 msgid "Cloud sync task history retention days"
@@ -15727,23 +15738,24 @@ msgstr "Ngày lưu giữ lịch sử thực hiện công việc"
 
 #: settings/serializers/cleaning.py:42
 msgid "Activity log retention days"
-msgstr "Ngày lưu giữ nhật ký hoạt động"
+msgstr "Số ngày lưu bản ghi hoạt động trên tài nguyên"
 
 #: settings/serializers/cleaning.py:45
 msgid "Session log retention days"
-msgstr "Ngày lưu giữ nhật ký phiên làm việc"
+msgstr "Số ngày lưu lịch sử phiên kết nối đến tài sản"
 
 #: settings/serializers/cleaning.py:47
 msgid ""
 "Session, record, command will be delete if more than duration, only in "
 "database, OSS will not be affected."
 msgstr ""
-"Phiên, ghi hình, nhật ký lệnh vượt quá thời gian này sẽ bị xóa (ảnh hưởng "
-"tới lưu trữ cơ sở dữ liệu, không ảnh hưởng tới OSS)"
+"Khi hết thời hạn lưu giữ, hệ thống xóa nhật ký phiên truy cập tài sản, lịch "
+"sử lệnh và bản ghi hình cục bộ. Các bản ghi hình trong kho lưu trữ đối tượng"
+" bên ngoài vẫn được giữ lại."
 
 #: settings/serializers/cleaning.py:52
 msgid "Change secret and push record retention days"
-msgstr "Ngày lưu giữ nhật ký thông báo thay đổi mật khẩu tài khoản."
+msgstr "Số ngày lưu lịch sử đổi mật khẩu và đẩy tài khoản"
 
 #: settings/serializers/cleaning.py:56
 msgid "Application record retention days"
@@ -15803,11 +15815,11 @@ msgstr "Kích hoạt Vault"
 
 #: settings/serializers/feature.py:173
 msgid "Vault provider"
-msgstr "Nhà cung cấp kho lưu trữ"
+msgstr "Loại dịch vụ lưu trữ thông tin xác thực của tài khoản"
 
 #: settings/serializers/feature.py:177
 msgid "Record limit"
-msgstr "Giới hạn hồ sơ"
+msgstr "Số phiên bản thông tin xác thực được lưu"
 
 #: settings/serializers/feature.py:179
 msgid ""
@@ -15816,10 +15828,10 @@ msgid ""
 "accounts that exceed the predetermined number. If the value reaches or "
 "exceeds 999 (default), no historical account deletion will be performed"
 msgstr ""
-"Nếu giá trị cụ thể nhỏ hơn 999, hệ thống sẽ tự động thực hiện nhiệm vụ vào "
-"mỗi buổi tối: kiểm tra và xóa những tài khoản lịch sử vượt quá số lượng quy "
-"định. Nếu giá trị này đạt hoặc vượt qua 999, sẽ không thực hiện bất kỳ thao "
-"tác xóa tài khoản lịch sử nào."
+"Vào 2 giờ sáng hằng ngày, hệ thống xóa các phiên bản cũ vượt quá giới hạn "
+"của từng tài khoản và thông tin xác thực tương ứng trong kho lưu trữ bên "
+"ngoài. Phiên bản hiện tại không tính vào giới hạn. Đặt 999 (mặc định) để tắt"
+" tính năng tự động dọn dẹp."
 
 #: settings/serializers/feature.py:191 settings/serializers/feature.py:235
 msgid "OpenBao address"
@@ -15923,7 +15935,7 @@ msgstr "Lấy danh sách mô hình từ nhà cung cấp hoặc nhập ID mô hì
 
 #: settings/serializers/feature.py:429
 msgid "Attachment retention days"
-msgstr "Số ngày lưu tệp đính kèm"
+msgstr "Số ngày lưu tệp đính kèm trong phiếu yêu cầu"
 
 #: settings/serializers/feature.py:430
 msgid "How many days to keep ticket attachments before automatic cleanup"
@@ -15939,7 +15951,7 @@ msgstr "Cho phép phê duyệt đơn yêu cầu mà không cần đăng nhập t
 
 #: settings/serializers/feature.py:440
 msgid "Asset application scope"
-msgstr "Phạm vi yêu cầu tài sản"
+msgstr "Phạm vi tài sản có thể xem"
 
 #: settings/serializers/feature.py:442
 msgid ""
@@ -15963,7 +15975,7 @@ msgstr ""
 
 #: settings/serializers/feature.py:452
 msgid "Period"
-msgstr "Thời gian"
+msgstr "Thời hạn truy cập mặc định"
 
 #: settings/serializers/feature.py:453
 msgid "New asset access requests use this duration to prefill the end time"
@@ -15977,11 +15989,11 @@ msgstr "Thời điểm"
 
 #: settings/serializers/feature.py:457
 msgid "Unit"
-msgstr "Đơn vị"
+msgstr "Đơn vị thời gian"
 
 #: settings/serializers/feature.py:457
 msgid "The unit of period"
-msgstr "Chu kỳ thực hiện"
+msgstr "Chọn giờ hoặc ngày làm đơn vị cho thời hạn truy cập mặc định."
 
 #: settings/serializers/feature.py:465
 msgid "Job Center"
@@ -16001,7 +16013,7 @@ msgstr "Danh sách đen lệnh trung tâm công việc."
 
 #: settings/serializers/feature.py:476
 msgid "Command blacklist in Adhoc"
-msgstr "Trung tâm tác vụ danh sách đen"
+msgstr "Chỉ định các lệnh không được phép thực thi trong Lệnh nhanh."
 
 #: settings/serializers/feature.py:482
 #: terminal/models/virtualapp/provider.py:25
@@ -16020,8 +16032,8 @@ msgid ""
 "Virtual applications, you can use the Linux operating system as an "
 "application server in remote applications."
 msgstr ""
-"Ứng dụng ảo, có thể sử dụng hệ điều hành Linux như một máy chủ ứng dụng "
-"trong ứng dụng từ xa."
+"Khi bật tùy chọn này, bạn có thể dùng máy chủ Linux làm máy chủ ứng dụng từ "
+"xa."
 
 #: settings/serializers/luna.py:21
 msgid "Luna default"
@@ -16033,7 +16045,7 @@ msgstr "Tải tài sản cây không đồng bộ"
 
 #: settings/serializers/luna.py:28 users/serializers/preference/luna.py:30
 msgid "Connect default open method"
-msgstr "Kết nối với cách mở mặc định"
+msgstr "Cách mở kết nối mặc định"
 
 #: settings/serializers/luna.py:31 users/serializers/preference/luna.py:34
 #: xpack/plugins/interface/models.py:44
@@ -16055,11 +16067,11 @@ msgstr "Tùy chọn khách hàng RDP"
 
 #: settings/serializers/luna.py:45 users/serializers/preference/luna.py:60
 msgid "RDP color quality"
-msgstr "Chất lượng màu RDP"
+msgstr "Độ sâu màu RDP"
 
 #: settings/serializers/luna.py:48 users/serializers/preference/luna.py:64
 msgid "RDP smart size"
-msgstr "Kích thước thông minh RDP"
+msgstr "Tự động co giãn màn hình RDP"
 
 #: settings/serializers/luna.py:50 users/serializers/preference/luna.py:65
 msgid ""
@@ -16067,8 +16079,8 @@ msgid ""
 "remote computer to fit the window size of the client computer when the "
 "window is resized."
 msgstr ""
-"Xác nhận liệu máy tính khách có nên thu phóng nội dung trên máy tính từ xa "
-"để phù hợp với kích thước cửa sổ của máy tính khách hay không"
+"Khi bạn thay đổi kích thước cửa sổ ứng dụng khách, màn hình từ xa sẽ tự động"
+" co giãn cho vừa với cửa sổ."
 
 #: settings/serializers/luna.py:56 users/serializers/preference/luna.py:70
 msgid "Remote app connect method"
@@ -16077,15 +16089,15 @@ msgstr "Cách kết nối ứng dụng từ xa"
 #: settings/serializers/luna.py:60 users/serializers/preference/koko.py:10
 #: users/serializers/preference/luna.py:74
 msgid "File name conflict resolution"
-msgstr "Giải pháp xung đột tên tệp"
+msgstr "Cách xử lý khi tải lên tệp trùng tên"
 
 #: settings/serializers/luna.py:64 users/serializers/preference/luna.py:81
 msgid "Terminal font size"
-msgstr "Kích thước phông chữ trong terminal ký tự"
+msgstr "Cỡ chữ terminal"
 
 #: settings/serializers/luna.py:67 users/serializers/preference/luna.py:84
 msgid "Backspace as Ctrl+H"
-msgstr "Terminal ký tự Backspace như Ctrl+H"
+msgstr "Gán phím Backspace cho tổ hợp Ctrl+H"
 
 #: settings/serializers/luna.py:70 users/serializers/preference/luna.py:87
 msgid "Right click quickly paste"
@@ -16094,7 +16106,7 @@ msgstr "Dán nhanh bằng chuột phải"
 #: settings/serializers/luna.py:73 users/serializers/preference/koko.py:14
 #: users/serializers/preference/luna.py:91
 msgid "Terminal theme name"
-msgstr "Tên chủ đề terminal"
+msgstr "Giao diện terminal"
 
 #: settings/serializers/mcp.py:13
 msgid "Agent / MCP"
@@ -16181,16 +16193,13 @@ msgstr "Dịch vụ"
 #: settings/serializers/msg.py:51
 msgid "The user to be used for email server authentication"
 msgstr ""
-"Tên người dùng để đăng nhập vào máy chủ email. Điều này thường là địa chỉ "
-"email của bạn"
+"Tên người dùng để đăng nhập vào máy chủ thư, thường là địa chỉ email đầy đủ."
 
 #: settings/serializers/msg.py:56
 msgid ""
 "Password to use for the email server. It is used in conjunction with "
 "`Account` when authenticating to the email server"
-msgstr ""
-"Mật khẩu sử dụng cho máy chủ email. Khi xác thực vào máy chủ email, nó được "
-"sử dụng cùng với `tài khoản`"
+msgstr "Máy chủ thư sử dụng mật khẩu này cùng với tên người dùng để xác thực."
 
 #: settings/serializers/msg.py:60
 msgid "Sender"
@@ -16198,11 +16207,13 @@ msgstr "Người gửi"
 
 #: settings/serializers/msg.py:61
 msgid "Sender email address (default to using the `Account`)"
-msgstr "Địa chỉ email của người gửi (mặc định sử dụng `tài khoản`)"
+msgstr ""
+"Địa chỉ email của người gửi. Mặc định sử dụng địa chỉ email của tài khoản "
+"xác thực."
 
 #: settings/serializers/msg.py:65
 msgid "The recipient is used for testing the email server's connectivity"
-msgstr "Người nhận được sử dụng để kiểm tra tính khả dụng của máy chủ email"
+msgstr "Địa chỉ email nhận thư thử để kiểm tra dịch vụ email."
 
 #: settings/serializers/msg.py:70
 msgid ""
@@ -16210,9 +16221,8 @@ msgid ""
 "server. In most email documentation this type of TLS connection is referred "
 "to as SSL. It is generally used on port 465"
 msgstr ""
-"Khi giao tiếp với máy chủ SMTP có sử dụng kết nối TLS ẩn (bảo mật) hay "
-"không. Trong hầu hết các tài liệu email, loại kết nối TLS này được gọi là "
-"SSL. Nó thường được sử dụng trên cổng 465"
+"Kết nối với máy chủ SMTP bằng TLS ngầm định, thường qua cổng 465. Các nhà "
+"cung cấp dịch vụ email thường gọi chế độ này là SSL."
 
 #: settings/serializers/msg.py:73
 msgid "Use TLS"
@@ -16222,13 +16232,11 @@ msgstr "Sử dụng TLS"
 msgid ""
 "Whether to use a TLS (secure) connection when talking to the SMTP server. "
 "This is used for explicit TLS connections, generally on port 587"
-msgstr ""
-"Khi giao tiếp với máy chủ SMTP có sử dụng kết nối TLS (bảo mật) hay không. "
-"Điều này được sử dụng cho kết nối TLS rõ ràng, thường trên cổng 587."
+msgstr "Sử dụng STARTTLS để mã hóa kết nối SMTP, thường qua cổng 587."
 
 #: settings/serializers/msg.py:81
 msgid "Controls verification of the SMTP TLS certificate"
-msgstr "Kiểm soát việc xác minh chứng chỉ TLS SMTP"
+msgstr "Chọn có xác minh chứng chỉ TLS của máy chủ SMTP hay không."
 
 #: settings/serializers/msg.py:228 settings/serializers/msg.py:266
 msgid "Invalid choice"
@@ -16293,7 +16301,7 @@ msgstr ""
 
 #: settings/serializers/security.py:26
 msgid "Admin password expiration (day)"
-msgstr "Thời gian hết hạn mật khẩu người dùng (ngày)"
+msgstr "Thời hạn sử dụng mật khẩu quản trị viên (ngày)"
 
 #: settings/serializers/security.py:28
 msgid "Set how long administrator passwords remain valid"
@@ -16301,7 +16309,7 @@ msgstr "Đặt thời hạn hiệu lực của mật khẩu quản trị viên"
 
 #: settings/serializers/security.py:33
 msgid "User password expiration (day)"
-msgstr "Thời gian hết hạn mật khẩu người dùng (ngày)"
+msgstr "Thời hạn sử dụng mật khẩu người dùng thông thường (ngày)"
 
 #: settings/serializers/security.py:35
 msgid "Set how long user passwords remain valid"
@@ -16309,34 +16317,34 @@ msgstr "Đặt thời hạn hiệu lực của mật khẩu người dùng"
 
 #: settings/serializers/security.py:40
 msgid "User expired tokens record keep days"
-msgstr "Số ngày giữ lại Token hết hạn của người dùng"
+msgstr "Số ngày lưu bản ghi token đã hết hạn"
 
 #: settings/serializers/security.py:41
 msgid ""
 "Retention period (in days) for expired user tokens before automatic cleanup."
 msgstr ""
-"Số ngày trước khi hệ thống xóa vĩnh viễn bản ghi token hết hạn của người "
-"dùng trong nhiệm vụ dọn dẹp hàng ngày"
+"Sau khi token hết hạn, hệ thống giữ lại bản ghi trong số ngày đã đặt rồi tự "
+"động xóa."
 
 #: settings/serializers/security.py:45
 msgid "Recent password count"
-msgstr "Không thể đặt lại những mật khẩu gần đây"
+msgstr "Số mật khẩu gần nhất không được dùng lại"
 
 #: settings/serializers/security.py:47
 msgid ""
 "Tip: When the user resets the password, it cannot be the previous n "
 "historical passwords of the user"
 msgstr ""
-"Gợi ý: Khi người dùng đặt lại mật khẩu, không thể sử dụng những mật khẩu "
-"trước đây mà người dùng đã từng sử dụng."
+"Khi đặt lại mật khẩu, người dùng không được dùng lại các mật khẩu gần nhất "
+"theo số lượng đã đặt."
 
 #: settings/serializers/security.py:53
 msgid "Minimum length (User)"
-msgstr "Mật khẩu tối thiểu"
+msgstr "Độ dài tối thiểu của mật khẩu người dùng thông thường"
 
 #: settings/serializers/security.py:57
 msgid "Minimum length (Admin)"
-msgstr "Mật khẩu quản trị viên tối thiểu"
+msgstr "Độ dài tối thiểu của mật khẩu quản trị viên"
 
 #: settings/serializers/security.py:66
 msgid "Digits"
@@ -16346,15 +16354,25 @@ msgstr "Phải chứa số"
 msgid "Special characters"
 msgstr "Phải chứa ký tự đặc biệt"
 
-#: settings/serializers/security.py:74
-msgid ""
-"If the user has failed to log in for a limited number of times, no login is "
-"allowed during this time interval."
-msgstr ""
-"Khi số lần đăng nhập của người dùng không thành công đạt giới hạn, thì sẽ bị "
-"cấm đăng nhập trong khoảng thời gian này"
+#: settings/serializers/security.py:76
+msgid "User login failure limit"
+msgstr "Giới hạn số lần đăng nhập thất bại theo người dùng"
 
-#: settings/serializers/security.py:86 settings/serializers/security.py:96
+#: settings/serializers/security.py:81
+msgid "How long the user is locked out after reaching the failure limit."
+msgstr "Thời gian khóa tài khoản khi số lần đăng nhập thất bại đạt giới hạn."
+
+#: settings/serializers/security.py:86
+msgid "IP login failure limit"
+msgstr "Giới hạn số lần đăng nhập thất bại theo IP"
+
+#: settings/serializers/security.py:91
+msgid "How long the IP address is blocked after reaching the failure limit."
+msgstr ""
+"Thời gian chặn địa chỉ IP khi số lần đăng nhập thất bại từ địa chỉ đó đạt "
+"giới hạn."
+
+#: settings/serializers/security.py:80 settings/serializers/security.py:90
 msgid "Login lockout duration"
 msgstr "Thời gian khóa đăng nhập"
 
@@ -16368,7 +16386,7 @@ msgstr "Danh sách đen IP để đăng nhập"
 
 #: settings/serializers/security.py:110
 msgid "Only single device login"
-msgstr "Chỉ cho phép một thiết bị đăng nhập"
+msgstr "Chỉ cho phép đăng nhập trên một thiết bị"
 
 #: settings/serializers/security.py:111
 msgid ""
@@ -16380,7 +16398,7 @@ msgstr ""
 
 #: settings/serializers/security.py:114
 msgid "Only exist user login"
-msgstr "Chỉ cho phép người dùng đã tồn tại đăng nhập"
+msgstr "Chỉ cho phép người dùng hiện có đăng nhập"
 
 #: settings/serializers/security.py:116
 msgid "Allow only users who already exist in JumpServer to sign in"
@@ -16388,7 +16406,7 @@ msgstr "Chỉ cho phép người dùng đã tồn tại trong JumpServer đăng 
 
 #: settings/serializers/security.py:120
 msgid "Only from source login"
-msgstr "Chỉ cho phép đăng nhập từ nguồn người dùng"
+msgstr "Chỉ cho phép đăng nhập qua nguồn xác thực của người dùng"
 
 #: settings/serializers/security.py:122
 msgid "Authenticate users only through the method associated with their source"
@@ -16430,7 +16448,7 @@ msgstr "Xác thực qua email MFA"
 
 #: settings/serializers/security.py:148
 msgid "Email as a method for multi-factor authentication"
-msgstr "Sử dụng email như một phương thức xác thực nhiều yếu tố"
+msgstr "Sử dụng email để xác thực đa yếu tố"
 
 #: settings/serializers/security.py:151
 msgid "OTP issuer name"
@@ -16462,23 +16480,19 @@ msgstr ""
 
 #: settings/serializers/security.py:169
 msgid "MFA in login page"
-msgstr "MFA nhập tại trang đăng nhập"
+msgstr "Nhập mã MFA trên trang đăng nhập"
 
-#: settings/serializers/security.py:170
-msgid "Eu security regulations(GDPR) require MFA to be on the login page"
-msgstr ""
-"Quy định bảo mật dữ liệu EU (GDPR) yêu cầu MFA trên trang đăng nhập để đảm "
-"bảo an toàn khi đăng nhập vào hệ thống"
+#: settings/serializers/security.py:164
+msgid "Show the MFA code field on the login page"
+msgstr "Hiển thị ô nhập mã MFA trên trang đăng nhập"
 
 #: settings/serializers/security.py:174
 msgid "Verify code TTL (second)"
-msgstr "Thời gian hiệu lực của mã xác thực (phút)"
+msgstr "Thời hạn hiệu lực của mã xác minh (giây)"
 
 #: settings/serializers/security.py:175
 msgid "Reset password and send SMS code expiration time"
-msgstr ""
-"Thời gian hết hạn của mã xác thực khi đặt lại mật khẩu và mã xác thực khi "
-"gửi SMS."
+msgstr "Đặt thời hạn hiệu lực cho mã đặt lại mật khẩu và mã xác minh qua SMS."
 
 #: settings/serializers/security.py:179
 msgid "Login dynamic code"
@@ -16489,9 +16503,8 @@ msgid ""
 "The password and additional code are sent to a third party authentication "
 "system for verification"
 msgstr ""
-"Mật khẩu và mã xác thực sẽ được gửi đến hệ thống xác thực bên thứ ba để kiểm "
-"tra, ví dụ: một số hệ thống xác thực bên thứ ba yêu cầu Mật khẩu + 6 chữ số "
-"để hoàn thành xác thực"
+"Mật khẩu và mã bổ sung được gửi cùng lúc đến hệ thống xác thực bên thứ ba để"
+" kiểm tra."
 
 #: settings/serializers/security.py:184
 msgid "Login CAPTCHA"
@@ -16533,7 +16546,7 @@ msgstr "Vui lòng chọn ít nhất một phương thức MFA"
 
 #: settings/serializers/security.py:227
 msgid "Web session lifetime (second)"
-msgstr "Thời hạn phiên Web (giây)"
+msgstr "Thời hạn phiên đăng nhập trên web (giây)"
 
 #: settings/serializers/security.py:229
 msgid "Set how long a login or renewed session remains valid"
@@ -16541,7 +16554,7 @@ msgstr "Đặt thời hạn hiệu lực của phiên đăng nhập mới hoặc
 
 #: settings/serializers/security.py:233
 msgid "Renew session on request"
-msgstr "Gia hạn phiên theo yêu cầu"
+msgstr "Gia hạn phiên sau mỗi yêu cầu"
 
 #: settings/serializers/security.py:235
 msgid "Allow eligible requests to extend the login session"
@@ -16561,7 +16574,7 @@ msgstr ""
 
 #: settings/serializers/security.py:247 users/serializers/profile.py:304
 msgid "Maximum client login lifetime (minute)"
-msgstr "Thời gian đăng nhập tối đa của ứng dụng khách (phút)"
+msgstr "Thời lượng tối đa của phiên đăng nhập trên ứng dụng khách (phút)"
 
 #: settings/serializers/security.py:249
 msgid ""
@@ -16572,7 +16585,7 @@ msgstr ""
 
 #: settings/serializers/security.py:254 users/serializers/profile.py:299
 msgid "Client idle screen lock (minute)"
-msgstr "Khóa ứng dụng khách khi nhàn rỗi (phút)"
+msgstr "Tự động khóa màn hình ứng dụng khách khi không hoạt động (phút)"
 
 #: settings/serializers/security.py:256
 msgid "Lock the client after the idle timeout; 0 disables automatic locking"
@@ -16582,7 +16595,7 @@ msgstr ""
 
 #: settings/serializers/security.py:261 users/serializers/profile.py:294
 msgid "Web idle screen lock (minute)"
-msgstr "Khóa Web khi nhàn rỗi (phút)"
+msgstr "Tự động khóa màn hình trên web khi không hoạt động (phút)"
 
 #: settings/serializers/security.py:263
 msgid ""
@@ -16598,11 +16611,11 @@ msgstr "Bật hình mờ"
 
 #: settings/serializers/security.py:270
 msgid "Session content"
-msgstr "Nội dung tùy chỉnh cho watermark phiên họp"
+msgstr "Nội dung hình mờ trong phiên kết nối đến tài sản"
 
 #: settings/serializers/security.py:273
 msgid "Console content"
-msgstr "Nội dung tùy chỉnh cho watermark trang quản lý"
+msgstr "Nội dung hình mờ trên bảng điều khiển"
 
 #: settings/serializers/security.py:276
 msgid "Font color"
@@ -16626,25 +16639,25 @@ msgstr "Góc xoay (độ)"
 
 #: settings/serializers/security.py:292
 msgid "Max idle time (minute)"
-msgstr "Thời gian tối đa kết nối nhàn rỗi (phút)"
+msgstr "Thời gian không hoạt động tối đa của phiên kết nối đến tài sản (phút)"
 
 #: settings/serializers/security.py:293
 msgid "If idle time more than it, disconnect connection."
 msgstr ""
-"Ghi chú: Nếu vượt quá cấu hình này mà không có hành động nào, kết nối sẽ bị "
-"ngắt"
+"Hệ thống ngắt kết nối đến tài sản nếu phiên không hoạt động quá thời gian đã"
+" đặt."
 
 #: settings/serializers/security.py:296
 msgid "Log in again when the browser closes"
-msgstr "Đăng nhập lại khi đóng trình duyệt"
+msgstr "Yêu cầu đăng nhập lại sau khi đóng tất cả các trang"
 
 #: settings/serializers/security.py:298
 msgid ""
 "Sign out 10 seconds after all console and Web terminal pages for this login "
 "close"
 msgstr ""
-"Đăng xuất sau 10 giây kể từ khi đóng tất cả các trang bảng điều khiển và "
-"thiết bị đầu cuối web của phiên đăng nhập này"
+"Hệ thống tự động đăng xuất sau 10 giây kể từ khi đóng tất cả các trang bảng "
+"điều khiển và terminal web của phiên đăng nhập này."
 
 #: settings/serializers/security.py:304
 msgid "Allow users to view asset session information"
@@ -16655,18 +16668,17 @@ msgid ""
 "When a user connects to an asset, the account selection popup displays the "
 "number of active sessions for the current asset (RDP protocol only)."
 msgstr ""
-"Khi người dùng kết nối tài sản, số lượng phiên trực tuyến hiện tại của tài "
-"sản sẽ xuất hiện trong hộp chọn tài khoản (chỉ với giao thức RDP)"
+"Khi kết nối qua RDP, hộp thoại chọn tài khoản hiển thị số phiên đang hoạt "
+"động trên tài sản đó."
 
 #: settings/serializers/security.py:312
 msgid "Max online time (hour)"
-msgstr "Thời gian tối đa kết nối phiên (giờ)"
+msgstr "Thời lượng tối đa của phiên kết nối đến tài sản (giờ)"
 
 #: settings/serializers/security.py:313
 msgid "If session connection time more than it, disconnect connection."
 msgstr ""
-"Ghi chú: Nếu thời gian kết nối phiên vượt quá cấu hình này, kết nối sẽ bị "
-"ngắt"
+"Hệ thống ngắt kết nối khi phiên làm việc với tài sản đạt thời lượng tối đa."
 
 #: settings/serializers/security.py:316
 msgid "Remember manual auth"
@@ -16680,8 +16692,8 @@ msgstr "Chia sẻ phiên"
 #: settings/serializers/security.py:320
 msgid "Enabled, Allows user active session to be shared with other users"
 msgstr ""
-"Bật tính năng này cho phép người dùng chia sẻ phiên tài sản đã kết nối với "
-"người khác, làm việc cùng nhau"
+"Khi bật tùy chọn này, người dùng có thể chia sẻ phiên kết nối đang hoạt động"
+" với người khác để cùng thao tác trên tài sản."
 
 #: settings/serializers/security.py:326
 msgid "Insecure command alert"
@@ -16697,7 +16709,7 @@ msgstr "Người nhận email"
 
 #: settings/serializers/security.py:334
 msgid "Multiple user using , split"
-msgstr "Nhiều người dùng, sử dụng dấu phẩy để phân tách"
+msgstr "Phân tách các địa chỉ email bằng dấu phẩy."
 
 #: settings/serializers/security.py:361 settings/serializers/security.py:365
 #: settings/serializers/security.py:371
@@ -16744,14 +16756,13 @@ msgid ""
 "Allow component register, after all component setup, you should disable this "
 "for security"
 msgstr ""
-"Có cho phép đăng ký thành phần hay không, nên tắt sau khi tất cả các thiết "
-"bị khởi động để đảm bảo an toàn"
+"Cho phép đăng ký thành phần. Để đảm bảo an toàn, hãy tắt tùy chọn này sau "
+"khi đăng ký xong tất cả thành phần."
 
 #: settings/serializers/terminal.py:34
 msgid ""
 "* Allow users to log in to the KoKo component via password authentication"
-msgstr ""
-"* Cho phép người dùng đăng nhập vào thành phần KoKo bằng xác thực mật khẩu"
+msgstr "* Cho phép người dùng đăng nhập vào Koko bằng mật khẩu."
 
 #: settings/serializers/terminal.py:40
 msgid ""
@@ -16760,18 +16771,17 @@ msgid ""
 "are enabled, you should disable this option to prevent users from logging in "
 "after being deleted from the AD/LDAP server"
 msgstr ""
-"* Cho phép người dùng đăng nhập vào thành phần KoKo bằng phương thức xác "
-"thực khóa công khai<br/>Nếu dịch vụ xác thực bên thứ ba (như AD/LDAP) đã "
-"được bật, thì tùy chọn này nên được tắt để ngăn chặn việc người dùng đăng "
-"nhập lại sau khi bị xóa từ máy chủ AD/LDAP"
+"* Cho phép người dùng đăng nhập vào Koko bằng khóa công khai.<br/>Nếu sử "
+"dụng dịch vụ xác thực bên thứ ba như AD/LDAP, bạn nên tắt tùy chọn này để "
+"người dùng đã bị xóa khỏi dịch vụ đó không thể tiếp tục đăng nhập."
 
 #: settings/serializers/terminal.py:47
 msgid "Asset sorting"
-msgstr "Sắp xếp danh sách tài sản"
+msgstr "Cách sắp xếp tài sản"
 
 #: settings/serializers/terminal.py:50
 msgid "Asset page size"
-msgstr "Số lượng tài sản mỗi trang"
+msgstr "Số tài sản trên mỗi trang"
 
 #: settings/serializers/terminal.py:55
 msgid ""
@@ -16812,15 +16822,15 @@ msgstr "Công cụ"
 
 #: settings/serializers/tool.py:13
 msgid "Tools in the Workbench"
-msgstr "Công cụ trong bảng điều khiển"
+msgstr "Bật công cụ hệ thống trên Bàn làm việc"
 
 #: settings/serializers/tool.py:15
 msgid ""
 "*! If enabled, users with RBAC permissions will be able to utilize all tools "
 "in the workbench"
 msgstr ""
-"*! Nếu được bật, người dùng có quyền RBAC sẽ có thể sử dụng tất cả các công "
-"cụ trong bảng điều khiển"
+"*! Khi bật tùy chọn này, người dùng có quyền sử dụng công cụ hệ thống có thể"
+" truy cập “Bàn làm việc → Khác → Công cụ hệ thống”."
 
 #: settings/tasks/ldap.py:67
 msgid "Periodic import ldap user"
@@ -21201,8 +21211,8 @@ msgid ""
 "Leave blank to follow the administrator. A personal value must not exceed "
 "the administrator limit."
 msgstr ""
-"Để trống để theo quản trị viên. Giá trị cá nhân không được vượt giới hạn của "
-"quản trị viên."
+"Để trống để dùng cài đặt của quản trị viên. Giá trị cá nhân không được vượt "
+"quá giới hạn do quản trị viên đặt."
 
 #: users/serializers/profile.py:325
 msgid "The administrator requires reauthentication after client exit."
