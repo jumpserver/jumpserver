@@ -1,5 +1,8 @@
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Literal, overload
+from uuid import UUID
 
 from accounts.const import AliasAccount
 from accounts.models import Account, VirtualAccount
@@ -21,7 +24,7 @@ class PermAssetAccountsBatchContext:
     """Input data shared while resolving permitted accounts for assets."""
 
     permissions_by_id: dict
-    asset_protocols: dict
+    asset_protocols: dict[UUID | str, list[Protocol]]
     asset_usernames: dict
     required_protocols: set
     action_required: int
@@ -33,11 +36,6 @@ class PermAssetAccountsBatchUtil:
     def __init__(self, user):
         """Initialize the resolver for a user."""
         self.user = user
-
-    @staticmethod
-    def permission_matches_protocol(permission, protocols):
-        permitted = set(permission.protocols or [])
-        return 'all' in permitted or bool(permitted.intersection(protocols))
 
     @staticmethod
     def get_node_ancestor_keys(key):
@@ -101,13 +99,10 @@ class PermAssetAccountsBatchUtil:
         return asset_node_relations
 
     @staticmethod
-    def get_asset_protocols(asset_ids):
-        asset_protocols = defaultdict(set)
-        relations = Protocol.objects.filter(
-            asset_id__in=asset_ids,
-        ).values_list('asset_id', 'name')
-        for asset_id, protocol in relations:
-            asset_protocols[asset_id].add(protocol)
+    def get_asset_protocols(asset_ids: Iterable[UUID | str]) -> dict[UUID | str, list[Protocol]]:
+        asset_protocols = defaultdict(list)
+        for protocol in Protocol.objects.filter(asset_id__in=asset_ids):
+            asset_protocols[protocol.asset_id].append(protocol)
         return asset_protocols
 
     @staticmethod
@@ -182,26 +177,20 @@ class PermAssetAccountsBatchUtil:
         return resolved_actions
 
     def get_asset_permitted_usernames(
-        self, asset_id, permission_ids, context,
-    ):
-        actual_protocols = context.asset_protocols.get(asset_id, set())
-        protocols = (
-            actual_protocols.intersection(context.required_protocols)
-            if context.required_protocols else actual_protocols
-        )
+        self, asset_id: UUID | str, permission_ids: set[UUID], context: PermAssetAccountsBatchContext,
+    ) -> list[str]:
+        protocols = [
+            row for row in context.asset_protocols.get(asset_id, [])
+            if not context.required_protocols or row.name in context.required_protocols
+        ]
         if not protocols:
             return []
 
-        permissions = (
-            context.permissions_by_id[permission_id]
-            for permission_id in permission_ids
-            if self.permission_matches_protocol(
-                context.permissions_by_id[permission_id], protocols,
-            )
-        )
+        permissions = (context.permissions_by_id[pk] for pk in permission_ids)
+        matching = [p for p in permissions if any(p.allows_protocol(row) for row in protocols)]
         account_usernames = context.asset_usernames.get(asset_id, [])
         account_username_set = set(account_usernames)
-        alias_actions = self.get_alias_actions(permissions)
+        alias_actions = self.get_alias_actions(matching)
         self.expand_all_alias(alias_actions, account_username_set)
         self.apply_exclusions(alias_actions)
         resolved_actions = self.resolve_alias_actions(
@@ -217,8 +206,9 @@ class PermAssetAccountsBatchUtil:
         ]
 
     def get_permitted_account_usernames(
-        self, assets, action_required, protocols_required=None, query=None,
-    ):
+        self, assets: Iterable[Asset], action_required: int, protocols_required: Iterable[str] | None = None,
+        query: str | None = None,
+    ) -> list[str]:
         asset_ids = [asset.id for asset in assets]
         if not asset_ids:
             return []
@@ -236,7 +226,7 @@ class PermAssetAccountsBatchUtil:
             AssetPermissionUtil().get_permissions_for_user_by_ids(
                 self.user,
                 candidate_permission_ids,
-            ).only('id', 'accounts', 'protocols', 'actions')
+            ).only('id', 'accounts', 'protocols', 'actions', 'date_created')
         )
         permissions_by_id = {
             permission.id: permission for permission in permissions
@@ -322,27 +312,25 @@ class PermAssetDetailUtil:
         perms = perm_util.get_permissions_for_user_asset(self.user, self.asset_id)
         return perms
 
-    def get_permed_accounts_for_user(self, protocol=None):
-        """ 获取授权给用户某个资产的账号 """
+    def get_permed_accounts_for_user(self, protocol: str | None = None) -> list[Account]:
         from tickets.plugins.file_transfer.permissions import add_transfer_actions
-        perms = list(self.user_asset_perms)
+        rows = Protocol.objects.filter(asset=self.asset)
         if protocol:
-            perms = [perm for perm in perms if 'all' in perm.protocols or protocol in perm.protocols]
+            rows = rows.filter(name=protocol)
+        perms = [p for p in self.user_asset_perms if any(p.allows_protocol(row) for row in rows)]
         permed_accounts = self.get_permed_accounts_from_perms(perms, self.user, self.asset)
         return add_transfer_actions(self.user, self.asset, permed_accounts, perms, protocol)
 
-    def get_permed_protocols_for_user(self, only_name=False):
-        """ 获取授权给用户某个资产的账号 """
-        perms = self.user_asset_perms
-        names = set()
-        for perm in perms:
-            names |= set(perm.protocols)
-        if only_name:
-            return names
-        protocols = self.asset.protocols.exclude(name=CLICKHOUSE_HTTP_PROTOCOL)
-        if 'all' not in names:
-            protocols = protocols.filter(name__in=names)
-        return protocols
+    @overload
+    def get_permed_protocols_for_user(self, only_name: Literal[True]) -> set[str]: ...
+
+    @overload
+    def get_permed_protocols_for_user(self, only_name: Literal[False] = False) -> list[Protocol]: ...
+
+    def get_permed_protocols_for_user(self, only_name: bool = False) -> set[str] | list[Protocol]:
+        rows = Protocol.objects.filter(asset=self.asset).exclude(name=CLICKHOUSE_HTTP_PROTOCOL)
+        allowed = [row for row in rows if any(p.allows_protocol(row) for p in self.user_asset_perms)]
+        return {row.name for row in allowed} if only_name else allowed
 
     @staticmethod
     def parse_alias_action_date_expire(perms, asset):
@@ -453,15 +441,8 @@ class PermAssetDetailUtil:
         virtual_accounts.sort(key=lambda x: x.username)
         return accounts + virtual_accounts
 
-    def check_perm_protocols(self, protocols):
-        """
-        检查用户是否有某些协议权限
-        :param protocols: set
-        """
-        perms_protocols = self.get_permed_protocols_for_user(only_name=True)
-        if "all" in perms_protocols:
-            return True
-        return protocols.intersection(perms_protocols)
+    def check_perm_protocols(self, protocols: set[str]) -> bool:
+        return bool(protocols.intersection(self.get_permed_protocols_for_user(only_name=True)))
 
     def check_perm_actions(self, account_name, actions):
         """

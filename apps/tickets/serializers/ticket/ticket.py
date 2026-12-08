@@ -220,7 +220,7 @@ class TicketSerializer(OrgResourceModelSerializerMixin):
         tp.choices = choices.items()
 
     @staticmethod
-    def get_login_asset_connections(instance):
+    def get_login_asset_connections(instance: Ticket) -> list[dict]:
         if instance.type != TicketType.login_asset_confirm:
             return []
         entries = (instance.meta or {}).get('login_asset_connections')
@@ -244,14 +244,14 @@ class TicketSerializer(OrgResourceModelSerializerMixin):
                         },
                         'account': ticket.request_data.get('apply_login_account', ''), 'reason': ticket.comment or '',
                     }]
-                tokens = {str(token.pk): token for token in ticket.connection_tokens.select_related('asset')}
+                candidates = ticket.connection_tokens.filter(user_id=ticket.applicant_id).select_related('asset')
+                tokens = {str(token.pk): token for token in candidates}
         rows = []
         for entry in entries:
             token = tokens.get(entry.get('token_id'))
             if token and (
-                    str(token.asset_id) != entry.get('asset_id')
+                    str(token.asset.pk) != entry.get('asset_id')
                     or (token.acl_context or {}).get('username') != entry.get('account')
-                    or str(token.user_id) != str(ticket.applicant_id)
             ):
                 token = None
             if 'reason' not in entry and not token:
@@ -271,6 +271,7 @@ class TicketSerializer(OrgResourceModelSerializerMixin):
                 # An old shared ticket's comment contains every connection's reason.
                 # Only its exact token may provide a missing per-connection reason.
                 'reason': entry.get('reason', reason),
+                **{key: entry[key] for key in ('protocol', 'connect_method') if key in entry},
             })
         return rows
 

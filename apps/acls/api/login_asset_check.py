@@ -30,7 +30,7 @@ class LoginAssetCheckAPI(CreateAPIView):
         serializer.is_valid(raise_exception=True)
         return serializer
 
-    def check_review(self):
+    def check_review(self) -> dict:
         user = self.serializer.user
         asset = self.serializer.asset
 
@@ -46,7 +46,8 @@ class LoginAssetCheckAPI(CreateAPIView):
                 code='acl_reject', detail=_('ACL action is reject: {}({})').format(acl.name, acl.id),
             )
 
-        reviews = acl.pending_reviews(user, asset, account_username) if acl else ()
+        protocol = self.serializer.validated_data.get('protocol', '')
+        reviews = acl.pending_reviews(user, asset, account_username, protocol) if acl else ()
         return {
             'need_review': bool(reviews),
             'requirements': [

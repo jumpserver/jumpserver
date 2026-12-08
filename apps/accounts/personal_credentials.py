@@ -12,12 +12,13 @@ from accounts.const import AliasAccount, SecretType
 from accounts.utils import validate_account_username
 from common.utils import is_uuid, is_openssh_format_key
 from assets.const import AllTypes, Connectivity, Protocol
-from assets.models import Asset
+from users.models import User
+from assets.models import Asset, PlatformProtocol
 from orgs.utils import tmp_to_org
 from perms.const import ActionChoices
 from perms.utils import PermAssetDetailUtil
 
-from .models import PersonalAssetCredential
+from .models import Account, PersonalAssetCredential
 
 
 PERSONAL_CREDENTIAL_SECRET_TYPES = frozenset({
@@ -201,8 +202,8 @@ class PersonalCredentialVersionConflict(APIException):
 
 
 def get_personal_credential_permission_context(
-        user, asset, protocol, account_alias=None,
-):
+        user: User, asset: Asset, protocol: str, account_alias: str | None = None,
+) -> tuple[PlatformProtocol, Account]:
     if not user or not user.is_valid:
         raise PermissionDenied(_('Invalid user'), code='invalid_user')
     if not asset or not asset.is_active:
@@ -229,10 +230,7 @@ def get_personal_credential_permission_context(
             # Management requests have no selected account. Prefer manual
             # permission, then same-name permission (including mapped accounts).
             with tmp_to_org(asset.org_id):
-                protocols = utility.get_permed_protocols_for_user(only_name=True)
-                accounts = utility.get_permed_accounts_for_user() if (
-                    'all' in protocols or protocol in protocols
-                ) else []
+                accounts = utility.get_permed_accounts_for_user(protocol=protocol)
             candidates = [
                 account for alias in virtual_aliases for account in accounts
                 if account.alias == alias
@@ -262,7 +260,7 @@ def get_personal_credential_permission_context(
         # Personal credentials supply the secret even when AD/LDAP login
         # password reuse is enabled for the same-name virtual account.
         account.secret = ''
-        account.__dict__.pop('has_secret', None)
+        vars(account).pop('has_secret', None)
     if account.alias not in virtual_aliases and (
         account.has_secret or not account.username
         or account.secret_type == SecretType.SSH_CERTIFICATE

@@ -1,5 +1,6 @@
-from hashlib import sha256
 import json
+from hashlib import sha256
+from typing import TYPE_CHECKING
 
 from django.core.cache import cache
 from django.db import transaction
@@ -11,10 +12,14 @@ from acls.models import LoginAssetACL
 from common.utils import get_request_ip_or_data
 from orgs.utils import tmp_to_org
 
+if TYPE_CHECKING:
+    from accounts.models import Account
+    from authentication.models import ConnectionToken
+
 ACL_STEPS = ('reason', 'mfa', 'face', 'review', 'push_account', 'face_online')
 
 
-def validate_connection_policy(token, account, *, require_complete=True):
+def validate_connection_policy(token: 'ConnectionToken', account: 'Account | None', *, require_complete: bool = True) -> None:
     """Recheck the effective policy before advancing or releasing credentials."""
     context = token.acl_context or {}
     states = context.get('requirements', {})
@@ -36,7 +41,9 @@ def validate_connection_policy(token, account, *, require_complete=True):
     for control, enabled in controls.items():
         if enabled and (control not in states or (require_complete and states[control] != 'passed')):
             raise PermissionDenied(_('ACL changed; start a new connection'))
-    reviews = policy.pending_reviews(token.user, token.asset, context.get('username') or getattr(account, 'username', ''))
+    reviews = policy.pending_reviews(
+        token.user, token.asset, context.get('username') or getattr(account, 'username', ''), token.protocol,
+    )
     if reviews:
         current_ids = {str(rule.pk) for rule in reviews}
         if not current_ids.issubset(set(context.get('review_acls', []))) or 'review' not in states:
@@ -49,7 +56,7 @@ def validate_connection_policy(token, account, *, require_complete=True):
     if policy.enabled('face_online_enabled'):
         from authentication.api.face import FaceMonitorContext
         monitor = FaceMonitorContext.get(token.face_monitor_token) if token.face_monitor_token else None
-        if not context.get('face_online') or not monitor or str(monitor.user_id) != str(token.user_id):
+        if not context.get('face_online') or not monitor or str(monitor.user_id) != str(token.user.pk):
             raise PermissionDenied(_('Online face monitoring context is no longer available'))
 
 

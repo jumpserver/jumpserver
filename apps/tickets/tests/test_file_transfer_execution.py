@@ -15,7 +15,9 @@ from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from accounts.models import Account
-from assets.models import Protocol
+from assets.models import Asset, Protocol
+from orgs.models import Organization
+from users.models import User
 from orgs.utils import tmp_to_root_org
 from perms.models import AssetPermission
 from tickets.api.plugin import TicketTypeViewSet
@@ -31,6 +33,9 @@ from tickets.workflow.business import submit_ticket
 
 
 class FileTransferExecutionTests(TestCase):
+    asset: Asset
+    org: Organization
+    applicant: User
     setUpTestData = helpers.TicketPluginTests.__dict__['setUpTestData']
     workflow = helpers.TicketPluginTests.workflow
     task = helpers.TicketPluginTests.task
@@ -140,6 +145,40 @@ class FileTransferExecutionTests(TestCase):
         data = self.payload('file_transfer', asset=str(self.asset.pk), accounts=['root'],
                             direction='download', paths=['/tmp/file'])
         self.assertFalse(self.serializer(data).is_valid())
+
+    def test_svnc_uses_desktop_account_and_shared_paths_on_linux_and_windows(self) -> None:
+        endpoint = Protocol.objects.create(asset=self.asset, name='svnc', port=15922)
+        Account.objects.create(asset=self.asset, name='Agent', username='vncuser', secret_type='ssh_key')
+        self.base.protocols = ['svnc']
+        self.base.accounts = ['root', 'vncuser']
+        self.base.save()
+        for kind in ('linux', 'windows'):
+            with self.subTest(kind=kind):
+                self.asset.platform.type = kind
+                self.asset.platform.save(update_fields=['type'])
+                ticket, instance = self.request_ticket(direction='download', paths=['/reports/notes.txt'])
+                self.assertEqual(instance.context['transfer_protocol'], 'svnc')
+                self.assertEqual(instance.context['transfer_port'], endpoint.port)
+                self.assertEqual(self.plugin.get_result(ticket, self.applicant)['files'][0]['name'], 'notes.txt')
+                for account, path in [('vncuser', '/notes.txt'), ('root', r'C:\notes.txt'), ('root', '/file:stream')]:
+                    data = self.payload('file_transfer', asset=str(self.asset.pk), accounts=[account],
+                                        direction='download', paths=[path])
+                    self.assertFalse(self.serializer(data).is_valid())
+        self.base.protocols = ['ssh']
+        self.base.save(update_fields=['protocols'])
+        self.assertEqual(self.action(ticket).status_code, 403)
+
+    def test_existing_file_transports_keep_precedence_on_mixed_assets(self) -> None:
+        Protocol.objects.create(asset=self.asset, name='svnc', port=15922)
+        Protocol.objects.create(asset=self.asset, name='winrm', port=5985)
+        self.base.protocols = ['ssh', 'svnc', 'winrm']
+        self.base.save(update_fields=['protocols'])
+        for kind, path, protocol in [('linux', '/tmp/a.txt', 'ssh'), ('windows', r'C:\approved\a.txt', 'winrm')]:
+            with self.subTest(kind=kind):
+                self.asset.platform.type = kind
+                self.asset.platform.save(update_fields=['type'])
+                _, instance = self.request_ticket(direction='download', paths=[path])
+                self.assertEqual(instance.context['transfer_protocol'], protocol)
 
     def test_worker_is_single_use_and_rechecks_revoked_access(self):
         ticket, _ = self.request_ticket()

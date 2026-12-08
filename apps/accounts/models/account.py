@@ -1,3 +1,6 @@
+from datetime import datetime
+from typing import TYPE_CHECKING
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import models, transaction
 from rest_framework.exceptions import ValidationError
@@ -100,6 +103,10 @@ class JSONFilterMixin:
 
 
 class Account(AbsConnectivity, LabeledMixin, BaseAccount, JSONFilterMixin):
+    if TYPE_CHECKING:
+        actions: int
+        date_expired: datetime
+
     def save(self, *args, **kwargs):
         # Keep the password, history and subscription publication atomic.
         using = kwargs.get('using') or self._state.db or 'default'

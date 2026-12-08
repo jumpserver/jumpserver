@@ -7,12 +7,14 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from accounts.const import AliasAccount
+from accounts.models import Account
+from assets.models import Host, Node, Platform, Protocol
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from perms.const import ActionChoices
 from perms.filters import AssetPermissionFilter
 from perms.models import AssetPermission
-from perms.utils.asset_perm import PermAssetDetailUtil
+from perms.utils.asset_perm import PermAssetAccountsBatchUtil, PermAssetDetailUtil
 from users.models import User
 
 
@@ -168,3 +170,49 @@ class AssetPermissionExpiredFilterTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         names = {item['name'] for item in response.json()['results']}
         self.assertEqual(names, {'expired-filter-valid'})
+
+
+class SVNCWildcardGrantTests(APITestCase):
+    def test_new_endpoint_requires_a_new_grant_across_authorization_paths(self) -> None:
+        org = Organization.default()
+        with tmp_to_org(org):
+            asset = Host.objects.create(name='Desktop', address='192.0.2.81',
+                                        platform=Platform.objects.get(name='Linux', internal=True))
+            node = Node.org_root().create_child('Desktops')
+            asset.nodes.add(node)
+            ssh = Protocol.objects.create(asset=asset, name='ssh', port=22)
+            user = User.objects.create(username='desktop-owner')
+            org.add_member(user)
+            account = Account.objects.create(asset=asset, name='Desktop', username='desktop')
+            grant = AssetPermission.objects.create(name='Original grant', accounts=[account.username])
+            grant.users.add(user)
+            grant.nodes.add(node)
+
+            def check(allowed: bool) -> None:
+                detail = PermAssetDetailUtil(user, asset)
+                self.assertEqual('svnc' in detail.get_permed_protocols_for_user(only_name=True), allowed)
+                self.assertEqual(detail.validate_permission(str(account.pk), 'svnc') is not None, allowed)
+                self.assertEqual(PermAssetAccountsBatchUtil(user).get_permitted_account_usernames(
+                    [asset], ActionChoices.connect, ['svnc'],
+                ), [account.username] if allowed else [])
+
+            svnc = Protocol.objects.create(asset=asset, name='svnc', port=5922)
+            self.assertTrue(grant.allows_protocol(ssh))
+            check(False)
+            grant.protocols = ['svnc']
+            grant.save(update_fields=['protocols'])
+            check(True)
+            grant.protocols = ['ssh']
+            grant.save(update_fields=['protocols'])
+            check(False)
+            grant.protocols = ['all']
+            grant.save(update_fields=['protocols'])
+            Protocol.objects.filter(pk=svnc.pk).update(date_enabled=None)
+            check(True)  # Existing deployments retain effective desktop access.
+            svnc.delete()
+            Protocol.objects.create(asset=asset, name='svnc', port=6922)
+            check(False)
+            fresh = AssetPermission.objects.create(name='New all grant', accounts=[account.username])
+            fresh.users.add(user)
+            fresh.assets.add(asset)
+            check(True)

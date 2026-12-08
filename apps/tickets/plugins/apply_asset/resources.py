@@ -1,11 +1,50 @@
+from collections.abc import Iterable, Sequence
+from datetime import datetime
+from typing import TypedDict
+from uuid import UUID
+
 from django.utils.translation import gettext_lazy as _
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import Count
 from rest_framework import serializers
 
-from assets.models import Asset, Node
+from assets.clickhouse import CLICKHOUSE_HTTP_PROTOCOL
+from assets.models import Asset, Node, Protocol
 from perms.serializers.permission import ActionChoicesField
 from perms.utils.expire_soon_notice import sync_ticket_expire_soon_notice
 from tickets.plugins.resources import RequestSerializer
+from tickets.workflow.errors import WorkflowConfigurationError
+
+
+class ProtocolOptions(TypedDict):
+    available_protocols: list[str]
+    has_svnc_asset: bool
+
+
+def protocol_options(asset_ids: Iterable[UUID | str]) -> ProtocolOptions:
+    """Only offer a scope that applies to every selected asset, including expanded nodes."""
+    ids = set(asset_ids)
+    counts = dict(Protocol.objects.filter(asset_id__in=ids).exclude(
+        name__in=(CLICKHOUSE_HTTP_PROTOCOL, 'all'),
+    ).values('name').annotate(assets=Count('asset_id', distinct=True)).values_list('name', 'assets'))
+    return {
+        'available_protocols': sorted(name for name, count in counts.items() if count == len(ids)),
+        'has_svnc_asset': 'svnc' in counts,
+    }
+
+
+def validate_protocols(protocols: Sequence[str], available: Sequence[str]) -> None:
+    if protocols == ['all']:
+        return
+    if not protocols or not set(protocols).issubset(available):
+        raise WorkflowConfigurationError({'apply_protocols': _('Select protocols supported by every selected asset.')})
+
+
+def svnc_enabled_since(asset_ids: Iterable[UUID | str], submitted_at: datetime | None) -> bool:
+    rows = Protocol.objects.filter(asset_id__in=asset_ids, name='svnc', date_enabled__isnull=False)
+    if submitted_at is not None:
+        rows = rows.filter(date_enabled__gt=submitted_at)
+    return rows.exists()
 
 
 class ResourceSerializer(RequestSerializer):

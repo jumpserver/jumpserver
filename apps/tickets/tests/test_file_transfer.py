@@ -187,12 +187,14 @@ class FileTransferTests(TestCase):
         return [str(item['id']) for item in response.data]
 
     @override_settings(TICKET_APPLY_ASSET_SCOPE='all')
-    def test_transfer_asset_suggestions_match_supported_platform_protocol_pairs(self):
+    def test_transfer_asset_suggestions_match_supported_platform_protocol_pairs(self) -> None:
         expected = [str(self.asset.pk)]
         for name, category, kind, protocols, active, supported in [
             ('Linux SFTP', 'host', 'linux', ['ssh', 'sftp'], True, True),
             ('SFTP only', 'host', 'linux', ['sftp'], True, True),
             ('Windows WinRM', 'host', 'windows', ['rdp', 'winrm'], True, True),
+            ('Linux desktop', 'host', 'linux', ['svnc'], True, True),
+            ('Windows desktop', 'host', 'windows', ['svnc'], True, True),
             ('Windows RDP', 'host', 'windows', ['rdp'], True, False),
             ('Windows SSH', 'host', 'windows', ['ssh'], True, False),
             ('Linux WinRM', 'host', 'linux', ['winrm'], True, False),

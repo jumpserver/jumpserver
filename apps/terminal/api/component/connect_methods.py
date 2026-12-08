@@ -4,13 +4,16 @@ import itertools
 
 from rest_framework import generics
 from rest_framework.exceptions import NotFound
+from rest_framework.request import Request
 from rest_framework.views import Response
 
 from assets.models import Asset
+from common.drf.filters import AttrRulesFilterBackend
 from common.permissions import IsValidUser
 from common.utils import distinct, get_request_os, is_true, is_uuid
 from terminal import serializers
-from terminal.connect_methods import ConnectMethodUtil
+from terminal.connect_methods import ConnectMethodUtil, NativeClient
+from users.models import User
 
 __all__ = ['ConnectMethodListApi']
 
@@ -40,6 +43,23 @@ class ConnectMethodListApi(generics.ListAPIView):
             )
         return queryset
 
-    def list(self, request, *args, **kwargs):
+    def list(self, request: Request, *args: object, **kwargs: object) -> Response:
         queryset = self.get_queryset()
+        params = request.query_params
+        if is_true(params.get('flat')) and is_true(params.get('acl_options')):
+            search = params.get('search', '').strip().lower()
+            include_jumpvnc = (params.get('selected') == NativeClient.svnc_client
+                               or search in ('svnc', 'jumpvnc'))
+            user = request.user
+            if (not include_jumpvnc and params.get('attr_rules')
+                    and isinstance(user, User) and user.has_perm('assets.view_asset')):
+                filters = AttrRulesFilterBackend()
+                scope = filters.json_base64_to_dict(params['attr_rules'])
+                assets = Asset.objects.filter(protocols__name='svnc')
+                include_jumpvnc = filters.filter_queryset_by_attr_rules(scope, assets).exists()
+            if not include_jumpvnc:
+                queryset = [method for method in queryset if method['value'] != NativeClient.svnc_client]
+            if search:
+                queryset = [method for method in queryset if search in
+                            f"{method['label']} {method['value']}".lower()]
         return Response(queryset)

@@ -2,12 +2,14 @@ import json
 import secrets
 from ipaddress import ip_address
 from datetime import timedelta
+from typing import TYPE_CHECKING, Any
 
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.serializers import BaseSerializer
 
 from accounts.const import AliasAccount, SecretType
 from accounts.personal_credentials import (
@@ -25,12 +27,16 @@ from common.utils.django import get_request_os
 from common.utils.http import is_false, is_true
 from orgs.utils import tmp_to_org, tmp_to_root_org
 from terminal.connect_methods import ConnectMethodUtil, NativeClient, WebMethod
-from users.models import Preference
+from users.models import Preference, User
 from authentication.const import ConnectionTokenType
 from authentication.mixins import AuthFaceMixin
 from authentication.models import AdminConnectionToken, ConnectionToken
 from authentication.utils import get_effective_connect_options
 from .ssh_certificate import sign_connection_token_ssh_certificate
+
+if TYPE_CHECKING:
+    from accounts.models import Account
+    from assets.models import Asset
 
 logger = get_logger(__name__)
 
@@ -161,8 +167,11 @@ class ConnectionTokenService(AuthFaceMixin):
             return self.verified_remote_addr
         return get_request_ip_or_data(self.request)
 
-    def get_user(self, serializer):
-        return self.request.user
+    def get_user(self, serializer: BaseSerializer) -> User:
+        user = self.request.user
+        if not isinstance(user, User):
+            raise PermissionDenied(_('Invalid user'))
+        return user
 
     @transaction.atomic
     def create_token(self, serializer):
@@ -429,9 +438,9 @@ class ConnectionTokenService(AuthFaceMixin):
         return token
 
     def _validate(
-            self, user, asset, account_alias, protocol, connect_method,
-            permed_account=None,
-    ):
+            self, user: "User", asset: "Asset", account_alias: str, protocol: str, connect_method: str,
+            permed_account: "Account | None" = None,
+    ) -> dict[str, Any]:
         if protocol == 'svnc' and connect_method not in (WebMethod.web_gui, NativeClient.svnc_client):
             raise ValidationError(_('Unsupported SVNC connection method.'))
         if connect_method == NativeClient.svnc_client and (protocol != 'svnc' or not settings.XPACK_LICENSE_IS_VALID):
@@ -481,12 +490,13 @@ class ConnectionTokenService(AuthFaceMixin):
     def get_permed_account(user, asset, account_alias, protocol):
         return ConnectionToken.get_user_permed_account(user, asset, account_alias, protocol)
 
-    def _validate_perm(self, user, asset, account_alias, protocol, token_type=None):
+    def _validate_perm(self, user: User, asset: "Asset", account_alias: str,
+                       protocol: str, token_type: str | None = None) -> "Account":
         get_permed_account = self.get_permed_account
         if token_type == ConnectionTokenType.ADMIN:
             get_permed_account = AdminConnectionToken.get_user_permed_account
         account = get_permed_account(user, asset, account_alias, protocol)
-        if not ConnectionToken.has_account_permission(account, protocol):
+        if account is None or not ConnectionToken.has_account_permission(account, protocol):
             msg = _('Account not found')
             raise JMSException(code='perm_account_invalid', detail=msg)
         if account.date_expired < timezone.now():
@@ -508,7 +518,9 @@ class ConnectionTokenService(AuthFaceMixin):
                 after=after, object_name=object_name
             )
 
-    def _validate_acl(self, user, asset, account, connect_method, protocol):
+    def _validate_acl(
+        self, user: 'User', asset: 'Asset', account: 'Account', connect_method: str, protocol: str,
+    ) -> dict[str, Any]:
         from acls.models import LoginAssetACL
         kwargs = {'user': user, 'asset': asset, 'account': account}
         if account.username == AliasAccount.INPUT:
@@ -526,9 +538,9 @@ class ConnectionTokenService(AuthFaceMixin):
                 detail=_('ACL action is reject: {}({})').format(policy.name, policy.id),
             )
         username = (
-            self.input_username if account.username == AliasAccount.INPUT else account.username
+            (self.input_username or '') if account.username == AliasAccount.INPUT else account.username
         )
-        reviews = policy.pending_reviews(user, asset, username)
+        reviews = policy.pending_reviews(user, asset, username, protocol)
         requirements = {}
         for control in ('reason', 'mfa'):
             if policy.enabled(f'{control}_enabled'):
