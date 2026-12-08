@@ -5978,6 +5978,10 @@ msgstr ""
 msgid "Enter a single line of text."
 msgstr "请输入单行文本。"
 
+#: assets/serializers/platform.py
+msgid "Enter a valid RDS load balancing token, e.g. tsv://MS Terminal Services Plugin.1.RDS-Lab."
+msgstr "请输入有效的 RDS 负载均衡信息，例如 tsv://MS Terminal Services Plugin.1.RDS-Lab。"
+
 #: assets/const/protocol.py:125
 msgid "Local VNC port"
 msgstr "本机 VNC 端口"

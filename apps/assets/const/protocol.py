@@ -1,3 +1,5 @@
+from typing import TypeGuard
+
 from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
@@ -6,7 +8,28 @@ from common.db.models import ChoicesMixin
 from common.decorators import cached_method
 from .base import FillType
 
-__all__ = ['Protocol']
+__all__ = [
+    'Protocol',
+    'RDS_LOAD_BALANCE_OPTION_PREFIX',
+    'RDS_ROUTING_TOKEN_PREFIXES',
+    'is_valid_rdp_load_balance_info',
+]
+
+RDS_LOAD_BALANCE_OPTION_PREFIX = 'loadbalanceinfo:s:'
+RDS_ROUTING_TOKEN_PREFIXES = ('tsv://', 'Cookie: msts=', 'mth://')
+
+
+def is_valid_rdp_load_balance_info(value: object) -> TypeGuard[str]:
+    return (
+        isinstance(value, str)
+        and bool(value)
+        and len(value) <= 4096
+        and value.isprintable()
+        and any(
+            value.startswith(prefix) and len(value) > len(prefix)
+            for prefix in RDS_ROUTING_TOKEN_PREFIXES
+        )
+    )
 
 
 class Protocol(ChoicesMixin, models.TextChoices):
