@@ -66,7 +66,7 @@ dependencies = [
     'pyjwt[crypto]==2.15.0',
     'jsonfield2==4.0.0.post0',
     'geoip2==4.8.0',
-    'ipip-ipdb==1.6.1',
+    'py-ip2region==3.0.6',
     'pywinrm==0.4.3',
     'django==5.2.17',
     'django-bootstrap3==23.4',

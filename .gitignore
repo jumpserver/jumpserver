@@ -50,6 +50,7 @@ apps.iml
 *.db
 *.mmdb
 *.ipdb
+*.xdb
 # Downloaded face-recognition model artifacts
 *.onnx
 *.onnx.data
