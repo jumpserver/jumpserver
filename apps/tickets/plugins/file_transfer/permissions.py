@@ -28,12 +28,12 @@ def base_access(user, asset, permissions=None):
         permissions = AssetPermissionUtil().get_permissions_for_user_asset(user, asset)
     permissions = list(permissions)
     result = {}
-    configured = {p.name: p for p in Protocol.objects.filter(asset=asset, name__in=TRANSFER_PROTOCOLS)}
+    configured = set(Protocol.objects.filter(asset=asset, name__in=TRANSFER_PROTOCOLS).values_list('name', flat=True))
     preferred = executable_protocols(asset)
     for protocol in dict.fromkeys((*preferred, *configured)):
         if protocol not in configured:
             continue
-        matching = [p for p in permissions if p.allows_protocol(configured[protocol])]
+        matching = [p for p in permissions if p.allows_protocol(protocol)]
         accounts = PermAssetDetailUtil.get_permed_accounts_from_perms(matching, user, asset)
         for account in accounts:
             if (account.asset_id != asset.pk or not account.is_active or

@@ -152,33 +152,28 @@ class AssetReapplyTests(test_plugins.TicketPluginFixture):
         self.assertEqual(reapply_kind(source, self.applicant), 'reapply')
         self.assertEqual(self.prefill(source).status_code, 200)
 
-    def test_pending_wildcard_request_cannot_gain_a_newly_enabled_desktop(self):
+    def test_pending_wildcard_request_covers_svnc_added_before_approval(self):
         Account.objects.create(asset=self.asset, name='root', username='root')
         ticket = self.ticket()
         instance = submit_ticket(ticket)
         Protocol.objects.create(asset=self.asset, name='svnc', port=5922)
         self.engine.approve(self.task(instance), self.alice)
         instance.refresh_from_db()
-        self.assertEqual(instance.state, 'error')
-        self.assertFalse(AssetPermission.objects.filter(pk=ticket.pk).exists())
+        self.assertEqual(instance.state, 'approved')
+        self.assertEqual(AssetPermission.objects.get(pk=ticket.pk).protocols, ['all'])
 
-    def test_renewal_must_reselect_when_old_wildcard_no_longer_covers_desktop(self):
+    def test_wildcard_renewal_keeps_all_protocols_when_svnc_is_added(self):
         Protocol.objects.create(asset=self.asset, name='ssh', port=22)
         source = self.source(apply_protocols=['all'])
         Protocol.objects.create(asset=self.asset, name='svnc', port=5922)
         data = self.prefill(source).data
-        self.assertNotIn('apply_protocols', data['request_data'])
-        implicit = self.serializer(self.payload(data))
-        self.assertFalse(implicit.is_valid())
-        self.assertIn('apply_protocols', implicit.errors)
-
-        data['request_data']['apply_protocols'] = ['ssh']
-        narrowed = self.serializer(self.payload(data))
-        self.assertTrue(narrowed.is_valid(), narrowed.errors)
-        renewed = narrowed.save()
+        self.assertEqual(data['request_data'].pop('apply_protocols'), ['all'])
+        renewal = self.serializer(self.payload(data))
+        self.assertTrue(renewal.is_valid(), renewal.errors)
+        renewed = renewal.save()
         instance = submit_ticket(renewed)
         self.engine.approve(self.task(instance), self.alice)
-        self.assertEqual(AssetPermission.objects.get(pk=renewed.pk).protocols, ['ssh'])
+        self.assertEqual(AssetPermission.objects.get(pk=renewed.pk).protocols, ['all'])
 
     def test_actor_and_organization_checks_apply_to_prefill_and_submission(self):
         source = self.source()

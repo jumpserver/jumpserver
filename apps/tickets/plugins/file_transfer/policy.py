@@ -75,8 +75,8 @@ def validate_context(ticket, *, approved=False, user=None, remote_addr=None):
             (protocol in ('winrm', 'svnc') and account.secret_type != 'password') or
             protocol not in access.get(str(account.pk), {}).get('protocols', [])):
         raise PermissionDenied(gettext('The approved account access changed.'))
-    endpoint = Protocol.objects.filter(asset=asset, name=protocol, port=context['transfer_port']).first()
-    if asset.address != context['transfer_address'] or not endpoint:
+    if (asset.address != context['transfer_address'] or
+            not Protocol.objects.filter(asset=asset, name=protocol, port=context['transfer_port']).exists()):
         raise PermissionDenied(gettext('The approved asset connection changed.'))
     if remote_addr is not None:
         blocked_asset, acl = match_rejected_login_asset_acl(ticket.applicant, [asset], account.username, ip=remote_addr)
@@ -85,7 +85,7 @@ def validate_context(ticket, *, approved=False, user=None, remote_addr=None):
             raise PermissionDenied(f"{gettext('The connection is restricted by an access control rule.')} {rules}")
     # Preserve explicit action exclusions while granting only this operation.
     permissions = list(AssetPermissionUtil().get_permissions_for_user_asset(ticket.applicant, asset))
-    permissions = [p for p in permissions if p.allows_protocol(endpoint)]
+    permissions = [p for p in permissions if p.allows_protocol(protocol)]
     bit = {'upload': ActionChoices.upload, 'download': ActionChoices.download}[context['request']['direction']]
     extra = SimpleNamespace(accounts=[account.username], actions=bit,
                             date_expired=timezone.now() + timedelta(seconds=1))

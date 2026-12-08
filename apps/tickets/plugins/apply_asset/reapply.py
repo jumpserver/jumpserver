@@ -18,7 +18,7 @@ from tickets.plugins.actions import TicketAction
 from tickets.workflow.approvers import available_users
 from tickets.workflow.resources import application_assets, resource_availability
 from users.models import User
-from .resources import svnc_enabled_since, validate_protocols
+from .resources import validate_protocols
 
 
 def source_protocols(ticket, approved):
@@ -75,8 +75,6 @@ def validate_reapplication(attrs, request, source_id):
         if 'apply_protocols' not in data:
             instance = getattr(ticket, 'workflow_instance', None)
             protocols = source_protocols(ticket, instance.context.get('request', {}) if instance else {})
-            if protocols in (None, ['all']) and svnc_enabled_since(ids, ticket.date_created):
-                raise ValidationError({'apply_protocols': gettext('Select a connection method for this request.')})
             if protocols:
                 data['apply_protocols'] = protocols
         if 'apply_protocols' in data:
@@ -153,8 +151,6 @@ class ReapplyAsset(TicketAction):
             notice = None
         actions = approved.get('actions', data.get('apply_actions', 0))
         protocols = source_protocols(ticket, approved)
-        if protocols in (None, ['all']) and svnc_enabled_since(valid_ids, ticket.date_created):
-            protocols = None
         return Response({
             'source_ticket': {**source_info(ticket, request.user), 'kind': kind},
             'title': ticket.title, 'comment': ticket.comment, 'org_id': ticket.org_id,

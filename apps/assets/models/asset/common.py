@@ -8,7 +8,6 @@ from collections import defaultdict
 from django.db import models
 from django.db.models import Q, Count
 from django.forms import model_to_dict
-from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from assets import const
@@ -142,7 +141,6 @@ class NodesRelationMixin:
 
 
 class Protocol(models.Model):
-    date_enabled = models.DateTimeField(default=timezone.now, null=True, editable=False)
     name = models.CharField(max_length=32, verbose_name=_("Name"))
     port = models.IntegerField(verbose_name=_("Port"))
     asset = models.ForeignKey('Asset', on_delete=models.CASCADE, related_name='protocols', verbose_name=_("Asset"))

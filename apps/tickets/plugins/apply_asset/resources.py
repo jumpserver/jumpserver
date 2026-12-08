@@ -30,13 +30,6 @@ def validate_protocols(protocols, available):
         raise WorkflowConfigurationError({'apply_protocols': _('Select protocols supported by every selected asset.')})
 
 
-def svnc_enabled_since(asset_ids, submitted_at):
-    rows = Protocol.objects.filter(asset_id__in=asset_ids, name='svnc', date_enabled__isnull=False)
-    if submitted_at is not None:
-        rows = rows.filter(date_enabled__gt=submitted_at)
-    return rows.exists()
-
-
 class ResourceSerializer(RequestSerializer):
     apply_assets = serializers.ListField(child=serializers.UUIDField(), max_length=100, default=list,
                                         label=_('Assets'), style={'resource': 'asset'})

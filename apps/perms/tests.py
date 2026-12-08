@@ -173,14 +173,14 @@ class AssetPermissionExpiredFilterTests(APITestCase):
 
 
 class SVNCWildcardGrantTests(APITestCase):
-    def test_new_endpoint_requires_a_new_grant_across_authorization_paths(self):
+    def test_wildcard_grant_follows_the_assets_configured_protocols(self):
         org = Organization.default()
         with tmp_to_org(org):
             asset = Host.objects.create(name='Desktop', address='192.0.2.81',
-                                        platform=Platform.objects.get(name='Linux', internal=True))
+                                        platform=Platform.objects.get(name='Windows', internal=True))
             node = Node.org_root().create_child('Desktops')
             asset.nodes.add(node)
-            ssh = Protocol.objects.create(asset=asset, name='ssh', port=22)
+            Protocol.objects.create(asset=asset, name='rdp', port=3389)
             user = User.objects.create(username='desktop-owner')
             org.add_member(user)
             account = Account.objects.create(asset=asset, name='Desktop', username='desktop')
@@ -188,31 +188,24 @@ class SVNCWildcardGrantTests(APITestCase):
             grant.users.add(user)
             grant.nodes.add(node)
 
-            def check(allowed):
+            def check(protocol, allowed):
                 detail = PermAssetDetailUtil(user, asset)
-                self.assertEqual('svnc' in detail.get_permed_protocols_for_user(only_name=True), allowed)
-                self.assertEqual(detail.validate_permission(str(account.pk), 'svnc') is not None, allowed)
+                self.assertEqual(protocol in detail.get_permed_protocols_for_user(only_name=True), allowed)
+                self.assertEqual(detail.validate_permission(str(account.pk), protocol) is not None, allowed)
                 self.assertEqual(PermAssetAccountsBatchUtil(user).get_permitted_account_usernames(
-                    [asset], ActionChoices.connect, ['svnc'],
+                    [asset], ActionChoices.connect, [protocol],
                 ), [account.username] if allowed else [])
 
+            check('rdp', True)
+            check('svnc', False)
             svnc = Protocol.objects.create(asset=asset, name='svnc', port=5922)
-            self.assertTrue(grant.allows_protocol(ssh))
-            check(False)
-            grant.protocols = ['svnc']
-            grant.save(update_fields=['protocols'])
-            check(True)
-            grant.protocols = ['ssh']
-            grant.save(update_fields=['protocols'])
-            check(False)
-            grant.protocols = ['all']
-            grant.save(update_fields=['protocols'])
-            Protocol.objects.filter(pk=svnc.pk).update(date_enabled=None)
-            check(True)  # Existing deployments retain effective desktop access.
+            check('svnc', True)
             svnc.delete()
+            check('svnc', False)
             Protocol.objects.create(asset=asset, name='svnc', port=6922)
-            check(False)
-            fresh = AssetPermission.objects.create(name='New all grant', accounts=[account.username])
-            fresh.users.add(user)
-            fresh.assets.add(asset)
-            check(True)
+            check('svnc', True)
+
+            grant.protocols = ['rdp']
+            grant.save(update_fields=['protocols'])
+            check('rdp', True)
+            check('svnc', False)

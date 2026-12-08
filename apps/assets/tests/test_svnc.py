@@ -56,8 +56,7 @@ class SVNCPlatformTests(APITestCase):
                                       format='json')
             self.assertEqual(saved.status_code, 200, saved.data)
             saved_protocol = AssetProtocol.objects.get(asset=legacy, name='svnc')
-            self.assertEqual((saved_protocol.pk, saved_protocol.port, saved_protocol.date_enabled),
-                             (original.pk, 6922, original.date_enabled))
+            self.assertEqual((saved_protocol.pk, saved_protocol.port), (original.pk, 6922))
             opted_in = Platform.objects.create(name='JumpVNC host', category='host', type='linux')
             PlatformProtocol.objects.create(platform=opted_in, **self.svnc)
             data.update(platform=opted_in.pk, protocols=[self.svnc])

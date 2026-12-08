@@ -22547,12 +22547,6 @@ msgstr "SSH 终端"
 msgid "RDP desktop"
 msgstr "RDP 远程桌面"
 
-msgid "JumpVNC desktop was enabled after this request. Submit a new request and select a connection method."
-msgstr "资产在工单提交后启用了 JumpVNC 远程桌面。请重新申请并选择连接方式。"
-
-msgid "Select a connection method for this request."
-msgstr "请为本次申请选择连接方式。"
-
 #, python-format
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr "已存在相同%(field_label)s的%(model_name)s，请修改%(field_label)s。"

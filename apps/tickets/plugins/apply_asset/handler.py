@@ -7,7 +7,7 @@ from orgs.utils import tmp_to_org
 from tickets.workflow.approvers import available_users, user_snapshot
 from tickets.workflow.context import snapshot_assets, snapshot_accounts
 from tickets.workflow.errors import WorkflowConfigurationError
-from .resources import protocol_options, svnc_enabled_since, validate_protocols
+from .resources import protocol_options, validate_protocols
 
 
 def requested_users(ticket):
@@ -107,16 +107,6 @@ def on_approved(instance, ticket):
                 raise WorkflowConfigurationError(gettext('A requested node was deleted or moved.'))
         if AssetPermission.objects.filter(pk=ticket.pk).exists():
             return
-        if requested.get('protocols', ['all']) == ['all']:
-            scope_ids = set(ids)
-            if legacy is not None:
-                for node in nodes:
-                    scope_ids.update(str(pk) for pk in node.get_all_assets().values_list('pk', flat=True))
-            submitted_at = ticket.date_created if legacy is not None else (instance.date_started or ticket.date_created)
-            if svnc_enabled_since(scope_ids, submitted_at):
-                raise WorkflowConfigurationError(gettext(
-                    'JumpVNC desktop was enabled after this request. Submit a new request and select a connection method.'
-                ))
         attrs = {
             'id': ticket.pk, 'from_ticket': True, 'name': requested['permission_name'],
             'accounts': (legacy.get('apply_accounts', []) if legacy is not None

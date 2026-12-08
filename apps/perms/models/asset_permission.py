@@ -115,13 +115,7 @@ class AssetPermission(LabeledMixin, JMSOrgBaseModel):
         return False
 
     def allows_protocol(self, protocol):
-        if protocol.name in self.protocols:
-            return True
-        if 'all' not in self.protocols:
-            return False
-        if protocol.name != 'svnc' or protocol.date_enabled is None:
-            return True
-        return self.date_created is not None and self.date_created >= protocol.date_enabled
+        return 'all' in self.protocols or protocol in self.protocols
 
     @property
     def real_accounts(self):
