@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import models, transaction
 from rest_framework.exceptions import ValidationError
@@ -114,6 +116,7 @@ class Account(AbsConnectivity, LabeledMixin, BaseAccount, JSONFilterMixin):
                 return self._save_without_template_transition(*args, **kwargs)
             return self._save_with_locked_previous(previous, *args, **kwargs)
 
+    asset_id: UUID
     asset = models.ForeignKey(
         'assets.Asset', related_name='accounts',
         on_delete=models.CASCADE, verbose_name=_('Asset')
