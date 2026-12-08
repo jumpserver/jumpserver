@@ -18,18 +18,70 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from common.permissions import IsValidLicense
 from common.utils import get_logger
+from common.utils.lock import DistributedLock
 from jumpserver.conf import Config
 from rbac.models import RoleBinding
 from rbac.permissions import RBACPermission
-from users.models import User
 from .. import serializers
+from ..const import AUTH_SECRET_FIELDS
 from ..email_settings import email_password_configured, email_settings_lock, get_email_tls_settings
+from ..ldap_settings import LDAP_TLS_FILES, get_ldap_secret_overrides, ldap_settings_lock
 from ..models import Setting
+from ..oidc_settings import get_oidc_tls_settings
 from ..signals import category_setting_updated
 from ..utils import get_interface_setting_or_default
 
 logger = get_logger(__file__)
+
+
+def auth_settings_lock(category):
+    # The legacy Keycloak API writes the same client secret as OIDC.
+    category = 'oidc' if category == 'keycloak' else category
+    return DistributedLock(f'settings-{category}', reentrant=True)
+
+
+def auth_secret_overrides(category):
+    names = AUTH_SECRET_FIELDS[category]
+    return {item.name: item.cleaned_value for item in Setting.objects.filter(name__in=names)}
+
+
+@method_decorator(transaction.non_atomic_requests, name='dispatch')
+class AuthSecretClearAPI(APIView):
+    serializer_class = serializers.AuthSecretClearSerializer
+    permission_classes = (RBACPermission, IsValidLicense)
+    rbac_perms = {'POST': 'settings.change_auth'}
+
+    def post(self, request):
+        serializer = self.serializer_class(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        category = serializer.validated_data['category']
+        field = serializer.validated_data['field']
+        with auth_settings_lock(category), transaction.atomic():
+            # An explicit empty override also clears a config-provided default.
+            Setting.update_or_create(name=field, value='', encrypted=True, category=category)
+        return Response({f'{field}_CONFIGURED': False})
+
+
+@method_decorator(transaction.non_atomic_requests, name='dispatch')
+class OIDCCertificateClearAPI(APIView):
+    serializer_class = serializers.OIDCCertificateClearSerializer
+    permission_classes = (RBACPermission, IsValidLicense)
+    rbac_perms = {'POST': 'settings.change_auth'}
+
+    def post(self, request):
+        serializer = self.serializer_class(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with auth_settings_lock('oidc'), transaction.atomic():
+            tls = get_oidc_tls_settings(from_db=True)
+            if tls['AUTH_OPENID_CERT_VERIFY_MODE'] == 'custom_ca':
+                # Preserve even a legacy mode inferred from the uploaded certificate.
+                Setting.update_or_create(name='AUTH_OPENID_CERT_VERIFY_MODE', value='custom_ca', category='oidc')
+            Setting.update_or_create(
+                name=serializer.validated_data['field'], value='', encrypted=True, category='oidc'
+            )
+        return Response({'cleared': True})
 
 
 @method_decorator(transaction.non_atomic_requests, name='dispatch')
@@ -188,6 +240,14 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
             context['email_settings'] = get_email_tls_settings()
         return context
 
+    def get_serializer(self, *args, **kwargs):
+        serializer = super().get_serializer(*args, **kwargs)
+        # Limit status metadata to each dedicated settings endpoint. Neither
+        # the aggregate serializer nor connection tests should expose it.
+        for name in AUTH_SECRET_FIELDS.get(self.get_category(), ()):
+            serializer.fields[f'{name}_CONFIGURED'] = serializers.AuthSecretConfiguredField()
+        return serializer
+
     category_parameters = [
         OpenApiParameter(
             'category', str, OpenApiParameter.QUERY,
@@ -245,6 +305,12 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
         if self.get_category() == 'email':
             obj.update(get_email_tls_settings())
             obj['EMAIL_HOST_PASSWORD_CONFIGURED'] = email_password_configured()
+        elif self.get_category() in LDAP_TLS_FILES:
+            obj.update(get_ldap_secret_overrides(self.get_category()))
+        elif self.get_category() in AUTH_SECRET_FIELDS:
+            obj.update(auth_secret_overrides(self.get_category()))
+        if self.get_category() in ('oidc', 'keycloak'):
+            obj.update(get_oidc_tls_settings(from_db=True))
         return obj
 
     def parse_serializer_data(self, serializer):
@@ -275,9 +341,26 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
         category_setting_updated.send(sender=self.__class__, category=category, serializer=serializer)
 
     def perform_update(self, serializer):
+        category = self.get_category()
+        if category in AUTH_SECRET_FIELDS or category == 'keycloak':
+            with auth_settings_lock(category), transaction.atomic():
+                if category in AUTH_SECRET_FIELDS:
+                    # A clear may have committed while this request was validating.
+                    serializer.instance.update(auth_secret_overrides(category))
+                if category in ('oidc', 'keycloak'):
+                    serializer.instance.update(get_oidc_tls_settings(from_db=True))
+                    serializer._validated_data = serializer.validate(dict(serializer.validated_data))
+                self.save_settings(serializer)
+            return
         if self.get_category() == 'email_content':
             from notifications.user_created_template import user_created_template_lock
             with user_created_template_lock(), transaction.atomic():
+                self.save_settings(serializer)
+            return
+        if self.get_category() in LDAP_TLS_FILES:
+            with ldap_settings_lock(self.get_category()), transaction.atomic():
+                # A credential may have been cleared between validation and this lock.
+                serializer.instance.update(get_ldap_secret_overrides(self.get_category()))
                 self.save_settings(serializer)
             return
         if self.get_category() == 'email':
@@ -318,6 +401,8 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
         post_data_names = list(self.request.data.keys())
         if self.get_category() == 'email' and serializer.validated_data.get('EMAIL_CACERT_CONTENT'):
             post_data_names.append('EMAIL_CACERT_FILENAME')
+        if self.get_category() in ('oidc', 'keycloak') and 'AUTH_OPENID_CERT_VERIFY_MODE' in serializer.validated_data:
+            post_data_names.extend(['AUTH_OPENID_CERT_VERIFY_MODE', 'AUTH_OPENID_IGNORE_SSL_VERIFICATION'])
         settings_items = self.parse_serializer_data(serializer)
         serializer_data = getattr(serializer, 'data', {})
 
@@ -338,7 +423,7 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
         if hasattr(serializer, 'post_save'):
             serializer.post_save()
         self.send_signal(serializer)
-        if self.request.query_params.get('category') == User.Source.ldap.value:
+        if self.get_category() in LDAP_TLS_FILES:
             self.clean_ldap_user_dn_cache()
 
     def validate_ssh_ca_fallback_destination(self, serializer):
@@ -431,9 +516,8 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
                     'VAULT_OPENBAO_MOUNT_POINT': f'Migrate OpenBao data failed: {e}'
                 }) from e
 
-    @staticmethod
-    def clean_ldap_user_dn_cache():
-        del_count = cache.delete_pattern('django_auth_ldap.user_dn.*')
+    def clean_ldap_user_dn_cache(self):
+        del_count = cache.delete_pattern(f'django_auth_{self.get_category()}.user_dn.*')
         logger.debug(f'clear LDAP user_dn_cache count={del_count}')
 
 

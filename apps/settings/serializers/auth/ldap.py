@@ -2,14 +2,21 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from common.serializers.fields import EncryptedField
+from settings.ldap_settings import LDAP_TLS_FILES
 from users.models import User
 from .base import OrgListField
 from .mixin import LDAPSerializerMixin
 
 __all__ = [
     'LDAPTestConfigSerializer', 'LDAPUserSerializer', 'LDAPTestLoginSerializer',
-    'LDAPSettingSerializer', 'LDAPUserQuerySerializer',
+    'LDAPSettingSerializer', 'LDAPUserQuerySerializer', 'LDAPCertificateClearSerializer',
 ]
+
+
+class LDAPCertificateClearSerializer(serializers.Serializer):
+    def get_fields(self):
+        category = self.context.get('category', 'ldap')
+        return {'field': serializers.ChoiceField(choices=tuple(LDAP_TLS_FILES[category]))}
 
 
 class LDAPTestConfigSerializer(serializers.Serializer):
@@ -37,6 +44,7 @@ class LDAPUserQuerySerializer(serializers.Serializer):
         choices=(User.Source.ldap.value, User.Source.ldap_ha.value),
         default=User.Source.ldap.value,
     )
+    existing = serializers.BooleanField(required=False)
 
 
 class LDAPUserSerializer(serializers.Serializer):
@@ -62,7 +70,7 @@ class LDAPSettingSerializer(LDAPSerializerMixin, serializers.Serializer):
         help_text=_('Binding Distinguished Name')
     )
     AUTH_LDAP_BIND_PASSWORD = EncryptedField(
-        max_length=1024, required=False, label=_('Password'),
+        max_length=1024, required=False, allow_blank=True, label=_('Password'),
         help_text=_('Binding password')
     )
     AUTH_LDAP_SEARCH_OU = serializers.CharField(
@@ -141,6 +149,13 @@ class LDAPSettingSerializer(LDAPSerializerMixin, serializers.Serializer):
         label=_('Client private key'),
         help_text=_('Client private key for mutual TLS (optional)')
     )
+
+    AUTH_LDAP_BIND_PASSWORD_CONFIGURED = serializers.SerializerMethodField(
+        method_name='get_bind_password_configured'
+    )
+    AUTH_LDAP_CACERT_SUMMARY = serializers.SerializerMethodField(method_name='get_ca_summary')
+    AUTH_LDAP_CERT_SUMMARY = serializers.SerializerMethodField(method_name='get_cert_summary')
+    AUTH_LDAP_KEY_SUMMARY = serializers.SerializerMethodField(method_name='get_key_summary')
 
     category = User.Source.ldap.value
     periodic_key = 'AUTH_LDAP_SYNC_IS_PERIODIC'

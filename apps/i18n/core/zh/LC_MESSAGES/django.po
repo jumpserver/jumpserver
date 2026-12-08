@@ -9144,12 +9144,8 @@ msgid "Provider endpoint"
 msgstr "端点地址"
 
 #: settings/serializers/auth/oidc.py:76
-msgid ""
-"The issuer URL of the OpenID Provider, used to discover its configuration "
-"via the `$PROVIDER_ENDPOINT/.well-known/openid-configuration` endpoint."
-msgstr ""
-"OpenID 提供商的发行者 URL，用于通过“$PROVIDER_ENDPOINT/.well-known/openid-"
-"configuration”端点发现其配置。"
+msgid "The issuer URL must match the iss claim in the ID token"
+msgstr "签发者地址须与 ID 令牌中的 iss 值一致"
 
 #: settings/serializers/auth/oidc.py:87
 msgid "JWKS endpoint"
@@ -9161,7 +9157,7 @@ msgstr "签名算法"
 
 #: settings/serializers/auth/oidc.py:99
 msgid "Signing key"
-msgstr "签名 Key"
+msgstr "签名密钥"
 
 #: settings/serializers/auth/oidc.py:102
 msgid "Scopes"
@@ -9215,6 +9211,10 @@ msgstr "* 在 RADIUS 中使用 OTP 意味着用户可以使用 RADIUS 作为 MFA
 msgid "SAML2"
 msgstr "SAML2"
 
+#: settings/serializers/auth/saml2.py:22
+msgid "IdP metadata source"
+msgstr "身份提供商元数据来源"
+
 #: settings/serializers/auth/saml2.py:18
 msgid "IDP Metadata URL"
 msgstr "IDP Metadata 地址"
@@ -9226,6 +9226,12 @@ msgstr "身份提供商元数据 XML"
 #: settings/serializers/auth/saml2.py:24
 msgid "SP advanced settings"
 msgstr "高级设置"
+
+#: settings/serializers/auth/saml2.py:50
+msgid ""
+"Configure the organization details in the service provider’s metadata "
+"and the signing and validation rules for SAML sign-in."
+msgstr "配置服务提供商在元数据中展示的组织信息，以及 SAML 登录时的签名和校验规则"
 
 #: settings/serializers/auth/saml2.py:28
 msgid "SP private key"

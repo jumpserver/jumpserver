@@ -9,7 +9,6 @@
 
 import base64
 
-import requests
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.backends import ModelBackend
@@ -19,6 +18,7 @@ from django.urls import reverse
 from authentication.utils import build_absolute_uri_for_oidc
 from common.utils import get_logger
 from users.utils import construct_user_email
+from .http import oidc_json
 from .signals import (
     openid_create_or_update_user
 )
@@ -151,17 +151,10 @@ class OIDCAuthCodeBackend(OIDCBaseBackendMixin, RedirectAuthBackend, ModelBacken
 
         # Calls the token endpoint.
         logger.debug(log_prompt.format('Call the token endpoint'))
-        token_response = requests.post(
-            settings.AUTH_OPENID_PROVIDER_TOKEN_ENDPOINT, data=token_payload, headers=headers,
-            verify=not settings.AUTH_OPENID_IGNORE_SSL_VERIFICATION,
+        token_response_data = oidc_json(
+            'POST', settings.AUTH_OPENID_PROVIDER_TOKEN_ENDPOINT, data=token_payload, headers=headers,
         )
-        try:
-            token_response.raise_for_status()
-            token_response_data = token_response.json()
-        except Exception as e:
-            error = "Json token response error, token response " \
-                    "content is: {}, error is: {}".format(token_response.content, str(e))
-            logger.debug(log_prompt.format(error))
+        if not token_response_data:
             return
 
         # Validates the token.
@@ -169,19 +162,12 @@ class OIDCAuthCodeBackend(OIDCBaseBackendMixin, RedirectAuthBackend, ModelBacken
         raw_id_token = token_response_data.get('id_token')
         id_token = validate_and_return_id_token(raw_id_token, nonce)
         if id_token is None:
-            logger.debug(log_prompt.format(
-                'ID Token is missing, raw id token is: {}'.format(raw_id_token))
-            )
+            logger.debug(log_prompt.format('ID Token is missing or invalid'))
             return
 
         # Retrieves the access token and refresh token.
         access_token = token_response_data.get('access_token')
         refresh_token = token_response_data.get('refresh_token')
-
-        # Stores the ID token, the related access token and the refresh token in the session.
-        request.session['oidc_auth_id_token'] = raw_id_token
-        request.session['oidc_auth_access_token'] = access_token
-        request.session['oidc_auth_refresh_token'] = refresh_token
 
         # If the id_token contains userinfo scopes and claims we don't have to hit the userinfo
         # endpoint.
@@ -192,19 +178,17 @@ class OIDCAuthCodeBackend(OIDCBaseBackendMixin, RedirectAuthBackend, ModelBacken
         else:
             # Fetches the claims (user information) from the userinfo endpoint provided by the OP.
             logger.debug(log_prompt.format('Fetches the claims from the userinfo endpoint'))
-            claims_response = requests.get(
-                settings.AUTH_OPENID_PROVIDER_USERINFO_ENDPOINT,
+            claims = oidc_json(
+                'GET', settings.AUTH_OPENID_PROVIDER_USERINFO_ENDPOINT,
                 headers={'Authorization': 'Bearer {0}'.format(access_token)},
-                verify=not settings.AUTH_OPENID_IGNORE_SSL_VERIFICATION,
             )
-            try:
-                claims_response.raise_for_status()
-                claims = claims_response.json()
-            except Exception as e:
-                error = "Json claims response error, claims response " \
-                        "content is: {}, error is: {}".format(claims_response.content, str(e))
-                logger.debug(log_prompt.format(error))
+            if not claims or claims.get('sub') != id_token['sub']:
                 return
+
+        # Stores the ID token, the related access token and the refresh token in the session.
+        request.session['oidc_auth_id_token'] = raw_id_token
+        request.session['oidc_auth_access_token'] = access_token
+        request.session['oidc_auth_refresh_token'] = refresh_token
 
         logger.debug(log_prompt.format('Get or create user from claims'))
         user, created = self.get_or_create_user_from_claims(request, claims)
@@ -238,7 +222,6 @@ class OIDCAuthPasswordBackend(OIDCBaseBackendMixin, JMSBaseAuthBackend, ModelBac
         """
         log_prompt = "Process authenticate [OIDCAuthPasswordBackend]: {}"
         logger.debug(log_prompt.format('start'))
-        request_timeout = 15
 
         if not username or not password:
             logger.debug(log_prompt.format('Username or password is missing'))
@@ -257,41 +240,21 @@ class OIDCAuthPasswordBackend(OIDCBaseBackendMixin, JMSBaseAuthBackend, ModelBac
 
         # Calls the token endpoint.
         logger.debug(log_prompt.format('Call the token endpoint'))
-        token_response = requests.post(
-            settings.AUTH_OPENID_PROVIDER_TOKEN_ENDPOINT, data=token_payload,
-            timeout=request_timeout, verify=not settings.AUTH_OPENID_IGNORE_SSL_VERIFICATION,
+        token_response_data = oidc_json(
+            'POST', settings.AUTH_OPENID_PROVIDER_TOKEN_ENDPOINT, data=token_payload,
         )
-        try:
-            token_response.raise_for_status()
-            token_response_data = token_response.json()
-        except Exception as e:
-            error = "Json token response error, token response " \
-                    "content is: {}, error is: {}".format(token_response.content, str(e))
-            logger.debug(log_prompt.format(error))
+        if not token_response_data or not token_response_data.get('access_token'):
             return
 
-        # Retrieves the access token
-        access_token = token_response_data.get('access_token')
-
-        # Fetches the claims (user information) from the userinfo endpoint provided by the OP.
         logger.debug(log_prompt.format('Fetches the claims from the userinfo endpoint'))
-        claims_response = requests.get(
-            settings.AUTH_OPENID_PROVIDER_USERINFO_ENDPOINT,
-            headers={'Authorization': 'Bearer {0}'.format(access_token)},
-            timeout=request_timeout, verify=not settings.AUTH_OPENID_IGNORE_SSL_VERIFICATION,
+        claims = oidc_json(
+            'GET', settings.AUTH_OPENID_PROVIDER_USERINFO_ENDPOINT,
+            headers={'Authorization': 'Bearer {0}'.format(token_response_data['access_token'])},
         )
-        try:
-            claims_response.raise_for_status()
-            claims = claims_response.json()
-            preferred_username = claims.get('preferred_username')
-            if preferred_username and \
-                    preferred_username.lower() == username.lower() and \
-                    preferred_username != username:
-                return
-        except Exception as e:
-            error = "Json claims response error, claims response " \
-                    "content is: {}, error is: {}".format(claims_response.content, str(e))
-            logger.debug(log_prompt.format(error))
+        if not claims or not claims.get('sub'):
+            return
+        preferred_username = claims.get('preferred_username')
+        if preferred_username and preferred_username.lower() == username.lower() and preferred_username != username:
             return
 
         logger.debug(log_prompt.format('Get or create user from claims'))

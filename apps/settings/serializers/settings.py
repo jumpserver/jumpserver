@@ -100,3 +100,13 @@ class SettingsSerializer(
 ):
     PREFIX_TITLE = _('Setting')
     CACHE_KEY = 'SETTING_FIELDS_MAPPING'
+    # Credential metadata is only available on the corresponding auth settings API.
+    AUTH_LDAP_BIND_PASSWORD_CONFIGURED = None
+    AUTH_LDAP_CACERT_SUMMARY = None
+    AUTH_LDAP_CERT_SUMMARY = None
+    AUTH_LDAP_KEY_SUMMARY = None
+    AUTH_OPENID_CACERT_SUMMARY = None
+    AUTH_OAUTH2_CACERT_SUMMARY = None
+    SAML2_IDP_METADATA_CACERT_SUMMARY = None
+    SAML2_SP_CERT_SUMMARY = None
+    SAML2_SP_KEY_SUMMARY = None

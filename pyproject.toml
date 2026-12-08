@@ -63,7 +63,7 @@ dependencies = [
     'pyzipper==0.3.6',
     'python3-saml==1.16.0',
     'websocket-client==1.6.1',
-    'pyjwkest==1.4.2',
+    'pyjwt[crypto]==2.15.0',
     'jsonfield2==4.0.0.post0',
     'geoip2==4.8.0',
     'ipip-ipdb==1.6.1',

@@ -68,16 +68,15 @@ class LDAPTLSUtil:
 
     def sync_files(self, content_map=None):
         for kind, (content_attr, filename, _ldap_opt) in self.FILE_MAP[self.category].items():
-            if content_map is not None and content_attr not in content_map:
-                content = getattr(settings, content_attr, '') or ''
-            elif content_map is not None:
-                content = content_map.get(content_attr) or ''
+            # Ordinary LDAP saves and connection tests supply only replacements.
+            # Never rewrite a cleared file from a stale worker or erase it on a
+            # blank draft. Explicit removal has its own permission-checked API.
+            if content_map is not None:
+                content = content_map.get(content_attr)
             else:
-                content = getattr(settings, content_attr, '') or ''
+                content = getattr(settings, content_attr, '')
             if content:
                 self.write_cert_file(filename, content)
-            elif content_map is not None and content_attr in content_map:
-                self.remove_cert_file(filename)
 
     def build_global_options(self):
         tls_require_cert = (

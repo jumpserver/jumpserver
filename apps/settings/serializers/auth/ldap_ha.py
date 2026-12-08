@@ -37,7 +37,7 @@ class LDAPHASettingSerializer(LDAPSerializerMixin, serializers.Serializer):
         help_text=_('Binding Distinguished Name')
     )
     AUTH_LDAP_HA_BIND_PASSWORD = EncryptedField(
-        max_length=1024, required=False, label=_('Password'),
+        max_length=1024, required=False, allow_blank=True, label=_('Password'),
         help_text=_('Binding password')
     )
     AUTH_LDAP_HA_SEARCH_OU = serializers.CharField(
@@ -116,6 +116,13 @@ class LDAPHASettingSerializer(LDAPSerializerMixin, serializers.Serializer):
         label=_('Client private key'),
         help_text=_('Client private key for mutual TLS (optional)')
     )
+
+    AUTH_LDAP_HA_BIND_PASSWORD_CONFIGURED = serializers.SerializerMethodField(
+        method_name='get_bind_password_configured'
+    )
+    AUTH_LDAP_HA_CACERT_SUMMARY = serializers.SerializerMethodField(method_name='get_ca_summary')
+    AUTH_LDAP_HA_CERT_SUMMARY = serializers.SerializerMethodField(method_name='get_cert_summary')
+    AUTH_LDAP_HA_KEY_SUMMARY = serializers.SerializerMethodField(method_name='get_key_summary')
 
     category = User.Source.ldap_ha.value
     periodic_key = 'AUTH_LDAP_HA_SYNC_IS_PERIODIC'
