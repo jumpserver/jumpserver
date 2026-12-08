@@ -18241,6 +18241,9 @@ msgstr ""
 msgid "Choose either setting or clearing the lock password."
 msgstr "Choose either setting or clearing the lock password."
 
+msgid "Choose either setting or clearing the file encryption password."
+msgstr "Choose either setting or clearing the file encryption password."
+
 msgid ""
 "When the global value is 0, users may choose 0 to disable locking or a "
 "positive personal timeout."

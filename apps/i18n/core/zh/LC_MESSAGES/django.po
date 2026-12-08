@@ -18949,6 +18949,9 @@ msgstr ""
 msgid "Choose either setting or clearing the lock password."
 msgstr "不能同时设置和清空锁屏密码。"
 
+msgid "Choose either setting or clearing the file encryption password."
+msgstr "不能同时设置和清除文件加密密码。"
+
 msgid ""
 "When the global value is 0, users may choose 0 to disable locking or a "
 "positive personal timeout."
