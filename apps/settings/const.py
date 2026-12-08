@@ -16,6 +16,24 @@ AUTH_SECRET_FIELDS = {
 }
 AUTH_SECRET_NAMES = frozenset(name for names in AUTH_SECRET_FIELDS.values() for name in names)
 
+# Keep these separate from authentication secrets. Each form has its own
+# permission and some persist their credentials under a provider category.
+SERVICE_SECRET_FIELDS = {
+    'chat': ('CHAT_AI_API_KEY',),
+    'ssh_ca': ('SSH_CA_OPENBAO_TOKEN',),
+    'sms': ('ALIBABA_ACCESS_KEY_SECRET', 'TENCENT_SECRET_KEY', 'HUAWEI_APP_SECRET', 'CMPP2_SP_SECRET'),
+    'vault': ('VAULT_OPENBAO_TOKEN', 'VAULT_HCP_TOKEN', 'VAULT_AZURE_CLIENT_SECRET', 'VAULT_AWS_ACCESS_SECRET_KEY'),
+}
+
+# Private keys already have public summaries, so they need no extra status field.
+AUTH_PRIVATE_KEY_FIELDS = {
+    'ukey': ('AUTH_UKEY_CA_KEY_CONTENT',),
+    'saml2': ('SAML2_SP_KEY_CONTENT',),
+}
+AUDIT_SECRET_NAMES = AUTH_SECRET_NAMES.union(
+    *SERVICE_SECRET_FIELDS.values(), *AUTH_PRIVATE_KEY_FIELDS.values()
+)
+
 
 class ImportStatus(TextChoices):
     ok = 'ok', 'Ok'

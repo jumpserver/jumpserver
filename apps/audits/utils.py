@@ -13,7 +13,7 @@ from django.utils.crypto import salted_hmac
 from common.db.fields import RelatedManager
 from common.utils import validate_ip, get_ip_city, get_logger
 from common.utils.timezone import as_current_tz
-from settings.const import AUTH_SECRET_NAMES
+from settings.const import AUDIT_SECRET_NAMES
 from .const import DEFAULT_CITY, ActivityChoices as LogChoice
 from .handler import create_or_update_operate_log
 from .models import ActivityLog
@@ -91,7 +91,7 @@ def _get_instance_field_value(
             elif isinstance(f, GenericForeignKey):
                 continue
             column = getattr(f, 'column', '')
-            if column == 'value' and opts.label_lower == 'settings.setting' and instance.name in AUTH_SECRET_NAMES:
+            if column == 'value' and opts.label_lower == 'settings.setting' and instance.name in AUDIT_SECRET_NAMES:
                 # Compare opaque fingerprints so rotating a secret still emits
                 # an event. Keep its stored value out of the diff cache and
                 # route the final log through the existing secret redactor.

@@ -21758,3 +21758,7 @@ msgstr "星号 * 不能单独使用。要匹配所有用户名，请输入 .*"
 #: settings/serializers/feature.py:336
 msgid "Unknown field"
 msgstr "未知字段"
+
+#: settings/api/settings.py
+msgid "Wait for account sync or restore to finish before clearing this credential."
+msgstr "账号凭据正在同步或还原，请在任务完成后再清除凭据。"

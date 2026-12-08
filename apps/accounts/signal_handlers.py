@@ -15,6 +15,7 @@ from common.decorators import merge_delay_run
 from common.signals import django_ready
 from common.utils import get_logger, i18n_fmt
 from common.utils.connection import RedisPubSub
+from settings.const import SERVICE_SECRET_FIELDS
 from settings.signals import setting_changed
 from .exceptions import VaultException
 from .models import Account, AccountTemplate, PersonalAssetCredential
@@ -147,6 +148,6 @@ def subscribe_vault_change(sender, **kwargs):
 
 
 @receiver(setting_changed)
-def refresh_openbao_token(sender, name, **kwargs):
-    if name == 'VAULT_OPENBAO_TOKEN':
+def refresh_vault_credential(sender, name, **kwargs):
+    if name in SERVICE_SECRET_FIELDS['vault']:
         refresh_vault_client()

@@ -19482,3 +19482,7 @@ msgstr ""
 "them locally, turn off \"Ansible Docker isolation\" under System settings > "
 "Feature settings > Job center. Set the executor address and SSH credentials "
 "before turning isolation on."
+
+#: settings/api/settings.py
+msgid "Wait for account sync or restore to finish before clearing this credential."
+msgstr "Wait for account sync or restore to finish before clearing this credential."

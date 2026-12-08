@@ -1,6 +1,3 @@
-from types import SimpleNamespace
-
-from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
@@ -10,6 +7,7 @@ from rest_framework.views import APIView
 
 from authentication.services import get_ssh_ca_client
 from .. import serializers
+from ..ssh_ca_settings import get_ssh_ca_settings
 
 __all__ = ['SSHCAOpenBaoTestingAPI', 'SSHCAOpenBaoPublicKeyAPI']
 
@@ -19,24 +17,15 @@ class SSHCAOpenBaoTestingAPI(GenericAPIView):
     rbac_perms = {'POST': 'settings.change_vault'}
 
     def get_config(self, request):
-        serializer = self.get_serializer(data=request.data)
+        current = get_ssh_ca_settings(self.serializer_class().fields)
+        serializer = self.get_serializer(current, data=request.data)
         serializer.is_valid(raise_exception=True)
-        validated_data = serializer.validated_data
-        data = {}
-        retained_fields = ('SSH_CA_OPENBAO_TOKEN', 'SSH_CA_OPENBAO_CACERT_CONTENT')
-        for name in serializer.fields:
-            value = validated_data.get(name, getattr(settings, name, None))
-            if name in retained_fields and value in ('', None):
-                value = getattr(settings, name, None)
-            data[name] = value
-        data['SSH_CA_OPENBAO_CACERT_FILE'] = settings.SSH_CA_OPENBAO_CACERT_FILE
-
-        address_field = 'SSH_CA_OPENBAO_ADDR'
-        if not data[address_field]:
+        config = serializer.connection_config()
+        if not config.SSH_CA_OPENBAO_ADDR:
             raise ValidationError({
-                address_field: [_('This field may not be blank.')]
+                'SSH_CA_OPENBAO_ADDR': [_('This field may not be blank.')]
             })
-        return SimpleNamespace(**data)
+        return config
 
     def post(self, request):
         config = self.get_config(request)

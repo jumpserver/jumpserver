@@ -10,6 +10,7 @@ router = BulkRouter()
 router.register(r'leak-passwords', api.LeakPasswordViewSet, 'leak-passwords')
 
 urlpatterns = [
+    path('secret/clear/', api.ServiceSecretClearAPI.as_view(), name='service-secret-clear'),
     path('auth/secret/clear/', api.AuthSecretClearAPI.as_view(), name='auth-secret-clear'),
     path('oidc/certificate/clear/', api.OIDCCertificateClearAPI.as_view(), name='oidc-certificate-clear'),
     path('mail/testing/', api.MailTestingAPI.as_view(), name='mail-testing'),
