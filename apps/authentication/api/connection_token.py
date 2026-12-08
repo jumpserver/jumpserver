@@ -407,8 +407,13 @@ class RDPFileClientProtocolURLMixin:
             rdp_options.update(remote_app_options)
 
         rdp = token.asset.platform.protocols.filter(name='rdp').first()
-        if rdp and rdp.setting.get('console'):
-            rdp_options['administrative session:i'] = '1'
+        if rdp:
+            if rdp.setting.get('console'):
+                rdp_options['administrative session:i'] = '1'
+            if token.connect_method == NativeClient.mstsc:
+                load_balance_info = rdp.setting.get('load_balance_info')
+                if isinstance(load_balance_info, str) and load_balance_info and load_balance_info.isprintable():
+                    rdp_options['loadbalanceinfo:s'] = load_balance_info
         rdp_connection_speed = token.connect_options.get('rdp_connection_speed', 'auto')
         rdp_options.update(RDP_CONNECTION_SPEED_OPTION_MAP.get(rdp_connection_speed, {}))
 

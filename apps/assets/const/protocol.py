@@ -111,7 +111,9 @@ class Protocol(ChoicesMixin, models.TextChoices):
                         'default': '',
                         'label': _('RDS load balancing information'),
                         'help_text': _(
-                            'Enter the value after loadbalanceinfo:s: in the RDS collection RDP file.'
+                            '*Enter the value after <code>loadbalanceinfo:s:</code> '
+                            'in the RDS collection RDP file.<br>'
+                            'Example <code>tsv://MS Terminal Services Plugin.1.RDS-Lab</code>'
                         ),
                     }
                 }
