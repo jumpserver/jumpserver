@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from django.core.exceptions import ImproperlyConfigured
 from django.core.signals import request_finished
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import SimpleTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django.utils.translation import override
@@ -40,7 +40,7 @@ from tickets.serializers.plugin import PluginTicketApplySerializer
 from tickets.serializers.workflow import WorkflowEventSerializer
 from tickets.serializers.ticket.apply_asset import ApplyAssetSerializer
 from tickets.serializers.ticket.ticket import TicketSerializer
-from tickets.tests.test_workflow import WorkflowTests, approval_definition
+from tickets.tests.test_workflow import WorkflowFixture, WorkflowTests, approval_definition
 from tickets.workflow.business import submit_ticket
 from tickets.workflow.engine import WorkflowEngine
 from tickets.workflow.publication import publish_workflow
@@ -150,9 +150,7 @@ class PluginRegistryTests(SimpleTestCase):
         self.assertFalse(supports_delegated_request(version))
 
 
-class TicketPluginTests(TestCase):
-    setUpTestData = WorkflowTests.__dict__['setUpTestData']
-
+class TicketPluginFixture(WorkflowFixture):
     def setUp(self):
         scope = tmp_to_org(self.org)
         scope.__enter__()
@@ -164,6 +162,10 @@ class TicketPluginTests(TestCase):
                                           owner=self.alice)
         self.node = Node.objects.create(key='900', value='Requested node')
         self.asset.nodes.add(self.node)
+
+
+class TicketPluginTests(TicketPluginFixture):
+    setUpTestData = WorkflowTests.__dict__['setUpTestData']
 
     def workflow(self, ticket_type='apply_asset', definition=None, **config):
         flow = Workflow.objects.create(name=str(uuid4()), type=ticket_type)

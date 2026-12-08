@@ -1,8 +1,3 @@
-from collections.abc import Iterable, Sequence
-from datetime import datetime
-from typing import TypedDict
-from uuid import UUID
-
 from django.utils.translation import gettext_lazy as _
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Count
@@ -16,12 +11,7 @@ from tickets.plugins.resources import RequestSerializer
 from tickets.workflow.errors import WorkflowConfigurationError
 
 
-class ProtocolOptions(TypedDict):
-    available_protocols: list[str]
-    has_svnc_asset: bool
-
-
-def protocol_options(asset_ids: Iterable[UUID | str]) -> ProtocolOptions:
+def protocol_options(asset_ids):
     """Only offer a scope that applies to every selected asset, including expanded nodes."""
     ids = set(asset_ids)
     counts = dict(Protocol.objects.filter(asset_id__in=ids).exclude(
@@ -33,14 +23,14 @@ def protocol_options(asset_ids: Iterable[UUID | str]) -> ProtocolOptions:
     }
 
 
-def validate_protocols(protocols: Sequence[str], available: Sequence[str]) -> None:
+def validate_protocols(protocols, available):
     if protocols == ['all']:
         return
     if not protocols or not set(protocols).issubset(available):
         raise WorkflowConfigurationError({'apply_protocols': _('Select protocols supported by every selected asset.')})
 
 
-def svnc_enabled_since(asset_ids: Iterable[UUID | str], submitted_at: datetime | None) -> bool:
+def svnc_enabled_since(asset_ids, submitted_at):
     rows = Protocol.objects.filter(asset_id__in=asset_ids, name='svnc', date_enabled__isnull=False)
     if submitted_at is not None:
         rows = rows.filter(date_enabled__gt=submitted_at)

@@ -1,42 +1,33 @@
 """Transfer tickets add actions to existing access, never establish access."""
-from collections.abc import Iterable
 from datetime import timedelta
-from typing import TypedDict
 from types import SimpleNamespace
 
 from django.utils import timezone
 
-from assets.models import Asset, Protocol
+from assets.models import Protocol
 from perms.const import ActionChoices
 from perms.models import AssetPermission
 from perms.utils.asset_perm import PermAssetDetailUtil
 from perms.utils.permission import AssetPermissionUtil
 from tickets.models import Ticket
 from tickets.workflow.approvers import available_users
-from users.models import User
 
 TRANSFER_PROTOCOLS = {'ssh', 'sftp', 'rdp', 'winrm', 'svnc'}
 # Keep the existing transport first for accounts that also have SVNC access.
 FILE_PROTOCOLS = {'linux': ('sftp', 'ssh', 'svnc'), 'windows': ('winrm', 'svnc')}
 
 
-class AccountAccess(TypedDict):
-    username: str
-    protocols: list[str]
-    transfer_protocol: str | None
-
-
-def executable_protocols(asset: Asset) -> tuple[str, ...]:
+def executable_protocols(asset):
     return FILE_PROTOCOLS.get(asset.type, ()) if asset.category == 'host' else ()
 
 
-def base_access(user: User, asset: Asset, permissions: Iterable[AssetPermission] | None = None) -> dict[str, AccountAccess]:
+def base_access(user, asset, permissions=None):
     if not asset.is_active or not available_users(asset.org_id).filter(pk=user.pk).exists():
         return {}
     if permissions is None:
         permissions = AssetPermissionUtil().get_permissions_for_user_asset(user, asset)
     permissions = list(permissions)
-    result: dict[str, AccountAccess] = {}
+    result = {}
     configured = {p.name: p for p in Protocol.objects.filter(asset=asset, name__in=TRANSFER_PROTOCOLS)}
     preferred = executable_protocols(asset)
     for protocol in dict.fromkeys((*preferred, *configured)):

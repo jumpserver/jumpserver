@@ -1,10 +1,5 @@
-from typing import Any
-from uuid import UUID
-
-from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
-from accounts.models import Account
-from .permissions import AccountAccess, base_access
+from .permissions import base_access
 from rest_framework import serializers
 
 from ..resources import AssetAccountRequestSerializer
@@ -25,17 +20,17 @@ class RequestSerializer(AssetAccountRequestSerializer):
 
     invalid_accounts_message = _('Select active accounts with existing access.')
 
-    def transfer_accounts(self, asset_id: UUID | str) -> dict[str, AccountAccess]:
+    def transfer_accounts(self, asset_id):
         from assets.models import Asset
         asset = Asset.objects.filter(pk=asset_id, org_id=self.context['org_id'], is_active=True,
                                      platform__category='host', platform__type__in=['linux', 'windows']).first()
         access = base_access(self.context['request'].user, asset) if asset else {}
         return {pk: item for pk, item in access.items() if item['transfer_protocol']}
 
-    def get_accounts(self, asset_id: UUID | str) -> QuerySet[Account]:
+    def get_accounts(self, asset_id):
         return super().get_accounts(asset_id).filter(pk__in=self.transfer_accounts(asset_id), is_active=True)
 
-    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+    def validate(self, attrs):
         from django.utils import timezone
         from tickets.models import TicketTransferFile
         from .policy import validate_path

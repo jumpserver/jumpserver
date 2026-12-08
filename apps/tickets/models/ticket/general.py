@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 #
-from typing import TYPE_CHECKING, Callable
-from uuid import UUID
+from typing import Callable
 
 from django.db import models, transaction
 from django.db.models import Q
@@ -24,10 +23,6 @@ from tickets.const import (
 from tickets.errors import AlreadyClosed, TicketStateChanged
 from tickets.plugins import ticket_type_choices
 from ..flow import TicketFlow
-
-if TYPE_CHECKING:
-    from authentication.models import ConnectionToken
-    from tickets.models import WorkflowInstance
 
 logger = get_logger(__file__)
 
@@ -267,12 +262,6 @@ class StatusMixin:
 
 
 class Ticket(StatusMixin, JMSBaseModel):
-    if TYPE_CHECKING:
-        applicant_id: UUID | None
-        workflow_id: UUID | None
-        workflow_instance: WorkflowInstance
-        connection_tokens: models.Manager['ConnectionToken']
-
     title = models.CharField(max_length=256, verbose_name=_('Title'))
     type = models.CharField(
         max_length=64, choices=ticket_type_choices,

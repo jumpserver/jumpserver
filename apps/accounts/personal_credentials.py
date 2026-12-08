@@ -12,13 +12,12 @@ from accounts.const import AliasAccount, SecretType
 from accounts.utils import validate_account_username
 from common.utils import is_uuid, is_openssh_format_key
 from assets.const import AllTypes, Connectivity, Protocol
-from users.models import User
-from assets.models import Asset, PlatformProtocol
+from assets.models import Asset
 from orgs.utils import tmp_to_org
 from perms.const import ActionChoices
 from perms.utils import PermAssetDetailUtil
 
-from .models import Account, PersonalAssetCredential
+from .models import PersonalAssetCredential
 
 
 PERSONAL_CREDENTIAL_SECRET_TYPES = frozenset({
@@ -202,8 +201,8 @@ class PersonalCredentialVersionConflict(APIException):
 
 
 def get_personal_credential_permission_context(
-        user: User, asset: Asset, protocol: str, account_alias: str | None = None,
-) -> tuple[PlatformProtocol, Account]:
+        user, asset, protocol, account_alias=None,
+):
     if not user or not user.is_valid:
         raise PermissionDenied(_('Invalid user'), code='invalid_user')
     if not asset or not asset.is_active:

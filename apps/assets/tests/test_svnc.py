@@ -40,7 +40,7 @@ class SVNCPlatformTests(APITestCase):
         self.client.force_authenticate(user)
         self.svnc = {'name': 'svnc', 'port': 5922}
 
-    def test_new_assets_require_an_opted_in_platform_but_existing_endpoints_can_be_edited(self) -> None:
+    def test_new_assets_require_an_opted_in_platform_but_existing_endpoints_can_be_edited(self):
         with tmp_to_org(Organization.default()):
             platform = Platform.objects.get(name='Linux', internal=True)
             required = [{'name': p.name, 'port': p.port} for p in PlatformProtocol.objects.filter(platform=platform)
@@ -65,7 +65,7 @@ class SVNCPlatformTests(APITestCase):
             self.assertEqual(created.status_code, 201, created.data)
 
     @override_settings(XPACK_LICENSE_IS_VALID=True)
-    def test_permission_protocol_options_follow_selected_assets_and_nodes(self) -> None:
+    def test_permission_protocol_options_follow_selected_assets_and_nodes(self):
         with tmp_to_org(Organization.default()):
             platform = Platform.objects.get(name='Linux', internal=True)
             ordinary = Host.objects.create(name='Shell', address='192.0.2.10', platform=platform)
@@ -76,7 +76,7 @@ class SVNCPlatformTests(APITestCase):
             desktop.nodes.add(node)
             url = '/api/v1/assets/assets/protocol-options/'
 
-            def options(scope: dict[str, list[str]]) -> set[str]:
+            def options(scope):
                 response = self.client.post(url, scope, format='json')
                 self.assertEqual(response.status_code, 200, response.data)
                 return {p['value'] for p in response.data}
@@ -90,7 +90,7 @@ class SVNCPlatformTests(APITestCase):
 
             acl_url = '/api/v1/terminal/components/connect-methods/'
 
-            def offers_jumpvnc(**params: str) -> bool:
+            def offers_jumpvnc(**params):
                 response = self.client.get(acl_url, {'flat': '1', 'acl_options': '1', **params})
                 self.assertEqual(response.status_code, 200)
                 return any(item['value'] == 'svnc_client' for item in response.data)
@@ -111,7 +111,7 @@ class SVNCPlatformTests(APITestCase):
             }).encode()).decode()))
 
     @override_settings(XPACK_LICENSE_IS_VALID=False)
-    def test_community_user_can_open_web_but_not_nec(self) -> None:
+    def test_community_user_can_open_web_but_not_nec(self):
         org = Organization.default()
         with tmp_to_org(org):
             user = User.objects.create(username='community-desktop')
@@ -177,7 +177,7 @@ class SVNCPlatformTests(APITestCase):
 class SVNCWebTests(SimpleTestCase):
     @patch('terminal.connect_methods.AppletMethod.get_methods', return_value={'svnc': [{'value': 'fixture'}]})
     @patch('terminal.connect_methods.VirtualAppMethod.get_methods', return_value={'svnc': [{'value': 'fixture'}]})
-    def test_only_web_and_jumpvnc_desktops_are_advertised(self, *_: Mock) -> None:
+    def test_only_web_and_jumpvnc_desktops_are_advertised(self, *_):
         self.addCleanup(ConnectMethodUtil.refresh_methods)
         for licensed in (False, True):
             with self.subTest(licensed=licensed), override_settings(XPACK_LICENSE_IS_VALID=licensed):
@@ -244,7 +244,7 @@ class SVNCWebTests(SimpleTestCase):
 
 class SVNCAssetTests(TestCase):
     @override_settings(XPACK_LICENSE_IS_VALID=True)
-    def test_native_ticket_can_only_be_redeemed_once(self) -> None:
+    def test_native_ticket_can_only_be_redeemed_once(self):
         org = Organization.default()
         with tmp_to_org(org):
             platform = Platform.objects.get(name='Linux', internal=True)

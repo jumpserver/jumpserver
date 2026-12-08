@@ -2,14 +2,7 @@ import hashlib
 import logging
 import posixpath
 import stat
-from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from accounts.models import Account
-    from assets.models import Asset
-    from tickets.models import TicketTransferFile
 
 import paramiko
 from django.conf import settings
@@ -53,7 +46,7 @@ def connection_address(asset, port):
 
 
 @contextmanager
-def connect(asset: 'Asset', account: 'Account', port: int, *, agent_key: tuple[str, str] | None = None) -> Iterator[paramiko.SFTPClient]:
+def connect(asset, account, port, *, agent_key=None):
     client = paramiko.SSHClient()
     # Match the existing asset automation SSH host-key policy.
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
@@ -108,8 +101,7 @@ def check_path(sftp, root, path, *, directory=False):
     return info
 
 
-def upload(sftp: paramiko.SFTPClient, root: str, source: 'TicketTransferFile', target: str, guard: Callable,
-           *, agent_creates_private_files: bool = False) -> None:
+def upload(sftp, root, source, target, guard, *, agent_creates_private_files=False):
     from .storage import size_limit
     parent = posixpath.dirname(target)
     check_path(sftp, root, parent, directory=True)

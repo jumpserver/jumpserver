@@ -3,15 +3,14 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from django.db import transaction
-from django.test import TestCase, override_settings
+from django.test import override_settings
 from django.utils import timezone
 from django.utils.translation import override
 from rest_framework.views import APIView
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from accounts.models import Account
-from assets.models import Asset, Platform, Protocol
-from orgs.models import Organization
+from assets.models import Asset, Protocol
 from orgs.utils import tmp_to_org, tmp_to_root_org
 from perms.models import AssetPermission
 from rbac.models import Permission, Role, RoleBinding
@@ -27,14 +26,7 @@ from users.models import User
 
 
 @override_settings(TICKET_APPLY_ASSET_SCOPE='permed_valid')
-class ResourceAdjustmentTests(TestCase):
-    asset: Asset
-    platform: Platform
-    org: Organization
-    applicant: User
-
-    setUpTestData = test_plugins.TicketPluginTests.__dict__['setUpTestData']
-    setUp = test_plugins.TicketPluginTests.setUp
+class ResourceAdjustmentTests(test_plugins.TicketPluginFixture):
     workflow = test_plugins.TicketPluginTests.workflow
     serializer = test_plugins.TicketPluginTests.serializer
     payload = test_plugins.TicketPluginTests.payload
@@ -389,7 +381,7 @@ class ResourceAdjustmentTests(TestCase):
         self.assertEqual(replacement.node_instance.deadline, deadline)
         self.assertFalse(instance.events.filter(type='approval.approved').exists())
 
-    def test_complete_asset_request_keeps_beneficiary_nodes_dynamic_accounts_and_notice(self) -> None:
+    def test_complete_asset_request_keeps_beneficiary_nodes_dynamic_accounts_and_notice(self):
         self.create_account()
         Protocol.objects.create(asset=self.asset, name='svnc', port=5922)
         self.grant_query()
@@ -415,7 +407,7 @@ class ResourceAdjustmentTests(TestCase):
         self.assertEqual(grant.protocols, ['svnc'])
 
     @override_settings(TICKET_APPLY_ASSET_SCOPE='all')
-    def test_protocol_scope_must_be_shared_by_all_selected_assets(self) -> None:
+    def test_protocol_scope_must_be_shared_by_all_selected_assets(self):
         Protocol.objects.create(asset=self.asset, name='ssh', port=22)
         Protocol.objects.create(asset=self.asset, name='svnc', port=5922)
         second = Asset.objects.create(name='SSH only', address='192.0.2.20', platform=self.platform)

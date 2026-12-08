@@ -3,6 +3,7 @@
 from django.utils.translation import gettext
 from django.db.models import F, Prefetch
 from django.utils.translation import gettext_lazy as _
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from common.serializers.fields import LabeledChoiceField, ObjectRelatedField
@@ -220,7 +221,8 @@ class TicketSerializer(OrgResourceModelSerializerMixin):
         tp.choices = choices.items()
 
     @staticmethod
-    def get_login_asset_connections(instance: Ticket) -> list[dict]:
+    @extend_schema_field(serializers.ListField(child=serializers.DictField()))
+    def get_login_asset_connections(instance):
         if instance.type != TicketType.login_asset_confirm:
             return []
         entries = (instance.meta or {}).get('login_asset_connections')

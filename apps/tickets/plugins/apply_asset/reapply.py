@@ -1,15 +1,12 @@
 """Prepare a new application without changing the source ticket or its grant."""
 from django.utils.translation import gettext
 from datetime import timedelta
-from typing import Any
-from uuid import UUID
 from urllib.parse import urljoin
 
 from django.conf import settings
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from rest_framework.request import Request
 from rest_framework.response import Response
 
 from accounts.models import Account
@@ -24,7 +21,7 @@ from users.models import User
 from .resources import svnc_enabled_since, validate_protocols
 
 
-def source_protocols(ticket: Ticket, approved: dict[str, Any]) -> list[str] | None:
+def source_protocols(ticket, approved):
     if 'account_selectors' in approved:
         return approved.get('protocols')
     return ticket.request_data.get('apply_protocols')
@@ -62,7 +59,7 @@ def source_info(ticket, user):
             'org_id': ticket.org_id, 'kind': reapply_kind(ticket, user)}
 
 
-def validate_reapplication(attrs: dict[str, Any], request: Request, source_id: UUID | str) -> None:
+def validate_reapplication(attrs, request, source_id):
     ticket = source_ticket(source_id, request.user)
     org_id = attrs['org_id']
     with tmp_to_org(org_id):
@@ -101,7 +98,7 @@ def validate_reapplication(attrs: dict[str, Any], request: Request, source_id: U
 class ReapplyAsset(TicketAction):
     method = 'GET'
 
-    def execute(self, ticket: Ticket, request: Request, kind: str | None = None) -> Response:
+    def execute(self, ticket, request, kind=None):
         user = request.user
         kind = kind or reapply_kind(ticket, user)
         if not kind or not isinstance(user, User):

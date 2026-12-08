@@ -76,7 +76,7 @@ class ACLWorkflowDisplayTests(SimpleTestCase):
     'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
 }})
 class AssetReviewExemptionTests(SimpleTestCase):
-    def setUp(self) -> None:
+    def setUp(self):
         cache.clear()
         self.acl = LoginAssetACL(action='accept', review_enabled=True, review_duration=2, org_id=str(uuid4()))
         self.policy = LoginAssetPolicy((self.acl,))
@@ -132,7 +132,7 @@ class AssetReviewExemptionTests(SimpleTestCase):
                 self.assertIsNone(cache.get(self.key))
                 self.assertFalse(self.acl.is_review_exempt(self.user, self.asset, 'root'))
 
-    def test_cache_is_scoped_to_org_acl_user_asset_and_actual_username(self) -> None:
+    def test_cache_is_scoped_to_org_acl_user_asset_and_actual_username(self):
         cache.set(self.key, str(self.ticket.id), 7200)
         self.assertTrue(self.acl.is_review_exempt(self.user, self.asset, 'root'))
         for user, asset, username in [
@@ -146,7 +146,7 @@ class AssetReviewExemptionTests(SimpleTestCase):
         self.acl.org_id = str(uuid4())
         self.assertFalse(self.acl.is_review_exempt(self.user, self.asset, 'root'))
 
-    def test_legacy_review_without_protocol_cannot_exempt_a_new_connection(self) -> None:
+    def test_legacy_review_without_protocol_cannot_exempt_a_new_connection(self):
         digest = sha256(b'root').hexdigest()
         legacy_key = f'asset-review:v1:{self.acl.org_id}:{self.acl.pk}:{self.user.pk}:{self.asset.pk}:{digest}'
         cache.set(legacy_key, str(self.ticket.pk), 7200)
@@ -217,7 +217,7 @@ class AssetReviewExemptionTests(SimpleTestCase):
                 field.run_validation(value)
         self.assertNotIn('meta', TicketSerializer().fields)
 
-    def test_token_entry_uses_resolved_account_and_still_requires_acl_match(self) -> None:
+    def test_token_entry_uses_resolved_account_and_still_requires_acl_match(self):
         view = ConnectionTokenViewSet()
         view.request = SimpleNamespace(query_params={}, META={}, user=self.user)
         view.input_username = 'account-display-name'
@@ -243,7 +243,7 @@ class AssetReviewExemptionTests(SimpleTestCase):
                 view._validate_acl(self.user, self.asset, account, 'web_cli', 'ssh')
             self.assertEqual(match.call_count, 5)
 
-    def test_cached_review_does_not_skip_current_ip_or_time_matching(self) -> None:
+    def test_cached_review_does_not_skip_current_ip_or_time_matching(self):
         self.acl.rules = {
             'ip_group': ['192.0.2.10'],
             'time_period': [{'id': i, 'value': '09:00~10:00'} for i in range(7)],

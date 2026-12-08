@@ -1,5 +1,3 @@
-from typing import TYPE_CHECKING, Any
-
 from django.utils.translation import gettext
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -11,9 +9,6 @@ from tickets.workflow.context import snapshot_assets, snapshot_accounts
 from tickets.workflow.errors import WorkflowConfigurationError
 from .resources import protocol_options, svnc_enabled_since, validate_protocols
 
-if TYPE_CHECKING:
-    from tickets.models import Ticket, WorkflowInstance
-
 
 def requested_users(ticket):
     ids = ticket.request_data.get('apply_users', [str(ticket.applicant_id)])
@@ -23,7 +18,7 @@ def requested_users(ticket):
     return users
 
 
-def build_context(ticket: "Ticket") -> dict[str, Any]:
+def build_context(ticket):
     data = ticket.request_data
     context = {'request': {}}
     node_ids = data.get('apply_nodes') or []
@@ -85,7 +80,7 @@ def permission_resource(permission):
     return {'type': 'asset_permission', 'id': str(permission.pk), 'name': permission.name}
 
 
-def on_approved(instance: "WorkflowInstance", ticket: "Ticket") -> dict[str, Any] | None:
+def on_approved(instance, ticket):
     from perms.models import AssetPermission
     from perms.utils.expire_soon_notice import sync_expire_soon_notice
     data = instance.context

@@ -1,8 +1,5 @@
 from hashlib import sha256
 from dataclasses import dataclass
-from collections.abc import Collection, Sequence
-from typing import TYPE_CHECKING, Any
-from uuid import UUID
 
 from django.core.cache import cache
 from django.db import models, transaction
@@ -16,12 +13,6 @@ from ..const import ActionChoices
 from common.utils import get_logger
 from orgs.utils import tmp_to_org
 from .base import UserAssetAccountBaseACL
-
-if TYPE_CHECKING:
-    from assets.models import Asset
-    from authentication.models import ConnectionToken
-    from tickets.models import Ticket, Workflow
-    from users.models import User
 
 logger = get_logger(__name__)
 
@@ -173,7 +164,7 @@ class LoginAssetACL(UserAssetAccountBaseACL):
             config[str(rule.pk)] = value
         return config
 
-    def get_review_cache_key(self, user_id: UUID | str, asset_id: UUID | str, account_username: str, protocol: str = '') -> str:
+    def get_review_cache_key(self, user_id, asset_id, account_username, protocol=''):
         account_digest = sha256(f'{protocol}\0{account_username}'.encode()).hexdigest()
         key = f'asset-review:v2:{self.org_id}:{self.id}:{user_id}:{asset_id}:{account_digest}'
         if self.workflow and self.workflow.requires_acl_reviewers:
@@ -182,7 +173,7 @@ class LoginAssetACL(UserAssetAccountBaseACL):
             key += f':{digest}'
         return key
 
-    def is_review_exempt(self, user: 'User', asset: 'Asset', account_username: str, protocol: str = '') -> bool:
+    def is_review_exempt(self, user, asset, account_username, protocol=''):
         if not self.is_active or not self.review_enabled:
             return False
         if not self.review_duration:
@@ -216,7 +207,7 @@ class LoginAssetACL(UserAssetAccountBaseACL):
             cls.cache_connection_review(ticket, entry)
 
     @classmethod
-    def cache_connection_review(cls, ticket: 'Ticket', entry: dict[str, Any]) -> None:
+    def cache_connection_review(cls, ticket, entry):
         if not ticket.applicant_id:
             return
         for review in filter(None, entry.get('reviews', [])):
@@ -230,12 +221,7 @@ class LoginAssetACL(UserAssetAccountBaseACL):
             transaction.on_commit(lambda key=key, timeout=acl.review_duration * 3600: cls._cache_review(key, str(ticket.id), timeout))
 
     @transaction.atomic
-    def create_login_asset_review_ticket(
-        self, user: 'User', asset: 'Asset', account_username: str, assignees: Collection['User'],
-        org_id: UUID | str, workflow: 'Workflow | None' = None, *,
-        review_acls: Collection['LoginAssetACL'] | None = None, reason: str = '',
-        connections: Sequence[tuple['ConnectionToken', Collection['LoginAssetACL']]] | None = None,
-    ) -> 'Ticket':
+    def create_login_asset_review_ticket(self, user, asset, account_username, assignees, org_id, workflow=None, *, review_acls=None, reason='', connections=None):
         from tickets.const import TicketType
         from tickets.models import Ticket
         protocol = connections[0][0].protocol if connections else ''
@@ -354,7 +340,7 @@ class LoginAssetPolicy:
             return bool(source and not needs_account_preparation(source))
         return True
 
-    def pending_reviews(self, user: 'User', asset: 'Asset', username: str, protocol: str) -> tuple[LoginAssetACL, ...]:
+    def pending_reviews(self, user, asset, username, protocol):
         review_rules = tuple(rule for rule in self.rules if rule.review_enabled)
         LoginAssetACL.get_review_assignees(review_rules)
         rules = tuple(rule for rule in review_rules if not rule.is_review_exempt(user, asset, username, protocol))

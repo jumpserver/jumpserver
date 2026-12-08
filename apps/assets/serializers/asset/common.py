@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 #
 
-from collections.abc import ValuesView
-from typing import Any
 
 from django.db.models import F, Q
 from django.db.transaction import atomic
@@ -267,7 +265,7 @@ class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, Writa
             validated_data['accounts'] = accounts
         return validated_data
 
-    def update_or_create_reverse_relations(self, instance: Asset, reverse_relations: dict) -> None:
+    def update_or_create_reverse_relations(self, instance, reverse_relations):
         if 'protocols' in reverse_relations:
             # Protocol inputs have name/port only. Reuse this asset's SVNC rows across ordinary edits.
             endpoints = self.get_initial().get('protocols') or []
@@ -393,7 +391,7 @@ class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, Writa
         self._set_protocols_default()
         return super().is_valid(raise_exception=raise_exception)
 
-    def validate_protocols(self, protocols_data: list[dict[str, Any]]) -> ValuesView[dict[str, Any]]:
+    def validate_protocols(self, protocols_data):
         # 目的是去重
         protocols_data_map = {p['name']: p for p in protocols_data}
         for p in protocols_data:
@@ -555,7 +553,7 @@ class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, Writa
         return instance
 
     @staticmethod
-    def sync_platform_protocols(instance: Asset, old_platform: Platform) -> None:
+    def sync_platform_protocols(instance, old_platform):
         platform = instance.platform
 
         if old_platform.pk == platform.pk:

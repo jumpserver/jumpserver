@@ -4,8 +4,6 @@
 import json
 import logging
 from collections import defaultdict
-from typing import TYPE_CHECKING
-from uuid import UUID
 
 from django.db import models
 from django.db.models import Q, Count
@@ -144,9 +142,6 @@ class NodesRelationMixin:
 
 
 class Protocol(models.Model):
-    if TYPE_CHECKING:
-        asset_id: UUID
-
     date_enabled = models.DateTimeField(default=timezone.now, null=True, editable=False)
     name = models.CharField(max_length=32, verbose_name=_("Name"))
     port = models.IntegerField(verbose_name=_("Port"))
@@ -211,9 +206,6 @@ class JSONFilterMixin:
 
 
 class Asset(NodesRelationMixin, LabeledMixin, AbsConnectivity, JSONFilterMixin, JMSOrgBaseModel):
-    if TYPE_CHECKING:
-        protocols: models.Manager[Protocol]
-
     Category = const.Category
     Type = const.AllTypes
 

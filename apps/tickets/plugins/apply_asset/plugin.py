@@ -1,13 +1,8 @@
-from typing import TYPE_CHECKING, Any
-
 from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 
 from ..base import TicketPlugin
 from .policy import supports_delegated_request
-
-if TYPE_CHECKING:
-    from tickets.models import Ticket
 
 
 class Plugin(TicketPlugin):
@@ -97,7 +92,7 @@ class Plugin(TicketPlugin):
         return super().allow_direct_approval(ticket) and bool(
             (data.get('apply_assets') or data.get('apply_nodes')) and data.get('apply_accounts'))
 
-    def request_items(self, ticket: "Ticket") -> list[dict[str, Any]]:
+    def request_items(self, ticket):
         from accounts.const import AliasAccount
         from assets.models import Asset, Node
         from perms.const import ActionChoices

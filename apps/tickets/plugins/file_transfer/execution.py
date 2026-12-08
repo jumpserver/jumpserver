@@ -1,11 +1,8 @@
 import logging
 import time
 from datetime import timedelta
-from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from functools import partial
-from typing import TYPE_CHECKING
-from uuid import UUID
 
 from django.db import transaction
 from django.db.models import Q
@@ -18,10 +15,6 @@ from tickets.models import Ticket, TicketTransferExecution, TicketTransferFile, 
 from tickets.workflow.approvers import user_snapshot
 from .policy import expires_at, validate_context, path_module
 from .transport import TransferError
-
-if TYPE_CHECKING:
-    from accounts.models import Account
-    from assets.models import Asset
 
 logger = logging.getLogger(__name__)
 
@@ -62,8 +55,7 @@ def dispatch(ticket_id, task_log=None):
 
 
 @contextmanager
-def transfer_operations(ticket: Ticket, asset: 'Asset', account: 'Account', protocol: str, port: int,
-                        direction: str) -> Iterator[tuple[Callable, Callable]]:
+def transfer_operations(ticket, asset, account, protocol, port, direction):
     from . import transport
     if protocol == 'winrm':
         from . import winrm
@@ -92,7 +84,7 @@ def transfer_operations(ticket: Ticket, asset: 'Asset', account: 'Account', prot
                partial(transport.download, sftp, root))
 
 
-def execute(ticket_id: UUID | str) -> None:
+def execute(ticket_id):
     from audits.models import FTPLog
     from .storage import reserve_download
     with tmp_to_root_org(), transaction.atomic():

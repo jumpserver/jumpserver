@@ -1,5 +1,3 @@
-from typing import Any
-
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
@@ -73,7 +71,7 @@ class ApplyAssetSerializer(AssetRequestValidationMixin, TicketApplySerializer):
             return accounts
         return super().validate_apply_accounts(accounts)
 
-    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+    def validate(self, attrs):
         source_id = attrs.pop('source_ticket_id', None)
         attrs['type'] = 'apply_asset'
         attrs = super().validate(attrs)

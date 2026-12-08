@@ -1,9 +1,8 @@
 from datetime import timedelta
-from typing import Any
 from unittest.mock import patch
 from uuid import uuid4
 
-from django.test import TestCase, override_settings
+from django.test import override_settings
 from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -11,39 +10,29 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 from rest_framework.exceptions import PermissionDenied
 
 from accounts.models import Account
-from assets.models import Asset, Node, Protocol
+from assets.models import Asset, Protocol
 from orgs.utils import tmp_to_org
 from perms.models import AssetPermission
 from perms.notifications import AssetPermissionWillExpireSoonUserMsg, PermedAssetsWillExpireUserMsg
 from rbac.models import Permission, Role, RoleBinding
 from tickets.api.ticket import TicketViewSet
-from tickets.models import Ticket, TicketBeneficiary
+from tickets.models import TicketBeneficiary
 from tickets.plugins.apply_asset.reapply import reapply_kind
 from tickets.tests import test_plugins, test_workflow
 from tickets.workflow.business import submit_ticket
-from tickets.workflow.engine import WorkflowEngine
-from users.models import User
 from tickets.workflow.approvers import available_users
 from tickets.workflow.publication import publish_workflow
 
 
 @override_settings(TICKET_APPLY_ASSET_SCOPE='all', TICKET_AUTHORIZE_DEFAULT_TIME=2,
                    TICKET_AUTHORIZE_DEFAULT_TIME_UNIT='hour')
-class AssetReapplyTests(TestCase):
-    asset: Asset
-    node: Node
-    engine: WorkflowEngine
-    alice: User
-    bob: User
-
-    setUpTestData = test_workflow.WorkflowTests.__dict__['setUpTestData']
-    setUp = test_plugins.TicketPluginTests.setUp
+class AssetReapplyTests(test_plugins.TicketPluginFixture):
     workflow = test_plugins.TicketPluginTests.workflow
     ticket = test_plugins.TicketPluginTests.ticket
     task = test_plugins.TicketPluginTests.task
     serializer = test_plugins.TicketPluginTests.serializer
 
-    def source(self, approved: bool = True, **parameters: Any) -> Ticket:
+    def source(self, approved=True, **parameters):
         Account.objects.create(asset=self.asset, name='root', username='root')
         ticket = self.ticket()
         ticket.request_data.update(apply_assets=[], apply_nodes=[str(self.node.pk)], **parameters)
@@ -110,7 +99,7 @@ class AssetReapplyTests(TestCase):
                    return_value=type(self.applicant).objects.none()):
             self.assertTrue(all(row['reapply_action'] is None for row in self.listing(self.applicant)))
 
-    def test_renewal_freezes_approved_scope_and_requires_new_approval_on_latest_version(self) -> None:
+    def test_renewal_freezes_approved_scope_and_requires_new_approval_on_latest_version(self):
         Protocol.objects.create(asset=self.asset, name='svnc', port=5922)
         source = self.source(apply_protocols=['svnc'])
         grant = AssetPermission.objects.get(pk=source.pk)
@@ -163,7 +152,7 @@ class AssetReapplyTests(TestCase):
         self.assertEqual(reapply_kind(source, self.applicant), 'reapply')
         self.assertEqual(self.prefill(source).status_code, 200)
 
-    def test_pending_wildcard_request_cannot_gain_a_newly_enabled_desktop(self) -> None:
+    def test_pending_wildcard_request_cannot_gain_a_newly_enabled_desktop(self):
         Account.objects.create(asset=self.asset, name='root', username='root')
         ticket = self.ticket()
         instance = submit_ticket(ticket)
@@ -173,7 +162,7 @@ class AssetReapplyTests(TestCase):
         self.assertEqual(instance.state, 'error')
         self.assertFalse(AssetPermission.objects.filter(pk=ticket.pk).exists())
 
-    def test_renewal_must_reselect_when_old_wildcard_no_longer_covers_desktop(self) -> None:
+    def test_renewal_must_reselect_when_old_wildcard_no_longer_covers_desktop(self):
         Protocol.objects.create(asset=self.asset, name='ssh', port=22)
         source = self.source(apply_protocols=['all'])
         Protocol.objects.create(asset=self.asset, name='svnc', port=5922)

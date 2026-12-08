@@ -370,7 +370,7 @@ class ACLReviewerSourceTests(TestCase):
         acl.refresh_from_db()
         self.assertFalse(acl.is_review_exempt(self.applicant, asset, 'root'))
 
-    def test_multi_acl_cache_is_written_only_after_all_approvals(self) -> None:
+    def test_multi_acl_cache_is_written_only_after_all_approvals(self):
         flow = self.workflow('login_asset_confirm')
         first = self.acl(LoginAssetACL, flow, 'A')
         second = self.acl(LoginAssetACL, flow, 'B', [self.bob])

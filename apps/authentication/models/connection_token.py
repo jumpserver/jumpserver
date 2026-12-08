@@ -193,7 +193,7 @@ class ConnectionToken(JMSOrgBaseModel):
     def expire_at(self):
         return self.permed_account.date_expired.timestamp()
 
-    def is_valid(self, include_personal_secret: bool = False, *, check_expiration: bool = True) -> bool:
+    def is_valid(self, include_personal_secret=False, *, check_expiration=True) -> bool:
         if self.connect_method == NativeClient.svnc_client and not settings.XPACK_LICENSE_IS_VALID:
             raise PermissionDenied(_('JumpVNC is unavailable for this connection.'))
         if not self.acl_ready:

@@ -4,7 +4,6 @@ import itertools
 
 from rest_framework import generics
 from rest_framework.exceptions import NotFound
-from rest_framework.request import Request
 from rest_framework.views import Response
 
 from assets.models import Asset
@@ -43,7 +42,7 @@ class ConnectMethodListApi(generics.ListAPIView):
             )
         return queryset
 
-    def list(self, request: Request, *args: object, **kwargs: object) -> Response:
+    def list(self, request, *args, **kwargs):
         queryset = self.get_queryset()
         params = request.query_params
         if is_true(params.get('flat')) and is_true(params.get('acl_options')):

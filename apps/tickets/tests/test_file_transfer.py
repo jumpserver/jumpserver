@@ -187,7 +187,7 @@ class FileTransferTests(TestCase):
         return [str(item['id']) for item in response.data]
 
     @override_settings(TICKET_APPLY_ASSET_SCOPE='all')
-    def test_transfer_asset_suggestions_match_supported_platform_protocol_pairs(self) -> None:
+    def test_transfer_asset_suggestions_match_supported_platform_protocol_pairs(self):
         expected = [str(self.asset.pk)]
         for name, category, kind, protocols, active, supported in [
             ('Linux SFTP', 'host', 'linux', ['ssh', 'sftp'], True, True),

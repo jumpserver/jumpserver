@@ -1,5 +1,3 @@
-from typing import TYPE_CHECKING
-
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -11,11 +9,8 @@ from assets.const import Protocol
 from common.utils import validate_ssh_private_key
 from perms.const import ActionChoices
 
-if TYPE_CHECKING:
-    from authentication.models import ConnectionToken
 
-
-def can_use_agent_account(token: "ConnectionToken", account: Account, transfer_actions: int | None = None) -> bool:
+def can_use_agent_account(token, account, transfer_actions=None):
     if account.username == 'vncuser' and not account.privileged:
         return True
     permed = token.get_user_permed_account(token.user, token.asset, str(account.pk), Protocol.svnc)
@@ -25,7 +20,7 @@ def can_use_agent_account(token: "ConnectionToken", account: Account, transfer_a
                 ActionChoices.contains(getattr(permed, 'actions', 0), required))
 
 
-def select_agent_credentials(token: "ConnectionToken", *, transfer_actions: int | None = None) -> tuple[str, str]:
+def select_agent_credentials(token, *, transfer_actions=None):
     candidates = Account.objects.filter(
         asset=token.asset, org_id=token.org_id, is_active=True, secret_type=SecretType.SSH_KEY,
     ).exclude(username='').defer('_secret')

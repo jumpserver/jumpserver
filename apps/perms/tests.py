@@ -173,7 +173,7 @@ class AssetPermissionExpiredFilterTests(APITestCase):
 
 
 class SVNCWildcardGrantTests(APITestCase):
-    def test_new_endpoint_requires_a_new_grant_across_authorization_paths(self) -> None:
+    def test_new_endpoint_requires_a_new_grant_across_authorization_paths(self):
         org = Organization.default()
         with tmp_to_org(org):
             asset = Host.objects.create(name='Desktop', address='192.0.2.81',
@@ -188,7 +188,7 @@ class SVNCWildcardGrantTests(APITestCase):
             grant.users.add(user)
             grant.nodes.add(node)
 
-            def check(allowed: bool) -> None:
+            def check(allowed):
                 detail = PermAssetDetailUtil(user, asset)
                 self.assertEqual('svnc' in detail.get_permed_protocols_for_user(only_name=True), allowed)
                 self.assertEqual(detail.validate_permission(str(account.pk), 'svnc') is not None, allowed)

@@ -5,8 +5,6 @@ import re
 
 from accounts.models import Account
 from assets.models import Asset, Protocol
-from tickets.models import Ticket
-from users.models import User
 from datetime import timedelta
 
 from django.utils import timezone
@@ -19,7 +17,7 @@ def path_module(protocol):
     return ntpath if protocol == 'winrm' else posixpath
 
 
-def validate_path(path: str, *, windows: bool = False, svnc: bool = False) -> str:
+def validate_path(path, *, windows=False, svnc=False):
     if windows:
         path = path.replace('/', '\\')
         parts = path[3:].rstrip('\\').split('\\')
@@ -47,8 +45,7 @@ def expires_at(ticket):
     return instance.date_finished + timedelta(seconds=instance.context['duration'])
 
 
-def validate_context(ticket: Ticket, *, approved: bool = False, user: User | None = None,
-                     remote_addr: str | None = None) -> tuple[Asset, Account]:
+def validate_context(ticket, *, approved=False, user=None, remote_addr=None):
     from ops.models.job import match_rejected_login_asset_acl
     from perms.const import ActionChoices
     from perms.utils.asset_perm import PermAssetDetailUtil

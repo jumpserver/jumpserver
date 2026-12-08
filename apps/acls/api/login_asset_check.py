@@ -30,7 +30,7 @@ class LoginAssetCheckAPI(CreateAPIView):
         serializer.is_valid(raise_exception=True)
         return serializer
 
-    def check_review(self) -> dict:
+    def check_review(self):
         user = self.serializer.user
         asset = self.serializer.asset
 

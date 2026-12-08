@@ -1,6 +1,5 @@
 import json
 from hashlib import sha256
-from typing import TYPE_CHECKING
 
 from django.core.cache import cache
 from django.db import transaction
@@ -12,14 +11,10 @@ from acls.models import LoginAssetACL
 from common.utils import get_request_ip_or_data
 from orgs.utils import tmp_to_org
 
-if TYPE_CHECKING:
-    from accounts.models import Account
-    from authentication.models import ConnectionToken
-
 ACL_STEPS = ('reason', 'mfa', 'face', 'review', 'push_account', 'face_online')
 
 
-def validate_connection_policy(token: 'ConnectionToken', account: 'Account | None', *, require_complete: bool = True) -> None:
+def validate_connection_policy(token, account, *, require_complete=True):
     """Recheck the effective policy before advancing or releasing credentials."""
     context = token.acl_context or {}
     states = context.get('requirements', {})

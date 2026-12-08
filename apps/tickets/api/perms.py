@@ -1,5 +1,4 @@
 from django.conf import settings
-from django.db.models import QuerySet
 from django.db.models import Q
 
 from assets.models import Asset, Node
@@ -24,7 +23,7 @@ class ApplyAssetsViewSet(OrgReadonlyModelViewSet, SuggestionMixin):
 
     search_fields = ("name", "address", "comment")
 
-    def get_queryset(self) -> QuerySet[Asset]:
+    def get_queryset(self):
         if TicketApplyAssetScope.is_permed():
             queryset = self.get_assets(with_expired=True)
         elif TicketApplyAssetScope.is_permed_valid():

@@ -1,7 +1,5 @@
 from datetime import timedelta
-from typing import Any
 
-from tickets.models import Ticket
 
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -28,7 +26,7 @@ class Plugin(TicketPlugin):
             return 'external'
         return 'automatic' if is_executable(instance) else 'approval_only'
 
-    def build_context(self, ticket: Ticket) -> dict[str, Any]:
+    def build_context(self, ticket):
         from assets.models import Asset
         from tickets.workflow.errors import WorkflowConfigurationError
         from ..resources import account_context

@@ -7,7 +7,7 @@ from django.utils.translation import gettext_lazy as _
 
 from accounts.const import AliasAccount
 from accounts.models import Account
-from assets.models import Asset, Protocol
+from assets.models import Asset
 from common.utils import asset_permission_date_expired_default, lazyproperty
 from common.utils.timezone import local_now
 from labels.mixins import LabeledMixin
@@ -114,7 +114,7 @@ class AssetPermission(LabeledMixin, JMSOrgBaseModel):
             return True
         return False
 
-    def allows_protocol(self, protocol: Protocol) -> bool:
+    def allows_protocol(self, protocol):
         if protocol.name in self.protocols:
             return True
         if 'all' not in self.protocols:
