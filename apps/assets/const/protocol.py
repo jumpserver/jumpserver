@@ -106,6 +106,17 @@ class Protocol(ChoicesMixin, models.TextChoices):
                         'required': False,
                         'default': '',
                         'label': _('AD domain')
+                    },
+                    'load_balance_info': {
+                        'type': 'str',
+                        'required': False,
+                        'default': '',
+                        'label': _('RDS load balancing information'),
+                        'help_text': _(
+                            '*Enter the value after <code>loadbalanceinfo:s:</code> '
+                            'in the RDS collection RDP file.<br>'
+                            'Example <code>tsv://MS Terminal Services Plugin.1.RDS-Lab</code>'
+                        ),
                     }
                 }
             },

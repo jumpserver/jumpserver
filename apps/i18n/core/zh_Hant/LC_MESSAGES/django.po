@@ -5966,6 +5966,22 @@ msgstr ""
 msgid "AD domain"
 msgstr "AD 網域"
 
+#: assets/const/protocol.py
+msgid "RDS load balancing information"
+msgstr "RDS 負載平衡資訊"
+
+#: assets/const/protocol.py
+msgid ""
+"*Enter the value after <code>loadbalanceinfo:s:</code> in the RDS collection RDP file.<br>"
+"Example <code>tsv://MS Terminal Services Plugin.1.RDS-Lab</code>"
+msgstr ""
+"*填寫 RDS 集合的 RDP 檔案中 <code>loadbalanceinfo:s:</code> 後面的值。<br>"
+"範例 <code>tsv://MS Terminal Services Plugin.1.RDS-Lab</code>"
+
+#: assets/serializers/platform.py
+msgid "Enter a single line of text."
+msgstr "請輸入單行文字。"
+
 #: assets/const/protocol.py:125
 msgid "Local VNC port"
 msgstr "本機 VNC 端口"
