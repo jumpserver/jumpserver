@@ -299,9 +299,9 @@ class BaseManager:
         self.print_result_summary(success, failed, total=success + failed)
 
     def print_result_summary(
-            self, success=0, failed=0, unverified=0, total=None,
-            include_unverified=False,
-    ):
+            self, success: int = 0, failed: int = 0, unverified: int = 0, total: int | None = None,
+            include_unverified: bool = False, skipped: int = 0,
+    ) -> None:
         result = [_("Successful: %(count)s") % {'count': success}]
         if include_unverified or unverified:
             result.append(
@@ -310,6 +310,8 @@ class BaseManager:
                 }
             )
         result.append(_("Failed: %(count)s") % {'count': failed})
+        if skipped:
+            result.append(_("Skipped: %(count)s") % {'count': skipped})
         if total is not None:
             result.append(_("Total: %(count)s") % {'count': total})
         execution_failed = (

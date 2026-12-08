@@ -3,6 +3,7 @@ import os
 import shutil
 from collections import defaultdict
 from copy import deepcopy
+from typing import Any
 
 from django.conf import settings
 from django.core.cache import cache
@@ -16,10 +17,12 @@ from accounts.models import Account, ChangeSecretAutomation, PushAccountAutomati
 from accounts.utils import SecretGenerator, account_secret_task_status
 from assets.automations.base.manager import BasePlaybookManager
 from assets.const import HostTypes
+from assets.models import Asset, PlatformAutomation
 from common.const import Status
 from common.db.utils import safe_atomic_db_connection
 from common.utils import get_logger
 from ops.ansible.exception import AnsibleDockerImageNotFound
+from ops.ansible.runner import SuperPlaybookRunner
 from ops.ansible.utils import escape_jinja2_syntax, neutralize_jinja2_syntax
 
 logger = get_logger(__name__)
@@ -148,7 +151,7 @@ class AccountBasePlaybookManager(BasePlaybookManager):
 
 
 class BaseChangeSecretPushManager(AccountBasePlaybookManager):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.secret_type = self.execution.snapshot.get('secret_type')
         self.secret_strategy = self.execution.snapshot.get(
@@ -163,8 +166,8 @@ class BaseChangeSecretPushManager(AccountBasePlaybookManager):
         self.inventory_account_mapper = {}
         self.account_locks = {}
         self.found_account_ids = set()
-        self._accounts_by_asset_id = None
-        self._target_account_ids_by_asset_id = None
+        self._accounts_by_asset_id: dict[str, list[Account]] | None = None
+        self._excluded_by_asset_id: dict[str, list[Account]] = {}
 
     @staticmethod
     def get_record_result_counts(records):
@@ -237,7 +240,7 @@ class BaseChangeSecretPushManager(AccountBasePlaybookManager):
             new_secret = generator.get_secret()
         return new_secret
 
-    def load_accounts_by_asset(self):
+    def load_accounts_by_asset(self) -> None:
         if self._accounts_by_asset_id is not None:
             return
 
@@ -256,44 +259,88 @@ class BaseChangeSecretPushManager(AccountBasePlaybookManager):
         # Account automation can target a large node. Loading the eligible
         # accounts once avoids issuing the complete account-id IN query again
         # for every asset while inventories are prepared.
-        accounts_by_asset_id = self.index_accounts_by_execution_asset(accounts)
-
-        target_account_ids_by_asset_id = defaultdict(set)
-        target_accounts_by_asset_id = self.index_accounts_by_execution_asset(
-            Account.objects.filter(id__in=self.account_ids).only(
-                'id', 'asset_id'
+        self._accounts_by_asset_id = self.index_accounts_by_execution_asset(accounts)
+        eligible_ids = {
+            str(account.id) for group in self._accounts_by_asset_id.values() for account in group
+        }
+        excluded_ids = set(map(str, self.account_ids)) - eligible_ids
+        if not excluded_ids:
+            return
+        # Read only the fields needed to explain exclusions, never their credentials.
+        self._excluded_by_asset_id = self.index_accounts_by_execution_asset(
+            Account.objects.filter(id__in=excluded_ids).only(
+                'id', 'asset_id', 'username', 'secret_type', 'secret_reset', 'privileged'
             ),
             include_related=False,
         )
-        for asset_id, target_accounts in target_accounts_by_asset_id.items():
-            target_account_ids_by_asset_id[asset_id].update(
-                str(account.id) for account in target_accounts
-            )
 
-        self._accounts_by_asset_id = accounts_by_asset_id
-        self._target_account_ids_by_asset_id = target_account_ids_by_asset_id
-
-    def get_accounts(self, asset, privilege_account):
-        if not privilege_account:
-            print(_('No privileged account'))
-            return []
-
-        self.load_accounts_by_asset()
-        # The login account may belong to a joined directory service. Targets
-        # are indexed by the asset being managed, not the login account's owner.
-        accounts = self._accounts_by_asset_id.get(
-            str(asset.id), []
-        )
+    def get_skip_reason(self, target: Account) -> str:
+        if target.secret_type == SecretType.SSH_CERTIFICATE:
+            return str(_('This task does not support SSH certificates.'))
+        if self.secret_type and target.secret_type != self.secret_type:
+            labels = dict(SecretType.choices)
+            return _('Credential type mismatch: account uses %(actual)s, task requires %(expected)s.') % {
+                'actual': labels.get(target.secret_type, target.secret_type),
+                'expected': labels.get(self.secret_type, self.secret_type),
+            }
+        if self.method_type() == AutomationTypes.change_secret and not target.secret_reset:
+            return str(_('Secret reset is disabled for this account.'))
         if settings.CHANGE_AUTH_PLAN_SECURE_MODE_ENABLED:
-            accounts = [
-                account for account in accounts
-                if account.username != privilege_account.username
-            ]
-        return accounts
+            if target.privileged:
+                return str(_('Secure mode excludes privileged accounts.'))
+            if target.username.casefold() in ('root', 'administrator'):
+                return str(_('Secure mode excludes root and administrator accounts.'))
+        return str(_('Account not found, inactive, or not eligible for this task'))
 
-    def get_target_account_ids(self, asset_id):
+    def record_account_skip(self, asset: Asset, target: Account, reason: str) -> None:
+        self.summary['skipped_accounts'] += 1
+        self.result['skipped_accounts'].append({
+            **self.get_asset_result_metadata(asset),
+            'asset': str(asset),
+            'account_id': str(target.id),
+            'username': target.username,
+            'reason': reason,
+        })
+        self.print_log(_('○ %(asset)s / %(username)s: skipped (%(reason)s)') % {
+            'asset': self.format_asset_label(asset),
+            'username': target.username,
+            'reason': reason,
+        }, 'progress')
+
+    def get_accounts(self, asset: Asset, privilege_account: Account | None, error: str = '') -> list[Account]:
         self.load_accounts_by_asset()
-        return self._target_account_ids_by_asset_id.get(str(asset_id), set())
+        asset_id = str(asset.id)
+        excluded = self._excluded_by_asset_id.get(asset_id, [])
+        for target in excluded:
+            self.record_account_skip(asset, target, self.get_skip_reason(target))
+
+        eligible = (self._accounts_by_asset_id or {}).get(asset_id, [])
+        accounts = []
+        for account in eligible:
+            if error:
+                reason = error
+            elif not privilege_account:
+                reason = str(_('No privileged account'))
+            elif settings.CHANGE_AUTH_PLAN_SECURE_MODE_ENABLED and account.username == privilege_account.username:
+                reason = str(_('Secure mode excludes the account used to run this task.'))
+            elif asset.type == HostTypes.WINDOWS and account.secret_type != SecretType.PASSWORD:
+                reason = str(_('Only password accounts are supported on Windows.'))
+            else:
+                accounts.append(account)
+                continue
+            self.record_account_skip(asset, account, reason)
+
+        if not eligible and not excluded and not error:
+            reason = str(_('No account on this asset matched the task’s account selection and credential type.'))
+            self.result['skipped_assets'].append({
+                **self.get_asset_result_metadata(asset),
+                'asset': str(asset),
+                'reason': reason,
+            })
+            self.print_log(_('○ %(asset)s: skipped (%(reason)s)') % {
+                'asset': self.format_asset_label(asset), 'reason': reason,
+            }, 'progress')
+        return accounts
 
     def handle_ssh_secret(self, secret_type, new_secret, path_dir):
         private_key_path = None
@@ -322,69 +369,38 @@ class BaseChangeSecretPushManager(AccountBasePlaybookManager):
             h['account']['mode'] = 'sysdba' if use_sysdba else None
         return h
 
-    def host_callback(self, host, asset=None, account=None, automation=None, path_dir=None, **kwargs):
+    def host_callback(
+        self, host: dict, asset: Asset | None = None, account: Account | None = None,
+        automation: PlatformAutomation | None = None, path_dir: str | None = None, **kwargs: Any,
+    ) -> dict | list[dict]:
         host = super().host_callback(
             host, asset=asset, account=account, automation=automation,
             path_dir=path_dir, **kwargs
         )
+        if asset is None:
+            return host
+        if not host.get('error') and asset.type == HostTypes.WINDOWS and self.secret_type == SecretType.SSH_KEY:
+            host['error'] = _("Windows does not support SSH key authentication")
+        error = self.get_user_error_message(host['error']) if host.get('error') else ''
+        accounts = self.get_accounts(asset, account, error)
         if host.get('error'):
             return host
 
         inventory_hosts = []
-        if asset.type == HostTypes.WINDOWS:
-            if self.secret_type == SecretType.SSH_KEY:
-                host['error'] = _("Windows does not support SSH key authentication")
-                return host
-
         host['ssh_params'] = {}
-
-        accounts = self.get_accounts(asset, account)
-        existing_ids = {str(account.id) for account in accounts}
-        self.found_account_ids.update(existing_ids)
-        # `self.account_ids` covers the complete execution. Comparing it
-        # directly with one asset's accounts releases statuses/locks already
-        # prepared for other assets in the same execution.
-        target_ids = self.get_target_account_ids(asset.id)
-        missing_ids = target_ids - existing_ids
-
-        for account_id in missing_ids:
-            self.clear_account_queue_status(account_id)
-
-        error_msg = _("No pending accounts found")
-        if not accounts:
-            self.result['skipped_assets'].append({
-                **self.get_asset_result_metadata(asset),
-                'asset': str(asset),
-                'reason': str(error_msg),
-            })
-            self.print_log(_(
-                "○ %(asset)s: skipped; no eligible accounts"
-            ) % {'asset': self.format_asset_label(asset)}, 'progress')
-            return []
-
-        if asset.type == HostTypes.WINDOWS:
-            accounts = [
-                account for account in accounts
-                if account.secret_type == SecretType.PASSWORD
-            ]
-
         for account in accounts:
             h = deepcopy(host)
             h['name'] += '(' + neutralize_jinja2_syntax(account.username) + ')'  # To distinguish different accounts
-            self.inventory_account_mapper[h['name']] = account
             h['account'] = {
                 'username': escape_jinja2_syntax(account.username),
                 'full_username': escape_jinja2_syntax(account.full_username),
             }
-
             try:
                 if not self.acquire_account_lock(account.id):
-                    h['error'] = _(
-                        'Account is already being processed, skipping: %(account)s'
-                    ) % {'account': account}
-                    inventory_hosts.append(h)
+                    self.record_account_skip(asset, account, str(_(
+                        'The account is being processed by another task; try again later'
+                    )))
                     continue
-
                 h, record = self.gen_account_inventory(account, asset, h, path_dir)
                 h['check_conn_after_change'] = record.execution.snapshot.get('check_conn_after_change', True)
                 account_secret_task_status.set_status(
@@ -397,20 +413,29 @@ class BaseChangeSecretPushManager(AccountBasePlaybookManager):
                 h['error'] = str(e)
                 self.clear_account_queue_status(account.id)
 
+            self.inventory_account_mapper[h['name']] = account
+            self.found_account_ids.add(str(account.id))
             inventory_hosts.append(h)
 
         return inventory_hosts
 
-    def get_runners(self):
+    def get_runners(self) -> list[tuple[SuperPlaybookRunner, dict]]:
         runners = super().get_runners()
+        # A directory account may still be running on another asset.
+        skipped_ids = {item['account_id'] for item in self.result.get('skipped_accounts', [])}
+        skipped_only = skipped_ids - self.found_account_ids
+        # Preserve the task outcome for requested accounts that never ran.
+        if skipped_only and self.status == Status.success:
+            self.status = Status.failed
+        for account_id in skipped_only:
+            self.clear_account_queue_status(account_id)
         missing_account_ids = (
-            set(map(str, self.account_ids)) - self.found_account_ids
+            set(map(str, self.account_ids)) - self.found_account_ids - skipped_ids
         )
         if not missing_account_ids:
             return runners
 
-        # Resolve display metadata without the eligibility filters that
-        # excluded these accounts from the inventory.
+        # Some assets never reach the inventory callback (e.g. automation disabled).
         missing_accounts = {
             str(account.id): account
             for account in Account.objects.filter(
@@ -433,9 +458,9 @@ class BaseChangeSecretPushManager(AccountBasePlaybookManager):
                 )
             if username:
                 host_label += f' (ID: {account_id})'
-            error = str(_(
-                'Account not found, inactive, or not eligible for this task'
-            ))
+            error = str(_('The asset was not prepared for this task. Check the asset and platform automation settings.'))
+            if not account:
+                error = str(_('Account not found'))
             self.summary['fail_accounts'] += 1
             self.result['fail_accounts'].append({
                 **self.get_asset_result_metadata(account.asset if account else None),
@@ -446,6 +471,17 @@ class BaseChangeSecretPushManager(AccountBasePlaybookManager):
             })
             self.print_inventory_host_error(host_label, error)
         return runners
+
+    def print_summary(self) -> None:
+        records = {str(record.id): record for record in self.name_record_mapper.values()}
+        success, failed, unverified = self.get_record_result_counts(records.values())
+        # Inventory errors can occur before a record is created.
+        failed = max(failed, self.summary.get('fail_accounts', 0))
+        skipped = self.summary.get('skipped_accounts', 0)
+        self.print_result_summary(
+            success, failed, unverified, total=success + failed + unverified + skipped,
+            include_unverified=True, skipped=skipped,
+        )
 
     @staticmethod
     def save_record(record):
