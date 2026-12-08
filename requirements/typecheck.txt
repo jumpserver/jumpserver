@@ -2,7 +2,7 @@ celery==5.6.0
 django==5.2.17
 django-filter==24.3
 django-stubs==5.2.9
-djangorestframework==3.17.2
+djangorestframework==3.18.2
 djangorestframework-stubs==3.16.9
 drf-spectacular==0.29.0
 geoip2==4.8.0
