@@ -8,4 +8,4 @@ drf-spectacular==0.29.0
 geoip2==4.8.0
 py-ip2region==3.0.6
 pyright==1.1.414
-requests==2.32.4
+requests==2.33.0
