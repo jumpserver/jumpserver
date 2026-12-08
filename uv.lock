@@ -2134,12 +2134,6 @@ wheels = [
 ]
 
 [[package]]
-name = "ipip-ipdb"
-version = "1.6.1"
-source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
-sdist = { url = "https://mirrors.aliyun.com/pypi/packages/7a/11/ce5a155b2997ed3f622ad545e2c5c02a2b0bd886bbfdd98e63df33b50e22/ipip-ipdb-1.6.1.tar.gz", hash = "sha256:4f396f8f8b1a2fc7fe3c41e1b05b479aac9aa1bc310b5b0182dbaa5376dc0bb9" }
-
-[[package]]
 name = "ipy"
 version = "1.1"
 source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
@@ -2408,7 +2402,6 @@ dependencies = [
     { name = "gunicorn" },
     { name = "httpx" },
     { name = "hvac" },
-    { name = "ipip-ipdb" },
     { name = "ipy" },
     { name = "itsdangerous" },
     { name = "itypes" },
@@ -2436,6 +2429,7 @@ dependencies = [
     { name = "premailer" },
     { name = "psutil" },
     { name = "psycopg2-binary" },
+    { name = "py-ip2region" },
     { name = "pyasn1" },
     { name = "pycountry" },
     { name = "pycparser" },
@@ -2598,7 +2592,6 @@ requires-dist = [
     { name = "gunicorn", specifier = "==23.0.0" },
     { name = "httpx", specifier = ">=0.27.0" },
     { name = "hvac", specifier = "==1.1.1" },
-    { name = "ipip-ipdb", specifier = "==1.6.1" },
     { name = "ipy", specifier = "==1.1" },
     { name = "itsdangerous", specifier = "==1.1.0" },
     { name = "itypes", specifier = "==1.2.0" },
@@ -2626,6 +2619,7 @@ requires-dist = [
     { name = "premailer", specifier = "==3.10.0" },
     { name = "psutil", specifier = "==5.9.5" },
     { name = "psycopg2-binary", specifier = "==2.9.12" },
+    { name = "py-ip2region", specifier = "==3.0.6" },
     { name = "pyasn1", specifier = "==0.6.5" },
     { name = "pycountry", specifier = ">=24.6.1" },
     { name = "pycparser", specifier = "==2.21" },
@@ -3756,6 +3750,15 @@ source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
 sdist = { url = "https://mirrors.aliyun.com/pypi/packages/cd/05/0a34433a064256a578f1783a10da6df098ceaa4a57bbeaa96a6c0352786b/pure_eval-0.2.3.tar.gz", hash = "sha256:5f4e983f40564c576c7c8635ae88db5956bb2229d7e9237d03b3c0b0190eaf42" }
 wheels = [
     { url = "https://mirrors.aliyun.com/pypi/packages/8e/37/efad0257dc6e593a18957422533ff0f87ede7c9c6ea010a2177d738fb82f/pure_eval-0.2.3-py3-none-any.whl", hash = "sha256:1db8e35b67b3d218d818ae653e27f06c3aa420901fa7b081ca98cbedc874e0d0" },
+]
+
+[[package]]
+name = "py-ip2region"
+version = "3.0.6"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/ff/f0/eb0391aa7412f74bccd39a8c206b46f0e21c0b556e5d073a75381ed70455/py_ip2region-3.0.6.tar.gz", hash = "sha256:d02e5731adb64aa640701ba8ca62273055b4f8ee4e19d8fe57d56865e2878d8c" }
+wheels = [
+    { url = "https://mirrors.aliyun.com/pypi/packages/35/bd/458c269892659b7ebdfe3b27b32bc7980d8aeb0ff759fc93873f805dc45b/py_ip2region-3.0.6-py3-none-any.whl", hash = "sha256:c39ecbe7a5a34a5fac902551c8e718dfe8256b79980ef91ec61d509178a0f03e" },
 ]
 
 [[package]]

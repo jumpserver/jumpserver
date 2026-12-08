@@ -33,6 +33,7 @@ RUN set -ex \
     && export SECRET_KEY=$(head -c100 < /dev/urandom | base64 | tr -dc A-Za-z0-9 | head -c 48) \
     && . /opt/py3/bin/activate \
     && uv pip install --extra-index-url https://pypi.org/simple/ -r pyproject.toml \
+    && bash requirements/static_files.sh \
     && rm -rf /root/.cache/ \
     && cd apps \
     && python manage.py compilemessages
