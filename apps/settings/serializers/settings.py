@@ -4,6 +4,7 @@ from django.utils.translation import gettext_noop, gettext_lazy as _
 from rest_framework import serializers
 
 from common.utils import i18n_fmt
+from ..const import AUTH_PRIVATE_KEY_FIELDS, SERVICE_SECRET_FIELDS
 from .auth import (
     LDAPSettingSerializer, OIDCSettingSerializer, KeycloakSettingSerializer,
     CASSettingSerializer, RadiusSettingSerializer, FeiShuSettingSerializer,
@@ -24,8 +25,20 @@ from .terminal import TerminalSettingSerializer
 
 __all__ = [
     'BaseSerializerWithFieldLabel',
+    'ServiceSecretClearSerializer',
     'SettingsSerializer',
 ]
+
+
+class ServiceSecretClearSerializer(serializers.Serializer):
+    allowed_fields = {**SERVICE_SECRET_FIELDS, **AUTH_PRIVATE_KEY_FIELDS}
+    category = serializers.ChoiceField(choices=tuple(allowed_fields))
+    field = serializers.ChoiceField(choices=[name for names in allowed_fields.values() for name in names])
+
+    def validate(self, attrs):
+        if attrs['field'] not in self.allowed_fields[attrs['category']]:
+            raise serializers.ValidationError({'field': _('Unknown field')})
+        return attrs
 
 
 class BaseSerializerWithFieldLabel:
@@ -100,3 +113,13 @@ class SettingsSerializer(
 ):
     PREFIX_TITLE = _('Setting')
     CACHE_KEY = 'SETTING_FIELDS_MAPPING'
+    # Credential metadata is only available on the corresponding auth settings API.
+    AUTH_LDAP_BIND_PASSWORD_CONFIGURED = None
+    AUTH_LDAP_CACERT_SUMMARY = None
+    AUTH_LDAP_CERT_SUMMARY = None
+    AUTH_LDAP_KEY_SUMMARY = None
+    AUTH_OPENID_CACERT_SUMMARY = None
+    AUTH_OAUTH2_CACERT_SUMMARY = None
+    SAML2_IDP_METADATA_CACERT_SUMMARY = None
+    SAML2_SP_CERT_SUMMARY = None
+    SAML2_SP_KEY_SUMMARY = None

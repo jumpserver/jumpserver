@@ -1,6 +1,8 @@
 import copy
+from collections.abc import Collection
 from datetime import datetime
 from itertools import chain
+from typing import Any
 
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
 from django.core.exceptions import ObjectDoesNotExist
@@ -8,10 +10,13 @@ from django.db import models
 from django.db.models import F, Value, CharField
 from django.db.models.functions import Concat
 from django.utils import translation
+from django.utils.crypto import salted_hmac
+from django.utils.encoding import force_bytes
 
 from common.db.fields import RelatedManager
 from common.utils import validate_ip, get_ip_city, get_logger
 from common.utils.timezone import as_current_tz
+from settings.const import AUDIT_SECRET_NAMES
 from .const import DEFAULT_CITY, ActivityChoices as LogChoice
 from .handler import create_or_update_operate_log
 from .models import ActivityLog
@@ -33,9 +38,9 @@ def write_login_log(*args, **kwargs):
 
 
 def _get_instance_field_value(
-        instance, include_model_fields,
-        model_need_continue_fields, exclude_fields=None
-):
+        instance: models.Model, include_model_fields: bool,
+        model_need_continue_fields: Collection[str], exclude_fields: Collection[str] | None = None
+) -> dict[str, dict[str, Any]]:
     data = {}
     opts = getattr(instance, '_meta', None)
     if opts is not None:
@@ -88,10 +93,18 @@ def _get_instance_field_value(
                 value = [str(v) for v in value.all()]
             elif isinstance(f, GenericForeignKey):
                 continue
+            column = getattr(f, 'column', '')
+            if (
+                column == 'value' and opts.label_lower == 'settings.setting'
+                and getattr(instance, 'name', None) in AUDIT_SECRET_NAMES
+            ):
+                # Compare opaque fingerprints so rotating a secret still emits
+                # an event. Keep its stored value out of the diff cache and
+                # route the final log through the existing secret redactor.
+                column = 'secret'
+                value = salted_hmac('audits.auth-setting', force_bytes(value)).hexdigest()
             try:
-                data.setdefault(
-                    str(f.verbose_name), {'name': getattr(f, 'column', ''), 'value': value}
-                )
+                data.setdefault(str(f.verbose_name), {'name': column, 'value': value})
             except Exception as e:
                 print(f.__dict__)
                 raise e

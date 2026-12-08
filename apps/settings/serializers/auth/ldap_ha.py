@@ -37,7 +37,7 @@ class LDAPHASettingSerializer(LDAPSerializerMixin, serializers.Serializer):
         help_text=_('Binding Distinguished Name')
     )
     AUTH_LDAP_HA_BIND_PASSWORD = EncryptedField(
-        max_length=1024, required=False, label=_('Password'),
+        max_length=1024, required=False, allow_blank=True, label=_('Password'),
         help_text=_('Binding password')
     )
     AUTH_LDAP_HA_SEARCH_OU = serializers.CharField(
@@ -68,7 +68,7 @@ class LDAPHASettingSerializer(LDAPSerializerMixin, serializers.Serializer):
         label=_('Crontab')
     )
     AUTH_LDAP_HA_SYNC_INTERVAL = serializers.IntegerField(
-        required=False, default=24, allow_null=True, label=_('Interval')
+        required=False, default=24, allow_null=True, label=_('Sync interval')
     )
     AUTH_LDAP_HA_CONNECT_TIMEOUT = serializers.IntegerField(
         min_value=1, max_value=300,
@@ -82,21 +82,20 @@ class LDAPHASettingSerializer(LDAPSerializerMixin, serializers.Serializer):
         min_value=0, max_value=3600 * 24 * 30 * 12,
         default=0,
         required=False, label=_('User DN cache timeout (s)'),
-        help_text=_(
-            'Caching the User DN obtained during user login authentication can effectively'
-            'improve the speed of user authentication., 0 means no cache<br>'
-            'If the user OU structure has been adjusted, click Submit to clear the user DN cache'
-        )
+        help_text=_('Cache the user’s DN to reduce lookups at sign-in. Set to 0 to disable caching')
     )
     AUTH_LDAP_HA_SEARCH_PAGED_SIZE = serializers.IntegerField(
         required=False, label=_('Search paged size (piece)')
     )
     AUTH_LDAP_HA_SYNC_RECEIVERS = serializers.ListField(
-        required=False, label=_('Recipient'), max_length=36
+        required=False, label=_('Sync report recipients'), max_length=36
     )
 
     AUTH_LDAP_HA = serializers.BooleanField(required=False, label=_('LDAP HA'))
-    AUTH_LDAP_HA_SYNC_ORG_IDS = OrgListField()
+    AUTH_LDAP_HA_SYNC_ORG_IDS = OrgListField(
+        label=_('Sync to organizations'),
+        help_text=_('Scheduled sync adds LDAP users to the selected organizations.')
+    )
     AUTH_LDAP_HA_START_TLS = serializers.BooleanField(
         required=False, label=_('StartTLS'),
         help_text=_('Use StartTLS to upgrade ldap:// connections to TLS')
@@ -116,6 +115,13 @@ class LDAPHASettingSerializer(LDAPSerializerMixin, serializers.Serializer):
         label=_('Client private key'),
         help_text=_('Client private key for mutual TLS (optional)')
     )
+
+    AUTH_LDAP_HA_BIND_PASSWORD_CONFIGURED = serializers.SerializerMethodField(
+        method_name='get_bind_password_configured'
+    )
+    AUTH_LDAP_HA_CACERT_SUMMARY = serializers.SerializerMethodField(method_name='get_ca_summary')
+    AUTH_LDAP_HA_CERT_SUMMARY = serializers.SerializerMethodField(method_name='get_cert_summary')
+    AUTH_LDAP_HA_KEY_SUMMARY = serializers.SerializerMethodField(method_name='get_key_summary')
 
     category = User.Source.ldap_ha.value
     periodic_key = 'AUTH_LDAP_HA_SYNC_IS_PERIODIC'

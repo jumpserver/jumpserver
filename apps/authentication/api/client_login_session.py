@@ -73,7 +73,7 @@ class ClientSessionRevokeView(ClientSessionStatusView):
 
 
 class ClientUnlockSerializer(serializers.Serializer):
-    password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
+    password = serializers.CharField(trim_whitespace=False, write_only=True)
     lock_version = serializers.RegexField(r'\A[0-9a-f]{32}\Z', write_only=True)
 
 

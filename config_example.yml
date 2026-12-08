@@ -309,6 +309,9 @@ REDIS_PORT: 6379
 # SSH_CA_OPENBAO_TTL: 300
 # SSH_CA_OPENBAO_TIMEOUT: 10
 # SSH_CA_OPENBAO_VERIFY_TLS: true
+# Optional: system, custom_ca or none (insecure). When unset, the legacy
+# verification flag and configured CA determine the verification mode.
+# SSH_CA_OPENBAO_CERT_VERIFY_MODE: system
 # Optional PEM CA certificate used to verify an external OpenBao server.
 # SSH_CA_OPENBAO_CACERT_CONTENT: |
 #   -----BEGIN CERTIFICATE-----

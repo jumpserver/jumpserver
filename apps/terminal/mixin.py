@@ -1,3 +1,4 @@
+import json
 import os
 import re
 
@@ -16,24 +17,19 @@ class LokiMixin:
         return get_loki_client()
 
     @staticmethod
-    def _escape_loki_regex(value):
-        # 转义 \ " { } | = ~ ! 等 LogQL stream selector 特殊字符
-        return re.sub(r'([\\"{}\[\]|=~!()])', r"\\\1", str(value))
-
-    @staticmethod
-    def _escape_loki_filter(value):
-        # 转义 line filter 中的 \ 和 " 防止逃逸
-        return str(value).replace("\\", "\\\\").replace('"', '\\"')
-
-    @classmethod
-    def create_loki_query(cls, components, search):
+    def create_loki_query(components, search):
         stream_selector = '{component!=""}'
         if components:
-            escaped = cls._escape_loki_regex(components)
-            stream_selector = '{component=~"%s"}' % escaped
-        escaped_search = cls._escape_loki_filter(search)
-        query = f'{stream_selector} |="{escaped_search}"'
-        return query
+            # Only the separator in "core|jms_core" is a regex operator.
+            names = [name.strip() for name in str(components).split('|') if name.strip()]
+            # Never turn a separators-only filter into an empty matcher.
+            pattern = '|'.join(map(re.escape, names or [str(components)]))
+            stream_selector = '{component=~%s}' % json.dumps(pattern, ensure_ascii=False)
+        if not search:
+            return f'{stream_selector} |=""'
+        # Loki supports case-insensitive matching on regex filters. Keep the keyword literal.
+        keyword = '(?i)' + re.escape(str(search))
+        return f'{stream_selector} |~{json.dumps(keyword, ensure_ascii=False)}'
 
 
 class ManifestI18nMixin:
