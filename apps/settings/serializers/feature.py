@@ -320,11 +320,12 @@ class SSHCAOpenBaoSerializer(serializers.Serializer):
             attrs['SSH_CA_OPENBAO_VERIFY_TLS'] = trust.mode != CertificateVerifyMode.none
         return attrs
 
-    def connection_config(self):
-        data = {**self.instance, **self.validated_data}
+    def connection_config(self) -> SimpleNamespace:
+        current = self.instance or {}
+        data = {**current, **self.validated_data}
         for field in ('SSH_CA_OPENBAO_TOKEN', 'SSH_CA_OPENBAO_CACERT_CONTENT'):
             if not data.get(field):
-                data[field] = self.instance[field]
+                data[field] = current[field]
         return SimpleNamespace(**data, SSH_CA_OPENBAO_CACERT_FILE=settings.SSH_CA_OPENBAO_CACERT_FILE)
 
 

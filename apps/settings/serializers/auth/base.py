@@ -30,9 +30,10 @@ class AuthSecretConfiguredField(serializers.BooleanField):
     def __init__(self):
         super().__init__(read_only=True, source='*')
 
-    def to_representation(self, instance):
+    def to_representation(self, instance: dict[str, Any]) -> bool:
         # Ordinary updates preserve omitted and empty secrets. SettingsApi
         # builds its PATCH response before it writes the new credentials.
+        assert self.field_name is not None
         name = self.field_name.removesuffix('_CONFIGURED')
         submitted = getattr(self.parent, '_validated_data', {})
         return bool(submitted.get(name) or instance.get(name))

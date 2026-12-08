@@ -29,7 +29,7 @@ def _public_key_algorithm(certificate):
     return type(key).__name__.removesuffix('PublicKey')
 
 
-def certificate_summary(content, filename=''):
+def certificate_summary(content: str, filename: str | None = '') -> dict[str, object]:
     """Validate a PEM trust bundle and expose metadata, never the PEM itself."""
     if 'PRIVATE KEY-----' in content:
         raise serializers.ValidationError(_('A CA certificate must not contain a private key'))

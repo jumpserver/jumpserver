@@ -1,7 +1,10 @@
+from types import SimpleNamespace
+
 from django.utils.translation import gettext_lazy as _
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.generics import GenericAPIView
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -16,9 +19,10 @@ class SSHCAOpenBaoTestingAPI(GenericAPIView):
     serializer_class = serializers.SSHCAOpenBaoSerializer
     rbac_perms = {'POST': 'settings.change_vault'}
 
-    def get_config(self, request):
-        current = get_ssh_ca_settings(self.serializer_class().fields)
-        serializer = self.get_serializer(current, data=request.data)
+    def get_config(self, request: Request) -> SimpleNamespace:
+        serializer = self.get_serializer(data=request.data)
+        assert isinstance(serializer, serializers.SSHCAOpenBaoSerializer)
+        serializer.instance = get_ssh_ca_settings(serializer.fields)
         serializer.is_valid(raise_exception=True)
         config = serializer.connection_config()
         if not config.SSH_CA_OPENBAO_ADDR:

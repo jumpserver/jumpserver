@@ -14,7 +14,9 @@ from rest_framework import generics
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
+from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.serializers import BaseSerializer, CharField, Serializer
 from rest_framework.views import APIView
 
 from common.permissions import IsValidLicense
@@ -246,17 +248,21 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
             context['email_settings'] = get_email_tls_settings()
         return context
 
-    def get_serializer(self, *args, **kwargs):
+    def get_serializer(self, *args: object, **kwargs: object) -> BaseSerializer:
         serializer = super().get_serializer(*args, **kwargs)
+        if not isinstance(serializer, Serializer):
+            return serializer
         # Limit status metadata to each dedicated settings endpoint. Neither
         # the aggregate serializer nor connection tests should expose it.
         category = self.get_category()
         for name in AUTH_SECRET_FIELDS.get(category, ()) + SERVICE_SECRET_FIELDS.get(category, ()):
             # Only report credentials exposed by the current provider's form.
-            if name in serializer.fields:
-                if category == 'sms':
-                    serializer.fields[name].allow_blank = True
-                serializer.fields[f'{name}_CONFIGURED'] = serializers.AuthSecretConfiguredField()
+            field = serializer.fields.get(name)
+            if field is None:
+                continue
+            if category == 'sms' and isinstance(field, CharField):
+                field.allow_blank = True
+            serializer.fields[f'{name}_CONFIGURED'] = serializers.AuthSecretConfiguredField()
         return serializer
 
     category_parameters = [
@@ -353,7 +359,17 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
         category = self.get_category()
         category_setting_updated.send(sender=self.__class__, category=category, serializer=serializer)
 
-    def perform_update(self, serializer):
+    @staticmethod
+    def revalidate_settings(serializer: Serializer) -> None:
+        data = serializer.validated_data
+        refreshed = serializer.validate(dict(data))
+        data.clear()
+        data.update(refreshed)
+
+    def perform_update(self, serializer: BaseSerializer) -> None:
+        # SettingsApi.get_object() supplies a mutable snapshot for every update.
+        if not isinstance(serializer, Serializer) or not isinstance(serializer.instance, dict):
+            raise TypeError('Settings updates require a serializer bound to a settings dictionary.')
         category = self.get_category()
         if category in AUTH_SECRET_FIELDS or category in AUTH_PRIVATE_KEY_FIELDS or category == 'keycloak':
             with settings_lock(category), transaction.atomic():
@@ -361,7 +377,7 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
                 serializer.instance.update(secret_overrides(category, serializer.fields))
                 if category in ('oidc', 'keycloak'):
                     serializer.instance.update(get_oidc_tls_settings(from_db=True))
-                    serializer._validated_data = serializer.validate(dict(serializer.validated_data))
+                    self.revalidate_settings(serializer)
                 self.save_settings(serializer)
             return
         if self.get_category() == 'email_content':
@@ -383,14 +399,14 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
                 serializer.instance['EMAIL_HOST_PASSWORD_CONFIGURED'] = email_password_configured()
                 # A clear operation may have committed after initial validation.
                 # Recheck omitted dependencies before writing a concurrent PATCH.
-                serializer._validated_data = serializer.validate(dict(serializer.validated_data))
+                self.revalidate_settings(serializer)
                 self.save_settings(serializer)
             return
         if category in SERVICE_SECRET_FIELDS:
             with settings_lock(category):
                 if category == 'ssh_ca':
                     serializer.instance = self.get_object()
-                    serializer._validated_data = serializer.validate(dict(serializer.validated_data))
+                    self.revalidate_settings(serializer)
                 else:
                     serializer.instance.update(secret_overrides(category, serializer.fields))
                 self.save_general_settings(serializer)
@@ -537,8 +553,10 @@ class SettingsApi(generics.RetrieveUpdateAPIView):
                     'VAULT_OPENBAO_MOUNT_POINT': f'Migrate OpenBao data failed: {e}'
                 }) from e
 
-    def clean_ldap_user_dn_cache(self):
-        del_count = cache.delete_pattern(f'django_auth_{self.get_category()}.user_dn.*')
+    def clean_ldap_user_dn_cache(self) -> None:
+        # delete_pattern is provided by django-redis through Django's cache proxy.
+        delete_pattern = getattr(cache, 'delete_pattern')
+        del_count = delete_pattern(f'django_auth_{self.get_category()}.user_dn.*')
         logger.debug(f'clear LDAP user_dn_cache count={del_count}')
 
 
@@ -558,7 +576,7 @@ class ServiceSecretClearAPI(APIView):
                 self.permission_classes = (RBACPermission, IsValidLicense)
         super().check_permissions(request)
 
-    def post(self, request):
+    def post(self, request: Request) -> Response:
         category, field = self.secret['category'], self.secret['field']
         storage_category = category
         with settings_lock(category), ExitStack() as stack:
@@ -568,7 +586,7 @@ class ServiceSecretClearAPI(APIView):
                 from accounts.tasks.vault import VAULT_TRANSFER_LOCK_NAME
 
                 provider = serializers.active_vault_form_serializer()()
-                if field not in provider.fields:
+                if field not in provider.fields or not provider.provider_category:
                     raise ValidationError({'field': _('Unknown field')})
                 storage_category = provider.provider_category
                 # Do not invalidate the credentials used by an ongoing transfer.

@@ -1,4 +1,6 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 from django.conf import settings
 
@@ -22,11 +24,11 @@ class SSHCATrust:
     builtin_only: bool
 
 
-def ssh_ca_trust(config, changes=None):
+def ssh_ca_trust(config: object, changes: Mapping[str, Any] | None = None) -> SSHCATrust:
     """Resolve the same OpenBao trust source for the form, connection test and signer."""
     changes = changes or {}
 
-    def current(name, default=''):
+    def current(name: str, default: str | bool = '') -> Any:
         if isinstance(config, dict):
             return config.get(name, getattr(settings, name, default))
         return getattr(config, name, default)

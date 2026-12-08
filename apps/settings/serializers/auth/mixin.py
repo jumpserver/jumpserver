@@ -7,6 +7,7 @@ from settings.ldap_tls import LDAPTLSUtil
 
 
 class LDAPSerializerMixin:
+    category: str
     cert_content_suffixes = ('_CACERT_CONTENT', '_CERT_CONTENT', '_KEY_CONTENT')
 
     def _secret(self, instance, suffix):

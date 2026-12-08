@@ -28,10 +28,10 @@ _ALGORITHMS = {
 # RSA validation can be expensive. Cache only the digest and public metadata of
 # the last LDAP key in this worker, never the PEM or a parsed private key.
 _summary_lock = Lock()
-_last_summary = (None, None)
+_last_summary: tuple[bytes, dict[str, object]] | None = None
 
 
-def _parse_summary(pem):
+def _parse_summary(pem: bytes) -> dict[str, object]:
     header = pem.partition(b'\n')[0].strip()
     if header not in _FORMATS or pem.count(b'-----BEGIN ') != 1:
         return {'invalid': True}
@@ -51,7 +51,7 @@ def _parse_summary(pem):
     }
 
 
-def ldap_key_summary(content):
+def ldap_key_summary(content: str | None) -> dict[str, object] | None:
     """Expose only public key metadata, even for malformed or encrypted legacy keys."""
     global _last_summary
     if not content:
@@ -61,7 +61,8 @@ def ldap_key_summary(content):
     pem = content.strip().encode('ascii')
     digest = sha256(pem).digest()
     with _summary_lock:
-        if digest != _last_summary[0]:
+        if _last_summary is None or digest != _last_summary[0]:
+            summary: dict[str, object]
             try:
                 summary = _parse_summary(pem)
             except (TypeError, ValueError, UnsupportedAlgorithm):
