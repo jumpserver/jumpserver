@@ -3,6 +3,7 @@ import math
 import socket
 import time
 from datetime import datetime, timezone
+from typing import Any
 from uuid import uuid4
 
 from django.core.cache import cache
@@ -51,7 +52,7 @@ def stale_snapshot(cached, error):
     return data
 
 
-def safe_task(task):
+def safe_task(task: dict[str, Any]) -> dict[str, Any]:
     started = task.get('time_start')
     return {
         'id': str(task.get('id') or '')[:128],
@@ -61,6 +62,7 @@ def safe_task(task):
         'eta': str(task.get('eta') or '')[:64] or None,
         'routing_key': str(task.get('routing_key') or '')[:128] or None,
         'definition_id': None,
+        'can_stop': task.get('can_stop') is True,
     }
 
 
