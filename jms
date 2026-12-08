@@ -42,7 +42,6 @@ except ImportError as e:
 
 try:
     from jumpserver.const import CONFIG
-    from common.utils.file import download_file
     from common.utils import make_dirs
 except ImportError as e:
     print("Import error: {}".format(e))
@@ -113,47 +112,9 @@ def compile_i18n_file():
 
 
 def download_ip_db() -> None:
-    import hashlib
-    from common.utils.ip.geoip.const import (
-        DB_FILENAME as GEOLITE_FILENAME, DB_URL as GEOLITE_URL, DB_SHA256 as GEOLITE_SHA256,
-    )
-    from common.utils.ip.ip2region.const import DB_BASE_URL, DB_SHA256, get_db_filename
-
+    from common.utils.ip.download import download_ip_databases
     db_base_dir = os.path.join(APP_DIR, 'common', 'utils', 'ip')
-    db_path_url_mapper = {
-        ('geoip', GEOLITE_FILENAME): GEOLITE_URL,
-    }
-    expected_hashes = {('geoip', GEOLITE_FILENAME): GEOLITE_SHA256}
-    for version, checksum in DB_SHA256.items():
-        key = ('ip2region', get_db_filename(version))
-        db_path_url_mapper[key] = f'{DB_BASE_URL}/ip2region_v{version}.xdb'
-        expected_hashes[key] = checksum
-
-    for p, src in db_path_url_mapper.items():
-        path = os.path.join(db_base_dir, *p)
-        system_path = os.path.join(settings.DATA_DIR, 'system', p[-1])
-        if os.path.isfile(system_path):
-            path = system_path
-        checksum = expected_hashes.get(p)
-        if os.path.isfile(path) and os.path.getsize(path) > 1000:
-            if not checksum:
-                continue
-            with open(path, 'rb') as f:
-                if hashlib.file_digest(f, 'sha256').hexdigest() == checksum:
-                    continue
-        print("Download ip db: {}".format(path))
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        temporary_path = path + '.tmp'
-        try:
-            download_file(src, temporary_path)
-            if checksum:
-                with open(temporary_path, 'rb') as f:
-                    if hashlib.file_digest(f, 'sha256').hexdigest() != checksum:
-                        raise ValueError(f'IP database checksum mismatch: {src}')
-            os.replace(temporary_path, path)
-        finally:
-            if os.path.exists(temporary_path):
-                os.unlink(temporary_path)
+    download_ip_databases(db_base_dir)
 
 
 def install_builtin_applets():

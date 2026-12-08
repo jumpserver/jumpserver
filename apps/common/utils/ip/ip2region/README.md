@@ -24,6 +24,10 @@ Lookup first checks `DATA_DIR/system/<filename>`, then this directory. An old
 versioned XDB files from `ip2region-20261208.tar.gz` into `DATA_DIR/system/` and
 restart Core workers. The archive also includes source and checksum metadata
 and the upstream license.
+Valid custom XDB files in `DATA_DIR/system/` are never overwritten by startup.
+Invalid overrides fall back to the bundled copy; if no valid XDB is available,
+lookups fall back to GeoLite2. Shared database downloads use unique temporary
+files and publish readable (`0644`) files only after checksum verification.
 
 To publish a new snapshot:
 
@@ -42,4 +46,5 @@ running services do not fetch upstream data automatically.
 
 Regression sample: `120.235.190.31` resolves to `广州` (raw database result:
 `中国|广东省|广州市|移动|CN`). City names omit a trailing `市` to retain the
-format of historical login logs.
+format of historical login logs. Two-character city names such as `芒市` are
+preserved.

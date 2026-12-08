@@ -18,6 +18,9 @@ The build script and `jms` startup downloader use the same versioned OSS URL
 and verify SHA-256 before replacing files. Old unversioned files are not used.
 For an offline deployment, place the versioned local file in `DATA_DIR/system/`
 and restart Core workers. Otherwise, lookup uses the copy in this directory.
+Valid custom databases in `DATA_DIR/system/` are accepted without matching the
+bundled snapshot checksum and are never overwritten by startup. Invalid
+overrides fall back to the bundled copy, including during offline startup.
 
 For a new snapshot, validate the MMDB metadata and representative IPv4/IPv6
 lookups with the installed `geoip2` client, publish to a new OSS version prefix,

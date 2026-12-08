@@ -98,6 +98,8 @@ def get_ip_city(ip: str) -> str:
         address = ip_address(ip.strip())
     except ValueError:
         return _("Invalid ip")
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+        address = address.ipv4_mapped
     if address.is_private:
         return _('LAN')
     ip = str(address)

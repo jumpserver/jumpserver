@@ -58,6 +58,7 @@ for file in $to_files; do
   # Check if the file already exists
   file_path="${BASE_DIR}/$file"
   if [ -f "$file_path" ] && { [ -z "$checksum" ] || verify_checksum "$file_path" "$checksum"; }; then
+    chmod 0644 "$file_path" 2>/dev/null || test -r "$file_path"
     echo "File $file already exists, skipping download."
     continue
   fi
@@ -67,6 +68,7 @@ for file in $to_files; do
   if [[ "$1" == "static" && -f "$static_path" ]] && { [ -z "$checksum" ] || verify_checksum "$static_path" "$checksum"; }; then
     echo "File $file already exists in static path, copy it."
     cp -f "$static_path" "$file_path"
+    chmod 0644 "$file_path"
     continue
   fi
 
@@ -75,8 +77,9 @@ for file in $to_files; do
   trap 'rm -f "$temporary_path"' EXIT
   wget "$url" -O "$temporary_path"
   if [ -n "$checksum" ]; then
-    verify_checksum "$temporary_path" "$checksum"
+    verify_checksum "$temporary_path" "$checksum" || { echo "Checksum mismatch: $url" >&2; exit 1; }
   fi
+  chmod 0644 "$temporary_path"
   mv -f "$temporary_path" "$file_path"
   trap - EXIT
 
@@ -85,6 +88,7 @@ for file in $to_files; do
     echo "Copy to static"
     mkdir -p "$(dirname "$static_path")"
     cp -f "$file_path" "$static_path"
+    chmod 0644 "$static_path"
   fi
 done
 
