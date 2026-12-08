@@ -12731,6 +12731,22 @@ msgstr "不能修改內置報表模板"
 msgid "Builtin report template can not be deleted"
 msgstr "不能刪除內置報表模板"
 
+#: reports/api/delivery.py:165
+msgid "Invalid PDF file."
+msgstr "PDF 檔案無效。"
+
+#: reports/models.py:52
+msgid "Report subscription"
+msgstr "報表訂閱"
+
+#: reports/serializers/delivery.py:47
+msgid "Select a PDF file up to 10 MB."
+msgstr "請選擇不超過 10 MB 的 PDF 檔案。"
+
+#: reports/services/delivery.py:35
+msgid "Select active users with email addresses in this organization."
+msgstr "請選擇目前組織中已啟用且已設定電子郵件地址的使用者。"
+
 #: reports/audit_contract.py:5 reports/services/audit_data.py:1091
 msgid "Management Summary and Recommendations"
 msgstr "管理摘要與建議"

@@ -13400,6 +13400,22 @@ msgstr "No se puede modificar una plantilla de informe integrada"
 msgid "Builtin report template can not be deleted"
 msgstr "No se puede eliminar una plantilla de informe integrada"
 
+#: reports/api/delivery.py:165
+msgid "Invalid PDF file."
+msgstr "El archivo PDF no es válido."
+
+#: reports/models.py:52
+msgid "Report subscription"
+msgstr "Suscripción a informes"
+
+#: reports/serializers/delivery.py:47
+msgid "Select a PDF file up to 10 MB."
+msgstr "Selecciona un archivo PDF de hasta 10 MB."
+
+#: reports/services/delivery.py:35
+msgid "Select active users with email addresses in this organization."
+msgstr "Selecciona usuarios activos de esta organización que tengan una dirección de correo electrónico."
+
 #: reports/audit_contract.py:5 reports/services/audit_data.py:1091
 msgid "Management Summary and Recommendations"
 msgstr "Resumen ejecutivo y recomendaciones"

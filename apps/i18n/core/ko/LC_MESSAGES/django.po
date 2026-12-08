@@ -13003,6 +13003,22 @@ msgstr "내장 보고서 템플릿은 수정할 수 없습니다"
 msgid "Builtin report template can not be deleted"
 msgstr "내장 보고서 템플릿은 삭제할 수 없습니다"
 
+#: reports/api/delivery.py:165
+msgid "Invalid PDF file."
+msgstr "유효하지 않은 PDF 파일입니다."
+
+#: reports/models.py:52
+msgid "Report subscription"
+msgstr "보고서 구독"
+
+#: reports/serializers/delivery.py:47
+msgid "Select a PDF file up to 10 MB."
+msgstr "10 MB 이하의 PDF 파일을 선택하세요."
+
+#: reports/services/delivery.py:35
+msgid "Select active users with email addresses in this organization."
+msgstr "이 조직의 활성 사용자 중 이메일 주소가 등록된 사용자를 선택하세요."
+
 #: reports/audit_contract.py:5 reports/services/audit_data.py:1091
 msgid "Management Summary and Recommendations"
 msgstr "관리 요약 및 권장 사항"
