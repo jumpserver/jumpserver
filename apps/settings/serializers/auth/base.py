@@ -1,10 +1,42 @@
+from typing import Any
+
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
+from cryptography.exceptions import UnsupportedAlgorithm
+
+from settings.certificates import certificate_summary
+from settings.const import AUTH_SECRET_FIELDS, AUTH_SECRET_NAMES
+from settings.ldap_key import ldap_key_summary
 
 __all__ = [
     'AuthSettingSerializer',
+    'AuthSecretClearSerializer',
+    'AuthSecretConfiguredField',
     'OrgListField'
 ]
+
+
+class AuthSecretClearSerializer(serializers.Serializer):
+    category = serializers.ChoiceField(choices=tuple(AUTH_SECRET_FIELDS))
+    field = serializers.ChoiceField(choices=sorted(AUTH_SECRET_NAMES))
+
+    def validate(self, attrs):
+        if attrs['field'] not in AUTH_SECRET_FIELDS[attrs['category']]:
+            raise serializers.ValidationError({'category': _('Invalid settings category.')})
+        return attrs
+
+
+class AuthSecretConfiguredField(serializers.BooleanField):
+    def __init__(self):
+        super().__init__(read_only=True, source='*')
+
+    def to_representation(self, instance: dict[str, Any]) -> bool:
+        # Ordinary updates preserve omitted and empty secrets. SettingsApi
+        # builds its PATCH response before it writes the new credentials.
+        assert self.field_name is not None
+        name = self.field_name.removesuffix('_CONFIGURED')
+        submitted = getattr(self.parent, '_validated_data', {})
+        return bool(submitted.get(name) or instance.get(name))
 
 
 class AuthSettingSerializer(serializers.Serializer):
@@ -20,8 +52,8 @@ class AuthSettingSerializer(serializers.Serializer):
     AUTH_DINGTALK = serializers.BooleanField(default=False, label=_('DingTalk Auth'))
     AUTH_FEISHU = serializers.BooleanField(default=False, label=_('FeiShu Auth'))
     AUTH_LARK = serializers.BooleanField(default=False, label=_('Lark Auth'))
-    AUTH_WECOM = serializers.BooleanField(default=False, label=_('Slack Auth'))
-    AUTH_SLACK = serializers.BooleanField(default=False, label=_('WeCom Auth'))
+    AUTH_WECOM = serializers.BooleanField(default=False, label=_('WeCom Auth'))
+    AUTH_SLACK = serializers.BooleanField(default=False, label=_('Slack Auth'))
     AUTH_SSO = serializers.BooleanField(default=False, label=_("SSO Auth"))
     AUTH_PASSKEY = serializers.BooleanField(default=False, label=_("Passkey Auth"))
     AUTH_UKEY = serializers.BooleanField(default=False, label=_("UKey Auth"))
@@ -48,14 +80,39 @@ class AuthSettingSerializer(serializers.Serializer):
 
 
 class OrgListField(serializers.ListField):
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         defaults = {
             'required': False,
-            'label': _('Organization'),
+            'label': _('Organizations to join on first sign-in'),
             'help_text': _(
-                'When you create a user, you associate the user to the organization of your choice. '
-                'Users always belong to the Default organization.'
+                'New users automatically join these organizations on first sign-in. Existing users are unaffected.'
             )
         }
         defaults.update(kwargs)
         super().__init__(**defaults)
+
+
+class AuthMaterialSummaryField(serializers.Field):
+    """Read-only public metadata for a write-only authentication setting."""
+
+    def __init__(self, content_field, *, private_key=False):
+        super().__init__(read_only=True, source='*')
+        self.content_field = content_field
+        self.private_key = private_key
+
+    def to_representation(self, instance):
+        # SettingsApi serializes the response before persisting the changes.
+        submitted = getattr(self.parent, '_validated_data', {})
+        content = submitted.get(self.content_field) or instance.get(self.content_field)
+        if not content:
+            return None
+        if self.private_key:
+            # UKey can use a passphrase. Never decrypt a protected key to show a preview.
+            if 'BEGIN ENCRYPTED PRIVATE KEY' in content or 'Proc-Type: 4,ENCRYPTED' in content:
+                return {'encrypted': True}
+            return ldap_key_summary(content)
+        try:
+            return certificate_summary(content, filename=None)
+        except (serializers.ValidationError, UnsupportedAlgorithm, ValueError):
+            # An older unsupported file must not prevent loading the form.
+            return {'invalid': True, 'certificates': []}

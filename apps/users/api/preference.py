@@ -49,6 +49,14 @@ class PreferenceApi(generics.RetrieveUpdateAPIView):
     def get_serializer_class(self):
         return CATEGORY_SERIALIZERS.get(self.category)
 
+    def options(self, request, *args, **kwargs):
+        response = super().options(request, *args, **kwargs)
+        # Use the same defaults and representation as a reset, including
+        # administrator-defined terminal settings and language aliases.
+        serializer = self.get_serializer()
+        response.data['defaults'] = serializer.to_representation(self.get_field_defaults(serializer))
+        return response
+
     def get_field_defaults(self, serializer):
         field_defaults = {}
         fields = serializer.get_fields()

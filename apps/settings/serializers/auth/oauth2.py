@@ -4,7 +4,7 @@ from rest_framework import serializers
 
 from common.serializers.fields import EncryptedField
 from common.utils import static_or_direct
-from .base import OrgListField
+from .base import AuthMaterialSummaryField, OrgListField
 from ..tls import CertificateVerifyMode, validate_ca_certificate
 
 __all__ = [
@@ -66,6 +66,7 @@ class OAuth2SettingSerializer(serializers.Serializer):
     AUTH_OAUTH2_CACERT_CONFIGURED = serializers.SerializerMethodField(
         method_name='get_ca_configured'
     )
+    AUTH_OAUTH2_CACERT_SUMMARY = AuthMaterialSummaryField('AUTH_OAUTH2_CACERT_CONTENT')
     AUTH_OAUTH2_PROVIDER_END_SESSION_ENDPOINT = serializers.CharField(
         required=False, allow_blank=True, max_length=1024, label=_('End session endpoint')
     )

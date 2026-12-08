@@ -316,6 +316,7 @@ class Config(dict):
         'SSH_CA_OPENBAO_TTL': 300,
         'SSH_CA_OPENBAO_TIMEOUT': 10,
         'SSH_CA_OPENBAO_VERIFY_TLS': True,
+        'SSH_CA_OPENBAO_CERT_VERIFY_MODE': '',  # Infer from the legacy flag and CA when unset.
         'SSH_CA_OPENBAO_CACERT_CONTENT': '',
         'SSH_CA_OPENBAO_CACERT_FILE': '',
         'SSH_CA_OPENBAO_SOURCE_ADDRESS': '',
@@ -393,12 +394,14 @@ class Config(dict):
         # OpenID 公有配置参数 (version <= 1.5.8 或 version >= 1.5.8)
         'AUTH_OPENID': False,
         'BASE_SITE_URL': None,
-        'AUTH_OPENID_CLIENT_ID': 'client-id',
-        'AUTH_OPENID_CLIENT_SECRET': 'client-secret',
+        'AUTH_OPENID_CLIENT_ID': '',
+        'AUTH_OPENID_CLIENT_SECRET': '',
         # https://openid.net/specs/openid-connect-core-1_0.html#ClientAuthentication
         'AUTH_OPENID_CLIENT_AUTH_METHOD': 'client_secret_basic',
         'AUTH_OPENID_SHARE_SESSION': True,
-        'AUTH_OPENID_IGNORE_SSL_VERIFICATION': True,
+        'AUTH_OPENID_IGNORE_SSL_VERIFICATION': False,
+        'AUTH_OPENID_CERT_VERIFY_MODE': '',  # Unset: honor legacy verification settings.
+        'AUTH_OPENID_CACERT_CONTENT': '',
         'AUTH_OPENID_USER_ATTR_MAP': {
             'name': 'name', 'username': 'preferred_username', 'email': 'email'
         },
@@ -412,7 +415,7 @@ class Config(dict):
         'AUTH_OPENID_PROVIDER_JWKS_ENDPOINT': 'https://oidc.example.com/jwks',
         'AUTH_OPENID_PROVIDER_USERINFO_ENDPOINT': 'https://oidc.example.com/userinfo',
         'AUTH_OPENID_PROVIDER_END_SESSION_ENDPOINT': 'https://oidc.example.com/logout',
-        'AUTH_OPENID_PROVIDER_SIGNATURE_ALG': 'HS256',
+        'AUTH_OPENID_PROVIDER_SIGNATURE_ALG': 'RS256',
         'AUTH_OPENID_PROVIDER_SIGNATURE_KEY': None,
         'AUTH_OPENID_SCOPES': 'openid profile email',
         'AUTH_OPENID_ID_TOKEN_MAX_AGE': 600,
@@ -471,6 +474,8 @@ class Config(dict):
             "security": {
             }
         },
+        # An unset source preserves URL-first lookup with XML fallback for older settings.
+        'SAML2_IDP_METADATA_SOURCE': '',
         'SAML2_IDP_METADATA_URL': '',
         'SAML2_IDP_METADATA_XML': '',
         'SAML2_IDP_METADATA_CERT_VERIFY_MODE': 'system',
@@ -487,7 +492,7 @@ class Config(dict):
         'AUTH_OAUTH2_PROVIDER': 'OAuth2',
         'AUTH_OAUTH2_USE_STATE': True,
         'AUTH_OAUTH2_ALWAYS_UPDATE_USER': True,
-        'AUTH_OAUTH2_CLIENT_ID': 'client-id',
+        'AUTH_OAUTH2_CLIENT_ID': '',
         'AUTH_OAUTH2_SCOPE': '',
         'AUTH_OAUTH2_CLIENT_SECRET': '',
         'AUTH_OAUTH2_LOGOUT_COMPLETELY': True,

@@ -2242,8 +2242,7 @@ msgstr "変更後に接続を確認"
 #: accounts/models/automations/check_account.py:19
 #: accounts/models/automations/gather_account.py:134
 #: accounts/serializers/automations/change_secret.py:138
-#: settings/serializers/auth/ldap.py:120
-#: settings/serializers/auth/ldap_ha.py:95 settings/serializers/msg.py:64
+#: settings/serializers/msg.py:64
 msgid "Recipient"
 msgstr "受信者"
 
@@ -8224,7 +8223,7 @@ msgstr "エージェント MCP クライアント"
 #: terminal/serializers/agent.py:12
 #: xpack/plugins/cloud/serializers/account_attrs.py:50
 msgid "Client ID"
-msgstr "クライアントID"
+msgstr "クライアント ID"
 
 #: authentication/api/agent_client_user.py:48 users/notifications.py:214
 msgid "Expiration date"
@@ -8644,7 +8643,7 @@ msgstr "顔認証"
 #: authentication/const.py:40 settings/serializers/auth/radius.py:14
 #: settings/serializers/auth/radius.py:16
 msgid "Radius"
-msgstr "Radius"
+msgstr "RADIUS"
 
 #: authentication/const.py:41 settings/serializers/auth/radius.py:27
 msgid "RADIUS Push"
@@ -9238,9 +9237,8 @@ msgstr "ロックの種類"
 
 #: authentication/notifications.py:58
 #: authentication/templates/authentication/_msg_login_blocked.html:7
-#: settings/serializers/security.py:82 settings/serializers/security.py:92
 msgid "Login failures count"
-msgstr "ユーザーログインの失敗数を制限する"
+msgstr "ログイン失敗回数"
 
 #: authentication/notifications.py:59
 #: authentication/templates/authentication/_msg_login_blocked.html:8
@@ -10528,7 +10526,7 @@ msgstr "ランタイムストレージのリビジョンが変更されました
 #: chat_ai/apps.py:7 rbac/tree.py:44 settings/serializers/feature.py:367
 #: settings/serializers/feature.py:370
 msgid "Chat AI"
-msgstr "チャットAI"
+msgstr "AI アシスタント"
 
 #: chat_ai/authentication.py:21
 msgid "Invalid Chat AI delegation credential."
@@ -11852,7 +11850,6 @@ msgid "Periodic run"
 msgstr "定期実行"
 
 #: ops/mixin.py:36 ops/mixin.py:113 ops/mixin.py:172
-#: settings/serializers/auth/ldap.py:96 settings/serializers/auth/ldap_ha.py:71
 #: xpack/plugins/cloud/models.py:180
 msgid "Interval"
 msgstr "間隔"
@@ -11861,7 +11858,7 @@ msgstr "間隔"
 #: settings/serializers/auth/ldap.py:93 settings/serializers/auth/ldap_ha.py:68
 #: xpack/plugins/cloud/models.py:178
 msgid "Crontab"
-msgstr "含む"
+msgstr "crontab 式"
 
 #: ops/mixin.py:43 ops/mixin.py:177
 msgid "Start Datetime"
@@ -11890,7 +11887,7 @@ msgstr "Crontabの分は「*」を含めることができません。"
 #: ops/mixin.py:208 settings/serializers/auth/mixin.py:16
 #: xpack/plugins/cloud/serializers/task.py:314
 msgid "Require interval or crontab setting"
-msgstr "定期的または定期的に設定を行う必要があります"
+msgstr "実行間隔または crontab 式を指定してください。"
 
 #: ops/models/adhoc.py:20
 msgid "Pattern"
@@ -12406,8 +12403,7 @@ msgstr "組織を選択してから保存してください"
 #: orgs/mixins/models.py:58 orgs/mixins/serializers.py:25 orgs/models.py:91
 #: perms/templates/perms/_msg_asset_permission_expire_soon.html:11
 #: rbac/const.py:7 rbac/models/rolebinding.py:57
-#: rbac/serializers/rolebinding.py:44 settings/serializers/auth/base.py:54
-#: terminal/notifications.py:311
+#: rbac/serializers/rolebinding.py:44 terminal/notifications.py:311
 #: terminal/templates/terminal/_msg_command_warning.html:27
 #: terminal/templates/terminal/_msg_session_sharing.html:14
 #: tickets/models/ticket/general.py:308 tickets/reporting.py:87
@@ -14621,6 +14617,11 @@ msgstr ""
 msgid "Invalid settings category."
 msgstr "設定カテゴリが無効です。"
 
+#: settings/api/settings.py:577
+msgid ""
+"Wait for account sync or restore to finish before clearing this credential."
+msgstr "アカウントの同期または復元が完了してから、この認証情報を削除してください。"
+
 #: settings/api/settings.py:358
 msgid ""
 "Set an explicit OpenBao address in the SSH CA settings before changing the "
@@ -14740,7 +14741,7 @@ msgstr "CAS 認証"
 
 #: settings/serializers/auth/base.py:16
 msgid "OPENID Auth"
-msgstr "OPENID 認証"
+msgstr "OIDC 認証"
 
 #: settings/serializers/auth/base.py:17
 msgid "SAML2 Auth"
@@ -14760,17 +14761,17 @@ msgstr "DingTalk 認証"
 
 #: settings/serializers/auth/base.py:21
 msgid "FeiShu Auth"
-msgstr "飛本 認証"
+msgstr "Feishu 認証"
 
 #: settings/serializers/auth/base.py:22
 msgid "Lark Auth"
 msgstr "Lark 認証"
 
-#: settings/serializers/auth/base.py:23
+#: settings/serializers/auth/base.py:55
 msgid "Slack Auth"
 msgstr "Slack 認証"
 
-#: settings/serializers/auth/base.py:24
+#: settings/serializers/auth/base.py:54
 msgid "WeCom Auth"
 msgstr "企業微信 認証"
 
@@ -14784,11 +14785,11 @@ msgstr "Passkey 認証"
 
 #: settings/serializers/auth/base.py:27
 msgid "UKey Auth"
-msgstr "Passkey 認証"
+msgstr "UKey 認証"
 
 #: settings/serializers/auth/base.py:29
 msgid "Email suffix"
-msgstr "メールのサフィックス"
+msgstr "既定のメールドメイン"
 
 #: settings/serializers/auth/base.py:31
 msgid ""
@@ -14796,10 +14797,7 @@ msgid ""
 "authentication service platform does not return the user's email "
 "information, the system will automatically create the user using this email "
 "suffix"
-msgstr ""
-"第三者ユーザーの認証が成功した後、第三者認証サービスプラットフォームがユー"
-"ザーのメール情報を返さなかった場合、システムは自動的にこのメールのサフィック"
-"スでユーザーを作成します"
+msgstr "認証プロバイダーからメールアドレスが提供されない場合、このドメインを使ってユーザーのメールアドレスを生成します"
 
 #: settings/serializers/auth/base.py:38
 msgid "Forgot Password URL"
@@ -14811,24 +14809,24 @@ msgstr "ユーザーログイン画面に表示するパスワード再設定リ
 
 #: settings/serializers/auth/base.py:42
 msgid "Login redirection"
-msgstr "ログインリダイレクト通知を有効化"
+msgstr "ログイン時のリダイレクト通知"
 
 #: settings/serializers/auth/base.py:44
 msgid ""
 "Should an flash page be displayed before the user is redirected to third-"
 "party authentication when the administrator enables third-party redirect "
 "authentication"
-msgstr ""
-"管理者が第三者へのリダイレクトの認証を有効にした場合、ユーザーが第三者の認証"
-"にリダイレクトされる前に Flash ページを表示するかどうか"
+msgstr "外部認証ページに自動で移動する前に 3 秒間のカウントダウンを表示し、ユーザーが移動をキャンセルできるようにします"
 
-#: settings/serializers/auth/base.py:56
+#: settings/serializers/auth/base.py:85
+msgid "Organizations to join on first sign-in"
+msgstr "初回ログイン時に参加する組織"
+
+#: settings/serializers/auth/base.py:86
 msgid ""
-"When you create a user, you associate the user to the organization of your "
-"choice. Users always belong to the Default organization."
-msgstr ""
-"ユーザーを作成するときは、そのユーザーを選択した組織に関連付けます。ユーザー"
-"は常にデフォルト組織に属します。"
+"New users automatically join these organizations on first sign-in. Existing "
+"users are unaffected."
+msgstr "新規ユーザーは、この方法で初めてログインするときに、選択した組織に自動的に追加されます。既存のユーザーには影響しません。"
 
 #: settings/serializers/auth/cas.py:12 settings/serializers/auth/cas.py:14
 msgid "CAS"
@@ -14841,12 +14839,12 @@ msgstr "サーバーアドレス"
 
 #: settings/serializers/auth/cas.py:18
 msgid "Proxy Server"
-msgstr "コールバックアドレス"
+msgstr "コールバックのベース URL"
 
 #: settings/serializers/auth/cas.py:21 settings/serializers/auth/oauth2.py:73
 #: settings/serializers/auth/saml2.py:60
 msgid "Logout completely"
-msgstr "同期ログアウト"
+msgstr "両方のサービスからログアウトする"
 
 #: settings/serializers/auth/cas.py:22
 msgid "When the user signs out, they also be logged out from the CAS server"
@@ -14867,7 +14865,7 @@ msgstr "属性マッピングを有効化"
 #: settings/serializers/auth/saml2.py:53 settings/serializers/auth/slack.py:18
 #: settings/serializers/auth/wecom.py:18
 msgid "User attribute"
-msgstr "属性マッピング"
+msgstr "ユーザー属性のマッピング"
 
 #: settings/serializers/auth/cas.py:36
 msgid ""
@@ -14889,7 +14887,7 @@ msgstr "アプリケーションキー"
 #: settings/serializers/auth/feishu.py:16 settings/serializers/auth/lark.py:15
 #: settings/serializers/auth/sms.py:73 settings/serializers/auth/wecom.py:15
 msgid "App Secret"
-msgstr "アプリケーションシークレット"
+msgstr "アプリシークレット"
 
 #: settings/serializers/auth/dingtalk.py:16
 msgid "Dingtalk"
@@ -14933,39 +14931,38 @@ msgstr "LDAP"
 
 #: settings/serializers/auth/ldap.py:58
 msgid "LDAP server URI"
-msgstr "FIDOサーバーID"
+msgstr "LDAP サーバーの URI"
 
 #: settings/serializers/auth/ldap.py:61 settings/serializers/auth/ldap_ha.py:36
 msgid "Bind DN"
-msgstr "DN のバインド"
+msgstr "バインド DN"
 
 #: settings/serializers/auth/ldap.py:62 settings/serializers/auth/ldap_ha.py:37
 msgid "Binding Distinguished Name"
-msgstr "バインドディレクトリ管理者"
+msgstr "ディレクトリの検索に使うアカウントの識別名（DN）を入力してください。"
 
 #: settings/serializers/auth/ldap.py:66 settings/serializers/auth/ldap_ha.py:41
 msgid "Binding password"
-msgstr "古いパスワード"
+msgstr "バインドパスワード"
 
 #: settings/serializers/auth/ldap.py:69 settings/serializers/auth/ldap_ha.py:44
 msgid "Search OU"
-msgstr "システムアーキテクチャ"
+msgstr "検索ベース（OU）"
 
 #: settings/serializers/auth/ldap.py:71 settings/serializers/auth/ldap_ha.py:46
 msgid ""
 "User Search Base, if there are multiple OUs, you can separate them with the "
 "`|` symbol"
-msgstr ""
-"ユーザー検索ライブラリ、複数のOUがある場合は`|`の記号で分けることができます"
+msgstr "ユーザー検索の起点となるベース DN を入力してください。複数指定する場合は `|` で区切ります。"
 
 #: settings/serializers/auth/ldap.py:75 settings/serializers/auth/ldap_ha.py:50
 msgid "Search filter"
-msgstr "ユーザー検索フィルター"
+msgstr "検索フィルター"
 
 #: settings/serializers/auth/ldap.py:76 settings/serializers/auth/ldap_ha.py:51
 #, python-format
 msgid "Selection could include (cn|uid|sAMAccountName=%(user)s)"
-msgstr "選択は (cnまたはuidまたはsAMAccountName)=%(user)s)"
+msgstr "LDAP フィルターでは、ログイン時に入力されたユーザー名を %(user)s で指定します。"
 
 #: settings/serializers/auth/ldap.py:81 settings/serializers/auth/ldap_ha.py:56
 msgid ""
@@ -14979,7 +14976,7 @@ msgstr ""
 #: settings/serializers/auth/oauth2.py:85 settings/serializers/auth/oidc.py:117
 #: settings/serializers/auth/saml2.py:63
 msgid "Always update user"
-msgstr "常にユーザーを更新"
+msgstr "ログイン時にユーザー情報を更新する"
 
 #: settings/serializers/auth/ldap.py:100
 #: settings/serializers/auth/ldap_ha.py:75
@@ -14989,37 +14986,51 @@ msgstr "接続タイムアウト (秒)"
 #: settings/serializers/auth/ldap.py:103
 #: settings/serializers/auth/ldap_ha.py:78
 msgid "Strict sync"
-msgstr "厳格モード"
+msgstr "厳密な同期"
 
 #: settings/serializers/auth/ldap.py:104
 #: settings/serializers/auth/ldap_ha.py:79
 msgid ""
 "In strict mode, users not found in LDAP will be disabled during full or "
 "automatic sync"
-msgstr ""
-"厳格モードを有効にすると、LDAPに見つからないユーザーの全権または自動同期が無"
-"効になります。"
+msgstr "全件インポート時や定期同期時に、ディレクトリに存在しない AD/LDAP ユーザーを無効にします。"
 
 #: settings/serializers/auth/ldap.py:109
 #: settings/serializers/auth/ldap_ha.py:84
 msgid "User DN cache timeout (s)"
 msgstr "User DN キャッシュの有効期限 (秒)"
 
-#: settings/serializers/auth/ldap.py:111
+#: settings/serializers/auth/ldap.py:104
+#: settings/serializers/auth/ldap_ha.py:71
+msgid "Sync interval"
+msgstr "同期間隔"
+
+#: settings/serializers/auth/ldap.py:124
+#: settings/serializers/auth/ldap_ha.py:91
+msgid "Sync report recipients"
+msgstr "同期結果の通知先"
+
+#: settings/serializers/auth/ldap.py:129
+#: settings/serializers/auth/ldap_ha.py:96
+msgid "Sync to organizations"
+msgstr "同期先の組織"
+
+#: settings/serializers/auth/ldap.py:130
+#: settings/serializers/auth/ldap_ha.py:97
+msgid "Scheduled sync adds LDAP users to the selected organizations."
+msgstr "定期同期時に LDAP ユーザーを選択した組織に追加します。"
+
+#: settings/serializers/auth/ldap.py:118
+#: settings/serializers/auth/ldap_ha.py:85
 msgid ""
-"Caching the User DN obtained during user login authentication can "
-"effectively improve the speed of user authentication., 0 means no "
-"cache<br>If the user OU structure has been adjusted, click Submit to clear "
-"the user DN cache"
-msgstr ""
-"ユーザーがログイン認証時にクエリした User DN をキャッシュすると、ユーザー認証"
-"の速度を効果的に改善できます。<br>ユーザーの OU 構造が調整された場合は、提出"
-"をクリックしてユーザーの DN キャッシュをクリアできます。"
+"Cache the user’s DN to reduce lookups at sign-in. Set to 0 to disable "
+"caching"
+msgstr "ログイン時の検索回数を減らすため、ユーザー DN をキャッシュします。0 に設定するとキャッシュが無効になります。"
 
 #: settings/serializers/auth/ldap.py:117
 #: settings/serializers/auth/ldap_ha.py:92
 msgid "Search paged size (piece)"
-msgstr "ページサイズを検索 (じょう)"
+msgstr "検索結果の 1 ページあたりの件数"
 
 #: settings/serializers/auth/ldap.py:126
 #: settings/serializers/auth/ldap_ha.py:101
@@ -15059,22 +15070,11 @@ msgstr "クライアント秘密鍵（相互 TLS 用、任意）"
 #: settings/serializers/auth/ldap_ha.py:29
 #: settings/serializers/auth/ldap_ha.py:98
 msgid "LDAP HA"
-msgstr "LDAP 認証"
+msgstr "LDAP HA"
 
 #: settings/serializers/auth/ldap_ha.py:33
 msgid "LDAP HA server URI"
-msgstr "LDAP HA サービスドメイン名"
-
-#: settings/serializers/auth/ldap_ha.py:86
-msgid ""
-"Caching the User DN obtained during user login authentication can "
-"effectivelyimprove the speed of user authentication., 0 means no cache<br>If "
-"the user OU structure has been adjusted, click Submit to clear the user DN "
-"cache"
-msgstr ""
-"ユーザーがログイン認証時にクエリされた User DN をキャッシュすることで、ユー"
-"ザー認証の速度を効果的に向上させることができます<br>ユーザーの OU 構造が調整"
-"された場合は、送信をクリックして User DN のキャッシュをクリアできます"
+msgstr "LDAP HA サーバーの URI"
 
 #: settings/serializers/auth/oauth2.py:30
 msgid "Service provider"
@@ -15084,19 +15084,19 @@ msgstr "サービスプロバイダー"
 #: settings/serializers/auth/slack.py:15 settings/serializers/feature.py:307
 #: xpack/plugins/cloud/serializers/account_attrs.py:53
 msgid "Client Secret"
-msgstr "クライアント秘密"
+msgstr "クライアントシークレット"
 
 #: settings/serializers/auth/oauth2.py:42 settings/serializers/auth/oidc.py:81
 msgid "Authorization endpoint"
-msgstr "認証エンドポイントアドレス"
+msgstr "認可エンドポイント"
 
 #: settings/serializers/auth/oauth2.py:45 settings/serializers/auth/oidc.py:84
 msgid "Token endpoint"
-msgstr "プロバイダートークンエンドポイント"
+msgstr "トークンエンドポイント"
 
 #: settings/serializers/auth/oauth2.py:52 settings/serializers/auth/oidc.py:90
 msgid "Userinfo endpoint"
-msgstr "プロバイダーuserinfoエンドポイント"
+msgstr "UserInfo エンドポイント"
 
 #: settings/serializers/auth/oauth2.py:57 settings/serializers/auth/saml2.py:29
 #: settings/serializers/msg.py:80
@@ -15114,7 +15114,7 @@ msgstr "システム信頼ストアに加えて追加で信頼するPEM CA証明
 
 #: settings/serializers/auth/oauth2.py:70 settings/serializers/auth/oidc.py:93
 msgid "End session endpoint"
-msgstr "プロバイダーのセッション終了エンドポイント"
+msgstr "セッション終了エンドポイント"
 
 #: settings/serializers/auth/oauth2.py:74
 msgid "When the user signs out, they also be logged out from the OAuth2 server"
@@ -15142,7 +15142,7 @@ msgstr "OIDC"
 
 #: settings/serializers/auth/oidc.py:17
 msgid "Base site URL"
-msgstr "ベースサイトのアドレス"
+msgstr "サイト URL"
 
 #: settings/serializers/auth/oidc.py:18
 msgid "The current site's URL is used to construct the callback address"
@@ -15150,7 +15150,7 @@ msgstr "現在のサイトのURLはコールバックアドレスを構築する
 
 #: settings/serializers/auth/oidc.py:21
 msgid "Client Id"
-msgstr "クライアントID"
+msgstr "クライアント ID"
 
 #: settings/serializers/auth/oidc.py:34
 msgid "Share session"
@@ -15174,7 +15174,7 @@ msgstr "有効 PKCE"
 
 #: settings/serializers/auth/oidc.py:47
 msgid "Code challenge method"
-msgstr "検証コード方式"
+msgstr "PKCE コードチャレンジ方式"
 
 #: settings/serializers/auth/oidc.py:55
 msgid "Use Keycloak"
@@ -15194,23 +15194,19 @@ msgstr "レルム名"
 
 #: settings/serializers/auth/oidc.py:71
 msgid "OpenID Connect"
-msgstr "OpenID 接続する"
+msgstr "OpenID Connect"
 
 #: settings/serializers/auth/oidc.py:74
 msgid "Provider endpoint"
-msgstr "プロバイダーエンドポイント"
+msgstr "発行者 URL"
 
-#: settings/serializers/auth/oidc.py:76
-msgid ""
-"The issuer URL of the OpenID Provider, used to discover its configuration "
-"via the `$PROVIDER_ENDPOINT/.well-known/openid-configuration` endpoint."
-msgstr ""
-"OpenIDプロバイダーの発行者URLは、\"$PROVIDER_ENDPOINT/.well-known/openid-"
-"configuration\"エンドポイントを介してその構成を発見するために使用されます。"
+#: settings/serializers/auth/oidc.py:114
+msgid "The issuer URL must match the iss claim in the ID token"
+msgstr "ID トークンの iss クレームと完全に一致する発行者 URL を入力してください。"
 
 #: settings/serializers/auth/oidc.py:87
 msgid "JWKS endpoint"
-msgstr "プロバイダーjwksエンドポイント"
+msgstr "JWKS エンドポイント"
 
 #: settings/serializers/auth/oidc.py:96
 msgid "Signature algorithm"
@@ -15218,7 +15214,7 @@ msgstr "プロビダーサインalg"
 
 #: settings/serializers/auth/oidc.py:99
 msgid "Signing key"
-msgstr "プロバイダ署名キー"
+msgstr "署名鍵"
 
 #: settings/serializers/auth/oidc.py:102
 msgid "Scopes"
@@ -15226,19 +15222,19 @@ msgstr "スコープ"
 
 #: settings/serializers/auth/oidc.py:105
 msgid "ID Token max age (s)"
-msgstr "IDトークンの最大年齢 (秒)"
+msgstr "ID トークンの最大有効期間（秒）"
 
 #: settings/serializers/auth/oidc.py:108
 msgid "ID Token include claims"
-msgstr "IDトークンにはクレームが含まれます"
+msgstr "ID トークンからユーザー情報を取得する"
 
 #: settings/serializers/auth/oidc.py:111
 msgid "Use state"
-msgstr "使用状態"
+msgstr "state を検証する"
 
 #: settings/serializers/auth/oidc.py:114
 msgid "Use nonce"
-msgstr "Nonceを使用"
+msgstr "nonce を検証する"
 
 #: settings/serializers/auth/passkey.py:12
 msgid "Only SSL domain can use passkey auth"
@@ -15246,7 +15242,7 @@ msgstr "SSLドメインのみがパスキー認証を使用できます"
 
 #: settings/serializers/auth/passkey.py:15
 msgid "FIDO Server ID"
-msgstr "FIDOサーバーID"
+msgstr "パスキーを使用できるドメイン"
 
 #: settings/serializers/auth/passkey.py:17
 msgid ""
@@ -15259,11 +15255,11 @@ msgstr ""
 
 #: settings/serializers/auth/passkey.py:22
 msgid "FIDO Server name"
-msgstr "FIDOサーバー名"
+msgstr "サイトの表示名"
 
 #: settings/serializers/auth/radius.py:23
 msgid "OTP in RADIUS"
-msgstr "Radius のOTP"
+msgstr "RADIUS ワンタイムパスワードを使用する"
 
 #: settings/serializers/auth/radius.py:24
 msgid "* Using OTP in RADIUS means users can employ RADIUS as a method for MFA"
@@ -15300,9 +15296,13 @@ msgstr "RADIUS プッシュのトリガーは 128 バイト以内にしてくだ
 msgid "SAML2"
 msgstr "SAML2"
 
+#: settings/serializers/auth/saml2.py:22
+msgid "IdP metadata source"
+msgstr "IdP メタデータの取得元"
+
 #: settings/serializers/auth/saml2.py:21
 msgid "IDP Metadata URL"
-msgstr "IDP Metadataアドレス"
+msgstr "IdP メタデータの URL"
 
 #: settings/serializers/auth/saml2.py:24
 msgid "IDP Metadata XML"
@@ -15310,19 +15310,25 @@ msgstr "IDP メタデータ XML"
 
 #: settings/serializers/auth/saml2.py:30
 msgid "Controls verification when downloading IDP Metadata"
-msgstr "IDP メタデータのダウンロード時の検証を制御します"
+msgstr "IdP メタデータのダウンロード時にサーバー証明書を検証する方法を選択します。"
 
 #: settings/serializers/auth/saml2.py:42
 msgid "SP advanced settings"
-msgstr "詳細設定"
+msgstr "サービスプロバイダーの詳細設定"
+
+#: settings/serializers/auth/saml2.py:50
+msgid ""
+"Configure the organization details in the service provider’s metadata and "
+"the signing and validation rules for SAML sign-in."
+msgstr "サービスプロバイダーのメタデータに表示する組織情報と、SAML ログイン時の署名および検証のルールを設定します。"
 
 #: settings/serializers/auth/saml2.py:46
 msgid "SP private key"
-msgstr "SP プライベートキー"
+msgstr "サービスプロバイダーの秘密鍵"
 
 #: settings/serializers/auth/saml2.py:50
 msgid "SP cert"
-msgstr "SP 証明書"
+msgstr "サービスプロバイダーの証明書"
 
 #: settings/serializers/auth/saml2.py:55
 msgid ""
@@ -15338,7 +15344,7 @@ msgstr "ユーザーがログアウトすると、SAML2サーバーからもロ�
 
 #: settings/serializers/auth/slack.py:16
 msgid "Client bot Token"
-msgstr "クライアントボットのトークン"
+msgstr "ボットトークン"
 
 #: settings/serializers/auth/slack.py:20
 msgid ""
@@ -15419,7 +15425,7 @@ msgstr "企業コード(SP id)"
 
 #: settings/serializers/auth/sms.py:84
 msgid "Shared secret"
-msgstr "パスワードを共有する(Shared secret)"
+msgstr "共有シークレット"
 
 #: settings/serializers/auth/sms.py:86
 msgid "Original number"
@@ -15567,19 +15573,19 @@ msgstr ""
 
 #: settings/serializers/basic.py:22
 msgid "User guide url"
-msgstr "ユーザーガイドurl"
+msgstr "ユーザーガイドの URL"
 
 #: settings/serializers/basic.py:23
 msgid "User first login update profile done redirect to it"
-msgstr "ユーザーの最初のログイン更新プロファイルがリダイレクトされました"
+msgstr "初回ログイン時にプロフィールの入力が完了すると、この URL に移動します。"
 
 #: settings/serializers/basic.py:26
 msgid "Global org display"
-msgstr "グローバル組織名"
+msgstr "グローバル組織の表示名"
 
 #: settings/serializers/basic.py:27
 msgid "The name of global organization to display"
-msgstr "表示するグローバル組織の名前"
+msgstr "グローバル組織の表示名を設定します。既定の表示名は「グローバル組織」です。"
 
 #: settings/serializers/basic.py:30
 msgid "Document URL"
@@ -15588,9 +15594,7 @@ msgstr "ドキュメントリンク"
 #: settings/serializers/basic.py:32
 msgid ""
 "Document URL refers to the address in the top navigation bar Help - Document"
-msgstr ""
-"ドキュメントURLは、上部ナビゲーションバーのアドレスを指します。ヘルプ - ド"
-"キュメント"
+msgstr "上部ナビゲーションバーの「ヘルプ → 文書」のリンク先です。"
 
 #: settings/serializers/basic.py:35
 msgid "Support URL"
@@ -15599,8 +15603,7 @@ msgstr "サポートリンク"
 #: settings/serializers/basic.py:37
 msgid ""
 "Support URL refers to the address in the top navigation bar Help - Support"
-msgstr ""
-"サポートURLは、上部ナビゲーションバーのアドレスを指します。ヘルプ - サポート"
+msgstr "上部ナビゲーションバーの「ヘルプ → サポート」のリンク先です。"
 
 #: settings/serializers/basic.py:50
 msgid "Agent MCP requires an HTTP or HTTPS Site URL."
@@ -15616,15 +15619,15 @@ msgstr "定時清掃"
 
 #: settings/serializers/cleaning.py:14
 msgid "Login log retention days"
-msgstr "ログインログ保持日数"
+msgstr "ユーザーのログインログ保持日数"
 
 #: settings/serializers/cleaning.py:18
 msgid "Task log retention days"
-msgstr "タスクログ保持日数"
+msgstr "システムタスクのログ保持日数"
 
 #: settings/serializers/cleaning.py:22
 msgid "Operate log retention days"
-msgstr "アクションログ保持日数"
+msgstr "ユーザーの操作ログ保持日数"
 
 #: settings/serializers/cleaning.py:26
 msgid "Password change log retention days"
@@ -15632,7 +15635,7 @@ msgstr "ユーザー変更パスワードログ保持日数"
 
 #: settings/serializers/cleaning.py:30
 msgid "FTP log retention days"
-msgstr "アップロードダウンロード記録保持日数"
+msgstr "ファイルのアップロード・ダウンロード履歴の保持日数"
 
 #: settings/serializers/cleaning.py:34
 msgid "Cloud sync task history retention days"
@@ -15644,23 +15647,21 @@ msgstr "作業実行履歴保持日数"
 
 #: settings/serializers/cleaning.py:42
 msgid "Activity log retention days"
-msgstr "活動記録保持日数"
+msgstr "リソースのアクティビティ履歴の保持日数"
 
 #: settings/serializers/cleaning.py:45
 msgid "Session log retention days"
-msgstr "セッションログ保持日数"
+msgstr "資産セッションの記録の保持日数"
 
 #: settings/serializers/cleaning.py:47
 msgid ""
 "Session, record, command will be delete if more than duration, only in "
 "database, OSS will not be affected."
-msgstr ""
-"この期間を超えるセッション、録音、およびコマンド レコードは削除されます (デー"
-"タベースのバックアップに影響し、OSS などには影響しません)"
+msgstr "保存期間を過ぎた資産セッションの記録、コマンド履歴、ローカルの録画を削除します。外部オブジェクトストレージの録画は保持されます。"
 
 #: settings/serializers/cleaning.py:52
 msgid "Change secret and push record retention days"
-msgstr "アカウント変更パスワードプッシュ記録保持日数"
+msgstr "アカウントのパスワード変更・プッシュ履歴の保持日数"
 
 #: settings/serializers/cleaning.py:56
 msgid "Application record retention days"
@@ -15719,11 +15720,11 @@ msgstr "有効化 Vault"
 
 #: settings/serializers/feature.py:173
 msgid "Vault provider"
-msgstr "プロバイダー"
+msgstr "アカウントの外部ストレージサービスの種類"
 
 #: settings/serializers/feature.py:177
 msgid "Record limit"
-msgstr "記録制限"
+msgstr "認証情報の履歴保持数"
 
 #: settings/serializers/feature.py:179
 msgid ""
@@ -15732,9 +15733,8 @@ msgid ""
 "accounts that exceed the predetermined number. If the value reaches or "
 "exceeds 999 (default), no historical account deletion will be performed"
 msgstr ""
-"特定の値が 999 未満の場合、システムは毎晩自動的にタスクを実行します。つまり、"
-"所定の数を超える履歴アカウントを確認して削除します。 値が 999 以上の場合、履"
-"歴アカウントの削除は実行されません。"
+"毎日午前 2 "
+"時に、各アカウントの上限を超えた古いバージョンと、外部ストレージ内の対応する認証情報を削除します。現行バージョンは上限に含まれません。999（既定値）に設定すると自動削除が無効になります。"
 
 #: settings/serializers/feature.py:191 settings/serializers/feature.py:235
 msgid "OpenBao address"
@@ -15839,7 +15839,7 @@ msgstr ""
 
 #: settings/serializers/feature.py:429
 msgid "Attachment retention days"
-msgstr "添付ファイルの保持日数"
+msgstr "チケット添付ファイルの保持日数"
 
 #: settings/serializers/feature.py:430
 msgid "How many days to keep ticket attachments before automatic cleanup"
@@ -15855,7 +15855,7 @@ msgstr "ログインせずに直接承認チケットを許可します"
 
 #: settings/serializers/feature.py:440
 msgid "Asset application scope"
-msgstr "資産の申請範囲"
+msgstr "表示する資産の範囲"
 
 #: settings/serializers/feature.py:442
 msgid ""
@@ -15878,7 +15878,7 @@ msgstr ""
 
 #: settings/serializers/feature.py:452
 msgid "Period"
-msgstr "期間"
+msgstr "既定のアクセス許可期間"
 
 #: settings/serializers/feature.py:453
 msgid "New asset access requests use this duration to prefill the end time"
@@ -15891,11 +15891,11 @@ msgstr "時"
 
 #: settings/serializers/feature.py:457
 msgid "Unit"
-msgstr "単位"
+msgstr "期間の単位"
 
 #: settings/serializers/feature.py:457
 msgid "The unit of period"
-msgstr "ユーザーの実行"
+msgstr "既定のアクセス期間を時間単位または日単位で設定します。"
 
 #: settings/serializers/feature.py:465
 msgid "Job Center"
@@ -15915,7 +15915,7 @@ msgstr "コマンドフィルタリング"
 
 #: settings/serializers/feature.py:476
 msgid "Command blacklist in Adhoc"
-msgstr "コマンドフィルタリング"
+msgstr "アドホックジョブで実行を禁止するコマンドを設定します。"
 
 #: settings/serializers/feature.py:482
 #: terminal/models/virtualapp/provider.py:25
@@ -15933,9 +15933,7 @@ msgstr "仮想アプリケーション"
 msgid ""
 "Virtual applications, you can use the Linux operating system as an "
 "application server in remote applications."
-msgstr ""
-"仮想アプリケーションで、リモートアプリケーションのサーバーとしてLinuxオペレー"
-"ティングシステムを使用できます。"
+msgstr "有効にすると、Linux サーバーをリモートアプリのアプリケーションサーバーとして使用できます。"
 
 #: settings/serializers/luna.py:21
 msgid "Luna default"
@@ -15947,7 +15945,7 @@ msgstr "非同期ロード資産ツリー"
 
 #: settings/serializers/luna.py:28 users/serializers/preference/luna.py:30
 msgid "Connect default open method"
-msgstr "デフォルトの接続オープン方法"
+msgstr "既定の接続の開き方"
 
 #: settings/serializers/luna.py:31 users/serializers/preference/luna.py:34
 #: xpack/plugins/interface/models.py:44
@@ -15969,21 +15967,18 @@ msgstr "RDPクライアントオプション"
 
 #: settings/serializers/luna.py:45 users/serializers/preference/luna.py:60
 msgid "RDP color quality"
-msgstr "RDP の色品質"
+msgstr "RDP の色深度"
 
 #: settings/serializers/luna.py:48 users/serializers/preference/luna.py:64
 msgid "RDP smart size"
-msgstr "RDP スマート サイズ"
+msgstr "RDP スマートサイジング"
 
 #: settings/serializers/luna.py:50 users/serializers/preference/luna.py:65
 msgid ""
 "Determines whether the client computer should scale the content on the "
 "remote computer to fit the window size of the client computer when the "
 "window is resized."
-msgstr ""
-"ウィンドウサイズを調整したときに、クライアントコンピューターがリモートコン"
-"ピューター上の内容をクライアントコンピューターのウィンドウサイズに合うように"
-"拡大または縮小するかどうかを決定します。"
+msgstr "クライアントのウィンドウサイズを変更すると、リモートデスクトップの表示がウィンドウに合わせて自動的に拡大・縮小されます。"
 
 #: settings/serializers/luna.py:56 users/serializers/preference/luna.py:70
 msgid "Remote app connect method"
@@ -15992,15 +15987,15 @@ msgstr "リモートアプリケーション接続方式"
 #: settings/serializers/luna.py:60 users/serializers/preference/koko.py:10
 #: users/serializers/preference/luna.py:74
 msgid "File name conflict resolution"
-msgstr "ファイル名競合ソリューション"
+msgstr "ファイルのアップロード時に同名のファイルがある場合の処理"
 
 #: settings/serializers/luna.py:64 users/serializers/preference/luna.py:81
 msgid "Terminal font size"
-msgstr "文字終端フォントサイズ"
+msgstr "ターミナルのフォントサイズ"
 
 #: settings/serializers/luna.py:67 users/serializers/preference/luna.py:84
 msgid "Backspace as Ctrl+H"
-msgstr "文字終端Backspace As Ctrl+H"
+msgstr "Backspace キーを Ctrl+H に割り当てる"
 
 #: settings/serializers/luna.py:70 users/serializers/preference/luna.py:87
 msgid "Right click quickly paste"
@@ -16009,7 +16004,7 @@ msgstr "右クリックでクイック貼り付け"
 #: settings/serializers/luna.py:73 users/serializers/preference/koko.py:14
 #: users/serializers/preference/luna.py:91
 msgid "Terminal theme name"
-msgstr "ターミナルテーマ名"
+msgstr "ターミナルのテーマ"
 
 #: settings/serializers/mcp.py:13
 msgid "Agent / MCP"
@@ -16094,17 +16089,13 @@ msgstr "サービス"
 
 #: settings/serializers/msg.py:51
 msgid "The user to be used for email server authentication"
-msgstr ""
-"メールサーバーにログインするためのユーザー名。通常、これはあなたのメールアド"
-"レスです"
+msgstr "メールサーバーの認証に使用するユーザー名です。通常はメールアドレス全体を入力します。"
 
 #: settings/serializers/msg.py:56
 msgid ""
 "Password to use for the email server. It is used in conjunction with "
 "`Account` when authenticating to the email server"
-msgstr ""
-"電子メールサーバーに使用するパスワードです。電子メールサーバーに認証を行う際"
-"に、`アカウント`と一緒に使用されます。"
+msgstr "ユーザー名と組み合わせてメールサーバーの認証に使用するパスワードです。"
 
 #: settings/serializers/msg.py:60
 msgid "Sender"
@@ -16112,21 +16103,18 @@ msgstr "送信者"
 
 #: settings/serializers/msg.py:61
 msgid "Sender email address (default to using the `Account`)"
-msgstr "送信者の電子メールアドレス（デフォルトでは`アカウント`を使用）です。"
+msgstr "送信元のメールアドレスです。既定では認証に使用するアカウントのメールアドレスが使われます。"
 
 #: settings/serializers/msg.py:65
 msgid "The recipient is used for testing the email server's connectivity"
-msgstr "受信者はメールサーバーの接続性をテストするために使用されます"
+msgstr "メールサーバーへの接続をテストする際の送信先メールアドレスです。"
 
 #: settings/serializers/msg.py:70
 msgid ""
 "Whether to use an implicit TLS (secure) connection when talking to the SMTP "
 "server. In most email documentation this type of TLS connection is referred "
 "to as SSL. It is generally used on port 465"
-msgstr ""
-"SMTPサーバーとの通信時に、暗黙のTLS（安全）接続を使用するかどうか。ほとんどの"
-"メール文書では、このタイプのTLS接続はSSLと呼ばれます。通常、ポート465を使用し"
-"ます"
+msgstr "暗黙の TLS で SMTP サーバーに接続します。通常はポート 465 を使用し、メールサービスでは SSL と呼ばれることもあります。"
 
 #: settings/serializers/msg.py:73
 msgid "Use TLS"
@@ -16136,13 +16124,11 @@ msgstr "TLSの使用"
 msgid ""
 "Whether to use a TLS (secure) connection when talking to the SMTP server. "
 "This is used for explicit TLS connections, generally on port 587"
-msgstr ""
-"SMTPサーバーとの通信時に、TLS（安全）接続を使用するかどうか。これは明示的な"
-"TLS接続を使用します、通常ポート587を使用します"
+msgstr "STARTTLS で SMTP 接続を暗号化します。通常はポート 587 を使用します。"
 
 #: settings/serializers/msg.py:81
 msgid "Controls verification of the SMTP TLS certificate"
-msgstr "SMTP TLS証明書を検証するかどうかを制御"
+msgstr "SMTP サーバーの TLS 証明書を検証するかどうかを設定します。"
 
 #: settings/serializers/msg.py:228 settings/serializers/msg.py:266
 msgid "Invalid choice"
@@ -16207,7 +16193,7 @@ msgstr ""
 
 #: settings/serializers/security.py:26
 msgid "Admin password expiration (day)"
-msgstr "ユーザーパスワードの有効期限（天）"
+msgstr "管理者パスワードの有効期間（日）"
 
 #: settings/serializers/security.py:28
 msgid "Set how long administrator passwords remain valid"
@@ -16215,7 +16201,7 @@ msgstr "管理者パスワードの有効期間を設定します"
 
 #: settings/serializers/security.py:33
 msgid "User password expiration (day)"
-msgstr "ユーザーパスワードの有効期限（天）"
+msgstr "一般ユーザーのパスワード有効期間（日）"
 
 #: settings/serializers/security.py:35
 msgid "Set how long user passwords remain valid"
@@ -16223,34 +16209,30 @@ msgstr "ユーザーパスワードの有効期間を設定します"
 
 #: settings/serializers/security.py:40
 msgid "User expired tokens record keep days"
-msgstr "ユーザーの期限切れトークン保持日数"
+msgstr "期限切れトークンの記録の保持日数"
 
 #: settings/serializers/security.py:41
 msgid ""
 "Retention period (in days) for expired user tokens before automatic cleanup."
-msgstr ""
-"システムは、毎日のクリーンアップタスクにおいて、ユーザーの期限切れトークンの"
-"記録を永久に削除する前に、これらの記録を保持する日数を設定します。"
+msgstr "トークンの有効期限が切れてから、指定した日数が経過すると記録を自動的に削除します。"
 
 #: settings/serializers/security.py:45
 msgid "Recent password count"
-msgstr "繰り返された履歴パスワードの数"
+msgstr "再利用を禁止する過去のパスワード数"
 
 #: settings/serializers/security.py:47
 msgid ""
 "Tip: When the user resets the password, it cannot be the previous n "
 "historical passwords of the user"
-msgstr ""
-"ヒント: ユーザーがパスワードをリセットすると、ユーザーの前のnの履歴パスワード"
-"にすることはできません"
+msgstr "パスワードをリセットする際、直近の指定回数分のパスワードは再利用できません。"
 
 #: settings/serializers/security.py:53
 msgid "Minimum length (User)"
-msgstr "パスワードの最小長"
+msgstr "パスワードの最小文字数（一般ユーザー）"
 
 #: settings/serializers/security.py:57
 msgid "Minimum length (Admin)"
-msgstr "管理者ユーザーパスワードの最小長"
+msgstr "パスワードの最小文字数（管理者）"
 
 #: settings/serializers/security.py:66
 msgid "Digits"
@@ -16260,15 +16242,23 @@ msgstr "数値を含める必要があります"
 msgid "Special characters"
 msgstr "特別な"
 
-#: settings/serializers/security.py:74
-msgid ""
-"If the user has failed to log in for a limited number of times, no login is "
-"allowed during this time interval."
-msgstr ""
-"ユーザーが限られた回数だけログインできなかった場合、この時間間隔ではログイン"
-"はできません。"
+#: settings/serializers/security.py:76
+msgid "User login failure limit"
+msgstr "ユーザーのログイン失敗回数の上限"
 
-#: settings/serializers/security.py:86 settings/serializers/security.py:96
+#: settings/serializers/security.py:81
+msgid "How long the user is locked out after reaching the failure limit."
+msgstr "ログイン失敗回数が上限に達したときにアカウントをロックする時間です。"
+
+#: settings/serializers/security.py:86
+msgid "IP login failure limit"
+msgstr "IP のログイン失敗回数の上限"
+
+#: settings/serializers/security.py:91
+msgid "How long the IP address is blocked after reaching the failure limit."
+msgstr "同じ IP アドレスからのログイン失敗回数が上限に達したときに、そのアドレスをブロックする時間です。"
+
+#: settings/serializers/security.py:80 settings/serializers/security.py:90
 msgid "Login lockout duration"
 msgstr "ログインロック期間"
 
@@ -16282,7 +16272,7 @@ msgstr "ログインIPブラックリスト"
 
 #: settings/serializers/security.py:110
 msgid "Only single device login"
-msgstr "単一デバイスログインのみ"
+msgstr "ログインできる端末を 1 台に制限"
 
 #: settings/serializers/security.py:111
 msgid ""
@@ -16294,7 +16284,7 @@ msgstr ""
 
 #: settings/serializers/security.py:114
 msgid "Only exist user login"
-msgstr "ユーザーログインのみ存在"
+msgstr "登録済みのユーザーのみログインを許可"
 
 #: settings/serializers/security.py:116
 msgid "Allow only users who already exist in JumpServer to sign in"
@@ -16302,7 +16292,7 @@ msgstr "JumpServer に既に存在するユーザーのみログインを許可�
 
 #: settings/serializers/security.py:120
 msgid "Only from source login"
-msgstr "ソースログインからのみ"
+msgstr "ユーザーの登録元に対応する認証方法のみ許可"
 
 #: settings/serializers/security.py:122
 msgid "Authenticate users only through the method associated with their source"
@@ -16343,7 +16333,7 @@ msgstr "メール検証 MFA"
 
 #: settings/serializers/security.py:148
 msgid "Email as a method for multi-factor authentication"
-msgstr "メールを多要素認証の一つの方法として使用します。"
+msgstr "メールを多要素認証の方法として使用します。"
 
 #: settings/serializers/security.py:151
 msgid "OTP issuer name"
@@ -16373,20 +16363,19 @@ msgstr ""
 
 #: settings/serializers/security.py:169
 msgid "MFA in login page"
-msgstr "ログインページのMFA"
+msgstr "ログイン画面で MFA 認証コードを入力"
 
-#: settings/serializers/security.py:170
-msgid "Eu security regulations(GDPR) require MFA to be on the login page"
-msgstr ""
-"Euセキュリティ規制 (GDPR) では、MFAがログインページにある必要があります"
+#: settings/serializers/security.py:164
+msgid "Show the MFA code field on the login page"
+msgstr "ログイン画面に MFA 認証コードの入力欄を表示します。"
 
 #: settings/serializers/security.py:174
 msgid "Verify code TTL (second)"
-msgstr "認証コード有効時間"
+msgstr "認証コードの有効期間（秒）"
 
 #: settings/serializers/security.py:175
 msgid "Reset password and send SMS code expiration time"
-msgstr "パスワードをリセットしてSMSコードの有効期限を送信します"
+msgstr "パスワードのリセット用認証コードと SMS 認証コードの有効期間を設定します。"
 
 #: settings/serializers/security.py:179
 msgid "Login dynamic code"
@@ -16396,9 +16385,7 @@ msgstr "ログイン動的コードの有効化"
 msgid ""
 "The password and additional code are sent to a third party authentication "
 "system for verification"
-msgstr ""
-"パスワードと追加コードは、検証のためにサードパーティの認証システムに送信され"
-"ます"
+msgstr "パスワードと追加コードをまとめて外部の認証システムに送信し、検証します。"
 
 #: settings/serializers/security.py:184
 msgid "Login CAPTCHA"
@@ -16440,7 +16427,7 @@ msgstr "MFA 方式を少なくとも 1 つ選択してください"
 
 #: settings/serializers/security.py:227
 msgid "Web session lifetime (second)"
-msgstr "Web セッション有効期間 (秒)"
+msgstr "Web ログインセッションの有効期間（秒）"
 
 #: settings/serializers/security.py:229
 msgid "Set how long a login or renewed session remains valid"
@@ -16448,7 +16435,7 @@ msgstr "ログインまたはセッション更新後の有効期間を設定し
 
 #: settings/serializers/security.py:233
 msgid "Renew session on request"
-msgstr "リクエストで有効期限を更新"
+msgstr "リクエストごとにセッションを延長"
 
 #: settings/serializers/security.py:235
 msgid "Allow eligible requests to extend the login session"
@@ -16476,7 +16463,7 @@ msgstr "セッションの最大期間に達したら再ログインを要求し
 
 #: settings/serializers/security.py:254 users/serializers/profile.py:299
 msgid "Client idle screen lock (minute)"
-msgstr "クライアント無操作時ロック（分）"
+msgstr "クライアントの自動ロックまでの無操作時間（分）"
 
 #: settings/serializers/security.py:256
 msgid "Lock the client after the idle timeout; 0 disables automatic locking"
@@ -16486,7 +16473,7 @@ msgstr ""
 
 #: settings/serializers/security.py:261 users/serializers/profile.py:294
 msgid "Web idle screen lock (minute)"
-msgstr "Web 無操作時ロック（分）"
+msgstr "Web 画面の自動ロックまでの無操作時間（分）"
 
 #: settings/serializers/security.py:263
 msgid ""
@@ -16502,11 +16489,11 @@ msgstr "透かしの有効化"
 
 #: settings/serializers/security.py:270
 msgid "Session content"
-msgstr "セッションウォーターマークのカスタム内容"
+msgstr "資産セッションの透かし内容"
 
 #: settings/serializers/security.py:273
 msgid "Console content"
-msgstr "管理ページウォーターマークのカスタム内容"
+msgstr "コンソールの透かし内容"
 
 #: settings/serializers/security.py:276
 msgid "Font color"
@@ -16530,15 +16517,15 @@ msgstr "回転 (度)"
 
 #: settings/serializers/security.py:292
 msgid "Max idle time (minute)"
-msgstr "接続最大アイドル時間（分）"
+msgstr "資産セッションの最大アイドル時間（分）"
 
 #: settings/serializers/security.py:293
 msgid "If idle time more than it, disconnect connection."
-msgstr "この設定以上の操作がない場合、接続は切断されます"
+msgstr "資産セッションで指定した時間を超えて操作がないと、接続を切断します。"
 
 #: settings/serializers/security.py:296
 msgid "Log in again when the browser closes"
-msgstr "ブラウザーを閉じた後に再ログイン"
+msgstr "ページを閉じた後に再ログイン"
 
 #: settings/serializers/security.py:298
 msgid ""
@@ -16556,17 +16543,15 @@ msgstr "ユーザーに資産のオンラインセッション情報の閲覧を
 msgid ""
 "When a user connects to an asset, the account selection popup displays the "
 "number of active sessions for the current asset (RDP protocol only)."
-msgstr ""
-"ユーザーが資産に接続するとき、アカウント選択のポップアップに現在の資産のオン"
-"ラインセッション数を表示（rdpプロトコルのみ）"
+msgstr "資産への接続時に、アカウント選択画面にその資産のアクティブなセッション数を表示します。RDP 接続のみが対象です。"
 
 #: settings/serializers/security.py:312
 msgid "Max online time (hour)"
-msgstr "接続最大アイドル時間（分）"
+msgstr "資産セッションの最大接続時間（時間）"
 
 #: settings/serializers/security.py:313
 msgid "If session connection time more than it, disconnect connection."
-msgstr "セッション接続時間がこれを超えると、接続が切断されます"
+msgstr "資産セッションが最大接続時間に達すると、接続を切断します。"
 
 #: settings/serializers/security.py:316
 msgid "Remember manual auth"
@@ -16579,8 +16564,7 @@ msgstr "セッション共有"
 
 #: settings/serializers/security.py:320
 msgid "Enabled, Allows user active session to be shared with other users"
-msgstr ""
-"ユーザーのアクティブなセッションを他のユーザーと共有できるようにします。"
+msgstr "有効にすると、ユーザーは接続中の資産セッションを他のユーザーと共有し、共同で操作できます。"
 
 #: settings/serializers/security.py:326
 msgid "Insecure command alert"
@@ -16596,7 +16580,7 @@ msgstr "メール受信者"
 
 #: settings/serializers/security.py:334
 msgid "Multiple user using , split"
-msgstr "複数のユーザーを使用して、分割"
+msgstr "複数のメールアドレスは半角コンマで区切ります。"
 
 #: settings/serializers/security.py:361 settings/serializers/security.py:365
 #: settings/serializers/security.py:371
@@ -16640,16 +16624,12 @@ msgstr "ターミナルレジスタの有効化"
 msgid ""
 "Allow component register, after all component setup, you should disable this "
 "for security"
-msgstr ""
-"ターミナルレジスタを許可し、すべてのターミナルセットアップの後、セキュリティ"
-"のためにこれを無効にする必要があります"
+msgstr "コンポーネントの登録を許可します。セキュリティのため、すべてのコンポーネントの登録が完了したら、この設定を無効にすることをお勧めします。"
 
 #: settings/serializers/terminal.py:34
 msgid ""
 "* Allow users to log in to the KoKo component via password authentication"
-msgstr ""
-"* パスワード認証を通じてユーザがKoKoコンポーネントにログインできるように許可"
-"する"
+msgstr "* パスワード認証で Koko コンポーネントへのログインを許可します。"
 
 #: settings/serializers/terminal.py:40
 msgid ""
@@ -16658,18 +16638,16 @@ msgid ""
 "are enabled, you should disable this option to prevent users from logging in "
 "after being deleted from the AD/LDAP server"
 msgstr ""
-"* 公開鍵認証でユーザがKoKoコンポーネントにログインできるように許可する<br/>第"
-"三者認証サービス（例：AD/LDAP）が有効化されている場合、ユーザがAD/LDAPサーバ"
-"から削除された後に再度ログインするのを防ぐためにこのオプションを無効化するべ"
-"きです。"
+"* 公開鍵認証で Koko コンポーネントへのログインを許可します。<br/>AD/LDAP "
+"などの外部認証サービスを使用している場合は、そのサービスから削除されたユーザーのログインを防ぐため、この設定を無効にすることをお勧めします。"
 
 #: settings/serializers/terminal.py:47
 msgid "Asset sorting"
-msgstr "リストの並べ替え"
+msgstr "資産の並べ替え方法"
 
 #: settings/serializers/terminal.py:50
 msgid "Asset page size"
-msgstr "ページサイズを一覧表示"
+msgstr "1 ページあたりの資産数"
 
 #: settings/serializers/terminal.py:55
 msgid ""
@@ -16710,15 +16688,14 @@ msgstr "ツール"
 
 #: settings/serializers/tool.py:13
 msgid "Tools in the Workbench"
-msgstr "ワークベンチのツール"
+msgstr "ワークベンチでシステムツールを有効にする"
 
 #: settings/serializers/tool.py:15
 msgid ""
 "*! If enabled, users with RBAC permissions will be able to utilize all tools "
 "in the workbench"
 msgstr ""
-"* RBAC権限を持つユーザは、ワークベンチのすべてのツールを使用できるようにしま"
-"す"
+"*! 有効にすると、システムツールの使用権限を持つユーザーが「ワークベンチ → もっと... → システムツール」から各ツールを利用できます。"
 
 #: settings/tasks/ldap.py:67
 msgid "Periodic import ldap user"
@@ -21083,11 +21060,15 @@ msgstr "設定済み"
 msgid "Choose either setting or clearing the lock password."
 msgstr "ロックパスワードの設定と削除を同時に行うことはできません。"
 
+#: users/serializers/profile.py:277
+msgid "Choose either setting or clearing the file encryption password."
+msgstr "ファイル暗号化パスワードの設定と削除は同時に行えません。"
+
 #: users/serializers/profile.py:295 users/serializers/profile.py:300
 msgid ""
 "Leave blank to follow the administrator. A personal value must not exceed "
 "the administrator limit."
-msgstr "空欄で管理者設定に従います。個人設定は管理者の上限以下にしてください。"
+msgstr "空欄にすると管理者の設定が適用されます。個人設定には管理者が指定した上限以下の値を入力してください。"
 
 #: users/serializers/profile.py:325
 msgid "The administrator requires reauthentication after client exit."

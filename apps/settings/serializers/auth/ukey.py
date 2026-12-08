@@ -1,8 +1,7 @@
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from common.serializers.fields import EncryptedField
-from django.conf import settings
-from django.db.models import TextChoices
+from .base import AuthMaterialSummaryField
 
 __all__ = ['UKeySettingSerializer']
 
@@ -49,6 +48,8 @@ class UKeySettingSerializer(serializers.Serializer):
     AUTH_UKEY_CA_CERT_ALGORITHM = serializers.SerializerMethodField(
         label=_('CA Cert Algorithm')
     )
+    AUTH_UKEY_CA_CERT_SUMMARY = AuthMaterialSummaryField('AUTH_UKEY_CA_CERT_CONTENT')
+    AUTH_UKEY_CA_KEY_SUMMARY = AuthMaterialSummaryField('AUTH_UKEY_CA_KEY_CONTENT', private_key=True)
 
     def get_AUTH_UKEY_CA_CERT_ALGORITHM(self, obj):
         from authentication.backends.ukey.sdk import ukey_sdk_config
