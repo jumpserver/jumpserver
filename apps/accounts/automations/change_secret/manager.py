@@ -139,17 +139,6 @@ class ChangeSecretManager(BaseChangeSecretPushManager):
         }
         return summary
 
-    def print_summary(self):
-        records = list(self.name_record_mapper.values())
-        success, failed, unverified = self.get_record_result_counts(records)
-        self.print_result_summary(
-            success,
-            failed,
-            unverified,
-            total=success + failed + unverified,
-            include_unverified=True,
-        )
-
     def send_report_if_need(self, *args, **kwargs):
         if self.secret_type and not self.check_secret():
             return

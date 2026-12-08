@@ -45,6 +45,8 @@ class Endpoint(JMSBaseModel):
             return self.magnus_port
         if protocol in [Protocol.sftp, Protocol.telnet]:
             protocol = Protocol.ssh
+        if protocol == Protocol.svnc:
+            protocol = Protocol.vnc
         port = getattr(self, f'{protocol}_port', 0)
         return port
 

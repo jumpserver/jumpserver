@@ -327,7 +327,7 @@ class SessionReplayViewSet(AsyncApiMixin, viewsets.ViewSet):
             # 新版本将返回元数据信息
             tp = 'parts'
         elif (getattr(session.terminal, 'type', None) in all_guacamole_types) or \
-                (session.protocol in ('rdp', 'vnc')):
+                (session.protocol in ('rdp', 'vnc', 'svnc')):
             tp = 'guacamole'
         else:
             tp = 'json'

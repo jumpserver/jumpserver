@@ -14,7 +14,7 @@ from assets.clickhouse import (
 from common.const import UUID_PATTERN
 from common.serializers import (
     WritableNestedModelSerializer, SecretReadableMixin,
-    CommonModelSerializer, MethodSerializer, ResourceLabelsMixin
+    AdaptedBulkListSerializer, CommonModelSerializer, MethodSerializer, ResourceLabelsMixin
 )
 from common.serializers.common import DictSerializer
 from common.serializers.fields import LabeledChoiceField, ObjectRelatedField
@@ -45,7 +45,7 @@ class AssetProtocolsSerializer(serializers.ModelSerializer):
     port = serializers.IntegerField(required=True, allow_null=True, max_value=65535, min_value=0)
 
     def validate(self, attrs):
-        if attrs.get('name') == CLICKHOUSE_HTTP_PROTOCOL and not attrs.get('port'):
+        if attrs.get('name') in (CLICKHOUSE_HTTP_PROTOCOL, 'svnc') and not attrs.get('port'):
             raise serializers.ValidationError({'port': _('Port must be between 1 and 65535.')})
         return attrs
 
@@ -165,6 +165,17 @@ class NodeDisplaySerializer(serializers.ListField):
         return data
 
 
+class AssetBulkListSerializer(AdaptedBulkListSerializer):
+    @atomic
+    def create(self, validated_data):
+        assets = []
+        for row, attrs in zip(self.initial_data, validated_data, strict=True):
+            # Nested protocols are saved from the child serializer's original input.
+            self.child.initial_data = row
+            assets.append(self.child.create(attrs))
+        return assets
+
+
 class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, WritableNestedModelSerializer):
     icon_url = serializers.ReadOnlyField()
     category = LabeledChoiceField(choices=Category.choices, read_only=True, label=_('Category'))
@@ -250,7 +261,10 @@ class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, Writa
 
     @staticmethod
     def _get_protocols_required_default(platform):
-        platform_protocols = platform.protocols.all()
+        platform_protocols = [
+            p for p in platform.protocols.all()
+            if p.name != 'svnc' or Platform.supports_svnc(platform.category, platform.type)
+        ]
         protocols_default = [p for p in platform_protocols if p.default]
         protocols_required = [p for p in platform_protocols if p.required or p.primary]
         return protocols_required, protocols_default
@@ -367,6 +381,11 @@ class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, Writa
                 raise serializers.ValidationError(error)
 
         platform = self._asset_platform
+        if 'svnc' in protocols_data_map and (
+            not Platform.supports_svnc(platform.category, platform.type)
+            or not platform.protocols.filter(name='svnc').exists()
+        ):
+            raise serializers.ValidationError(_('Enable SVNC on the asset platform first.'))
         if CLICKHOUSE_HTTP_PROTOCOL in protocols_data_map:
             if (DatabaseTypes.CLICKHOUSE not in protocols_data_map
                     or not platform.protocols.filter(name=DatabaseTypes.CLICKHOUSE).exists()):
@@ -519,22 +538,16 @@ class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, Writa
         if str(old_platform.id) == str(instance.platform_id):
             return
 
-        platform_protocols = {
-            p['name']: p['port']
-            for p in platform.protocols.values('name', 'port')
-        }
-
+        platform_protocols = {p.name: p for p in platform.protocols.all()}
+        if not Platform.supports_svnc(platform.category, platform.type):
+            platform_protocols.pop('svnc', None)
         protocols = set(instance.protocols.values_list('name', flat=True))
-        protocol_names = set(platform_protocols) - protocols
-        objs = []
-        for name in protocol_names:
-            objs.append(
-                Protocol(
-                    name=name,
-                    port=platform_protocols[name],
-                    asset_id=instance.id,
-                )
-            )
+        if 'svnc' in protocols and 'svnc' not in platform_protocols:
+            instance.protocols.filter(name='svnc').delete()
+        objs = [
+            Protocol(name=p.name, port=p.port, asset_id=instance.pk)
+            for p in platform_protocols.values() if p.auto_assign_to_assets and p.name not in protocols
+        ]
         Protocol.objects.bulk_create(objs)
 
     @atomic

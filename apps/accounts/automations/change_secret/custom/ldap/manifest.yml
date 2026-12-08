@@ -64,8 +64,8 @@ i18n:
       Desactivado (predeterminado): la cuenta privilegiada restablece la contraseña directamente. Requiere el permiso Restablecer contraseña sobre el usuario y no aplica la vigencia mínima de la contraseña.<br />
       Activado: usa la contraseña administrada actual, como un cambio realizado por el usuario. Requiere el permiso Cambiar contraseña y aplica el historial y la vigencia mínima de contraseñas.
     ko: |
-      끄기(기본값): 권한 계정이 비밀번호를 직접 재설정합니다. 대상 사용자에 대한 "암호 재설정" 권한이 필요하며 최소 암호 사용 기간의 제한을 받지 않습니다.<br />
-      켜기: 현재 관리 중인 비밀번호로 변경하며 사용자가 직접 변경하는 것과 같습니다. "암호 변경" 권한이 필요하며 암호 기록과 최소 암호 사용 기간의 제한을 받습니다.
+      끄기(기본값): 권한 계정이 비밀번호를 직접 재설정합니다. 대상 사용자에 대한 “암호 재설정” 권한이 필요하며 최소 암호 사용 기간의 제한을 받지 않습니다.<br />
+      켜기: 현재 관리 중인 비밀번호로 변경하며 사용자가 직접 변경하는 것과 같습니다. “암호 변경” 권한이 필요하며 암호 기록과 최소 암호 사용 기간의 제한을 받습니다.
     pt-br: |
       Desativado (padrão): a conta privilegiada redefine a senha diretamente. Requer a permissão Redefinir senha no usuário e ignora a idade mínima da senha.<br />
       Ativado: usa a senha gerenciada atual, como uma alteração feita pelo usuário. Requer a permissão Alterar senha e está sujeita ao histórico e à idade mínima da senha.

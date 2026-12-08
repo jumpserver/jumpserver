@@ -64,6 +64,34 @@ class CheckUploadPermissionTestCase(SimpleTestCase):
 
 
 class JobExecutionACLTestCase(SimpleTestCase):
+    def test_run_job_merges_direct_assets_and_node_assets(self):
+        from ops.api.job import JobViewSet
+
+        direct_asset = Mock(id='direct-asset')
+        node_asset = Mock(id='node-asset')
+        job = Mock(runas='root')
+        job.nodes.all.return_value = ['node-id']
+        job.assets.all.return_value = iter([direct_asset])
+        view = JobViewSet()
+        view.request = Mock()
+        view._parameters = None
+        view.check_login_asset_acls = Mock()
+
+        with (
+            patch('ops.utils.UserPermAssetUtil') as perm_util,
+            patch('ops.api.job.get_request_ip_or_data', return_value='192.0.2.1'),
+            patch('ops.api.job.set_task_to_serializer_data'),
+            patch('ops.api.job.transaction.on_commit'),
+        ):
+            node_assets = Mock()
+            node_assets.exclude.return_value = [node_asset]
+            perm_util.return_value.get_node_all_assets.return_value = (Mock(), node_assets)
+            view.run_job(job, Mock())
+
+        view.check_login_asset_acls.assert_called_once_with(
+            view.request.user, [direct_asset, node_asset], 'root', '192.0.2.1',
+        )
+
     @patch('ops.models.job.DataMaskingRule.filter_queryset', return_value=[])
     @patch('ops.models.job.CommandFilterACL.filter_queryset', return_value=[])
     def test_node_expanded_assets_are_checked(self, command_filter, data_masking):
