@@ -338,8 +338,9 @@ class BaseManager:
     def get_report_template(self):
         raise NotImplementedError
 
-    def get_report_subject(self):
-        return _("Task: {} finished").format(self.execution.automation.name)
+    def get_report_subject(self) -> str:
+        name = self.execution.snapshot.get("name") or getattr(self.execution.automation, "name", "")
+        return _("Task: {} finished").format(name)
 
     def get_report_context(self):
         return {

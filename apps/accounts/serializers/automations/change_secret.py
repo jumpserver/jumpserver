@@ -130,14 +130,11 @@ class ChangeSecretAutomationSerializer(AuthValidateMixin, BaseAutomationSerializ
         read_only_fields = BaseAutomationSerializer.Meta.read_only_fields
         fields = BaseAutomationSerializer.Meta.fields + read_only_fields + [
             'secret_type', 'secret_strategy', 'secret', 'password_rules',
-            'ssh_key_change_strategy', 'passphrase', 'recipients', 'params', 'check_conn_after_change',
+            'ssh_key_change_strategy', 'passphrase', 'params', 'check_conn_after_change',
             'rotation_id', 'rotation', 'account_match_mode',
         ]
         extra_kwargs = {**BaseAutomationSerializer.Meta.extra_kwargs, **{
             'accounts': {'required': True, 'help_text': _('Please enter your account username')},
-            'recipients': {'label': _('Recipient'), 'help_text': _(
-                "Currently only mail sending is supported"
-            )},
             'pre_recipients': {'help_text': _("Notification before execution")},
             'params': {'help_text': _(
                 "Secret parameter settings, currently only effective for assets of the host type."

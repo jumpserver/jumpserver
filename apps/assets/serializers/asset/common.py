@@ -25,6 +25,7 @@ from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 from orgs.models import Organization
 from orgs.utils import current_org
 from users.models import User
+from ..automations.base import AssetReportTaskSerializer
 from ...const import Category, AllTypes, DatabaseTypes
 from ...models import Asset, Node, Platform, Protocol, Host, Device, Database, Cloud, Web, Custom
 from ...validators import validate_asset_address
@@ -661,7 +662,7 @@ class AssetSimpleSerializer(serializers.ModelSerializer):
         ]
 
 
-class AssetsTaskSerializer(serializers.Serializer):
+class AssetsTaskSerializer(AssetReportTaskSerializer):
     ACTION_CHOICES = (
         ('refresh', 'refresh'),
         ('test', 'test'),

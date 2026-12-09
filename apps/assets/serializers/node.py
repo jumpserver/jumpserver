@@ -3,6 +3,7 @@ from django.utils.translation import gettext as _
 from rest_framework import serializers
 
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
+from .automations.base import AssetReportTaskSerializer
 from ..models import Asset, Node
 
 __all__ = [
@@ -226,7 +227,7 @@ class NodeAddChildrenSerializer(serializers.Serializer):
     nodes = serializers.ListField(child=serializers.UUIDField())
 
 
-class NodeTaskSerializer(serializers.Serializer):
+class NodeTaskSerializer(AssetReportTaskSerializer):
     ACTION_CHOICES = (
         ('refresh', 'refresh'),
         ('test', 'test'),

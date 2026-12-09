@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 #
+from celery.result import AsyncResult
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
@@ -380,7 +381,7 @@ class AssetViewSet(SuggestionMixin, BaseAssetViewSet):
 
 
 class AssetsTaskMixin:
-    def perform_assets_task(self, serializer):
+    def perform_assets_task(self, serializer: serializers.AssetsTaskSerializer) -> AsyncResult:
         data = serializer.validated_data
         assets = data.get("assets", [])
 
@@ -391,7 +392,7 @@ class AssetsTaskMixin:
             if not asset.auto_config['ansible_enabled'] or \
                     not asset.auto_config['ping_enabled']:
                 raise NotSupportedTemporarilyError()
-            task = test_assets_connectivity_manual(assets)
+            task = test_assets_connectivity_manual(assets, serializer.recipient_ids)
         return task
 
     def perform_create(self, serializer):
