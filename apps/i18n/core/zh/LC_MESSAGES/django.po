@@ -2864,12 +2864,9 @@ msgstr "{} - 账号备份任务已完成, 详情见附件"
 
 #: accounts/notifications.py:47
 msgid ""
-"{} - The account backup passage task has been completed: the encryption "
-"password has not been set - please go to personal information -> Basic file "
-"encryption password for preference settings"
-msgstr ""
-"{} - 账号备份任务已完成: 未设置加密密码 - 请前往个人信息 -> 偏好设置的基本中"
-"设置文件加密密码"
+"{} - Account backup completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
+msgstr "{} - 账号备份任务已完成。未设置文件加密密码，请在「个人设置 → 安全设置 → 文件加密」中设置密码。"
 
 #: accounts/notifications.py:79
 msgid "Notification of implementation result of encryption change plan"
@@ -2883,12 +2880,9 @@ msgstr "{} - 改密任务已完成, 详情见附件"
 
 #: accounts/notifications.py:94
 msgid ""
-"{} - The encryption change task has been completed: the encryption password "
-"has not been set - please go to personal information -> set encryption "
-"password in preferences"
-msgstr ""
-"{} - 改密任务已完成: 未设置加密密码 - 请前往个人信息 -> 偏好设置中设置加密密"
-"码"
+"{} - Password change completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
+msgstr "{} - 改密任务已完成。未设置文件加密密码，请在「个人设置 → 安全设置 → 文件加密」中设置密码。"
 
 #: accounts/notifications.py:107
 msgid "Gather account change information"

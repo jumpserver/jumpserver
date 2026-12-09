@@ -2922,12 +2922,11 @@ msgstr ""
 
 #: accounts/notifications.py:47
 msgid ""
-"{} - The account backup passage task has been completed: the encryption "
-"password has not been set - please go to personal information -> Basic file "
-"encryption password for preference settings"
+"{} - Account backup completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
 msgstr ""
-"{} - 계정 백업 작업이 완료되었습니다: 암호화 비밀번호가 설정되지 않았습니다 "
-"- 개인 정보 -> 기본 설정에서 파일 암호화 비밀번호를 설정해 주시기 바랍니다."
+"{} - 계정 백업이 완료되었습니다. 파일 암호화 비밀번호가 설정되지 않았습니다. 개인 설정 → 보안 설정 → 파일 암호화에서 "
+"설정하세요."
 
 #: accounts/notifications.py:79
 msgid "Notification of implementation result of encryption change plan"
@@ -2943,12 +2942,11 @@ msgstr ""
 
 #: accounts/notifications.py:94
 msgid ""
-"{} - The encryption change task has been completed: the encryption password "
-"has not been set - please go to personal information -> set encryption "
-"password in preferences"
+"{} - Password change completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
 msgstr ""
-"{} - 비밀번호 변경 작업이 완료되었습니다: 암호화 비밀번호가 설정되지 않았습니"
-"다 - 개인 정보 -> 기본 설정에서 암호화 비밀번호를 설정해 주시기 바랍니다."
+"{} - 비밀번호 변경이 완료되었습니다. 파일 암호화 비밀번호가 설정되지 않았습니다. 개인 설정 → 보안 설정 → 파일 암호화에서 "
+"설정하세요."
 
 #: accounts/notifications.py:107
 msgid "Gather account change information"

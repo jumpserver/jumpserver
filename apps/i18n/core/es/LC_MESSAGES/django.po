@@ -3011,13 +3011,12 @@ msgstr ""
 
 #: accounts/notifications.py:47
 msgid ""
-"{} - The account backup passage task has been completed: the encryption "
-"password has not been set - please go to personal information -> Basic file "
-"encryption password for preference settings"
+"{} - Account backup completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
 msgstr ""
-"{} - la tarea de respaldo de cuenta ha finalizado: no se ha establecido "
-"contraseña de cifrado - por favor ve a información personal -> configuración "
-"de preferencias para establecer la contraseña de cifrado de archivos"
+"{} - La copia de seguridad de las cuentas ha finalizado. No se ha "
+"configurado la contraseña de cifrado de archivos. Configúrela en "
+"Configuración personal → Configuración de seguridad → Cifrado de archivos."
 
 #: accounts/notifications.py:79
 msgid "Notification of implementation result of encryption change plan"
@@ -3033,13 +3032,12 @@ msgstr ""
 
 #: accounts/notifications.py:94
 msgid ""
-"{} - The encryption change task has been completed: the encryption password "
-"has not been set - please go to personal information -> set encryption "
-"password in preferences"
+"{} - Password change completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
 msgstr ""
-"{} - la tarea de cambio de contraseña ha finalizado: no se ha establecido "
-"contraseña de cifrado - por favor ve a información personal -> configuración "
-"de preferencias para establecer la contraseña de cifrado"
+"{} - El cambio de contraseña ha finalizado. No se ha configurado la "
+"contraseña de cifrado de archivos. Configúrela en Configuración personal → "
+"Configuración de seguridad → Cifrado de archivos."
 
 #: accounts/notifications.py:107
 msgid "Gather account change information"

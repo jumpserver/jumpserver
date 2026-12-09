@@ -2972,13 +2972,11 @@ msgstr ""
 
 #: accounts/notifications.py:47
 msgid ""
-"{} - The account backup passage task has been completed: the encryption "
-"password has not been set - please go to personal information -> Basic file "
-"encryption password for preference settings"
+"{} - Account backup completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
 msgstr ""
-"{} - Nhiệm vụ sao lưu tài khoản đã hoàn tất: Chưa thiết lập mật khẩu mã hóa "
-"- Vui lòng truy cập thông tin cá nhân -> Thiết lập ưa thích để thiết lập mật "
-"khẩu mã hóa tệp."
+"{} - Đã hoàn tất sao lưu tài khoản. Chưa đặt mật khẩu mã hóa tệp. Hãy đặt "
+"mật khẩu tại cài đặt cá nhân → Cài đặt bảo mật → Mã hóa tệp."
 
 #: accounts/notifications.py:79
 msgid "Notification of implementation result of encryption change plan"
@@ -2993,13 +2991,11 @@ msgstr ""
 
 #: accounts/notifications.py:94
 msgid ""
-"{} - The encryption change task has been completed: the encryption password "
-"has not been set - please go to personal information -> set encryption "
-"password in preferences"
+"{} - Password change completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
 msgstr ""
-"{} - Nhiệm vụ thay đổi mật khẩu đã hoàn tất: Chưa thiết lập mật khẩu mã hóa "
-"- Vui lòng truy cập thông tin cá nhân -> Thiết lập ưa thích để thiết lập mật "
-"khẩu mã hóa."
+"{} - Đã hoàn tất thay đổi mật khẩu. Chưa đặt mật khẩu mã hóa tệp. Hãy đặt "
+"mật khẩu tại cài đặt cá nhân → Cài đặt bảo mật → Mã hóa tệp."
 
 #: accounts/notifications.py:107
 msgid "Gather account change information"

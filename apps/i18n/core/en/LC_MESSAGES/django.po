@@ -2936,12 +2936,11 @@ msgstr "{} - Account backup task completed, see attachment for details"
 
 #: accounts/notifications.py:47
 msgid ""
-"{} - The account backup passage task has been completed: the encryption "
-"password has not been set - please go to personal information -> Basic file "
-"encryption password for preference settings"
+"{} - Account backup completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
 msgstr ""
-"{} - Account backup task completed: No encryption password set - Please go "
-"to Personal Info -> Preferences -> Basic to set the file encryption password"
+"{} - Account backup completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
 
 #: accounts/notifications.py:79
 msgid "Notification of implementation result of encryption change plan"
@@ -2955,12 +2954,11 @@ msgstr "{} - Password change task completed, see attachment for details"
 
 #: accounts/notifications.py:94
 msgid ""
-"{} - The encryption change task has been completed: the encryption password "
-"has not been set - please go to personal information -> set encryption "
-"password in preferences"
+"{} - Password change completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
 msgstr ""
-"{} - Password change task completed: No encryption password set - Please go "
-"to Personal Info -> Preferences to set the encryption password"
+"{} - Password change completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
 
 #: accounts/notifications.py:107
 msgid "Gather account change information"
