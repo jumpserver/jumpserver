@@ -99,11 +99,19 @@ class VaultQuerySetMixin(models.QuerySet):
             kwargs.update({
                 '_secret': kwargs.pop('secret')
             })
+        if self.query.select_for_update:
+            unlocked = self._chain()
+            unlocked.query.select_for_update = False
+        else:
+            unlocked = self
+
         updated_fields = frozenset(kwargs.keys())
         needs_post_save = _needs_post_save_on_update(self.model, updated_fields)
         needs_lock = needs_post_save or self._requires_locked_update(updated_fields)
         if not needs_lock:
-            return super().update(**kwargs)
+            rows = super(VaultQuerySetMixin, unlocked).update(**kwargs)
+            self._result_cache = None
+            return rows
 
         # Resolve the write database before opening the transaction so multi-DB
         # routing and row-level locks stay on the same connection.
@@ -115,7 +123,7 @@ class VaultQuerySetMixin(models.QuerySet):
             # Lock only base rows, even for DISTINCT or outer-joined filters, and
             # acquire them in a consistent order across overlapping updates.
             base = self.model._base_manager.using(db)
-            targets = base.filter(pk__in=self.values('pk')).order_by('pk').select_for_update()
+            targets = base.filter(pk__in=unlocked.order_by().values('pk')).order_by('pk').select_for_update()
             ids = list(targets.values_list('pk', flat=True))
             if not ids:
                 self._result_cache = None
@@ -129,7 +137,7 @@ class VaultQuerySetMixin(models.QuerySet):
             rows = 0
             for start in range(0, len(ids), chunk_size):
                 batch_ids = ids[start:start + chunk_size]
-                scoped = self.filter(pk__in=batch_ids)
+                scoped = unlocked.filter(pk__in=batch_ids)
                 rows += super(VaultQuerySetMixin, scoped).update(**kwargs)
             self._result_cache = None
             if rows != len(ids):

@@ -415,3 +415,32 @@ class VaultBulkUpdateTests(TestCase):
                 Account.objects.filter(pk__in=[a.pk for a in accounts]).values_list('comment', flat=True)
             )
         self.assertEqual(comments, {'fallback-updated'})
+
+    def test_select_for_update_distinct_queryset_update_locks_only_base_rows(self):
+        with tmp_to_org(self.org):
+            root = Node.org_root()
+            node_a = root.create_child(f'VaultLockNodeA-{uuid.uuid4().hex[:6]}')
+            node_b = root.create_child(f'VaultLockNodeB-{uuid.uuid4().hex[:6]}')
+            self.asset.nodes.add(node_a, node_b)
+        account = self._create_accounts(count=1)[0]
+        mock_vault = MagicMock()
+        mock_vault.type = VaultTypeChoices.openbao
+
+        with tmp_to_org(self.org), \
+             patch('accounts.signal_handlers.vault_client', mock_vault), \
+             patch('accounts.credential_client.audit_signals.publish_subscription_credentials_for_account'):
+            qs = (
+                Account.objects.select_for_update()
+                .filter(id=account.id, asset__nodes__in=[node_a, node_b])
+                .order_by('asset__name')
+                .distinct()
+            )
+            self.assertEqual(qs.update(comment='fast-path-distinct'), 1)
+            updated = qs.update(secret='locked-distinct-secret')
+
+        self.assertEqual(updated, 1)
+        mock_vault.update.assert_called_once()
+        account.refresh_from_db()
+        self.assertEqual(account.comment, 'fast-path-distinct')
+        self.assertEqual(account._secret, 'locked-distinct-secret')
+        self.assertEqual(account.history.count(), 2)
