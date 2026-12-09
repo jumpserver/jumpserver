@@ -187,6 +187,7 @@
 </head>
 
 <body>
+{% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--floating' %}
 <div class="ukey-login-box">
     <div class="logo-row">
         <img src="{{ INTERFACE.logo_logout }}" alt="Logo"/>
@@ -210,10 +211,9 @@
 
         {# username is auto-filled from UKey cert, display input is readonly #}
         <div class="form-group">
-            <input type="text" id="username-display" class="form-control"
+            <input type="text" id="username-display" class="form-control ukey-username-input"
                    placeholder="{% trans 'Insert UKey to auto-fetch' %}"
-                   readonly tabindex="-1"
-                   style="background-color:#f7f7f7; cursor:default; color:#555;">
+                   readonly tabindex="-1">
         </div>
         {# PIN is only used for client-side UKey verification, not submitted to backend #}
         <div class="form-group">

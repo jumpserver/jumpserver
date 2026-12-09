@@ -1,6 +1,46 @@
 {% extends "oauth2_provider/base.html" %}
 {% load i18n %}
+{% load static %}
+{% block css %}
+    {{ block.super }}
+    <script src="{% static 'js/auth-theme.js' %}"></script>
+    <link href="{% static 'css/auth-theme.css' %}" rel="stylesheet">
+    <style>
+        html[data-theme="dark"] .block-center {
+            background-color: var(--auth-surface);
+            border: 1px solid var(--auth-border);
+            border-radius: 6px;
+            box-shadow: var(--auth-shadow);
+            color: var(--auth-text);
+        }
+
+        html[data-theme="dark"] .block-center-heading {
+            color: var(--auth-text);
+        }
+
+        html[data-theme="dark"] .block-center .btn:not(.btn-primary) {
+            background-color: var(--auth-surface-subtle);
+            background-image: none;
+            border-color: var(--auth-border-strong);
+            color: var(--auth-text);
+            text-shadow: none;
+        }
+
+        html[data-theme="dark"] .block-center .btn:not(.btn-primary):hover {
+            background-color: var(--auth-surface-hover);
+        }
+
+        html[data-theme="dark"] .block-center .btn-primary {
+            background-color: var(--primary-color, #1ab394);
+            background-image: none;
+            border-color: var(--primary-color, #1ab394);
+            color: #ffffff;
+            text-shadow: none;
+        }
+    </style>
+{% endblock %}
 {% block content %}
+{% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--floating' %}
 <div class="block-center">
     {% if not error %}
     <form id="authorizationForm" method="post">
