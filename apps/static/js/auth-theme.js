@@ -1,33 +1,42 @@
 (function (global) {
     'use strict';
 
-    var STORAGE_KEY = 'jms-auth-theme';
-    var VALID_PREFERENCES = ['system', 'light', 'dark'];
+    // Keep storage key, valid modes, and default aligned with Lina (src/utils/theme/mode.js).
+    var STORAGE_KEY = 'theme';
+    var VALID_PREFERENCES = ['light', 'dark', 'auto'];
+    var DEFAULT_PREFERENCE = 'light';
     var mediaQuery = null;
 
-    function isValidPreference(value) {
-        return VALID_PREFERENCES.indexOf(value) !== -1;
+    function normalizePreference(value) {
+        return VALID_PREFERENCES.indexOf(value) !== -1 ? value : null;
     }
 
     function getStoredPreference() {
         try {
-            var stored = global.localStorage && global.localStorage.getItem(STORAGE_KEY);
-            return isValidPreference(stored) ? stored : 'system';
+            if (!global.localStorage) {
+                return DEFAULT_PREFERENCE;
+            }
+            var stored = normalizePreference(global.localStorage.getItem(STORAGE_KEY));
+            if (stored) {
+                return stored;
+            }
+            global.localStorage.setItem(STORAGE_KEY, DEFAULT_PREFERENCE);
+            return DEFAULT_PREFERENCE;
         } catch (err) {
-            return 'system';
+            return DEFAULT_PREFERENCE;
         }
     }
 
     function savePreference(preference) {
+        var normalized = normalizePreference(preference);
+        if (!normalized) {
+            return;
+        }
         try {
             if (!global.localStorage) {
                 return;
             }
-            if (preference === 'system') {
-                global.localStorage.removeItem(STORAGE_KEY);
-            } else {
-                global.localStorage.setItem(STORAGE_KEY, preference);
-            }
+            global.localStorage.setItem(STORAGE_KEY, normalized);
         } catch (err) {
             // Ignore storage failures in restricted browsing contexts.
         }
@@ -49,18 +58,21 @@
     }
 
     function resolveTheme(preference) {
-        var normalized = isValidPreference(preference) ? preference : 'system';
-        if (normalized === 'system') {
+        var normalized = normalizePreference(preference) || DEFAULT_PREFERENCE;
+        if (normalized === 'auto') {
             return getSystemTheme();
         }
         return normalized;
     }
 
     function applyTheme(preference) {
-        var normalized = isValidPreference(preference) ? preference : getStoredPreference();
+        var normalized = normalizePreference(preference) || getStoredPreference();
         var resolved = resolveTheme(normalized);
         var root = global.document && global.document.documentElement;
         if (root) {
+            if (root.classList && typeof root.classList.toggle === 'function') {
+                root.classList.toggle('dark', resolved === 'dark');
+            }
             root.setAttribute('data-theme', resolved);
             root.setAttribute('data-theme-preference', normalized);
             root.style.colorScheme = resolved;
@@ -73,7 +85,7 @@
     }
 
     function setPreference(preference) {
-        var normalized = isValidPreference(preference) ? preference : 'system';
+        var normalized = normalizePreference(preference) || DEFAULT_PREFERENCE;
         savePreference(normalized);
         return applyTheme(normalized);
     }
@@ -193,8 +205,8 @@
     }
 
     function handleSystemChange() {
-        if (getStoredPreference() === 'system') {
-            applyTheme('system');
+        if (getStoredPreference() === 'auto') {
+            applyTheme('auto');
         }
     }
 
@@ -230,6 +242,7 @@
 
     global.JmsAuthTheme = {
         STORAGE_KEY: STORAGE_KEY,
+        DEFAULT_PREFERENCE: DEFAULT_PREFERENCE,
         getPreference: getStoredPreference,
         setPreference: setPreference,
         resolveTheme: resolveTheme,
