@@ -40,6 +40,7 @@ class SourceMixin:
         Source.local: [
             settings.AUTH_BACKEND_MODEL,
             settings.AUTH_BACKEND_PUBKEY,
+            settings.AUTH_BACKEND_TEMP_TOKEN,
         ],
         Source.ldap: [settings.AUTH_BACKEND_LDAP],
         Source.ldap_ha: [settings.AUTH_BACKEND_LDAP_HA],
