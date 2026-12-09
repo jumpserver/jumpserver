@@ -2979,13 +2979,12 @@ msgstr ""
 
 #: accounts/notifications.py:47
 msgid ""
-"{} - The account backup passage task has been completed: the encryption "
-"password has not been set - please go to personal information -> Basic file "
-"encryption password for preference settings"
+"{} - Account backup completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
 msgstr ""
-"{} - Задача резервного копирования УЗ завершена: не установлен пароль "
-"шифрования - пожалуйста, задайте пароль шифрования файлов, перейдя в "
-"Персональные настройки -> Настройки предпочтений"
+"{} - Резервное копирование учётных записей завершено. Пароль шифрования "
+"файлов не задан. Задайте его в разделе Персональные настройки → Настройки "
+"безопасности → Шифрование файлов."
 
 #: accounts/notifications.py:79
 msgid "Notification of implementation result of encryption change plan"
@@ -2999,13 +2998,12 @@ msgstr "{} - Задача по изменению пароля завершен�
 
 #: accounts/notifications.py:94
 msgid ""
-"{} - The encryption change task has been completed: the encryption password "
-"has not been set - please go to personal information -> set encryption "
-"password in preferences"
+"{} - Password change completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
 msgstr ""
-"{} - Задача по изменению пароля завершена: не установлен пароль шифрования - "
-"пожалуйста, перейдите в Личную информацию -> Настройки предпочтений и "
-"задайте пароль шифрования"
+"{} - Смена пароля завершена. Пароль шифрования файлов не задан. Задайте его "
+"в разделе Персональные настройки → Настройки безопасности → Шифрование "
+"файлов."
 
 #: accounts/notifications.py:107
 msgid "Gather account change information"

@@ -3015,14 +3015,12 @@ msgstr ""
 
 #: accounts/notifications.py:47
 msgid ""
-"{} - The account backup passage task has been completed: the encryption "
-"password has not been set - please go to personal information -> Basic file "
-"encryption password for preference settings"
+"{} - Account backup completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
 msgstr ""
-"{} - La tâche de sauvegarde de compte est terminée : le mot de passe de "
-"chiffrement n'a pas été défini - veuillez aller dans informations "
-"personnelles -> mot de passe de chiffrement de fichier de base pour les "
-"préférences"
+"{} - La sauvegarde des comptes est terminée. Aucun mot de passe de "
+"chiffrement des fichiers n’est défini. Définissez-en un dans Paramètres "
+"personnels → Paramètres de sécurité → Chiffrement des fichiers."
 
 #: accounts/notifications.py:79
 msgid "Notification of implementation result of encryption change plan"
@@ -3039,13 +3037,12 @@ msgstr ""
 
 #: accounts/notifications.py:94
 msgid ""
-"{} - The encryption change task has been completed: the encryption password "
-"has not been set - please go to personal information -> set encryption "
-"password in preferences"
+"{} - Password change completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
 msgstr ""
-"{} - La tâche de changement de chiffrement est terminée : le mot de passe de "
-"chiffrement n'a pas été défini - veuillez aller dans informations "
-"personnelles -> définir le mot de passe de chiffrement dans les préférences"
+"{} - Le changement de mot de passe est terminé. Aucun mot de passe de "
+"chiffrement des fichiers n’est défini. Définissez-en un dans Paramètres "
+"personnels → Paramètres de sécurité → Chiffrement des fichiers."
 
 #: accounts/notifications.py:107
 msgid "Gather account change information"

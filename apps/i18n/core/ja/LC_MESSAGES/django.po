@@ -2960,13 +2960,11 @@ msgstr ""
 
 #: accounts/notifications.py:47
 msgid ""
-"{} - The account backup passage task has been completed: the encryption "
-"password has not been set - please go to personal information -> Basic file "
-"encryption password for preference settings"
+"{} - Account backup completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
 msgstr ""
-"{} -アカウントのバックアップ通過タスクが完了しました: 暗号化パスワードが設定"
-"されていません-個人情報にアクセスしてください-> プリファレンス設定の基本的な"
-"ファイル暗号化パスワードの設定"
+"{} - アカウントのバックアップが完了しました。ファイル暗号化用のパスワードが設定されていません。個人設定 → セキュリティ設定 → "
+"ファイル暗号化で設定してください。"
 
 #: accounts/notifications.py:79
 msgid "Notification of implementation result of encryption change plan"
@@ -2980,12 +2978,11 @@ msgstr "{} -暗号化変更タスクが完了しました。詳細は添付フ�
 
 #: accounts/notifications.py:94
 msgid ""
-"{} - The encryption change task has been completed: the encryption password "
-"has not been set - please go to personal information -> set encryption "
-"password in preferences"
+"{} - Password change completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
 msgstr ""
-"{} -暗号化変更タスクが完了しました: 暗号化パスワードが設定されていません-個人"
-"情報にアクセスしてください-> 環境設定で暗号化パスワードを設定する"
+"{} - パスワードの変更が完了しました。ファイル暗号化用のパスワードが設定されていません。個人設定 → セキュリティ設定 → "
+"ファイル暗号化で設定してください。"
 
 #: accounts/notifications.py:107
 msgid "Gather account change information"
