@@ -11496,6 +11496,10 @@ msgstr ""
 "root 認証情報がありません。su_from を設定するか、root アカウントを使用してく"
 "ださい。"
 
+#: ops/ansible/inventory.py:347
+msgid "Asset connectivity tests do not currently support SSH certificate authentication."
+msgstr "アセットの接続性テストでは、現在 SSH 証明書認証をサポートしていません。"
+
 #: ops/ansible/inventory.py:460 ops/ansible/inventory.py:521
 msgid "Ansible disabled"
 msgstr "Ansible 無効"

@@ -11144,6 +11144,10 @@ msgid ""
 msgstr ""
 "平台使用 su，但直连账号没有目标 root 凭据。请配置 su_from 或使用 root 账号。"
 
+#: ops/ansible/inventory.py:347
+msgid "Asset connectivity tests do not currently support SSH certificate authentication."
+msgstr "资产连通性测试暂不支持 SSH 证书认证。"
+
 #: ops/ansible/inventory.py:460 ops/ansible/inventory.py:521
 msgid "Ansible disabled"
 msgstr "Ansible 已禁用"

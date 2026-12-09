@@ -11469,6 +11469,10 @@ msgstr ""
 "The platform uses su, but the directly connected account does not have a "
 "target root credential. Configure su_from or use a root account."
 
+#: ops/ansible/inventory.py:347
+msgid "Asset connectivity tests do not currently support SSH certificate authentication."
+msgstr "Asset connectivity tests do not currently support SSH certificate authentication."
+
 #: ops/ansible/inventory.py:460 ops/ansible/inventory.py:521
 msgid "Ansible disabled"
 msgstr "Ansible is disabled"

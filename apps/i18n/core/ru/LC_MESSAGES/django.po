@@ -11629,6 +11629,10 @@ msgstr ""
 "целевые учетные данные root. Настройте su_from или используйте учетную "
 "запись root."
 
+#: ops/ansible/inventory.py:347
+msgid "Asset connectivity tests do not currently support SSH certificate authentication."
+msgstr "Проверка доступности активов пока не поддерживает аутентификацию по SSH-сертификату."
+
 #: ops/ansible/inventory.py:460 ops/ansible/inventory.py:521
 msgid "Ansible disabled"
 msgstr "Ansible отключен"

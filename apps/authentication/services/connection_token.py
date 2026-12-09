@@ -1,5 +1,6 @@
 import json
 import secrets
+from collections.abc import Callable
 from ipaddress import ip_address
 from datetime import timedelta
 
@@ -8,6 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.serializers import BaseSerializer
 
 from accounts.const import AliasAccount, SecretType
 from accounts.personal_credentials import (
@@ -65,7 +67,10 @@ def record_connection_token_credential_audit(token, *, result, error=None, reque
 
 
 @transaction.atomic
-def get_connection_token_secret(token, serializer_factory, *, expire_now=True, public_key='', svnc_ticket=None):
+def get_connection_token_secret(
+    token: ConnectionToken, serializer_factory: Callable[..., BaseSerializer], *,
+    expire_now: bool | str = True, public_key: str = '', svnc_ticket: str | None = None,
+) -> dict:
     """Return credentials using the shared token validation and consumption rules."""
     # Serialize credential release with cancellation and competing consumers;
     # discard properties cached on the model before the lock was acquired.
@@ -85,18 +90,10 @@ def get_connection_token_secret(token, serializer_factory, *, expire_now=True, p
     except Exception as error:
         record_connection_token_credential_audit(token, result='failed', error=error)
         raise
-    if account and account.secret_type == SecretType.SSH_CERTIFICATE:
-        certificate = sign_connection_token_ssh_certificate(token, public_key)
-        # The certificate is public material, but returning it through the
-        # existing account credential field keeps the component contract
-        # compact. Koko pairs it with the private key generated in memory.
-        account.secret = certificate['signed_key']
-        token.ssh_certificate = {
-            key: value for key, value in certificate.items()
-            if key != 'signed_key'
-        }
-
     serializer = serializer_factory(instance=token)
+    if getattr(account, 'secret_type', None) == SecretType.SSH_CERTIFICATE:
+        # Keep the per-connection certificate separate from template-managed credentials.
+        serializer.context['ssh_certificate'] = sign_connection_token_ssh_certificate(token, public_key)
 
     expire_now = requested_expire_now
     asset_type = token.asset.type

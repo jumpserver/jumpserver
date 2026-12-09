@@ -11375,6 +11375,10 @@ msgstr ""
 "플랫폼이 su를 사용하지만 직접 연결 계정에 대상 root 자격 증명이 없습니다. "
 "su_from을 설정하거나 root 계정을 사용하세요."
 
+#: ops/ansible/inventory.py:347
+msgid "Asset connectivity tests do not currently support SSH certificate authentication."
+msgstr "자산 연결 테스트는 현재 SSH 인증서 인증을 지원하지 않습니다."
+
 #: ops/ansible/inventory.py:460 ops/ansible/inventory.py:521
 msgid "Ansible disabled"
 msgstr "Ansible이 비활성화되었습니다."

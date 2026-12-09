@@ -11538,6 +11538,10 @@ msgstr ""
 "Nền tảng sử dụng su nhưng tài khoản kết nối trực tiếp không có thông tin xác "
 "thực root đích. Hãy cấu hình su_from hoặc sử dụng tài khoản root."
 
+#: ops/ansible/inventory.py:347
+msgid "Asset connectivity tests do not currently support SSH certificate authentication."
+msgstr "Tính năng kiểm tra khả năng kết nối của tài sản hiện chưa hỗ trợ xác thực bằng chứng chỉ SSH."
+
 #: ops/ansible/inventory.py:460 ops/ansible/inventory.py:521
 msgid "Ansible disabled"
 msgstr "Ansible đã bị vô hiệu hóa"

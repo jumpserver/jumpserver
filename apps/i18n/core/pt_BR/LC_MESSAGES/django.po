@@ -11625,6 +11625,10 @@ msgstr ""
 "A plataforma usa su, mas a conta conectada diretamente não possui uma "
 "credencial root de destino. Configure su_from ou use uma conta root."
 
+#: ops/ansible/inventory.py:347
+msgid "Asset connectivity tests do not currently support SSH certificate authentication."
+msgstr "Os testes de conectividade de ativos ainda não oferecem suporte à autenticação por certificado SSH."
+
 #: ops/ansible/inventory.py:460 ops/ansible/inventory.py:521
 msgid "Ansible disabled"
 msgstr "Ansible desativado"
