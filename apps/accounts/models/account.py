@@ -24,6 +24,11 @@ class AccountHistoricalRecords(HistoricalRecords):
         self.included_fields = kwargs.pop('included_fields', None)
         super().__init__(*args, **kwargs)
 
+    def contribute_to_class(self, cls, name):
+        super().contribute_to_class(cls, name)
+        if self.included_fields:
+            cls._history_tracked_fields = frozenset(self.included_fields) - {'id', 'version'}
+
     def post_save(self, instance, created, using=None, **kwargs):
         self.updated_version = None
         if getattr(instance, "follows_template", False) and not created:
