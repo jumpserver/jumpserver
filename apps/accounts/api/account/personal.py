@@ -1,9 +1,11 @@
+from django.conf import settings
 from django.http import Http404
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.exceptions import APIException, Throttled, ValidationError
+from rest_framework.exceptions import APIException, PermissionDenied, Throttled, ValidationError
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
@@ -18,10 +20,12 @@ from accounts.personal_credentials import (
     validate_personal_credential_username,
     validate_personal_credential_verification_protocol,
 )
-from accounts.serializers import PersonalAssetCredentialSerializer
+from accounts.serializers import PersonalAssetCredentialSerializer, PersonalCredentialSecretSerializer
 from accounts.tasks import verify_personal_credentials_task
 from assets.const import Connectivity
 from assets.models import Asset
+from authentication.permissions import ConfirmType, UserConfirmation
+from common.exceptions import UserConfirmRequired
 from common.permissions import IsValidUser
 from common.utils import get_logger, get_request_ip, is_uuid
 from orgs.mixins.api import OrgBulkModelViewSet
@@ -82,6 +86,21 @@ class PersonalAssetCredentialViewSet(OrgBulkModelViewSet):
             owner=self.request.user,
             org_id=current_org.id,
         ).select_related('asset').defer('_secret')
+
+    @action(
+        methods=['get'], detail=True,
+        serializer_class=PersonalCredentialSecretSerializer,
+        permission_classes=[IsPersonalCredentialOrgMember, UserConfirmation.require(ConfirmType.MFA)],
+    )
+    def secret(self, request: Request, pk: str | None = None) -> Response:
+        if settings.SECURITY_DISABLE_VIEW_SECRET:
+            raise PermissionDenied(_('Account password viewing is disabled.'))
+        credential = self.get_object()
+        data = self.get_serializer(credential).data
+        record_personal_credential_audit(
+            operation='view', result='success', user=request.user, credential=credential,
+        )
+        return Response(data, headers={'Cache-Control': 'no-store'})
 
     @action(
         methods=['post'], detail=True,
@@ -260,19 +279,20 @@ class PersonalAssetCredentialViewSet(OrgBulkModelViewSet):
         collect(codes)
         return ','.join(flattened[:8])[:240] or 'request_failed'
 
-    def handle_exception(self, exc):
+    def handle_exception(self, exc: Exception) -> Response:
         operation_mapper = {
             'create': 'create',
             'update': 'update',
             'partial_update': 'update',
             'destroy': 'delete',
             'test': 'test',
+            'secret': 'view',
         }
         operation = operation_mapper.get(getattr(self, 'action', ''))
         if (
                 operation
                 and isinstance(exc, (APIException, Http404))
-                and not isinstance(exc, Throttled)
+                and not isinstance(exc, (Throttled, UserConfirmRequired))
         ):
             try:
                 record_personal_credential_audit(
