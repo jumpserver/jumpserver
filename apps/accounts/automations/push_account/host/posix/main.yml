@@ -54,7 +54,7 @@
             password: "{{ account.secret | password_hash('sha512', rounds=5000) }}"
             update_password: always
           ignore_errors: true
-          register: change_secret_result
+          register: change_password_result
           when: account.secret_type == "password"
 
         - name: "Refresh passwd data for {{ account.username }}"
@@ -104,7 +104,7 @@
             user: "{{ account.username }}"
             key: "{{ account.secret }}"
             exclusive: "{{ ssh_params.exclusive }}"
-          register: change_secret_result
+          register: change_ssh_key_result
           when: account.secret_type == "ssh_key"
 
     - name: "Verify {{ account.username }} password (paramiko)"
@@ -125,10 +125,10 @@
         old_ssh_version: "{{ jms_asset.old_ssh_version | default(False) }}"
         auth_only: true
         fail_on_unknown: false
-        change_succeeded: "{{ not (change_secret_result.failed | default(false)) }}"
+        change_succeeded: "{{ not (change_password_result.failed | default(false)) }}"
       when:
        - account.secret_type == "password"
-       - check_conn_after_change or change_secret_result.failed | default(false)
+       - check_conn_after_change or change_password_result.failed | default(false)
       delegate_to: localhost
       connection: local
       vars:
@@ -144,10 +144,10 @@
         old_ssh_version: "{{ jms_asset.old_ssh_version | default(False) }}"
         auth_only: true
         fail_on_unknown: false
-        change_succeeded: "{{ not (change_secret_result.failed | default(false)) }}"
+        change_succeeded: "{{ not (change_ssh_key_result.failed | default(false)) }}"
       when:
        - account.secret_type == "ssh_key"
-       - check_conn_after_change or change_secret_result.failed | default(false)
+       - check_conn_after_change or change_ssh_key_result.failed | default(false)
       delegate_to: localhost
       connection: local
       vars:
