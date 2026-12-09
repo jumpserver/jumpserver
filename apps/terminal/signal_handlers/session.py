@@ -28,7 +28,11 @@ def update_session_last_login_date(login_infos=()):
 
 @receiver(pre_save, sender=Session)
 def on_session_pre_save(sender, instance, **kwargs):
-    if instance.need_update_cmd_amount:
+    from terminal.tasks import use_delayed_session_command_amount
+
+    # Server/null storage: keep original sync count.
+    # External storage (ES): delay recount in post_save to avoid write lag.
+    if instance.need_update_cmd_amount and not use_delayed_session_command_amount():
         instance.cmd_amount = instance.compute_command_amount()
 
     account = instance.account_obj
@@ -46,3 +50,10 @@ def on_session_finished(sender, instance: Session, created, **kwargs):
         return
     # 清理一次可能因 task 未执行的缓存数据
     Session.unlock_session(instance.id)
+
+    from terminal.tasks import (
+        schedule_update_session_command_amount,
+        use_delayed_session_command_amount,
+    )
+    if instance.cmd_amount == -1 and use_delayed_session_command_amount():
+        schedule_update_session_command_amount(instance.id)

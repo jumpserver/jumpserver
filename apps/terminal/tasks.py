@@ -6,6 +6,8 @@ from itertools import chain
 
 from celery import shared_task
 from celery.utils.log import get_task_logger
+from django.conf import settings
+from django.core.cache import cache
 from django.core.files.storage import default_storage
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -26,6 +28,110 @@ from .notifications import StorageConnectivityMessage
 CACHE_REFRESH_INTERVAL = 10
 RUNNING = False
 logger = get_task_logger(__name__)
+_DELAYED_CMD_AMOUNT_CACHE_KEY = 'TERMINAL_USE_DELAYED_SESSION_CMD_AMOUNT'
+_SCHEDULE_CMD_AMOUNT_KEY = 'TERMINAL_SCHEDULE_SESSION_CMD_AMOUNT_{}'
+
+
+def use_delayed_session_command_amount():
+    """
+    External command storages (e.g. Elasticsearch) may lag behind session finish.
+    Keep the original sync path when only server/null storages are configured.
+    """
+    cached = cache.get(_DELAYED_CMD_AMOUNT_CACHE_KEY)
+    if cached is not None:
+        return cached
+    enabled = CommandStorage.objects.exclude(
+        type__in=[CommandStorageType.server, CommandStorageType.null]
+    ).exists()
+    cache.set(_DELAYED_CMD_AMOUNT_CACHE_KEY, enabled, 60)
+    return enabled
+
+
+def schedule_update_session_command_amount(session_id, countdown=None, retry=0):
+    if countdown is None:
+        countdown = getattr(settings, 'SESSION_COMMAND_AMOUNT_DELAY', 5)
+    countdown = max(int(countdown), 0)
+    retry = int(retry or 0)
+
+    if retry == 0:
+        retry_delay = getattr(settings, 'SESSION_COMMAND_AMOUNT_RETRY_DELAY', 10)
+        cache_key = _SCHEDULE_CMD_AMOUNT_KEY.format(session_id)
+        timeout = countdown + max(int(retry_delay), 0) + 5
+        if not cache.add(cache_key, 1, timeout=max(timeout, 5)):
+            return
+
+    update_session_command_amount.apply_async(
+        args=(str(session_id), retry),
+        countdown=countdown,
+    )
+
+
+@shared_task(
+    verbose_name=_('Update session command amount'),
+    description=_(
+        """Recount command amount for a finished session after a short delay, so external 
+        command storages such as Elasticsearch have time to become searchable"""
+    )
+)
+@tmp_to_root_org()
+def update_session_command_amount(session_id, retry=0):
+    session = Session.objects.filter(id=session_id, is_finished=True).first()
+    if not session or session.cmd_amount > 0:
+        return
+
+    amount = session.compute_command_amount()
+    Session.objects.filter(id=session.id).update(
+        cmd_amount=amount,
+        has_command=bool(amount > 0) or session.has_command,
+    )
+    logger.info(
+        'Updated session command amount: session=%s amount=%s retry=%s',
+        session_id, amount, retry
+    )
+
+    retry = int(retry or 0)
+    retry_delay = getattr(settings, 'SESSION_COMMAND_AMOUNT_RETRY_DELAY', 10)
+    if amount == 0 and retry < 1 and retry_delay > 0:
+        schedule_update_session_command_amount(
+            session_id, countdown=retry_delay, retry=retry + 1
+        )
+
+
+@shared_task(
+    verbose_name=_('Reconcile session command amount'),
+    description=_(
+        """Periodically recount command amount for recently finished sessions whose cached 
+        amount is still pending (-1) or zero, to correct external storage lag"""
+    )
+)
+@register_as_period_task(interval=600)
+@after_app_ready_start
+@tmp_to_root_org()
+def reconcile_session_command_amount():
+    if not use_delayed_session_command_amount():
+        return
+
+    hours = getattr(settings, 'SESSION_COMMAND_AMOUNT_RECONCILE_HOURS', 24)
+    since = timezone.now() - datetime.timedelta(hours=max(int(hours), 1))
+    queryset = Session.objects.filter(
+        is_finished=True,
+        date_end__gte=since,
+        cmd_amount__lte=0,
+    ).only('id', 'cmd_amount', 'has_command')
+
+    updated = 0
+    for session in queryset.iterator(chunk_size=200):
+        amount = session.compute_command_amount()
+        if amount == session.cmd_amount:
+            continue
+        Session.objects.filter(id=session.id).update(
+            cmd_amount=amount,
+            has_command=bool(amount > 0) or session.has_command,
+        )
+        updated += 1
+
+    if updated:
+        logger.info('Reconciled session command amount: updated=%s', updated)
 
 
 @shared_task(
