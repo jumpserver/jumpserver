@@ -2,14 +2,21 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from common.serializers.fields import EncryptedField
+from settings.ldap_settings import LDAP_TLS_FILES
 from users.models import User
 from .base import OrgListField
 from .mixin import LDAPSerializerMixin
 
 __all__ = [
     'LDAPTestConfigSerializer', 'LDAPUserSerializer', 'LDAPTestLoginSerializer',
-    'LDAPSettingSerializer', 'LDAPUserQuerySerializer',
+    'LDAPSettingSerializer', 'LDAPUserQuerySerializer', 'LDAPCertificateClearSerializer',
 ]
+
+
+class LDAPCertificateClearSerializer(serializers.Serializer):
+    def get_fields(self):
+        category = self.context.get('category', 'ldap')
+        return {'field': serializers.ChoiceField(choices=tuple(LDAP_TLS_FILES[category]))}
 
 
 class LDAPTestConfigSerializer(serializers.Serializer):
@@ -37,6 +44,7 @@ class LDAPUserQuerySerializer(serializers.Serializer):
         choices=(User.Source.ldap.value, User.Source.ldap_ha.value),
         default=User.Source.ldap.value,
     )
+    existing = serializers.BooleanField(required=False)
 
 
 class LDAPUserSerializer(serializers.Serializer):
@@ -62,7 +70,7 @@ class LDAPSettingSerializer(LDAPSerializerMixin, serializers.Serializer):
         help_text=_('Binding Distinguished Name')
     )
     AUTH_LDAP_BIND_PASSWORD = EncryptedField(
-        max_length=1024, required=False, label=_('Password'),
+        max_length=1024, required=False, allow_blank=True, label=_('Password'),
         help_text=_('Binding password')
     )
     AUTH_LDAP_SEARCH_OU = serializers.CharField(
@@ -93,7 +101,7 @@ class LDAPSettingSerializer(LDAPSerializerMixin, serializers.Serializer):
         label=_('Crontab')
     )
     AUTH_LDAP_SYNC_INTERVAL = serializers.IntegerField(
-        required=False, default=24, allow_null=True, label=_('Interval')
+        required=False, default=24, allow_null=True, label=_('Sync interval')
     )
     AUTH_LDAP_CONNECT_TIMEOUT = serializers.IntegerField(
         min_value=1, max_value=300,
@@ -107,21 +115,20 @@ class LDAPSettingSerializer(LDAPSerializerMixin, serializers.Serializer):
         min_value=0, max_value=3600 * 24 * 30 * 12,
         default=0,
         required=False, label=_('User DN cache timeout (s)'),
-        help_text=_(
-            'Caching the User DN obtained during user login authentication can effectively '
-            'improve the speed of user authentication., 0 means no cache<br>'
-            'If the user OU structure has been adjusted, click Submit to clear the user DN cache'
-        )
+        help_text=_('Cache the user’s DN to reduce lookups at sign-in. Set to 0 to disable caching')
     )
     AUTH_LDAP_SEARCH_PAGED_SIZE = serializers.IntegerField(
         required=False, label=_('Search paged size (piece)')
     )
     AUTH_LDAP_SYNC_RECEIVERS = serializers.ListField(
-        required=False, label=_('Recipient'), max_length=36
+        required=False, label=_('Sync report recipients'), max_length=36
     )
 
     AUTH_LDAP = serializers.BooleanField(required=False, label=_('LDAP'))
-    AUTH_LDAP_SYNC_ORG_IDS = OrgListField()
+    AUTH_LDAP_SYNC_ORG_IDS = OrgListField(
+        label=_('Sync to organizations'),
+        help_text=_('Scheduled sync adds LDAP users to the selected organizations.')
+    )
     AUTH_LDAP_START_TLS = serializers.BooleanField(
         required=False, label=_('StartTLS'),
         help_text=_('Use StartTLS to upgrade ldap:// connections to TLS')
@@ -141,6 +148,13 @@ class LDAPSettingSerializer(LDAPSerializerMixin, serializers.Serializer):
         label=_('Client private key'),
         help_text=_('Client private key for mutual TLS (optional)')
     )
+
+    AUTH_LDAP_BIND_PASSWORD_CONFIGURED = serializers.SerializerMethodField(
+        method_name='get_bind_password_configured'
+    )
+    AUTH_LDAP_CACERT_SUMMARY = serializers.SerializerMethodField(method_name='get_ca_summary')
+    AUTH_LDAP_CERT_SUMMARY = serializers.SerializerMethodField(method_name='get_cert_summary')
+    AUTH_LDAP_KEY_SUMMARY = serializers.SerializerMethodField(method_name='get_key_summary')
 
     category = User.Source.ldap.value
     periodic_key = 'AUTH_LDAP_SYNC_IS_PERIODIC'

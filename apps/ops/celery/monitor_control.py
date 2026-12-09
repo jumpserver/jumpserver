@@ -1,11 +1,13 @@
 """Bounded worker snapshots and targeted task control without task arguments."""
 import os
 from itertools import islice
+from typing import Any
 
 from celery.worker import state as worker_state
 from celery.worker.control import control_command, inspect_command, revoke
 from celery.worker.request import Request
 
+from .decorator import supports_task_cancellation
 from .monitor_stats import get_outcome_counts
 
 
@@ -59,8 +61,19 @@ def scheduled_requests(timer):
             yield args[0]
 
 
+def pool_name(pool: object) -> str:
+    return {'celery.concurrency.thread': 'threads',
+            'celery.concurrency.prefork': 'prefork'}.get(type(pool).__module__, 'unknown')
+
+
+def can_stop_running(pool: str, task_id: str) -> bool:
+    return pool == 'prefork' or (pool == 'threads' and supports_task_cancellation(task_id))
+
+
 @control_command()
-def jms_stop_task(state, task_id=None, mode=None, **kwargs):
+def jms_stop_task(
+    state: Any, task_id: str | None = None, mode: str | None = None, **kwargs: Any,
+) -> dict[str, str]:
     """Revoke a waiting delivery or request termination of an active task."""
     if not isinstance(task_id, str) or not task_id or len(task_id) > 128:
         return {'status': 'invalid'}
@@ -82,12 +95,16 @@ def jms_stop_task(state, task_id=None, mode=None, **kwargs):
             return {'status': 'not_running'}
         if not request.worker_pid:
             return {'status': 'unavailable'}
+        pool = pool_name(consumer.pool)
+        if not can_stop_running(pool, task_id):
+            return {'status': 'unsupported_pool'}
+        if pool == 'threads':
+            revoke(state, task_id, terminate=False)
+            return {'status': 'revoke_requested'}
         try:
             revoke(state, task_id, terminate=True, signal='SIGTERM')
         except NotImplementedError:
-            # Celery records the revoke before asking the pool to terminate.
-            # Thread tasks can observe that flag but cannot be forcibly killed.
-            return {'status': 'revoke_requested'}
+            return {'status': 'unsupported_pool'}
         return {'status': 'termination_requested'}
 
     if active:
@@ -107,13 +124,11 @@ def jms_stop_task(state, task_id=None, mode=None, **kwargs):
 
 
 @inspect_command()
-def jms_monitor_snapshot(state, **kwargs):
+def jms_monitor_snapshot(state: Any, **kwargs: Any) -> dict[str, Any]:
     consumer = state.consumer
     active = worker_state.active_requests
-    pool_module = type(consumer.controller.pool).__module__
-    pool = {'celery.concurrency.thread': 'threads',
-            'celery.concurrency.prefork': 'prefork'}.get(pool_module, 'unknown')
-    result = {
+    pool = pool_name(consumer.pool)
+    result: dict[str, Any] = {
         'concurrency': consumer.controller.concurrency,
         'pool': pool,
         'processed': worker_state.all_total_count[0],
@@ -132,6 +147,10 @@ def jms_monitor_snapshot(state, **kwargs):
     }
     for field, (requests, scheduled, exclude) in sources.items():
         tasks, count, truncated = summarize(requests, scheduled, exclude)
+        if field == 'active':
+            for task in tasks:
+                request = worker_state.requests.get(task['id'])
+                task['can_stop'] = bool(request and request.worker_pid and can_stop_running(pool, task['id']))
         result[field] = tasks
         result[field + '_count'] = count
         result['truncated'][field] = truncated

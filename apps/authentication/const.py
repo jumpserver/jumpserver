@@ -8,6 +8,14 @@ RSA_PRIVATE_KEY = 'rsa_private_key'
 RSA_PUBLIC_KEY = 'rsa_public_key'
 OTP_BIND_AFTER_MFA_SESSION_KEY = 'auth_bind_otp_after_mfa'
 
+# The settings API and ID token verifier must agree on the allowed algorithms.
+OIDC_SIGNING_ALGORITHMS = (
+    'HS256', 'HS384', 'HS512',
+    'RS256', 'RS384', 'RS512',
+    'PS256', 'PS384', 'PS512',
+    'ES256', 'ES384', 'ES512',
+)
+
 
 class ConfirmType(TextChoices):
     RELOGIN = 'relogin', 'Re-Login'

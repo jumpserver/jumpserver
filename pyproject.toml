@@ -63,10 +63,10 @@ dependencies = [
     'pyzipper==0.3.6',
     'python3-saml==1.16.0',
     'websocket-client==1.6.1',
-    'pyjwkest==1.4.2',
+    'pyjwt[crypto]==2.15.0',
     'jsonfield2==4.0.0.post0',
     'geoip2==4.8.0',
-    'ipip-ipdb==1.6.1',
+    'py-ip2region==3.0.6',
     'pywinrm==0.4.3',
     'django==5.2.17',
     'django-bootstrap3==23.4',
@@ -154,6 +154,11 @@ dependencies = [
 [project.urls]
 Homepage = "https://www.jumpserver.com"
 Documentation = "https://www.jumpserver.com/docs"
+
+[tool.pyright]
+pythonVersion = "3.14"
+typeCheckingMode = "basic"
+extraPaths = ["apps"]
 
 [tool.uv]
 default-groups = ["xpack", "dev"]

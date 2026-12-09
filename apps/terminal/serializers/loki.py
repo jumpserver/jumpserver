@@ -11,4 +11,4 @@ class LokiLogSerializer(serializers.Serializer):
     components = serializers.CharField(required=False, )
     start = serializers.IntegerField()
     end = serializers.IntegerField(default=time.time)
-    search = serializers.CharField(required=False, default='')
+    search = serializers.CharField(required=False, allow_blank=True, default='')

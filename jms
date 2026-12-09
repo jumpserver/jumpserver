@@ -42,7 +42,6 @@ except ImportError as e:
 
 try:
     from jumpserver.const import CONFIG
-    from common.utils.file import download_file
     from common.utils import make_dirs
 except ImportError as e:
     print("Import error: {}".format(e))
@@ -112,18 +111,10 @@ def compile_i18n_file():
     logging.info("Compile i18n files done")
 
 
-def download_ip_db():
+def download_ip_db() -> None:
+    from common.utils.ip.download import download_ip_databases
     db_base_dir = os.path.join(APP_DIR, 'common', 'utils', 'ip')
-    db_path_url_mapper = {
-        ('geoip', 'GeoLite2-City.mmdb'): 'https://jms-pkg.oss-cn-beijing.aliyuncs.com/ip/GeoLite2-City.mmdb',
-        ('ipip', 'ipipfree.ipdb'): 'https://jms-pkg.oss-cn-beijing.aliyuncs.com/ip/ipipfree.ipdb'
-    }
-    for p, src in db_path_url_mapper.items():
-        path = os.path.join(db_base_dir, *p)
-        if os.path.isfile(path) and os.path.getsize(path) > 1000:
-            continue
-        print("Download ip db: {}".format(path))
-        download_file(src, path)
+    download_ip_databases(db_base_dir)
 
 
 def install_builtin_applets():

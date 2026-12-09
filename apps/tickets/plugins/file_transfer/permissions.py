@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from django.utils import timezone
 
+from assets.models import Protocol
 from perms.const import ActionChoices
 from perms.models import AssetPermission
 from perms.utils.asset_perm import PermAssetDetailUtil
@@ -11,30 +12,39 @@ from perms.utils.permission import AssetPermissionUtil
 from tickets.models import Ticket
 from tickets.workflow.approvers import available_users
 
-TRANSFER_PROTOCOLS = {'ssh', 'sftp', 'rdp', 'winrm'}
+TRANSFER_PROTOCOLS = {'ssh', 'sftp', 'rdp', 'winrm', 'svnc'}
+# Keep the existing transport first for accounts that also have SVNC access.
+FILE_PROTOCOLS = {'linux': ('sftp', 'ssh', 'svnc'), 'windows': ('winrm', 'svnc')}
 
 
 def executable_protocols(asset):
-    if not asset or asset.category != 'host':
-        return set()
-    return {'linux': {'ssh', 'sftp'}, 'windows': {'winrm'}}.get(asset.type, set())
+    return FILE_PROTOCOLS.get(asset.type, ()) if asset.category == 'host' else ()
 
 
 def base_access(user, asset, permissions=None):
     if not asset.is_active or not available_users(asset.org_id).filter(pk=user.pk).exists():
         return {}
     if permissions is None:
-        permissions = list(AssetPermissionUtil().get_permissions_for_user_asset(user, asset))
+        permissions = AssetPermissionUtil().get_permissions_for_user_asset(user, asset)
+    permissions = list(permissions)
     result = {}
-    for protocol in set(asset.protocols.values_list('name', flat=True)) & TRANSFER_PROTOCOLS:
-        matching = [p for p in permissions if protocol in p.protocols or 'all' in p.protocols]
+    configured = set(Protocol.objects.filter(asset=asset, name__in=TRANSFER_PROTOCOLS).values_list('name', flat=True))
+    preferred = executable_protocols(asset)
+    for protocol in dict.fromkeys((*preferred, *configured)):
+        if protocol not in configured:
+            continue
+        matching = [p for p in permissions if p.allows_protocol(protocol)]
         accounts = PermAssetDetailUtil.get_permed_accounts_from_perms(matching, user, asset)
         for account in accounts:
             if (account.asset_id != asset.pk or not account.is_active or
                     not ActionChoices.contains(account.actions, ActionChoices.connect)):
                 continue
-            item = result.setdefault(str(account.pk), {'username': account.username, 'protocols': []})
+            item = result.setdefault(str(account.pk), {'username': account.username, 'protocols': [], 'transfer_protocol': None})
             item['protocols'].append(protocol)
+            if protocol in preferred and not item['transfer_protocol'] and (
+                account.secret_type == 'password' or (account.secret_type == 'ssh_key' and protocol in ('ssh', 'sftp'))
+            ):
+                item['transfer_protocol'] = protocol
     for item in result.values():
         item['protocols'].sort()
     return result

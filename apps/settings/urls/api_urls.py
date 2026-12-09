@@ -10,11 +10,21 @@ router = BulkRouter()
 router.register(r'leak-passwords', api.LeakPasswordViewSet, 'leak-passwords')
 
 urlpatterns = [
+    path('secret/clear/', api.ServiceSecretClearAPI.as_view(), name='service-secret-clear'),
+    path('auth/secret/clear/', api.AuthSecretClearAPI.as_view(), name='auth-secret-clear'),
+    path('oidc/certificate/clear/', api.OIDCCertificateClearAPI.as_view(), name='oidc-certificate-clear'),
     path('mail/testing/', api.MailTestingAPI.as_view(), name='mail-testing'),
     path('mail/certificate/preview/', api.MailCertificatePreviewAPI.as_view(), name='mail-certificate-preview'),
     path('mail/certificate/clear/', api.MailCertificateClearAPI.as_view(), name='mail-certificate-clear'),
     path('mail/password/clear/', api.MailPasswordClearAPI.as_view(), name='mail-password-clear'),
     path('ldap/users/', api.LDAPUserListApi.as_view(), name='ldap-user-list'),
+    path('ldap/certificate/preview/', api.LDAPCertificatePreviewAPI.as_view(), name='ldap-certificate-preview'),
+    path('ldap/certificate/clear/', api.LDAPCertificateClearAPI.as_view(), name='ldap-certificate-clear'),
+    path('ldap/password/clear/', api.LDAPPasswordClearAPI.as_view(), name='ldap-password-clear'),
+    path('ldap-ha/certificate/clear/', api.LDAPCertificateClearAPI.as_view(category='ldap_ha'),
+         name='ldap-ha-certificate-clear'),
+    path('ldap-ha/password/clear/', api.LDAPPasswordClearAPI.as_view(category='ldap_ha'),
+         name='ldap-ha-password-clear'),
     path('wecom/testing/', api.WeComTestingAPI.as_view(), name='wecom-testing'),
     path('dingtalk/testing/', api.DingTalkTestingAPI.as_view(), name='dingtalk-testing'),
     path('feishu/testing/', api.FeiShuTestingAPI.as_view(), name='feishu-testing'),

@@ -16,12 +16,18 @@ from common.serializers import (
 )
 from common.serializers.fields import LabeledChoiceField, ObjectRelatedField
 from ..const import Category, AllTypes, Protocol, SuMethodChoices
+from ..const.protocol import (
+    RDS_LOAD_BALANCE_OPTION_PREFIX,
+    is_valid_rdp_load_balance_info,
+)
 from ..models import Platform, PlatformProtocol, PlatformAutomation
 
 __all__ = [
     "PlatformSerializer", "PlatformOpsMethodSerializer", "PlatformProtocolSerializer",
     "PlatformProtocolCreateSerializer", "PlatformListSerializer",
 ]
+
+SVNC_PLATFORM_ERROR = _('SVNC is only supported on Linux and Windows host platforms.')
 
 
 class PlatformAutomationSerializer(serializers.ModelSerializer):
@@ -96,6 +102,15 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         attrs = super().validate(attrs)
         name = attrs.get('name', getattr(self.instance, 'name', None))
+        if name == Protocol.svnc:
+            platform = attrs.get('platform') or getattr(self.instance, 'platform', None)
+            if platform and not Platform.supports_svnc(platform.category, platform.type):
+                raise serializers.ValidationError({'name': SVNC_PLATFORM_ERROR})
+            if attrs.get('port', 5922) == 0:
+                raise serializers.ValidationError({'port': _('Port must be between 1 and 65535.')})
+            port = attrs.get('setting', {}).get('vnc_port', 5900)
+            if type(port) is not int or not 1 <= port <= 65535:
+                raise serializers.ValidationError({'setting': {'vnc_port': _('Port must be between 1 and 65535.')}})
         if name == CLICKHOUSE_HTTP_PROTOCOL:
             raise serializers.ValidationError({'name': _('Configure the ClickHouse HTTP port on the asset.')})
         if name == Protocol.clickhouse and 'setting' in attrs:
@@ -154,6 +169,37 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
                 "help_text": _("This protocol is public, asset will show this protocol to user")
             },
         }
+
+    def to_internal_value(self, data):
+        validated_data = super().to_internal_value(data)
+        protocol = validated_data.get('name', getattr(self.instance, 'name', None))
+        if protocol != Protocol.rdp:
+            return validated_data
+
+        # Validate raw input so nested writes and CharField coercion follow the same rules.
+        setting = self.fields['setting'].get_value(data)
+        if not isinstance(setting, dict) or 'load_balance_info' not in setting:
+            return validated_data
+
+        value = setting['load_balance_info']
+        try:
+            if not isinstance(value, str) or not value.isprintable():
+                raise serializers.ValidationError(_('Enter a single line of text.'))
+            value = value.strip()
+            if value.lower().startswith(RDS_LOAD_BALANCE_OPTION_PREFIX):
+                value = value[len(RDS_LOAD_BALANCE_OPTION_PREFIX):].strip()
+            value = serializers.CharField(allow_blank=True, max_length=4096).run_validation(value)
+            if value and not is_valid_rdp_load_balance_info(value):
+                raise serializers.ValidationError(
+                    _('Enter a valid RDS load balancing token, e.g. tsv://MS Terminal Services Plugin.1.RDS-Lab.')
+                )
+        except serializers.ValidationError as exc:
+            raise serializers.ValidationError({
+                'setting': {'load_balance_info': exc.detail}
+            }) from exc
+
+        validated_data['setting'] = {**(validated_data.get('setting') or {}), 'load_balance_info': value}
+        return validated_data
 
     def get_setting_serializer(self):
         request = self.context.get('request')
@@ -346,6 +392,13 @@ class PlatformSerializer(ResourceLabelsMixin, CommonSerializerMixin, WritableNes
         if 'icon_upload' in attrs:
             attrs['icon_file'] = attrs.pop('icon_upload')
         tp = attrs.get('type', getattr(self.instance, 'type', None))
+        if not Platform.supports_svnc(category, tp):
+            has_svnc = any(p.get('name') == Protocol.svnc for p in attrs.get('protocols', ()))
+            if ('protocols' not in attrs and self.instance
+                    and (category, tp) != (self.instance.category, self.instance.type)):
+                has_svnc = self.instance.protocols.filter(name=Protocol.svnc).exists()
+            if has_svnc:
+                raise serializers.ValidationError({'protocols': SVNC_PLATFORM_ERROR})
         if tp == 'oceanbase' and self.instance is None:
             # Creating without opening the protocol dialog must agree with its
             # MySQL default. Do not rewrite an existing platform on PATCH.

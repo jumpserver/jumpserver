@@ -38,16 +38,16 @@ class AccountBackupExecutionTaskMsg:
         self.user = user
 
     @property
-    def message(self):
+    def message(self) -> str:
         name = self.name
         if self.user.secret_key:
             return _('{} - The account backup passage task has been completed.'
                      ' See the attachment for details').format(name)
         else:
-            return _("{} - The account backup passage task has been completed: "
-                     "the encryption password has not been set - "
-                     "please go to personal information -> Basic file encryption password for preference settings"
-                     ).format(name)
+            return _(
+                '{} - Account backup completed. No file encryption password is set. '
+                'Set one in Personal Settings → Security settings → File encryption.'
+            ).format(name)
 
     def publish(self, attachment_list=None):
         with activate_user_language(self.user):
@@ -84,16 +84,17 @@ class ChangeSecretExecutionTaskMsg:
         self.summary = summary
 
     @property
-    def message(self):
+    def message(self) -> str:
         name = self.name
         if self.user.secret_key:
             default_message = _('{} - The encryption change task has been completed. '
                                 'See the attachment for details').format(name)
 
         else:
-            default_message = _("{} - The encryption change task has been completed: the encryption "
-                                "password has not been set - please go to personal information -> "
-                                "set encryption password in preferences").format(name)
+            default_message = _(
+                '{} - Password change completed. No file encryption password is set. '
+                'Set one in Personal Settings → Security settings → File encryption.'
+            ).format(name)
         return self.summary + '\n' + default_message
 
     def publish(self, attachments=None):

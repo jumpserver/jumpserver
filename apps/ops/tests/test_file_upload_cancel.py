@@ -1,6 +1,7 @@
 import json
 import tempfile
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -8,6 +9,8 @@ from unittest.mock import Mock, patch
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.utils.datastructures import MultiValueDict
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.response import Response
 
 from ops.api.job import JobViewSet
 from ops.const import Types
@@ -16,7 +19,7 @@ from ops.serializers.job import FileSerializer, FileUploadCancelSerializer
 
 
 class FileUploadCancelTests(TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.user = SimpleNamespace(username='upload-user')
         self.job_id = uuid.uuid4()
         self.job = SimpleNamespace(
@@ -24,6 +27,7 @@ class FileUploadCancelTests(TestCase):
         )
         self.job.executions.all.return_value = []
         self.view = JobViewSet()
+        self.run_job = self.enterContext(patch.object(self.view, 'run_job'))
         self.view.get_serializer = FileUploadCancelSerializer
         self.request = SimpleNamespace(user=self.user, data={'job_id': str(self.job_id)})
         lookup = patch('ops.api.job.get_object_or_404', return_value=self.job)
@@ -66,32 +70,55 @@ class FileUploadCancelTests(TestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn('job_id', serializer.errors)
 
-    def upload(self):
+    def upload(self) -> Response:
         file = SimpleUploadedFile('test.txt', b'upload cancellation test')
-        request = SimpleNamespace(
+        request = Mock(
             user=self.user, FILES=MultiValueDict({'files': [file]}),
             data={'job_id': str(self.job_id), 'files': file},
         )
         self.view.get_serializer = FileSerializer
-        self.view.run_job = Mock()
         return self.view.upload(request)
 
-    def test_upload_finishing_after_cancel_never_writes_or_starts_a_task(self):
+    def test_upload_finishing_after_cancel_never_writes_or_starts_a_task(self) -> None:
         self.view.cancel_upload(self.request)
         with tempfile.TemporaryDirectory() as directory, override_settings(SHARE_DIR=directory):
             response = self.upload()
             self.assertEqual(response.status_code, 409)
             self.assertEqual(list(Path(directory).iterdir()), [])
-        self.view.run_job.assert_not_called()
+        self.run_job.assert_not_called()
 
-    def test_normal_upload_still_saves_files_and_starts_the_task(self):
+    def test_normal_upload_still_saves_files_and_starts_the_task(self) -> None:
         with tempfile.TemporaryDirectory() as directory, override_settings(SHARE_DIR=directory):
             response = self.upload()
             self.assertEqual(response.status_code, 201)
             upload_id = json.loads(self.job.args)['upload_id']
             path = Path(directory) / 'job_upload_file' / f'{self.job_id}_{upload_id}' / 'test.txt'
             self.assertEqual(path.read_bytes(), b'upload cancellation test')
-        self.view.run_job.assert_called_once()
+        self.run_job.assert_called_once()
+
+    def test_denied_upload_removes_only_this_requests_files(self) -> None:
+        self.run_job.side_effect = PermissionDenied()
+        with tempfile.TemporaryDirectory() as directory, override_settings(SHARE_DIR=directory):
+            root = Path(directory) / 'job_upload_file'
+            other = root / f'{self.job_id}_{uuid.uuid4()}' / 'queued.txt'
+            other.parent.mkdir(parents=True)
+            other.write_bytes(b'queued')
+            with self.assertRaises(PermissionDenied):
+                self.upload()
+            self.assertEqual(list(root.iterdir()), [other.parent])
+            self.assertEqual(other.read_bytes(), b'queued')
+
+    def test_interrupted_write_removes_partial_file_before_dispatch(self) -> None:
+        def interrupted_chunks() -> Iterator[bytes]:
+            yield b'partial'
+            raise OSError('interrupted upload')
+
+        with tempfile.TemporaryDirectory() as directory, override_settings(SHARE_DIR=directory), \
+                patch.object(SimpleUploadedFile, 'chunks', return_value=interrupted_chunks()):
+            with self.assertRaisesRegex(OSError, 'interrupted upload'):
+                self.upload()
+            self.run_job.assert_not_called()
+            self.assertEqual(list((Path(directory) / 'job_upload_file').iterdir()), [])
 
     def test_queued_execution_checks_live_cancellation_before_starting(self):
         execution = JobExecution(job_id=self.job_id, job_type=Types.upload_file)

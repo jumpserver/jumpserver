@@ -111,6 +111,8 @@ class MailTestingAPI(APIView):
                 use_ssl=values['EMAIL_USE_SSL'], verify_mode=values['EMAIL_CERT_VERIFY_MODE'],
                 ca_content=values['EMAIL_CACERT_CONTENT'],
             )
+        else:
+            connection_options['mailbox'] = email_from
         try:
             subject = format_email_subject('Test')
             message = _("Test smtp setting")

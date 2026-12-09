@@ -20,18 +20,21 @@ from assets import serializers
 from assets.clickhouse import CLICKHOUSE_HTTP_PROTOCOL
 from assets.exceptions import NotSupportedTemporarilyError
 from assets.filters import IpInFilterBackend, NodeFilterBackend
-from assets.models import Asset, Gateway, Platform, Protocol
+from assets.models import Asset, Gateway, Node, Platform, Protocol
 from assets.tasks import test_assets_connectivity_manual, update_assets_hardware_info_manual
 from assets.utils.cidr import filter_assets_by_cidrs
 from assets.const import AllTypes, Category
+from assets.const import Protocol as ProtocolName
 from common.api import SuggestionMixin
 from common.drf.filters import BaseFilterSet, AttrRulesFilterBackend
+from common.permissions import IsValidUser
 from common.utils import get_logger, is_uuid
 from orgs.mixins import generics
 from orgs.mixins.api import OrgBulkModelViewSet
 from orgs.utils import tmp_to_root_org
 from perms.models import AssetPermission
 from perms.utils import AssetPermissionPermAssetUtil, AssetPermissionUtil
+from users.models import User
 from ...const import GATEWAY_NAME
 from ...notifications import BulkUpdatePlatformSkipAssetUserMsg
 
@@ -283,6 +286,24 @@ class AssetViewSet(SuggestionMixin, BaseAssetViewSet):
     # Core rejects direct creation on /assets/assets/; use a typed asset API.
     chat_ai_excluded_actions = ('create',)
 
+    @extend_schema(request=serializers.AssetProtocolOptionsSerializer, responses=serializers.ProtocolSerializer(many=True))
+    @action(methods=['post'], detail=False, url_path='protocol-options', permission_classes=[IsValidUser])
+    def protocol_options(self, request):
+        serializer = serializers.AssetProtocolOptionsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        scope = serializer.validated_data
+        options = ProtocolName.protocols()
+        user = request.user
+        if (not (scope['assets'] or scope['nodes'])
+                or not isinstance(user, User) or not user.has_perm('assets.view_asset')):
+            return Response([p for p in options if p['value'] != ProtocolName.svnc])
+        selected = Q(pk__in=scope['assets'])
+        if scope['nodes']:
+            nodes = Node.objects.filter(pk__in=scope['nodes'])
+            selected |= Q(pk__in=Node.get_nodes_all_assets(*nodes))
+        has_svnc = self.get_queryset().filter(selected, protocols__name=ProtocolName.svnc).exists()
+        return Response([p for p in options if p['value'] != ProtocolName.svnc or has_svnc])
+
     @action(methods=["GET"], detail=True, url_path="platform")
     def platform(self, *args, **kwargs):
         asset = super().get_object()
@@ -304,19 +325,31 @@ class AssetViewSet(SuggestionMixin, BaseAssetViewSet):
         serializer = serializers.SyncPlatformProtocolsSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         platform = get_object_or_404(Platform, pk=serializer.validated_data['platform_id'])
-        asset_ids = list(platform.assets.values_list('id', flat=True))
-        platform_protocols = list(platform.protocols.values('name', 'port'))
-
         with transaction.atomic():
-            if asset_ids:
-                # The ClickHouse HTTP endpoint belongs to each asset, not the platform.
-                Protocol.objects.filter(asset_id__in=asset_ids).exclude(name=CLICKHOUSE_HTTP_PROTOCOL).delete()
-            if asset_ids and platform_protocols:
-                objs = []
-                for aid in asset_ids:
-                    for p in platform_protocols:
-                        objs.append(Protocol(name=p['name'], port=p['port'], asset_id=aid))
-                Protocol.objects.bulk_create(objs)
+            assets = platform.assets.all()
+            svnc = None
+            if Platform.supports_svnc(platform.category, platform.type):
+                svnc = platform.protocols.filter(name='svnc').first()
+            preserved = [CLICKHOUSE_HTTP_PROTOCOL]
+            if svnc:
+                assets = assets.select_for_update().order_by('pk')
+                preserved.append('svnc')
+            asset_ids = list(assets.values_list('pk', flat=True))
+            protocols = Protocol.objects.filter(asset_id__in=asset_ids)
+            protocols.exclude(name__in=preserved).delete()
+
+            platform_protocols = platform.protocols.exclude(name='svnc').values_list('name', 'port')
+            objs = [
+                Protocol(name=name, port=port, asset_id=aid)
+                for name, port in platform_protocols for aid in asset_ids
+            ]
+            if svnc and svnc.auto_assign_to_assets:
+                configured = protocols.filter(name='svnc').values_list('asset_id', flat=True)
+                objs.extend(
+                    Protocol(name='svnc', port=svnc.port, asset_id=aid)
+                    for aid in set(asset_ids).difference(configured)
+                )
+            Protocol.objects.bulk_create(objs)
         return Response(status=status.HTTP_200_OK)
 
     def filter_bulk_update_data(self):

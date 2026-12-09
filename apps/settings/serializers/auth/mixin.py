@@ -1,12 +1,42 @@
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
-from ops.mixin import PeriodTaskSerializerMixin
+from settings.certificates import certificate_summary
+from settings.ldap_key import ldap_key_summary
 from settings.ldap_tls import LDAPTLSUtil
 
 
 class LDAPSerializerMixin:
+    category: str
     cert_content_suffixes = ('_CACERT_CONTENT', '_CERT_CONTENT', '_KEY_CONTENT')
+
+    def _secret(self, instance, suffix):
+        # SettingsApi renders the response before writing changed fields.
+        field = f'AUTH_{self.category.upper()}_{suffix}'
+        return getattr(self, '_validated_data', {}).get(field) or instance.get(field)
+
+    def get_bind_password_configured(self, instance) -> bool:
+        return bool(self._secret(instance, 'BIND_PASSWORD'))
+
+    def _certificate_summary(self, instance, suffix):
+        content = self._secret(instance, suffix)
+        if not content:
+            return None
+        try:
+            # LDAP stores only the PEM, so the original input method is unknown.
+            return certificate_summary(content, filename=None)
+        except serializers.ValidationError:
+            # Legacy certificates must remain replaceable even if parsing fails.
+            return {'invalid': True, 'certificates': []}
+
+    def get_ca_summary(self, instance):
+        return self._certificate_summary(instance, 'CACERT_CONTENT')
+
+    def get_cert_summary(self, instance):
+        return self._certificate_summary(instance, 'CERT_CONTENT')
+
+    def get_key_summary(self, instance):
+        return ldap_key_summary(self._secret(instance, 'KEY_CONTENT'))
 
     def validate(self, attrs):
         is_periodic = attrs.get(self.periodic_key)

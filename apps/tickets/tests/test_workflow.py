@@ -188,7 +188,7 @@ class WorkflowDefinitionTests(SimpleTestCase):
         self.assertTrue(evaluate_condition({'field': 'request.duration', 'operator': 'exists', 'value': False}, {}))
 
 
-class WorkflowTests(TestCase):
+class WorkflowFixture(TestCase):
     @classmethod
     def setUpTestData(cls):
         with tmp_to_root_org():
@@ -207,6 +207,11 @@ class WorkflowTests(TestCase):
                 for user in users
             ])
             cls.platform = Platform.objects.create(name='Workflow test platform', category='host', type='linux')
+
+
+class WorkflowTests(WorkflowFixture):
+    # Other test classes reuse this classmethod descriptor from __dict__.
+    setUpTestData = WorkflowFixture.__dict__['setUpTestData']
 
     def setUp(self):
         context = tmp_to_org(self.org)

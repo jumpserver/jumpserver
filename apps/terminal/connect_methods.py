@@ -38,6 +38,7 @@ class NativeClient(TextChoices):
     mstsc = 'mstsc', _('Remote Desktop')
     rdp_guide = 'rdp_guide', _('RDP Guide')
     # NEC
+    svnc_client = 'svnc_client', 'JumpVNC'
     vnc_client = 'vnc_client', _('VNC Client')
     vnc_guide = 'vnc_guide', _('VNC Guide')
 
@@ -55,6 +56,7 @@ class NativeClient(TextChoices):
             Protocol.postgresql: [cls.db_client, cls.db_guide],
             Protocol.sqlserver: [cls.db_client, cls.db_guide],
             Protocol.vnc: [cls.vnc_client, cls.vnc_guide],
+            Protocol.svnc: [cls.svnc_client],
         }
         if settings.VENDOR.lower() == 'jumpserver':
             clients.update({
@@ -80,7 +82,7 @@ class NativeClient(TextChoices):
 
     @classmethod
     def xpack_methods(cls):
-        return [cls.mstsc, cls.db_client, cls.vnc_guide]
+        return [cls.mstsc, cls.db_client, cls.vnc_guide, cls.svnc_client]
 
     @classmethod
     def get_methods(cls, os='windows'):
@@ -191,7 +193,7 @@ class ConnectMethodUtil:
             TerminalType.lion: {
                 'web_methods': [WebMethod.web_gui],
                 'listen': [Protocol.http],
-                'support': [Protocol.rdp, Protocol.vnc],
+                'support': [Protocol.rdp, Protocol.vnc, Protocol.svnc],
                 'match': 'm2m'
             },
             TerminalType.magnus: {
@@ -221,7 +223,7 @@ class ConnectMethodUtil:
             TerminalType.nec: {
                 'web_methods': [],
                 'listen': [Protocol.vnc],
-                'support': [Protocol.vnc],
+                'support': [Protocol.vnc, Protocol.svnc],
                 'match': 'map'
             }
         }
@@ -339,6 +341,8 @@ class ConnectMethodUtil:
 
         # 远程应用方式，这个只有 tinker 提供，并且协议可能是自定义的
         for asset_protocol, applet_methods in applet_methods.items():
+            if asset_protocol == Protocol.svnc:
+                continue
             for method in applet_methods:
                 method['listen'] = 'rdp'
                 method['component'] = TerminalType.tinker.value
@@ -346,6 +350,8 @@ class ConnectMethodUtil:
 
         # 虚拟应用方式，这个只有 panda 提供，并且协议可能是自定义的
         for protocol, virtual_app_methods in virtual_app_methods.items():
+            if protocol == Protocol.svnc:
+                continue
             for method in virtual_app_methods:
                 method['listen'] = Protocol.http
                 method['component'] = TerminalType.panda.value

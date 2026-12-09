@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.response import Response
 
 from accounts.const import SecretType
 from assets.models import Asset, Platform
@@ -152,7 +153,7 @@ class RDPLoginAuthorizationTests(SimpleTestCase):
             get_token.assert_called_once_with(self.token.id)
             return response
 
-    def secret(self, data=None):
+    def secret(self, data: dict | None = None) -> Response:
         request = SimpleNamespace(
             user=self.razor, data={'id': str(self.token.id), **(data or {})},
         )
@@ -162,6 +163,7 @@ class RDPLoginAuthorizationTests(SimpleTestCase):
                 patch.object(ConnectionToken.objects, 'filter'):
             token_objects.select_for_update.return_value.get.return_value = self.token
             serializer.return_value.data = self.connection_data
+            self.secret_context = serializer.return_value.context = {}
             return SuperConnectionTokenViewSet().get_secret_detail(request)
 
     def test_only_full_v2_credentials_are_accepted(self):
@@ -551,15 +553,15 @@ class RDPLoginAuthorizationTests(SimpleTestCase):
         self.secret()
         self.token.expire.assert_called_once()
 
-    def test_existing_component_secret_forwards_ssh_public_key(self):
+    def test_existing_component_secret_forwards_ssh_public_key(self) -> None:
         public_key = 'synthetic-public-key'
         self.token.account_object.secret_type = SecretType.SSH_CERTIFICATE
         certificate = {'signed_key': 'synthetic-certificate', 'serial_number': '1'}
         with patch.object(token_service, 'sign_connection_token_ssh_certificate', return_value=certificate) as sign:
             self.secret(data={'public_key': public_key})
         sign.assert_called_once_with(self.token, public_key)
-        self.assertEqual(self.token.account_object.secret, certificate['signed_key'])
-        self.assertEqual(self.token.ssh_certificate, {'serial_number': '1'})
+        self.assertFalse(hasattr(self.token.account_object, 'secret'))
+        self.assertEqual(self.secret_context['ssh_certificate'], certificate)
 
     def test_personal_credential_inspection_keeps_existing_audit_semantics(self):
         self.token.personal_credential_id = uuid4()

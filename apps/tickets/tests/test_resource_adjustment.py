@@ -1,16 +1,16 @@
 from datetime import timedelta
-from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
 from django.db import transaction
-from django.test import TestCase, override_settings
+from django.test import override_settings
 from django.utils import timezone
 from django.utils.translation import override
+from rest_framework.views import APIView
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from accounts.models import Account
-from assets.models import Asset
+from assets.models import Asset, Protocol
 from orgs.utils import tmp_to_org, tmp_to_root_org
 from perms.models import AssetPermission
 from rbac.models import Permission, Role, RoleBinding
@@ -26,9 +26,7 @@ from users.models import User
 
 
 @override_settings(TICKET_APPLY_ASSET_SCOPE='permed_valid')
-class ResourceAdjustmentTests(TestCase):
-    setUpTestData = test_plugins.TicketPluginTests.__dict__['setUpTestData']
-    setUp = test_plugins.TicketPluginTests.setUp
+class ResourceAdjustmentTests(test_plugins.TicketPluginFixture):
     workflow = test_plugins.TicketPluginTests.workflow
     serializer = test_plugins.TicketPluginTests.serializer
     payload = test_plugins.TicketPluginTests.payload
@@ -335,7 +333,8 @@ class ResourceAdjustmentTests(TestCase):
         self.assertEqual(response.data['state'], 'approved')
 
     def test_description_fallback_is_verified_and_partial_asset_is_preserved(self):
-        request = SimpleNamespace(user=self.applicant, query_params={})
+        request = APIView().initialize_request(APIRequestFactory().get('/'))
+        request.user = self.applicant
         plugin = get_ticket_plugin('view_secret')
         self.assertTrue(resource_availability(plugin, request, self.org.id)['description_allowed'])
         with override_settings(TICKET_APPLY_ASSET_SCOPE='all'):
@@ -384,12 +383,13 @@ class ResourceAdjustmentTests(TestCase):
 
     def test_complete_asset_request_keeps_beneficiary_nodes_dynamic_accounts_and_notice(self):
         self.create_account()
+        Protocol.objects.create(asset=self.asset, name='svnc', port=5922)
         self.grant_query()
         with override_settings(TICKET_APPLY_ASSET_SCOPE='all'):
             values = self.resources('apply_asset')
             values.update(apply_assets=[], apply_nodes=[str(self.node.pk)], apply_accounts=['@ALL', '@USER'],
                           apply_expire_soon_notice_minutes=10)
-            serializer = self.serializer(self.payload('apply_asset', **values))
+            serializer = self.serializer(self.payload('apply_asset', **values, apply_protocols=['svnc']))
             self.assertTrue(serializer.is_valid(), serializer.errors)
             ticket = serializer.save()
             instance = submit_ticket(ticket)
@@ -402,4 +402,28 @@ class ResourceAdjustmentTests(TestCase):
         self.assertEqual(instance.context['request']['expire_soon_notice_minutes'], 10)
         self.assertIn('@USER', instance.context['request']['account_selectors'])
         self.assertEqual(self.call(self.task(instance), {'expected_revision': 1}, operation='approve').data['state'], 'approved')
-        self.assertEqual(AssetPermission.objects.get(pk=ticket.pk).expire_soon_notice_minutes, 10)
+        grant = AssetPermission.objects.get(pk=ticket.pk)
+        self.assertEqual(grant.expire_soon_notice_minutes, 10)
+        self.assertEqual(grant.protocols, ['svnc'])
+
+    @override_settings(TICKET_APPLY_ASSET_SCOPE='all')
+    def test_protocol_scope_must_be_shared_by_all_selected_assets(self):
+        Protocol.objects.create(asset=self.asset, name='ssh', port=22)
+        Protocol.objects.create(asset=self.asset, name='svnc', port=5922)
+        second = Asset.objects.create(name='SSH only', address='192.0.2.20', platform=self.platform)
+        Protocol.objects.create(asset=second, name='ssh', port=2222)
+        Protocol.objects.create(asset=second, name='ssh', port=22)
+        both = [str(self.asset.pk), str(second.pk)]
+        request = APIView().initialize_request(APIRequestFactory().get('/', {'apply_assets': ','.join(both)}))
+        request.user = self.applicant
+        options = resource_availability(get_ticket_plugin('apply_asset'), request, self.org.id)
+        self.assertTrue(options['has_svnc_asset'])
+        self.assertEqual(options['available_protocols'], ['ssh'])
+        values = {**self.resources('apply_asset'), 'apply_assets': both}
+        for protocols in (['svnc'], ['all', 'ssh'], ['ssh', 'unknown']):
+            with self.subTest(protocols=protocols):
+                serializer = self.serializer(self.payload('apply_asset', **values, apply_protocols=protocols))
+                self.assertFalse(serializer.is_valid())
+                self.assertIn('apply_protocols', serializer.errors)
+        serializer = self.serializer(self.payload('apply_asset', **values, apply_protocols=[]))
+        self.assertFalse(serializer.is_valid())

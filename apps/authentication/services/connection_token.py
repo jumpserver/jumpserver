@@ -1,4 +1,6 @@
 import json
+import secrets
+from collections.abc import Callable
 from ipaddress import ip_address
 from datetime import timedelta
 
@@ -7,6 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.serializers import BaseSerializer
 
 from accounts.const import AliasAccount, SecretType
 from accounts.personal_credentials import (
@@ -23,8 +26,8 @@ from common.utils import get_logger, get_request_ip_or_data, random_string
 from common.utils.django import get_request_os
 from common.utils.http import is_false, is_true
 from orgs.utils import tmp_to_org, tmp_to_root_org
-from terminal.connect_methods import ConnectMethodUtil, WebMethod
-from users.models import Preference
+from terminal.connect_methods import ConnectMethodUtil, NativeClient, WebMethod
+from users.models import Preference, User
 from authentication.const import ConnectionTokenType
 from authentication.mixins import AuthFaceMixin
 from authentication.models import AdminConnectionToken, ConnectionToken
@@ -64,11 +67,20 @@ def record_connection_token_credential_audit(token, *, result, error=None, reque
 
 
 @transaction.atomic
-def get_connection_token_secret(token, serializer_factory, *, expire_now=True, public_key=''):
+def get_connection_token_secret(
+    token: ConnectionToken, serializer_factory: Callable[..., BaseSerializer], *,
+    expire_now: bool | str = True, public_key: str = '', svnc_ticket: str | None = None,
+) -> dict:
     """Return credentials using the shared token validation and consumption rules."""
     # Serialize credential release with cancellation and competing consumers;
     # discard properties cached on the model before the lock was acquired.
     token = type(token).objects.select_for_update().get(pk=token.pk)
+    native_svnc = token.protocol == 'svnc' and token.connect_method == NativeClient.svnc_client
+    if native_svnc or svnc_ticket is not None:
+        if not (native_svnc and isinstance(svnc_ticket, str) and svnc_ticket
+                and secrets.compare_digest(token.value.encode(), svnc_ticket.encode())):
+            raise PermissionDenied(_('Invalid JumpVNC connection ticket.'))
+        expire_now = True
     requested_expire_now = expire_now
     try:
         # Only personal tokens load a version-bound credential during validation.
@@ -78,18 +90,10 @@ def get_connection_token_secret(token, serializer_factory, *, expire_now=True, p
     except Exception as error:
         record_connection_token_credential_audit(token, result='failed', error=error)
         raise
-    if account and account.secret_type == SecretType.SSH_CERTIFICATE:
-        certificate = sign_connection_token_ssh_certificate(token, public_key)
-        # The certificate is public material, but returning it through the
-        # existing account credential field keeps the component contract
-        # compact. Koko pairs it with the private key generated in memory.
-        account.secret = certificate['signed_key']
-        token.ssh_certificate = {
-            key: value for key, value in certificate.items()
-            if key != 'signed_key'
-        }
-
     serializer = serializer_factory(instance=token)
+    if getattr(account, 'secret_type', None) == SecretType.SSH_CERTIFICATE:
+        # Keep the per-connection certificate separate from template-managed credentials.
+        serializer.context['ssh_certificate'] = sign_connection_token_ssh_certificate(token, public_key)
 
     expire_now = requested_expire_now
     asset_type = token.asset.type
@@ -97,7 +101,9 @@ def get_connection_token_secret(token, serializer_factory, *, expire_now=True, p
     if asset_type in ['k8s', 'kubernetes']:
         expire_now = False
 
-    if token.is_reusable and settings.CONNECTION_TOKEN_REUSABLE:
+    if native_svnc:
+        token.expire()
+    elif token.is_reusable and settings.CONNECTION_TOKEN_REUSABLE:
         logger.debug('Token is reusable, not expire now')
     elif is_false(expire_now):
         logger.debug('API specified, do not expire now')
@@ -153,7 +159,10 @@ class ConnectionTokenService(AuthFaceMixin):
         return get_request_ip_or_data(self.request)
 
     def get_user(self, serializer):
-        return self.request.user
+        user = self.request.user
+        if not isinstance(user, User):
+            raise PermissionDenied(_('Invalid user'))
+        return user
 
     @transaction.atomic
     def create_token(self, serializer):
@@ -423,6 +432,10 @@ class ConnectionTokenService(AuthFaceMixin):
             self, user, asset, account_alias, protocol, connect_method,
             permed_account=None,
     ):
+        if protocol == 'svnc' and connect_method not in (WebMethod.web_gui, NativeClient.svnc_client):
+            raise ValidationError(_('Unsupported SVNC connection method.'))
+        if connect_method == NativeClient.svnc_client and (protocol != 'svnc' or not settings.XPACK_LICENSE_IS_VALID):
+            raise ValidationError(_('JumpVNC is unavailable for this connection.'))
         if not ConnectMethodACL.is_method_allowed(user, asset, connect_method, protocol):
             raise JMSException(
                 code='connect_method_rejected',
@@ -431,7 +444,7 @@ class ConnectionTokenService(AuthFaceMixin):
         data = dict()
         data['org_id'] = asset.org_id
         data['user'] = user
-        data['value'] = random_string(16)
+        data['value'] = secrets.token_urlsafe(32) if connect_method == NativeClient.svnc_client else random_string(16)
 
         if account_alias == AliasAccount.ANON and asset.category not in ['web', 'custom']:
             raise ValidationError(_('Anonymous account is not supported for this asset'))
@@ -473,7 +486,7 @@ class ConnectionTokenService(AuthFaceMixin):
         if token_type == ConnectionTokenType.ADMIN:
             get_permed_account = AdminConnectionToken.get_user_permed_account
         account = get_permed_account(user, asset, account_alias, protocol)
-        if not ConnectionToken.has_account_permission(account, protocol):
+        if account is None or not ConnectionToken.has_account_permission(account, protocol):
             msg = _('Account not found')
             raise JMSException(code='perm_account_invalid', detail=msg)
         if account.date_expired < timezone.now():
@@ -513,9 +526,9 @@ class ConnectionTokenService(AuthFaceMixin):
                 detail=_('ACL action is reject: {}({})').format(policy.name, policy.id),
             )
         username = (
-            self.input_username if account.username == AliasAccount.INPUT else account.username
+            (self.input_username or '') if account.username == AliasAccount.INPUT else account.username
         )
-        reviews = policy.pending_reviews(user, asset, username)
+        reviews = policy.pending_reviews(user, asset, username, protocol)
         requirements = {}
         for control in ('reason', 'mfa'):
             if policy.enabled(f'{control}_enabled'):

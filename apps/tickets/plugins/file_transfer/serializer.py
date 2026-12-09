@@ -1,4 +1,5 @@
 from django.utils.translation import gettext_lazy as _
+from .permissions import base_access
 from rest_framework import serializers
 
 from ..resources import AssetAccountRequestSerializer
@@ -19,29 +20,32 @@ class RequestSerializer(AssetAccountRequestSerializer):
 
     invalid_accounts_message = _('Select active accounts with existing access.')
 
-    def get_accounts(self, asset_id):
+    def transfer_accounts(self, asset_id):
         from assets.models import Asset
-        from .permissions import base_access, executable_protocols
         asset = Asset.objects.filter(pk=asset_id, org_id=self.context['org_id'], is_active=True,
                                      platform__category='host', platform__type__in=['linux', 'windows']).first()
         access = base_access(self.context['request'].user, asset) if asset else {}
-        ids = [pk for pk, value in access.items() if executable_protocols(asset) & set(value['protocols'])]
-        secret_types = ['password'] if asset and asset.type == 'windows' else ['password', 'ssh_key']
-        return super().get_accounts(asset_id).filter(pk__in=ids, is_active=True, secret_type__in=secret_types)
+        return {pk: item for pk, item in access.items() if item['transfer_protocol']}
+
+    def get_accounts(self, asset_id):
+        return super().get_accounts(asset_id).filter(pk__in=self.transfer_accounts(asset_id), is_active=True)
 
     def validate(self, attrs):
         from django.utils import timezone
         from tickets.models import TicketTransferFile
-        from assets.models import Asset
         from .policy import validate_path
         attrs = super().validate(attrs)
-        if self.get_accounts(attrs['asset']).filter(username=attrs['accounts'][0]).count() != 1:
+        matches = [item for item in self.transfer_accounts(attrs['asset']).values()
+                   if item['username'] == attrs['accounts'][0]]
+        if len(matches) != 1:
             raise serializers.ValidationError({'accounts': _('Select an unambiguous password or SSH key account.')})
-        windows = Asset.objects.get(pk=attrs['asset'], org_id=self.context['org_id']).type == 'windows'
+        protocol = matches[0]['transfer_protocol']
+        windows = protocol == 'winrm'
+        svnc = protocol == 'svnc'
         if attrs['direction'] == 'upload':
             if not attrs['files'] or not attrs['target_directory'] or attrs['paths']:
                 raise serializers.ValidationError(_('Provide files and a target directory for upload.'))
-            attrs['target_directory'] = validate_path(attrs['target_directory'], windows=windows)
+            attrs['target_directory'] = validate_path(attrs['target_directory'], windows=windows, svnc=svnc)
             ids = attrs['files']
             files = TicketTransferFile.objects.filter(
                 pk__in=ids, owner=self.context['request'].user, org_id=self.context['org_id'],
@@ -53,14 +57,18 @@ class RequestSerializer(AssetAccountRequestSerializer):
             if windows:
                 for name in names:
                     validate_path(attrs['target_directory'] + '\\' + name, windows=True)
+            if svnc:
+                for name in names:
+                    validate_path('/' + name, svnc=True)
+            if windows or svnc:
                 names = [name.casefold() for name in names]
             if len(set(names)) != len(ids):
                 raise serializers.ValidationError({'files': _('Duplicate file names are not allowed.')})
         else:
             if not attrs['paths'] or attrs['files'] or attrs['target_directory']:
                 raise serializers.ValidationError(_('Provide exact file paths for download.'))
-            attrs['paths'] = [validate_path(path, windows=windows) for path in attrs['paths']]
-            paths = [path.casefold() if windows else path for path in attrs['paths']]
+            attrs['paths'] = [validate_path(path, windows=windows, svnc=svnc) for path in attrs['paths']]
+            paths = [path.casefold() if windows or svnc else path for path in attrs['paths']]
             if (len(set(paths)) != len(paths) or '/' in paths or
                     (windows and any(len(path) == 3 for path in paths))):
                 raise serializers.ValidationError({'paths': _('Provide distinct file paths.')})

@@ -164,21 +164,21 @@ class LoginAssetACL(UserAssetAccountBaseACL):
             config[str(rule.pk)] = value
         return config
 
-    def get_review_cache_key(self, user_id, asset_id, account_username):
-        account_digest = sha256(account_username.encode('utf-8')).hexdigest()
-        key = f'asset-review:v1:{self.org_id}:{self.id}:{user_id}:{asset_id}:{account_digest}'
-        if self.workflow_id and self.workflow.requires_acl_reviewers:
+    def get_review_cache_key(self, user_id, asset_id, account_username, protocol=''):
+        account_digest = sha256(f'{protocol}\0{account_username}'.encode()).hexdigest()
+        key = f'asset-review:v2:{self.org_id}:{self.id}:{user_id}:{asset_id}:{account_digest}'
+        if self.workflow and self.workflow.requires_acl_reviewers:
             config = self.review_configuration([self])[str(self.pk)]
             digest = sha256(str(sorted(config.items())).encode()).hexdigest()
             key += f':{digest}'
         return key
 
-    def is_review_exempt(self, user, asset, account_username):
+    def is_review_exempt(self, user, asset, account_username, protocol=''):
         if not self.is_active or not self.review_enabled:
             return False
         if not self.review_duration:
             return False
-        key = self.get_review_cache_key(user.id, asset.id, account_username)
+        key = self.get_review_cache_key(user.id, asset.id, account_username, protocol)
         try:
             return cache.get(key) is not None
         except Exception:
@@ -208,12 +208,14 @@ class LoginAssetACL(UserAssetAccountBaseACL):
 
     @classmethod
     def cache_connection_review(cls, ticket, entry):
+        if not ticket.applicant_id:
+            return
         for review in filter(None, entry.get('reviews', [])):
             with tmp_to_org(ticket.org_id):
                 acl = cls.objects.filter(id=review.get('acl_id'), is_active=True, review_enabled=True).first()
             if not acl or not acl.review_duration:
                 continue
-            key = acl.get_review_cache_key(ticket.applicant_id, entry['asset_id'], entry['account'])
+            key = acl.get_review_cache_key(ticket.applicant_id, entry['asset_id'], entry['account'], entry.get('protocol', ''))
             if key != review.get('cache_key'):
                 continue
             transaction.on_commit(lambda key=key, timeout=acl.review_duration * 3600: cls._cache_review(key, str(ticket.id), timeout))
@@ -222,6 +224,7 @@ class LoginAssetACL(UserAssetAccountBaseACL):
     def create_login_asset_review_ticket(self, user, asset, account_username, assignees, org_id, workflow=None, *, review_acls=None, reason='', connections=None):
         from tickets.const import TicketType
         from tickets.models import Ticket
+        protocol = connections[0][0].protocol if connections else ''
         title = _('Login asset confirm') + ' ({})'.format(user)
         data = {
             'title': title,
@@ -235,7 +238,7 @@ class LoginAssetACL(UserAssetAccountBaseACL):
             'comment': reason,
             'meta': {'login_asset_reviews': [
                 {'acl_id': str(rule.id),
-                 'cache_key': rule.get_review_cache_key(user.id, asset.id, account_username)}
+                 'cache_key': rule.get_review_cache_key(user.pk, asset.pk, account_username, protocol)}
                 for rule in (review_acls or (self,))
             ]},
         }
@@ -248,13 +251,14 @@ class LoginAssetACL(UserAssetAccountBaseACL):
             if len(connections) > 1:
                 data['title'] += ' ({})'.format(len(connections))
             data['meta']['login_asset_connections'] = [
-                {'token_id': str(token.pk), 'asset_id': str(token.asset_id),
+                {'token_id': str(token.pk), 'asset_id': str(token.asset.pk),
                  'asset_name': token.asset.name, 'asset_address': token.asset.address,
                  'account': token.acl_context['username'],
+                 'protocol': token.protocol, 'connect_method': token.connect_method,
                  'reason': token.acl_context.get('reason', '') or token.comment or '',
                  'reviews': [
                      {'acl_id': str(rule.pk), 'cache_key': rule.get_review_cache_key(
-                         user.pk, token.asset_id, token.acl_context['username'],
+                         user.pk, token.asset.pk, token.acl_context['username'], token.protocol,
                      )} for rule in rules
                  ]}
                 for token, rules in connections
@@ -262,7 +266,7 @@ class LoginAssetACL(UserAssetAccountBaseACL):
         if connections and len(connections) > 1:
             data['comment'] = '\n\n'.join(
                 '{}: {} ({})\n{}: {}\n{}: {}'.format(
-                    _('Asset'), token.asset.name, token.asset_id,
+                    _('Asset'), token.asset.name, token.asset.pk,
                     _('Account'), token.acl_context['username'],
                     _('Connection reason'), token.acl_context.get('reason', '') or '-',
                 ) for token, connection_rules in connections
@@ -277,7 +281,7 @@ class LoginAssetACL(UserAssetAccountBaseACL):
         acl_reviewers = None
         if workflow is None:
             assignees = self.get_review_assignees(ordered_rules)
-            workflow_rules = [rule for rule in ordered_rules if rule.workflow_id]
+            workflow_rules = [rule for rule in ordered_rules if rule.workflow]
             workflows = [rule.workflow for rule in workflow_rules]
             reviewers = {
                 index: [str(user.pk) for user in self.filter_available_reviewers(
@@ -336,10 +340,10 @@ class LoginAssetPolicy:
             return bool(source and not needs_account_preparation(source))
         return True
 
-    def pending_reviews(self, user, asset, username):
+    def pending_reviews(self, user, asset, username, protocol):
         review_rules = tuple(rule for rule in self.rules if rule.review_enabled)
         LoginAssetACL.get_review_assignees(review_rules)
-        rules = tuple(rule for rule in review_rules if not rule.is_review_exempt(user, asset, username))
+        rules = tuple(rule for rule in review_rules if not rule.is_review_exempt(user, asset, username, protocol))
         if rules != review_rules:
             LoginAssetACL.get_review_assignees(rules)
         return rules

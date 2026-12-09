@@ -24,6 +24,7 @@ from common.utils.timezone import as_current_tz
 from orgs.mixins.models import JMSOrgBaseModel
 from orgs.utils import tmp_to_org
 from perms.const import ActionChoices
+from terminal.connect_methods import NativeClient
 from terminal.models import VirtualApp
 
 
@@ -128,6 +129,8 @@ class ConnectionToken(JMSOrgBaseModel):
         self.save(update_fields=['date_expired'])
 
     def set_reusable(self, is_reusable):
+        if self.connect_method == 'svnc_client':
+            return
         if not settings.CONNECTION_TOKEN_REUSABLE:
             return
         self.is_reusable = is_reusable
@@ -141,6 +144,8 @@ class ConnectionToken(JMSOrgBaseModel):
 
     def renewal(self):
         """ 续期 Token，将来支持用户自定义创建 token 后，续期策略要修改 """
+        if self.connect_method == 'svnc_client':
+            return
         self.date_expired = date_expired_default()
         self.save()
 
@@ -189,6 +194,8 @@ class ConnectionToken(JMSOrgBaseModel):
         return self.permed_account.date_expired.timestamp()
 
     def is_valid(self, include_personal_secret=False, *, check_expiration=True) -> bool:
+        if self.connect_method == NativeClient.svnc_client and not settings.XPACK_LICENSE_IS_VALID:
+            raise PermissionDenied(_('JumpVNC is unavailable for this connection.'))
         if not self.acl_ready:
             raise PermissionDenied(_('Connection ACL requirements are incomplete'))
         if not self.is_active:

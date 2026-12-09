@@ -7,6 +7,7 @@ import shutil
 import time
 from collections import defaultdict
 from socket import gethostname
+from typing import Any
 
 import yaml
 from celery import current_task
@@ -24,6 +25,7 @@ from common.utils import get_logger, lazyproperty, is_openssh_format_key, ssh_pu
 from libs.ansible.modules_utils.ssh_tunnel import TimeoutSSHTunnelForwarder
 from ops.ansible import JMSInventory, DefaultCallback, SuperPlaybookRunner, escape_jinja2_syntax
 from ops.ansible.interface import interface
+from ops.celery.decorator import cancellable_task
 from users.utils import activate_user_language
 
 logger = get_logger(__name__)
@@ -299,9 +301,9 @@ class BaseManager:
         self.print_result_summary(success, failed, total=success + failed)
 
     def print_result_summary(
-            self, success=0, failed=0, unverified=0, total=None,
-            include_unverified=False,
-    ):
+            self, success: int = 0, failed: int = 0, unverified: int = 0, total: int | None = None,
+            include_unverified: bool = False, skipped: int = 0,
+    ) -> None:
         result = [_("Successful: %(count)s") % {'count': success}]
         if include_unverified or unverified:
             result.append(
@@ -310,6 +312,8 @@ class BaseManager:
                 }
             )
         result.append(_("Failed: %(count)s") % {'count': failed})
+        if skipped:
+            result.append(_("Skipped: %(count)s") % {'count': skipped})
         if total is not None:
             result.append(_("Total: %(count)s") % {'count': total})
         execution_failed = (
@@ -1478,7 +1482,8 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
         if runtime_dir:
             shutil.rmtree(runtime_dir, ignore_errors=True)
 
-    def do_run(self, *args, **kwargs):
+    @cancellable_task()
+    def do_run(self, *args: Any, **kwargs: Any) -> None:
         self.print_log(
             _("Task: %(task)s") % {'task': self.get_task_display_name()},
             'info',

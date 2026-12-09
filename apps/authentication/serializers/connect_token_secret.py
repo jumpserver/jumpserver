@@ -19,6 +19,7 @@ from perms.const import ActionChoices as PermActionChoices
 from perms.serializers.permission import ActionChoicesField
 from users.models import User
 from ..models import ConnectionToken
+from ..services.svnc import get_svnc_credentials
 from ..utils import get_effective_connect_options
 
 __all__ = [
@@ -55,6 +56,7 @@ class _SimpleAccountSerializer(serializers.ModelSerializer):
 
 
 class _ConnectionTokenAccountSerializer(serializers.ModelSerializer):
+    secret = serializers.SerializerMethodField()
     su_from = serializers.SerializerMethodField(label=_('Su from'))
     secret_type = LabeledChoiceField(choices=SecretType.choices, required=False, label=_('Secret type'))
     username = serializers.CharField(label=_('Username'), source='full_username', read_only=True)
@@ -65,6 +67,12 @@ class _ConnectionTokenAccountSerializer(serializers.ModelSerializer):
             'id', 'name', 'username', 'secret_type',
             'secret', 'su_from', 'privileged'
         ]
+
+    def get_secret(self, account: Account) -> str | None:
+        certificate = self.context.get('ssh_certificate')
+        if account.secret_type == SecretType.SSH_CERTIFICATE and certificate:
+            return certificate['signed_key']
+        return account.secret
 
     @staticmethod
     def get_su_from(account) -> dict:
@@ -190,6 +198,8 @@ class ConnectionTokenSecretSerializer(OrgResourceModelSerializerMixin):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
+        if instance.protocol == Protocol.svnc:
+            data['svnc'] = get_svnc_credentials(instance, getattr(self.context.get('request'), 'user', None))
         asset = data.get('asset') or {}
         protocols = asset.get('protocols', [])
         http = next((p for p in protocols if p['name'] == CLICKHOUSE_HTTP_PROTOCOL), {})
@@ -209,9 +219,11 @@ class ConnectionTokenSecretSerializer(OrgResourceModelSerializerMixin):
             break
         return data
 
-    @staticmethod
-    def get_ssh_certificate(token):
-        return getattr(token, 'ssh_certificate', None)
+    def get_ssh_certificate(self, token: ConnectionToken) -> dict | None:
+        certificate = self.context.get('ssh_certificate')
+        if certificate is None:
+            return None
+        return {key: value for key, value in certificate.items() if key != 'signed_key'}
 
     @staticmethod
     def get_connect_options(token):

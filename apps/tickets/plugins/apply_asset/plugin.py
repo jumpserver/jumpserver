@@ -105,6 +105,7 @@ class Plugin(TicketPlugin):
             assets = [f"{asset['name']} ({asset['address']})" for asset in context.get('assets', [])]
             nodes = [node['name'] for node in context.get('nodes', [])]
             accounts = requested.get('account_selectors', [])
+            protocols = requested.get('protocols')
             actions = requested.get('actions') or 0
             date_start = requested.get('date_start')
             date_expired = requested.get('date_expired')
@@ -125,11 +126,23 @@ class Plugin(TicketPlugin):
             assets = relations.get('apply_assets', [asset_names.get(pk, pk) for pk in asset_ids])
             nodes = relations.get('apply_nodes', [node_names.get(pk, pk) for pk in node_ids])
             accounts = data.get('apply_accounts') or []
+            protocols = data.get('apply_protocols')
             actions = data.get('apply_actions') or 0
             date_start = data.get('apply_date_start')
             date_expired = data.get('apply_date_expired')
             notice = data.get('apply_expire_soon_notice_minutes')
         account_labels = dict(AliasAccount.choices)
+        action_display = ActionChoices.display(actions)
+        connection_items = []
+        if protocols:
+            methods = {'svnc': _('JumpVNC desktop'), 'ssh': _('SSH terminal'), 'rdp': _('RDP desktop')}
+            connection_items.append({'name': 'apply_protocols', 'label': str(_('Connect method')),
+                                     'value': [str(methods.get(name, name.upper())) for name in protocols]})
+            labels = {ActionChoices.connect: _('Connect'), ActionChoices.upload: _('Upload'),
+                      ActionChoices.download: _('Download'), ActionChoices.delete: _('Delete'),
+                      ActionChoices.copy: _('Copy'), ActionChoices.paste: _('Paste'),
+                      ActionChoices.share: _('Share session')}
+            action_display = ', '.join(str(labels[action]) for action in ActionChoices if actions & action)
         return [
             {'name': 'apply_users', 'label': str(_('Authorized users')),
              'value': users},
@@ -139,8 +152,9 @@ class Plugin(TicketPlugin):
              'value': assets},
             {'name': 'apply_accounts', 'label': str(_('Accounts')),
              'value': [str(account_labels.get(account, account)) for account in accounts]},
+            *connection_items,
             {'name': 'apply_actions', 'label': str(_('Actions')),
-             'value': ActionChoices.display(actions)},
+             'value': action_display},
             {'name': 'apply_date_start', 'label': str(_('Date start')),
              'value': date_start},
             {'name': 'apply_date_expired', 'label': str(_('Date expired')),
