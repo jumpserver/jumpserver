@@ -660,6 +660,10 @@ class Config(dict):
         'TERMINAL_SESSION_KEEP_DURATION': 200,
         'TERMINAL_HOST_KEY': '',
         'TERMINAL_COMMAND_STORAGE': {},
+        # 外部命令存储(如 ES)写入可检索前，延迟统计会话命令数
+        'SESSION_COMMAND_AMOUNT_DELAY': 5,
+        'SESSION_COMMAND_AMOUNT_RETRY_DELAY': 10,
+        'SESSION_COMMAND_AMOUNT_RECONCILE_HOURS': 24,
         # 未来废弃(目前迁移会用)
         'TERMINAL_RDP_ADDR': '',
         # 保留(Luna还在用)
