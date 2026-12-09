@@ -1,9 +1,11 @@
 import json
 import os
+import re
 import shutil
 from collections import defaultdict
 from copy import deepcopy
 from typing import Any
+from urllib.parse import quote, urlsplit
 
 from django.conf import settings
 from django.core.cache import cache
@@ -218,7 +220,9 @@ class BaseChangeSecretPushManager(AccountBasePlaybookManager):
     def gen_account_inventory(self, account, asset, h, path_dir):
         raise NotImplementedError
 
-    def get_ssh_params(self, secret, secret_type):
+    def get_ssh_params(
+        self, secret: str, secret_type: str, legacy_comment: str | None = None,
+    ) -> dict[str, str]:
         kwargs = {}
         if secret_type != SecretType.SSH_KEY:
             return kwargs
@@ -226,7 +230,11 @@ class BaseChangeSecretPushManager(AccountBasePlaybookManager):
         kwargs['exclusive'] = 'yes' if kwargs['strategy'] == SSHKeyStrategy.set else 'no'
 
         if kwargs['strategy'] == SSHKeyStrategy.set_jms:
-            kwargs['regexp'] = '.*{}$'.format(secret.split()[2].strip())
+            comments = [secret.split()[2]]
+            if legacy_comment:
+                comments.append(legacy_comment)
+            pattern = '|'.join(re.escape(comment) for comment in comments)
+            kwargs['regexp'] = rf'^\S+\s+\S+\s+(?:{pattern})\s*$'
         return kwargs
 
     def get_secret(self, account):
@@ -349,9 +357,21 @@ class BaseChangeSecretPushManager(AccountBasePlaybookManager):
             new_secret = self.generate_public_key(new_secret)
         return new_secret, private_key_path
 
-    def gen_inventory(self, h, account, new_secret, private_key_path, asset, path_dir):
+    def gen_inventory(
+        self, h: dict, account: Account, new_secret: str,
+        private_key_path: str | None, asset: Asset, path_dir: str,
+    ) -> dict:
         secret_type = account.secret_type
-        h['ssh_params'].update(self.get_ssh_params(new_secret, secret_type))
+        legacy_comment = None
+        if secret_type == SecretType.SSH_KEY:
+            key_type, key_data, legacy_comment = new_secret.split()
+            # Prefer the public deployment address over a container hostname.
+            hostname = urlsplit(settings.SITE_URL).hostname
+            if not hostname or hostname in {'localhost', '127.0.0.1', '::1'}:
+                hostname = legacy_comment.partition('@')[2]
+            comment = f'{quote(account.username, safe="")}@{hostname}'
+            new_secret = f'{key_type} {key_data} {comment}'
+        h['ssh_params'].update(self.get_ssh_params(new_secret, secret_type, legacy_comment))
         h['account'] = {
             'name': escape_jinja2_syntax(account.name),
             'username': escape_jinja2_syntax(account.username),
