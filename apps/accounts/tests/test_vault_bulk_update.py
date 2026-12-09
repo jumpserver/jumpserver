@@ -409,6 +409,7 @@ class VaultBulkUpdateTests(TestCase):
             result = Account.objects.bulk_update((a for a in accounts), fields=['comment'])
 
         self.assertIsInstance(result, list)
+        assert isinstance(result, list)
         self.assertEqual([a.pk for a in result], [a.pk for a in accounts])
         with tmp_to_org(self.org):
             comments = set(

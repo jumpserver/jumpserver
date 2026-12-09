@@ -1,4 +1,4 @@
-from django.db import DatabaseError, models, transaction
+from django.db import DatabaseError, NotSupportedError, models, transaction
 from django.db.models.signals import post_save
 from django.utils.translation import gettext_lazy as _
 
@@ -91,7 +91,10 @@ class VaultQuerySetMixin(models.QuerySet):
            1. 替换 secret 为 _secret
            2. 仅在影响凭据历史或外部 Vault 同步的字段更新时触发 post_save 信号，并传递 update_fields
         """
-        self._not_support_combined_queries('update')
+        if self.query.combinator:
+            raise NotSupportedError(
+                f'Calling QuerySet.update() after {self.query.combinator}() is not supported.'
+            )
         if self.query.is_sliced:
             raise TypeError('Cannot update a query once a slice has been taken.')
 
@@ -100,7 +103,7 @@ class VaultQuerySetMixin(models.QuerySet):
                 '_secret': kwargs.pop('secret')
             })
         if self.query.select_for_update:
-            unlocked = self._chain()
+            unlocked = self.all()
             unlocked.query.select_for_update = False
         else:
             unlocked = self
@@ -173,7 +176,7 @@ class VaultManagerMixin(models.Manager):
             post_save.send(obj.__class__, instance=obj, created=True)
         return objs
 
-    def bulk_update(self, objs, fields, batch_size=None):
+    def bulk_update(self, objs, fields, batch_size=None) -> list:
         fields = ["_secret" if field == "secret" else field for field in fields]
         qs = self.get_queryset()
         if isinstance(qs, VaultQuerySetMixin):
