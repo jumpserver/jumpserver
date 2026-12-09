@@ -6,7 +6,7 @@ import threading
 import time
 import uuid
 from collections import defaultdict, OrderedDict
-from typing import cast
+from typing import Any, cast
 from weakref import WeakValueDictionary
 
 from django.core.cache import cache
@@ -179,18 +179,10 @@ class FamilyMixin:
             child_key = parent.get_next_child_key()
             if value is None:
                 value = child_key
-            # The new leaf has no descendants. Its path is its parent's path
-            # plus its own name, so saving it must not rewrite the siblings.
-            full_value = f'{parent.full_value}/{value}'
             child_model = type(parent)
             if _id is None:
-                child = child_model(key=child_key, value=value, full_value=full_value)
-            else:
-                child = child_model(id=_id, key=child_key, value=value, full_value=full_value)
-            if parent.full_value:
-                setattr(child, '_skip_descendant_full_value', True)
-            child.save(force_insert=True)
-            return child
+                return child_model.objects.create(key=child_key, value=value)
+            return child_model.objects.create(id=_id, key=child_key, value=value)
 
     def get_or_create_child(self, value, _id=None):
         """
@@ -221,14 +213,15 @@ class FamilyMixin:
         # here also rewrote every descendant path, which is quadratic in the
         # number of siblings.
         node = cast("Node", self)
-        if not getattr(node, '_child_mark_allocated', False):
-            node.child_mark = node.get_valid_child_mark()
-        key = f'{node.key}:{node.child_mark}'
-        node.child_mark += 1
-        updated = type(node).objects.filter(pk=node.pk).update(child_mark=node.child_mark)
-        setattr(node, '_child_mark_allocated', bool(updated))
+        child_mark = node.get_valid_child_mark()
+        key = f'{node.key}:{child_mark}'
+        node.child_mark = child_mark + 1
+        updated = (
+            type(node)._base_manager.filter(pk=node.pk)
+            .update(child_mark=node.child_mark)
+        )
         if not updated:
-            node.save(update_fields=['child_mark'])
+            node.save()
         return key
 
     def get_next_child_preset_name(self):
@@ -772,27 +765,31 @@ class Node(JMSOrgBaseModel, SomeNodesMixin, FamilyMixin, NodeAssetsMixin):
             node.full_value = parent.full_value + '/' + node.value
         self.__class__.objects.bulk_update(nodes, ['full_value'])
 
-    def save(self, *args, **kwargs) -> None:
-        update_fields = kwargs.get('update_fields')
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        raw_update_fields = kwargs.get('update_fields')
+        update_fields = (
+            list(raw_update_fields) if raw_update_fields is not None else None
+        )
         path_fields = {'full_value', 'value', 'key'}
-        rebuild_path = update_fields is None or bool(path_fields.intersection(update_fields))
+        rebuild_path = update_fields is None or bool(
+            path_fields.intersection(update_fields)
+        )
         adding = self._state.adding
-        preset_full_value = adding and getattr(self, '_skip_descendant_full_value', False)
         previous_full_value = None
-        if rebuild_path and not preset_full_value and not adding and self.pk:
+        if rebuild_path and not adding and self.pk:
             previous_full_value = (
-                type(self).objects.filter(pk=self.pk)
+                type(self)._base_manager.filter(pk=self.pk)
                 .values_list('full_value', flat=True)
                 .first()
             )
-        if rebuild_path and not preset_full_value:
+        if rebuild_path:
             self.full_value = self.computed_full_value()
-            if update_fields is not None and 'full_value' not in update_fields:
-                kwargs['update_fields'] = [*update_fields, 'full_value']
+        if update_fields is not None:
+            if rebuild_path and 'full_value' not in update_fields:
+                update_fields.append('full_value')
+            if 'key' in update_fields and 'parent_key' not in update_fields:
+                update_fields.append('parent_key')
+            kwargs['update_fields'] = update_fields
         super().save(*args, **kwargs)
-        if (
-            rebuild_path
-            and not preset_full_value
-            and (adding or previous_full_value != self.full_value)
-        ):
+        if rebuild_path and not adding and previous_full_value != self.full_value:
             self.update_child_full_value()
