@@ -25,7 +25,7 @@ class DiscoverAccountAutomationSerializer(BaseAutomationSerializer):
         model = GatherAccountsAutomation
         read_only_fields = BaseAutomationSerializer.Meta.read_only_fields
         fields = (BaseAutomationSerializer.Meta.fields
-                  + ['is_sync_account', 'check_risk', 'recipients']
+                  + ['is_sync_account', 'check_risk']
                   + read_only_fields)
         extra_kwargs = {
             'check_risk': {

@@ -15,7 +15,6 @@ __all__ = ['ChangeSecretAutomation', 'ChangeSecretRecord', 'BaseSecretRecord']
 
 class ChangeSecretAutomation(ChangeSecretMixin, AccountBaseAutomation):
     allow_asset_selections = True
-    recipients = models.ManyToManyField('users.User', verbose_name=_("Recipient"), blank=True)
 
     def save(self, *args, **kwargs):
         self.type = AutomationTypes.change_secret
@@ -27,13 +26,6 @@ class ChangeSecretAutomation(ChangeSecretMixin, AccountBaseAutomation):
     @classmethod
     def eligible_accounts(cls, accounts):
         return super().eligible_accounts(accounts.filter(secret_reset=True))
-
-    def to_attr_json(self):
-        attr_json = super().to_attr_json()
-        attr_json.update({
-            'recipients': [str(r.id) for r in self.recipients.all()]
-        })
-        return attr_json
 
 
 class BaseSecretRecord(JMSBaseModel):

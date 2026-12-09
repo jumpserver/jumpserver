@@ -4,6 +4,8 @@ from celery import current_task
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+from accounts.const import AutomationTypes as AccountAutomationTypes
+from assets.const import AutomationTypes
 from assets.models.asset import Asset
 from assets.models.node import Node
 from assets.tasks import execute_asset_automation_task
@@ -14,11 +16,21 @@ from orgs.mixins.models import OrgModelMixin, JMSOrgBaseModel, OrgManager
 from users.models import User
 
 
+REPORT_RECIPIENT_TYPES = {
+    AutomationTypes.ping,
+    AccountAutomationTypes.verify_account,
+    AccountAutomationTypes.change_secret,
+    AccountAutomationTypes.check_account,
+    AccountAutomationTypes.gather_accounts,
+}
+
+
 class BaseAutomationManager(OrgManager):
     pass
 
 
 class BaseAutomation(PeriodTaskModelMixin, JMSOrgBaseModel):
+    report_recipients = models.ManyToManyField("users.User", verbose_name=_("Recipient"), blank=True)
     accounts = models.JSONField(default=list, verbose_name=_("Accounts"))
     nodes = models.ManyToManyField("assets.Node", blank=True, verbose_name=_("Node"))
     assets = models.ManyToManyField(
@@ -77,8 +89,8 @@ class BaseAutomation(PeriodTaskModelMixin, JMSOrgBaseModel):
     def get_many_to_many_ids(self, field: str):
         return [str(i) for i in getattr(self, field).all().values_list("id", flat=True)]
 
-    def to_attr_json(self):
-        return {
+    def to_attr_json(self) -> dict[str, object]:
+        snapshot: dict[str, object] = {
             "name": self.name,
             "type": self.type,
             "comment": self.comment,
@@ -88,6 +100,9 @@ class BaseAutomation(PeriodTaskModelMixin, JMSOrgBaseModel):
             "nodes": self.get_many_to_many_ids("nodes"),
             "assets": self.get_many_to_many_ids("assets"),
         }
+        if self.type in REPORT_RECIPIENT_TYPES:
+            snapshot["recipients"] = self.get_many_to_many_ids("report_recipients")
+        return snapshot
 
     @property
     def execution_model(self):
@@ -209,7 +224,9 @@ class AutomationExecution(OrgModelMixin):
         return assets.group_by_platform()
 
     @property
-    def recipients(self):
+    def recipients(self) -> models.QuerySet[User] | list[User]:
+        if self.type not in REPORT_RECIPIENT_TYPES:
+            return []
         recipients = self.snapshot.get("recipients")
         if not recipients:
             return []

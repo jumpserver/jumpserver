@@ -90,7 +90,7 @@ class CheckAccountAutomationSerializer(BaseAutomationSerializer):
         read_only_fields = BaseAutomationSerializer.Meta.read_only_fields
         fields = (
                 BaseAutomationSerializer.Meta.fields
-                + ["engines", "recipients"]
+                + ["engines"]
                 + read_only_fields
         )
         extra_kwargs = BaseAutomationSerializer.Meta.extra_kwargs
