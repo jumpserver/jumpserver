@@ -9510,6 +9510,10 @@ msgstr "此组件无权读取 SVNC Agent 凭据。"
 msgid "Select a password account for the SVNC desktop."
 msgstr "请选择密码账号用于 SVNC 桌面登录。"
 
+#: authentication/tasks.py:29
+msgid "Authenticate with RADIUS push"
+msgstr "执行 RADIUS 推送认证"
+
 #: authentication/tasks.py:120 authentication/tasks.py:126
 msgid "Send credential activity summary"
 msgstr "发送凭据活动摘要"
@@ -9564,6 +9568,10 @@ msgstr ""
 "障系统安全并控制数据存储量，系统会根据“安全设置 > 密码安全 > Token 保留时"
 "长”中的配置，每天凌晨 2 点自动清理所有已过期的 Token 记录"
 
+#: authentication/tasks.py:238
+msgid "Clean up expired OAuth tokens and client login sessions"
+msgstr "清理过期的 OAuth 令牌和客户端登录会话"
+
 #: authentication/tasks.py:243
 msgid "Client login session cleanup"
 msgstr "客户端登录会话清理"
@@ -9571,6 +9579,10 @@ msgstr "客户端登录会话清理"
 #: authentication/tasks.py:245
 msgid "OAuth credential cleanup categories"
 msgstr "OAuth 凭据分类清理"
+
+#: authentication/tasks.py:256
+msgid "Clean up unused Agent OAuth clients and stale bindings"
+msgstr "清理未使用的 Agent OAuth 客户端和失效绑定"
 
 #: authentication/templates/authentication/_access_key_modal.html:6
 msgid "API key list"
@@ -22466,6 +22478,10 @@ msgstr "正在检测活体，请自然活动并保持画面清晰"
 #: xpack/plugins/facelive/sessions.py:485
 msgid "Finalizing face verification"
 msgstr "正在完成人脸验证"
+
+#: xpack/plugins/facelive/tasks.py:9
+msgid "Check for face monitoring timeout"
+msgstr "检查人脸监控是否超时"
 
 #: xpack/plugins/interface/api.py:61
 msgid "Restore default successfully."
