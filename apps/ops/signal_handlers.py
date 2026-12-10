@@ -19,9 +19,16 @@ from jumpserver.utils import get_current_request
 from orgs.utils import get_current_org_id, set_current_org
 from .ansible.runner import interface
 from .celery import app
-from .models import CeleryTaskExecution, CeleryTask, Job
+from .models import CeleryTaskExecution, CeleryTask, Job, JobExecution
 
 logger = get_logger(__name__)
+
+
+@receiver(pre_save, sender=JobExecution)
+def set_execution_created_by(sender: type[JobExecution], instance: JobExecution, **kwargs: object) -> None:
+    if instance._state.adding and instance.creator:
+        # Scheduled jobs have an executor even without a current HTTP request.
+        instance.created_by = instance.creator.name
 
 
 @receiver(pre_save, sender=Job)

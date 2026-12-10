@@ -2,7 +2,7 @@ import json
 from copy import deepcopy
 from unittest.mock import MagicMock, call, patch
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
 from django.utils import translation
 from django.utils.dateparse import parse_datetime
 from rest_framework.request import Request
@@ -10,11 +10,36 @@ from rest_framework.test import APIRequestFactory
 
 from audits.api import TicketAuditViewSet
 from audits.backends.db import OperateLogStore
+from audits.filters import JobLogFilterSet
 from audits.handler import OperatorLogHandler
-from audits.models import OperateLog
+from audits.models import JobLog, OperateLog
 from audits.serializers import OperateLogActionDetailSerializer, OperateLogFullSerializer, OperateLogSyslogSerializer
 from audits.tasks import batch_delete, delete_expired_commands_by_day
+from ops.models import Job, JobExecution
+from orgs.models import Organization
+from orgs.utils import tmp_to_org
 from tickets.models import Ticket
+from users.models import User
+
+
+class JobLogCreatorTestCase(TestCase):
+    def test_executors_remain_searchable_after_deletion(self) -> None:
+        with tmp_to_org(Organization.default()):
+            owner = User.objects.create(username='job-owner', name='Job owner')
+            runner = User.objects.create(username='job-runner', name='Job runner')
+            job = Job.objects.create(name='Audit job', creator=owner)
+            scheduled = job.create_execution()
+            manual = JobExecution.objects.create(job=job, creator=runner)
+            owner.delete()
+            runner.delete()
+
+            for execution, name in ((scheduled, 'Job owner'), (manual, 'Job runner')):
+                with self.subTest(name=name):
+                    matching = JobLogFilterSet({'creator__name': name}, queryset=JobLog.objects.all()).qs
+                    log = matching.get()
+                    self.assertEqual(log.pk, execution.pk)
+                    self.assertIsNone(log.creator_id)
+                    self.assertEqual(log.creator_name, name)
 
 
 class OperateLogRedactionTestCase(SimpleTestCase):

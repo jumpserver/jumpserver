@@ -61,8 +61,8 @@ def get_english_resource_type_names():
 
 class JobLog(JobExecution):
     @property
-    def creator_name(self) -> str:
-        return self.creator.name
+    def creator_name(self) -> str | None:
+        return self.created_by
 
     class Meta:
         proxy = True

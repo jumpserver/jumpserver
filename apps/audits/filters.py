@@ -234,7 +234,7 @@ class OperateLogFilterSet(BaseFilterSet):
 
 class JobLogFilterSet(BaseFilterSet):
     creator__name = drf_filters.CharFilter(
-        field_name="creator__name", label=_("Creator name")
+        field_name="created_by", label=_("Creator name")
     )
     status = drf_filters.ChoiceFilter(
         choices=JobStatus.choices, label=_("Status")
