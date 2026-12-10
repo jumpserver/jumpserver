@@ -1,4 +1,3 @@
-from typing import TYPE_CHECKING
 from django.utils.translation import gettext
 import ntpath
 import posixpath
@@ -12,11 +11,6 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from .permissions import base_access, executable_protocols
-
-
-if TYPE_CHECKING:
-    from tickets.models import Ticket
-    from users.models import User
 
 
 def path_module(protocol):
@@ -47,24 +41,23 @@ def validate_path(path, *, windows=False, svnc=False):
 
 
 def expires_at(ticket):
-    instance = getattr(ticket, 'workflow_instance')
+    instance = ticket.workflow_instance
     return instance.date_finished + timedelta(seconds=instance.context['duration'])
 
 
-def validate_context(ticket: "Ticket", *, approved: bool = False, user: "User | None" = None,
-                     remote_addr: str | None = None) -> tuple[Asset, Account]:
+def validate_context(ticket, *, approved=False, user=None, remote_addr=None):
     from ops.models.job import match_rejected_login_asset_acl
     from perms.const import ActionChoices
     from perms.utils.asset_perm import PermAssetDetailUtil
     from perms.utils.permission import AssetPermissionUtil
     from types import SimpleNamespace
 
-    instance = getattr(ticket, 'workflow_instance')
+    instance = ticket.workflow_instance
     context = instance.context
     if (context.get('file_transfer_version') != 2 or instance.ticket != ticket or
             str(instance.org_id) != str(ticket.org_id) or instance.applicant != ticket.applicant):
         raise PermissionDenied(gettext('Invalid file transfer approval.'))
-    if user and user != ticket.applicant:
+    if user and user.pk != ticket.applicant_id:
         raise PermissionDenied(gettext('Only the applicant can execute or download this transfer.'))
     if approved and (ticket.state != 'approved' or ticket.status != 'closed' or instance.state != 'approved' or
                      not instance.date_finished or not instance.date_finished <= timezone.now() < expires_at(ticket)):
@@ -79,8 +72,7 @@ def validate_context(ticket: "Ticket", *, approved: bool = False, user: "User | 
                                      username=snapshot['username'], secret_type=snapshot['secret_type']).first()
     protocol = context['transfer_protocol']
     if (not account or protocol not in executable_protocols(asset) or
-            (protocol == 'winrm' and account.secret_type != 'password') or
-            (protocol == 'svnc' and account.secret_type not in ('password', 'ssh_key')) or
+            (protocol in ('winrm', 'svnc') and account.secret_type != 'password') or
             protocol not in access.get(str(account.pk), {}).get('protocols', [])):
         raise PermissionDenied(gettext('The approved account access changed.'))
     if (asset.address != context['transfer_address'] or

@@ -149,7 +149,7 @@ class Protocol(ChoicesMixin, models.TextChoices):
             },
             cls.svnc: {
                 'port': 5922,
-                'secret_types': ['ssh_key', 'password'],
+                'secret_types': ['password'],
                 'setting': {
                     'vnc_port': {
                         'type': 'int',
