@@ -60,13 +60,15 @@ class ServiceAccessLogSerializer(serializers.ModelSerializer):
 
 
 class JobLogSerializer(JobExecutionSerializer):
+    creator_id = serializers.UUIDField(source='creator_snapshot_id', read_only=True, allow_null=True)
+
     class Meta:
         model = models.JobLog
         read_only_fields = [
             "id", "material", 'job_type', "time_cost", 'date_start',
             'date_finished', 'date_created',
             'is_finished', 'is_success',
-            'task_id', 'creator_name'
+            'task_id', 'creator_name', 'creator_id', 'creator_username'
         ]
         fields = read_only_fields + []
         extra_kwargs = {

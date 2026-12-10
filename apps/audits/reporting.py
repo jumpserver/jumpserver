@@ -533,7 +533,8 @@ class JobLogAuditReportExporter(BaseListReportExporter):
             (_('Unfinished jobs'), unfinished_count),
             (_('Success rate'), self.format_percent(success_count, len(logs))),
             (_('Unique creators'), len({
-                item.creator_id or item.creator_name for item in logs if item.creator_id or item.creator_name
+                item.creator_snapshot_id or item.creator_name
+                for item in logs if item.creator_snapshot_id or item.creator_name
             })),
             (_('Unique task ids'), len({str(item.task_id) for item in logs if item.task_id})),
             (_('Average duration'), '{:.2f}s'.format(

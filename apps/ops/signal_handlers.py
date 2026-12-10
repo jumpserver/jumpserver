@@ -29,6 +29,8 @@ def set_execution_created_by(sender: type[JobExecution], instance: JobExecution,
     if instance._state.adding and instance.creator:
         # Scheduled jobs have an executor even without a current HTTP request.
         instance.created_by = instance.creator.name
+        instance.creator_snapshot_id = instance.creator.pk
+        instance.creator_username = instance.creator.username
 
 
 @receiver(pre_save, sender=Job)

@@ -30,16 +30,22 @@ class JobLogCreatorTestCase(TestCase):
             job = Job.objects.create(name='Audit job', creator=owner)
             scheduled = job.create_execution()
             manual = JobExecution.objects.create(job=job, creator=runner)
+            owner_id, runner_id = owner.pk, runner.pk
             owner.delete()
             runner.delete()
 
-            for execution, name in ((scheduled, 'Job owner'), (manual, 'Job runner')):
+            for execution, name, username, user_id in (
+                (scheduled, 'Job owner', 'job-owner', owner_id),
+                (manual, 'Job runner', 'job-runner', runner_id),
+            ):
                 with self.subTest(name=name):
                     matching = JobLogFilterSet({'creator__name': name}, queryset=JobLog.objects.all()).qs
                     log = matching.get()
                     self.assertEqual(log.pk, execution.pk)
                     self.assertIsNone(log.creator_id)
                     self.assertEqual(log.creator_name, name)
+                    self.assertEqual(log.creator_username, username)
+                    self.assertEqual(log.creator_snapshot_id, user_id)
 
 
 class OperateLogRedactionTestCase(SimpleTestCase):
