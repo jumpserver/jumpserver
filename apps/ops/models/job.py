@@ -304,8 +304,12 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
             return "{}:{}:{}".format(self.org.name, self.creator.name, self.playbook.name)
 
     def create_execution(self, creator: 'User | None' = None) -> 'JobExecution':
-        return self.executions.create(job_version=self.version, material=self.material, job_type=Types[self.type].value,
-                                      creator=creator if creator is not None else self.creator)
+        if creator is None:
+            creator = self.creator
+        return JobExecution.objects.create(
+            job=self, job_version=self.version, material=self.material, job_type=Types[self.type].value,
+            creator=creator, creator_display=str(creator) if creator else None,
+        )
 
     class Meta:
         verbose_name = _("Job")
@@ -327,6 +331,7 @@ class JobExecution(JMSOrgBaseModel):
     result = models.JSONField(encoder=ModelJSONFieldEncoder, blank=True, null=True, verbose_name=_('Result'))
     summary = models.JSONField(encoder=ModelJSONFieldEncoder, default=dict, verbose_name=_('Summary'))
     creator = models.ForeignKey('users.User', verbose_name=_("Creator"), on_delete=models.SET_NULL, null=True)
+    creator_display = models.CharField(max_length=258, null=True, editable=False)
     date_created = models.DateTimeField(auto_now_add=True, verbose_name=_('Date created'))
     date_start = models.DateTimeField(null=True, verbose_name=_('Date start'), db_index=True)
     date_finished = models.DateTimeField(null=True, verbose_name=_("Date finished"))

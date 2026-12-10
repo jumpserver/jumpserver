@@ -19,20 +19,9 @@ from jumpserver.utils import get_current_request
 from orgs.utils import get_current_org_id, set_current_org
 from .ansible.runner import interface
 from .celery import app
-from .models import CeleryTaskExecution, CeleryTask, Job, JobExecution
+from .models import CeleryTaskExecution, CeleryTask, Job
 
 logger = get_logger(__name__)
-
-
-@receiver(pre_save, sender=JobExecution)
-def record_execution_creator(sender: type[JobExecution], instance: JobExecution, raw: bool, **kwargs: object) -> None:
-    if not raw and instance._state.adding and instance.creator:
-        creator = instance.creator
-        display = str(creator)
-        max_length = JobExecution.created_by.field.max_length
-        if max_length and len(display) > max_length:
-            display = creator.username
-        instance.created_by = display
 
 
 @receiver(pre_save, sender=Job)

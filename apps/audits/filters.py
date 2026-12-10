@@ -243,7 +243,10 @@ class JobLogFilterSet(BaseFilterSet):
 
     @staticmethod
     def filter_creator_name(queryset: QuerySet[JobLog], name: str, value: str) -> QuerySet[JobLog]:
-        return queryset.filter(Q(created_by=value) | Q(created_by__endswith=f'({value})') | Q(creator__name=value))
+        return queryset.filter(
+            Q(creator_display=value) | Q(creator_display__startswith=f'{value}(') |
+            Q(creator_display__endswith=f'({value})') | Q(creator__name=value)
+        )
 
     class Meta:
         model = JobLog
