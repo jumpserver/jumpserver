@@ -31,6 +31,7 @@ class JobLogCreatorTestCase(TestCase):
             scheduled = job.create_execution()
             manual = JobExecution.objects.create(job=job, creator=runner)
             owner_id, runner_id = owner.pk, runner.pk
+            self.assertEqual(JobLog.objects.get(pk=manual.pk).creator_name, runner.username)
             owner.delete()
             runner.delete()
 
@@ -43,9 +44,12 @@ class JobLogCreatorTestCase(TestCase):
                     log = matching.get()
                     self.assertEqual(log.pk, execution.pk)
                     self.assertIsNone(log.creator_id)
-                    self.assertEqual(log.creator_name, name)
+                    self.assertEqual(log.creator_name, str(user_id))
                     self.assertEqual(log.creator_username, username)
                     self.assertEqual(log.creator_snapshot_id, user_id)
+
+    def test_missing_creator_id_does_not_link_a_historical_name(self) -> None:
+        self.assertIsNone(JobLog(created_by='Former name').creator_name)
 
 
 class OperateLogRedactionTestCase(SimpleTestCase):

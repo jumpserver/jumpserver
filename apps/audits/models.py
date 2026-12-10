@@ -62,7 +62,9 @@ def get_english_resource_type_names():
 class JobLog(JobExecution):
     @property
     def creator_name(self) -> str | None:
-        return self.created_by
+        if self.creator:
+            return self.creator.username
+        return str(self.creator_snapshot_id) if self.creator_snapshot_id else None
 
     class Meta:
         proxy = True
