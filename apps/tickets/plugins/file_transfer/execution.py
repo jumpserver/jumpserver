@@ -1,3 +1,5 @@
+from collections.abc import Callable, Iterator
+from typing import TYPE_CHECKING
 import logging
 import time
 from datetime import timedelta
@@ -15,6 +17,10 @@ from tickets.models import Ticket, TicketTransferExecution, TicketTransferFile, 
 from tickets.workflow.approvers import user_snapshot
 from .policy import expires_at, validate_context, path_module
 from .transport import TransferError
+
+if TYPE_CHECKING:
+    from assets.models import Asset
+    from accounts.models import Account
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +61,8 @@ def dispatch(ticket_id, task_log=None):
 
 
 @contextmanager
-def transfer_operations(ticket, asset, account, protocol, port, direction):
+def transfer_operations(ticket: Ticket, asset: "Asset", account: "Account", protocol: str, port: int,
+                        direction: str) -> Iterator[tuple[Callable, Callable]]:
     from . import transport
     if protocol == 'winrm':
         from . import winrm
@@ -69,14 +76,18 @@ def transfer_operations(ticket, asset, account, protocol, port, direction):
         from authentication.models import ConnectionToken
         from authentication.services.svnc import select_agent_credentials
         from perms.const import ActionChoices
-        from rest_framework.exceptions import ValidationError
+        from rest_framework.exceptions import PermissionDenied, ValidationError
         # Use the approved desktop account to resolve agent credentials; the desktop password stays local.
         token = ConnectionToken(user=ticket.applicant, asset=asset, org_id=ticket.org_id,
                                 account=str(account.pk), protocol='svnc')
         action = ActionChoices.upload if direction == 'upload' else ActionChoices.download
         try:
-            agent_key = select_agent_credentials(token, transfer_actions=action)
-        except ValidationError as exc:
+            if account.secret_type == 'ssh_key':
+                # validate_context checks the approved transfer and exclusions on this exact account.
+                agent_key = select_agent_credentials(token, selected=account, transfer_actions=0)
+            else:
+                agent_key = select_agent_credentials(token, transfer_actions=action)
+        except (PermissionDenied, ValidationError) as exc:
             raise TransferError('access_changed') from exc
     with transport.connect(asset, account, port, agent_key=agent_key) as sftp:
         root = '/' if agent_key else transport.transfer_root(sftp, asset, account, ticket.applicant)

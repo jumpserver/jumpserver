@@ -196,10 +196,13 @@ class ConnectionTokenSecretSerializer(OrgResourceModelSerializerMixin):
             'value': {'read_only': True},
         }
 
-    def to_representation(self, instance):
+    def to_representation(self, instance: ConnectionToken) -> dict:
         data = super().to_representation(instance)
         if instance.protocol == Protocol.svnc:
             data['svnc'] = get_svnc_credentials(instance, getattr(self.context.get('request'), 'user', None))
+            if data['svnc'].get('desktop_session'):
+                # Only the component's SSH transport consumes this key.
+                data['account']['secret'] = ''
         asset = data.get('asset') or {}
         protocols = asset.get('protocols', [])
         http = next((p for p in protocols if p['name'] == CLICKHOUSE_HTTP_PROTOCOL), {})

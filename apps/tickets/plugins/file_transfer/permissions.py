@@ -1,4 +1,6 @@
 """Transfer tickets add actions to existing access, never establish access."""
+from typing import TYPE_CHECKING
+from collections.abc import Iterable
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -12,6 +14,10 @@ from perms.utils.permission import AssetPermissionUtil
 from tickets.models import Ticket
 from tickets.workflow.approvers import available_users
 
+if TYPE_CHECKING:
+    from users.models import User
+    from assets.models import Asset
+
 TRANSFER_PROTOCOLS = {'ssh', 'sftp', 'rdp', 'winrm', 'svnc'}
 # Keep the existing transport first for accounts that also have SVNC access.
 FILE_PROTOCOLS = {'linux': ('sftp', 'ssh', 'svnc'), 'windows': ('winrm', 'svnc')}
@@ -21,7 +27,7 @@ def executable_protocols(asset):
     return FILE_PROTOCOLS.get(asset.type, ()) if asset.category == 'host' else ()
 
 
-def base_access(user, asset, permissions=None):
+def base_access(user: "User", asset: "Asset", permissions: Iterable[AssetPermission] | None = None) -> dict:
     if not asset.is_active or not available_users(asset.org_id).filter(pk=user.pk).exists():
         return {}
     if permissions is None:
@@ -42,7 +48,7 @@ def base_access(user, asset, permissions=None):
             item = result.setdefault(str(account.pk), {'username': account.username, 'protocols': [], 'transfer_protocol': None})
             item['protocols'].append(protocol)
             if protocol in preferred and not item['transfer_protocol'] and (
-                account.secret_type == 'password' or (account.secret_type == 'ssh_key' and protocol in ('ssh', 'sftp'))
+                account.secret_type == 'password' or (account.secret_type == 'ssh_key' and protocol in ('ssh', 'sftp', 'svnc'))
             ):
                 item['transfer_protocol'] = protocol
     for item in result.values():

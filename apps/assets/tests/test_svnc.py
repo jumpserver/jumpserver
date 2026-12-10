@@ -204,11 +204,11 @@ class SVNCWebTests(SimpleTestCase):
                 PlatformProtocolSerializer().validate({'name': 'svnc', 'setting': {'vnc_port': port}})
 
     @patch('authentication.services.svnc.select_agent_credentials', return_value=('vncuser', 'fixture-key'))
-    def test_component_credentials_are_distinct_and_scoped(self, _select):
+    def test_component_credentials_are_distinct_and_scoped(self, _select: Mock) -> None:
         platform = Mock()
         platform.protocols.filter.return_value.first.return_value.setting = {'vnc_port': 5907}
         asset = SimpleNamespace(pk='a', org_id='org', platform=platform, protocols=Mock())
-        token = SimpleNamespace(asset=asset, org_id='org', protocol=Protocol.svnc, connect_method='web_gui',
+        token = Mock(spec=ConnectionToken, asset=asset, org_id='org', protocol=Protocol.svnc, connect_method='web_gui',
                                 account_object=SimpleNamespace(secret_type=SecretType.PASSWORD))
         caller = SimpleNamespace(is_service_account=True, has_perm=lambda _: True,
                                  terminal=SimpleNamespace(type='koko', is_deleted=False, is_active=True))
@@ -228,8 +228,15 @@ class SVNCWebTests(SimpleTestCase):
             self.assertNotIn('svnc', serializer.to_representation(token))
             token.protocol = Protocol.svnc
             token.account_object.secret_type = SecretType.SSH_KEY
-            with self.assertRaises(ValidationError):
+            with self.assertRaises(PermissionDenied):
                 serializer.to_representation(token)
+            account = Account(secret_type=SecretType.SSH_KEY)
+            account._state.adding = False
+            token.account_object = account
+            result = serializer.to_representation(token)
+            self.assertEqual(result['account']['secret'], '')
+            self.assertIs(result['svnc']['desktop_session'], True)
+            _select.assert_called_with(token, selected=account)
             token.account_object.secret_type = SecretType.PASSWORD
             token.org_id = 'different-org'
             with self.assertRaises(ValidationError):
@@ -291,11 +298,11 @@ class SVNCAssetTests(TestCase):
             )
             self.assertEqual([asset.pk for asset in supported], [agent.pk])
 
-    def test_choose_only_usable_transport_keys_by_asset_and_priority(self):
+    def test_choose_only_usable_transport_keys_by_asset_and_priority(self) -> None:
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
         from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 
-        def private_key():
+        def private_key() -> str:
             return Ed25519PrivateKey.generate().private_bytes(
                 Encoding.PEM, PrivateFormat.OpenSSH, NoEncryption()).decode()
 
@@ -350,6 +357,13 @@ class SVNCAssetTests(TestCase):
             keys.create(asset=host, name='Second', username='two', secret_type='ssh_key', secret=private_key())
             with self.assertRaises(ValidationError):
                 select_agent_credentials(token)
+            selected = keys.get(asset=host, username='one')
+            self.assertEqual(select_agent_credentials(token, selected=selected), ('one', first_key))
+            with self.assertRaises(PermissionDenied):
+                select_agent_credentials(token, selected=keys.get(asset=host, username='root'))
+            custom.users.remove(user)
+            with self.assertRaises(PermissionDenied):
+                select_agent_credentials(token, selected=selected)
             preferred_key = private_key()
             keys.create(asset=host, name='Preferred', username='vncuser', secret_type='ssh_key', secret=preferred_key)
             self.assertEqual(select_agent_credentials(token), ('vncuser', preferred_key))
