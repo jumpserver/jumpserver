@@ -514,7 +514,7 @@ class JobLogAuditReportExporter(BaseListReportExporter):
     report_title = _('Job Log Report')
     report_basename = 'job_log_report'
 
-    def get_summary_sections(self):
+    def get_summary_sections(self) -> list[dict]:
         logs = self.records
         success_count = finished_count = duration_count = 0
         duration_total = 0
@@ -533,7 +533,7 @@ class JobLogAuditReportExporter(BaseListReportExporter):
             (_('Unfinished jobs'), unfinished_count),
             (_('Success rate'), self.format_percent(success_count, len(logs))),
             (_('Unique creators'), len({
-                item.creator_id for item in logs if getattr(item, 'creator_id', None)
+                item.creator_id or item.creator_display for item in logs if item.creator_id or item.creator_display
             })),
             (_('Unique task ids'), len({str(item.task_id) for item in logs if item.task_id})),
             (_('Average duration'), '{:.2f}s'.format(
@@ -568,10 +568,8 @@ class JobLogAuditReportExporter(BaseListReportExporter):
             status_counter[str(log.get_status_display())] += 1
             job_type_counter[str(log.get_job_type_display())] += 1
 
-            creator = getattr(log, 'creator', None)
-            if creator:
-                creator_name = creator.name or creator.username
-                creator_counter[str(creator_name)] += 1
+            if log.creator_name:
+                creator_counter[log.creator_name] += 1
 
             if not log.is_finished:
                 duration_bucket_counter['Unfinished'] += 1

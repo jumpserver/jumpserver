@@ -5,6 +5,7 @@ import shutil
 import uuid
 from collections import Counter
 from functools import partial
+from typing import cast
 
 from celery.result import AsyncResult
 from django.conf import settings
@@ -37,6 +38,7 @@ from ops.serializers.job import (
     FileUploadCancelSerializer,
 )
 from ops.utils import merge_nodes_and_assets
+from users.models import User
 
 __all__ = [
     'JobViewSet', 'JobExecutionViewSet', 'JobRunVariableHelpAPIView', 'JobExecutionTaskDetail', 'UsernameHintsAPI',
@@ -119,14 +121,13 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         if run_after_save:
             self.run_job(instance, serializer)
 
-    def run_job(self, job, serializer):
-        execution = job.create_execution()
+    def run_job(self, job: Job, serializer: JobSerializer) -> None:
+        execution = job.create_execution(creator=cast(User, self.request.user))
         remote_addr = get_request_ip_or_data(self.request)
         if self._parameters:
             execution.parameters = JobExecutionSerializer().validate_parameters(self._parameters)
         if job.type == Types.upload_file:
             execution.parameters['upload_remote_addr'] = remote_addr
-        execution.creator = self.request.user
         execution.save()
         assets = merge_nodes_and_assets(job.nodes.all(), list(job.assets.all()), self.request.user)
         self.check_login_asset_acls(
@@ -266,23 +267,15 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
     def start_deploy(instance, serializer):
         run_ops_job_execution.apply_async((str(instance.id),), task_id=str(instance.id))
 
-    def perform_create(self, serializer):
-        job = serializer.validated_data.get('job')
-        if job:
-            assets = merge_nodes_and_assets(job.nodes.all(), list(job.assets.all()), self.request.user)
-            self.check_login_asset_acls(
-                self.request.user,
-                assets,
-                job.runas,
-                get_request_ip_or_data(self.request)
-            )
-
-        instance = serializer.save()
-        instance.job_version = instance.job.version
-        instance.material = instance.job.material
-        instance.job_type = Types[instance.job.type].value
-        instance.creator = self.request.user
-        instance.save()
+    def perform_create(self, serializer: JobExecutionSerializer) -> None:
+        job = serializer.validated_data['job']
+        creator = self.request.user
+        assets = merge_nodes_and_assets(job.nodes.all(), list(job.assets.all()), creator)
+        self.check_login_asset_acls(creator, assets, job.runas, get_request_ip_or_data(self.request))
+        instance = serializer.save(
+            job_version=job.version, material=job.material, job_type=Types[job.type].value,
+            creator=creator, creator_display=str(creator),
+        )
 
         set_task_to_serializer_data(serializer, instance.id)
         transaction.on_commit(

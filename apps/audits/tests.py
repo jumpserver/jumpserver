@@ -2,19 +2,78 @@ import json
 from copy import deepcopy
 from unittest.mock import MagicMock, call, patch
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import translation
 from django.utils.dateparse import parse_datetime
 from rest_framework.request import Request
-from rest_framework.test import APIRequestFactory
+from rest_framework.test import APIRequestFactory, force_authenticate
 
 from audits.api import TicketAuditViewSet
 from audits.backends.db import OperateLogStore
+from audits.filters import JobLogFilterSet
 from audits.handler import OperatorLogHandler
-from audits.models import OperateLog
-from audits.serializers import OperateLogActionDetailSerializer, OperateLogFullSerializer, OperateLogSyslogSerializer
+from audits.models import JobLog, OperateLog
+from audits.serializers import (
+    JobLogSerializer, OperateLogActionDetailSerializer, OperateLogFullSerializer, OperateLogSyslogSerializer,
+)
 from audits.tasks import batch_delete, delete_expired_commands_by_day
+from ops.api.job import JobExecutionViewSet
+from ops.models import Job
+from orgs.models import Organization
+from orgs.utils import tmp_to_org
 from tickets.models import Ticket
+from users.models import User
+
+
+class JobLogCreatorTestCase(TestCase):
+    @override_settings(SECURITY_COMMAND_EXECUTION=True)
+    def test_create_execution_api_records_the_authenticated_user(self) -> None:
+        with tmp_to_org(Organization.default()):
+            runner = User.objects.create(username='api-runner', name='API runner')
+            job = Job.objects.create(name='API job', creator=runner)
+            request = APIRequestFactory().post('/', {'job': str(job.pk)}, format='json')
+            force_authenticate(request, user=runner)
+            view = JobExecutionViewSet.as_view({'post': 'create'}, permission_classes=[], throttle_classes=[])
+            response = view(request)
+            self.assertEqual(response.status_code, 201)
+            execution = JobLog.objects.get(pk=response.data['task_id'])
+            self.assertEqual(execution.creator_display, str(runner))
+            self.assertEqual(execution.creator, runner)
+
+    def test_execution_keeps_the_creator_display_used_at_run_time(self) -> None:
+        with tmp_to_org(Organization.default()):
+            owner = User.objects.create(username='job-owner', name='Job owner')
+            runner = User.objects.create(username='job-runner', name='Job runner')
+            job = Job.objects.create(name='Audit job', creator=owner)
+            scheduled = job.create_execution()
+            self.assertEqual(scheduled.creator_display, str(owner))
+            execution = job.create_execution(creator=runner)
+            data = JobLogSerializer(JobLog.objects.get(pk=execution.pk)).data
+            original_display = str(runner)
+            self.assertEqual(data['creator_name'], 'Job runner(job-runner)')
+            self.assertEqual(data['creator_id'], str(runner.pk))
+
+            runner.username = 'renamed-runner'
+            runner.name = 'Renamed runner'
+            runner.save()
+            execution.refresh_from_db()
+            execution.save()
+            self.assertEqual(JobLog.objects.get(pk=execution.pk).creator_name, original_display)
+            runner.delete()
+            User.objects.create(username='job-runner', name='New user')
+            matching = JobLogFilterSet({'creator__name': 'job-runner'}, queryset=JobLog.objects.all()).qs
+            data = JobLogSerializer(matching.get()).data
+            self.assertEqual(data['id'], str(execution.pk))
+            self.assertEqual(data['creator_name'], original_display)
+            self.assertIsNone(data['creator_id'])
+            self.assertEqual(JobLogFilterSet({'creator__name': 'Job runner'}).qs.get().pk, execution.pk)
+
+    def test_long_creator_display_preserves_both_name_and_username(self) -> None:
+        with tmp_to_org(Organization.default()):
+            runner = User.objects.create(username='u' * 128, name='n' * 128)
+            job = Job.objects.create(name='Long creator', creator=runner)
+            execution = job.create_execution()
+            self.assertEqual(JobLog.objects.get(pk=execution.pk).creator_display, str(runner))
 
 
 class OperateLogRedactionTestCase(SimpleTestCase):
