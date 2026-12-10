@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 import re
+from uuid import UUID
 
 from django.db import models, transaction
 from django.utils.translation import gettext_lazy as _
@@ -93,6 +94,7 @@ class CommandGroup(JMSOrgBaseModel):
 
 
 class CommandFilterACL(UserAssetAccountBaseACL):
+    workflow_id: UUID | None
     workflow = models.ForeignKey(
         'tickets.Workflow', null=True, blank=True, on_delete=models.PROTECT,
         related_name='+', verbose_name=_('Workflow'),
@@ -108,6 +110,10 @@ class CommandFilterACL(UserAssetAccountBaseACL):
 
     def __str__(self):
         return self.name
+
+    def match_order(self) -> tuple[int, int, str]:
+        action_order = {'reject': 0, 'review': 1, 'notify_and_warn': 2, 'warning': 3, 'accept': 4}
+        return self.priority, action_order.get(self.action, 5), str(self.id)
 
     @transaction.atomic
     def create_command_review_ticket(self, run_command, session, cmd_filter_acl, org_id):

@@ -18,6 +18,7 @@ from rest_framework import generics
 from rest_framework import viewsets, views
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST
 
@@ -222,6 +223,30 @@ class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
             resource=session, resource_type=_('Session replay')
         )
         return response
+
+    @action(methods=[POST], detail=True, permission_classes=[IsAuthenticated], url_path='command-risks')
+    def command_risks(self, request: Request, pk: str) -> Response:
+        from acls.models import CommandFilterACL
+
+        session = get_object_or_404(Session.objects, pk=pk, user_id=request.user.pk, is_finished=False)
+        commands = request.data.get('commands') if isinstance(request.data, dict) else None
+        if not isinstance(commands, list) or not 1 <= len(commands) <= 3 or not all(
+            isinstance(command, str) and 0 < len(command) <= 512 for command in commands
+        ):
+            return Response({'detail': 'Invalid commands'}, status=HTTP_400_BAD_REQUEST)
+        with tmp_to_org(session.org_id):
+            rules = CommandFilterACL.filter_queryset(
+                user=request.user, asset=session.asset_obj, account=session.account_obj,
+            ).prefetch_related('command_groups')
+            ordered = sorted(rules, key=lambda rule: rule.match_order())
+            levels = {'accept': 'low', 'warning': 'medium', 'notify_and_warn': 'medium', 'notice': 'medium'}
+            risks = []
+            for command in commands:
+                action = next((
+                    rule.action for rule in ordered if any(group.match(command)[0] for group in rule.command_groups.all())
+                ), 'accept')
+                risks.append(levels.get(action, 'high'))
+        return Response(risks)
 
     @action(methods=[GET], detail=False, permission_classes=[IsAuthenticated], url_path='online-info', )
     def online_info(self, request, *args, **kwargs):
