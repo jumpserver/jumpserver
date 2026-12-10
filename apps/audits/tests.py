@@ -10,12 +10,13 @@ from rest_framework.test import APIRequestFactory
 
 from audits.api import TicketAuditViewSet
 from audits.backends.db import OperateLogStore
-from audits.filters import JobLogFilterSet
 from audits.handler import OperatorLogHandler
 from audits.models import JobLog, OperateLog
-from audits.serializers import OperateLogActionDetailSerializer, OperateLogFullSerializer, OperateLogSyslogSerializer
+from audits.serializers import (
+    JobLogSerializer, OperateLogActionDetailSerializer, OperateLogFullSerializer, OperateLogSyslogSerializer,
+)
 from audits.tasks import batch_delete, delete_expired_commands_by_day
-from ops.models import Job, JobExecution
+from ops.models import JobExecution
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from tickets.models import Ticket
@@ -23,33 +24,18 @@ from users.models import User
 
 
 class JobLogCreatorTestCase(TestCase):
-    def test_executors_remain_searchable_after_deletion(self) -> None:
+    def test_creator_fields_before_and_after_user_deletion(self) -> None:
         with tmp_to_org(Organization.default()):
-            owner = User.objects.create(username='job-owner', name='Job owner')
             runner = User.objects.create(username='job-runner', name='Job runner')
-            job = Job.objects.create(name='Audit job', creator=owner)
-            scheduled = job.create_execution()
-            manual = JobExecution.objects.create(job=job, creator=runner)
-            owner_id, runner_id = owner.pk, runner.pk
-            self.assertEqual(JobLog.objects.get(pk=manual.pk).creator_name, runner.username)
-            owner.delete()
+            execution = JobExecution.objects.create(creator=runner)
+            data = JobLogSerializer(JobLog.objects.get(pk=execution.pk)).data
+            self.assertEqual(data['creator_name'], runner.username)
+            self.assertEqual(data['creator_id'], str(runner.pk))
+
             runner.delete()
-
-            for execution, name, username, user_id in (
-                (scheduled, 'Job owner', 'job-owner', owner_id),
-                (manual, 'Job runner', 'job-runner', runner_id),
-            ):
-                with self.subTest(name=name):
-                    matching = JobLogFilterSet({'creator__name': name}, queryset=JobLog.objects.all()).qs
-                    log = matching.get()
-                    self.assertEqual(log.pk, execution.pk)
-                    self.assertIsNone(log.creator_id)
-                    self.assertEqual(log.creator_name, str(user_id))
-                    self.assertEqual(log.creator_username, username)
-                    self.assertEqual(log.creator_snapshot_id, user_id)
-
-    def test_missing_creator_id_does_not_link_a_historical_name(self) -> None:
-        self.assertIsNone(JobLog(created_by='Former name').creator_name)
+            data = JobLogSerializer(JobLog.objects.get(pk=execution.pk)).data
+            self.assertIsNone(data['creator_name'])
+            self.assertIsNone(data['creator_id'])
 
 
 class OperateLogRedactionTestCase(SimpleTestCase):

@@ -61,7 +61,7 @@ class ServiceAccessLogSerializer(serializers.ModelSerializer):
 
 
 class JobLogSerializer(JobExecutionSerializer):
-    creator_id = serializers.UUIDField(source='creator_snapshot_id', read_only=True, allow_null=True)
+    creator_id = serializers.UUIDField(read_only=True, allow_null=True)
 
     @staticmethod
     def setup_eager_loading(queryset: QuerySet[models.JobLog]) -> QuerySet[models.JobLog]:
@@ -73,7 +73,7 @@ class JobLogSerializer(JobExecutionSerializer):
             "id", "material", 'job_type', "time_cost", 'date_start',
             'date_finished', 'date_created',
             'is_finished', 'is_success',
-            'task_id', 'creator_name', 'creator_id', 'creator_username'
+            'task_id', 'creator_name', 'creator_id'
         ]
         fields = read_only_fields + []
         extra_kwargs = {
