@@ -8,6 +8,7 @@ import uuid
 from collections import defaultdict
 from datetime import timedelta, datetime
 from functools import cached_property, partial
+from typing import TYPE_CHECKING
 
 from celery import current_task
 from django.conf import settings
@@ -49,6 +50,9 @@ from perms.utils import UserPermAssetUtil
 from terminal.notifications import CommandExecutionAlert
 from terminal.notifications import CommandWarningMessage
 from terminal.const import RiskLevelChoices
+
+if TYPE_CHECKING:
+    from users.models import User
 
 
 def check_upload_permission(host, *, user, asset, account, **kwargs):
@@ -299,9 +303,9 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
         if self.type == 'playbook':
             return "{}:{}:{}".format(self.org.name, self.creator.name, self.playbook.name)
 
-    def create_execution(self):
+    def create_execution(self, creator: 'User | None' = None) -> 'JobExecution':
         return self.executions.create(job_version=self.version, material=self.material, job_type=Types[self.type].value,
-                                      creator=self.creator)
+                                      creator=creator if creator is not None else self.creator)
 
     class Meta:
         verbose_name = _("Job")

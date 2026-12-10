@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 #
-from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
 from django.utils.text import format_lazy
 from rest_framework import serializers
@@ -62,10 +61,6 @@ class ServiceAccessLogSerializer(serializers.ModelSerializer):
 
 class JobLogSerializer(JobExecutionSerializer):
     creator_id = serializers.UUIDField(read_only=True, allow_null=True)
-
-    @staticmethod
-    def setup_eager_loading(queryset: QuerySet[models.JobLog]) -> QuerySet[models.JobLog]:
-        return queryset.select_related('creator')
 
     class Meta:
         model = models.JobLog

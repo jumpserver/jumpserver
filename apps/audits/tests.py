@@ -10,13 +10,14 @@ from rest_framework.test import APIRequestFactory
 
 from audits.api import TicketAuditViewSet
 from audits.backends.db import OperateLogStore
+from audits.filters import JobLogFilterSet
 from audits.handler import OperatorLogHandler
 from audits.models import JobLog, OperateLog
 from audits.serializers import (
     JobLogSerializer, OperateLogActionDetailSerializer, OperateLogFullSerializer, OperateLogSyslogSerializer,
 )
 from audits.tasks import batch_delete, delete_expired_commands_by_day
-from ops.models import JobExecution
+from ops.models import Job
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from tickets.models import Ticket
@@ -24,17 +25,29 @@ from users.models import User
 
 
 class JobLogCreatorTestCase(TestCase):
-    def test_creator_fields_before_and_after_user_deletion(self) -> None:
+    def test_execution_keeps_the_username_used_at_run_time(self) -> None:
         with tmp_to_org(Organization.default()):
+            owner = User.objects.create(username='job-owner', name='Job owner')
             runner = User.objects.create(username='job-runner', name='Job runner')
-            execution = JobExecution.objects.create(creator=runner)
+            job = Job.objects.create(name='Audit job', creator=owner)
+            scheduled = job.create_execution()
+            self.assertEqual(scheduled.created_by, owner.username)
+            execution = job.create_execution(creator=runner)
             data = JobLogSerializer(JobLog.objects.get(pk=execution.pk)).data
             self.assertEqual(data['creator_name'], runner.username)
             self.assertEqual(data['creator_id'], str(runner.pk))
 
+            runner.username = 'renamed-runner'
+            runner.save()
+            execution.refresh_from_db()
+            execution.save()
+            self.assertEqual(JobLog.objects.get(pk=execution.pk).creator_name, 'job-runner')
             runner.delete()
-            data = JobLogSerializer(JobLog.objects.get(pk=execution.pk)).data
-            self.assertIsNone(data['creator_name'])
+            User.objects.create(username='job-runner', name='New user')
+            matching = JobLogFilterSet({'creator__name': 'job-runner'}, queryset=JobLog.objects.all()).qs
+            data = JobLogSerializer(matching.get()).data
+            self.assertEqual(data['id'], str(execution.pk))
+            self.assertEqual(data['creator_name'], 'job-runner')
             self.assertIsNone(data['creator_id'])
 
 

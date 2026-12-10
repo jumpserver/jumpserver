@@ -19,9 +19,15 @@ from jumpserver.utils import get_current_request
 from orgs.utils import get_current_org_id, set_current_org
 from .ansible.runner import interface
 from .celery import app
-from .models import CeleryTaskExecution, CeleryTask, Job
+from .models import CeleryTaskExecution, CeleryTask, Job, JobExecution
 
 logger = get_logger(__name__)
+
+
+@receiver(pre_save, sender=JobExecution)
+def record_execution_username(sender: type[JobExecution], instance: JobExecution, raw: bool, **kwargs: object) -> None:
+    if not raw and instance._state.adding and instance.creator:
+        instance.created_by = instance.creator.username
 
 
 @receiver(pre_save, sender=Job)
