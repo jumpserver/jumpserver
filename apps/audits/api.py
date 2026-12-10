@@ -105,7 +105,7 @@ class JobLogAuditViewSet(ReportExportMixin, OrgReadonlyModelViewSet):
     date_range_filter_fields = [
         ('date_start', ('date_from', 'date_to'))
     ]
-    search_fields = ['created_by', 'creator__name', 'creator__username', '=creator_snapshot_id', 'material']
+    search_fields = ['created_by', 'creator__name', 'creator__username', 'material']
     serializer_class = JobLogSerializer
     ordering_fields = [
         'material', 'job_type', 'date_start', 'date_finished',

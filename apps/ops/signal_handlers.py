@@ -27,8 +27,12 @@ logger = get_logger(__name__)
 @receiver(pre_save, sender=JobExecution)
 def record_execution_creator(sender: type[JobExecution], instance: JobExecution, raw: bool, **kwargs: object) -> None:
     if not raw and instance._state.adding and instance.creator:
-        instance.created_by = instance.creator.username
-        instance.creator_snapshot_id = instance.creator.pk
+        creator = instance.creator
+        display = str(creator)
+        max_length = JobExecution.created_by.field.max_length
+        if max_length and len(display) > max_length:
+            display = creator.username
+        instance.created_by = display
 
 
 @receiver(pre_save, sender=Job)

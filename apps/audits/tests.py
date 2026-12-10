@@ -25,33 +25,39 @@ from users.models import User
 
 
 class JobLogCreatorTestCase(TestCase):
-    def test_execution_keeps_the_identity_used_at_run_time(self) -> None:
+    def test_execution_keeps_the_creator_display_used_at_run_time(self) -> None:
         with tmp_to_org(Organization.default()):
             owner = User.objects.create(username='job-owner', name='Job owner')
             runner = User.objects.create(username='job-runner', name='Job runner')
             job = Job.objects.create(name='Audit job', creator=owner)
             scheduled = job.create_execution()
-            self.assertEqual(scheduled.created_by, owner.username)
-            self.assertEqual(scheduled.creator_snapshot_id, owner.pk)
+            self.assertEqual(scheduled.created_by, str(owner))
             execution = job.create_execution(creator=runner)
-            runner_id = runner.pk
             data = JobLogSerializer(JobLog.objects.get(pk=execution.pk)).data
-            self.assertEqual(data['creator_name'], runner.username)
+            original_display = str(runner)
+            self.assertEqual(data['creator_name'], 'Job runner(job-runner)')
             self.assertEqual(data['creator_id'], str(runner.pk))
 
             runner.username = 'renamed-runner'
+            runner.name = 'Renamed runner'
             runner.save()
             execution.refresh_from_db()
             execution.save()
-            self.assertEqual(JobLog.objects.get(pk=execution.pk).creator_name, 'job-runner')
+            self.assertEqual(JobLog.objects.get(pk=execution.pk).creator_name, original_display)
             runner.delete()
-            replacement = User.objects.create(username='job-runner', name='New user')
+            User.objects.create(username='job-runner', name='New user')
             matching = JobLogFilterSet({'creator__name': 'job-runner'}, queryset=JobLog.objects.all()).qs
             data = JobLogSerializer(matching.get()).data
             self.assertEqual(data['id'], str(execution.pk))
-            self.assertEqual(data['creator_name'], 'job-runner')
-            self.assertEqual(data['creator_id'], str(runner_id))
-            self.assertNotEqual(data['creator_id'], str(replacement.pk))
+            self.assertEqual(data['creator_name'], original_display)
+            self.assertIsNone(data['creator_id'])
+
+    def test_long_creator_display_preserves_the_full_username(self) -> None:
+        with tmp_to_org(Organization.default()):
+            runner = User.objects.create(username='u' * 128, name='n' * 128)
+            job = Job.objects.create(name='Long creator', creator=runner)
+            execution = job.create_execution()
+            self.assertEqual(JobLog.objects.get(pk=execution.pk).created_by, runner.username)
 
 
 class OperateLogRedactionTestCase(SimpleTestCase):
