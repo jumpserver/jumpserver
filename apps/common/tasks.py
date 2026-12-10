@@ -1,5 +1,6 @@
 import os
 from contextlib import nullcontext
+from typing import Any
 
 from celery import shared_task
 from django.conf import settings
@@ -33,17 +34,17 @@ def task_activity_callback(self, subject, message, recipient_list, *args, **kwar
     return resource_ids,
 
 
-def deliver_mail(*args, safe_errors=False, **kwargs):
+def deliver_mail(*mail_args: Any, safe_errors: bool = False, **kwargs: Any) -> int:
     from users.utils import activate_user_language
 
-    args = list(args)
+    args = list(mail_args)
     if len(args) == 3:
         args[0] = format_email_subject(args[0])
         from_email = settings.EMAIL_FROM or settings.EMAIL_HOST_USER
         args.insert(2, from_email)
 
     subject = args[0] if len(args) > 0 else kwargs.get('subject')
-    recipient_list = args[3] if len(args) > 3 else kwargs.get('recipient_list')
+    recipient_list = args[3] if len(args) > 3 else kwargs['recipient_list']
     recipient_list = list(dict.fromkeys(recipient_list))
     logger.info(
         _(
@@ -63,6 +64,7 @@ def deliver_mail(*args, safe_errors=False, **kwargs):
         # shortcut: shared mailboxes use username order; pass user identity if account-specific language is required.
         users_by_email.setdefault(user.email_lookup, user)
 
+    sent = 0
     for recipient, email_lookup in zip(recipient_list, email_lookup_list):
         if len(args) > 3:
             args[3] = [recipient]
@@ -71,13 +73,14 @@ def deliver_mail(*args, safe_errors=False, **kwargs):
         user = users_by_email.get(email_lookup)
         try:
             with activate_user_language(user) if user else nullcontext():
-                send_mail(connection=get_email_connection(), *args, **kwargs)
+                sent += send_mail(connection=get_email_connection(), *args, **kwargs)
         except Exception as e:
             if safe_errors:
                 # SMTP 异常可能回显正文，必须在此处打印日志前去敏；
                 # 仅在外层验证码任务捕获异常，无法阻止这里的日志泄露。
                 raise RuntimeError('Verification email delivery failed') from None
             logger.error(f"Sending mail to {recipient} error: {e}")
+    return sent
 
 
 @shared_task(

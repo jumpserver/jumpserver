@@ -20,7 +20,7 @@ from premailer import transform
 
 from common.const import Status
 from common.db.utils import safe_atomic_db_connection
-from common.tasks import send_mail_async
+from common.tasks import deliver_mail
 from common.utils import get_logger, lazyproperty, is_openssh_format_key, ssh_pubkey_gen
 from libs.ansible.modules_utils.ssh_tunnel import TimeoutSSHTunnelForwarder
 from ops.ansible import JMSInventory, DefaultCallback, SuperPlaybookRunner, escape_jinja2_syntax
@@ -349,7 +349,7 @@ class BaseManager:
             "result": self.execution.result
         }
 
-    def send_report_if_need(self):
+    def send_report_if_need(self) -> None:
         recipients = self.execution.recipients
         if not recipients:
             return
@@ -358,8 +358,9 @@ class BaseManager:
                 report = self.gen_report()
                 report = transform(report, cssutils_logging_level="CRITICAL")
                 subject = self.get_report_subject()
-                emails = [user.email]
-                send_mail_async(subject, report, emails, html_message=report)
+                sent = deliver_mail(subject, report, [user.email], html_message=report)
+            result = _('Success') if sent else _('Failed')
+            self.print_log(f"{_('Send')} {user.email}: {result}", 'success' if sent else 'error')
 
     def gen_report(self):
         template_path = self.get_report_template()
