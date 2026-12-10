@@ -60,7 +60,7 @@ class ServiceAccessLogSerializer(serializers.ModelSerializer):
 
 
 class JobLogSerializer(JobExecutionSerializer):
-    creator_id = serializers.UUIDField(read_only=True, allow_null=True)
+    creator_id = serializers.UUIDField(source='audit_creator_id', read_only=True, allow_null=True)
 
     class Meta:
         model = models.JobLog

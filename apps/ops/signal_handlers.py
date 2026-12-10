@@ -25,9 +25,10 @@ logger = get_logger(__name__)
 
 
 @receiver(pre_save, sender=JobExecution)
-def record_execution_username(sender: type[JobExecution], instance: JobExecution, raw: bool, **kwargs: object) -> None:
+def record_execution_creator(sender: type[JobExecution], instance: JobExecution, raw: bool, **kwargs: object) -> None:
     if not raw and instance._state.adding and instance.creator:
         instance.created_by = instance.creator.username
+        instance.creator_snapshot_id = instance.creator.pk
 
 
 @receiver(pre_save, sender=Job)

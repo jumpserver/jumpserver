@@ -25,14 +25,16 @@ from users.models import User
 
 
 class JobLogCreatorTestCase(TestCase):
-    def test_execution_keeps_the_username_used_at_run_time(self) -> None:
+    def test_execution_keeps_the_identity_used_at_run_time(self) -> None:
         with tmp_to_org(Organization.default()):
             owner = User.objects.create(username='job-owner', name='Job owner')
             runner = User.objects.create(username='job-runner', name='Job runner')
             job = Job.objects.create(name='Audit job', creator=owner)
             scheduled = job.create_execution()
             self.assertEqual(scheduled.created_by, owner.username)
+            self.assertEqual(scheduled.creator_snapshot_id, owner.pk)
             execution = job.create_execution(creator=runner)
+            runner_id = runner.pk
             data = JobLogSerializer(JobLog.objects.get(pk=execution.pk)).data
             self.assertEqual(data['creator_name'], runner.username)
             self.assertEqual(data['creator_id'], str(runner.pk))
@@ -43,12 +45,13 @@ class JobLogCreatorTestCase(TestCase):
             execution.save()
             self.assertEqual(JobLog.objects.get(pk=execution.pk).creator_name, 'job-runner')
             runner.delete()
-            User.objects.create(username='job-runner', name='New user')
+            replacement = User.objects.create(username='job-runner', name='New user')
             matching = JobLogFilterSet({'creator__name': 'job-runner'}, queryset=JobLog.objects.all()).qs
             data = JobLogSerializer(matching.get()).data
             self.assertEqual(data['id'], str(execution.pk))
             self.assertEqual(data['creator_name'], 'job-runner')
-            self.assertIsNone(data['creator_id'])
+            self.assertEqual(data['creator_id'], str(runner_id))
+            self.assertNotEqual(data['creator_id'], str(replacement.pk))
 
 
 class OperateLogRedactionTestCase(SimpleTestCase):

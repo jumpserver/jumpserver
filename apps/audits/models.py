@@ -60,6 +60,12 @@ def get_english_resource_type_names():
 
 
 class JobLog(JobExecution):
+    creator_id: uuid.UUID | None
+
+    @property
+    def audit_creator_id(self) -> uuid.UUID | None:
+        return self.creator_snapshot_id or self.creator_id
+
     @property
     def creator_name(self) -> str | None:
         return self.created_by
