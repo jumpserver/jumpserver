@@ -99,7 +99,7 @@ class ChangeSecretExecutionTaskMsg:
 
     def publish(self, attachments=None):
         with activate_user_language(self.user):
-            send_mail_attachment_async(
+            return send_mail_attachment_async(
                 self.subject, self.message, [self.user.email], attachments
             )
 
