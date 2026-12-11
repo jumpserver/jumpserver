@@ -2,6 +2,7 @@ from __future__ import unicode_literals
 
 import os
 import uuid
+from collections.abc import Iterable
 from datetime import timedelta
 
 from django.conf import settings
@@ -217,6 +218,12 @@ class Session(OrgModelMixin):
     @classmethod
     def get_active_sessions(cls):
         return cls.objects.filter(is_finished=False)
+
+    @classmethod
+    def get_session_ids_with_heartbeat(cls, session_ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+        keys = {cls.ACTIVE_CACHE_KEY_PREFIX.format(pk): pk for pk in session_ids}
+        heartbeats = cache.get_many(keys)
+        return {pk for key, pk in keys.items() if heartbeats.get(key)}
 
     def is_active(self):
         key = self.ACTIVE_CACHE_KEY_PREFIX.format(self.id)
