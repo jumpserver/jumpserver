@@ -230,9 +230,9 @@ class InsecureCommandAlertAPI(generics.CreateAPIView):
 
         for command in commands:
             command['_time'] = datetime.fromtimestamp(command['timestamp'])
-            cmd_acl = acl_mapper.get(command['cmd_filter_acl'])
+            cmd_acl = acl_mapper.get(command.get('cmd_filter_acl'))
             command['_cmd_filter_acl'] = cmd_acl
-            cmd_group = cmd_group_mapper.get(command['cmd_group'])
+            cmd_group = cmd_group_mapper.get(command.get('cmd_group'))
             command['_cmd_group'] = cmd_group
             session = session_mapper.get(command['session'])
             risk_level = command.get('risk_level')
@@ -249,6 +249,12 @@ class InsecureCommandAlertAPI(generics.CreateAPIView):
             if risk_level in [RiskLevelChoices.reject, RiskLevelChoices.review_reject]:
                 CommandAlertMessage(command).publish_async()
             elif risk_level in [RiskLevelChoices.warning]:
+                if cmd_acl is None:
+                    logger.warning(
+                        'Command filter ACL %s not found, skip command warning notification',
+                        command.get('cmd_filter_acl')
+                    )
+                    continue
                 for reviewer in cmd_acl.reviewers.all():
                     CommandWarningMessage(reviewer, command).publish_async()
             else:
