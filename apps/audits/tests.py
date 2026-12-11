@@ -1,9 +1,10 @@
 import json
 from copy import deepcopy
+from datetime import timedelta
 from unittest.mock import MagicMock, call, patch
 
 from django.test import SimpleTestCase, TestCase, override_settings
-from django.utils import translation
+from django.utils import timezone, translation
 from django.utils.dateparse import parse_datetime
 from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory, force_authenticate
@@ -16,9 +17,9 @@ from audits.models import JobLog, OperateLog
 from audits.serializers import (
     JobLogSerializer, OperateLogActionDetailSerializer, OperateLogFullSerializer, OperateLogSyslogSerializer,
 )
-from audits.tasks import batch_delete, delete_expired_commands_by_day
+from audits.tasks import batch_delete, clean_celery_tasks_period, delete_expired_commands_by_day
 from ops.api.job import JobExecutionViewSet
-from ops.models import Job
+from ops.models import CeleryTaskExecution, Job
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from tickets.models import Ticket
@@ -221,6 +222,39 @@ class OperateLogRedactionTestCase(SimpleTestCase):
         )
 
         self.handler.log_client.save.assert_not_called()
+
+
+class CeleryAuditRetentionTests(TestCase):
+    @override_settings(TASK_LOG_KEEP_DAYS=30)
+    def test_cleanup_uses_publication_time_only_when_the_execution_has_not_started(self) -> None:
+        now = timezone.now()
+        cutoff = now - timedelta(days=30)
+        old = cutoff - timedelta(days=1)
+        for name, published, started, state in [
+            ('queued', now, None, 'PENDING'),
+            ('boundary', cutoff, None, 'PENDING'),
+            ('orphan', old, None, 'PENDING'),
+            ('started-recently', old, now, 'RUNNING'),
+            ('finished', old, old, 'SUCCESS'),
+            ('revoked', old, None, 'REVOKED'),
+        ]:
+            with patch('django.utils.timezone.now', return_value=published):
+                CeleryTaskExecution.objects.create(
+                    name=name, args=[], kwargs={}, state=state, date_start=started,
+                    is_finished=state in {'SUCCESS', 'REVOKED'},
+                )
+
+        with (
+            patch('django.utils.timezone.now', return_value=now),
+            patch('audits.tasks.find_and_delete_files'),
+            patch('audits.tasks.truncate_file'),
+        ):
+            clean_celery_tasks_period()
+
+        self.assertSetEqual(
+            set(CeleryTaskExecution.objects.values_list('name', flat=True)),
+            {'queued', 'boundary', 'started-recently'},
+        )
 
 
 class AuditTaskTestCase(SimpleTestCase):

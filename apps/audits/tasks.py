@@ -82,16 +82,16 @@ def clean_ftp_log_period():
     logger.info("Clean FTP file done")
 
 
-def clean_celery_tasks_period():
+def clean_celery_tasks_period() -> None:
     logger.debug("Start clean celery task history")
     expire_days = get_log_keep_day('TASK_LOG_KEEP_DAYS')
     days_ago = timezone.now() - timezone.timedelta(days=expire_days)
     tasks = CeleryTaskExecution.objects.filter(date_start__lt=days_ago)
     delete_audit_records_in_batches(tasks)
-    # Do not sweep in new pending tasks while the older pages are deleted.
-    pending_cutoff = timezone.now()
-    tasks = CeleryTaskExecution.objects.filter(
-        date_start__isnull=True, date_published__lte=pending_cutoff,
+    # A queued task has no start time. Keep it for the retention window and
+    # lock expired candidates while the deletion collector processes each page.
+    tasks = CeleryTaskExecution.objects.select_for_update().filter(
+        date_start__isnull=True, date_published__lt=days_ago,
     )
     delete_audit_records_in_batches(tasks)
     find_and_delete_files(settings.CELERY_LOG_DIR, name_pattern="*.log", mtime_days=expire_days)
