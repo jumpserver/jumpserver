@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 #
+from django.contrib.auth.models import PermissionsMixin
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Q, Count
+from django.db.models import Q, Count, F
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, MethodNotAllowed
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from accounts import serializers
@@ -14,6 +16,7 @@ from accounts.const import AutomationTypes
 from accounts.models import (
     CheckAccountAutomation,
     AccountRisk,
+    RepeatedPasswordMember,
     RiskChoice,
     CheckAccountEngine,
     AutomationExecution,
@@ -115,6 +118,7 @@ class AccountRiskViewSet(OrgBulkModelViewSet):
     ordering_fields = ("asset", "risk", "status", "username", "date_created")
     ordering = ("status", "asset", "date_created")
     rbac_perms = {
+        "repeated_accounts": "accounts.view_accountrisk",
         "sync_accounts": "assets.add_accountrisk",
         "assets": "accounts.view_accountrisk",
         "handle": "accounts.change_accountrisk",
@@ -128,6 +132,32 @@ class AccountRiskViewSet(OrgBulkModelViewSet):
 
     def bulk_update(self, request, *args, **kwargs):
         raise MethodNotAllowed(request.method)
+
+    @action(methods=["get"], detail=True, url_path="repeated-accounts")
+    def repeated_accounts(self, request: Request, pk: str) -> Response:
+        risk = self.get_object()
+        if risk.risk != RiskChoice.repeated_password:
+            raise Http404
+
+        members = RepeatedPasswordMember.objects.none()
+        user = request.user
+        if risk.repeat_check_id and isinstance(user, PermissionsMixin) and user.has_perms([
+            'accounts.view_account', 'assets.view_asset',
+        ]):
+            snapshot = RepeatedPasswordMember.objects.filter(
+                execution_id=risk.repeat_check_id, execution__org_id=risk.org_id,
+                account__org_id=risk.org_id, account__asset__org_id=risk.org_id,
+            )
+            group = snapshot.filter(account_id=risk.account_id, account__asset_id=risk.asset_id)
+            members = snapshot.filter(group_id__in=group.values('group_id')).exclude(account_id=risk.account_id)
+
+        rows = members.order_by('account__asset__name', 'account__username', 'account_id').values(
+            asset=F('account__asset__name'), username=F('account__username')
+        )
+        self.page_default_limit = 20
+        response = self.get_paginated_response(self.paginate_queryset(rows))
+        response.data['requires_rescan'] = risk.repeat_check_id is None
+        return response
 
     @action(methods=["get"], detail=False, url_path="assets")
     def assets(self, request, *args, **kwargs):

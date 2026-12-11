@@ -1,19 +1,22 @@
+from __future__ import annotations
+
 import hashlib
 import hmac
 import logging
-import os
 import re
 import secrets
 import sqlite3
-import tempfile
-from itertools import islice
+import uuid
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import closing
+from itertools import batched, groupby, islice
 
 from django.db import transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
-from accounts.models import Account, AccountRisk, RiskChoice, SecretType
+from accounts.models import Account, AccountRisk, AutomationExecution, RepeatedPasswordMember, RiskChoice, SecretType
 from assets.automations.base.manager import BaseManager
 from common.const import ConfirmOrIgnore, Status
 from common.utils.lock import DistributedLock
@@ -23,7 +26,7 @@ from settings.models import LeakPasswords
 class BaseCheckHandler:
     risk = ''
 
-    def check(self, secret):
+    def check(self, secret: str | None, account_id: uuid.UUID | None = None) -> bool:
         raise NotImplementedError
 
     def clean(self):
@@ -60,83 +63,63 @@ class CheckSecretHandler(BaseCheckHandler):
         has_special = re.search(r"[\W_]", password)
         return not (has_alpha and has_digit and has_special)
 
-    def check(self, secret):
-        return bool(secret) and self.is_weak_password(secret)
+    def check(self, secret: str | None, account_id: uuid.UUID | None = None) -> bool:
+        return bool(secret and self.is_weak_password(secret))
 
 
 class CheckRepeatHandler(BaseCheckHandler):
     risk = RiskChoice.repeated_password
     scan_batch_size = 500
 
-    def __init__(self):
-        # A per-run HMAC key keeps equality checks possible without retaining
-        # plaintext passwords or reusable password digests in memory.
+    def __init__(self, execution: AutomationExecution, asset_ids: Iterable[uuid.UUID]) -> None:
         self.digest_key = secrets.token_bytes(32)
-        self.repeated_digests = self.load_repeated_digests()
+        self.target_digests: dict[uuid.UUID, bytes] = {}
+        self.load_groups(execution, set(asset_ids))
 
-    def digest(self, secret):
-        return hmac.digest(
-            self.digest_key, secret.encode(), hashlib.sha256
-        )
+    def digest(self, secret: str) -> bytes:
+        return hmac.digest(self.digest_key, secret.encode(), hashlib.sha256)
 
-    def load_repeated_digests(self):
-        tmp_file = tempfile.NamedTemporaryFile(
-            prefix='account_password_digests_', suffix='.db', delete=False
-        )
-        path = tmp_file.name
-        tmp_file.close()
-        connection = None
-        try:
-            connection = sqlite3.connect(path)
-            connection.execute('PRAGMA journal_mode=OFF')
-            connection.execute('PRAGMA synchronous=OFF')
-            connection.execute(
-                'CREATE TABLE digests ('
-                'digest BLOB PRIMARY KEY, amount INTEGER NOT NULL'
-                ')'
-            )
-            sql = (
-                'INSERT INTO digests (digest, amount) VALUES (?, 1) '
-                'ON CONFLICT(digest) DO UPDATE SET amount = amount + 1'
-            )
-            accounts = (
-                Account.objects.filter(secret_type=SecretType.PASSWORD)
-                .only('id', '_secret', 'secret_type', 'asset_id', 'org_id')
-                .iterator(chunk_size=self.scan_batch_size)
-            )
-            digests = []
-            for account in accounts:
-                secret = account.secret
-                if not secret:
-                    continue
-                digests.append((self.digest(secret),))
-                if len(digests) >= self.scan_batch_size:
-                    connection.executemany(sql, digests)
-                    digests.clear()
-            if digests:
-                connection.executemany(sql, digests)
-            connection.commit()
-            return {
-                row[0] for row in connection.execute(
-                    'SELECT digest FROM digests WHERE amount > 1'
+    def iter_digests(self, org_id: str, asset_ids: set[uuid.UUID]) -> Iterator[tuple[bytes, str, bool]]:
+        accounts = Account.objects.filter(org_id=org_id, secret_type=SecretType.PASSWORD)
+        accounts = accounts.only('id', '_secret', 'secret_type', 'asset_id', 'org_id')
+        for account in accounts.iterator(chunk_size=self.scan_batch_size):
+            secret = account.secret
+            if secret:
+                yield self.digest(secret), account.id.hex, account.asset_id in asset_ids
+
+    def iter_members(self, matches: sqlite3.Cursor, execution_id: uuid.UUID) -> Iterator[RepeatedPasswordMember]:
+        for digest, members in groupby(matches, key=lambda row: row[0]):
+            group_id = uuid.uuid4()
+            for _, raw_id, target in members:
+                account_id = uuid.UUID(raw_id)
+                if target:
+                    self.target_digests[account_id] = digest
+                yield RepeatedPasswordMember(
+                    execution_id=execution_id, account_id=account_id, group_id=group_id
                 )
-            }
-        finally:
-            if connection is not None:
-                connection.close()
-            try:
-                os.remove(path)
-            except FileNotFoundError:
-                pass
 
-    def check(self, secret):
-        if not secret:
-            return False
-        return self.digest(secret) in self.repeated_digests
+    def load_groups(self, execution: AutomationExecution, asset_ids: set[uuid.UUID]) -> None:
+        # An unnamed SQLite database spills to a private temporary file and is removed on close.
+        with closing(sqlite3.connect('')) as db:
+            db.execute('CREATE TABLE members (digest BLOB, account_id TEXT, target INTEGER)')
+            db.executemany('INSERT INTO members VALUES (?, ?, ?)', self.iter_digests(execution.org_id, asset_ids))
+            db.execute('CREATE INDEX members_digest ON members (digest)')
+            matches = db.execute(
+                'SELECT digest, account_id, target FROM members WHERE digest IN ('
+                'SELECT digest FROM members GROUP BY digest HAVING COUNT(*) > 1 AND MAX(target) = 1'
+                ') ORDER BY digest'
+            )
+            with transaction.atomic():
+                RepeatedPasswordMember.objects.filter(execution=execution).delete()
+                for batch in batched(self.iter_members(matches, execution.id), self.scan_batch_size):
+                    RepeatedPasswordMember.objects.bulk_create(batch)
 
-    def clean(self):
+    def check(self, secret: str | None, account_id: uuid.UUID | None = None) -> bool:
+        return secret is not None and account_id is not None and self.target_digests.get(account_id) == self.digest(secret)
+
+    def clean(self) -> None:
         self.digest_key = b''
-        self.repeated_digests.clear()
+        self.target_digests.clear()
 
 
 class CheckLeakHandler(BaseCheckHandler):
@@ -150,7 +133,7 @@ class CheckLeakHandler(BaseCheckHandler):
             .iterator(chunk_size=self.scan_batch_size)
         )
 
-    def check(self, secret):
+    def check(self, secret: str | None, account_id: uuid.UUID | None = None) -> bool:
         return bool(secret) and secret in self.leaked_passwords
 
     def clean(self):
@@ -213,9 +196,13 @@ class CheckAccountManager(BaseManager):
             ))
         return engine_names
 
-    def init_handlers(self, engine_names):
+    def init_handlers(self, engine_names: Iterable[str]) -> None:
         for engine in engine_names:
-            handler = self.supported_engines[engine]()
+            handler_cls = self.supported_engines[engine]
+            if handler_cls is CheckRepeatHandler:
+                handler = handler_cls(self.execution, self.asset_ids)
+            else:
+                handler = handler_cls()
             self.handlers.append(handler)
             label = self.handler_labels.get(
                 handler.__class__, _('Account security')
@@ -275,7 +262,7 @@ class CheckAccountManager(BaseManager):
     def risk_key(asset_id, username, risk):
         return str(asset_id), username, str(risk)
 
-    def reconcile_risks(self, accounts, findings):
+    def reconcile_risks(self, accounts: Sequence[Account], findings: list[tuple[Account, list[RiskChoice]]]) -> None:
         if not accounts:
             return
 
@@ -312,6 +299,7 @@ class CheckAccountManager(BaseManager):
         now = timezone.now().isoformat()
 
         for key, account in desired.items():
+            repeat_check_id = self.execution.id if key[2] == RiskChoice.repeated_password else None
             risk = existing_map.get(key)
             if risk is None:
                 to_create.append(AccountRisk(
@@ -319,11 +307,13 @@ class CheckAccountManager(BaseManager):
                     asset_id=account.asset_id,
                     username=account.username,
                     risk=key[2],
+                    repeat_check_id=repeat_check_id,
                     details=[{'datetime': now, 'type': 'init'}],
                 ))
                 continue
 
-            changed = False
+            changed = risk.repeat_check_id != repeat_check_id
+            risk.repeat_check_id = repeat_check_id
             if risk.account_id != account.id:
                 risk.account = account
                 changed = True
@@ -347,10 +337,10 @@ class CheckAccountManager(BaseManager):
                 )
             if to_update:
                 AccountRisk.objects.bulk_update(
-                    to_update, ['account', 'details', 'status']
+                    to_update, ['account', 'details', 'status', 'repeat_check']
                 )
 
-    def check_batch(self, accounts):
+    def check_batch(self, accounts: Sequence[Account]) -> None:
         findings = []
         for account in accounts:
             self.checked_accounts += 1
@@ -360,7 +350,7 @@ class CheckAccountManager(BaseManager):
 
             account_risks = [
                 handler.risk for handler in self.handlers
-                if handler.check(secret)
+                if handler.check(secret, account.id)
             ]
             for risk in account_risks:
                 self.add_result(risk, account)

@@ -1,4 +1,5 @@
 from itertools import islice
+from uuid import UUID
 
 from django.db import models
 from django.db.models import TextChoices
@@ -11,7 +12,7 @@ from orgs.mixins.models import JMSOrgBaseModel
 from .base import AccountBaseAutomation
 from ...const import AutomationTypes
 
-__all__ = ['CheckAccountAutomation', 'AccountRisk', 'RiskChoice', 'CheckAccountEngine']
+__all__ = ['CheckAccountAutomation', 'AccountRisk', 'RiskChoice', 'CheckAccountEngine', 'RepeatedPasswordMember']
 
 
 class CheckAccountAutomation(AccountBaseAutomation):
@@ -50,7 +51,21 @@ class RiskChoice(TextChoices):
     repeated_password = 'repeated_password', _('Repeated password')  # 重复度高的密码, 改密
 
 
+class RepeatedPasswordMember(models.Model):
+    execution = models.ForeignKey('assets.AutomationExecution', on_delete=models.CASCADE, related_name='+')
+    account = models.ForeignKey('accounts.Account', on_delete=models.CASCADE, related_name='+')
+    group_id = models.UUIDField(db_index=True)
+
+    class Meta:
+        default_permissions = ()
+        unique_together = ('execution', 'account')
+
+
 class AccountRisk(JMSOrgBaseModel):
+    repeat_check_id: UUID | None
+    repeat_check = models.ForeignKey(
+        'assets.AutomationExecution', null=True, on_delete=models.SET_NULL, related_name='+', editable=False
+    )
     asset = models.ForeignKey(
         'assets.Asset', on_delete=models.CASCADE, related_name='risks', verbose_name=_('Asset')
     )
