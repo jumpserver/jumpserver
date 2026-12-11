@@ -8,8 +8,8 @@ from django.utils.translation import gettext, gettext as _
 from fido2.server import Fido2Server
 from fido2.utils import websafe_decode, websafe_encode
 from fido2.webauthn import PublicKeyCredentialRpEntity, AttestedCredentialData, PublicKeyCredentialUserEntity
+from rest_framework.request import Request
 from rest_framework.serializers import ValidationError
-from user_agents.parsers import parse as ua_parse
 
 from common.utils import get_logger
 from .models import Passkey
@@ -22,7 +22,9 @@ except:
     pass
 
 
-def get_current_platform(request):
+def get_current_platform(request: Request) -> str:
+    from user_agents.parsers import parse as ua_parse
+
     ua = ua_parse(request.META["HTTP_USER_AGENT"])
     if 'Safari' in ua.browser.family:
         return "Apple"

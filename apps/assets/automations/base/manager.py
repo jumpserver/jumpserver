@@ -6,6 +6,7 @@ import re
 import shutil
 import time
 from collections import defaultdict
+from collections.abc import Callable
 from socket import gethostname
 from typing import Any
 
@@ -21,7 +22,6 @@ from common.const import Status
 from common.db.utils import safe_atomic_db_connection
 from common.tasks import deliver_mail
 from common.utils import get_logger, lazyproperty, is_openssh_format_key, ssh_pubkey_gen
-from libs.ansible.modules_utils.ssh_tunnel import TimeoutSSHTunnelForwarder
 from ops.ansible import JMSInventory, DefaultCallback, SuperPlaybookRunner, escape_jinja2_syntax
 from ops.ansible.interface import interface
 from ops.celery.decorator import cancellable_task
@@ -67,7 +67,9 @@ class SSHTunnelManager:
         with open(path, "w") as f:
             json.dump(data, f, indent=4, sort_keys=True)
 
-    def local_gateway_prepare(self, runner, cancel_callback=None):
+    def local_gateway_prepare(
+        self, runner: SuperPlaybookRunner, cancel_callback: Callable[[], bool] | None = None,
+    ) -> bool:
         info = self.file_to_json(runner.inventory)
         servers, not_valid = [], []
         servers_by_target = {}
@@ -103,6 +105,8 @@ class SSHTunnelManager:
             try:
                 server = servers_by_target.get(target_key)
                 if server is None:
+                    from libs.ansible.modules_utils.ssh_tunnel import TimeoutSSHTunnelForwarder
+
                     server = TimeoutSSHTunnelForwarder(
                         (jms_gateway["address"], jms_gateway["port"]),
                         ssh_username=jms_gateway["username"],
