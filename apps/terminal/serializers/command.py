@@ -50,7 +50,8 @@ class InsecureCommandAlertSerializer(SimpleSessionCommandSerializer):
         ]
 
     def validate(self, attrs):
-        if not is_uuid(attrs['cmd_filter_acl']):
+        cmd_filter_acl = attrs.get('cmd_filter_acl')
+        if cmd_filter_acl is not None and not is_uuid(cmd_filter_acl):
             raise serializers.ValidationError(
                 _("Invalid command filter ACL id")
             )
