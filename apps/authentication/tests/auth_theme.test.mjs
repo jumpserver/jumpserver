@@ -75,7 +75,7 @@ function createElement(attrs = {}) {
 
 function createEnvironment({ prefersDark = false, stored = null, throwStorage = false, withSwitcher = true } = {}) {
   const storageMap = new Map()
-  if (stored !== null) storageMap.set('jms-auth-theme', stored)
+  if (stored !== null) storageMap.set('theme', stored)
 
   const mediaListeners = []
   const windowListeners = new Map()
@@ -87,7 +87,7 @@ function createEnvironment({ prefersDark = false, stored = null, throwStorage = 
   const options = withSwitcher ? [
     createElement({ 'data-theme-option': 'light', 'data-theme-label': 'Light' }),
     createElement({ 'data-theme-option': 'dark', 'data-theme-label': 'Dark' }),
-    createElement({ 'data-theme-option': 'system', 'data-theme-label': 'System' })
+    createElement({ 'data-theme-option': 'auto', 'data-theme-label': 'System' })
   ] : []
   if (switcher) {
     switcher.children = [toggle, ...options]
@@ -159,50 +159,71 @@ function createEnvironment({ prefersDark = false, stored = null, throwStorage = 
   }
 }
 
-test('defaults to system preference and follows prefers-color-scheme live', () => {
+test('defaults to light and stores theme=light to match Lina', () => {
   const env = createEnvironment({ prefersDark: true })
+  assert.equal(env.api.STORAGE_KEY, 'theme')
+  assert.equal(env.root.getAttribute('data-theme'), 'light')
+  assert.equal(env.root.getAttribute('data-theme-preference'), 'light')
+  assert.equal(env.root.classList.contains('dark'), false)
+  assert.equal(env.root.style.colorScheme, 'light')
+  assert.equal(env.storageMap.get('theme'), 'light')
+})
+
+test('auto mode persists theme=auto and follows prefers-color-scheme live', () => {
+  const env = createEnvironment({ prefersDark: true, stored: 'auto' })
   assert.equal(env.root.getAttribute('data-theme'), 'dark')
-  assert.equal(env.root.getAttribute('data-theme-preference'), 'system')
+  assert.equal(env.root.getAttribute('data-theme-preference'), 'auto')
+  assert.equal(env.root.classList.contains('dark'), true)
   assert.equal(env.root.style.colorScheme, 'dark')
+  assert.equal(env.storageMap.get('theme'), 'auto')
 
   env.setSystemDark(false)
   assert.equal(env.root.getAttribute('data-theme'), 'light')
-  assert.equal(env.root.getAttribute('data-theme-preference'), 'system')
+  assert.equal(env.root.getAttribute('data-theme-preference'), 'auto')
+  assert.equal(env.root.classList.contains('dark'), false)
   assert.equal(env.root.style.colorScheme, 'light')
+  assert.equal(env.storageMap.get('theme'), 'auto')
 })
 
-test('persists manual light and dark choices and clears storage for system', () => {
-  const env = createEnvironment({ prefersDark: false })
+test('persists light, dark, and auto choices under the shared theme key', () => {
+  const env = createEnvironment({ prefersDark: true })
   env.api.setPreference('dark')
   assert.equal(env.root.getAttribute('data-theme'), 'dark')
   assert.equal(env.root.getAttribute('data-theme-preference'), 'dark')
-  assert.equal(env.storageMap.get('jms-auth-theme'), 'dark')
+  assert.equal(env.root.classList.contains('dark'), true)
+  assert.equal(env.storageMap.get('theme'), 'dark')
 
   // System change should not override an explicit manual preference.
   env.setSystemDark(false)
   assert.equal(env.root.getAttribute('data-theme'), 'dark')
 
-  env.api.setPreference('system')
-  assert.equal(env.storageMap.has('jms-auth-theme'), false)
+  env.api.setPreference('auto')
+  assert.equal(env.storageMap.get('theme'), 'auto')
   assert.equal(env.root.getAttribute('data-theme'), 'light')
+  assert.equal(env.root.classList.contains('dark'), false)
+
+  env.setSystemDark(true)
+  assert.equal(env.root.getAttribute('data-theme'), 'dark')
+  assert.equal(env.root.classList.contains('dark'), true)
 })
 
-test('falls back safely when localStorage is unavailable or contains invalid values', () => {
+test('falls back safely to light when localStorage is unavailable or contains invalid values', () => {
   const blocked = createEnvironment({ prefersDark: true, throwStorage: true })
-  assert.equal(blocked.root.getAttribute('data-theme'), 'dark')
-  assert.equal(blocked.api.getPreference(), 'system')
-  blocked.api.setPreference('light')
   assert.equal(blocked.root.getAttribute('data-theme'), 'light')
+  assert.equal(blocked.api.getPreference(), 'light')
+  blocked.api.setPreference('dark')
+  assert.equal(blocked.root.getAttribute('data-theme'), 'dark')
 
-  const invalid = createEnvironment({ prefersDark: false, stored: 'neon-pink' })
+  const invalid = createEnvironment({ prefersDark: true, stored: 'system' })
   assert.equal(invalid.root.getAttribute('data-theme'), 'light')
-  assert.equal(invalid.root.getAttribute('data-theme-preference'), 'system')
+  assert.equal(invalid.root.getAttribute('data-theme-preference'), 'light')
+  assert.equal(invalid.storageMap.get('theme'), 'light')
 })
 
 test('switcher dropdown toggles, selects options, closes on Escape/outside click, and syncs storage events', () => {
   const env = createEnvironment({ prefersDark: false })
-  assert.equal(env.options[2].getAttribute('aria-checked'), 'true')
-  assert.equal(env.toggle.getAttribute('title'), 'Theme: System')
+  assert.equal(env.options[0].getAttribute('aria-checked'), 'true')
+  assert.equal(env.toggle.getAttribute('title'), 'Theme: Light')
 
   env.toggle.dispatch('click')
   assert.equal(env.switcher.classList.contains('is-open'), true)
@@ -210,11 +231,18 @@ test('switcher dropdown toggles, selects options, closes on Escape/outside click
 
   env.options[1].dispatch('click')
   assert.equal(env.root.getAttribute('data-theme'), 'dark')
+  assert.equal(env.storageMap.get('theme'), 'dark')
   assert.equal(env.switcher.classList.contains('is-open'), false)
   assert.equal(env.options[1].getAttribute('aria-checked'), 'true')
-  assert.equal(env.options[2].getAttribute('aria-checked'), 'false')
+  assert.equal(env.options[0].getAttribute('aria-checked'), 'false')
   assert.equal(env.toggle.getAttribute('title'), 'Theme: Dark')
   assert.equal(env.toggle.focused, true)
+
+  env.toggle.dispatch('click')
+  env.options[2].dispatch('click')
+  assert.equal(env.storageMap.get('theme'), 'auto')
+  assert.equal(env.options[2].getAttribute('aria-checked'), 'true')
+  assert.equal(env.toggle.getAttribute('title'), 'Theme: System')
 
   env.toggle.dispatch('click')
   assert.equal(env.switcher.classList.contains('is-open'), true)
@@ -225,16 +253,21 @@ test('switcher dropdown toggles, selects options, closes on Escape/outside click
   env.document.dispatch('click', { target: createElement() })
   assert.equal(env.switcher.classList.contains('is-open'), false)
 
-  env.storageMap.set('jms-auth-theme', 'light')
-  env.window.dispatch('storage', { key: 'jms-auth-theme' })
-  assert.equal(env.root.getAttribute('data-theme'), 'light')
-  assert.equal(env.options[0].getAttribute('aria-checked'), 'true')
+  env.storageMap.set('theme', 'dark')
+  env.window.dispatch('storage', { key: 'theme' })
+  assert.equal(env.root.getAttribute('data-theme'), 'dark')
+  assert.equal(env.options[1].getAttribute('aria-checked'), 'true')
 })
 
 test('all login-related templates include theme assets or shared base templates', () => {
   const head = readFileSync(new URL('../../templates/_head_css_js.html', import.meta.url), 'utf8')
   assert.match(head, /js\/auth-theme\.js/)
   assert.match(head, /css\/auth-theme\.css/)
+
+  const switcher = readFileSync(new URL('../../templates/_theme_switcher.html', import.meta.url), 'utf8')
+  assert.match(switcher, /data-theme-option="light"/)
+  assert.match(switcher, /data-theme-option="dark"/)
+  assert.match(switcher, /data-theme-option="auto"/)
 
   const baseTemplates = [
     '../../templates/_base_only_content.html',
