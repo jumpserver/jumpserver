@@ -175,7 +175,6 @@ dev = [
 ]
 
 xpack = [
-    "requests-unixsocket==0.4.1",
     'qingcloud-sdk==1.2.15',
     'azure-mgmt-subscription==3.1.1',
     'azure-mgmt-compute==30.0.0',
