@@ -130,9 +130,11 @@ class CommandViewSet(JMSBulkModelViewSet):
             merged_commands.sort(key=lambda command: command.timestamp, reverse=True)
         page = self.paginate_queryset(merged_commands)
         if page is not None:
+            page = self.load_remote_addr(page)
             serializer = self.get_serializer(page, many=True)
             return self.get_paginated_response(serializer.data)
 
+        merged_commands = self.load_remote_addr(merged_commands)
         serializer = self.get_serializer(merged_commands, many=True)
         return Response(serializer.data)
 
