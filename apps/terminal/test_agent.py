@@ -88,9 +88,10 @@ class AgentActionLockTests(TransactionTestCase):
 
 
 class AgentRequestContractTests(SimpleTestCase):
-    def test_connection_authorization_and_terminal_handoff_are_translated(self):
+    def test_connection_authorization_and_terminal_handoff_are_translated(self) -> None:
         from types import SimpleNamespace
         from django.template.loader import render_to_string
+        from lxml.html import fromstring
         context = {
             'session': SimpleNamespace(requested={'protocol': 'ssh', 'account': 'root'}),
             'controls_available': True,
@@ -100,14 +101,15 @@ class AgentRequestContractTests(SimpleTestCase):
         }
         with override('zh'):
             html = render_to_string('terminal/agent_session.html', context)
-            for text in ('Agent 连接授权', '本次连接遵循', 'MFA 验证码', '发送验证码',
-                         '查看审批工单', '刷新授权', '撤销此 Agent 授权'):
+            for text in ('Agent 连接授权', '本次连接遵循', 'MFA 验证码', '发送验证码', '查看审批工单'):
                 self.assertIn(text, html)
+            self.assertNotIn('value="cancel_terminal"', html)
             context.update(token=None, action=SimpleNamespace(id=uuid.uuid4()),
                            pending_step='', authorization_ready=False)
             html = render_to_string('terminal/agent_session.html', context)
             self.assertIn('此操作将打开独立的受控终端', html)
-            self.assertIn('继续连接', html)
+            buttons = fromstring(html).xpath('//div[@class="agent-session-actions"]//button/text()')
+            self.assertEqual(buttons, ['继续连接', '取消本次终端连接'])
 
     def test_text_content_uses_utf8_bytes_and_separate_json_budget(self):
         for content in ('a' * 65536, '\n' * 65536, '\x00' * 65536, '中' * 21845):
@@ -1448,6 +1450,61 @@ class AgentBoundaryTests(TestCase):
             service.cancel_connection_controls(shared)
         ticket.refresh_from_db()
         self.assertEqual(ticket.state, 'closed')
+
+    def test_cancel_terminal_handoff_preserves_mcp_authorization(self) -> None:
+        from django.urls import reverse
+
+        self.native_session()
+        self.action.kind, self.action.status = 'open_terminal', 'awaiting_input'
+        self.action.interactive_token = service.create_connection_token(self.user, self.session.requested)
+        self.action.save()
+        self.client.force_login(self.user)
+        url = reverse('authentication:agent-session', args=[self.session.id], query={'action': str(self.action.id)})
+
+        response = self.client.post(url, {'operation': 'cancel_terminal'}, follow=True)
+        self.assertContains(response, gettext('This terminal connection was cancelled.'), status_code=410)
+        self.assertNotContains(response, '<form', status_code=410)
+        self.assertEqual(self.client.post(url, {'operation': 'credentials'}).status_code, 410)
+        self.action.refresh_from_db()
+        self.assertEqual(self.action.status, 'cancelled')
+        self.assertFalse(self.action.interactive_token.is_active)
+        self.session.connection_token.refresh_from_db()
+        self.assertTrue(self.session.connection_token.is_active)
+        refreshed = self.client.post(reverse('authentication:oauth2-provider:token'), {
+            'grant_type': 'refresh_token', 'refresh_token': self.refresh.token,
+            'client_id': self.app.client_id, 'resource': self.resource,
+        }, secure=True)
+        self.assertEqual(refreshed.status_code, 200)
+        principal = service.introspect(self.node, {'access_token': refreshed.json()['access_token'],
+            'resource': self.resource, 'capabilities': self.capabilities})
+        next_action = service.create_action(self.node, {'context_token': principal['context_token'],
+            'session_id': str(self.session.id), 'kind': 'open_terminal', 'idempotency_key': 'next-terminal',
+            'request': {}})
+        self.assertContains(self.client.get(next_action['handoff_url']), 'value="cancel_terminal"')
+
+    def test_terminal_handoff_polls_until_review_passes(self) -> None:
+        from django.urls import reverse
+        from acls.models import LoginAssetACL
+
+        asset, _, _ = self.handoff_asset()
+        reviewer = User.objects.create(username='handoff-reviewer')
+        self.org.add_member(reviewer)
+        rule = LoginAssetACL.objects.create(name='Handoff review', action='accept', review_enabled=True,
+            users={'type': 'ids', 'ids': [str(self.user.id)]},
+            assets={'type': 'ids', 'ids': [str(asset.id)]}, accounts=['root'])
+        rule.reviewers.add(reviewer)
+        self.action.kind, self.action.status = 'open_terminal', 'awaiting_input'
+        self.action.save(update_fields=['kind', 'status'])
+        self.client.force_login(self.user)
+        url = reverse('authentication:agent-session', args=[self.session.id], query={'action': str(self.action.id)})
+
+        self.client.post(url, {'operation': 'credentials'})
+        self.assertContains(self.client.get(url), f'window.location.replace("{url}")')
+        self.action.refresh_from_db()
+        self.action.interactive_token.from_ticket.approve(reviewer)
+        ready = self.client.get(url)
+        self.assertContains(ready, gettext('Continue connection'))
+        self.assertNotContains(ready, 'window.location.replace')
 
     def test_browser_handoff_form_preserves_csrf_origin_checks(self):
         from django.conf import settings

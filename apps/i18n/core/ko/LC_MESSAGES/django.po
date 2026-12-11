@@ -16943,9 +16943,9 @@ msgstr "GitHub에서 보기"
 msgid "Tools and applications"
 msgstr "도구 및 애플리케이션"
 
-#: terminal/agent_views.py:92
-msgid "Agent authorization revoked; active operations are being stopped"
-msgstr "에이전트 권한이 취소되어 진행 중인 작업을 중지하고 있습니다"
+#: terminal/agent_views.py:104
+msgid "This terminal connection was cancelled."
+msgstr "이 터미널 연결이 취소되었습니다."
 
 #: terminal/agent_views.py:106
 msgid "This terminal handoff has finished"
@@ -18580,9 +18580,9 @@ msgstr "승인 티켓 열기"
 msgid "Refresh authorization"
 msgstr "권한 갱신"
 
-#: terminal/templates/terminal/agent_session.html:77
-msgid "Revoke this Agent authorization"
-msgstr "이 에이전트의 권한 취소"
+#: terminal/templates/terminal/agent_session.html:75
+msgid "Cancel this terminal connection"
+msgstr "이 터미널 연결 취소"
 
 #: terminal/utils/tinker.py:33
 #, python-format
