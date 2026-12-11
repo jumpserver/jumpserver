@@ -16,7 +16,6 @@ from django.conf import settings
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.translation import gettext as _, gettext_noop
-from premailer import transform
 
 from common.const import Status
 from common.db.utils import safe_atomic_db_connection
@@ -353,6 +352,9 @@ class BaseManager:
         recipients = self.execution.recipients
         if not recipients:
             return
+
+        from premailer import transform
+
         for user in recipients:
             with activate_user_language(user):
                 report = self.gen_report()
@@ -1034,10 +1036,11 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
         finally:
             self.delete_runtime_dir()
 
-    def on_runner_success(self, runner, cb):
+    def on_runner_success(self, runner: SuperPlaybookRunner, cb: DefaultCallback) -> None:
         if str(self.method_type()) in ('change_secret', 'push_account'):
             self.print_log(_("Stage: Saving execution results"), 'progress')
         summary = cb.summary
+        host_results = cb.host_results
         for state, hosts in summary.items():
             # 错误行为为，host 是 dict， ok 时是 list
 
@@ -1049,7 +1052,7 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
                 handler = self._on_host_error
 
             for host in hosts:
-                result = cb.host_results.get(host) or {}
+                result = host_results.get(host) or {}
                 handler(host, result, hosts)
 
     @staticmethod
@@ -1599,6 +1602,9 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
             except Exception as e:
                 self.on_runner_failed(runner, e, **info)
             finally:
+                # All outcomes have consumed the events. The prepared runners
+                # stay in the batch list, so drop their raw module responses.
+                runner.cb.result.clear()
                 ssh_tunnel.local_gateway_clean(runner)
 
             next_batch = i + 1 if i < total_runners else None
