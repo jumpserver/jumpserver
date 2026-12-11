@@ -7,7 +7,7 @@ from .utils import ServicesUtil
 
 SERVER_SIZE = os.environ.get('SERVER_SIZE', 'auto')
 if SERVER_SIZE == 'auto':
-    cpu_count = psutil.cpu_count()
+    cpu_count = psutil.cpu_count() or 1
     mem_total = psutil.virtual_memory().total / 1024 / 1024 / 1024
 
     if cpu_count < 4 or mem_total < 7:
@@ -45,8 +45,8 @@ class Services(TextChoices):
         return [cls.gunicorn]
 
     @classmethod
-    def celery_services(cls):
-        if SERVER_SIZE == 'small' or os.environ.get('CELERY_COMBINE_QUEUES', '0') == '1':
+    def celery_services(cls) -> list['Services']:
+        if isolate_celery_queues() or SERVER_SIZE == 'small' or os.environ.get('CELERY_COMBINE_QUEUES') == '1':
             return [cls.celery_combine]
         else:
             return [cls.celery_ansible, cls.celery_default]
