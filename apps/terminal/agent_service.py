@@ -21,6 +21,7 @@ from django.utils.translation import gettext_lazy as _
 from oauth2_provider.models import get_access_token_model, get_refresh_token_model
 from rest_framework.exceptions import PermissionDenied, ValidationError, APIException
 
+from acls.models import CommandFilterACL, CommandGroup
 from orgs.models import Organization
 from orgs.utils import get_current_org, tmp_to_org, tmp_to_root_org
 from terminal.agent_policy import (
@@ -703,14 +704,10 @@ def create_action(node, data):
         return action_data(action)
 
 
-def command_policy(session, command):
+def command_policy(session: AgentSession, command: str) -> tuple[CommandFilterACL | None, CommandGroup | None, str]:
     # Use the same current connection policy and command groups as terminal
     # execution, rather than accepting a client-supplied ACL or approval ID.
-    priorities = {'reject': 0, 'review': 1, 'notify_and_warn': 2, 'warning': 3, 'accept': 4}
-    rules = sorted(
-        session.connection_token.command_filter_acls,
-        key=lambda a: (a.priority, priorities.get(a.action, 5), str(a.id))
-    )
+    rules = sorted(session.connection_token.command_filter_acls, key=lambda rule: rule.match_order())
     for rule in rules:
         for group in rule.command_groups.all():
             matched, _ = group.match(command)
