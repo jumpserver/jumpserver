@@ -2518,7 +2518,6 @@ xpack = [
     { name = "python-keystoneclient" },
     { name = "python-novaclient" },
     { name = "qingcloud-sdk" },
-    { name = "requests-unixsocket" },
     { name = "sqlparse" },
     { name = "tencentcloud-sdk-python" },
     { name = "ucloud-sdk-python3" },
@@ -2708,7 +2707,6 @@ xpack = [
     { name = "python-keystoneclient", specifier = "==5.1.0" },
     { name = "python-novaclient", specifier = "==18.3.0" },
     { name = "qingcloud-sdk", specifier = "==1.2.15" },
-    { name = "requests-unixsocket", specifier = "==0.4.1" },
     { name = "sqlparse", specifier = "==0.6.0" },
     { name = "tencentcloud-sdk-python", specifier = "==3.0.941" },
     { name = "ucloud-sdk-python3", specifier = "==0.11.50" },
@@ -4391,18 +4389,6 @@ dependencies = [
 sdist = { url = "https://mirrors.aliyun.com/pypi/packages/f3/61/d7545dafb7ac2230c70d38d31cbfe4cc64f7144dc41f6e4e4b78ecd9f5bb/requests-toolbelt-1.0.0.tar.gz", hash = "sha256:7681a0a3d047012b5bdc0ee37d7f8f07ebe76ab08caeccfc3921ce23c88d5bc6" }
 wheels = [
     { url = "https://mirrors.aliyun.com/pypi/packages/3f/51/d4db610ef29373b879047326cbf6fa98b6c1969d6f6dc423279de2b1be2c/requests_toolbelt-1.0.0-py2.py3-none-any.whl", hash = "sha256:cccfdd665f0a24fcf4726e690f65639d272bb0637b9b92dfd91a5568ccf6bd06" },
-]
-
-[[package]]
-name = "requests-unixsocket"
-version = "0.4.1"
-source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
-dependencies = [
-    { name = "requests" },
-]
-sdist = { url = "https://mirrors.aliyun.com/pypi/packages/22/80/44636b363e75af7f5e6ac0571137466fec66e47016179139d0019a453ab7/requests_unixsocket-0.4.1.tar.gz", hash = "sha256:b2596158c356ecee68d27ba469a52211230ac6fb0cde8b66afb19f0ed47a1995" }
-wheels = [
-    { url = "https://mirrors.aliyun.com/pypi/packages/63/86/df4771915e64a564c577ea2573956861c9c9f6c79450b172c5f9277cc48a/requests_unixsocket-0.4.1-py3-none-any.whl", hash = "sha256:60c4942e9dbecc2f64d611039fb1dfc25da382083c6434ac0316dca3ff908f4d" },
 ]
 
 [[package]]
