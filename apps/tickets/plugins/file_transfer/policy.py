@@ -73,6 +73,7 @@ def validate_context(ticket, *, approved=False, user=None, remote_addr=None):
     protocol = context['transfer_protocol']
     if (not account or protocol not in executable_protocols(asset) or
             (protocol in ('winrm', 'svnc') and account.secret_type != 'password') or
+            (protocol == 'svnc' and account.username != 'vncuser') or
             protocol not in access.get(str(account.pk), {}).get('protocols', [])):
         raise PermissionDenied(gettext('The approved account access changed.'))
     if (asset.address != context['transfer_address'] or

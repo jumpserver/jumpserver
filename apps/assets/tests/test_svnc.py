@@ -7,10 +7,8 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.test import APITestCase
 
-from accounts.backends import vault_client
-from accounts.const import SecretType, Source
-from accounts.exceptions import VaultUnavailableException
-from accounts.models import Account, AccountTemplate
+from accounts.const import SecretType
+from accounts.models import Account
 from assets.const import Protocol
 from assets.const.host import HostTypes
 from assets.models import Asset, Host, Node, Platform, PlatformProtocol
@@ -19,7 +17,7 @@ from assets.serializers.platform import PlatformProtocolSerializer
 from authentication.models import ConnectionToken
 from authentication.serializers import ConnectionTokenSecretSerializer
 from authentication.services.connection_token import ConnectionTokenService, get_connection_token_secret
-from authentication.services.svnc import select_agent_credentials
+from authentication.services.svnc import desktop_password
 from orgs.mixins.serializers import OrgResourceModelSerializerMixin
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
@@ -203,8 +201,12 @@ class SVNCWebTests(SimpleTestCase):
             with self.subTest(port=port), self.assertRaises(ValidationError):
                 PlatformProtocolSerializer().validate({'name': 'svnc', 'setting': {'vnc_port': port}})
 
-    @patch('authentication.services.svnc.select_agent_credentials', return_value=('vncuser', 'fixture-key'))
-    def test_component_credentials_are_distinct_and_scoped(self, _select):
+    def test_complete_password_derivation(self):
+        self.assertEqual(desktop_password('test-access-password-A'), 'dcEgwzCN')
+        self.assertEqual(desktop_password('test-access-password-B'), 'ExJCB0Xb')
+        self.assertEqual(desktop_password('长口令测试-1234567890AB'), '9sXnYaKC')
+
+    def test_component_credentials_are_distinct_and_scoped(self):
         platform = Mock()
         platform.protocols.filter.return_value.first.return_value.setting = {'vnc_port': 5907}
         asset = SimpleNamespace(pk='a', org_id='org', platform=platform, protocols=Mock())
@@ -214,10 +216,10 @@ class SVNCWebTests(SimpleTestCase):
                                  terminal=SimpleNamespace(type='koko', is_deleted=False, is_active=True))
         serializer = ConnectionTokenSecretSerializer(context={'request': SimpleNamespace(user=caller)})
         with patch.object(OrgResourceModelSerializerMixin, 'to_representation',
-                          side_effect=lambda _: {'account': {'secret': 'desktop-password'}}):
+                          side_effect=lambda _: {'account': {'username': 'vncuser', 'secret': 'test-access-password-A'}}):
             result = serializer.to_representation(token)
-            self.assertEqual(result['account']['secret'], 'desktop-password')
-            self.assertEqual(result['svnc'], {'ssh_username': 'vncuser', 'ssh_private_key': 'fixture-key',
+            self.assertEqual(result['account']['secret'], 'test-access-password-A')
+            self.assertEqual(result['svnc'], {'ssh_username': 'vncuser', 'vnc_password': desktop_password('test-access-password-A'),
                                               'vnc_port': 5907})
             token.connect_method = 'svnc_client'
             with self.assertRaises(PermissionDenied):
@@ -289,90 +291,4 @@ class SVNCAssetTests(TestCase):
             supported = Asset.get_secret_type_assets(
                 Asset.objects.filter(id__in=[agent.id, other.id]), SecretType.SSH_KEY
             )
-            self.assertEqual([asset.pk for asset in supported], [agent.pk])
-
-    def test_choose_only_usable_transport_keys_by_asset_and_priority(self):
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-        from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
-
-        def private_key():
-            return Ed25519PrivateKey.generate().private_bytes(
-                Encoding.PEM, PrivateFormat.OpenSSH, NoEncryption()).decode()
-
-        with tmp_to_org(Organization.default()):
-            platform = Platform.objects.get(name='Linux', internal=True)
-            host = Host.objects.create(name='Auto agent', address='192.0.2.1', platform=platform)
-            other = Host.objects.create(name='Other agent', address='192.0.2.2', platform=platform)
-            host.protocols.create(name='svnc', port=5922)
-            user = User.objects.create(username='some-desktop-user')
-            org = Organization.default()
-            org.add_member(user)
-            desktop = Account.objects.create(asset=host, name='Desktop', username='desktop',
-                                             secret_type='password', secret='example')
-            permission = AssetPermission.objects.create(name='Desktop only', protocols=['svnc'],
-                                                       accounts=['desktop'], actions=ActionChoices.all())
-            permission.users.add(user)
-            permission.assets.add(host)
-            token = ConnectionToken(user=user, asset=host, org_id=host.org_id, protocol=Protocol.svnc,
-                                    account=str(desktop.pk), connect_method='web_gui')
-            keys = Account.objects
-            keys.create(asset=other, name='Remote', username='vncuser', secret_type='ssh_key', secret=private_key())
-            keys.create(asset=host, name='Inactive', username='inactive', secret_type='ssh_key',
-                        is_active=False, secret=private_key())
-            keys.create(asset=host, name='Empty', username='no-key', secret_type='ssh_key')
-            keys.create(asset=host, name='Invalid', username='invalid', secret_type='ssh_key', secret='not-a-key')
-            root_key = private_key()
-            keys.create(asset=host, name='Administrator', username='root', secret_type='ssh_key', secret=root_key)
-            keys.create(asset=host, name='Operations', username='ops', privileged=True,
-                        secret_type='ssh_key', secret=private_key())
-            with self.assertRaises(ValidationError):
-                select_agent_credentials(token)
-            # Privileged transport must cover the desktop token's file actions too.
-            privileged = AssetPermission.objects.create(name='Root connect only', protocols=['svnc'],
-                                                        accounts=['root'], actions=ActionChoices.connect)
-            privileged.users.add(user)
-            privileged.assets.add(host)
-            with self.assertRaises(ValidationError):
-                select_agent_credentials(token)
-            privileged.actions = ActionChoices.all()
-            privileged.save(update_fields=['actions'])
-            self.assertEqual(select_agent_credentials(token), ('root', root_key))
-            privileged.assets.remove(host)
-            first_key = private_key()
-            keys.create(asset=host, name='First', username='one', secret_type='ssh_key', secret=first_key)
-            with self.assertRaises(ValidationError):
-                select_agent_credentials(token)
-            custom = AssetPermission.objects.create(name='Specific agents', protocols=['svnc'], accounts=['one', 'two'],
-                                                   actions=ActionChoices.all())
-            custom.users.add(user)
-            custom.assets.add(host)
-            self.assertEqual(select_agent_credentials(token), ('one', first_key))
-            keys.create(asset=host, name='Second', username='two', secret_type='ssh_key', secret=private_key())
-            with self.assertRaises(ValidationError):
-                select_agent_credentials(token)
-            preferred_key = private_key()
-            keys.create(asset=host, name='Preferred', username='vncuser', secret_type='ssh_key', secret=preferred_key)
-            self.assertEqual(select_agent_credentials(token), ('vncuser', preferred_key))
-            other_org = Organization.objects.create(name='SVNC isolated tenant')
-            token.org_id = str(other_org.pk)
-            with self.assertRaises(ValidationError):
-                select_agent_credentials(token)
-
-    def test_following_account_reads_template_through_vault(self):
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-        from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
-
-        key = Ed25519PrivateKey.generate().private_bytes(Encoding.PEM, PrivateFormat.OpenSSH, NoEncryption()).decode()
-        with tmp_to_org(Organization.default()):
-            platform = Platform.objects.get(name='Linux', internal=True)
-            host = Host.objects.create(name='Vault agent', address='192.0.2.3', platform=platform)
-            template = AccountTemplate.objects.create(name='JumpVNC template', username='vncuser',
-                                                       secret_type=SecretType.SSH_KEY, secret=key)
-            Account.objects.create(asset=host, name='From template', username='vncuser',
-                                   secret_type=SecretType.SSH_KEY, source=Source.TEMPLATE,
-                                   source_id=str(template.pk), follow_template=True)
-            token = ConnectionToken(asset=host, org_id=host.org_id, protocol=Protocol.svnc)
-            with patch.object(vault_client, 'get', side_effect=lambda obj: key if obj.pk == template.pk else None):
-                self.assertEqual(select_agent_credentials(token), ('vncuser', key))
-            with patch.object(vault_client, 'get', side_effect=VaultUnavailableException), self.assertRaises(VaultUnavailableException):
-                select_agent_credentials(token)
+            self.assertEqual(supported, [])
