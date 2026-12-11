@@ -20,16 +20,16 @@ class CheckUploadPermissionTestCase(SimpleTestCase):
         self.assertEqual(host['error'], 'No account available')
         perm_util_cls.assert_not_called()
 
-    def test_classified_hosts_applies_callback_and_keeps_error_asset_id(self):
+    def test_classified_hosts_applies_callback_and_keeps_error_asset_id(self) -> None:
         asset = Mock(id='asset-id')
         platform = Mock()
         platform.automation.ansible_enabled = True
-        platform.protocols.values.return_value = []
         inventory = JMSPermedInventory.__new__(JMSPermedInventory)
-        inventory.assets = [asset]
+        inventory.assets = Mock()
         inventory.exclude_hosts = {}
+        inventory.exclude_host_details = {}
         inventory.group_by_platform = Mock(return_value={platform: [asset]})
-        inventory.set_platform_protocol_setting_to_asset = Mock(return_value=[])
+        inventory._get_protocols_by_asset = Mock(return_value={asset.pk: []})
         inventory.select_account = Mock(return_value=Mock())
         inventory.asset_to_host = Mock(return_value={'name': 'asset-1'})
         inventory.host_callback = Mock(
