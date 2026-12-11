@@ -199,7 +199,7 @@ class ConnectionTokenSecretSerializer(OrgResourceModelSerializerMixin):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         if instance.protocol == Protocol.svnc:
-            data['svnc'] = get_svnc_credentials(instance, getattr(self.context.get('request'), 'user', None))
+            data['svnc'] = get_svnc_credentials(instance, getattr(self.context.get('request'), 'user', None), data.get('account') or {})
         asset = data.get('asset') or {}
         protocols = asset.get('protocols', [])
         http = next((p for p in protocols if p['name'] == CLICKHOUSE_HTTP_PROTOCOL), {})

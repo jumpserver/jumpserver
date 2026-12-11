@@ -55,7 +55,7 @@ def dispatch(ticket_id, task_log=None):
 
 
 @contextmanager
-def transfer_operations(ticket, asset, account, protocol, port, direction):
+def transfer_operations(ticket, asset, account, protocol: str, port: int):
     from . import transport
     if protocol == 'winrm':
         from . import winrm
@@ -64,23 +64,12 @@ def transfer_operations(ticket, asset, account, protocol, port, direction):
             yield partial(winrm.upload, connection, root), partial(winrm.download, connection, root)
         return
 
-    agent_key = None
-    if protocol == 'svnc':
-        from authentication.models import ConnectionToken
-        from authentication.services.svnc import select_agent_credentials
-        from perms.const import ActionChoices
-        from rest_framework.exceptions import ValidationError
-        # Use the approved desktop account to resolve agent credentials; the desktop password stays local.
-        token = ConnectionToken(user=ticket.applicant, asset=asset, org_id=ticket.org_id,
-                                account=str(account.pk), protocol='svnc')
-        action = ActionChoices.upload if direction == 'upload' else ActionChoices.download
-        try:
-            agent_key = select_agent_credentials(token, transfer_actions=action)
-        except ValidationError as exc:
-            raise TransferError('access_changed') from exc
-    with transport.connect(asset, account, port, agent_key=agent_key) as sftp:
-        root = '/' if agent_key else transport.transfer_root(sftp, asset, account, ticket.applicant)
-        yield (partial(transport.upload, sftp, root, agent_creates_private_files=bool(agent_key)),
+    svnc = protocol == 'svnc'
+    if svnc and (account.username != 'vncuser' or account.secret_type != 'password'):
+        raise TransferError('access_changed')
+    with transport.connect(asset, account, port) as sftp:
+        root = '/' if svnc else transport.transfer_root(sftp, asset, account, ticket.applicant)
+        yield (partial(transport.upload, sftp, root, agent_creates_private_files=svnc),
                partial(transport.download, sftp, root))
 
 
@@ -111,8 +100,7 @@ def execute(ticket_id):
         try:
             asset, account = validate_context(ticket, approved=True, remote_addr=execution.remote_addr)
             event(ticket, 'transfer.started')
-            with transfer_operations(ticket, asset, account, context['transfer_protocol'], context['transfer_port'],
-                                     direction) as (upload, download):
+            with transfer_operations(ticket, asset, account, context['transfer_protocol'], context['transfer_port']) as (upload, download):
                 for item in execution.files:
                     record = None
                     try:
