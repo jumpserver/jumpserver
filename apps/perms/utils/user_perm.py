@@ -3,7 +3,7 @@ import re
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import CharField, Q
+from django.db.models import CharField, Q, QuerySet
 from django.db.models.functions import Cast
 from django.utils.translation import get_language
 from rest_framework.utils.encoders import JSONEncoder
@@ -217,6 +217,30 @@ class UserPermAssetUtil(AssetPermissionPermAssetUtil):
                 timeout=USER_PERMISSION_IDS_CACHE_TIMEOUT,
             )
         return keys
+
+    def get_list_assets(self) -> QuerySet[Asset]:
+        """Return each permitted asset once for the flat workbench list."""
+        # Node keys are cached separately and can outlive the last permission.
+        if not self.perm_ids:
+            return Asset.objects.none()
+
+        assets = Asset.objects.order_by()
+        if self.is_current_org_root_fully_granted():
+            return assets
+
+        # Keep the org-scoped asset table on the outside. Membership tests
+        # handle overlapping grants without sorting entire asset rows for DISTINCT.
+        direct_ids = AssetPermission.assets.through.objects.filter(
+            assetpermission_id__in=self.perm_ids
+        ).order_by().values('asset_id')
+        granted = Q(pk__in=direct_ids)
+        if self.direct_node_keys:
+            node_ids = self.get_descendant_nodes().values('id')
+            node_asset_ids = Asset.nodes.through.objects.filter(
+                node_id__in=node_ids
+            ).order_by().values('asset_id')
+            granted |= Q(pk__in=node_asset_ids)
+        return assets.filter(granted)
 
     def get_ungroup_assets(self):
         return self.get_direct_assets()
