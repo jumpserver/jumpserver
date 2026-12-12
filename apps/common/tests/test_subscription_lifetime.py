@@ -1,0 +1,74 @@
+from contextlib import nullcontext
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import Mock, patch
+from weakref import WeakValueDictionary
+
+from common.utils import connection
+
+
+class _Payload(dict[str, object]):
+    """A weak-referenceable stand-in for either the Redis or decoded message."""
+
+
+class SubscriptionLifetimeTests(TestCase):
+    def test_releases_payload_before_next_read_or_completion(self) -> None:
+        for case in ('success', 'callback_error', 'decode_error', 'disconnect', 'subscribe'):
+            with self.subTest(case=case):
+                self._check_lifetime(case)
+
+    def _check_lifetime(self, case: str) -> None:
+        client = Mock(subscribed=True, connection=object())
+        publisher = Mock(spec=connection.RedisPubSub, ch='test')
+        subscription = connection.Subscription(publisher, client)
+        live: WeakValueDictionary[str, _Payload] = WeakValueDictionary()
+        events: list[str] = []
+
+        def poll(timeout: float) -> _Payload | None:
+            if client.get_message.call_count > 1:
+                events.append('retained' if live else 'idle')
+                subscription.unsubscribe()
+                return None
+            raw = _Payload(type='subscribe' if case == 'subscribe' else 'message', data=b'{}')
+            live['raw'] = raw
+            if case == 'disconnect':
+                subscription.unsubscribe()
+            return raw
+
+        def decode(data: str) -> _Payload:
+            if case == 'decode_error':
+                raise ValueError('invalid payload')
+            item = _Payload()
+            live['item'] = item
+            return item
+
+        def receive(item: _Payload) -> None:
+            events.append('receive')
+            if case == 'callback_error':
+                raise RuntimeError('handler failed')
+
+        def error(raw: dict[str, object], item: _Payload | None) -> None:
+            matches = raw is live.get('raw') and item is live.get('item')
+            events.append('error' if matches else 'unexpected')
+
+        def complete() -> None:
+            events.append('retained' if live else 'complete')
+
+        client.get_message.side_effect = poll
+        with (
+            patch.object(connection, 'json', SimpleNamespace(loads=decode)),
+            patch.object(connection, 'safe_db_connection', nullcontext),
+            patch.object(connection.logger, 'error'),
+        ):
+            subscription._handle_msg(receive, error, complete)
+
+        expected = {
+            'success': ['receive', 'idle', 'complete'],
+            'callback_error': ['receive', 'error', 'idle', 'complete'],
+            'decode_error': ['error', 'idle', 'complete'],
+            'disconnect': ['complete'],
+            'subscribe': ['idle', 'complete'],
+        }
+        self.assertEqual(events, expected[case])
+        client.close.assert_called_once_with()
+        publisher._new_pubsub.assert_not_called()

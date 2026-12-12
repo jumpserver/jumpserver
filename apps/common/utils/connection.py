@@ -2,6 +2,8 @@ import json
 import random
 import threading
 import time
+from collections.abc import Callable
+from typing import Any
 
 import redis
 from django.core.cache import caches
@@ -72,7 +74,12 @@ class Subscription:
     def unsubscribed(self):
         return self._stopped.is_set()
 
-    def _handle_msg(self, _next, error, complete):
+    def _handle_msg(
+        self,
+        _next: Callable[[Any], object],
+        error: Callable[[dict[str, Any], Any], object] | None,
+        complete: Callable[[], object] | None,
+    ) -> None:
         """
         handle arg is the pub published
         :param _next: next msg handler
@@ -96,18 +103,22 @@ class Subscription:
                             if self.unsubscribed:
                                 break
                             msg = self.sub.get_message(timeout=PUBSUB_POLL_INTERVAL)
-                        if self.unsubscribed:
-                            break
-                        if not msg or msg['type'] != 'message':
-                            continue
-                        item = None
                         try:
-                            item = json.loads(msg['data'].decode())
-                            with safe_db_connection():
-                                _next(item)
-                        except Exception as e:
-                            error(msg, item)
-                            logger.error('Subscribe handler handle msg error: {}'.format(e))
+                            if self.unsubscribed:
+                                break
+                            if not msg or msg['type'] != 'message':
+                                continue
+                            item = None
+                            try:
+                                item = json.loads(msg['data'].decode())
+                                with safe_db_connection():
+                                    _next(item)
+                            except Exception as e:
+                                error(msg, item)
+                                logger.error('Subscribe handler handle msg error: {}'.format(e))
+                        finally:
+                            # An idle listener may wait indefinitely for another message.
+                            msg = item = None
                     break
                 except Exception as e:
                     if self.unsubscribed:

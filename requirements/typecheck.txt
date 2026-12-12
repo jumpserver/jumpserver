@@ -1,5 +1,6 @@
 celery==5.6.0
 celery-types==0.26.0
+channels==4.3.2
 django==5.2.17
 django-filter==24.3
 django-stubs==5.2.9
@@ -17,3 +18,4 @@ python3-saml==1.16.0
 requests==2.32.4
 sshpubkeys==3.3.1
 sshtunnel==0.4.0
+websockets==11.0.3

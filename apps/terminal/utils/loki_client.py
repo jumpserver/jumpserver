@@ -31,17 +31,18 @@ class LokiClient(object):
             raise Exception(response.text)
         return response.json()
 
-    def create_tail_ws(self, query: str, limit: int = 100) -> 'LokiTailWs':
-        from websockets.sync.client import connect as ws_connect
-
+    def tail_ws_url(self, query: str, limit: int = 100) -> str:
         data = {'query': query, 'limit': limit}
         params = urllib.parse.urlencode(data)
         ws_url = f"ws://{self.base_url[7:]}"
         if self.base_url.startswith('https://'):
             ws_url = f"wss://{self.base_url[8:]}"
-        url = f"{ws_url}{self.tail_url}?{params}"
-        ws = ws_connect(url)
-        return LokiTailWs(ws)
+        return f"{ws_url}{self.tail_url}?{params}"
+
+    def create_tail_ws(self, query: str, limit: int = 100) -> 'LokiTailWs':
+        from websockets.sync.client import connect as ws_connect
+
+        return LokiTailWs(ws_connect(self.tail_ws_url(query, limit)))
 
 
 class LokiTailWs(object):
