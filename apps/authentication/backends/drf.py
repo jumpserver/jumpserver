@@ -1,12 +1,15 @@
 # -*- coding: utf-8 -*-
 #
 import os
+from uuid import UUID
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.http import HttpRequest
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from rest_framework import authentication, exceptions
+from rest_framework.request import Request
 from oauth2_provider.contrib.rest_framework import OAuth2Authentication as BaseOAuth2Authentication
 from oauth2_provider.models import get_access_token_model
 
@@ -209,11 +212,11 @@ class SignatureAuthentication(signature.SignatureAuthentication):
     model = get_user_model()
     access_key = None
 
-    def fetch_user_data(self, key_id, algorithm="hmac-sha256"):
-        # ...
-        # example implementation:
+    def fetch_user_data(
+        self, key_id: str | UUID, algorithm: str | None = "hmac-sha256",
+    ) -> tuple[User, str] | tuple[None, None]:
         try:
-            key = AccessKey.objects.get(id=key_id)
+            key = AccessKey.objects.select_related('user').get(id=key_id)
             if not key.is_valid:
                 return None, None
             user, secret = key.user, str(key.secret)
@@ -226,10 +229,10 @@ class SignatureAuthentication(signature.SignatureAuthentication):
         # Key lookup precedes IP/signature checks; only this success hook records usage.
         after_authenticate_update_date(user, self.access_key)
 
-    def is_ip_allow(self, key_id, request):
+    def is_ip_allow(self, key_id: str | UUID, request: Request | HttpRequest) -> bool:
         try:
-            ak = AccessKey.objects.get(id=key_id)
-            ip_group = ak.ip_group
+            # Read the current IP policy separately without loading the secret again.
+            ip_group = AccessKey.objects.values_list('ip_group', flat=True).get(id=key_id)
             ip = get_request_ip_or_data(request)
             if not contains_ip(ip, ip_group):
                 return False
