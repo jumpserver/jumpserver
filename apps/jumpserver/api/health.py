@@ -3,7 +3,9 @@ import time
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db.transaction import non_atomic_requests
 from django.http.response import HttpResponse
+from django.utils.decorators import method_decorator
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -16,6 +18,7 @@ class HealthApiMixin(APIView):
     pass
 
 
+@method_decorator(non_atomic_requests, name='dispatch')
 class HealthCheckView(HealthApiMixin):
     permission_classes = (AllowAny,)
 

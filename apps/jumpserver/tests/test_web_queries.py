@@ -5,6 +5,7 @@ from uuid import uuid4
 from django.contrib.auth.models import AnonymousUser
 from django.db import OperationalError
 from django.test import SimpleTestCase, override_settings
+from django.urls import resolve
 
 from jumpserver.api.health import HealthCheckView
 from orgs.models import Organization
@@ -57,6 +58,18 @@ class OrganizationLookupTests(SimpleTestCase):
         self.assertIs(Organization.get_instance(str(org_id)), named)
         self.assertIs(Organization.get_instance('New'), named)
         self.assertEqual(self.load.call_count, 2)
+
+
+class RequestTransactionTests(SimpleTestCase):
+    def test_probes_and_open_settings_skip_request_transactions(self) -> None:
+        for path in ('/api/health/', '/api/v1/health/', '/api/v1/settings/public/open/'):
+            with self.subTest(path=path):
+                self.assertEqual(getattr(resolve(path).func, '_non_atomic_requests', set()), {'default'})
+
+    def test_related_views_keep_request_transactions(self) -> None:
+        for path in ('/api/v1/settings/public/', '/api/v1/settings/server-info/', '/api/v1/prometheus/metrics/'):
+            with self.subTest(path=path):
+                self.assertNotIn('default', getattr(resolve(path).func, '_non_atomic_requests', set()))
 
 
 class HealthQueryTests(SimpleTestCase):
