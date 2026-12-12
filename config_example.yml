@@ -192,12 +192,12 @@ REDIS_PORT: 6379
 # REDIS_SOCKET_TIMEOUT: 5
 # REDIS_SOCKET_CONNECT_TIMEOUT: 5
 
-# 每个 Celery worker 默认并发 10；旧的合并模式由两个队列共享这些线程。
+# 默认在同一个 Celery worker 进程内隔离 celery 和 ansible 两个队列，需要 Redis broker。
+# 每个队列各有以下线程数，默认各 10 个，总并发 20。两个队列共用进程生命周期。
 # CELERY_WORKER_COUNT: 10
-# 使用 Redis broker 时，可给 Core 设置环境变量 CELERY_ISOLATE_QUEUES_IN_PROCESS=1，
-# 在同一进程内为 celery 和 ansible 各保留上述线程数。两个队列共用进程生命周期。
-# 该开关优先于 SERVER_SIZE 和 CELERY_COMBINE_QUEUES。启用或移除后，以新环境重新启动
-# Core supervisor（容器部署需重建 Core 容器或 Pod），以便重新生成 worker 启动命令。
+# Core 环境变量 CELERY_ISOLATE_QUEUES_IN_PROCESS 默认为 1，优先于 SERVER_SIZE 和 CELERY_COMBINE_QUEUES。
+# 设为 0 恢复旧布局：small 或 CELERY_COMBINE_QUEUES=1 时两队列共享一个线程池，否则各用一个进程。
+# 修改后需重启 Core supervisor（容器部署需重建 Core 容器或 Pod），以便重新生成 worker 启动命令。
 
 # Windows/RDP 录像与 Video Worker（以下均为示例，按组件分别配置）
 # Core 自身只使用录像存储配置；终端组件的录像存储也可以在管理界面配置。

@@ -39,6 +39,21 @@ class QueueServiceTests(TestCase):
                 self.assertNotIn('CELERY_CUSTOM_WORKER_POOL', os.environ)
                 self.assertEqual(command.Services.task_services(), [command.Services.celery_combine, command.Services.beat])
 
+    def test_queue_isolation_is_enabled_by_default(self) -> None:
+        for size, combine in [('large', '0'), ('small', '0'), ('large', '1')]:
+            with (
+                self.subTest(size=size, combine=combine),
+                patch.object(command, 'SERVER_SIZE', size),
+                patch.dict(os.environ, {'CELERY_COMBINE_QUEUES': combine}),
+                patch('common.management.commands.services.services.celery_base.CELERY_WORKER_COUNT', 10),
+            ):
+                os.environ.pop('CELERY_ISOLATE_QUEUES_IN_PROCESS', None)
+                workers = command.Services.get_service_objects(['celery'])
+                self.assertEqual([w.name for w in workers], ['celery_combine'])
+                args = workers[0].cmd
+                self.assertEqual(args[args.index('-P') + 1], 'custom')
+                self.assertEqual(args[args.index('-c') + 1], '20')
+
     def test_existing_service_layouts_use_the_thread_pool(self) -> None:
         for size, combine, queues in [
             ('large', '0', {'ansible', 'celery'}),

@@ -29,4 +29,4 @@ CELERY_WORKER_COUNT = CONFIG.CELERY_WORKER_COUNT or 10
 
 
 def isolate_celery_queues() -> bool:
-    return os.environ.get('CELERY_ISOLATE_QUEUES_IN_PROCESS') == '1'
+    return os.environ.get('CELERY_ISOLATE_QUEUES_IN_PROCESS', '1') == '1'
