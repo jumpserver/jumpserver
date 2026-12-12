@@ -5,13 +5,15 @@ from django.db import transaction
 from django.test import SimpleTestCase
 
 from common.decorators import drain_delayed_callbacks, merge_delay_run
-from orgs.utils import get_current_org_id
+from orgs.utils import get_current_org_id, tmp_to_root_org
 
 
 class OneShotCallbackTests(SimpleTestCase):
     databases = {'default'}
 
     def test_only_committed_changes_are_merged_and_nested_jobs_drain(self) -> None:
+        # Restore the caller's organization after the mocked lookup is removed.
+        self.enterContext(tmp_to_root_org())
         org = SimpleNamespace(pk='first', id='first')
         other = SimpleNamespace(pk='second', id='second')
         result = []
