@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 from rest_framework.serializers import ValidationError
@@ -107,17 +109,19 @@ class Organization(OrgRoleMixin, JMSBaseModel):
         return org
 
     @classmethod
-    def get_instance_from_memory(cls, id_or_name):
-        if not isinstance(cls.orgs_mapping, dict):
-            cls.orgs_mapping = cls.construct_orgs_mapping()
+    def get_instance_from_memory(cls, id_or_name: str | UUID | None) -> 'Organization | None':
+        key = str(id_or_name)
+        mapping = cls.orgs_mapping
+        if isinstance(mapping, dict):
+            org = mapping.get(key)
+            # 缺少组织参数时仍兼容名为 'None' 的组织，未命中则由调用方选择默认组织。
+            if org is not None or id_or_name is None:
+                return org
 
-        org = cls.orgs_mapping.get(str(id_or_name))
-        if not org:
-            # 内存失效速度慢于读取速度(on_org_create_or_update)
-            cls.orgs_mapping = cls.construct_orgs_mapping()
-
-        org = cls.orgs_mapping.get(str(id_or_name))
-        return org
+        # 显式指定的组织可能刚创建，缓存失效通知尚未到达。
+        mapping = cls.construct_orgs_mapping()
+        cls.orgs_mapping = mapping
+        return mapping.get(key)
 
     @classmethod
     def construct_orgs_mapping(cls):

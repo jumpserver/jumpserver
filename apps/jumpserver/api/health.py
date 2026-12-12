@@ -20,10 +20,10 @@ class HealthCheckView(HealthApiMixin):
     permission_classes = (AllowAny,)
 
     @staticmethod
-    def get_db_status():
+    def get_db_status() -> tuple[bool, float]:
         t1 = time.time()
         try:
-            ok = User.objects.first() is not None
+            ok = User.objects.exists()
             t2 = time.time()
             return ok, t2 - t1
         except Exception:
