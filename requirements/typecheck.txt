@@ -7,6 +7,7 @@ djangorestframework==3.17.2
 djangorestframework-stubs==3.16.9
 drf-spectacular==0.29.0
 geoip2==4.8.0
+openai==3.3.1
 paramiko==3.5.1
 py-ip2region==3.0.6
 pycountry==26.2.16

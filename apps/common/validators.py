@@ -3,11 +3,9 @@
 import re
 from urllib.parse import unquote, urlsplit
 
-import phonenumbers
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import RegexValidator
 from django.utils.translation import gettext_lazy as _
-from phonenumbers.phonenumberutil import NumberParseException
 from rest_framework import serializers
 from rest_framework.validators import (
     UniqueTogetherValidator, ValidationError
@@ -80,14 +78,16 @@ class NoSpecialChars:
 class PhoneValidator:
     message = _('The mobile phone number format is incorrect')
 
-    def __call__(self, value):
+    def __call__(self, value: str | None) -> None:
         if not value:
             return
+
+        import phonenumbers
 
         try:
             phone = phonenumbers.parse(value, 'CN')
             valid = phonenumbers.is_valid_number(phone)
-        except NumberParseException:
+        except phonenumbers.NumberParseException:
             valid = False
 
         if not valid:

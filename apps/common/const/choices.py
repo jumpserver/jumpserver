@@ -1,6 +1,5 @@
 from typing import TYPE_CHECKING
 
-import phonenumbers
 from django.conf import settings
 from django.db import models
 from django.utils.functional import SimpleLazyObject
@@ -15,6 +14,8 @@ AUDITOR = 'Auditor'
 
 
 def get_country_phone_codes() -> list[tuple[str, int]]:
+    import phonenumbers
+
     # Use the calling-code index without loading the validation rules for every region.
     calling_codes = {
         region: code

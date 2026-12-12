@@ -2,7 +2,6 @@ import urllib.parse
 
 import requests
 from django.conf import settings
-from websockets.sync.client import connect as ws_connect
 
 
 def get_loki_client():
@@ -32,7 +31,9 @@ class LokiClient(object):
             raise Exception(response.text)
         return response.json()
 
-    def create_tail_ws(self, query, limit=100):
+    def create_tail_ws(self, query: str, limit: int = 100) -> 'LokiTailWs':
+        from websockets.sync.client import connect as ws_connect
+
         data = {'query': query, 'limit': limit}
         params = urllib.parse.urlencode(data)
         ws_url = f"ws://{self.base_url[7:]}"

@@ -3,13 +3,14 @@ import io
 import re
 from collections.abc import Sequence
 from datetime import datetime
+from typing import TYPE_CHECKING, Protocol
 
-import pyzipper
 from django.conf import settings
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from rest_framework.renderers import BaseRenderer
+from rest_framework.response import Response
 from rest_framework.utils import encoders, json
 
 from common.serializers import fields as common_fields
@@ -17,7 +18,15 @@ from common.serializers.fields import EncryptedField
 from common.utils import get_logger
 from .mixins import LogMixin
 
+if TYPE_CHECKING:
+    from users.models import User
+
 logger = get_logger(__file__)
+
+
+class _ExportRequest(Protocol):
+    @property
+    def user(self) -> 'User': ...
 
 
 class FileExportRows(Sequence):
@@ -309,7 +318,7 @@ class BaseFileRenderer(LogMixin, BaseRenderer):
         self.record_logs(request, view, data)
         return value
 
-    def compress_into_zip_file(self, value, request, response):
+    def compress_into_zip_file(self, value: bytes | str, request: _ExportRequest, response: Response) -> bytes:
         filename_pattern = re.compile(r'filename="([^"]+)"')
         content_disposition = response['Content-Disposition']
         match = filename_pattern.search(content_disposition)
@@ -326,6 +335,8 @@ class BaseFileRenderer(LogMixin, BaseRenderer):
             response['Content-Disposition'] = content_disposition.replace(self.format, 'txt')
             contents_io.write(content.encode('utf-8'))
             return contents_io.getvalue()
+
+        import pyzipper
 
         with pyzipper.AESZipFile(
                 contents_io, 'w', compression=pyzipper.ZIP_LZMA, encryption=pyzipper.WZ_AES

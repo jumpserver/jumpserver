@@ -1,17 +1,15 @@
 from urllib.parse import urlencode
 
 from django.conf import settings
-from django.http.response import HttpResponseRedirect
+from django.http import HttpRequest, HttpResponseRedirect
 from django.utils.translation import gettext_lazy as _
 from django.views import View
 from rest_framework.exceptions import APIException
 from rest_framework.permissions import AllowAny, IsAuthenticated
-from rest_framework.request import Request
 
 from authentication.decorators import pre_save_next_to_session
 from authentication.const import ConfirmType
 from authentication.permissions import UserConfirmation
-from common.sdk.im.slack import URL, SLACK_REDIRECT_URI_SESSION_KEY
 from common.utils import get_logger
 from common.utils.django import reverse
 from common.utils.random import random_string
@@ -40,7 +38,9 @@ class SlackMixin(UserConfirmRequiredExceptionMixin, PermissionsMixin, FlashMessa
     def verify_state(self):
         return self.verify_state_with_session_key(SLACK_STATE_SESSION_KEY)
 
-    def get_qr_url(self, redirect_uri):
+    def get_qr_url(self, redirect_uri: str) -> str:
+        from common.sdk.im.slack import URL
+
         state = random_string(16)
         self.request.session[SLACK_STATE_SESSION_KEY] = state
 
@@ -61,7 +61,9 @@ class SlackMixin(UserConfirmRequiredExceptionMixin, PermissionsMixin, FlashMessa
 class SlackQRBindView(SlackMixin, View):
     permission_classes = (IsAuthenticated, UserConfirmation.require(ConfirmType.RELOGIN))
 
-    def get(self, request: Request):
+    def get(self, request: HttpRequest) -> HttpResponseRedirect:
+        from common.sdk.im.slack import SLACK_REDIRECT_URI_SESSION_KEY
+
         redirect_url = request.GET.get('redirect_url')
 
         redirect_uri = reverse('authentication:slack-qr-bind-callback', external=True)
@@ -98,7 +100,9 @@ class SlackQRLoginView(SlackMixin, View):
     permission_classes = (AllowAny,)
 
     @pre_save_next_to_session()
-    def get(self, request: Request):
+    def get(self, request: HttpRequest) -> HttpResponseRedirect:
+        from common.sdk.im.slack import SLACK_REDIRECT_URI_SESSION_KEY
+
         redirect_url = request.GET.get('redirect_url') or reverse('index')
         query_string = request.GET.copy()
         query_string.pop('next', None)
