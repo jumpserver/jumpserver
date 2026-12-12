@@ -1,0 +1,61 @@
+"""Execution side of the job tasks. Publishers only need their declarations."""
+from uuid import UUID
+
+from celery.exceptions import SoftTimeLimitExceeded
+from django.conf import settings
+
+from common.utils import get_logger, get_object_or_none
+from orgs.utils import tmp_to_org, tmp_to_root_org
+from .const import Types
+from .models import Job, JobExecution
+
+logger = get_logger(__file__)
+
+
+def _run_ops_job_execution(execution: JobExecution) -> None:
+    try:
+        with tmp_to_org(execution.org):
+            execution.start()
+    except SoftTimeLimitExceeded:
+        execution.set_error('Run timeout')
+        logger.error("Run adhoc timeout")
+    except Exception as e:
+        execution.set_error(e)
+        logger.error("Start adhoc execution error: {}".format(e))
+
+
+def run_scheduled_job(job_id: str | UUID) -> None:
+    with tmp_to_root_org():
+        job = get_object_or_none(Job, id=job_id)
+    if not job:
+        logger.error("Did not get the execution: {}".format(job_id))
+        return
+    if not settings.SECURITY_COMMAND_EXECUTION and job.type != Types.upload_file:
+        return
+    with tmp_to_org(job.org):
+        execution = job.create_execution()
+        execution.creator = job.creator
+        if job.periodic_variable:
+            from .serializers.job import JobExecutionSerializer
+
+            execution.parameters = JobExecutionSerializer().validate_parameters(job.periodic_variable)
+        try:
+            execution.set_celery_id()
+            execution.save()
+            execution.check_login_asset_acls()
+        except Exception as e:
+            execution.set_error(e)
+            logger.error("Start adhoc execution error: {}".format(e))
+            return
+        _run_ops_job_execution(execution)
+
+
+def run_existing_execution(execution_id: str | UUID) -> None:
+    with tmp_to_root_org():
+        execution = get_object_or_none(JobExecution, id=execution_id)
+    if not execution:
+        logger.error("Did not get the execution: {}".format(execution_id))
+        return
+    if not settings.SECURITY_COMMAND_EXECUTION and execution.job.type != Types.upload_file:
+        return
+    _run_ops_job_execution(execution)

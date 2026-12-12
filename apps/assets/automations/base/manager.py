@@ -8,7 +8,7 @@ import time
 from collections import defaultdict
 from collections.abc import Callable
 from socket import gethostname
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 import yaml
 from celery import current_task
@@ -26,6 +26,9 @@ from ops.ansible import JMSInventory, DefaultCallback, SuperPlaybookRunner, esca
 from ops.ansible.interface import interface
 from ops.celery.decorator import cancellable_task
 from users.utils import activate_user_language
+
+if TYPE_CHECKING:
+    from ops.ansible.runner import AdHocRunner, PlaybookRunner, UploadFileRunner
 
 logger = get_logger(__name__)
 
@@ -68,7 +71,8 @@ class SSHTunnelManager:
             json.dump(data, f, indent=4, sort_keys=True)
 
     def local_gateway_prepare(
-        self, runner: SuperPlaybookRunner, cancel_callback: Callable[[], bool] | None = None,
+        self, runner: 'AdHocRunner | PlaybookRunner | UploadFileRunner',
+        cancel_callback: Callable[[], bool] | None = None,
     ) -> bool:
         info = self.file_to_json(runner.inventory)
         servers, not_valid = [], []

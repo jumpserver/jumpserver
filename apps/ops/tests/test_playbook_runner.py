@@ -1,9 +1,33 @@
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from django.test import SimpleTestCase
 
+from common.utils.yml import dump_ansible_yaml, wrap_ansible_unsafe
 from ops.ansible.runner import PlaybookRunner, SuperPlaybookRunner
+
+
+class TaskDependencyTests(SimpleTestCase):
+    def test_public_runner_and_manager_imports_still_resolve_to_the_implementations(self) -> None:
+        from accounts import automations as accounts
+        from accounts.automations.endpoint import ExecutionManager as AccountManager
+        from assets import automations as assets
+        from assets.automations.endpoint import ExecutionManager as AssetManager
+        from ops import ansible
+        from ops.ansible.runners.native import AnsibleNativeRunner
+
+        self.assertIs(accounts.ExecutionManager, AccountManager)
+        self.assertIs(assets.ExecutionManager, AssetManager)
+        self.assertIs(ansible.SuperPlaybookRunner, SuperPlaybookRunner)
+        self.assertIs(ansible.AnsibleNativeRunner, AnsibleNativeRunner)
+
+    def test_deferred_yaml_dumper_preserves_unsafe_tags_for_literal_strings(self) -> None:
+        stream = StringIO()
+        data = wrap_ansible_unsafe({'items': ['{{ literal }}', 'plain', 42]})
+        dump_ansible_yaml(data, stream)
+        self.assertIn("!unsafe '{{ literal }}'", stream.getvalue())
+        self.assertEqual(stream.getvalue().count('!unsafe'), 2)
 
 
 class PlaybookStagingTests(SimpleTestCase):

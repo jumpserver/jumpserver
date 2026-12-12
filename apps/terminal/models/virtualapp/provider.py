@@ -101,9 +101,9 @@ class AppProvider(JMSBaseModel):
             return None
         return self.deployments.filter(publication__isnull=True).first()
 
-    def validate_deployment(self):
+    def validate_deployment(self) -> dict:
         from terminal.serializers.virtualapp_provider import AppProviderDeployOptionsSerializer
-        from terminal.automations.deploy_app_provider import load_manifest
+        from terminal.utils.virtualapp import load_manifest
 
         if not self.host:
             raise ValidationError({'host': _('Provider host is required before deployment')})

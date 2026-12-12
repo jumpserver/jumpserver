@@ -144,7 +144,7 @@ class FileUploadCancelTests(TestCase):
         execution.check_assets_perms.assert_called_once_with()
         execution.check_assets_acls.assert_called_once_with()
 
-    def test_runner_observes_cancellation_after_start_checks_have_passed(self):
+    def test_runner_observes_cancellation_after_start_checks_have_passed(self) -> None:
         execution = JobExecution(job_id=self.job_id, job_type=Types.upload_file)
         execution.save = Mock()
         execution.set_celery_id = Mock()
@@ -153,7 +153,7 @@ class FileUploadCancelTests(TestCase):
         execution.set_result = Mock()
         runner = Mock()
         with patch('ops.models.job.Job.objects.filter') as jobs, \
-                patch('ops.models.job.SSHTunnelManager'), patch('ops.models.job.TaskLogCallback'):
+                patch('assets.automations.base.manager.SSHTunnelManager'), patch('ops.models.job.TaskLogCallback'):
             args = jobs.return_value.values_list.return_value.first
             args.return_value = '{}'
 

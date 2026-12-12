@@ -18,7 +18,6 @@ from common.utils.connection import RedisPubSub
 from common.utils.verify_code import VERIFY_CODE_TASKS
 from jumpserver.utils import get_current_request
 from orgs.utils import get_current_org_id, set_current_org
-from .ansible.runner import interface
 from .celery import app
 from .models import CeleryTaskExecution, CeleryTask, Job
 
@@ -225,10 +224,12 @@ def task_sent_handler(headers: dict[str, Any] | None = None, body: Any = None, *
 
 
 @receiver(django_ready)
-def subscribe_stop_job_execution(sender, **kwargs):
+def subscribe_stop_job_execution(sender: object, **kwargs: Any) -> None:
     logger.info("Start subscribe for stop job execution")
 
-    def on_stop(pid):
+    def on_stop(pid: int | dict) -> None:
+        from .ansible.interface import interface
+
         logger.info(f"Stop job execution {pid} start")
         interface.kill_process(pid)
 
