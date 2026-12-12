@@ -9,6 +9,7 @@ drf-spectacular==0.29.0
 geoip2==4.8.0
 paramiko==3.5.1
 py-ip2region==3.0.6
+pycountry==26.2.16
 pydantic-core==2.46.4
 pyright==1.1.414
 python3-saml==1.16.0

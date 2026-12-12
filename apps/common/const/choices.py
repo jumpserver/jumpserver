@@ -1,33 +1,36 @@
+from typing import TYPE_CHECKING
+
 import phonenumbers
-import pycountry
-from django.db import models
 from django.conf import settings
-from django.utils.translation import gettext_lazy as _
-from phonenumbers import PhoneMetadata
+from django.db import models
+from django.utils.functional import SimpleLazyObject
+from django.utils.translation import gettext_lazy as _, override
+
+if TYPE_CHECKING:
+    from pycountry.db import Country
 
 ADMIN = 'Admin'
 USER = 'User'
 AUDITOR = 'Auditor'
 
 
-def get_country_phone_codes():
-    phone_codes = []
-    for region_code in phonenumbers.SUPPORTED_REGIONS:
-        phone_metadata = PhoneMetadata.metadata_for_region(region_code)
-        if phone_metadata:
-            phone_codes.append((region_code, phone_metadata.country_code))
-    return phone_codes
+def get_country_phone_codes() -> list[tuple[str, int]]:
+    # Use the calling-code index without loading the validation rules for every region.
+    calling_codes = {
+        region: code
+        for code, regions in phonenumbers.COUNTRY_CODE_TO_REGION_CODE.items()
+        for region in regions
+    }
+    return [(region, calling_codes[region]) for region in phonenumbers.SUPPORTED_REGIONS]
 
 
-def get_country(region_code):
-    country = pycountry.countries.get(alpha_2=region_code)
-    if country:
-        return country
-    else:
-        return None
+def get_country(region_code: str) -> 'Country | None':
+    import pycountry
+
+    return pycountry.countries.get(alpha_2=region_code)
 
 
-def get_country_phone_choices():
+def get_country_phone_choices() -> list[dict]:
     codes = get_country_phone_codes()
     choices = []
     for code, phone in codes:
@@ -42,7 +45,9 @@ def get_country_phone_choices():
 
         if code == 'TW':
             country_name = 'Taiwan'
-            flag = get_country('CN').flag
+            china = get_country('CN')
+            if china:
+                flag = china.flag
         choices.append({
             'name': country_name,
             'phone_code': f'+{phone}',
@@ -50,7 +55,9 @@ def get_country_phone_choices():
             'code': code,
         })
 
-    choices.sort(key=lambda x: x['name'])
+    # Preserve the startup order regardless of the first request's language.
+    with override(settings.LANGUAGE_CODE):
+        choices.sort(key=lambda x: x['name'])
     return choices
 
 
@@ -134,7 +141,7 @@ class ConfirmOrIgnore(models.TextChoices):
     ignored = '2', _('Ignored')
 
 
-COUNTRY_CALLING_CODES = get_country_phone_choices()
+COUNTRY_CALLING_CODES = SimpleLazyObject(get_country_phone_choices)
 
 
 class LicenseEditionChoices(models.TextChoices):

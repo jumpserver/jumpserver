@@ -10,6 +10,7 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.cache import cache
 from django.utils import translation
+from django.utils.functional import Promise
 from django.utils.translation import gettext, gettext_lazy as _
 
 from common.db.utils import close_old_connections, safe_db_connection
@@ -24,10 +25,6 @@ from settings.serializers import (
     LDAPTestLoginSerializer
 )
 from settings.tasks import sync_ldap_user
-from settings.utils import (
-    LDAPServerUtil, LDAPCacheUtil, LDAPImportUtil, LDAPSyncUtil,
-    LDAP_USE_CACHE_FLAGS, LDAPTestUtil
-)
 from users.models import User
 from .const import ImportStatus
 from .tools import (
@@ -224,7 +221,9 @@ class LdapWebsocket(AsyncJsonWebsocketConsumer, OrgMixin):
     def set_task_status_over(task_key, ttl=120):
         cache.set(task_key, TASK_STATUS_IS_OVER, ttl)
 
-    def run_testing_config(self, data):
+    def run_testing_config(self, data: dict) -> tuple[bool, str]:
+        from .utils.ldap import LDAPTestUtil
+
         if self.category == User.Source.ldap.value:
             serializer = LDAPTestConfigSerializer(data=data)
         else:
@@ -236,7 +235,9 @@ class LdapWebsocket(AsyncJsonWebsocketConsumer, OrgMixin):
             self.set_task_status_over(CACHE_KEY_LDAP_TEST_CONFIG_TASK_STATUS)
         return ok, msg
 
-    def run_testing_login(self, data):
+    def run_testing_login(self, data: dict) -> tuple[bool, str]:
+        from .utils.ldap import LDAPTestUtil
+
         serializer = LDAPTestLoginSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         username = serializer.validated_data['username']
@@ -244,7 +245,9 @@ class LdapWebsocket(AsyncJsonWebsocketConsumer, OrgMixin):
         ok, msg = LDAPTestUtil(category=self.category).test_login(username, password)
         return ok, msg
 
-    def run_sync_user(self, data):
+    def run_sync_user(self, data: dict) -> tuple[bool, str]:
+        from .utils.ldap import LDAPSyncUtil
+
         sync_util = LDAPSyncUtil(category=self.category)
         sync_util.clear_cache()
         sync_ldap_user(category=self.category)
@@ -252,7 +255,9 @@ class LdapWebsocket(AsyncJsonWebsocketConsumer, OrgMixin):
         ok = False if msg else True
         return ok, msg
 
-    def run_import_user(self, data):
+    def run_import_user(self, data: dict) -> tuple[bool, str | Promise]:
+        from .utils.ldap import LDAPImportUtil
+
         ok = False
         org_ids = data.get('org_ids')
         username_list = data.get('username_list', [])
@@ -279,7 +284,9 @@ class LdapWebsocket(AsyncJsonWebsocketConsumer, OrgMixin):
             msg = str(e)
         return ok, msg
 
-    def set_users_status(self, import_users, errors):
+    def set_users_status(self, import_users: list[dict], errors: list[dict]) -> None:
+        from .utils.ldap import LDAPCacheUtil
+
         util = LDAPCacheUtil(category=self.category)
         all_users = util.get_users()
         import_usernames = [u['username'] for u in import_users]
@@ -290,7 +297,7 @@ class LdapWebsocket(AsyncJsonWebsocketConsumer, OrgMixin):
                 user['status'] = {'error': errors_mapper[username]}
             elif username in import_usernames:
                 user['status'] = ImportStatus.ok
-        LDAPCacheUtil(category=self.category).set_users(all_users)
+        util.set_users(all_users)
 
     @staticmethod
     def get_orgs(org_ids):
@@ -306,7 +313,9 @@ class LdapWebsocket(AsyncJsonWebsocketConsumer, OrgMixin):
                 raise ValidationError(gettext('A target organization is required'))
         return orgs
 
-    def get_ldap_users(self, username_list, cache_police):
+    def get_ldap_users(self, username_list: list[str], cache_police: bool | int | str) -> list[dict] | None:
+        from .utils.ldap import LDAPCacheUtil, LDAPServerUtil, LDAP_USE_CACHE_FLAGS
+
         if '*' in username_list:
             users = LDAPServerUtil(category=self.category).search()
         elif cache_police in LDAP_USE_CACHE_FLAGS:

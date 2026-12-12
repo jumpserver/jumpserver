@@ -3,24 +3,28 @@
 import asyncio
 import socket
 
-import telnetlib3
-
 from settings.utils import generate_ips
 
 PROMPT_REGEX = r'[\<|\[](.*)[\>|\]]'
 
 
-async def telnet(dest_addr, port_number=23, timeout=10):
-    loop = asyncio.get_running_loop()
+def _read_prompt(dest_addr: str, port_number: int, timeout: float | None) -> tuple[bool, str]:
+    import telnetlib3
+
     try:
-        connection = await loop.run_in_executor(None, telnetlib3.Telnet, dest_addr, port_number, timeout)
+        connection = telnetlib3.Telnet(dest_addr, port_number, timeout)
     except asyncio.TimeoutError:
         return False, 'Timeout'
     except (ConnectionRefusedError, socket.timeout, socket.gaierror) as e:
         return False, str(e)
     expected_regexes = [bytes(PROMPT_REGEX, encoding='ascii')]
-    __, __, output = connection.expect(expected_regexes, timeout=3)
+    with connection:
+        _, _, output = connection.expect(expected_regexes, timeout=3)
     return True, output.decode('utf-8', 'ignore')
+
+
+async def telnet(dest_addr: str, port_number: int = 23, timeout: float | None = 10) -> tuple[bool, str]:
+    return await asyncio.to_thread(_read_prompt, dest_addr, port_number, timeout)
 
 
 async def verbose_telnet(dest_ips, dest_port=23, timeout=10, display=None):
