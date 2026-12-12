@@ -46,10 +46,18 @@ class ReplayMediaPermissionTests(SimpleTestCase):
         # The real OrgManager hides this session when the current org differs.
         return self.session if get_current_org().is_root() else None
 
-    def can_read(self, name=None):
+    def can_read(self, name: str | None = None, *, locked: bool = False) -> bool:
         name = name if name is not None else f'replay/2026-10-14/{self.session.id}.replay.mp4'
-        request = SimpleNamespace(user=self.user, path=f'/media/{name}')
+        web_session = SimpleNamespace(session_key='viewer-session', login_policy={'locked': locked})
+        request = SimpleNamespace(user=self.user, path=f'/media/{name}', session=web_session)
         return allow_access(SimpleNamespace(relative_name=name, request=request))
+
+    def test_locked_session_cannot_use_cached_replay_permission(self) -> None:
+        with tmp_to_org(self.target_org):
+            self.assertTrue(self.can_read())
+            self.find_session.reset_mock()
+            self.assertFalse(self.can_read(locked=True))
+            self.find_session.assert_not_called()
 
     def test_target_org_permission_works_without_switching_current_org(self):
         for current in (self.current_org, self.target_org, self.root_org):
