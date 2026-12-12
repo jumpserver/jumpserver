@@ -16596,9 +16596,9 @@ msgstr "前往 GitHub"
 msgid "Tools and applications"
 msgstr "工具和应用"
 
-#: terminal/agent_views.py:92
-msgid "Agent authorization revoked; active operations are being stopped"
-msgstr "Agent 授权已撤销，正在停止执行中的操作。"
+#: terminal/agent_views.py:104
+msgid "This terminal connection was cancelled."
+msgstr "本次终端连接已取消。"
 
 #: terminal/agent_views.py:106
 msgid "This terminal handoff has finished"
@@ -18214,9 +18214,9 @@ msgstr "查看审批工单"
 msgid "Refresh authorization"
 msgstr "刷新授权"
 
-#: terminal/templates/terminal/agent_session.html:77
-msgid "Revoke this Agent authorization"
-msgstr "撤销此 Agent 授权"
+#: terminal/templates/terminal/agent_session.html:75
+msgid "Cancel this terminal connection"
+msgstr "取消本次终端连接"
 
 #: terminal/utils/tinker.py:33
 #, python-format

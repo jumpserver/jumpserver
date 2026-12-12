@@ -887,6 +887,18 @@ def cancel_connection_controls(token):
             transaction.on_commit(lambda: close_cancelled_review(token.from_ticket))
 
 
+def cancel_action(action: AgentAction) -> None:
+    """Cancel a locked action, preserving running work until the executor confirms it stopped."""
+    if action.status in FINAL_STATES:
+        return
+    action.cancel_requested = True
+    # A handoff only starts a terminal when Core consumes it under the same action lock.
+    if action.kind == 'open_terminal' or action.status not in ('dispatching', 'running'):
+        action.status, action.date_finished = 'cancelled', timezone.now()
+    action.save(update_fields=['cancel_requested', 'status', 'date_finished'])
+    finish_action_controls(action)
+
+
 def finish_action_controls(action):
     """Finish pending human controls without changing completed approval history."""
     if action.status not in FINAL_STATES:

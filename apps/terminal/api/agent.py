@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.db import transaction
 from django.db.models import CharField, F
 from django.db.models.fields.json import KeyTextTransform
@@ -22,7 +24,7 @@ from terminal.filters import (
     AgentAuditFilterBackend,
     AgentSessionAuditFilterSet,
 )
-from terminal.models import AgentAction, AgentSession, Session
+from terminal.models import AgentAction, AgentSession, Session, Terminal
 from terminal.serializers.agent import AgentActionAuditSerializer, AgentSessionAuditSerializer
 
 
@@ -302,7 +304,7 @@ class AgentComponentAPI(APIView):
             return result
 
     @transaction.atomic
-    def action_operation(self, node, action_id, data):
+    def action_operation(self, node: Terminal, action_id: UUID | str, data: dict) -> dict:
         with tmp_to_root_org():
             # Node scoping must not widen the action lock to its parent session.
             action = get_object_or_404(
@@ -314,12 +316,8 @@ class AgentComponentAPI(APIView):
                 service.require_keys(data, ('context_token', 'offset', 'limit'), ('context_token',))
                 context, _ = service.context_identity(node, data['context_token'])
                 service.check_result_read(action, context)
-                if self.operation == 'cancel' and action.status not in service.FINAL_STATES:
-                    action.cancel_requested = True
-                    if action.status not in ('dispatching', 'running'):
-                        action.status, action.date_finished = 'cancelled', timezone.now()
-                    action.save(update_fields=['cancel_requested', 'status', 'date_finished'])
-                    service.finish_action_controls(action)
+                if self.operation == 'cancel':
+                    service.cancel_action(action)
             else:
                 session = service.owned_session(
                     node, action.session_id, data.get('session_token'), check=False,

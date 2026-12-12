@@ -17255,9 +17255,9 @@ msgstr "Xem trên GitHub"
 msgid "Tools and applications"
 msgstr "Công cụ và ứng dụng"
 
-#: terminal/agent_views.py:92
-msgid "Agent authorization revoked; active operations are being stopped"
-msgstr "Đã thu hồi quyền của tác nhân. Đang dừng các thao tác đang chạy"
+#: terminal/agent_views.py:104
+msgid "This terminal connection was cancelled."
+msgstr "Kết nối này tới thiết bị đầu cuối đã được hủy."
 
 #: terminal/agent_views.py:106
 msgid "This terminal handoff has finished"
@@ -18909,9 +18909,9 @@ msgstr "Mở phiếu phê duyệt"
 msgid "Refresh authorization"
 msgstr "Làm mới quyền truy cập"
 
-#: terminal/templates/terminal/agent_session.html:77
-msgid "Revoke this Agent authorization"
-msgstr "Thu hồi quyền của tác nhân này"
+#: terminal/templates/terminal/agent_session.html:75
+msgid "Cancel this terminal connection"
+msgstr "Hủy kết nối này tới thiết bị đầu cuối"
 
 #: terminal/utils/tinker.py:33
 #, python-format

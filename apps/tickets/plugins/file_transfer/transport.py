@@ -52,9 +52,7 @@ def connection_address(asset: 'Asset', port: int) -> Iterator[tuple[str, int]]:
 
 
 @contextmanager
-def connect(
-    asset: 'Asset', account: 'Account', port: int, *, agent_key: tuple[str, str] | None = None,
-) -> 'Iterator[SFTPClient]':
+def connect(asset: 'Asset', account: 'Account', port: int) -> 'Iterator[SFTPClient]':
     import paramiko
 
     client = paramiko.SSHClient()
@@ -63,12 +61,7 @@ def connect(
     timeout = min(max(int(settings.SSH_GATEWAY_CONNECT_TIMEOUT), 1), 30)
     try:
         with connection_address(asset, port) as (host, port):
-            if agent_key is not None:
-                from common.utils import ssh_key_string_to_obj
-                username, key = agent_key
-                password, pkey = None, ssh_key_string_to_obj(key)
-            else:
-                username, password, pkey = account.username, account.password, account.private_key_obj
+            username, password, pkey = account.username, account.password, account.private_key_obj
             client.connect(host, port=port, username=username, password=password,
                            pkey=pkey, timeout=timeout, banner_timeout=timeout,
                            auth_timeout=timeout, allow_agent=False, look_for_keys=False)
