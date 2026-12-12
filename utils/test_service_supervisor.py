@@ -1,0 +1,88 @@
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+from utils import service_supervisor as supervisor
+
+
+class SupervisorCheckTests(TestCase):
+    def test_only_paired_scheduler_and_worker_inherit_a_private_channel(self) -> None:
+        for names, paired in [
+            (['beat', 'celery_combine', 'gunicorn'], {'beat', 'celery_combine'}),
+            (['celery_ansible', 'celery_default', 'beat'], {'beat', 'celery_default'}),
+            (['beat'], set()),
+            (['celery_default'], set()),
+        ]:
+            with (
+                self.subTest(names=names), TemporaryDirectory() as tmp,
+                patch.dict(os.environ, DJANGO_SETTINGS_MODULE='jumpserver.settings'),
+                patch.object(supervisor.subprocess, 'Popen') as launch,
+            ):
+                services = [
+                    dict(name=n, cmd=[n], cwd=tmp, log_path=Path(tmp, n + '.log'), pid_path=Path(tmp, n + '.pid'))
+                    for n in names
+                ]
+                supervisor.Supervisor(services).start(services)
+                fds = set()
+                for name, call in zip(names, launch.call_args_list, strict=True):
+                    env = call.kwargs['env'] or {}
+                    if name in paired:
+                        fd = int(env['JMS_BEAT_PUBLISH_FD'])
+                        self.assertEqual(call.kwargs['pass_fds'], (fd,))
+                        fds.add(fd)
+                    else:
+                        self.assertNotIn('JMS_BEAT_PUBLISH_FD', env)
+                        self.assertEqual(call.kwargs['pass_fds'], ())
+                self.assertEqual(len(fds), len(paired))
+                for fd in fds:
+                    with self.assertRaises(OSError):
+                        os.fstat(fd)
+
+    def test_only_managed_celery_children_skip_repeated_checks(self) -> None:
+        with TemporaryDirectory() as tmp, patch.object(supervisor.subprocess, 'Popen') as launch:
+            names = ['celery_default', 'celery_ansible', 'celery_combine', 'beat', 'gunicorn']
+            services = [
+                dict(name=name, cmd=[name], cwd=tmp, log_path=Path(tmp, name + '.log'), pid_path=Path(tmp, name + '.pid'))
+                for name in names
+            ]
+            original = os.environ.get('CELERY_SKIP_CHECKS')
+            supervisor.Supervisor(services).start(services)
+            self.assertEqual(launch.call_count, len(names))
+            for name, call in zip(names, launch.call_args_list):
+                env = call.kwargs['env']
+                if name == 'gunicorn':
+                    self.assertIsNone(env)
+                else:
+                    self.assertEqual(env['CELERY_SKIP_CHECKS'], '1')
+            self.assertEqual(os.environ.get('CELERY_SKIP_CHECKS'), original)
+
+    def test_failed_check_prevents_stopping_live_workers(self) -> None:
+        with (
+            patch.object(supervisor.subprocess, 'run') as run,
+            patch.object(supervisor.socket, 'socket') as socket,
+        ):
+            run.return_value.returncode = 1
+            self.assertEqual(supervisor.request_control('restart', 'celery'), 1)
+            run.assert_called_once_with(
+                [supervisor.sys.executable, 'manage.py', 'check'], cwd=supervisor.BASE_DIR / 'apps',
+            )
+            socket.return_value.__enter__.return_value.connect.assert_not_called()
+
+    def test_only_celery_start_and_restart_require_a_new_check(self) -> None:
+        for action, target, checks in [
+            ('start', 'celery', 1), ('restart', 'celery', 1), ('stop', 'celery', 0),
+            ('status', 'celery', 0), ('restart', 'gunicorn', 0),
+        ]:
+            with (
+                self.subTest(action=action, target=target),
+                patch.object(supervisor.subprocess, 'run') as run,
+                patch.object(supervisor.socket, 'socket') as socket,
+            ):
+                run.return_value.returncode = 0
+                client = socket.return_value.__enter__.return_value
+                client.makefile.return_value.__enter__.return_value.readline.return_value = 'OK\n'
+                self.assertEqual(supervisor.request_control(action, target), 0)
+                self.assertEqual(run.call_count, checks)
+                client.sendall.assert_called_once_with(f'{action} {target}\n'.encode())

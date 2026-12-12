@@ -1,4 +1,5 @@
 from django.conf import settings
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from assets.api import SerializeToTreeNodeMixin
@@ -22,8 +23,13 @@ class AssetTreeMixin(SerializeToTreeNodeMixin):
     def get_asset_custom_value_user(self):
         return self.user
 
-    def list(self, request, *args, **kwargs):
+    def list(self, request: Request, *args: object, **kwargs: object) -> Response:
         assets = self.filter_queryset(self.get_queryset())
+        # Search may rebuild the queryset. Strip the list-only loads afterwards.
+        # serialize_assets batches platform, SFTP and alias lookups itself.
+        assets = assets.prefetch_related(None).only(
+            'id', 'org_id', 'name', 'address', 'comment', 'platform', 'is_active',
+        )
         if request.query_params.get('search'):
             """ 限制返回数量, 搜索的条件不精准时，会返回大量的无意义数据 """
             assets = assets[:999]

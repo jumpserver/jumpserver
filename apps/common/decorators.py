@@ -6,12 +6,17 @@ import inspect
 import os
 import threading
 import time
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
+from typing import Any
 from functools import wraps
 
 from django.db import transaction
 
-from .db.utils import open_db_connection, safe_atomic_db_connection
+from .db.utils import open_db_connection
 from .utils import logger
 
 
@@ -76,6 +81,75 @@ executor = ThreadPoolExecutor(
 _loop_debouncer_func_task_cache = {}
 _loop_debouncer_func_args_cache = {}
 _loop_debouncer_func_task_time_cache = {}
+
+
+@dataclass
+class _DelayedCall:
+    org: Any
+    func: Callable[..., Any]
+    args: tuple
+    kwargs: dict
+    deadline: float
+
+    def run(self) -> None:
+        from orgs.utils import tmp_to_org
+        try:
+            with tmp_to_org(self.org), transaction.atomic():
+                self.func(*self.args, **self.kwargs)
+        except Exception:
+            logger.exception('Delayed callback %s failed', self.func.__name__)
+
+
+_one_shot_calls: ContextVar[dict[tuple, _DelayedCall] | None] = ContextVar('one_shot_calls', default=None)
+
+
+@contextmanager
+def drain_delayed_callbacks() -> Iterator[None]:
+    """Flush committed model-signal callbacks before a one-shot process exits."""
+    pending: dict[tuple, _DelayedCall] = {}
+    token = _one_shot_calls.set(pending)
+    try:
+        yield
+    finally:
+        try:
+            while pending:
+                # Callbacks may enqueue additional work when their transaction commits.
+                key = next(iter(pending))
+                pending.pop(key).run()
+        finally:
+            _one_shot_calls.reset(token)
+
+
+def _schedule_one_shot(
+    key: str, org: Any, ttl: float, func: Callable[..., Any], args: tuple, kwargs: dict,
+    *, merge: bool = False,
+) -> bool:
+    pending = _one_shot_calls.get()
+    if pending is None:
+        return False
+    key_and_org = (key, org.pk)
+
+    def enqueue() -> None:
+        now = time.monotonic()
+        call = pending.get(key_and_org)
+        if call is None:
+            call = pending[key_and_org] = _DelayedCall(org, func, args, {}, now + ttl)
+        if merge:
+            _merge_delay_kwargs(call.kwargs, kwargs)
+        else:
+            call.args, call.kwargs = args, kwargs
+        if now >= call.deadline:
+            pending.pop(key_and_org).run()
+
+    transaction.on_commit(enqueue)
+    return True
+
+
+def _merge_delay_kwargs(target: dict, incoming: dict) -> None:
+    for name, values in incoming.items():
+        if not isinstance(values, (tuple, list, set)):
+            raise ValueError('func kwargs value must be list or tuple: %s %s' % (name, values))
+        target[name] = target.get(name, set()).union(values)
 
 
 def get_loop():
@@ -181,12 +255,14 @@ def delay_run(ttl=5, key=None):
             raise ValueError('Merge delay run must not arguments: %s' % func.__name__)
 
         @functools.wraps(func)
-        def wrapper(*args, **kwargs):
+        def wrapper(*args: Any, **kwargs: Any) -> None:
             from orgs.utils import get_current_org
             org = get_current_org()
             func_name = f'{func.__module__}_{func.__name__}'
             key_suffix = suffix_key_func(*args)
             cache_key = f'DELAY_RUN_{func_name}_{key_suffix}'
+            if _schedule_one_shot(cache_key, org, ttl, func, args, kwargs):
+                return
             run_debouncer_func(cache_key, org, ttl, func, *args, **kwargs)
 
         return wrapper
@@ -202,7 +278,7 @@ def merge_delay_run(ttl=5, key=None):
     :return:
     """
 
-    def delay(func, *args, **kwargs):
+    def delay(func: Callable[..., Any], *args: Any, **kwargs: Any) -> None:
         from orgs.utils import get_current_org
         # 每次调用 delay 时可以指定本次调用的 ttl
         current_ttl = kwargs.pop('ttl', ttl)
@@ -211,16 +287,10 @@ def merge_delay_run(ttl=5, key=None):
         func_name = f'{func.__module__}_{func.__name__}'
         key_suffix = suffix_key_func(*args, **kwargs)
         cache_key = f'MERGE_DELAY_RUN_{func_name}_{key_suffix}'
+        if _schedule_one_shot(cache_key, org, current_ttl, func, args, kwargs, merge=True):
+            return
         cache_kwargs = _loop_debouncer_func_args_cache.get(cache_key, {})
-
-        for k, v in kwargs.items():
-            if not isinstance(v, (tuple, list, set)):
-                raise ValueError('func kwargs value must be list or tuple: %s %s' % (func.__name__, v))
-            v = set(v)
-            if k not in cache_kwargs:
-                cache_kwargs[k] = v
-            else:
-                cache_kwargs[k] = cache_kwargs[k].union(v)
+        _merge_delay_kwargs(cache_kwargs, kwargs)
         _loop_debouncer_func_args_cache[cache_key] = cache_kwargs
         run_debouncer_func(cache_key, org, current_ttl, func, *args, **cache_kwargs)
 
@@ -319,77 +389,3 @@ def cached_method_to_redis(key, ttl, should_cache=None):
         return wrapper
     
     return decorator
-
-
-def bulk_handle(handler, batch_size=50, timeout=0.5):
-    def decorator(func):
-        from orgs.utils import get_current_org_id
-
-        cache = []  # 缓存实例的列表
-        lock = threading.Lock()  # 用于线程安全
-        org_id = None
-
-        def handle_it():
-            from orgs.utils import tmp_to_org
-            with lock:
-                if not cache:
-                    return
-                with tmp_to_org(org_id):
-                    with safe_atomic_db_connection():
-                        handler(cache)
-                cache.clear()
-
-        def handle_on_org_changed():
-            nonlocal org_id
-            if org_id is None:
-                org_id = get_current_org_id()
-            else:
-                c_org_id = get_current_org_id()
-                if org_id != c_org_id:
-                    handle_it()
-                    org_id = c_org_id
-
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            nonlocal cache
-
-            handle_on_org_changed()
-
-            # 调用被装饰的函数，生成一个实例
-            instance = func(*args, **kwargs)
-            if instance is None:
-                return None
-
-            # 添加实例到缓存
-            cache.append(instance)
-
-            # 如果缓存大小达到批量保存阈值，执行保存
-            if len(cache) >= batch_size:
-                handle_it()
-
-            return instance
-
-        # 提交剩余实例的方法
-        def handle_remaining():
-            if not cache:
-                return
-            handle_it()
-
-        wrapper.finish = handle_remaining
-        return wrapper
-
-    return decorator
-
-
-def bulk_create_decorator(instance_model, batch_size=50, ignore_conflicts=True, timeout=0.3):
-    def handle(cache):
-        instance_model.objects.bulk_create(cache, ignore_conflicts=ignore_conflicts)
-
-    return bulk_handle(handle, batch_size, timeout)
-
-
-def bulk_update_decorator(instance_model, batch_size=50, update_fields=None, timeout=0.3):
-    def handle(cache):
-        instance_model.objects.bulk_update(cache, update_fields)
-
-    return bulk_handle(handle, batch_size, timeout)

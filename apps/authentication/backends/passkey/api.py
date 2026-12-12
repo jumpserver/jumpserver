@@ -1,17 +1,19 @@
 import time
+from typing import cast
 
 from django.conf import settings
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.utils.translation import gettext as _
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from authentication.mixins import AuthMixin
 from common.api import JMSModelViewSet
-from .fido import register_begin, register_complete, auth_begin, auth_complete
+from users.models import User
 from .models import Passkey
 from .serializer import PasskeySerializer
 from ...const import ConfirmType
@@ -36,9 +38,11 @@ class PasskeyViewSet(AuthMixin, FlashMessageMixin, JMSModelViewSet):
         return Passkey.objects.filter(user=self.request.user)
 
     @action(methods=['get', 'post'], detail=False, url_path='register')
-    def register(self, request):
-        if request.user.source != 'local':
+    def register(self, request: Request) -> JsonResponse:
+        if cast(User, request.user).source != 'local':
             return JsonResponse({'error': _('Only register passkey for local user')}, status=400)
+        from .fido import register_begin, register_complete
+
         if request.method == 'GET':
             register_data, state = register_begin(request)
             return JsonResponse(dict(register_data))
@@ -62,7 +66,7 @@ class PasskeyViewSet(AuthMixin, FlashMessageMixin, JMSModelViewSet):
         return render(self.request, 'authentication/passkey.html', {'error': error})
 
     @action(methods=['get', 'post'], detail=False, url_path='auth', permission_classes=[AllowAny])
-    def auth(self, request):
+    def auth(self, request: Request) -> HttpResponse:
         confirm_user_id = request.session.get('passkey_confirm_mfa')
         if confirm_user_id and (
             not request.user.is_authenticated or settings.SAFE_MODE
@@ -71,6 +75,8 @@ class PasskeyViewSet(AuthMixin, FlashMessageMixin, JMSModelViewSet):
             request.session.pop('passkey_confirm_mfa', None)
             request.session.pop('fido2_state', None)
             raise PermissionDenied(_('Auth failed'))
+
+        from .fido import auth_begin, auth_complete
 
         if request.method == 'GET':
             # MFA 确认与登录保持一致：使用可发现凭证（空 allowCredentials）

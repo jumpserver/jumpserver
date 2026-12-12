@@ -7,7 +7,10 @@ import sys
 import tempfile
 from collections import defaultdict
 from collections.abc import Iterable
+from datetime import datetime
+from itertools import pairwise
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from django.utils.translation import gettext as _
 
@@ -16,6 +19,7 @@ from assets.clickhouse import CLICKHOUSE_HTTP_PROTOCOL
 from .utils import escape_jinja2_syntax
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
     from accounts.automations.verify_account.manager import PersonalCredentialAccount
     from accounts.models import Account
     from assets.models import Asset, Platform, PlatformAutomation, Protocol
@@ -55,12 +59,15 @@ class JMSInventory:
         self.account_selector = account_selector
 
     @staticmethod
-    def clean_assets(assets):
-        from assets.models import Asset
+    def clean_assets(assets: Iterable['Asset']) -> 'QuerySet[Asset]':
+        from django.db.models import Prefetch
+        from assets.models import Asset, Platform
+
         asset_ids = [asset.id for asset in assets]
-        assets = Asset.objects.filter(id__in=asset_ids, is_active=True) \
-            .prefetch_related('platform', 'zone', 'accounts')
-        return assets
+        platforms = Platform.objects.select_related('automation')
+        return Asset.objects.filter(id__in=asset_ids, is_active=True).prefetch_related(
+            Prefetch('platform', queryset=platforms), 'zone',
+        )
 
     @staticmethod
     def get_username(asset, account):
@@ -403,16 +410,51 @@ class JMSInventory:
         return host
 
     @staticmethod
-    def sorted_accounts(accounts):
+    def _account_rank(account: 'Account') -> tuple[bool, int, datetime]:
         connectivity_score = {'ok': 2, '-': 1, 'err': 0}
-        sort_key = lambda x: (x.privileged, connectivity_score.get(x.connectivity, 0), x.date_updated)
-        accounts_sorted = sorted(accounts, key=sort_key, reverse=True)
-        return accounts_sorted
+        return account.privileged, connectivity_score.get(account.connectivity, 0), account.date_updated
 
-    def get_asset_sorted_accounts(self, asset):
-        accounts = list(asset.all_accounts.filter(is_active=True))
-        accounts_sorted = self.sorted_accounts(accounts)
-        return accounts_sorted
+    @staticmethod
+    def sorted_accounts(accounts: Iterable['Account']) -> list['Account']:
+        return sorted(accounts, key=JMSInventory._account_rank, reverse=True)
+
+    @staticmethod
+    def _load_account_sources(
+        assets: Iterable['Asset'],
+    ) -> tuple[dict[UUID, set[UUID]], dict[UUID, list['Account']]]:
+        from accounts.models import Account
+        from assets.models import DirectoryService
+
+        source_ids = {asset.pk: {asset.pk} for asset in assets}
+        all_ids = set(source_ids)
+        # Use the directory manager just as Asset.joined_dir_svcs does, keeping
+        # its organization filter. A directory can be shared by many hosts.
+        links = DirectoryService.objects.filter(assets__in=source_ids).values_list('assets__id', 'pk')
+        for asset_id, directory_id in links:
+            source_ids[asset_id].add(directory_id)
+            all_ids.add(directory_id)
+
+        accounts = Account.objects.filter(asset_id__in=all_ids, is_active=True).prefetch_related(
+            'asset__platform', 'asset__ds', 'su_from__asset__platform', 'su_from__asset__ds',
+        )
+        by_source = defaultdict(list)
+        for account in accounts:
+            by_source[account.asset.pk].append(account)
+        return source_ids, by_source
+
+    def get_asset_sorted_accounts(self, asset: 'Asset') -> list['Account']:
+        if getattr(self, '_building_hosts', False):
+            if self._batch_accounts is None:
+                self._batch_accounts = self._load_account_sources(self.assets)
+            sources, accounts = self._batch_accounts
+            candidates = self.sorted_accounts(
+                a for source_id in sources[asset.pk] for a in accounts[source_id]
+            )
+            # The original query has no ORDER BY. Keep its choice when the
+            # rank alone cannot distinguish two credentials.
+            if not any(self._account_rank(a) == self._account_rank(b) for a, b in pairwise(candidates)):
+                return candidates
+        return self.sorted_accounts(asset.all_accounts.filter(is_active=True))
 
     @staticmethod
     def get_account_prefer(account_prefer):
@@ -452,25 +494,34 @@ class JMSInventory:
             return None
 
     @staticmethod
-    def set_platform_protocol_setting_to_asset(asset, platform_protocols):
-        asset_protocols = asset.protocols.all()
-        for p in asset_protocols:
-            setattr(p, 'setting', platform_protocols.get(p.name, {}))
-        return asset_protocols
+    def _get_protocols_by_asset(platform_assets: dict['Platform', list['Asset']]) -> dict[UUID, list['Protocol']]:
+        from assets.models import PlatformProtocol, Protocol
 
-    def get_classified_hosts(self, path_dir):
+        platforms = {asset.pk: platform.pk for platform, assets in platform_assets.items() for asset in assets}
+        settings = {
+            (platform_id, name): setting for platform_id, name, setting in
+            PlatformProtocol.objects.filter(platform__in=platform_assets).values_list('platform_id', 'name', 'setting')
+        }
+        by_asset = defaultdict(list)
+        for protocol in Protocol.objects.filter(asset__in=platforms):
+            asset_id = getattr(protocol, 'asset_id')
+            protocol.setting = settings.get((platforms[asset_id], protocol.name), {})
+            by_asset[asset_id].append(protocol)
+        return by_asset
+
+    def _generate_hosts(self, path_dir: str) -> list[dict]:
+        from django.db.models import prefetch_related_objects
+
         hosts = []
         platform_assets = self.group_by_platform(self.assets)
-        runnable_hosts = []
-        error_hosts = []
+        protocols_by_asset = self._get_protocols_by_asset(platform_assets)
 
         for platform, assets in platform_assets.items():
+            if platform.category in const.Category.values:
+                prefetch_related_objects(assets, platform.category)
             automation = platform.automation
-            platform_protocols = {
-                p['name']: p['setting'] for p in platform.protocols.values('name', 'setting')
-            }
             for asset in assets:
-                protocols = self.set_platform_protocol_setting_to_asset(asset, platform_protocols)
+                protocols = protocols_by_asset[asset.pk]
                 account = self.select_account(asset)
                 host = self.asset_to_host(asset, account, automation, protocols, platform, path_dir)
 
@@ -500,6 +551,21 @@ class JMSInventory:
                 else:
                     hosts.append(host)
 
+        return hosts
+
+    def _build_hosts(self, path_dir: str) -> list[dict]:
+        self._building_hosts = True
+        self._batch_accounts: tuple[dict[UUID, set[UUID]], dict[UUID, list['Account']]] | None = None
+        try:
+            return self._generate_hosts(path_dir)
+        finally:
+            self._building_hosts = False
+            self._batch_accounts = None
+
+    def get_classified_hosts(self, path_dir: str) -> dict:
+        hosts = self._build_hosts(path_dir)
+        runnable_hosts = []
+        error_hosts = []
         # 分类主机
         for host in hosts:
             if host.get('error'):
@@ -522,45 +588,8 @@ class JMSInventory:
         }
         return result
 
-    def generate(self, path_dir):
-        hosts = []
-        platform_assets = self.group_by_platform(self.assets)
-        for platform, assets in platform_assets.items():
-            automation = platform.automation
-            platform_protocols = {
-                p['name']: p['setting'] for p in platform.protocols.values('name', 'setting')
-            }
-            for asset in assets:
-                protocols = self.set_platform_protocol_setting_to_asset(asset, platform_protocols)
-                account = self.select_account(asset)
-                host = self.asset_to_host(asset, account, automation, protocols, platform, path_dir)
-
-                if not automation.ansible_enabled:
-                    host['error'] = _('Ansible disabled')
-
-                if self.host_callback is not None:
-                    host = self.host_callback(
-                        host, asset=asset, account=account,
-                        platform=platform, automation=automation,
-                        path_dir=path_dir
-                    )
-
-                if (
-                        isinstance(host, dict)
-                        and host.get('error')
-                        and 'jms_asset' not in host
-                ):
-                    host['jms_asset'] = {
-                        'id': str(asset.id),
-                        'name': asset.name,
-                        'address': asset.address,
-                    }
-
-                if isinstance(host, list):
-                    hosts.extend(host)
-                else:
-                    hosts.append(host)
-
+    def generate(self, path_dir: str) -> dict:
+        hosts = self._build_hosts(path_dir)
         exclude_hosts = list(filter(lambda x: x.get('error'), hosts))
         if exclude_hosts:
             print(_("Skip hosts below:"))

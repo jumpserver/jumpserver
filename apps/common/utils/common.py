@@ -16,8 +16,6 @@ from collections import OrderedDict
 from functools import wraps, cached_property
 from itertools import chain
 
-from bs4 import BeautifulSoup
-from markdownify import markdownify
 import psutil
 from django.conf import settings
 from django.templatetags.static import static
@@ -472,13 +470,17 @@ def is_macos():
     return platform.system() == 'Darwin'
 
 
-def convert_html_to_markdown(html_str, **options):
+def convert_html_to_markdown(html_str: str | bytes, **options: object) -> str:
+    from markdownify import markdownify
+
     markdown = markdownify(html_str, **options)
     markdown = markdown.replace('\n ', '\n')
     return markdown
 
 
-def convert_html_to_text(html_str, body_width=90):
+def convert_html_to_text(html_str: str | bytes | None, body_width: int | None = 90) -> str:
+    from bs4 import BeautifulSoup
+
     soup = BeautifulSoup(html_str or '', 'html.parser')
 
     for tag in soup(['script', 'style']):

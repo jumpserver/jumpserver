@@ -3,7 +3,9 @@ import time
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db.transaction import non_atomic_requests
 from django.http.response import HttpResponse
+from django.utils.decorators import method_decorator
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -16,14 +18,15 @@ class HealthApiMixin(APIView):
     pass
 
 
+@method_decorator(non_atomic_requests, name='dispatch')
 class HealthCheckView(HealthApiMixin):
     permission_classes = (AllowAny,)
 
     @staticmethod
-    def get_db_status():
+    def get_db_status() -> tuple[bool, float]:
         t1 = time.time()
         try:
-            ok = User.objects.first() is not None
+            ok = User.objects.exists()
             t2 = time.time()
             return ok, t2 - t1
         except Exception:

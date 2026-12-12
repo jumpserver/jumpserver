@@ -1,4 +1,15 @@
+from typing import TypeVar
+
 from django.conf import settings
+
+_T = TypeVar('_T')
+
+
+def quote_ansible_module_arg(value: _T) -> _T | str:
+    """Keep user text inside one double-quoted Ansible module arg."""
+    if not isinstance(value, str):
+        return value
+    return value.replace('\\', '\\\\').replace('"', '\\"')
 
 
 def escape_jinja2_syntax(value):

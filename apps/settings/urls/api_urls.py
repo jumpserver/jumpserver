@@ -1,5 +1,6 @@
 from __future__ import absolute_import
 
+from django.db.transaction import non_atomic_requests
 from django.urls import path
 from rest_framework_bulk.routes import BulkRouter
 
@@ -46,7 +47,8 @@ urlpatterns = [
     path('setting/', api.SettingsApi.as_view(), name='settings-setting'),
     path('logo/', api.SettingsLogoApi.as_view(), name='settings-logo'),
     path('public/', api.PublicSettingApi.as_view(), name='public-setting'),
-    path('public/open/', api.OpenPublicSettingApi.as_view(), name='open-public-setting'),
+    # PublicSettingApi inherits the open view and must keep its request transaction.
+    path('public/open/', non_atomic_requests(api.OpenPublicSettingApi.as_view()), name='open-public-setting'),
     path('server-info/', api.ServerInfoApi.as_view(), name='server-info'),
     path('i18n/<str:name>/', api.ComponentI18nApi.as_view(), name='i18n-data'),
     path('client/compatibility/', api.ClientCompatibilityView.as_view(), name='client-compatibility'),

@@ -1,4 +1,3 @@
-from bs4 import BeautifulSoup
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
 
@@ -6,7 +5,9 @@ from common.utils import convert_html_to_markdown
 from ..models import MessageContent
 
 
-def _normalize_legacy_ticket_html(message):
+def _normalize_legacy_ticket_html(message: str) -> str:
+    from bs4 import BeautifulSoup
+
     soup = BeautifulSoup(message or '', 'html.parser')
     container = soup.select_one('.ticket-container')
     if not container or container.select_one('ul.field-list'):

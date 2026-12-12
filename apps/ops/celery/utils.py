@@ -136,18 +136,17 @@ def get_celery_task_log_path(task_id):
     return get_task_log_path(settings.CELERY_LOG_DIR, task_id)
 
 
-def get_celery_status():
+def get_celery_status() -> bool:
     from . import app
-    i = app.control.inspect()
-    ping_data = i.ping() or {}
-    active_nodes = [k for k, v in ping_data.items() if v.get('ok') == 'pong']
-    active_queue_worker = set([n.split('@')[0] for n in active_nodes if n])
-    # Celery Worker 数量: 2
-    if len(active_queue_worker) < 2:
+    replies = app.control.inspect().active_queues() or {}
+    queues = {
+        queue['name'] for subscribed in replies.values() if isinstance(subscribed, list)
+        for queue in subscribed if isinstance(queue, dict) and isinstance(queue.get('name'), str)
+    }
+    if not {'celery', 'ansible'} <= queues:
         print("Not all celery worker worked")
         return False
-    else:
-        return True
+    return True
 
 
 def get_beat_status():

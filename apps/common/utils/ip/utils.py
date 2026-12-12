@@ -5,7 +5,6 @@ from ipaddress import ip_network, ip_address
 from django.conf import settings
 from django.utils.translation import gettext as _
 
-from .geoip import get_ip_city_by_geoip
 from .ip2region import get_ip_city_by_ip2region
 
 
@@ -89,6 +88,12 @@ def is_ip(self, ip, rule_value):
         return ip == rule_value
     else:
         return ip.startswith(rule_value)
+
+
+def get_ip_city_by_geoip(ip: str) -> str:
+    from .geoip import get_ip_city_by_geoip as lookup
+
+    return lookup(ip)
 
 
 def get_ip_city(ip: str) -> str:

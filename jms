@@ -150,6 +150,10 @@ def start_services():
     services = args.services if isinstance(args.services, list) else [args.services]
     if action == 'start' and {'all', 'web'} & set(services):
         prepare()
+    elif action in ('start', 'restart') and {'all', 'task'} & set(services):
+        # call_command skips system checks by default. Validate the task
+        # services once, before a restart can stop the existing processes.
+        management.call_command('check')
 
     start_args = []
     if args.daemon:

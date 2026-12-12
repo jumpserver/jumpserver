@@ -10,7 +10,6 @@ from django.utils.translation import gettext_lazy as _
 
 from common.db.fields import EncryptJsonDictTextField
 from common.db.models import JMSBaseModel
-from common.plugins.es import QuerySet as ESQuerySet
 from common.storage import jms_storage
 from common.utils import get_logger
 from common.utils.timezone import local_now_date_display
@@ -110,7 +109,7 @@ class CommandStorage(CommonStorageModelMixin, JMSBaseModel):
             command_storage=self.name, is_deleted=False
         )
 
-    def get_command_queryset(self):
+    def get_command_queryset(self) -> models.QuerySet[Command]:
         if self.type_null:
             return Command.objects.none()
 
@@ -118,6 +117,8 @@ class CommandStorage(CommonStorageModelMixin, JMSBaseModel):
             return Command.objects.all()
 
         if self.type in TYPE_ENGINE_MAPPING:
+            from common.plugins.es import QuerySet as ESQuerySet
+
             engine_mod = import_module(TYPE_ENGINE_MAPPING[self.type])
             store = engine_mod.CommandStore(self.config)
             qs = ESQuerySet(store)

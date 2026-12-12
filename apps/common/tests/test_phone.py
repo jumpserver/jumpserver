@@ -2,8 +2,12 @@ from unittest.mock import Mock, patch
 
 from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
+from django.utils.translation import override
 from rest_framework.exceptions import ValidationError
+from rest_framework.renderers import JSONRenderer
 
+from common.api.common import CountryListApi
+from common.const.choices import get_country_phone_choices
 from common.sdk.sms.endpoint import SMS
 from common.serializers.fields import PhoneField
 from common.utils.verify_code import SendAndVerifyCodeUtil
@@ -11,6 +15,18 @@ from common.validators import PhoneValidator
 
 
 class PhoneFieldTests(SimpleTestCase):
+    def test_country_list_keeps_order_without_loading_region_validation_rules(self) -> None:
+        with patch('phonenumbers.PhoneMetadata.metadata_for_region', side_effect=AssertionError):
+            with override('zh-hans'):
+                data = CountryListApi().get(None).data
+            with override('en'):
+                expected = get_country_phone_choices()
+                self.assertEqual(JSONRenderer().render(data), JSONRenderer().render(expected))
+        codes = {row['code']: row['phone_code'] for row in expected}
+        self.assertEqual(codes['CA'], '+1')
+        self.assertEqual(codes['US'], '+1')
+        self.assertEqual(codes['CN'], '+86')
+
     def test_phone_formats_use_the_same_international_number(self):
         field = PhoneField(validators=[PhoneValidator()], allow_blank=True, allow_null=True)
         cases = (

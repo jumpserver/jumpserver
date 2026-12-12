@@ -27,6 +27,33 @@ MAX_METADATA_SIZE = 2 * 1024 ** 2
 logger = get_logger(__name__)
 
 
+def load_manifest() -> dict:
+    path = Path(settings.DATA_DIR) / 'virtualapp' / 'manifest.json'
+    try:
+        with path.open() as stream:
+            manifest = json.load(stream)
+    except FileNotFoundError:
+        return {}
+    if not isinstance(manifest, dict):
+        raise ValueError(gettext('Invalid virtual application offline manifest'))
+    for name in ('panda', 'docker'):
+        if name in manifest and not isinstance(manifest[name], dict):
+            raise ValueError(f'Invalid {name} offline resource')
+        for key, value in manifest.get(name, {}).items():
+            if key in ('image', 'architecture', 'image_id', 'file', 'sha256', 'version') and not isinstance(value, str):
+                raise ValueError(f'Invalid {name} offline {key}')
+    return manifest
+
+
+def default_panda_image() -> str:
+    try:
+        return load_manifest().get('panda', {}).get('image') or f'jumpserver/panda:{settings.VERSION}'
+    except (OSError, ValueError):
+        # Keep form metadata readable. Deployment validation reports the
+        # malformed local configuration, and staging must never ignore it.
+        return ''
+
+
 def archive_root(app):
     return Path(settings.DATA_DIR) / 'virtualapp' / 'images' / str(app.pk)
 

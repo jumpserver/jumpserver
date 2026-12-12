@@ -7,6 +7,7 @@ from celery.worker import state as worker_state
 from celery.worker.control import control_command, inspect_command, revoke
 from celery.worker.request import Request
 
+from .const import QUEUE_THREAD_POOL
 from .decorator import supports_task_cancellation
 from .monitor_stats import get_outcome_counts
 
@@ -62,8 +63,11 @@ def scheduled_requests(timer):
 
 
 def pool_name(pool: object) -> str:
+    cls = type(pool)
+    if f'{cls.__module__}:{cls.__name__}' == QUEUE_THREAD_POOL:
+        return 'threads'
     return {'celery.concurrency.thread': 'threads',
-            'celery.concurrency.prefork': 'prefork'}.get(type(pool).__module__, 'unknown')
+            'celery.concurrency.prefork': 'prefork'}.get(cls.__module__, 'unknown')
 
 
 def can_stop_running(pool: str, task_id: str) -> bool:

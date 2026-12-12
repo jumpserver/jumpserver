@@ -6,8 +6,9 @@ import re
 import shutil
 import time
 from collections import defaultdict
+from collections.abc import Callable
 from socket import gethostname
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 import yaml
 from celery import current_task
@@ -16,17 +17,18 @@ from django.conf import settings
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.translation import gettext as _, gettext_noop
-from premailer import transform
 
 from common.const import Status
 from common.db.utils import safe_atomic_db_connection
 from common.tasks import deliver_mail
 from common.utils import get_logger, lazyproperty, is_openssh_format_key, ssh_pubkey_gen
-from libs.ansible.modules_utils.ssh_tunnel import TimeoutSSHTunnelForwarder
 from ops.ansible import JMSInventory, DefaultCallback, SuperPlaybookRunner, escape_jinja2_syntax
 from ops.ansible.interface import interface
 from ops.celery.decorator import cancellable_task
 from users.utils import activate_user_language
+
+if TYPE_CHECKING:
+    from ops.ansible.runner import AdHocRunner, PlaybookRunner, UploadFileRunner
 
 logger = get_logger(__name__)
 
@@ -68,7 +70,10 @@ class SSHTunnelManager:
         with open(path, "w") as f:
             json.dump(data, f, indent=4, sort_keys=True)
 
-    def local_gateway_prepare(self, runner, cancel_callback=None):
+    def local_gateway_prepare(
+        self, runner: 'AdHocRunner | PlaybookRunner | UploadFileRunner',
+        cancel_callback: Callable[[], bool] | None = None,
+    ) -> bool:
         info = self.file_to_json(runner.inventory)
         servers, not_valid = [], []
         servers_by_target = {}
@@ -104,6 +109,8 @@ class SSHTunnelManager:
             try:
                 server = servers_by_target.get(target_key)
                 if server is None:
+                    from libs.ansible.modules_utils.ssh_tunnel import TimeoutSSHTunnelForwarder
+
                     server = TimeoutSSHTunnelForwarder(
                         (jms_gateway["address"], jms_gateway["port"]),
                         ssh_username=jms_gateway["username"],
@@ -353,6 +360,9 @@ class BaseManager:
         recipients = self.execution.recipients
         if not recipients:
             return
+
+        from premailer import transform
+
         for user in recipients:
             with activate_user_language(user):
                 report = self.gen_report()
@@ -1034,10 +1044,11 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
         finally:
             self.delete_runtime_dir()
 
-    def on_runner_success(self, runner, cb):
+    def on_runner_success(self, runner: SuperPlaybookRunner, cb: DefaultCallback) -> None:
         if str(self.method_type()) in ('change_secret', 'push_account'):
             self.print_log(_("Stage: Saving execution results"), 'progress')
         summary = cb.summary
+        host_results = cb.host_results
         for state, hosts in summary.items():
             # 错误行为为，host 是 dict， ok 时是 list
 
@@ -1049,7 +1060,7 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
                 handler = self._on_host_error
 
             for host in hosts:
-                result = cb.host_results.get(host) or {}
+                result = host_results.get(host) or {}
                 handler(host, result, hosts)
 
     @staticmethod
@@ -1599,6 +1610,9 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
             except Exception as e:
                 self.on_runner_failed(runner, e, **info)
             finally:
+                # All outcomes have consumed the events. The prepared runners
+                # stay in the batch list, so drop their raw module responses.
+                runner.cb.result.clear()
                 ssh_tunnel.local_gateway_clean(runner)
 
             next_batch = i + 1 if i < total_runners else None

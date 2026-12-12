@@ -3,7 +3,7 @@
 from celery.result import AsyncResult
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.translation import gettext, gettext_lazy as _
@@ -22,6 +22,7 @@ from assets.clickhouse import CLICKHOUSE_HTTP_PROTOCOL
 from assets.exceptions import NotSupportedTemporarilyError
 from assets.filters import IpInFilterBackend, NodeFilterBackend
 from assets.models import Asset, Gateway, Node, Platform, Protocol
+from assets.serializers.asset.page import AssetPageSerializer
 from assets.tasks import test_assets_connectivity_manual, update_assets_hardware_info_manual
 from assets.utils.cidr import filter_assets_by_cidrs
 from assets.const import AllTypes, Category
@@ -210,6 +211,7 @@ class BaseAssetViewSet(OrgBulkModelViewSet):
       API endpoint that allows Asset to be viewed or edited.
       """
     model = Asset
+    _asset_page = False
     filterset_class = AssetFilterSet
     search_fields = ("name", "address", "comment")
     ordering_fields = (
@@ -246,7 +248,9 @@ class BaseAssetViewSet(OrgBulkModelViewSet):
             queryset = queryset.select_related('asset_ptr')
         return queryset
 
-    def get_serializer_class(self):
+    def get_serializer_class(self) -> type:
+        if self._asset_page:
+            return AssetPageSerializer
         cls = super().get_serializer_class()
         if self.action == "retrieve":
             name = cls.__name__.replace("Serializer", "DetailSerializer")
@@ -254,11 +258,38 @@ class BaseAssetViewSet(OrgBulkModelViewSet):
             return retrieve_cls
         return cls
 
-    def paginate_queryset(self, queryset):
+    def _can_use_asset_page(self, queryset: QuerySet) -> bool:
+        renderer = getattr(self.request, 'accepted_renderer', None)
+        if (
+            self.model is not Asset or self.action != 'list' or self.request.method != 'GET'
+            or self.request.query_params.get('format') or not self.request.query_params.get('limit')
+            or getattr(renderer, 'format', None) != 'json'
+            or self.paginator is None or not self.paginator.get_limit(self.request)
+            or self.get_serializer_class() is not serializers.AssetSerializer
+            or not isinstance(queryset, QuerySet) or hasattr(queryset, 'custom')
+        ):
+            return False
+        query = queryset.query
+        return not (query.combinator or query.group_by or query.distinct or query.select_related)
+
+    def paginate_queryset(self, queryset: QuerySet) -> list | None:
+        # Keep QuerySetMixin's second, organization-scoped read and its ordering.
+        self._asset_page = self._can_use_asset_page(queryset)
+        if self._asset_page:
+            queryset = queryset.only('id', 'org_id')
         page = super().paginate_queryset(queryset)
-        if page:
+        if page and not self._asset_page:
             page = Asset.compute_all_accounts_amount(page)
         return page
+
+    def setup_eager_loading(self, queryset: QuerySet, is_paginated: bool = False) -> QuerySet | list:
+        if is_paginated and self._asset_page:
+            fields = None
+            if any(key in self.request.query_params for key in ('fields', 'fields!', 'fields_size')):
+                # Use DRF's resolved fields so exclusions and size presets still apply.
+                fields = set(self.get_serializer().fields)
+            return AssetPageSerializer.load_page(queryset, fields)
+        return super().setup_eager_loading(queryset, is_paginated=is_paginated)
 
     def create(self, request, *args, **kwargs):
         if request.path.find('/api/v1/assets/assets/') > -1:

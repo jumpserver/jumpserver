@@ -1,7 +1,6 @@
 from django.template.loader import render_to_string
 from django.utils.translation import gettext_lazy as _
 from django.utils.html import format_html
-from premailer import transform
 
 from common.tasks import send_mail_attachment_async, upload_backup_to_obj_storage
 from notifications.notifications import UserMessage
@@ -133,7 +132,9 @@ class ChangeSecretReportMsg(UserMessage):
         self.context = context
         super().__init__(user)
 
-    def get_html_msg(self) -> dict:
+    def get_html_msg(self) -> dict[str, str]:
+        from premailer import transform
+
         report = render_to_string(
             'accounts/change_secret_report.html',
             self.context

@@ -19,7 +19,8 @@ import time
 logger = logging.getLogger('jms.supervisor')
 
 
-CONTROL_PATH = Path(__file__).resolve().parents[1] / 'tmp' / 'service-supervisor.sock'
+BASE_DIR = Path(__file__).resolve().parents[1]
+CONTROL_PATH = BASE_DIR / 'tmp' / 'service-supervisor.sock'
 GROUPS = {
     'celery': {'celery_default', 'celery_ansible', 'celery_combine', 'beat'},
     'gunicorn': {'gunicorn'},
@@ -62,6 +63,12 @@ def request_control(action, target):
             except BlockingIOError:
                 logger.error('Another service operation is already in progress')
                 return 1
+            if target == 'celery' and action in ('start', 'restart'):
+                # In-place service control bypasses jms. Check in a short-lived
+                # process before asking the supervisor to stop any workers.
+                check = subprocess.run([sys.executable, 'manage.py', 'check'], cwd=BASE_DIR / 'apps')
+                if check.returncode:
+                    return 1
             client.settimeout(130)
             client.connect(str(CONTROL_PATH))
             client.sendall(f'{action} {target}\n'.encode())
@@ -98,6 +105,19 @@ class Supervisor:
                 raise OSError(ctypes.get_errno(), 'Cannot become child subreaper')
 
     def start(self, services):
+        # Only siblings can share the publisher. Never give its descriptor
+        # to Gunicorn or the second (Ansible-only) worker.
+        names = {s['name'] for s in services}
+        worker = 'celery_combine' if 'celery_combine' in names else 'celery_default'
+        default_settings = os.getenv('DJANGO_SETTINGS_MODULE', 'jumpserver.settings') == 'jumpserver.settings'
+        if {'beat', worker} <= names and default_settings:
+            scheduler, publisher = socket.socketpair()
+            with scheduler, publisher:
+                self._launch(services, {'beat': scheduler.fileno(), worker: publisher.fileno()})
+        else:
+            self._launch(services, {})
+
+    def _launch(self, services, descriptors):
         for service in services:
             if self.stopping:
                 break
@@ -105,11 +125,22 @@ class Supervisor:
             pid_path = Path(service['pid_path'])
             log_path.parent.mkdir(parents=True, exist_ok=True)
             pid_path.parent.mkdir(parents=True, exist_ok=True)
+            # The launcher has already checked Django. Loading the URL tree
+            # again would retain the Web API modules in every worker and Beat.
+            env = None
+            pass_fds = ()
+            if service['name'] in GROUPS['celery']:
+                env = dict(os.environ, CELERY_SKIP_CHECKS='1')
+                env.pop('JMS_BEAT_PUBLISH_FD', None)
+                if service['name'] in descriptors:
+                    fd = descriptors[service['name']]
+                    env['JMS_BEAT_PUBLISH_FD'] = str(fd)
+                    pass_fds = (fd,)
             with log_path.open('ab', buffering=0) as output:
                 service['started_at'] = time.time()
                 process = subprocess.Popen(
                     service['cmd'], cwd=service['cwd'], stdout=output,
-                    stderr=subprocess.STDOUT, start_new_session=True,
+                    stderr=subprocess.STDOUT, start_new_session=True, env=env, pass_fds=pass_fds,
                 )
             self.children.append((service, process))
             pid_path.write_text(str(process.pid))

@@ -1,11 +1,80 @@
 from unittest.mock import patch
 
+from django.conf import settings
+from django.db import OperationalError
 from django.test import SimpleTestCase
 
 from assets.const.host import HostTypes
 from assets.const.database import DatabaseTypes
 from assets.const.device import DeviceTypes
 from assets.const.types import AllTypes
+from assets.const.web import WebTypes
+
+
+class StartupChoicesTests(SimpleTestCase):
+    def test_startup_reuses_default_manifests_but_reload_reads_fresh_data(self) -> None:
+        from accounts.automations import methods as account
+        from assets.automations import methods as asset
+        from assets.models import PlatformPackage
+
+        defaults = [{'id': 'asset', 'types': ['linux']}]
+        with (
+            patch('assets.const.types.apps') as registry,
+            patch.object(asset, 'platform_automation_methods', defaults),
+            patch.object(account, 'platform_automation_methods', [{'id': 'account'}]),
+            patch.object(asset, 'get_platform_automation_methods', return_value=[{'id': 'new'}]) as assets,
+            patch.object(account, 'get_platform_automation_methods', return_value=[]) as accounts,
+            patch.object(PlatformPackage, 'get_all_automation_methods', return_value=[{'id': 'db'}]) as packages,
+        ):
+            registry.ready = False
+            methods = AllTypes.load_automation_methods(settings.LANGUAGE_CODE)
+            self.assertEqual([item['id'] for item in methods], ['asset', 'account', 'db'])
+            methods[0]['types'].append('unix')
+            self.assertEqual(defaults[0]['types'], ['linux'])
+            assets.assert_not_called()
+            accounts.assert_not_called()
+            packages.assert_called_once_with(lang=settings.LANGUAGE_CODE)
+
+            language = 'en' if settings.LANGUAGE_CODE != 'en' else 'fr'
+            AllTypes.load_automation_methods(language)
+            assets.assert_called_once_with(asset.BASE_DIR, language)
+            accounts.assert_called_once_with(account.BASE_DIR, language)
+            registry.ready = True
+            refreshed = AllTypes.load_automation_methods(settings.LANGUAGE_CODE)
+            self.assertEqual(refreshed, [{'id': 'new'}, {'id': 'db'}])
+            self.assertEqual(packages.call_count, 3)
+
+    def test_dynamic_web_types_are_only_reused_until_ready(self) -> None:
+        from assets.models import Platform
+
+        with (
+            patch('assets.const.web.apps') as registry,
+            patch('assets.const.web._startup_web_types', None),
+            patch.object(Platform.objects, 'filter') as query,
+        ):
+            registry.ready = False
+            query.return_value.values_list.side_effect = [['initial'], ['added'], []]
+            self.assertIn('initial', dict(WebTypes.get_choices()))
+            self.assertIn('initial', dict(WebTypes.get_choices()))
+            query.assert_called_once_with(category='web')
+            registry.ready = True
+            self.assertIn('added', dict(WebTypes.get_choices()))
+            self.assertNotIn('added', dict(WebTypes.get_choices()))
+            self.assertEqual(query.call_count, 3)
+
+    def test_startup_retries_failed_query_and_caches_successful_empty_result(self) -> None:
+        from assets.models import Platform
+
+        with (
+            patch('assets.const.web.apps') as registry,
+            patch('assets.const.web._startup_web_types', None),
+            patch.object(Platform.objects, 'filter') as query,
+        ):
+            registry.ready = False
+            query.return_value.values_list.side_effect = [OperationalError(), []]
+            for _ in range(3):
+                self.assertIn('website', dict(WebTypes.get_choices()))
+            self.assertEqual(query.call_count, 2)
 
 
 class AllTypesAutomationMethodsTestCase(SimpleTestCase):

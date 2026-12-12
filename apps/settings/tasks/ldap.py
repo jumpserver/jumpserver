@@ -1,5 +1,7 @@
 # coding: utf-8
 import time
+from typing import TYPE_CHECKING
+
 from celery import shared_task
 from django.conf import settings
 from django.utils.translation import gettext, gettext_lazy as _
@@ -13,7 +15,9 @@ from ops.celery.utils import (
 from orgs.models import Organization
 from settings.notifications import LDAPImportMessage
 from users.models import User
-from ..utils import LDAPSyncUtil, LDAPServerUtil, LDAPImportUtil
+
+if TYPE_CHECKING:
+    from ..utils.ldap import LDAPServerUtil
 
 __all__ = [
     'sync_ldap_user', 'import_ldap_user_periodic', 'import_ldap_ha_user_periodic',
@@ -23,11 +27,15 @@ __all__ = [
 logger = get_logger(__file__)
 
 
-def sync_ldap_user(category=User.Source.ldap.value):
+def sync_ldap_user(category: str = User.Source.ldap.value) -> None:
+    from ..utils.ldap import LDAPSyncUtil
+
     LDAPSyncUtil(category=category).perform_sync()
 
 
-def perform_import(category, util_server):
+def perform_import(category: str, util_server: 'LDAPServerUtil') -> None:
+    from ..utils.ldap import LDAPImportUtil
+
     start_time = time.time()
     time_start_display = local_now_display()
     logger.info(f"Start import {category} ldap user task")
@@ -69,7 +77,9 @@ def perform_import(category, util_server):
         "When LDAP auto-sync is configured, this task will be invoked to synchronize users"
     )
 )
-def import_ldap_user():
+def import_ldap_user() -> None:
+    from ..utils.ldap import LDAPServerUtil
+
     perform_import(User.Source.ldap.value, LDAPServerUtil())
 
 
@@ -79,7 +89,9 @@ def import_ldap_user():
         "When LDAP auto-sync is configured, this task will be invoked to synchronize users"
     )
 )
-def import_ldap_ha_user():
+def import_ldap_ha_user() -> None:
+    from ..utils.ldap import LDAPServerUtil
+
     category = User.Source.ldap_ha.value
     perform_import(category, LDAPServerUtil(category=category))
 

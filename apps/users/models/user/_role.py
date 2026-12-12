@@ -1,4 +1,5 @@
 from collections import defaultdict
+from typing import TYPE_CHECKING, TypedDict
 
 from django.conf import settings
 from django.core.cache import cache
@@ -178,6 +179,12 @@ class SystemRoleManager(RoleManager):
         self.add(role)
 
 
+class RoleAndPermissions(TypedDict):
+    org_roles: models.QuerySet
+    system_roles: models.QuerySet
+    perms: list[str]
+
+
 class RoleMixin:
     objects: models.Manager
     is_authenticated: bool
@@ -190,6 +197,11 @@ class RoleMixin:
     PERM_ORG_KEY = "USER_PERMS_ORG_{}"
     _is_superuser = None
     _update_superuser = False
+
+    if TYPE_CHECKING:
+        orgs: models.Manager
+
+        def has_perm(self, perm: str, obj: models.Model | None = None) -> bool: ...
 
     @lazyproperty
     def roles(self):
@@ -257,24 +269,12 @@ class RoleMixin:
         return {}
 
     @property
-    def cached_role_and_perms(self):
-        key = self.PERM_CACHE_KEY.format(self.id, current_org.id)
-        # A user instance can be reused inside tmp_to_org during one request.
-        if key in self._role_and_perms_by_org:
-            return self._role_and_perms_by_org[key]
-        data = cache.get(key)
-        if data:
-            self._role_and_perms_by_org[key] = data
-            return data
-
-        data = {
+    def cached_role_and_perms(self) -> RoleAndPermissions:
+        return {
             "org_roles": self.org_roles.all(),
             "system_roles": self.system_roles.all(),
-            "perms": self.get_all_permissions(),
+            "perms": self.perms,
         }
-        cache.set(key, data, 60 * 60)
-        self._role_and_perms_by_org[key] = data
-        return data
 
     @lazyproperty
     def orgs_roles(self):
@@ -286,7 +286,8 @@ class RoleMixin:
             orgs_roles[rb.org_name].add(str(rb.role.display_name))
         return orgs_roles
 
-    def expire_rbac_perms_cache(self):
+    def expire_rbac_perms_cache(self) -> None:
+        self._role_and_perms_by_org.clear()
         key = self.PERM_CACHE_KEY.format(self.id, "*")
         cache.delete_pattern(key)
         key = self.PERM_ORG_KEY.format(self.id)
@@ -300,8 +301,19 @@ class RoleMixin:
         cache.delete_pattern(key)
 
     @property
-    def perms(self):
-        return self.cached_role_and_perms["perms"]
+    def perms(self) -> list[str]:
+        # Keep the user/org key and the 'perms' field compatible during rolling upgrades.
+        key = self.PERM_CACHE_KEY.format(self.id, current_org.id)
+        if key in self._role_and_perms_by_org:
+            return self._role_and_perms_by_org[key]["perms"]
+
+        data = cache.get(key)
+        if not data:
+            # Pickling role QuerySets would issue two extra queries on a cache miss.
+            data = {"perms": self.get_all_permissions()}
+            cache.set(key, data, 60 * 60)
+        self._role_and_perms_by_org[key] = data
+        return data["perms"]
 
     @property
     def is_superuser(self):

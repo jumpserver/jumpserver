@@ -1,5 +1,6 @@
 celery==5.6.0
 celery-types==0.26.0
+channels==4.3.2
 django==5.2.17
 django-filter==24.3
 django-stubs==5.2.9
@@ -7,6 +8,14 @@ djangorestframework==3.17.2
 djangorestframework-stubs==3.16.9
 drf-spectacular==0.29.0
 geoip2==4.8.0
+openai==3.3.1
+paramiko==3.5.1
 py-ip2region==3.0.6
+pycountry==26.2.16
+pydantic-core==2.46.4
 pyright==1.1.414
+python3-saml==1.16.0
 requests==2.32.4
+sshpubkeys==3.3.1
+sshtunnel==0.4.0
+websockets==11.0.3

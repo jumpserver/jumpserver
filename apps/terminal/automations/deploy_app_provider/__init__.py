@@ -18,37 +18,10 @@ from common.utils import get_logger
 from ops.ansible import JMSInventory, SuperPlaybookRunner, escape_jinja2_syntax
 from terminal.const import PublishStatus
 from terminal.models import AppProvider, VirtualAppPublication
-from terminal.utils.virtualapp import stage_image_archives
+from terminal.utils.virtualapp import default_panda_image, load_manifest, stage_image_archives
 
 logger = get_logger(__name__)
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-
-
-def load_manifest():
-    path = Path(settings.DATA_DIR) / 'virtualapp' / 'manifest.json'
-    try:
-        with path.open() as stream:
-            manifest = json.load(stream)
-    except FileNotFoundError:
-        return {}
-    if not isinstance(manifest, dict):
-        raise ValueError(gettext('Invalid virtual application offline manifest'))
-    for name in ('panda', 'docker'):
-        if name in manifest and not isinstance(manifest[name], dict):
-            raise ValueError(f'Invalid {name} offline resource')
-        for key, value in manifest.get(name, {}).items():
-            if key in ('image', 'architecture', 'image_id', 'file', 'sha256', 'version') and not isinstance(value, str):
-                raise ValueError(f'Invalid {name} offline {key}')
-    return manifest
-
-
-def default_panda_image():
-    try:
-        return load_manifest().get('panda', {}).get('image') or f'jumpserver/panda:{settings.VERSION}'
-    except (OSError, ValueError):
-        # Keep form metadata readable. Deployment validation reports the
-        # malformed local configuration, and staging must never ignore it.
-        return ''
 
 
 def stage_resources(run_dir, image):

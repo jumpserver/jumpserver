@@ -1,4 +1,6 @@
+import mmap
 import struct
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -85,6 +87,71 @@ class IpCityLookupTests(SimpleTestCase):
             self.assertEqual(city, gettext('Invalid address'))
             ip2region.assert_not_called()
             geoip.assert_not_called()
+
+    def test_bundled_databases_share_read_only_mappings(self) -> None:
+        for version, address in ((4, '120.235.190.31'), (6, '240e:3b7:3272:d8d0::1')):
+            with self.subTest(version=version), TemporaryDirectory() as directory, \
+                    patch.object(ip2region_utils, '__file__', str(Path(directory) / 'utils.py')):
+                path = Path(directory) / get_db_filename(version)
+                path.write_bytes(make_xdb(version))
+                database = ip2region_utils.load_ip2region_database(path, version)
+                try:
+                    buffer = database.c_buffer
+                    if not isinstance(buffer, mmap.mmap):
+                        self.fail('Expected a file-backed IP database')
+                    with memoryview(buffer) as view:
+                        self.assertTrue(view.readonly)
+                    with ThreadPoolExecutor(max_workers=8) as pool:
+                        regions = list(pool.map(database.search, [address] * 64))
+                    self.assertEqual(set(regions), {'中国|广东省|广州市|移动|CN'})
+                finally:
+                    database.close()
+                with self.assertRaises(ValueError):
+                    database.search(address)
+
+    def test_atomic_replacement_keeps_in_flight_lookups_valid(self) -> None:
+        with TemporaryDirectory() as directory, override_settings(DATA_DIR=directory), \
+                patch.object(ip2region_utils, '__file__', str(Path(directory) / 'utils.py')):
+            path = Path(directory) / get_db_filename(4)
+            path.write_bytes(make_xdb())
+            lookup = ip2region_utils.get_ip2region_searcher
+            lookup.cache_clear()
+            self.addCleanup(lookup.cache_clear)
+            previous = lookup(4)
+            self.addCleanup(previous.close)
+            replacement = path.with_suffix('.tmp')
+            replacement.write_bytes(make_xdb(city='深圳市'))
+            replacement.replace(path)
+            self.assertIs(lookup(4), previous)
+            lookup.cache_clear()
+            current = lookup(4)
+            self.addCleanup(current.close)
+            self.assertIn('广州市', previous.search('120.235.190.31'))
+            self.assertIn('深圳市', current.search('120.235.190.31'))
+
+    def test_mapping_failure_uses_same_validated_database(self) -> None:
+        with TemporaryDirectory() as directory, \
+                patch.object(ip2region_utils, '__file__', str(Path(directory) / 'utils.py')), \
+                patch.object(mmap, 'mmap', side_effect=OSError('mapping unavailable')), \
+                self.assertLogs(ip2region_utils.logger, level='WARNING'):
+            path = Path(directory) / get_db_filename(4)
+            path.write_bytes(make_xdb())
+            database = ip2region_utils.load_ip2region_database(path, 4)
+            self.assertIsInstance(database.c_buffer, bytes)
+            self.assertIn('广州市', database.search('120.235.190.31'))
+
+    def test_custom_database_survives_in_place_updates(self) -> None:
+        with TemporaryDirectory() as directory, override_settings(DATA_DIR=directory):
+            path = Path(directory) / 'system' / get_db_filename(4)
+            path.parent.mkdir()
+            path.write_bytes(make_xdb())
+            lookup = ip2region_utils.get_ip2region_searcher
+            lookup.cache_clear()
+            self.addCleanup(lookup.cache_clear)
+            database = lookup(4)
+            self.assertIsInstance(database.c_buffer, bytes)
+            path.write_bytes(b'')
+            self.assertIn('广州市', database.search('120.235.190.31'))
 
     def test_system_database_takes_precedence(self) -> None:
         for version in (4, 6):
