@@ -1,3 +1,5 @@
+from typing import TYPE_CHECKING
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -12,6 +14,10 @@ from common.utils import lazyproperty
 from orgs.utils import current_org, tmp_to_root_org
 from .role import Role
 from ..const import Scope
+
+if TYPE_CHECKING:
+    from orgs.models import Organization
+    from users.models.user._role import RoleMixin
 
 __all__ = ['RoleBinding', 'SystemRoleBinding', 'OrgRoleBinding']
 
@@ -56,7 +62,7 @@ class RoleBinding(JMSBaseModel):
         'orgs.Organization', related_name='role_bindings', blank=True, null=True,
         on_delete=models.CASCADE, verbose_name=_('Organization')
     )
-    objects = RoleBindingManager()
+    objects: RoleBindingManager = RoleBindingManager()
     objects_raw = models.Manager()
 
     class Meta:
@@ -134,14 +140,18 @@ class RoleBinding(JMSBaseModel):
         return Organization.objects.filter(id__in=org_ids)
 
     @classmethod
-    def get_user_has_the_perm_orgs(cls, perm, user):
+    def get_user_has_the_perm_orgs(
+        cls, perm: str, user: 'RoleMixin',
+    ) -> 'models.QuerySet[Organization] | list[Organization]':
         from orgs.models import Organization
 
         roles = Role.get_roles_by_perm(perm)
         with tmp_to_root_org():
-            bindings = list(cls.objects.root_all().filter(role__in=roles, user=user))
+            bindings = list(
+                cls.objects.root_all().filter(role__in=roles, user=user).values_list('scope', 'org_id')
+            )
 
-        system_bindings = [b for b in bindings if b.scope == Role.Scope.system.value]
+        has_system_binding = any(scope == Role.Scope.system.value for scope, _ in bindings)
         # 工作台仅限于自己加入的组织
         if perm == 'rbac.view_workbench':
             all_orgs = user.orgs.all().distinct()
@@ -152,10 +162,10 @@ class RoleBinding(JMSBaseModel):
             all_orgs = all_orgs.filter(id=Organization.DEFAULT_ID)
 
         # 有系统级别的绑定，就代表在所有组织有这个权限
-        if system_bindings:
+        if has_system_binding:
             orgs = all_orgs
         else:
-            org_ids = [b.org.id for b in bindings if b.org]
+            org_ids = [org_id for _, org_id in bindings if org_id is not None]
             orgs = all_orgs.filter(id__in=org_ids)
 
         orgs = cls.orgs_order_by_name(orgs)
@@ -169,7 +179,7 @@ class RoleBinding(JMSBaseModel):
             root_org.name = _('All organizations')
             has_root_org = True
 
-        if has_root_org and system_bindings:
+        if has_root_org and has_system_binding:
             orgs = [root_org, *list(orgs)]
         return orgs
 
