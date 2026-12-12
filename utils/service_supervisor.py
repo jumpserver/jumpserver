@@ -105,6 +105,19 @@ class Supervisor:
                 raise OSError(ctypes.get_errno(), 'Cannot become child subreaper')
 
     def start(self, services):
+        # Only siblings can share the publisher. Never give its descriptor
+        # to Gunicorn or the second (Ansible-only) worker.
+        names = {s['name'] for s in services}
+        worker = 'celery_combine' if 'celery_combine' in names else 'celery_default'
+        default_settings = os.getenv('DJANGO_SETTINGS_MODULE', 'jumpserver.settings') == 'jumpserver.settings'
+        if {'beat', worker} <= names and default_settings:
+            scheduler, publisher = socket.socketpair()
+            with scheduler, publisher:
+                self._launch(services, {'beat': scheduler.fileno(), worker: publisher.fileno()})
+        else:
+            self._launch(services, {})
+
+    def _launch(self, services, descriptors):
         for service in services:
             if self.stopping:
                 break
@@ -115,13 +128,19 @@ class Supervisor:
             # The launcher has already checked Django. Loading the URL tree
             # again would retain the Web API modules in every worker and Beat.
             env = None
+            pass_fds = ()
             if service['name'] in GROUPS['celery']:
                 env = dict(os.environ, CELERY_SKIP_CHECKS='1')
+                env.pop('JMS_BEAT_PUBLISH_FD', None)
+                if service['name'] in descriptors:
+                    fd = descriptors[service['name']]
+                    env['JMS_BEAT_PUBLISH_FD'] = str(fd)
+                    pass_fds = (fd,)
             with log_path.open('ab', buffering=0) as output:
                 service['started_at'] = time.time()
                 process = subprocess.Popen(
                     service['cmd'], cwd=service['cwd'], stdout=output,
-                    stderr=subprocess.STDOUT, start_new_session=True, env=env,
+                    stderr=subprocess.STDOUT, start_new_session=True, env=env, pass_fds=pass_fds,
                 )
             self.children.append((service, process))
             pid_path.write_text(str(process.pid))
