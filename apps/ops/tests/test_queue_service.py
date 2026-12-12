@@ -7,7 +7,7 @@ from celery.concurrency.thread import TaskPool
 
 from common.management.commands.services import command
 from common.management.commands.services.services.celery_base import CeleryBaseService
-from ops.celery import register_monitor_control
+from ops.celery import app as celery_app, register_monitor_control
 from ops.celery.const import QUEUE_THREAD_POOL
 from ops.celery.monitor_control import pool_name
 from ops.celery.queue_pool import QueueThreadPool
@@ -15,6 +15,9 @@ from ops.celery.utils import get_celery_status
 
 
 class QueueServiceTests(TestCase):
+    def test_vault_tasks_are_imported_independently_of_django_url_checks(self) -> None:
+        self.assertIn('accounts.tasks.vault', celery_app.loader.default_modules)
+
     def test_isolated_worker_uses_one_supervised_service_and_process_local_pool(self) -> None:
         for size, combine in [('large', '0'), ('small', '0'), ('large', '1')]:
             with (
