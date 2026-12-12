@@ -1,6 +1,8 @@
 import json
 from collections import defaultdict
+from copy import deepcopy
 
+from django.apps import apps
 from django.conf import settings
 from django.utils.functional import lazy
 from django.utils.translation import gettext as _
@@ -77,16 +79,22 @@ class AllTypes(ChoicesMixin):
         return settings.LANGUAGE_CODE
 
     @classmethod
-    def load_automation_methods(cls, language=None):
+    def load_automation_methods(cls, language: str | None = None) -> list[dict]:
         from assets.automations import methods as asset
         from assets.models import PlatformPackage
         from accounts.automations import methods as account
 
         language = cls.get_automation_methods_language(language)
-        return \
-            asset.get_platform_automation_methods(asset.BASE_DIR, language) + \
-            account.get_platform_automation_methods(account.BASE_DIR, language) + \
-            PlatformPackage.get_all_automation_methods(lang=language)
+        if not apps.ready and language == settings.LANGUAGE_CODE:
+            # Both modules have already parsed and validated their default
+            # manifests. Keep the public lists independent of the runtime cache.
+            methods = deepcopy(asset.platform_automation_methods + account.platform_automation_methods)
+        else:
+            methods = (
+                asset.get_platform_automation_methods(asset.BASE_DIR, language)
+                + account.get_platform_automation_methods(account.BASE_DIR, language)
+            )
+        return methods + PlatformPackage.get_all_automation_methods(lang=language)
 
     @classmethod
     def get_automation_methods(cls, language=None, reload=False):

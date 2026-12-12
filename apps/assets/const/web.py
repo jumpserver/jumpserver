@@ -1,9 +1,26 @@
+from django.apps import apps
 from django.utils.translation import gettext_lazy as _
 
 from .base import BaseType
 
 
 WEB_ADVANCED_FIELDS = ('script', 'success_selector', 'interactive_selector')
+
+
+_startup_web_types: tuple[str, ...] | None = None
+
+
+def _get_web_types() -> tuple[str, ...]:
+    from assets.models import Platform
+
+    global _startup_web_types
+    # Several serializers evaluate their choices while apps are loading.
+    # Cache only successful reads and always query live data after startup.
+    if not apps.ready and _startup_web_types is not None:
+        return _startup_web_types
+    types = tuple(Platform.objects.filter(category='web').values_list('type', flat=True))
+    _startup_web_types = None if apps.ready else types
+    return types
 
 
 class WebTypes(BaseType):
@@ -47,13 +64,10 @@ class WebTypes(BaseType):
         }
 
     @classmethod
-    def get_choices(cls):
+    def get_choices(cls) -> list[tuple[str, str]]:
         choices = list(super().get_choices())
         try:
-            from assets.models import Platform
-            dynamic_types = list(
-                Platform.objects.filter(category='web').values_list('type', flat=True)
-            )
+            dynamic_types = _get_web_types()
         except Exception:
             return choices
 
