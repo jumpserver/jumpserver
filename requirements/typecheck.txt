@@ -1,6 +1,6 @@
 celery==5.6.0
 celery-types==0.26.0
-django==5.2.17
+django==5.2.20
 django-filter==24.3
 django-stubs==5.2.9
 djangorestframework==3.17.2
