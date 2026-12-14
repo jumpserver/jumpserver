@@ -1,51 +1,8 @@
-from bs4 import BeautifulSoup
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
 
-from common.utils import convert_html_to_markdown
 from ..models import MessageContent
-
-
-def _normalize_legacy_ticket_html(message):
-    soup = BeautifulSoup(message or '', 'html.parser')
-    container = soup.select_one('.ticket-container')
-    if not container or container.select_one('ul.field-list'):
-        return message
-
-    cards = container.select('div.card')
-    if not cards:
-        return message
-
-    title = container.select_one('h1.title')
-    if title and getattr(title.find_next_sibling(), 'name', None) != 'hr':
-        title.insert_after(soup.new_tag('hr'))
-
-    for card in cards:
-        field_groups = card.select('p.field-group')
-        if not field_groups:
-            continue
-
-        field_list = soup.new_tag('ul', attrs={'class': 'field-list'})
-        for group in field_groups:
-            item = soup.new_tag('li', attrs={'class': 'field-group'})
-            name = group.select_one('.field-name strong')
-            value = group.select_one('.field-value')
-            if name:
-                name['class'] = 'field-name'
-                item.append(name.extract())
-            if value:
-                item.append(' ')
-                item.append(value.extract())
-            field_list.append(item)
-
-        field_groups[0].insert_before(field_list)
-        for group in field_groups:
-            group.decompose()
-
-        if getattr(card.find_next_sibling(), 'name', None) != 'hr':
-            card.insert_after(soup.new_tag('hr'))
-
-    return str(soup)
+from ..rendering import render_site_message
 
 
 class SenderMixin(ModelSerializer):
@@ -72,11 +29,7 @@ class MessageContentSerializer(SenderMixin, ModelSerializer):
 
     @staticmethod
     def get_message(site_msg) -> str:
-        message = site_msg.message or ''
-        # The popup also renders native Markdown. Only HTML needs conversion.
-        if '<' not in message:
-            return message
-        return convert_html_to_markdown(_normalize_legacy_ticket_html(message))
+        return render_site_message(site_msg.message or '')
 
 
 class SiteMessageSerializer(SenderMixin, ModelSerializer):
