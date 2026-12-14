@@ -19348,6 +19348,22 @@ msgstr "流程图"
 msgid "Connection details"
 msgstr "连接明细"
 
+#: tickets/serializers/ticket/ticket.py:118
+msgid "My tasks"
+msgstr "我的待办"
+
+#: tickets/serializers/ticket/ticket.py:120
+msgid "Execution mode"
+msgstr "执行模式"
+
+#: tickets/serializers/ticket/ticket.py:122
+msgid "Source ticket"
+msgstr "来源工单"
+
+#: tickets/serializers/ticket/ticket.py:123
+msgid "Reapply action"
+msgstr "重新申请操作"
+
 #: tickets/serializers/ticket/ticket.py:123
 #: tickets/serializers/ticket/ticket.py:303
 msgid "Attachments"

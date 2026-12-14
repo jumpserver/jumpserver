@@ -88,7 +88,7 @@ class TicketRequestItemsField(serializers.SerializerMethodField):
 
 
 class TicketSerializer(OrgResourceModelSerializerMixin):
-    applicant = ObjectRelatedField(read_only=True, attrs=('id', 'name', 'username'))
+    applicant = ObjectRelatedField(read_only=True, attrs=('id', 'name', 'username'), label=_('Applicant'))
     type = LabeledChoiceField(choices=TicketType.choices, read_only=True, label=_('Type'))
     status = LabeledChoiceField(
         choices=TicketStatus.choices, read_only=True,
@@ -114,13 +114,13 @@ class TicketSerializer(OrgResourceModelSerializerMixin):
         read_only=True, attrs=('id', 'name'), label=_('Ticket flow')
     )
 
-    workflow_instance = serializers.SerializerMethodField()
-    my_tasks = serializers.SerializerMethodField()
+    workflow_instance = serializers.SerializerMethodField(label=_('Workflow instance'))
+    my_tasks = serializers.SerializerMethodField(label=_('My tasks'))
     request_items = TicketRequestItemsField(label=_('Request parameters'))
-    execution_mode = serializers.SerializerMethodField()
-    result = serializers.SerializerMethodField()
-    source_ticket = serializers.SerializerMethodField()
-    reapply_action = serializers.SerializerMethodField()
+    execution_mode = serializers.SerializerMethodField(label=_('Execution mode'))
+    result = serializers.SerializerMethodField(label=_('Result'))
+    source_ticket = serializers.SerializerMethodField(label=_('Source ticket'))
+    reapply_action = serializers.SerializerMethodField(label=_('Reapply action'))
     attachments = serializers.SerializerMethodField(label=_('Attachments'))
 
     def get_attachments(self, obj):
