@@ -24,9 +24,9 @@ BOOTSTRAP_TOKEN:
 # SYSLOG_ADDR: 'syslog.example.com:514'
 # SYSLOG_FACILITY: user
 # SYSLOG_SOCKTYPE: 2  # 1 = TCP, 2 = UDP
+# SYSLOG_TIMEOUT: 3  # TCP/TLS timeout in seconds / TCP 或 TLS 超时时间（秒）
 # SYSLOG_USE_SSL: false
 # SYSLOG_SSL_VERIFY: true
-# SYSLOG_SSL_TIMEOUT: 3  # seconds / 秒
 # PEM file paths visible to JumpServer. Files under data/certs are used if present.
 # Without a CA file, use system trust. Client certificate and key are for mTLS.
 # 填写 JumpServer 进程可读取的 PEM 文件路径。默认查找项目 data/certs 下的同名文件。
