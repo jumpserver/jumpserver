@@ -205,6 +205,10 @@ class TicketSerializer(OrgResourceModelSerializerMixin):
             'attachments',
         ]
         fields = fields_small + fields_m2m + read_only_fields
+        fields_unexport = [
+            'workflow_instance', 'my_tasks', 'request_data', 'execution_mode',
+            'result', 'source_ticket', 'reapply_action', 'attachments',
+        ]
         extra_kwargs = {}
 
     def __init__(self, *args, **kwargs):
