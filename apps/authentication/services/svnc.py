@@ -28,9 +28,12 @@ def get_svnc_credentials(token: 'ConnectionToken', caller: 'User | None', accoun
         raise PermissionDenied(_('This component cannot retrieve the SVNC agent credentials.'))
     password = account.get('secret')
     if (getattr(token.account_object, 'secret_type', None) != SecretType.PASSWORD or
-            account.get('username') != 'vncuser' or not isinstance(password, str) or len(password) < 16 or
+            account.get('username') != 'vncuser' or not isinstance(password, str) or len(password) < 8 or
             len(password.encode('utf-8')) > 1024 or any(unicodedata.category(c) == 'Cc' for c in password)):
-        raise ValidationError(_('Select the authorized vncuser password account for SVNC.'))
+        raise ValidationError({
+            'code': 'svnc_invalid_credentials',
+            'detail': _('Select the authorized vncuser password account for SVNC.'),
+        })
     asset = token.asset
     protocol = asset.platform.protocols.filter(name=Protocol.svnc).first()
     if (asset.org_id != token.org_id or not protocol or not asset.protocols.filter(name=Protocol.svnc).exists()):

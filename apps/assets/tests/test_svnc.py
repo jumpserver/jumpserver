@@ -17,7 +17,7 @@ from assets.serializers.platform import PlatformProtocolSerializer
 from authentication.models import ConnectionToken
 from authentication.serializers import ConnectionTokenSecretSerializer
 from authentication.services.connection_token import ConnectionTokenService, get_connection_token_secret
-from authentication.services.svnc import desktop_password
+from authentication.services.svnc import desktop_password, get_svnc_credentials
 from orgs.mixins.serializers import OrgResourceModelSerializerMixin
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
@@ -205,6 +205,22 @@ class SVNCWebTests(SimpleTestCase):
         self.assertEqual(desktop_password('test-access-password-A'), 'dcEgwzCN')
         self.assertEqual(desktop_password('test-access-password-B'), 'ExJCB0Xb')
         self.assertEqual(desktop_password('长口令测试-1234567890AB'), '9sXnYaKC')
+
+    def test_svnc_password_limits(self) -> None:
+        asset = Mock(org_id='org')
+        asset.platform.protocols.filter.return_value.first.return_value.setting = {}
+        token = Mock(asset=asset, org_id='org', connect_method='web_gui')
+        token.account_object.secret_type = SecretType.PASSWORD
+        caller = Mock(is_service_account=True, terminal=Mock(type='koko', is_deleted=False, is_active=True))
+        for password in ('12345678', '连接密码测试八位', 'a' * 1024):
+            result = get_svnc_credentials(token, caller, {'username': 'vncuser', 'secret': password})
+            self.assertEqual(result['vnc_password'], desktop_password(password))
+        for password in ('1234567', '连接密码测试七', 'a' * 1025, '12345678\n'):
+            with self.assertRaises(ValidationError) as error:
+                get_svnc_credentials(token, caller, {'username': 'vncuser', 'secret': password})
+            detail = error.exception.detail
+            assert isinstance(detail, dict)
+            self.assertEqual(detail['code'], 'svnc_invalid_credentials')
 
     def test_component_credentials_are_distinct_and_scoped(self):
         platform = Mock()
