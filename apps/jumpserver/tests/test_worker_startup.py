@@ -27,6 +27,7 @@ CONFIG.DEBUG = CONFIG.DEBUG_DEV = False
 test = unittest.TestCase()
 queue = sys.argv[1]
 sys.argv = sys.argv[2:]
+embed_beat = '--jms-embed-beat' in sys.argv
 with patch.object(django_ready, 'send'), patch.object(Worker, 'start', autospec=True) as start:
     with test.assertRaises(SystemExit) as exit:
         main()
@@ -41,6 +42,8 @@ with patch.object(django_ready, 'send'), patch.object(Worker, 'start', autospec=
     test.assertTrue(worker.options['without_mingle'])
     test.assertEqual(os.environ['CELERY_SKIP_CHECKS'], 'true')
     test.assertIn('ops.celery.monitor_control', sys.modules)
+    test.assertNotIn('--jms-embed-beat', sys.argv)
+    test.assertEqual('ops.celery.beat_leader' in sys.modules, embed_beat)
     test.assertFalse({'celery.bin.celery', 'flower', 'prompt_toolkit', 'ldap', 'django_auth_ldap'} & sys.modules.keys())
 
 from django.conf import settings
@@ -88,6 +91,26 @@ class WorkerStartupTests(SimpleTestCase):
                     cwd=Path(instance.cwd), capture_output=True, text=True, timeout=30,
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_embedded_beat_follows_default_queue(self) -> None:
+        from common.management.commands.services.command import Services
+
+        for enabled in (False, True):
+            with self.subTest(enabled=enabled), patch.dict(os.environ, CELERY_EMBED_BEAT=str(int(enabled))):
+                self.assertEqual(Services.beat in Services.task_services(), not enabled)
+                for service, embedded in (
+                    (CeleryDefaultService, enabled), (CeleryAnsibleService, False), (CeleryCombineService, enabled),
+                ):
+                    self.assertEqual('--jms-embed-beat' in service(name='w').cmd, embedded)
+
+        with patch.dict(os.environ, SERVER_HOSTNAME='test-worker', CELERY_EMBED_BEAT='1'):
+            instance = CeleryDefaultService(name='test-worker')
+            instance.num = 3
+            result = subprocess.run(
+                [sys.executable, '-c', WORKER_PROBE, 'celery', *instance.cmd[2:]],
+                cwd=Path(instance.cwd), capture_output=True, text=True, timeout=30,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_beat_skips_system_checks(self) -> None:
         # Beat starts only after `jms` ran checks; running them again imports every URLconf.

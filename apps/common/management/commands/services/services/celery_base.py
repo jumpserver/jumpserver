@@ -7,6 +7,11 @@ from .base import BaseService
 from ..hands import APPS_DIR, CELERY_WORKER_COUNT
 
 
+def embedded_beat_enabled() -> bool:
+    """Run Beat inside the worker that consumes the default queue instead of its own process."""
+    return os.environ.get('CELERY_EMBED_BEAT', '0') == '1'
+
+
 class CeleryBaseService(BaseService):
 
     def __init__(self, queue, **kwargs):
@@ -39,6 +44,8 @@ class CeleryBaseService(BaseService):
             '-n', f'{self.queue}@{server_hostname}',
             '--without-mingle',
         ]
+        if embedded_beat_enabled() and 'celery' in self.queue.split(','):
+            cmd.append('--jms-embed-beat')
         return cmd
 
     @property

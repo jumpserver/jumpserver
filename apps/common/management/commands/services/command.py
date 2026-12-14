@@ -53,6 +53,10 @@ class Services(TextChoices):
 
     @classmethod
     def task_services(cls):
+        from .services.celery_base import embedded_beat_enabled
+
+        if embedded_beat_enabled():
+            return cls.celery_services()
         return cls.celery_services() + [cls.beat]
 
     @classmethod
