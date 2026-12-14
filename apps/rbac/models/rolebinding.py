@@ -1,3 +1,5 @@
+from collections.abc import Collection, Iterable
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -18,11 +20,37 @@ __all__ = ['RoleBinding', 'SystemRoleBinding', 'OrgRoleBinding']
 
 class RoleBindingManager(models.Manager):
 
-    def bulk_create(self, objs, batch_size=None, ignore_conflicts=False):
-        objs = super().bulk_create(objs, batch_size=batch_size, ignore_conflicts=ignore_conflicts)
-        for i in objs:
-            post_save.send(i.__class__, instance=i, created=True)
-        return objs
+    def bulk_create(
+        self,
+        objs: Iterable["RoleBinding"],
+        batch_size: int | None = None,
+        ignore_conflicts: bool = False,
+        update_conflicts: bool = False,
+        update_fields: Collection[str] | None = None,
+        unique_fields: Collection[str] | None = None,
+    ) -> list["RoleBinding"]:
+        objs = list(objs)
+        if not objs:
+            return objs
+
+        created = super().bulk_create(
+            objs, batch_size=batch_size, ignore_conflicts=ignore_conflicts,
+            update_conflicts=update_conflicts, update_fields=update_fields,
+            unique_fields=unique_fields,
+        )
+        for obj in created:
+            # Other receivers still need post_save; RBAC cache invalidation
+            # is deferred and done once per affected user below.
+            post_save.send(
+                sender=obj.__class__, instance=obj, created=True,
+                from_bulk_create=True,
+            )
+
+        from users.models import User
+        User.expire_users_rbac_perms_cache_by_ids(
+            {obj.user_id for obj in created}
+        )
+        return created
 
     def get_queryset(self):
         queryset = super(RoleBindingManager, self).get_queryset()
