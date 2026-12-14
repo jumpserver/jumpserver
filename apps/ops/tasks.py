@@ -13,7 +13,7 @@ from common.const.crontab import CRONTAB_AT_AM_TWO
 from common.utils import get_logger, get_object_or_none, get_log_keep_day
 from ops.celery import app
 from ops.const import Types
-from ops.serializers.job import JobExecutionSerializer
+from ops.variables import normalize_job_parameters
 from orgs.utils import tmp_to_org, tmp_to_root_org
 from .celery.decorator import (
     register_as_period_task, after_app_ready_start
@@ -59,7 +59,7 @@ def _run_ops_job_execution(execution):
         "Execute scheduled adhoc and playbooks, periodically invoking the task for execution"
     )
 )
-def run_ops_job(job_id):
+def run_ops_job(job_id: str) -> None:
     with tmp_to_root_org():
         job = get_object_or_none(Job, id=job_id)
     if not job:
@@ -71,7 +71,7 @@ def run_ops_job(job_id):
         execution = job.create_execution()
         execution.creator = job.creator
         if job.periodic_variable:
-            execution.parameters = JobExecutionSerializer().validate_parameters(job.periodic_variable)
+            execution.parameters = normalize_job_parameters(job.periodic_variable)
         try:
             execution.set_celery_id()
             execution.save()

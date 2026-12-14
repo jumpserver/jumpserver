@@ -8,7 +8,7 @@ import uuid
 from collections import defaultdict
 from datetime import timedelta, datetime
 from functools import cached_property, partial
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from celery import current_task
 from django.conf import settings
@@ -25,10 +25,9 @@ from accounts.models import Account
 from acls.models import CommandFilterACL, DataMaskingRule, LoginAssetACL
 from assets.const import Protocol
 from assets.models import Asset
-from assets.automations.base.manager import SSHTunnelManager
 from common.db.encoder import ModelJSONFieldEncoder
 from ops.ansible import (
-    JMSInventory, AdHocRunner, PlaybookRunner, TaskLogCallback, UploadFileRunner,
+    JMSInventory, DefaultCallback, TaskLogCallback,
     escape_jinja2_syntax, neutralize_jinja2_syntax, quote_ansible_module_arg,
 )
 
@@ -47,11 +46,10 @@ from perms.models import AssetPermission
 from perms.const import ActionChoices
 from perms.utils.asset_perm import PermAssetDetailUtil
 from perms.utils import UserPermAssetUtil
-from terminal.notifications import CommandExecutionAlert
-from terminal.notifications import CommandWarningMessage
 from terminal.const import RiskLevelChoices
 
 if TYPE_CHECKING:
+    from ops.ansible.runner import AdHocRunner, PlaybookRunner, UploadFileRunner
     from users.models import User
 
 
@@ -463,7 +461,9 @@ class JobExecution(JMSOrgBaseModel):
 
         return module, shell
 
-    def get_runner(self):
+    def get_runner(self) -> "AdHocRunner | PlaybookRunner | UploadFileRunner":
+        from ops.ansible.runner import AdHocRunner, PlaybookRunner, UploadFileRunner
+
         inv = self.inventory
         inv.write_to_file(self.inventory_path)
         self.summary = self.result = {"excludes": {}}
@@ -590,7 +590,9 @@ class JobExecution(JMSOrgBaseModel):
         task_id = current_task.request.root_id
         self.task_id = task_id
 
-    def match_command_group(self, acl, asset):
+    def match_command_group(self, acl: CommandFilterACL, asset: Asset) -> bool:
+        from terminal.notifications import CommandExecutionAlert, CommandWarningMessage
+
         for cg in acl.command_groups.all():
             matched, __ = cg.match(self.rendered_args)
             if matched:
@@ -634,7 +636,9 @@ class JobExecution(JMSOrgBaseModel):
                     return True
         return False
 
-    def check_command_acl(self):
+    def check_command_acl(self) -> None:
+        from terminal.notifications import CommandExecutionAlert
+
         for asset in self.inventory.assets:
             acls = CommandFilterACL.filter_queryset(
                 user=self.creator,
@@ -726,7 +730,9 @@ class JobExecution(JMSOrgBaseModel):
         self.check_assets_perms()
         self.check_assets_acls()
 
-    def start(self, **kwargs):
+    def start(self, **kwargs: Any) -> DefaultCallback | None:
+        from assets.automations.base.manager import SSHTunnelManager
+
         self.date_start = timezone.now()
         self.set_celery_id()
         self.save()

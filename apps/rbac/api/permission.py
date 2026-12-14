@@ -3,7 +3,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from common.api import JMSModelViewSet
-from common.tree import TreeNodeSerializer
+from common.serializers.common import TreeNodeSerializer
 from ..models import Permission, Role
 from ..serializers import PermissionSerializer
 

@@ -1,10 +1,11 @@
+from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
-from rest_framework.serializers import ValidationError
+from rest_framework.exceptions import ValidationError
 
 from common.db.models import JMSBaseModel
 from common.tree import TreeNode
-from common.utils import lazyproperty, settings, get_logger
+from common.utils import get_logger, lazyproperty
 
 logger = get_logger(__name__)
 

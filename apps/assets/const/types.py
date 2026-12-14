@@ -1,5 +1,6 @@
 import json
 from collections import defaultdict
+from threading import RLock
 
 from django.conf import settings
 from django.utils.functional import lazy
@@ -26,7 +27,8 @@ class AllTypes(ChoicesMixin):
         DirectoryTypes
     ]
     _category_constrains = {}
-    _automation_methods_by_language = {}
+    _automation_methods_by_language: dict[str, list[dict]] = {}
+    _automation_methods_lock = RLock()
 
     @classmethod
     def choices(cls):
@@ -67,13 +69,13 @@ class AllTypes(ChoicesMixin):
         return constraints.get('protocols')[0]['name']
 
     @classmethod
-    def get_automation_methods_language(cls, language=None):
+    def get_automation_methods_language(cls, language: str | None = None) -> str:
         if language:
             return language
 
         request = get_current_request()
         if request is not None:
-            return request.LANGUAGE_CODE
+            return request.LANGUAGE_CODE or settings.LANGUAGE_CODE
         return settings.LANGUAGE_CODE
 
     @classmethod
@@ -89,16 +91,18 @@ class AllTypes(ChoicesMixin):
             PlatformPackage.get_all_automation_methods(lang=language)
 
     @classmethod
-    def get_automation_methods(cls, language=None, reload=False):
+    def get_automation_methods(cls, language: str | None = None, reload: bool = False) -> list[dict]:
         language = cls.get_automation_methods_language(language)
-        if reload or language not in cls._automation_methods_by_language:
-            cls._automation_methods_by_language[language] = cls.load_automation_methods(language)
-        return cls._automation_methods_by_language[language]
+        with cls._automation_methods_lock:
+            if reload or language not in cls._automation_methods_by_language:
+                cls._automation_methods_by_language[language] = cls.load_automation_methods(language)
+            return cls._automation_methods_by_language[language]
 
     @classmethod
-    def reload_automation_methods(cls, language=None):
-        cls._automation_methods_by_language = {}
-        return cls.get_automation_methods(language=language, reload=True)
+    def reload_automation_methods(cls, language: str | None = None) -> list[dict]:
+        with cls._automation_methods_lock:
+            cls._automation_methods_by_language.clear()
+            return cls.get_automation_methods(language=language)
 
     @classmethod
     def set_automation_methods(cls, category, tp_name, constraints):

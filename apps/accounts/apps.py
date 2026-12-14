@@ -6,7 +6,7 @@ class AccountsConfig(AppConfig):
     name = 'accounts'
     verbose_name = 'App Accounts'
 
-    def ready(self):
+    def ready(self) -> None:
         from . import signal_handlers  # noqa
-        from . import tasks  # noqa
+        from .tasks import vault  # noqa: F401 - register after account models are loaded
         from .credential_client import audit_signals  # noqa

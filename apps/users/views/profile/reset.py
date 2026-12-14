@@ -17,7 +17,7 @@ from common.auth.cache import (
     PASSWORD_PREVIEW_KEY, PASSWORD_PREVIEW_VERIFIED_KEY,
     PASSWORD_PREVIEW_USER_SEND_AT_KEY, get_password_preview,
 )
-from common.const.choices import COUNTRY_CALLING_CODES
+from common.const.choices import get_country_phone_choices
 from common.utils import FlashMessageUtil, get_object_or_none, random_string
 from common.utils.verify_code import SendAndVerifyCodeUtil
 from users.notifications import ResetPasswordSuccessMsg
@@ -105,7 +105,7 @@ class UserForgotPasswordView(FormView):
             validate_backends.append(sms_backend)
         return {'validate_backends': validate_backends}
 
-    def get_context_data(self, has_phone=False, **kwargs):
+    def get_context_data(self, has_phone: bool = False, **kwargs: object) -> dict:
         context = super().get_context_data(**kwargs)
         form = context['form']
 
@@ -113,7 +113,7 @@ class UserForgotPasswordView(FormView):
         for k, v in cleaned_data.items():
             if v:
                 context[k] = v
-        context['countries'] = COUNTRY_CALLING_CODES
+        context['countries'] = get_country_phone_choices()
         context['form_type'] = 'email'
         context['XPACK_ENABLED'] = settings.XPACK_ENABLED
         validate_backends = self.get_validate_backends_context(has_phone)

@@ -7,6 +7,7 @@ from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as filters
 from rest_framework import viewsets
 from rest_framework.decorators import action
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
 
@@ -19,6 +20,7 @@ from terminal.serializers import (
     AppProviderSerializer, AppProviderContainerSerializer,
     AppProviderDeploymentSerializer,
 )
+from terminal.serializers.virtualapp_provider import validate_deployment
 from terminal.tasks import run_app_provider_deployment, run_app_provider_deployments
 
 __all__ = ['AppProviderViewSet', 'AppProviderDeploymentViewSet']
@@ -174,13 +176,13 @@ class AppProviderDeploymentViewSet(viewsets.ModelViewSet):
             raise
 
     @transaction.atomic
-    def create(self, request, *args, **kwargs):
+    def create(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         provider = AppProvider.objects.select_for_update().get(pk=serializer.validated_data['provider'].pk)
         if provider.deployments.filter(publication__isnull=True, status__in=('pending', 'running')).exists():
             raise ValidationError({'provider': _('A deployment is already pending or running for this provider')})
-        provider.validate_deployment()
+        validate_deployment(provider)
         instance = serializer.save(provider=provider)
         instance.save_task(instance.id)
         transaction.on_commit(lambda: self.start_deploy(instance))

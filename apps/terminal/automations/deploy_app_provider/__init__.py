@@ -203,10 +203,11 @@ class DeployAppProviderManager:
             yaml.safe_dump(plays, f, default_flow_style=False, allow_unicode=True, sort_keys=False)
         return path
 
-    def run(self):
+    def run(self) -> None:
         try:
             if not self.deployment.publication_id:
-                self.provider.deploy_options = self.provider.validate_deployment()
+                from terminal.serializers.virtualapp_provider import validate_deployment
+                self.provider.deploy_options = validate_deployment(self.provider)
             runner = SuperPlaybookRunner(
                 inventory=self.generate_inventory(),
                 playbook=self.generate_playbook(),

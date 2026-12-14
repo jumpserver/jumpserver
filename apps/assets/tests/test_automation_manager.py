@@ -51,3 +51,23 @@ class PlaybookPrepareMixinTestCase(SimpleTestCase):
         self.assertFalse(enabled)
         self.assertEqual(self.manager.summary['error_assets'], 1)
         self.assertEqual(self.manager.result['error_assets'], ['asset'])
+
+
+class AutomationParameterTests(SimpleTestCase):
+    def test_choices_survive_lazy_serializer_creation(self) -> None:
+        from common.serializers.dynamic import automation_params_serializer
+
+        choices = ['ssh', 'winrm']
+        method = {
+            'id': 'example', 'params': [
+                {'name': 'protocol', 'type': 'choice', 'choices': choices},
+            ],
+        }
+        serializer = automation_params_serializer(method)
+        self.assertIsNotNone(serializer)
+        self.assertIs(serializer, automation_params_serializer(method))
+        self.assertEqual(method['params'][0]['choices'], choices)
+        self.assertIsNone(automation_params_serializer({'id': 'empty'}))
+        if serializer is not None:
+            self.assertTrue(serializer(data={'protocol': 'ssh'}).is_valid())
+            self.assertFalse(serializer(data={'protocol': 'invalid'}).is_valid())

@@ -17,7 +17,7 @@ from common.utils.connection import RedisPubSub
 from common.utils.verify_code import VERIFY_CODE_TASKS
 from jumpserver.utils import get_current_request
 from orgs.utils import get_current_org_id, set_current_org
-from .ansible.runner import interface
+from .ansible.interface import interface
 from .celery import app
 from .models import CeleryTaskExecution, CeleryTask, Job
 

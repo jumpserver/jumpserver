@@ -81,8 +81,8 @@ class AppletUpgradeTests(SimpleTestCase):
 
         self.assertIn(str(self.media_dir / 'applets' / 'dbeaver'), str(raised.exception))
 
-    def test_fresh_install_includes_dbx_without_reintroducing_dbeaver(self):
-        with patch.object(Applet, 'install_from_dir') as install:
+    def test_fresh_install_includes_dbx_without_reintroducing_dbeaver(self) -> None:
+        with patch('terminal.utils.app_packages.install_applet') as install:
             install_or_update_builtin_applets()
 
         names = [Path(call.args[0]).name for call in install.call_args_list]

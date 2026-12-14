@@ -1,14 +1,14 @@
 import uuid
 
-from celery import current_task
+from celery import Task, current_task
 from django.db import models
+from django.utils.module_loading import import_string
 from django.utils.translation import gettext_lazy as _
 
 from accounts.const import AutomationTypes as AccountAutomationTypes
 from assets.const import AutomationTypes
 from assets.models.asset import Asset
 from assets.models.node import Node
-from assets.tasks import execute_asset_automation_task
 from common.const.choices import Trigger, Status
 from common.db.fields import EncryptJsonDictTextField
 from ops.mixin import PeriodTaskModelMixin
@@ -75,9 +75,12 @@ class BaseAutomation(PeriodTaskModelMixin, JMSOrgBaseModel):
         assets = self.get_all_assets().prefetch_related("platform")
         return assets.group_by_platform()
 
+    # Resolve the task only after model registration to avoid importing task packages here.
+    execute_task_path = 'assets.tasks.execute_asset_automation_task'
+
     @property
-    def execute_task(self):
-        return execute_asset_automation_task
+    def execute_task(self) -> Task:
+        return import_string(self.execute_task_path)
 
     def get_register_task(self):
         name = f"automation_{self.type}_strategy_period_{str(self.id)[:8]}"

@@ -6,6 +6,7 @@ from django.core.files.storage import default_storage
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 from private_storage.fields import PrivateImageField
+from rest_framework.exceptions import ValidationError
 
 from assets.const import AllTypes, Category, HostTypes, Protocol, SuMethodChoices
 from assets.icons import CATEGORY_ICONS, PLATFORM_ICONS, TYPE_ICONS, BUILTIN_ICONS, icon_url
@@ -55,8 +56,7 @@ class PlatformPackage(JMSBaseModel):
         return os.path.isfile(os.path.join(source_dir, 'platform.yml'))
 
     @classmethod
-    def load_manifest(cls, source_dir):
-        from rest_framework.serializers import ValidationError
+    def load_manifest(cls, source_dir: str) -> dict | None:
         from common.utils.yml import yaml_load_with_i18n
 
         path = os.path.join(source_dir, 'platform.yml')
@@ -71,10 +71,9 @@ class PlatformPackage(JMSBaseModel):
             })
 
     @classmethod
-    def load_automation_methods(cls, source_dir, lang=None):
-        from rest_framework.serializers import ValidationError
+    def load_automation_methods(cls, source_dir: str, lang: str | None = None) -> list[dict]:
         from assets.automations.methods import (
-            check_platform_method, check_platform_methods, generate_serializer,
+            check_platform_method, check_platform_methods,
         )
         from assets.utils.platform_package import is_ignored_pkg_path
         from common.utils.yml import yaml_load_with_i18n
@@ -115,7 +114,6 @@ class PlatformPackage(JMSBaseModel):
                     ).format(action)
                 })
             manifest['dir'] = action_dir
-            manifest['params_serializer'] = generate_serializer(manifest)
             methods.append(manifest)
         check_platform_methods(methods)
         return methods
@@ -183,8 +181,7 @@ class PlatformPackage(JMSBaseModel):
         return defaults
 
     @classmethod
-    def validate_automation_methods(cls, source_dir, platform_data=None):
-        from rest_framework.serializers import ValidationError
+    def validate_automation_methods(cls, source_dir: str, platform_data: dict | None = None) -> list[dict]:
 
         methods = cls.load_automation_methods(source_dir)
         if not platform_data:
@@ -222,8 +219,7 @@ class PlatformPackage(JMSBaseModel):
         return methods
 
     @classmethod
-    def validate(cls, source_dir):
-        from rest_framework.serializers import ValidationError
+    def validate(cls, source_dir: str) -> dict | None:
 
         data = cls.load_manifest(source_dir)
         if not data:
@@ -243,8 +239,7 @@ class PlatformPackage(JMSBaseModel):
         return data
 
     @classmethod
-    def prepare_platform_data(cls, source_dir, data):
-        from rest_framework.serializers import ValidationError
+    def prepare_platform_data(cls, source_dir: str, data: dict) -> tuple[dict, str]:
 
         if data['category'] not in [Category.CUSTOM, Category.WEB]:
             raise ValidationError({
@@ -266,32 +261,6 @@ class PlatformPackage(JMSBaseModel):
             'automation': {**automation, **(data.get('automation') or {})},
         }
         return data, tp
-
-    @classmethod
-    def sync_platform(cls, source_dir, instance=None, created_by=''):
-        from assets.models import PlatformAutomation
-        from assets.serializers.platform import PlatformSerializer
-
-        data = cls.load_manifest(source_dir)
-        if not data:
-            return None
-        data, tp = cls.prepare_platform_data(source_dir, data)
-        automation_data = data.get('automation') or {}
-        serializer = PlatformSerializer(data=data, instance=instance)
-        if tp not in serializer.fields['type'].choices:
-            serializer.add_type_choices(tp, tp)
-        serializer.is_valid(raise_exception=True)
-        platform = serializer.save()
-        automation = getattr(platform, 'automation', None)
-        if automation is None:
-            automation = PlatformAutomation.objects.create(platform=platform)
-        for field, value in automation_data.items():
-            setattr(automation, field, value)
-        automation.save()
-        if created_by:
-            platform.created_by = created_by
-            platform.save(update_fields=['created_by'])
-        return platform
 
     class Meta:
         verbose_name = _("Platform package")

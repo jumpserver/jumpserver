@@ -1,11 +1,10 @@
-import phonenumbers
-
-
-def normalize_phone_number(value):
+def normalize_phone_number[T](value: T) -> T | str:
     if isinstance(value, int) and not isinstance(value, bool):
         value = str(value)
     if not isinstance(value, str) or not value:
         return value
+    import phonenumbers
+
     try:
         number = phonenumbers.parse(value, 'CN')
     except phonenumbers.NumberParseException:

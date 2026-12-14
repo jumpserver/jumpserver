@@ -7,11 +7,12 @@ from django.core.cache import cache
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework import generics, serializers
 from rest_framework.permissions import AllowAny
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from common.const import (
-    COUNTRY_CALLING_CODES,
+    get_country_phone_choices,
     KEY_CACHE_RESOURCE_IDS,
     RESOURCE_IDS_CACHE_TIMEOUT,
 )
@@ -103,8 +104,8 @@ class ResourcesIDCacheApi(APIView):
 class CountryListApi(APIView):
     permission_classes = (IsValidUser,)
 
-    def get(self, request, *args, **kwargs):
-        return Response(COUNTRY_CALLING_CODES)
+    def get(self, request: Request, *args: object, **kwargs: object) -> Response:
+        return Response(get_country_phone_choices())
 
 
 @csrf_exempt

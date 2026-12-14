@@ -11,9 +11,7 @@ class AssetsConfig(AppConfig):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-    def ready(self):
-        from assets.const import AllTypes
+    def ready(self) -> None:
         from . import signal_handlers  # noqa
         from . import tasks  # noqa
-        AllTypes.reload_automation_methods()
         super().ready()

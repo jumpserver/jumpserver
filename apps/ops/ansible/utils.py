@@ -34,6 +34,13 @@ def neutralize_jinja2_syntax(value):
     return value.replace('{{', '{ {').replace('{%', '{ %')
 
 
+def quote_ansible_module_arg[T](value: T) -> str | T:
+    """Keep user text inside one double-quoted Ansible module arg."""
+    if not isinstance(value, str):
+        return value
+    return value.replace('\\', '\\\\').replace('"', '\\"')
+
+
 def get_ansible_task_log_path(task_id, create=True):
     from ops.utils import get_task_log_path
     return get_task_log_path(

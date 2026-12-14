@@ -1,16 +1,18 @@
-import phonenumbers
-import pycountry
+from functools import cache as _cache
+
 from django.db import models
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
-from phonenumbers import PhoneMetadata
 
 ADMIN = 'Admin'
 USER = 'User'
 AUDITOR = 'Auditor'
 
 
-def get_country_phone_codes():
+def get_country_phone_codes() -> list[tuple[str, int]]:
+    import phonenumbers
+    from phonenumbers import PhoneMetadata
+
     phone_codes = []
     for region_code in phonenumbers.SUPPORTED_REGIONS:
         phone_metadata = PhoneMetadata.metadata_for_region(region_code)
@@ -19,19 +21,15 @@ def get_country_phone_codes():
     return phone_codes
 
 
-def get_country(region_code):
-    country = pycountry.countries.get(alpha_2=region_code)
-    if country:
-        return country
-    else:
-        return None
+@_cache
+def get_country_phone_choices() -> list[dict]:
+    import pycountry
+    from django.utils.translation import override
 
-
-def get_country_phone_choices():
     codes = get_country_phone_codes()
     choices = []
     for code, phone in codes:
-        country = get_country(code)
+        country = pycountry.countries.get(alpha_2=code)
         if not country:
             continue
         country_name = country.name
@@ -42,7 +40,7 @@ def get_country_phone_choices():
 
         if code == 'TW':
             country_name = 'Taiwan'
-            flag = get_country('CN').flag
+            flag = pycountry.countries.lookup('CN').flag
         choices.append({
             'name': country_name,
             'phone_code': f'+{phone}',
@@ -50,7 +48,9 @@ def get_country_phone_choices():
             'code': code,
         })
 
-    choices.sort(key=lambda x: x['name'])
+    # Keep the shared ordering independent of the first request's language.
+    with override(settings.LANGUAGE_CODE):
+        choices.sort(key=lambda x: x['name'])
     return choices
 
 
@@ -132,9 +132,6 @@ class ConfirmOrIgnore(models.TextChoices):
     pending = '0', _('Pending')
     confirmed = '1', _('Confirmed')
     ignored = '2', _('Ignored')
-
-
-COUNTRY_CALLING_CODES = get_country_phone_choices()
 
 
 class LicenseEditionChoices(models.TextChoices):

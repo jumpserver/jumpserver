@@ -1,5 +1,9 @@
 import os
 import re
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from assets.models import Platform
 
 
 def is_ignored_pkg_path(path):
@@ -47,3 +51,30 @@ def locate_package_root(extract_to, filename, required_file):
     if unique_candidates:
         return unique_candidates[0]
     return expected
+
+
+def sync_platform(
+    source_dir: str, instance: "Platform | None" = None, created_by: str = '',
+) -> "Platform | None":
+    from assets.models import PlatformAutomation, PlatformPackage
+    from assets.serializers.platform import PlatformSerializer
+
+    data = PlatformPackage.load_manifest(source_dir)
+    if not data:
+        return None
+    data, tp = PlatformPackage.prepare_platform_data(source_dir, data)
+    automation_data = data.get('automation') or {}
+    serializer = PlatformSerializer(data=data, instance=instance)
+    serializer.add_type_choices(tp, tp)
+    serializer.is_valid(raise_exception=True)
+    platform = serializer.save()
+    automation = getattr(platform, 'automation', None)
+    if automation is None:
+        automation = PlatformAutomation.objects.create(platform=platform)
+    for field, value in automation_data.items():
+        setattr(automation, field, value)
+    automation.save()
+    if created_by:
+        platform.created_by = created_by
+        platform.save(update_fields=['created_by'])
+    return platform
