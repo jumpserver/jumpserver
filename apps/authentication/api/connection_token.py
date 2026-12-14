@@ -1,8 +1,10 @@
 import base64
 import json
 import os
+import secrets
 import urllib.parse
 from collections.abc import Mapping
+from datetime import timedelta
 from struct import pack
 
 from cryptography import x509
@@ -43,6 +45,7 @@ from terminal.connect_methods import NativeClient, ConnectMethodUtil
 from terminal.models import EndpointRule, Endpoint
 from users.const import RDPKeyboardHook
 from ..models import ConnectionToken, AdminConnectionToken, date_expired_default
+from ..services.svnc import SVNC_FILE_PREFIX, svnc_file_digest
 from ..services.connection_token import (
     ConnectionTokenService, get_connection_token_secret, record_connection_token_credential_audit,
 )
@@ -450,7 +453,7 @@ class RDPFileClientProtocolURLMixin:
     def parse_env_bool(env_key, env_default, true_value, false_value):
         return true_value if is_true(os.getenv(env_key, env_default)) else false_value
 
-    def get_client_protocol_data(self, token: ConnectionToken):
+    def get_client_protocol_data(self, token: ConnectionToken) -> dict:
         _os = get_request_os(self.request)
 
         connect_method_name = token.connect_method
@@ -481,6 +484,8 @@ class RDPFileClientProtocolURLMixin:
         }
 
         if connect_method_name == NativeClient.svnc_client:
+            if token.value.startswith(SVNC_FILE_PREFIX):
+                raise ValidationError(_('This JumpVNC ticket was already downloaded.'))
             from common.utils import ssh_pubkey_gen
             data['connect_options'] = {'nec_host_key': ssh_pubkey_gen(settings.TERMINAL_HOST_KEY)}
         elif token.protocol == Protocol.oracle:
@@ -661,6 +666,7 @@ class ConnectionTokenViewSet(
         'reuse': 'authentication.reuse_connectiontoken',
         'expire': 'authentication.expire_connectiontoken',
         'get_rdp_file': 'authentication.add_connectiontoken',
+        'get_svnc_file': 'authentication.add_connectiontoken',
         'get_client_protocol_url': 'authentication.add_connectiontoken',
     }
 
@@ -669,6 +675,41 @@ class ConnectionTokenViewSet(
         if self.action != 'acl_controls':
             queryset = queryset.filter(date_expired__gt=timezone.now())
         return queryset
+
+    @action(methods=['POST'], detail=True, url_path='svnc-file')
+    @transaction.atomic
+    def get_svnc_file(self, request: Request, *args: object, **kwargs: object) -> HttpResponse:
+        token = get_object_or_404(
+            self.get_queryset().select_for_update(), pk=self.kwargs['pk'], user=request.user,
+        )
+        if token.protocol != Protocol.svnc or token.connect_method != NativeClient.svnc_client:
+            raise ValidationError(_('Invalid JumpVNC connection ticket.'))
+        token.is_valid()
+        reusable = serializers.BooleanField().run_validation(request.data.get('reusable', False))
+        if reusable and not (
+            settings.CONNECTION_TOKEN_REUSABLE and token.user.has_perm('authentication.reuse_connectiontoken')
+        ):
+            raise PermissionDenied(_('Connection token reuse is disabled.'))
+
+        data = self.get_client_protocol_data(token)
+        # Invalidate the original one-click grant under the same lock as NEC redemption.
+        ticket = secrets.token_urlsafe(32)
+        token.value = svnc_file_digest(ticket)
+        token.is_reusable = reusable
+        if reusable:
+            token.date_expired = token.date_created + timedelta(seconds=settings.CONNECTION_TOKEN_REUSABLE_EXPIRATION)
+        token.save(update_fields=['value', 'is_reusable', 'date_expired'])
+        content = {
+            'format': 'jumpserver-svnc', 'version': 1, 'name': data['asset']['name'],
+            'host': data['endpoint']['host'], 'port': data['endpoint']['port'],
+            'host_key': data['connect_options']['nec_host_key'],
+            'id': str(token.id), 'value': ticket, 'expires_at': token.date_expired.isoformat(),
+        }
+        filename = self.get_connect_filename(data['asset']['name'])
+        response = HttpResponse(json.dumps(content), content_type='application/x-svnc')
+        response['Content-Disposition'] = f"attachment; filename*=UTF-8''{filename}.svnc"
+        response['Cache-Control'] = 'no-store'
+        return response
 
     @transaction.atomic
     def perform_create(self, serializer):

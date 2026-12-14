@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import hmac
 import unicodedata
 from typing import TYPE_CHECKING, Any
@@ -12,6 +13,15 @@ from assets.const import Protocol
 if TYPE_CHECKING:
     from authentication.models import ConnectionToken
     from users.models import User
+
+
+SVNC_FILE_PREFIX = 'svnc-file:'
+
+
+def svnc_file_digest(ticket: str) -> str:
+    # The file is the only copy of this bearer ticket. Token APIs only see a digest.
+    digest = hashlib.sha256(ticket.encode()).digest()
+    return SVNC_FILE_PREFIX + base64.urlsafe_b64encode(digest).decode('ascii')
 
 
 def desktop_password(password: str) -> str:
