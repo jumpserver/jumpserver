@@ -7,8 +7,9 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from rest_framework import status
+from rest_framework_bulk.mixins import BulkCreateModelMixin, BulkDestroyModelMixin
 
-from common.api.generic import JMSBulkModelViewSet
+from common.api.generic import JMSModelViewSet
 from common.exceptions import JMSException
 from common.permissions import IsOwnerOrAdminWritable
 from common.utils.http import is_true
@@ -31,7 +32,7 @@ def unzip_playbook(src, dest):
     safe_extract_zip(src, dest)
 
 
-class PlaybookViewSet(JMSBulkModelViewSet):
+class PlaybookViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewSet):
     serializer_class = PlaybookSerializer
     permission_classes = (RBACPermission, IsOwnerOrAdminWritable)
     queryset = Playbook.objects.all()

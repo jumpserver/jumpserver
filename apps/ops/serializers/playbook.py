@@ -16,7 +16,7 @@ def parse_playbook_name(path):
 
 
 class PlaybookSerializer(ScopeSerializerMixin, CommonBulkModelSerializer, WritableNestedModelSerializer):
-    creator = ReadableHiddenField(default=serializers.CurrentUserDefault())
+    creator = ReadableHiddenField(default=serializers.CreateOnlyDefault(serializers.CurrentUserDefault()))
     path = serializers.FileField(required=False)
     variable = PlaybookVariableSerializer(many=True, required=False, allow_null=True, label=_('Variable'))
    
