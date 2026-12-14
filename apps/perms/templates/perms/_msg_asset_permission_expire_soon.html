@@ -9,7 +9,7 @@
 
 <ul>
     <li>{% trans 'Organization' %}: {{ org_name }}</li>
-    <li>{% trans 'Expiration time' %}: {{ date_expired|date:'Y-m-d H:i' }}</li>
+    <li>{% trans 'Expiration time' %}: {{ date_expired }}</li>
 </ul>
 
 {% include 'perms/_asset_permission_renewal_links.html' %}
