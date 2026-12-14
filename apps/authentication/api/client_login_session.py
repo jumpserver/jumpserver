@@ -25,6 +25,7 @@ from authentication.services.client_login_session import (
 
 class ClientSessionControlAuthentication(OAuth2Authentication):
     allow_locked_client_session = True
+    record_user_activity = False
 
 
 @method_decorator(transaction.non_atomic_requests, name='dispatch')
