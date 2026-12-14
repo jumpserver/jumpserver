@@ -9,7 +9,7 @@ come from [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0);
 - `windows`: jumpserver/lina: src/assets/img/icons/windows.png
 - `macos`: jumpserver/luna: public/icons/macos.svg (neutral gray for cross-origin images)
 - `bsd`: jumpserver/lina: src/assets/img/icons/bsd.png
-- `gateway`: jumpserver/lina: src/assets/img/icons/gateway.png
+- `gateway`: Tabler Icons (MIT): network
 - `mysql`: jumpserver/lina: src/assets/img/icons/mysql.png
 - `mariadb`: jumpserver/lina: src/assets/img/icons/mariadb.png
 - `oracle`: jumpserver/lina: src/assets/img/icons/oracle.png
@@ -20,7 +20,7 @@ come from [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0);
 - `db2`: jumpserver/lina: src/assets/img/icons/db2.png
 - `clickhouse`: jumpserver/lina: src/assets/img/icons/clickhouse.png
 - `oceanbase`: jumpserver/lina: src/assets/img/icons/oceanbase.svg
-- `website`: jumpserver/lina: src/assets/img/icons/website.png
+- `website`: Tabler Icons (MIT): world
 - `k8s`: jumpserver/lina: src/assets/img/icons/k8s.png
 - `vmware`: jumpserver/lina: src/assets/img/icons/vmware.png
 - `device`: jumpserver/lina: src/assets/img/icons/general.png
