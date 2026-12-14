@@ -39,30 +39,37 @@ Mở `https://<jumpserver-host>/` trong trình duyệt và thay `<jumpserver-hos
 
 ## Ảnh chụp màn hình
 
-<p align="center">
-  <img src="assets/screenshot-01.png" alt="Bảng điều khiển PAM của JumpServer" title="Bảng điều khiển PAM của JumpServer" width="49%" />
-  <img src="assets/screenshot-02.png" alt="Quản lý tài sản trong JumpServer" title="Quản lý tài sản trong JumpServer" width="49%" />
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-01.png" alt="Bảng điều khiển" width="100%" /><br />Bảng điều khiển</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-02.png" alt="Quản lý tài sản" width="100%" /><br />Quản lý tài sản</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-05.png" alt="Trợ lý AI" width="100%" /><br />Trợ lý AI</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-06.png" alt="Máy tính từ xa (RDP)" width="100%" /><br />Máy tính từ xa (RDP)</td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="assets/screenshot-03.png" alt="Hộp thoại kết nối SSH của JumpServer" title="Hộp thoại kết nối SSH của JumpServer" width="49%" />
-  <img src="assets/screenshot-04.png" alt="Yêu cầu AI từ terminal JumpServer" title="Yêu cầu AI từ terminal JumpServer" width="49%" />
-</p>
+<details>
+<summary><b>Thêm ảnh chụp màn hình</b></summary>
+<br />
 
-<p align="center">
-  <img src="assets/screenshot-05.png" alt="Trợ lý AI của JumpServer" title="Trợ lý AI của JumpServer" width="49%" />
-  <img src="assets/screenshot-06.png" alt="Phiên máy tính từ xa trong JumpServer" title="Phiên máy tính từ xa trong JumpServer" width="49%" />
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-03.png" alt="Kết nối SSH" width="100%" /><br />Kết nối SSH</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-04.png" alt="Hỏi AI từ terminal" width="100%" /><br />Hỏi AI từ terminal</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-07.png" alt="Trình duyệt tài sản KoKo TUI" width="100%" /><br />Trình duyệt tài sản KoKo TUI</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-08.png" alt="Trình quản lý phiên KoKo TUI" width="100%" /><br />Trình quản lý phiên KoKo TUI</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-09.png" alt="Màn hình chính KoKo cổ điển" width="100%" /><br />Màn hình chính KoKo cổ điển</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-10.png" alt="Danh sách tài sản KoKo cổ điển" width="100%" /><br />Danh sách tài sản KoKo cổ điển</td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="assets/screenshot-07.png" alt="KoKo TUI asset browser with searchable authorized assets" title="KoKo TUI asset browser with searchable authorized assets" width="49%" />
-  <img src="assets/screenshot-08.png" alt="KoKo TUI multi-session manager for switching between active SSH sessions" title="KoKo TUI multi-session manager for switching between active SSH sessions" width="49%" />
-</p>
-
-<p align="center">
-  <img src="assets/screenshot-09.png" alt="KoKo classic text-mode home screen with connection shortcuts" title="KoKo classic text-mode home screen with connection shortcuts" width="49%" />
-  <img src="assets/screenshot-10.png" alt="KoKo classic text-mode asset list with authorized SSH targets" title="KoKo classic text-mode asset list with authorized SSH targets" width="49%" />
-</p>
+</details>
 
 ## Thành phần
 

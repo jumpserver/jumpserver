@@ -39,30 +39,37 @@ Ouvrez `https://<jumpserver-host>/` dans votre navigateur et remplacez `<jumpser
 
 ## Captures d’écran
 
-<p align="center">
-  <img src="assets/screenshot-01.png" alt="Tableau de bord PAM de JumpServer" title="Tableau de bord PAM de JumpServer" width="49%" />
-  <img src="assets/screenshot-02.png" alt="Gestion des actifs dans JumpServer" title="Gestion des actifs dans JumpServer" width="49%" />
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-01.png" alt="Tableau de bord" width="100%" /><br />Tableau de bord</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-02.png" alt="Gestion des actifs" width="100%" /><br />Gestion des actifs</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-05.png" alt="Assistant IA" width="100%" /><br />Assistant IA</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-06.png" alt="Bureau à distance (RDP)" width="100%" /><br />Bureau à distance (RDP)</td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="assets/screenshot-03.png" alt="Boîte de dialogue de connexion SSH de JumpServer" title="Boîte de dialogue de connexion SSH de JumpServer" width="49%" />
-  <img src="assets/screenshot-04.png" alt="Invite IA dans le terminal JumpServer" title="Invite IA dans le terminal JumpServer" width="49%" />
-</p>
+<details>
+<summary><b>Plus de captures d’écran</b></summary>
+<br />
 
-<p align="center">
-  <img src="assets/screenshot-05.png" alt="Assistant IA de JumpServer" title="Assistant IA de JumpServer" width="49%" />
-  <img src="assets/screenshot-06.png" alt="Session de bureau à distance JumpServer" title="Session de bureau à distance JumpServer" width="49%" />
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-03.png" alt="Connexion SSH" width="100%" /><br />Connexion SSH</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-04.png" alt="Invite IA dans le terminal" width="100%" /><br />Invite IA dans le terminal</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-07.png" alt="Navigateur d’actifs KoKo TUI" width="100%" /><br />Navigateur d’actifs KoKo TUI</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-08.png" alt="Gestionnaire de sessions KoKo TUI" width="100%" /><br />Gestionnaire de sessions KoKo TUI</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-09.png" alt="Écran d’accueil classique de KoKo" width="100%" /><br />Écran d’accueil classique de KoKo</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-10.png" alt="Liste d’actifs classique de KoKo" width="100%" /><br />Liste d’actifs classique de KoKo</td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="assets/screenshot-07.png" alt="KoKo TUI asset browser with searchable authorized assets" title="KoKo TUI asset browser with searchable authorized assets" width="49%" />
-  <img src="assets/screenshot-08.png" alt="KoKo TUI multi-session manager for switching between active SSH sessions" title="KoKo TUI multi-session manager for switching between active SSH sessions" width="49%" />
-</p>
-
-<p align="center">
-  <img src="assets/screenshot-09.png" alt="KoKo classic text-mode home screen with connection shortcuts" title="KoKo classic text-mode home screen with connection shortcuts" width="49%" />
-  <img src="assets/screenshot-10.png" alt="KoKo classic text-mode asset list with authorized SSH targets" title="KoKo classic text-mode asset list with authorized SSH targets" width="49%" />
-</p>
+</details>
 
 ## Composants
 
