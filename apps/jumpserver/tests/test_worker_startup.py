@@ -88,3 +88,14 @@ class WorkerStartupTests(SimpleTestCase):
                     cwd=Path(instance.cwd), capture_output=True, text=True, timeout=30,
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_beat_skips_system_checks(self) -> None:
+        # Beat starts only after `jms` ran checks; running them again imports every URLconf.
+        root = Path(__file__).resolve().parents[3]
+        env = {key: value for key, value in os.environ.items() if key != 'CELERY_SKIP_CHECKS'}
+        result = subprocess.run(
+            [sys.executable, '-c', 'import os, start_celery_beat; print(os.environ["CELERY_SKIP_CHECKS"])'],
+            cwd=root / 'utils', env=env, capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), 'true')

@@ -13,6 +13,8 @@ sys.path.insert(0, APPS_DIR)
 
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'jumpserver.settings')
 os.environ.setdefault('PYTHONOPTIMIZE', '1')
+# `jms start task|all` already ran Django system checks; skipping them keeps URLconf/views out of Beat.
+os.environ.setdefault('CELERY_SKIP_CHECKS', 'true')
 if os.getuid() == 0:
     os.environ.setdefault('C_FORCE_ROOT', '1')
 
