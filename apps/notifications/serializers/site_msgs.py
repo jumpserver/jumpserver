@@ -1,4 +1,7 @@
+from datetime import datetime
+
 from bs4 import BeautifulSoup
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
 
@@ -6,8 +9,19 @@ from common.utils import convert_html_to_markdown
 from ..models import MessageContent
 
 
-def _normalize_legacy_ticket_html(message):
-    soup = BeautifulSoup(message or '', 'html.parser')
+def _normalize_message_html(message: str) -> str:
+    soup = BeautifulSoup(message, 'html.parser')
+    # TimezoneMiddleware activates the reader's X-TZ for this request.
+    if 'jms-expiry' in message:
+        for tag in soup.select('time.jms-expiry[datetime]'):
+            try:
+                expiry = datetime.fromisoformat(str(tag['datetime']))
+                tag.replace_with(timezone.localtime(expiry).strftime('%Y-%m-%d %H:%M:%S'))
+            except (ValueError, OverflowError):
+                # Preserve the original text for malformed or timezone-naive values.
+                continue
+        message = str(soup)
+
     container = soup.select_one('.ticket-container')
     if not container or container.select_one('ul.field-list'):
         return message
@@ -71,12 +85,12 @@ class MessageContentSerializer(SenderMixin, ModelSerializer):
         ]
 
     @staticmethod
-    def get_message(site_msg) -> str:
+    def get_message(site_msg: MessageContent) -> str:
         message = site_msg.message or ''
         # The popup also renders native Markdown. Only HTML needs conversion.
         if '<' not in message:
             return message
-        return convert_html_to_markdown(_normalize_legacy_ticket_html(message))
+        return convert_html_to_markdown(_normalize_message_html(message))
 
 
 class SiteMessageSerializer(SenderMixin, ModelSerializer):

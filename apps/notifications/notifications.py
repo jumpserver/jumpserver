@@ -1,8 +1,11 @@
 import textwrap
 import traceback
+from datetime import datetime
 from itertools import chain
 
 from celery import shared_task
+from django.utils import timezone
+from django.utils.html import format_html
 from django.utils.translation import gettext, gettext_lazy as _
 
 from common.utils import get_logger, lazyproperty, convert_html_to_markdown, convert_html_to_text
@@ -326,6 +329,15 @@ class UserMessage(Message):
 
     def __init__(self, user):
         self.user = user
+
+    @staticmethod
+    def format_expiration_time(value: datetime) -> str:
+        # Keep the instant for site messages and a readable offset for other channels.
+        local = timezone.localtime(value, timezone.get_default_timezone())
+        return format_html(
+            '<time class="jms-expiry" datetime="{}">{}</time>',
+            local.isoformat(timespec='seconds'), local.strftime('%Y-%m-%d %H:%M:%S UTC%:z'),
+        )
 
     def publish(self, is_async=False):
         """

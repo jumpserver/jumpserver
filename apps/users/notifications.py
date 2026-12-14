@@ -1,7 +1,6 @@
 from urllib.parse import urljoin
 
 from django.conf import settings
-from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from common.utils import reverse, get_request_ip_or_data, get_request_user_agent
@@ -182,12 +181,10 @@ class PasswordExpirationReminderMsg(UserMessage):
     def get_html_msg(self) -> dict:
         user = self.user
 
-        date_password_expired_local = timezone.localtime(user.date_password_expired)
         update_password_url = urljoin(settings.SITE_URL, '/ui/#/profile/index')
-        date_password_expired = date_password_expired_local.strftime('%Y-%m-%d %H:%M:%S')
         context = {
             'name': user.name,
-            'date_password_expired': date_password_expired,
+            'date_password_expired': self.format_expiration_time(user.date_password_expired),
             'update_password_url': update_password_url,
             'forget_password_url': reverse('authentication:forgot-password', external=True),
             'email': user.email,
@@ -215,11 +212,9 @@ class UserExpirationReminderMsg(UserMessage):
     ]
 
     def get_html_msg(self) -> dict:
-        date_expired_local = timezone.localtime(self.user.date_expired)
-        date_expired = date_expired_local.strftime('%Y-%m-%d %H:%M:%S')
         context = {
             'name': self.user.name,
-            'date_expired': date_expired
+            'date_expired': self.format_expiration_time(self.user.date_expired),
         }
         message = custom_render_to_string(self.template_name, context)
         return {
