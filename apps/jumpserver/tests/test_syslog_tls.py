@@ -6,6 +6,7 @@ import socket
 import ssl
 import tempfile
 import threading
+import time
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import Mock, patch
@@ -247,6 +248,61 @@ class TCPSysLogHandlerTests(TestCase):
         self.assertEqual(handler.dropped_count, 0)
         self.assertEqual(received, [b'<14>first\x00', b'<14>second\x00'])
 
+    def test_reuses_healthy_silent_tcp_connection_without_timeout_delay(self):
+        server = socket.socket()
+        server.bind(('127.0.0.1', 0))
+        server.listen(2)
+        port = server.getsockname()[1]
+        self.addCleanup(server.close)
+
+        accept_count = 0
+        received = bytearray()
+        first_received = threading.Event()
+        second_received = threading.Event()
+        release_conn = threading.Event()
+
+        def serve() -> None:
+            nonlocal accept_count
+            conn, _ = server.accept()
+            accept_count += 1
+            with conn:
+                while chunk := conn.recv(4096):
+                    received.extend(chunk)
+                    if received.count(b'\x00') >= 1:
+                        first_received.set()
+                    if received.count(b'\x00') >= 2:
+                        second_received.set()
+                        release_conn.wait(5)
+                        break
+
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+
+        handler = TCPSysLogHandler(address=('127.0.0.1', port), facility='user', timeout=0.5)
+        handler.setFormatter(logging.Formatter('%(message)s'))
+        self.addCleanup(handler.close)
+
+        try:
+            handler.handle(logging.makeLogRecord({'msg': 'first', 'levelname': 'INFO'}))
+            self.assertTrue(first_received.wait(5))
+            first_sock = handler.socket
+            self.assertIsNotNone(first_sock)
+            assert first_sock is not None
+
+            started = time.monotonic()
+            handler.handle(logging.makeLogRecord({'msg': 'second', 'levelname': 'INFO'}))
+            elapsed = time.monotonic() - started
+
+            self.assertTrue(second_received.wait(5))
+            self.assertLess(elapsed, 0.2)
+            self.assertIs(handler.socket, first_sock)
+            self.assertEqual(first_sock.gettimeout(), 0.5)
+            self.assertEqual(accept_count, 1)
+            self.assertEqual(bytes(received), b'<14>first\x00<14>second\x00')
+        finally:
+            release_conn.set()
+            thread.join(5)
+
 
 class TLSSysLogHandlerTests(TestCase):
     def setUp(self):
@@ -381,3 +437,68 @@ class TLSSysLogHandlerTests(TestCase):
     def test_invalid_ca_path_does_not_fall_back_to_system_trust(self):
         with self.assertRaises(FileNotFoundError):
             TLSSysLogHandler(address=('localhost', 6514), ssl_ca=self.temp_dir.name + '/missing.crt')
+
+    def test_reuses_healthy_tls_connection_without_timeout_delay(self):
+        cert, key = create_certificate(self.temp_dir.name, 'server')
+        for num_tickets in (0, 2):
+            with self.subTest(num_tickets=num_tickets):
+                context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                context.load_cert_chain(certfile=cert, keyfile=key)
+                context.num_tickets = num_tickets
+
+                server = socket.socket()
+                server.bind(('127.0.0.1', 0))
+                server.listen(2)
+                port = server.getsockname()[1]
+                self.addCleanup(server.close)
+
+                accept_count = 0
+                received = bytearray()
+                first_received = threading.Event()
+                second_received = threading.Event()
+                release_conn = threading.Event()
+
+                def serve() -> None:
+                    nonlocal accept_count
+                    connection, _ = server.accept()
+                    accept_count += 1
+                    with context.wrap_socket(connection, server_side=True) as tls:
+                        while chunk := tls.recv(4096):
+                            received.extend(chunk)
+                            if b'first' in received:
+                                first_received.set()
+                            if b'second' in received:
+                                second_received.set()
+                                release_conn.wait(5)
+                                break
+
+                thread = threading.Thread(target=serve, daemon=True)
+                thread.start()
+
+                handler = TLSSysLogHandler(
+                    address=('127.0.0.1', port), facility='user',
+                    ssl_ca=cert, timeout=0.5,
+                )
+                handler.setFormatter(logging.Formatter('%(message)s'))
+                self.addCleanup(handler.close)
+
+                try:
+                    handler.handle(logging.makeLogRecord({'msg': 'first', 'levelname': 'INFO'}))
+                    self.assertTrue(first_received.wait(5))
+                    first_sock = handler.socket
+                    self.assertIsNotNone(first_sock)
+                    assert first_sock is not None
+
+                    started = time.monotonic()
+                    handler.handle(logging.makeLogRecord({'msg': 'second', 'levelname': 'INFO'}))
+                    elapsed = time.monotonic() - started
+
+                    self.assertTrue(second_received.wait(5))
+                    self.assertLess(elapsed, 0.2)
+                    self.assertIs(handler.socket, first_sock)
+                    self.assertEqual(first_sock.gettimeout(), 0.5)
+                    self.assertEqual(accept_count, 1)
+                    self.assertEqual(bytes(received), b'9 <14>first10 <14>second')
+                finally:
+                    release_conn.set()
+                    thread.join(5)

@@ -1,5 +1,6 @@
 import logging
 import os
+import select
 import socket
 import ssl
 import threading
@@ -82,17 +83,48 @@ class TCPSysLogHandler(SysLogHandler):
             except OSError:
                 pass
 
+    @staticmethod
+    def _is_socket_readable(sock: socket.socket) -> bool:
+        poll_fn = getattr(select, 'poll', None)
+        if poll_fn is not None:
+            poller = poll_fn()
+            event_mask = (
+                getattr(select, 'POLLIN', 1)
+                | getattr(select, 'POLLPRI', 2)
+                | getattr(select, 'POLLERR', 8)
+                | getattr(select, 'POLLHUP', 16)
+            )
+            poller.register(sock, event_mask)
+            return bool(poller.poll(0))
+        readable, _, exceptional = select.select([sock], [], [sock], 0)
+        return bool(readable or exceptional)
+
     def _is_peer_closed(self) -> bool:
         sock = self.socket
-        if not isinstance(sock, socket.socket) or not hasattr(socket, 'MSG_DONTWAIT'):
+        if not isinstance(sock, socket.socket):
             return False
+        if sock.fileno() < 0:
+            return True
         try:
-            data = socket.socket.recv(sock, 1, socket.MSG_PEEK | socket.MSG_DONTWAIT)
+            if not self._is_socket_readable(sock):
+                return False
+        except OSError:
+            return True
+
+        orig_timeout = sock.gettimeout()
+        try:
+            sock.settimeout(0.0)
+            data = socket.socket.recv(sock, 1, socket.MSG_PEEK)
             return data == b''
-        except BlockingIOError:
+        except (BlockingIOError, InterruptedError):
             return False
         except OSError:
             return True
+        finally:
+            try:
+                sock.settimeout(orig_timeout)
+            except OSError:
+                pass
 
     def createSocket(self) -> None:
         if self.retry_at is None:
