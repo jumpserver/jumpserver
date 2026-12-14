@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 #
 import os
-import socket
 
 from ..const import PROJECT_DIR, CONFIG
+from ..rewriting.logging import build_syslog_handler_config
 
 LOG_DIR = os.path.join(PROJECT_DIR, 'data', 'logs')
 JUMPSERVER_LOG_FILE = os.path.join(LOG_DIR, 'jumpserver.log')
@@ -132,24 +132,6 @@ if CONFIG.DEBUG_DEV:
 
 SYSLOG_ENABLE = CONFIG.SYSLOG_ENABLE
 
-if CONFIG.SYSLOG_ADDR != '' and len(CONFIG.SYSLOG_ADDR.split(':')) == 2:
-    host, port = CONFIG.SYSLOG_ADDR.split(':')
-    LOGGING['handlers']['syslog'].update({
-        'class': 'logging.handlers.SysLogHandler',
-        'facility': CONFIG.SYSLOG_FACILITY,
-        'address': (host, int(port)),
-        'socktype': CONFIG.SYSLOG_SOCKTYPE,
-    })
-    if CONFIG.SYSLOG_USE_SSL:
-        LOGGING['handlers']['syslog'].update({
-            'class': 'jumpserver.rewriting.logging.TLSSysLogHandler',
-            'socktype': socket.SOCK_STREAM,
-            'timeout': CONFIG.SYSLOG_SSL_TIMEOUT,
-            'ssl_verify': CONFIG.SYSLOG_SSL_VERIFY,
-            'ssl_ca': CONFIG.SYSLOG_SSL_CA,
-            'ssl_cert': CONFIG.SYSLOG_SSL_CERT,
-            'ssl_key': CONFIG.SYSLOG_SSL_KEY,
-            'ssl_server_hostname': CONFIG.SYSLOG_SSL_SERVER_HOSTNAME,
-        })
+LOGGING['handlers']['syslog'].update(build_syslog_handler_config(CONFIG))
 
 os.makedirs(LOG_DIR, mode=0o755, exist_ok=True)

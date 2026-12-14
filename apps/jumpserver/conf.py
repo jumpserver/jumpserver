@@ -771,6 +771,7 @@ class Config(dict):
         'SYSLOG_ADDR': '',  # '192.168.0.1:514'
         'SYSLOG_FACILITY': 'user',
         'SYSLOG_SOCKTYPE': 2,
+        'SYSLOG_TIMEOUT': 3,
         'SYSLOG_USE_SSL': False,
         'SYSLOG_SSL_TIMEOUT': 3,
         'SYSLOG_SSL_VERIFY': True,
@@ -949,6 +950,7 @@ class Config(dict):
         'CONNECTION_TOKEN_REUSABLE_EXPIRATION': 'CONNECTION_TOKEN_EXPIRATION_MAX',
         'PERM_EXPIRED_FIRST_NOTICE_DAYS': 'PERM_EXPIRED_NOTICE_DAYS',
         'PERM_EXPIRED_DAILY_NOTICE_DAYS': 'PERM_EXPIRED_NOTICE_DAYS',
+        'SYSLOG_TIMEOUT': 'SYSLOG_SSL_TIMEOUT',
     }
 
     def __init__(self, *args):
