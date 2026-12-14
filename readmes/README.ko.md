@@ -22,6 +22,8 @@
 
 JumpServer는 AI 기능을 갖춘 오픈 소스 특권 접근 관리(PAM) 플랫폼입니다. DevOps 및 IT 팀이 SSH, RDP, Kubernetes, 데이터베이스, 웹사이트, RemoteApp, VirtualApp 등에 안전하게 접근할 수 있는 통합 작업 공간을 제공합니다.
 
+JumpServer는 자체 인프라에 배포하고 인터넷 연결 없이 운영할 수 있습니다. 기본적으로 온라인 설치에 성공할 때마다 설치 프로그램은 [버전별 설치 횟수 집계](../SECURITY.md#self-hosting-and-installation-statistics)를 위해 요청을 한 번 보냅니다. 이 기능은 끌 수 있습니다.
+
 <img alt="JumpServer 아키텍처 다이어그램" src="assets/jumpserver-architecture.gif" />
 
 ## 빠른 시작

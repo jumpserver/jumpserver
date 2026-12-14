@@ -22,6 +22,8 @@
 
 JumpServer est une plateforme open source de gestion des accès à privilèges (PAM) dotée de fonctionnalités d’intelligence artificielle. Elle offre aux équipes DevOps et informatiques un espace de travail unifié pour accéder en toute sécurité à SSH, RDP, Kubernetes, des bases de données, des sites web, RemoteApp, VirtualApp et bien plus encore.
 
+Vous pouvez héberger JumpServer sur votre propre infrastructure et l’utiliser sans accès à Internet. Par défaut, après chaque installation en ligne réussie, le programme d’installation envoie une seule requête pour [compter les installations par version](../SECURITY.md#self-hosting-and-installation-statistics). Vous pouvez désactiver cette fonction.
+
 <img alt="Schéma d’architecture de JumpServer" src="assets/jumpserver-architecture.gif" />
 
 ## Démarrage rapide

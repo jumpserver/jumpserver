@@ -2,6 +2,16 @@
 
 JumpServer 是一款开源特权访问管理（PAM）产品。为确保系统安全，请参考[基本安全建议](https://docs.fit2cloud.com/jumpserver/faq/security/) 进行部署和配置。
 
+## 独立部署与安装统计
+
+JumpServer 支持独立部署。提前准备好离线安装包和所需依赖后，可在不接入互联网的内网中安装和运行。若启用外部身份认证、通知或 AI 服务，相关组件需要能够访问你配置的服务地址。
+
+官方安装器默认按版本统计安装次数。每次在线执行 `install` 成功后，安装器会向 `https://community.fit2cloud.com/installation-analytics` 发送一次请求。请求参数仅包含产品标识（`product=js`）、操作类型（`type=install`）和安装版本号（`version`），不包含机器标识、资产信息、账号凭据、用户行为或审计记录。接收端可见请求的出口 IP 地址。
+
+离线安装、升级和卸载均不会触发该请求，安装器在运行期间也不会定期上报。统计请求失败不影响安装。
+
+如需关闭统计，请在执行 `install` 前，在安装器的 `config-example.txt` 中设置 `INSTALLATION_TELEMETRY_ENABLED=false`。如果已有 `config.txt`，请直接在该文件中设置。
+
 ## 版本维护状态
 
 以下为 JumpServer 当前的版本维护状态：
@@ -41,6 +51,16 @@ V3 的维护范围仅限 3.10.x，且仅提供关键问题修复。社区版（C
 # Security Policy
 
 JumpServer is an open-source Privileged Access Management (PAM) platform. Please follow our [Security Recommendations](https://docs.fit2cloud.com/jumpserver/faq/security/) to ensure a secure deployment.
+
+## Self-hosting and installation statistics
+
+You can install and run JumpServer on your own network without internet access by preparing the offline installation package and dependencies in advance. If you enable external identity providers, notifications, or AI services, the relevant components need access to the endpoints you configure.
+
+By default, the official installer counts installations by version. After each successful online `install`, it sends one request to `https://community.fit2cloud.com/installation-analytics`. The only request parameters are the product identifier (`product=js`), operation (`type=install`), and installed version (`version`). They contain no machine identifiers, asset details, credentials, user activity, or audit records. The receiving server can see the source IP address.
+
+Offline installations, upgrades, and uninstalls skip this request. The installer sends no periodic reports. A failed request does not affect installation.
+
+To disable installation statistics, set `INSTALLATION_TELEMETRY_ENABLED=false` in the installer’s `config-example.txt` before running `install`. If you already have a `config.txt`, set it there instead.
 
 ## Supported Versions
 
