@@ -8,8 +8,12 @@ from ..hands import APPS_DIR, CELERY_WORKER_COUNT
 
 
 def embedded_beat_enabled() -> bool:
-    """Run Beat inside the worker that consumes the default queue instead of its own process."""
-    return os.environ.get('CELERY_EMBED_BEAT', '0') == '1'
+    """Run Beat inside the worker that consumes the default queue instead of its own process.
+
+    Beat consumes no queue, so this holds for any server size. Set CELERY_EMBED_BEAT=0 to
+    fall back to the standalone Beat process.
+    """
+    return os.environ.get('CELERY_EMBED_BEAT', '1') != '0'
 
 
 class CeleryBaseService(BaseService):

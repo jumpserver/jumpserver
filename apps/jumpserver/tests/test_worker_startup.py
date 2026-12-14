@@ -95,6 +95,10 @@ class WorkerStartupTests(SimpleTestCase):
     def test_embedded_beat_follows_default_queue(self) -> None:
         from common.management.commands.services.command import Services
 
+        with patch.dict(os.environ):
+            os.environ.pop('CELERY_EMBED_BEAT', None)
+            self.assertNotIn(Services.beat, Services.task_services())
+
         for enabled in (False, True):
             with self.subTest(enabled=enabled), patch.dict(os.environ, CELERY_EMBED_BEAT=str(int(enabled))):
                 self.assertEqual(Services.beat in Services.task_services(), not enabled)
