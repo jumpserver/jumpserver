@@ -21,7 +21,7 @@ from ..ldap_settings import LDAP_TLS_FILES, ldap_settings_lock
 from ..ldap_tls import LDAPTLSUtil
 from ..models import Setting
 from ..serializers import LDAPCertificateClearSerializer, LDAPUserQuerySerializer, LDAPUserSerializer
-from ..utils import (
+from ..utils.ldap import (
     LDAPServerUtil, LDAPCacheUtil,
     LDAP_USE_CACHE_FLAGS
 )

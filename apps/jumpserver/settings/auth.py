@@ -2,9 +2,8 @@
 #
 import os
 
-import ldap
+from django.utils.functional import SimpleLazyObject
 
-from settings.ldap_tls import LDAPTLSUtil
 from ..const import CONFIG, PROJECT_DIR, BASE_DIR
 from . import exist_or_default
 
@@ -12,6 +11,22 @@ from . import exist_or_default
 OTP_ISSUER_NAME = CONFIG.OTP_ISSUER_NAME
 OTP_VALID_WINDOW = CONFIG.OTP_VALID_WINDOW
 OTP_DIGEST = CONFIG.OTP_DIGEST
+
+
+def _ldap_global_options(category: str) -> dict:
+    from settings.ldap_tls import LDAPTLSUtil
+
+    return LDAPTLSUtil(category).build_global_options()
+
+
+def _ldap_connection_options(prefix: str) -> dict:
+    from django.conf import settings
+    from settings.ldap_tls import build_connection_options
+
+    # Database settings can override the file before the first LDAP connection.
+    timeout = getattr(settings, f'{prefix}_CONNECT_TIMEOUT')
+    return build_connection_options(timeout)
+
 
 # Auth LDAP settings
 AUTH_LDAP = CONFIG.AUTH_LDAP
@@ -26,17 +41,14 @@ AUTH_LDAP_CERT_CONTENT = CONFIG.AUTH_LDAP_CERT_CONTENT
 AUTH_LDAP_KEY_CONTENT = CONFIG.AUTH_LDAP_KEY_CONTENT
 AUTH_LDAP_USER_ATTR_MAP = CONFIG.AUTH_LDAP_USER_ATTR_MAP
 AUTH_LDAP_USER_QUERY_FIELD = 'username'
-AUTH_LDAP_GLOBAL_OPTIONS = LDAPTLSUtil('ldap').build_global_options()
+AUTH_LDAP_GLOBAL_OPTIONS = SimpleLazyObject(lambda: _ldap_global_options('ldap'))
 # AUTH_LDAP_GROUP_SEARCH_OU = CONFIG.AUTH_LDAP_GROUP_SEARCH_OU
 # AUTH_LDAP_GROUP_SEARCH_FILTER = CONFIG.AUTH_LDAP_GROUP_SEARCH_FILTER
 # AUTH_LDAP_GROUP_SEARCH = LDAPSearch(
 #    AUTH_LDAP_GROUP_SEARCH_OU, ldap.SCOPE_SUBTREE, AUTH_LDAP_GROUP_SEARCH_FILTER
 # )
 AUTH_LDAP_CONNECT_TIMEOUT = CONFIG.AUTH_LDAP_CONNECT_TIMEOUT
-AUTH_LDAP_CONNECTION_OPTIONS = {
-    ldap.OPT_TIMEOUT: AUTH_LDAP_CONNECT_TIMEOUT,
-    ldap.OPT_NETWORK_TIMEOUT: AUTH_LDAP_CONNECT_TIMEOUT
-}
+AUTH_LDAP_CONNECTION_OPTIONS = SimpleLazyObject(lambda: _ldap_connection_options('AUTH_LDAP'))
 AUTH_LDAP_STRICT_SYNC = CONFIG.AUTH_LDAP_STRICT_SYNC
 AUTH_LDAP_CACHE_TIMEOUT = CONFIG.AUTH_LDAP_CACHE_TIMEOUT
 AUTH_LDAP_ALWAYS_UPDATE_USER = CONFIG.AUTH_LDAP_ALWAYS_UPDATE_USER
@@ -62,12 +74,9 @@ AUTH_LDAP_HA_CERT_CONTENT = CONFIG.AUTH_LDAP_HA_CERT_CONTENT
 AUTH_LDAP_HA_KEY_CONTENT = CONFIG.AUTH_LDAP_HA_KEY_CONTENT
 AUTH_LDAP_HA_USER_ATTR_MAP = CONFIG.AUTH_LDAP_HA_USER_ATTR_MAP
 AUTH_LDAP_HA_USER_QUERY_FIELD = 'username'
-AUTH_LDAP_HA_GLOBAL_OPTIONS = LDAPTLSUtil('ldap_ha').build_global_options()
+AUTH_LDAP_HA_GLOBAL_OPTIONS = SimpleLazyObject(lambda: _ldap_global_options('ldap_ha'))
 AUTH_LDAP_HA_CONNECT_TIMEOUT = CONFIG.AUTH_LDAP_HA_CONNECT_TIMEOUT
-AUTH_LDAP_HA_CONNECTION_OPTIONS = {
-    ldap.OPT_TIMEOUT: AUTH_LDAP_HA_CONNECT_TIMEOUT,
-    ldap.OPT_NETWORK_TIMEOUT: AUTH_LDAP_HA_CONNECT_TIMEOUT
-}
+AUTH_LDAP_HA_CONNECTION_OPTIONS = SimpleLazyObject(lambda: _ldap_connection_options('AUTH_LDAP_HA'))
 AUTH_LDAP_HA_STRICT_SYNC = CONFIG.AUTH_LDAP_HA_STRICT_SYNC
 AUTH_LDAP_HA_CACHE_TIMEOUT = CONFIG.AUTH_LDAP_HA_CACHE_TIMEOUT
 AUTH_LDAP_HA_ALWAYS_UPDATE_USER = CONFIG.AUTH_LDAP_HA_ALWAYS_UPDATE_USER
