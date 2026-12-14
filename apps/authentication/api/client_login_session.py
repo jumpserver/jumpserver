@@ -5,6 +5,7 @@ from django.utils.crypto import constant_time_compare
 from django.views.decorators.debug import sensitive_post_parameters
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -81,7 +82,7 @@ class ClientUnlockSerializer(serializers.Serializer):
 class ClientSessionUnlockView(ClientSessionStatusView):
     http_method_names = ('get', 'post', 'options')
 
-    def get(self, request):
+    def get(self, request: Request) -> Response:
         with client_session_control(request.auth) as session:
             configured = Preference.objects.filter(
                 user=request.user, category='security', name='lock_password_hash',
@@ -89,7 +90,7 @@ class ClientSessionUnlockView(ClientSessionStatusView):
             return Response({
                 'has_password': configured,
                 'attempts_remaining': max(0, MAX_LOCK_PASSWORD_FAILURES - session.lock_password_failures),
-                'settings_path': '/ui/#/profile/security?tab=LockPassword&user_id=' + str(request.user.pk),
+                'settings_path': f'/ui/#/profile/security?user_id={request.user.pk}',
                 'lock_version': client_lock_version(session, create=True) if session.is_locked else None,
                 'client_login_session': client_login_session_data(session),
             }, headers={'Cache-Control': 'no-store'})
