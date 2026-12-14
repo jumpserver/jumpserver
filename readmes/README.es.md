@@ -4,6 +4,8 @@
   
 ## Plataforma PAM de código abierto (bastión)
 
+Totalmente autoalojado. Funciona sin conexión. [Sin telemetría en tiempo de ejecución](../SECURITY.md#self-hosting-and-installation-statistics).
+
 [![][license-shield]][license-link]
 [![][docs-shield]][docs-link]
 [![][deepwiki-shield]][deepwiki-link]

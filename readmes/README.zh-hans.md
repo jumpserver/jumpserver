@@ -4,6 +4,8 @@
   
 ## 开源特权访问管理（PAM）平台（堡垒机）
 
+独立部署。支持离线运行。[无运行期遥测](../SECURITY.md#独立部署与安装统计)。
+
 [![][license-shield]][license-link]
 [![][docs-shield]][docs-link]
 [![][deepwiki-shield]][deepwiki-link]

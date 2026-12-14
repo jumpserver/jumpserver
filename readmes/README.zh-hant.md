@@ -4,6 +4,8 @@
   
 ## 開源特權存取管理（PAM）平台（堡壘機）
 
+獨立部署。支援離線執行。[無執行階段遙測](../SECURITY.md#独立部署与安装统计)。
+
 [![][license-shield]][license-link]
 [![][docs-shield]][docs-link]
 [![][deepwiki-shield]][deepwiki-link]

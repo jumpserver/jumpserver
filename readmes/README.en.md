@@ -4,6 +4,8 @@
   
 ## An open-source PAM platform (Bastion Host)
 
+Fully self-hosted. Works offline. [No runtime telemetry](../SECURITY.md#self-hosting-and-installation-statistics).
+
 [![][license-shield]][license-link]
 [![][docs-shield]][docs-link]
 [![][deepwiki-shield]][deepwiki-link]

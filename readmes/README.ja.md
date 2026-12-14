@@ -4,6 +4,8 @@
   
 ## オープンソースの特権アクセス管理（PAM）プラットフォーム（踏み台サーバー）
 
+完全セルフホスト。オフラインで動作。[実行時のテレメトリなし](../SECURITY.md#self-hosting-and-installation-statistics)。
+
 [![][license-shield]][license-link]
 [![][docs-shield]][docs-link]
 [![][deepwiki-shield]][deepwiki-link]

@@ -4,6 +4,8 @@
   
 ## Plataforma PAM de código aberto (bastião)
 
+Totalmente auto-hospedado. Funciona offline. [Sem telemetria em tempo de execução](../SECURITY.md#self-hosting-and-installation-statistics).
+
 [![][license-shield]][license-link]
 [![][docs-shield]][docs-link]
 [![][deepwiki-shield]][deepwiki-link]

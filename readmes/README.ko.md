@@ -4,6 +4,8 @@
   
 ## 오픈 소스 특권 접근 관리(PAM) 플랫폼(배스천 호스트)
 
+완전한 자체 호스팅. 오프라인 운영 지원. [실행 중 원격 측정 없음](../SECURITY.md#self-hosting-and-installation-statistics).
+
 [![][license-shield]][license-link]
 [![][docs-shield]][docs-link]
 [![][deepwiki-shield]][deepwiki-link]

@@ -4,6 +4,8 @@
   
 ## Платформа PAM с открытым исходным кодом (бастионный хост)
 
+Полностью на вашей инфраструктуре. Работает без интернета. [Без телеметрии во время работы](../SECURITY.md#self-hosting-and-installation-statistics).
+
 [![][license-shield]][license-link]
 [![][docs-shield]][docs-link]
 [![][deepwiki-shield]][deepwiki-link]

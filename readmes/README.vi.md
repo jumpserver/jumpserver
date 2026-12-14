@@ -4,6 +4,8 @@
   
 ## Nền tảng PAM mã nguồn mở (máy chủ bastion)
 
+Tự lưu trữ hoàn toàn. Hoạt động ngoại tuyến. [Không gửi dữ liệu đo từ xa khi chạy](../SECURITY.md#self-hosting-and-installation-statistics).
+
 [![][license-shield]][license-link]
 [![][docs-shield]][docs-link]
 [![][deepwiki-shield]][deepwiki-link]
