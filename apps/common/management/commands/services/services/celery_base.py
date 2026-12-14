@@ -1,5 +1,10 @@
+import os
+import sys
+
+from django.conf import settings
+
 from .base import BaseService
-from ..hands import *
+from ..hands import APPS_DIR, CELERY_WORKER_COUNT
 
 
 class CeleryBaseService(BaseService):
@@ -10,7 +15,7 @@ class CeleryBaseService(BaseService):
         self.num = CELERY_WORKER_COUNT
 
     @property
-    def cmd(self):
+    def cmd(self) -> list[str]:
         print('\n- Start Celery as Distributed Task Queue: {}'.format(self.queue.capitalize()))
         os.environ.setdefault('PYTHONPATH', settings.APPS_DIR)
         os.environ.setdefault('LC_ALL', 'C.UTF-8')
@@ -25,9 +30,7 @@ class CeleryBaseService(BaseService):
             server_hostname = '%h'
 
         cmd = [
-            'celery',
-            '-A', 'ops',
-            'worker',
+            sys.executable, '-m', 'celery_worker',
             '-P', 'threads',
             '-l', 'INFO',
             '-c', str(self.num),
