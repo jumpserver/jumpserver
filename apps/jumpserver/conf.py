@@ -694,9 +694,11 @@ class Config(dict):
         # for temporary troubleshooting only.
         'JMS_REMOTE_CLIENT_DEBUG': False,
 
+        'SYSLOG_ENABLE': False,
         'SYSLOG_ADDR': '',  # '192.168.0.1:514'
         'SYSLOG_FACILITY': 'user',
         'SYSLOG_SOCKTYPE': 2,
+        'SYSLOG_TIMEOUT': 3,
 
         'PERM_EXPIRED_CHECK_PERIODIC': 60 * 60,
         'PERM_EXPIRED_NOTICE_DAYS': 3,
