@@ -6,6 +6,8 @@ JumpServer 是一款开源特权访问管理（PAM）产品。为确保系统安
 
 JumpServer 支持独立部署。提前准备好离线安装包和所需依赖后，可在不接入互联网的内网中安装和运行。若启用外部身份认证、通知或 AI 服务，相关组件需要能够访问你配置的服务地址。
 
+默认配置下，JumpServer 在运行期间不会向厂商发送产品使用统计或诊断数据。
+
 官方安装器默认按版本统计安装次数。每次在线执行 `install` 成功后，安装器会向 `https://community.fit2cloud.com/installation-analytics` 发送一次请求。请求参数仅包含产品标识（`product=js`）、操作类型（`type=install`）和安装版本号（`version`），不包含机器标识、资产信息、账号凭据、用户行为或审计记录。接收端可见请求的出口 IP 地址。
 
 离线安装、升级和卸载均不会触发该请求，安装器在运行期间也不会定期上报。统计请求失败不影响安装。
@@ -55,6 +57,8 @@ JumpServer is an open-source Privileged Access Management (PAM) platform. Please
 ## Self-hosting and installation statistics
 
 You can install and run JumpServer on your own network without internet access by preparing the offline installation package and dependencies in advance. If you enable external identity providers, notifications, or AI services, the relevant components need access to the endpoints you configure.
+
+In its default configuration, JumpServer does not send usage statistics or diagnostics to the vendor during normal operation.
 
 By default, the official installer counts installations by version. After each successful online `install`, it sends one request to `https://community.fit2cloud.com/installation-analytics`. The only request parameters are the product identifier (`product=js`), operation (`type=install`), and installed version (`version`). They contain no machine identifiers, asset details, credentials, user activity, or audit records. The receiving server can see the source IP address.
 

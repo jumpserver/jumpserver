@@ -4,6 +4,8 @@
   
 ## 開源特權存取管理（PAM）平台（堡壘機）
 
+獨立部署。支援離線執行。[無執行階段遙測](../SECURITY.md#独立部署与安装统计)。
+
 [![][license-shield]][license-link]
 [![][docs-shield]][docs-link]
 [![][deepwiki-shield]][deepwiki-link]
@@ -21,8 +23,6 @@
 ## 什麼是 JumpServer？
 
 JumpServer 是具備 AI 能力的開源特權存取管理（PAM）平台，為 DevOps 和 IT 團隊提供統一的工作空間，安全存取 SSH、RDP、Kubernetes、資料庫、網站、RemoteApp、VirtualApp 等資源。
-
-JumpServer 支援獨立部署，可在未連接網際網路的內部網路中執行。預設情況下，每次線上安裝成功後，安裝程式會傳送一次請求，用於[統計各版本的安裝次數](../SECURITY.md#独立部署与安装统计)。您可以在安裝前關閉統計。
 
 <img alt="JumpServer 架構圖" src="assets/jumpserver-architecture.gif" />
 

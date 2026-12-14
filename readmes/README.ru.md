@@ -4,6 +4,8 @@
   
 ## Платформа PAM с открытым исходным кодом (бастионный хост)
 
+Полностью на вашей инфраструктуре. Работает без интернета. [Без телеметрии во время работы](../SECURITY.md#self-hosting-and-installation-statistics).
+
 [![][license-shield]][license-link]
 [![][docs-shield]][docs-link]
 [![][deepwiki-shield]][deepwiki-link]
@@ -21,8 +23,6 @@
 ## Что такое JumpServer?
 
 JumpServer — платформа управления привилегированным доступом (PAM) с открытым исходным кодом и возможностями ИИ. Она предоставляет командам DevOps и ИТ единое рабочее пространство для безопасного доступа к SSH, RDP, Kubernetes, базам данных, веб-сайтам, RemoteApp, VirtualApp и другим ресурсам.
-
-JumpServer можно развернуть на собственной инфраструктуре и использовать без доступа к интернету. По умолчанию после каждой успешной онлайн-установки установщик отправляет один запрос для [подсчёта установок по версиям](../SECURITY.md#self-hosting-and-installation-statistics). Эту функцию можно отключить.
 
 <img alt="Схема архитектуры JumpServer" src="assets/jumpserver-architecture.gif" />
 

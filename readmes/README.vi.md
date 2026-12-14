@@ -4,6 +4,8 @@
   
 ## Nền tảng PAM mã nguồn mở (máy chủ bastion)
 
+Tự lưu trữ hoàn toàn. Hoạt động ngoại tuyến. [Không gửi dữ liệu đo từ xa khi chạy](../SECURITY.md#self-hosting-and-installation-statistics).
+
 [![][license-shield]][license-link]
 [![][docs-shield]][docs-link]
 [![][deepwiki-shield]][deepwiki-link]
@@ -21,8 +23,6 @@
 ## JumpServer là gì?
 
 JumpServer là nền tảng quản lý truy cập đặc quyền (PAM) mã nguồn mở có tích hợp AI. Nền tảng cung cấp cho các nhóm DevOps và CNTT một không gian làm việc thống nhất để truy cập an toàn vào SSH, RDP, Kubernetes, cơ sở dữ liệu, trang web, RemoteApp, VirtualApp và nhiều tài nguyên khác.
-
-Bạn có thể triển khai JumpServer trên hạ tầng riêng và vận hành mà không cần kết nối Internet. Theo mặc định, sau mỗi lần cài đặt trực tuyến thành công, trình cài đặt gửi một yêu cầu để [thống kê số lượt cài đặt theo phiên bản](../SECURITY.md#self-hosting-and-installation-statistics). Bạn có thể tắt tính năng này.
 
 <img alt="Sơ đồ kiến trúc JumpServer" src="assets/jumpserver-architecture.gif" />
 
