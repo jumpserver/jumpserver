@@ -41,30 +41,37 @@ curl -sSL https://github.com/jumpserver/jumpserver/releases/latest/download/quic
 
 ## Снимки экрана
 
-<p align="center">
-  <img src="assets/screenshot-01.png" alt="Панель PAM JumpServer" title="Панель PAM JumpServer" width="49%" />
-  <img src="assets/screenshot-02.png" alt="Управление активами JumpServer" title="Управление активами JumpServer" width="49%" />
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-01.png" alt="Панель мониторинга" width="100%" /><br />Панель мониторинга</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-02.png" alt="Управление активами" width="100%" /><br />Управление активами</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-05.png" alt="ИИ-ассистент" width="100%" /><br />ИИ-ассистент</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-06.png" alt="Удалённый рабочий стол (RDP)" width="100%" /><br />Удалённый рабочий стол (RDP)</td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="assets/screenshot-03.png" alt="Диалог подключения по SSH в JumpServer" title="Диалог подключения по SSH в JumpServer" width="49%" />
-  <img src="assets/screenshot-04.png" alt="Запрос к ИИ из терминала JumpServer" title="Запрос к ИИ из терминала JumpServer" width="49%" />
-</p>
+<details>
+<summary><b>Другие снимки экрана</b></summary>
+<br />
 
-<p align="center">
-  <img src="assets/screenshot-05.png" alt="ИИ-ассистент JumpServer" title="ИИ-ассистент JumpServer" width="49%" />
-  <img src="assets/screenshot-06.png" alt="Сеанс удалённого рабочего стола JumpServer" title="Сеанс удалённого рабочего стола JumpServer" width="49%" />
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-03.png" alt="Подключение по SSH" width="100%" /><br />Подключение по SSH</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-04.png" alt="Запрос к ИИ из терминала" width="100%" /><br />Запрос к ИИ из терминала</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-07.png" alt="Обозреватель активов KoKo TUI" width="100%" /><br />Обозреватель активов KoKo TUI</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-08.png" alt="Менеджер сеансов KoKo TUI" width="100%" /><br />Менеджер сеансов KoKo TUI</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-09.png" alt="Классический главный экран KoKo" width="100%" /><br />Классический главный экран KoKo</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-10.png" alt="Классический список активов KoKo" width="100%" /><br />Классический список активов KoKo</td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="assets/screenshot-07.png" alt="KoKo TUI asset browser with searchable authorized assets" title="KoKo TUI asset browser with searchable authorized assets" width="49%" />
-  <img src="assets/screenshot-08.png" alt="KoKo TUI multi-session manager for switching between active SSH sessions" title="KoKo TUI multi-session manager for switching between active SSH sessions" width="49%" />
-</p>
-
-<p align="center">
-  <img src="assets/screenshot-09.png" alt="KoKo classic text-mode home screen with connection shortcuts" title="KoKo classic text-mode home screen with connection shortcuts" width="49%" />
-  <img src="assets/screenshot-10.png" alt="KoKo classic text-mode asset list with authorized SSH targets" title="KoKo classic text-mode asset list with authorized SSH targets" width="49%" />
-</p>
+</details>
 
 ## Компоненты
 
