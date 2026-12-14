@@ -1,7 +1,17 @@
-from django.test import TestCase, override_settings
+from unittest.mock import MagicMock, patch
+
+from django.db import models
+from django.db.models.signals import m2m_changed, post_delete, post_save
+from django.dispatch import Signal
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils.translation import override
 
-from rbac.models import Permission
+from common.const.signals import OP_LOG_SKIP_SIGNAL
+from rbac.models import (
+    OrgRole, OrgRoleBinding, Permission, Role,
+    RoleBinding, SystemRole, SystemRoleBinding,
+)
+from rbac.signal_handlers import expire_rbac_perms_cache
 
 # Create your tests here.
 
@@ -36,3 +46,92 @@ class PermissionTreeTranslationTests(TestCase):
             self.assertEqual(by_title['terminal.agentsession'].name, 'Agent 会话 (0/4)')
             self.assertEqual(by_title['audits.integrationapplicationlog'].name, '集成应用日志 (0/4)')
             self.assertEqual(by_title['audits.add_integrationapplicationlog'].name, '创建集成应用日志')
+
+
+class RoleCacheInvalidationSignalTests(SimpleTestCase):
+    role_senders = (Role, SystemRole, OrgRole)
+    role_binding_senders = (RoleBinding, SystemRoleBinding, OrgRoleBinding)
+    pre_actions = ('pre_add', 'pre_remove', 'pre_clear')
+    post_actions = ('post_add', 'post_remove', 'post_clear')
+
+    @staticmethod
+    def _send_model_signal(signal: Signal, sender: type[models.Model]) -> None:
+        kwargs = {'created': False} if signal is post_save else {}
+        signal.send(sender=sender, instance=sender(), **kwargs)
+
+    @staticmethod
+    def _send_role_permissions_m2m_signal(action: str) -> None:
+        instance = Role()
+        setattr(instance, OP_LOG_SKIP_SIGNAL, True)
+        m2m_changed.send(
+            sender=Role.permissions.through,
+            instance=instance,
+            action=action,
+            reverse=False,
+            model=Permission,
+            pk_set=set(),
+        )
+
+    def _assert_model_signals_expire_cache(
+        self, senders: tuple[type[models.Model], ...], expire_cache: MagicMock
+    ) -> None:
+        for sender in senders:
+            for signal, signal_name in (
+                (post_save, 'post_save'), (post_delete, 'post_delete')
+            ):
+                with self.subTest(sender=sender.__name__, signal=signal_name):
+                    expire_cache.reset_mock()
+                    self._send_model_signal(signal, sender)
+                    expire_cache.assert_called_once_with()
+
+    @patch('users.models.User.expire_users_rbac_perms_cache')
+    def test_role_changes_expire_permission_cache(
+        self, expire_cache: MagicMock
+    ) -> None:
+        self._assert_model_signals_expire_cache(self.role_senders, expire_cache)
+
+    @patch('users.models.User.expire_users_rbac_perms_cache')
+    def test_role_binding_changes_expire_permission_cache(
+        self, expire_cache: MagicMock
+    ) -> None:
+        self._assert_model_signals_expire_cache(
+            self.role_binding_senders, expire_cache
+        )
+
+    @patch('users.models.User.expire_users_rbac_perms_cache')
+    def test_role_permissions_m2m_pre_actions_do_not_expire_cache(
+        self, expire_cache: MagicMock
+    ) -> None:
+        for action in self.pre_actions:
+            with self.subTest(action=action):
+                expire_cache.reset_mock()
+                self._send_role_permissions_m2m_signal(action)
+                expire_cache.assert_not_called()
+
+    @patch('users.models.User.expire_users_rbac_perms_cache')
+    def test_role_permissions_m2m_post_actions_expire_cache_once(
+        self, expire_cache: MagicMock
+    ) -> None:
+        for action in self.post_actions:
+            with self.subTest(action=action):
+                expire_cache.reset_mock()
+                self._send_role_permissions_m2m_signal(action)
+                expire_cache.assert_called_once_with()
+
+    @patch('rbac.signal_handlers.transaction.on_commit')
+    @patch('rbac.signal_handlers.transaction.get_connection')
+    @patch('users.models.User.expire_users_rbac_perms_cache')
+    def test_role_changes_expire_cache_again_after_transaction_commit(
+        self,
+        expire_cache: MagicMock,
+        get_connection: MagicMock,
+        on_commit: MagicMock,
+    ) -> None:
+        connection = MagicMock()
+        connection.in_atomic_block = True
+        get_connection.return_value = connection
+        self._send_model_signal(post_save, Role)
+        expire_cache.assert_called_once_with()
+        on_commit.assert_called_once_with(expire_rbac_perms_cache)
+        on_commit.call_args.args[0]()
+        self.assertEqual(expire_cache.call_count, 2)
