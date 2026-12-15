@@ -9872,7 +9872,7 @@ msgstr "請確認瀏覽器已啟用 Cookie，並清除本站 Cookie 後重試"
 
 #: authentication/templates/authentication/login.html:431
 msgid "More login options"
-msgstr "其他方式登入"
+msgstr "更多登入方式"
 
 #: authentication/templates/authentication/login_mfa.html:6
 msgid "MFA Auth"

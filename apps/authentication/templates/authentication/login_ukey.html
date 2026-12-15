@@ -9,32 +9,10 @@
     <title>{{ INTERFACE.login_title }}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     {% include '_head_css_js.html' %}
-    <link href="{% static 'css/login-style.css' %}" rel="stylesheet">
+    <link href="{% static 'css/login-style.css' %}?v=5" rel="stylesheet">
     <link href="{% static 'css/jumpserver.css' %}" rel="stylesheet">
 
     <style>
-        body {
-            box-sizing: border-box;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            width: 100vw;
-            height: 100vh;
-            background-color: #f3f3f3;
-            flex-direction: column;
-        }
-
-        .ukey-login-box {
-            background-color: #fff;
-            border-radius: 6px;
-            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
-            padding: 40px 50px 32px;
-            max-width: 420px;
-            width: 100%;
-            margin-top: auto;
-            margin-bottom: auto;
-        }
-
         .ukey-login-box .logo-row {
             text-align: center;
             margin-bottom: 16px;
@@ -51,7 +29,7 @@
             font-size: 20px;
             color: #151515;
             margin-top: 0;
-            margin-bottom: 24px;
+            margin-bottom: var(--login-form-gap);
         }
 
         /* UKey status bar */
@@ -62,7 +40,7 @@
             padding: 8px 12px;
             border-radius: 4px;
             font-size: 13px;
-            margin-bottom: 20px;
+            margin-bottom: var(--login-form-gap);
             border: 1px solid transparent;
         }
 
@@ -124,27 +102,12 @@
             text-align: left;
         }
 
-        form label {
-            color: #737373;
-            font-size: 13px;
-            font-weight: normal;
-        }
-
-        .form-group {
-            margin-bottom: 20px;
-            margin-top: 0;
-        }
-
         .red-fonts {
             color: red;
         }
 
-        .form-group.has-error {
-            margin-bottom: 0;
-        }
-
         .challenge-box {
-            margin-bottom: 20px;
+            margin-bottom: var(--login-form-gap);
             padding: 10px 12px;
             background-color: #f7f7f7;
             border: 1px solid #e3e3e3;
@@ -162,10 +125,6 @@
             font-size: 13px;
             color: #555;
             word-break: break-all;
-        }
-
-        .btn-transparent {
-            width: 100%;
         }
 
         .btn-transparent:disabled {
@@ -186,9 +145,10 @@
     </style>
 </head>
 
-<body>
+<body class="gray-bg">
 {% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--floating' %}
-<div class="ukey-login-box">
+<main class="auth-page-shell">
+<div class="ukey-login-box auth-page-card">
     <div class="logo-row">
         <img src="{{ INTERFACE.logo_logout }}" alt="Logo"/>
     </div>
@@ -211,27 +171,28 @@
 
         {# username is auto-filled from UKey cert, display input is readonly #}
         <div class="form-group">
+            <label for="username-display">{% trans "Username" %}</label>
             <input type="text" id="username-display" class="form-control ukey-username-input"
                    placeholder="{% trans 'Insert UKey to auto-fetch' %}"
                    readonly tabindex="-1">
         </div>
         {# PIN is only used for client-side UKey verification, not submitted to backend #}
         <div class="form-group">
-            <input type="password" id="id_pin" class="form-control"
-                   placeholder="PIN" autocomplete="off">
+            <label for="id_pin">PIN</label>
+            <input type="password" id="id_pin" class="form-control" autocomplete="off">
         </div>
 
-        <div class="form-group">
-            <button type="submit" id="ukey-login-btn" class="btn btn-transparent" disabled>
-                {% trans "Login" %}
-            </button>
-        </div>
+        <button type="submit" id="ukey-login-btn" class="btn btn-transparent" disabled>
+            {% trans "Login" %}
+        </button>
+        {% include '_password_toggle.html' %}
     </form>
 
     <div class="other-login">
         <a href="{% url 'authentication:login' %}">{% trans "More login methods" %}</a>
     </div>
 </div>
+</main>
 </body>
 {% include '_foot_js.html' %}
 

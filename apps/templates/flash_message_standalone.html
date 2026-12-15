@@ -1,44 +1,27 @@
 {% extends '_base_only_content.html' %}
-{% load static %}
 {% load i18n %}
 {% block html_title %} {{ title }} {% endblock %}
 {% block title %} {{ title }}{% endblock %}
 
 {% block content %}
-    <style>
-        .alert.alert-msg {
-            background: #F5F5F7;
-        }
-    </style>
-    <div>
-        <p>
-            <div class="alert {% if error %} alert-danger {% else %} alert-info {% endif %}" id="messages">
-            {% if error %}
-                {{ error }}
+    <div class="alert {% block alert_class %}{% if error %}alert-danger{% else %}alert-info{% endif %}{% endblock %}" id="messages">
+        {% if error %}
+            {{ error }}
+        {% else %}
+            {{ message|safe }}
+        {% endif %}
+    </div>
+    <div class="auth-actions">
+        {% if has_cancel %}
+            <a href="{{ cancel_url }}" class="btn btn-default">{% trans 'Cancel' %}</a>
+        {% endif %}
+        <a href="{{ redirect_url }}" class="btn btn-primary">
+            {% if confirm_button %}
+                {{ confirm_button }}
             {% else %}
-                {{ message | safe }}
+                {% trans 'Confirm' %}
             {% endif %}
-            </div>
-        </p>
-
-        <div class="row">
-            {% if has_cancel %}
-                <div class="col-sm-3">
-                <a href="{{ cancel_url }}" class="btn btn-default block full-width m-b">
-                    {% trans 'Cancel' %}
-                </a>
-            </div>
-            {% endif %}
-            <div class="col-sm-3">
-                <a href="{{ redirect_url }}" class="btn btn-primary block full-width m-b">
-                    {% if confirm_button %}
-                        {{ confirm_button }}
-                    {% else %}
-                        {% trans 'Confirm' %}
-                    {% endif %}
-                </a>
-            </div>
-        </div>
+        </a>
     </div>
 {% endblock %}
 

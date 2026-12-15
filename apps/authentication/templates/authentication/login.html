@@ -2,7 +2,7 @@
 {% load bootstrap3 %}
 {% load static %}
 <!DOCTYPE html>
-<html>
+<html lang="{{ current_lang.code }}">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
     <link rel="shortcut icon" href="{{ INTERFACE.favicon }}" type="image/x-icon">
@@ -12,68 +12,41 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     {% include '_head_css_js.html' %}
     <!-- Stylesheets -->
-    <link href="{% static 'css/login-style.css' %}" rel="stylesheet">
+    <link href="{% static 'css/login-style.css' %}?v=5" rel="stylesheet">
     <link href="{% static 'css/jumpserver.css' %}" rel="stylesheet">
     <script src="{% static 'js/jumpserver.js' %}?v=10"></script>
 
     <style>
-        .login-content {
-        {% comment %} box-shadow: 0 5px 5px -3px rgb(0 0 0 / 15%), 0 8px 10px 1px rgb(0 0 0 / 14%), 0 3px 14px 2px rgb(0 0 0 / 12%); {% endcomment %}
-        }
-
-        .login-footer {
-            height: 50px;
-            width: 1000px;
-            margin: 40px auto;
-            text-align: center;
-        }
-
-        .footer-item {
-            padding: 5px 20px;
-            color: gray;
-        }
-
-        .footer-item a {
-            color: gray;
-        }
-
         .help-block {
             margin: 0;
             text-align: left;
         }
 
-        form label {
-            color: #737373;
-            font-size: 13px;
-            font-weight: normal;
+        .form-panel {
+            width: min(var(--login-form-width), 100% - 32px);
+            margin-inline: auto;
         }
 
-        .form-group {
-            margin-bottom: 30px;
-            margin-top: 20px;
+        #login-form {
+            display: flex;
+            flex-direction: column;
+            gap: var(--login-form-gap);
         }
 
-        .extra-fields-1 .form-group {
-            margin-bottom: 30px;
-            margin-top: 15px;
-        }
-
-        .extra-fields-2 .form-group {
-            margin-bottom: 20px;
-            margin-top: 10px;
-        }
-
-        .extra-fields-3 .form-group {
-            margin-bottom: 10px;
-            margin-top: 10px;
+        #login-form .form-group {
+            margin-bottom: 0;
         }
 
         .login-content {
-            height: 500px;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            min-height: 500px;
             width: 1000px;
             max-width: 100%;
             margin-top: auto;
             margin-bottom: auto;
+            border-radius: 12px;
+            background-color: var(--auth-surface);
         }
 
 
@@ -84,65 +57,63 @@
             align-items: center;
             justify-content: center;
             flex-direction: column;
-            width: 100vw;
+            width: 100%;
             height: auto;
             background-color: #f3f3f3;
         }
 
-
-        .captcha {
-            float: right;
+        .login-mfa {
+            display: grid;
+            align-items: end;
+            grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
+            gap: 8px;
         }
 
         .right-image-box {
-            height: 100%;
-            width: 50%;
-            float: right;
+            position: relative;
+            grid-column: 2;
+            grid-row: 1;
+            border-top-right-radius: inherit;
+            border-bottom-right-radius: inherit;
+            overflow: hidden;
+        }
+
+        .right-image-box a {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
         }
 
         .left-form-box {
-            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            min-width: 0;
+            padding: 26px 0 32px;
             text-align: center;
-            background-color: white;
-            height: 100%;
-            width: 50%;
-            border-right: 1px solid #EFF0F1;
+            border-right: 1px solid var(--auth-border-subtle);
         }
 
-        .login-theme-switcher {
-            position: absolute;
-            top: 8px;
-            right: 8px;
-        }
-
-        .login-theme-switcher .auth-theme-toggle {
-            width: 32px;
-            height: 32px;
-        }
-
-        .login-theme-switcher .auth-theme-icon svg {
-            width: 16px;
-            height: 16px;
-        }
-
-        .left-form-box .form-panel {
-            position: relative;
-            top: 50%;
-            transform: translateY(-50%);
-        }
-
-        .left-form-box .form-panel .form-mobile {
-            padding: 15px 60px;
+        .form-mobile {
+            margin-bottom: var(--login-form-gap);
             text-align: left;
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            gap: 12px;
+            gap: 8px;
         }
 
-        .left-form-box .form-panel .form-mobile h2 {
-            display: inline;
-            margin: 0;
+        .form-mobile h2 {
+            margin: 0 auto 0 0;
+        }
+
+        .form-mobile .dropdown {
+            min-width: 0;
+        }
+
+        .form-mobile .auth-theme-icon svg {
+            width: 16px;
+            height: 16px;
         }
 
         .login-page-language {
@@ -150,7 +121,7 @@
             align-items: center;
             gap: 6px;
             height: 28px;
-            margin-inline: -6px;
+            max-width: 100%;
             padding: 0 8px;
             border: 0;
             border-radius: 6px;
@@ -160,9 +131,12 @@
             white-space: nowrap;
         }
 
-        .login-page-language:hover,
-        .login-page-language:focus-visible,
-        .login-page-language[aria-expanded="true"] {
+        .login-page-language span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .form-mobile :is(.auth-theme-toggle, .login-page-language):is(:hover, :focus-visible, [aria-expanded="true"]) {
             background: var(--auth-surface-hover);
             color: var(--auth-text);
         }
@@ -207,42 +181,55 @@
             color: red;
         }
 
-        .form-group.has-error {
-            margin-bottom: 0;
-        }
-
-        .captcha-field .has-error .help-block {
-            margin-top: -8px !important;
-        }
-
-        .jms-title {
-        {#padding: 22px 10px 10px;#}
-        }
-
         .more-login-items {
-            margin-top: 15px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 12px;
         }
 
-        .more-login-item {
-            border-right: 1px dashed #dedede;
-            padding: 2px 5px;
+        .more-login-items .more-login-item {
+            display: flex;
+            flex: 1 1 max(88px, calc(25% - 6px));
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-width: 0;
+            min-height: var(--login-control-height);
+            padding: 5px 4px;
+            border: 1px solid var(--auth-border-subtle);
+            border-radius: var(--login-control-radius);
+            background: var(--auth-surface-subtle);
+            color: var(--auth-text-secondary);
+            font-size: 12px;
+            line-height: 1.4;
+            text-align: left;
+            overflow-wrap: anywhere;
         }
 
-        .more-login-item:last-child {
-            border-right: none;
+        .more-login-items .more-login-item:is(:hover, :focus-visible) {
+            border-color: var(--auth-border-strong);
+            background: var(--auth-surface-hover);
+            color: var(--auth-text);
+            text-decoration: none;
         }
 
-        .select-con {
-            width: 35%;
+        .more-login-item:focus-visible {
+            outline: 2px solid var(--primary-color);
+            outline-offset: 2px;
         }
 
-        .mfa-div {
-            width: 100%;
+        #login-form .more-login-item img {
+            flex: none;
+            object-fit: contain;
+            padding: 0;
+            background: transparent;
         }
 
         .right-image {
             height: 100%;
-            width: 100%
+            width: 100%;
+            object-fit: contain;
         }
 
         .jms-title {
@@ -256,57 +243,34 @@
         }
 
         .more-methods-title {
-            position: relative;
-            margin-top: 20px;
+            display: flex;
+            align-items: center;
+            gap: 2em;
+            color: var(--auth-text-secondary);
+            font-size: 12px;
+            line-height: 18px;
         }
 
-        .more-methods-title:before, .more-methods-title:after {
-            position: absolute;
-            top: 50%;
-            transform: translateY(-50%);
+        .more-methods-title::before, .more-methods-title::after {
             content: '';
-            border: 1px dashed #e7eaec;
-            width: 35%;
+            flex: 1;
+            border-top: 1px dashed var(--auth-border);
         }
 
-        .more-methods-title:before {
-            left: 0;
+        .auto-login {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            text-align: left;
         }
 
-        .more-methods-title:after {
-            right: 0;
+        .auto-login .checkbox {
+            margin: 0;
         }
 
-        .more-methods-title.ja:before, .more-methods-title.ja:after {
-            width: 26%;
-        }
-
-        .captcha-field .form-group {
-            margin-bottom: 5px;
-        }
-
-        .auto-login.form-group .checkbox {
-            margin: 5px 0;
-        }
-
-        .more-login {
-            margin-top: 20px;
-        }
-
-        .has-error .more-login {
-            margin-top: 0;
-        }
-
-        .welcome-message {
-            color: #646A73;
-        }
-
-        .auto_login_box {
-            display: inline-block;
-        }
-
-        .auto-login input[type=checkbox] {
-
+        #forgot_password {
+            margin-left: auto;
+            text-align: right;
         }
 
         .error-info {
@@ -323,9 +287,14 @@
                 background-color: #ffffff;
             }
 
+            .login-content {
+                display: block;
+                min-height: 0;
+            }
+
             .left-form-box {
-                width: 100%;
                 border-right: none;
+                padding-inline: 16px;
             }
 
             .right-image-box {
@@ -334,23 +303,30 @@
 
             .mobile-logo {
                 display: block;
-                padding: 0 45px;
+                padding: 0 16px 32px;
                 text-align: left;
-            }
-
-            .right-image {
-                height: revert;
-                width: revert;
-            }
-
-            .left-form-box .form-panel {
-                transform: translateY(-65%);
             }
         }
 
-        @media (max-width: 374px) {
-            .left-form-box .form-panel .form-mobile {
-                padding-inline: 15px;
+        @media (max-width: 480px) {
+            .login-mfa {
+                grid-template-columns: minmax(0, 1fr);
+                row-gap: var(--login-form-gap);
+            }
+
+            .more-login-items .more-login-item {
+                flex-basis: 100px;
+            }
+        }
+
+        @media (max-width: 360px) {
+            .form-mobile h2 {
+                font-size: 20px;
+            }
+
+            .login-page-language {
+                gap: 4px;
+                padding-inline: 4px;
             }
         }
     </style>
@@ -376,15 +352,15 @@
     <div class="right-image-box">
         {% static 'img/login_image.png' as default_login_image %}
         <a href="{% if not XPACK_ENABLED %}https://github.com/jumpserver/jumpserver.git{% endif %}">
-            <img src="{{ INTERFACE.login_image }}"
-                 class="right-image"
-                 {% if INTERFACE.login_image == default_login_image %}data-default-login-image="true"{% endif %}
-                 alt="screen-image"/>
+            {% if INTERFACE.login_image == default_login_image %}
+                <span class="default-login-image" role="img" aria-label="JumpServer"></span>
+            {% else %}
+                <img src="{{ INTERFACE.login_image }}" class="right-image" alt="screen-image"/>
+            {% endif %}
         </a>
     </div>
-    <div class="left-form-box {% if not form.challenge and not form.captcha %} no-captcha-challenge {% endif %}">
-        {% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--inline login-theme-switcher' %}
-        <div class="mobile-logo" style="padding-bottom: 45px; box-sizing: border-box">
+    <div class="left-form-box">
+        <div class="mobile-logo">
             <div class="jms-title">
                 <img style="width: 60px; height: 60px" src="{{ INTERFACE.logo_logout }}" alt="Logo"/>
                 <span style="padding-left: 10px">{{ INTERFACE.login_title }}</span>
@@ -395,6 +371,7 @@
                 <h2 style='font-weight: 400;'>
                     {% trans 'Login' %}
                 </h2>
+                {% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--inline' %}
                 <div class="dropdown">
                     <button type="button" class="login-page-language" data-bs-toggle="dropdown" data-bs-offset="0,6"
                             aria-expanded="false" aria-label="{% trans 'Language' %}: {{ current_lang.title }}">
@@ -423,22 +400,18 @@
                     </div>
                 </div>
             </div>
-            <div class="contact-form col-md-10 col-md-offset-1" style='float: none; overflow: hidden'>
+            <div class="contact-form">
                 <form id="login-form" autocomplete="off" action="" method="post" role="form" novalidate="novalidate">
                     {% csrf_token %}
-                    <div style="line-height: 17px;margin-bottom: 20px;color: #999999;">
-                        {% if form.non_field_errors %}
-                            <p class="help-block red-fonts">
-                                {{ form.non_field_errors.as_text }}
-                            </p>
-                        {% endif %}
-                    </div>
+                    {% if form.non_field_errors %}
+                        <p class="help-block red-fonts">{{ form.non_field_errors.as_text }}</p>
+                    {% endif %}
 
                     {% bootstrap_field form.username autocomplete="off" show_label=False %}
                     <div class="form-group {% if form.password.errors %} has-error {% endif %}">
+                        <label for="password" class="sr-only">{% trans 'Password' %}</label>
                         <input type="password" autocomplete="off" class="form-control" id="password"
-                               placeholder="{% trans 'Password' %}"
-                               required>
+                               placeholder="{% trans 'Password' %}" required>
                         <input id="password-hidden" type="text" style="display:none"
                                name="{{ form.password.html_name }}" autocomplete="off" aria-hidden="true" tabindex="-1">
                         {% if form.password.errors %}
@@ -448,37 +421,28 @@
                         {% endif %}
                     </div>
                     {% if form.challenge %}
-                        {% bootstrap_field form.challenge show_label=False %}
+                        {% bootstrap_field form.challenge %}
                     {% elif form.mfa_type %}
-                        <div class="form-group" style="display: flex">
+                        <div class="form-group login-mfa">
                             {% include '_mfa_login_field.html' %}
                         </div>
                     {% elif form.captcha %}
                         <div class="captcha-field">
-                            {% bootstrap_field form.captcha show_label=False %}
+                            {% bootstrap_field form.captcha set_placeholder=False %}
                         </div>
                     {% endif %}
-                    <div class="form-group auto-login" style="margin-bottom: 10px">
-                        <div class="row" style="overflow: hidden;">
-                            <div class="col-md-6 col-xs-6" style="text-align: left">
-                                {% if form.auto_login %}
-                                    {% bootstrap_field form.auto_login form_group_class='auto_login_box' %}
-                                {% endif %}
-                            </div>
-
-                            <div class="col-md-6 col-xs-6" style="line-height: 25px">
-                                <a id="forgot_password" href="{{ forgot_password_url }}" style="float: right">
-                                    <small>{% trans 'Forgot password' %}?</small>
-                                </a>
-                            </div>
-                        </div>
+                    <div class="form-group auto-login">
+                        {% if form.auto_login %}
+                            {% bootstrap_field form.auto_login %}
+                        {% endif %}
+                        <a id="forgot_password" href="{{ forgot_password_url }}">
+                            <small>{% trans 'Forgot password' %}?</small>
+                        </a>
                     </div>
 
-                    <div class="form-group">
-                        <button type="submit" id="login" class="btn btn-transparent">
-                            {% trans 'Login' %}
-                        </button>
-                    </div>
+                    <button type="submit" id="login" class="btn btn-transparent">
+                        {% trans 'Login' %}
+                    </button>
 
                     {% if demo_mode %}
                         <div>
@@ -488,24 +452,26 @@
                         </div>
                     {% endif %}
 
-                    <div class="more-login">
-                        {% if auth_methods %}
-                            <div class="more-methods-title {{ current_lang.code }}">
-                                {% trans "More login options" %}
+                    {% if auth_methods %}
+                        <div class="more-login">
+                            <div class="more-methods-title">
+                                {% if current_lang.code == 'zh-hans' or current_lang.code == 'zh-hant' %}
+                                    {% trans "More login options" %}
+                                {% else %}
+                                    OR
+                                {% endif %}
                             </div>
                             <div class="more-login-items">
                                 {% for method in auth_methods %}
                                     <a href="{{ method.url }}" class="more-login-item">
-                                        <i class="fa"><img src="{{ method.logo }}" height="15" width="15"/> </i>
-                                        {{ method.name }}
+                                        <img src="{{ method.logo }}" height="16" width="16" alt=""/>
+                                        <span>{{ method.name }}</span>
                                     </a>
                                 {% endfor %}
                             </div>
-                        {% else %}
-                            <div class="text-center" style="display: inline-block;">
-                        {% endif %}
                         </div>
-                    </div>
+                    {% endif %}
+                    {% include '_password_toggle.html' %}
                 </form>
             </div>
         </div>

@@ -2,6 +2,32 @@
 {% load i18n %}
 {% load static %}
 
+{% block html_title %}{% trans 'Face recognition' %}{% endblock %}
+{% block custom_head_css_js %}
+    <style>
+        .passwordBox {
+            --auth-card-width: 552px;
+        }
+
+        .passwordBox .auth-page-card {
+            padding: 12px;
+        }
+
+        #retry_container {
+            max-width: var(--login-form-width);
+            margin: 18px auto;
+            text-align: center;
+        }
+
+        #face_capture_iframe {
+            width: 100%;
+            height: clamp(350px, 62vh, 520px);
+            border: 0;
+            border-radius: var(--login-control-radius);
+        }
+    </style>
+{% endblock %}
+
 {% block content %}
 
     {% if 'code' in form.errors %}
@@ -10,7 +36,7 @@
         </div>
     {% endif %}
 
-    <div id="retry_container" style="text-align: center; margin-top: 20px; display: none;">
+    <div id="retry_container" style="display: none;">
         <p id="retry_message" class="text-muted" style="margin-bottom: 12px;"></p>
         <button id="retry_button" class="btn btn-primary">{% trans 'Retry' %}</button>
     </div>
@@ -20,14 +46,12 @@
         <button id="submit_button" type="submit" style="display: none"></button>
     </form>
 
-    <div id="iframe_container"
-         style="display: none; justify-content: center; align-items: center; height: 520px; width: 100%;">
+    <div id="iframe_container" style="display: none;">
         <iframe
-                title="face capture"
+                title="{% trans 'Face recognition' %}"
                 id="face_capture_iframe"
                 allow="camera"
-                sandbox="allow-scripts allow-same-origin"
-                style="width: 100%; height:100%;border: none;">
+                sandbox="allow-scripts allow-same-origin">
         </iframe>
     </div>
 

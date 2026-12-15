@@ -5,12 +5,32 @@
 <html lang="{{ LANGUAGE_CODE }}">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% trans 'Login passkey' %}</title>
     <script src="{% static 'js/auth-theme.js' %}"></script>
-    <link href="{% static 'css/auth-theme.css' %}" rel="stylesheet">
+    <link href="{% static 'css/auth-theme.css' %}?v=7" rel="stylesheet">
     <script src="{% static 'js/jquery-3.6.1.min.js' %}?v=10"></script>
+    <style>
+        body {
+            margin: 0;
+            background-color: var(--auth-bg);
+            font-family: system-ui, sans-serif;
+            text-align: center;
+        }
+
+        .auth-page-card > h2 {
+            margin: 16px 0 0;
+        }
+    </style>
 </head>
 <body>
+{% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--floating' %}
+<main class="auth-page-shell">
+    <div class="auth-page-card" role="status">
+        <img src="{% static 'img/auth/passkey_logo.svg' %}" width="40" height="40" alt="">
+        <h2>{% trans 'Login passkey' %}</h2>
+    </div>
+</main>
 <form action="{% url 'api-auth:passkey-auth' %}" method="post" id="loginForm">
     {% csrf_token %}
     <input type="hidden" name="passkeys" id="passkeys"/>

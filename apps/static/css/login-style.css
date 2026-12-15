@@ -237,21 +237,24 @@ fieldset[disabled] .btn-login.active {
     background-color: #fff;
 }
 
-.contact-form .form-control {
+.contact-form .form-control,
+.auth-page-card .form-control {
     background-color: transparent;
     border: 1px solid #dedede;
     box-shadow: none;
     color: #0c0c0c;
-    height: 38px;
     font-family: -apple-system, BlinkMacSystemFont, "Neue Haas Grotesk Text Pro", "Arial Nova", "Segoe UI", "Helvetica Neue", ".PingFang SC", "PingFang SC", "Microsoft YaHei", "Microsoft JhengHei", "Source Han Sans SC", "Noto Sans CJK SC", "Source Han Sans CN", "Noto Sans SC", "Source Han Sans TC", "Noto Sans CJK TC", "Hiragino Sans GB", sans-serif;
     font-size: 14px;
-    border-radius: 0;
 }
 
-.contact-form input:hover,
-.contact-form textarea:hover,
-.contact-form #contact-submit:hover {
-    border-color: #28ABE3;
+.auth-page-card .form-control[readonly],
+.auth-page-card .form-control:disabled {
+    color: var(--auth-text-secondary);
+    background-color: var(--auth-input-disabled-bg);
+}
+
+.auth-page-card .has-error .form-control {
+    border-color: var(--auth-danger);
 }
 
 .contact-form #contact-submit {
@@ -268,23 +271,6 @@ fieldset[disabled] .btn-login.active {
     padding: 10px;
     height: 120px !important;
     outline: none;
-}
-
-.btn-transparent {
-    color: #fff;
-    border: 1px solid var(--primary-color);
-    display: inline-block;
-    font-size: 13px;
-    letter-spacing: 1px;
-    padding: 10px 30px;
-    text-transform: uppercase;
-    border-radius: 5px;
-    background: var(--primary-color);
-    width: 100%;
-}
-
-.btn-transparent:hover {
-    color: #fff;
 }
 
 .border {

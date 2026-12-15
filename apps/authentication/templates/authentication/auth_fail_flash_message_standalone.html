@@ -1,46 +1,6 @@
-{% extends '_base_only_content.html' %}
-{% load static %}
-{% load i18n %}
-{% block html_title %} {{ title }} {% endblock %}
-{% block title %} {{ title }}{% endblock %}
+{% extends 'flash_message_standalone.html' %}
 
-{% block content %}
-    <style>
-        .alert.alert-msg {
-            background: #F5F5F7;
-        }
-    </style>
-    <div>
-        <p>
-            <div class="alert alert-msg" id="messages">
-            {% if error %}
-                {{ error }}
-            {% else %}
-                {{ message|safe }}
-            {% endif %}
-            </div>
-        </p>
-
-        <div class="row">
-            {% if has_cancel %}
-            <div class="col-sm-3">
-                <a href="{{ cancel_url }}" class="btn btn-default block full-width m-b">
-                    {% trans 'Cancel' %}
-                </a>
-            </div>
-            {% endif %}
-            <div class="col-sm-3">
-                <a href="{{ redirect_url }}" class="btn btn-primary block full-width m-b">
-                    {% if confirm_button %}
-                        {{ confirm_button }}
-                    {% else %}
-                        {% trans 'Confirm' %}
-                    {% endif %}
-                </a>
-            </div>
-        </div>
-    </div>
-{% endblock %}
+{% block alert_class %}alert-msg{% endblock %}
 
 {% block custom_foot_js %}
 <script>

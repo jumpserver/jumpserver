@@ -10155,7 +10155,7 @@ msgstr "Or"
 
 #: authentication/templates/authentication/login_mfa.html:6
 msgid "MFA Auth"
-msgstr "MFA Multi-Factor Authentication"
+msgstr "MFA"
 
 #: authentication/templates/authentication/login_mfa.html:19
 #: users/templates/users/user_otp_check_password.html:12
