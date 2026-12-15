@@ -1,5 +1,6 @@
 from collections import defaultdict
 from collections.abc import Iterable
+from typing import Any
 from uuid import UUID
 
 from django.conf import settings
@@ -120,10 +121,13 @@ class RoleManager(models.Manager):
         except Exception as e:
             logger.error("\tCreate role binding error: {}".format(e))
 
-    def set(self, roles, clear=False):
+    def set(self, roles: Iterable[Any], clear: bool = False) -> None:
+        from rbac.signal_handlers import defer_rbac_perms_cache_invalidation
+
         if clear:
-            self.clear()
-            self.add(*roles)
+            with defer_rbac_perms_cache_invalidation():
+                self.clear()
+                self.add(*roles)
             return
 
         role_ids = set([r.id for r in roles])
@@ -132,8 +136,9 @@ class RoleManager(models.Manager):
 
         del_ids = old_ids - role_ids
         add_ids = role_ids - old_ids
-        self.remove(*del_ids)
-        self.add(*add_ids)
+        with defer_rbac_perms_cache_invalidation():
+            self.remove(*del_ids)
+            self.add(*add_ids)
         self.user.save(update_fields=['date_updated'])
 
     def remove(self, *roles: models.Model | str | UUID) -> tuple[int, dict[str, int]] | None:
@@ -306,8 +311,10 @@ class RoleMixin:
         self.__class__.expire_user_rbac_perms_cache(self.id)
 
     @classmethod
-    def expire_users_rbac_perms_cache_by_ids(cls, user_ids: Iterable[str | UUID]) -> None:
-        for user_id in set(user_ids):
+    def expire_users_rbac_perms_cache_by_ids(
+        cls, user_ids: Iterable[str | UUID | None]
+    ) -> None:
+        for user_id in {uid for uid in user_ids if uid}:
             cls.expire_user_rbac_perms_cache(user_id)
 
     @classmethod

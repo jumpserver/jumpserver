@@ -18,7 +18,20 @@ from ..const import Scope
 __all__ = ['RoleBinding', 'SystemRoleBinding', 'OrgRoleBinding']
 
 
-class RoleBindingManager(models.Manager):
+class RoleBindingQuerySet(models.QuerySet):
+    def delete(self) -> tuple[int, dict[str, int]]:
+        from rbac.signal_handlers import defer_rbac_perms_cache_invalidation
+
+        with defer_rbac_perms_cache_invalidation():
+            return super().delete()
+
+
+class RoleBindingRawManager(models.Manager):
+    def get_queryset(self) -> RoleBindingQuerySet:
+        return RoleBindingQuerySet(self.model, using=self._db)
+
+
+class RoleBindingManager(RoleBindingRawManager):
 
     def bulk_create(
         self,
@@ -33,23 +46,18 @@ class RoleBindingManager(models.Manager):
         if not objs:
             return objs
 
-        created = super().bulk_create(
-            objs, batch_size=batch_size, ignore_conflicts=ignore_conflicts,
-            update_conflicts=update_conflicts, update_fields=update_fields,
-            unique_fields=unique_fields,
-        )
-        for obj in created:
-            # Other receivers still need post_save; RBAC cache invalidation
-            # is deferred and done once per affected user below.
-            post_save.send(
-                sender=obj.__class__, instance=obj, created=True,
-                from_bulk_create=True,
-            )
+        from rbac.signal_handlers import defer_rbac_perms_cache_invalidation
 
-        from users.models import User
-        User.expire_users_rbac_perms_cache_by_ids(
-            {obj.user_id for obj in created}
-        )
+        with defer_rbac_perms_cache_invalidation():
+            created = super().bulk_create(
+                objs, batch_size=batch_size, ignore_conflicts=ignore_conflicts,
+                update_conflicts=update_conflicts, update_fields=update_fields,
+                unique_fields=unique_fields,
+            )
+            for obj in created:
+                # Other receivers still need post_save; RBAC cache invalidation
+                # is deferred and flushed once per affected user on exit.
+                post_save.send(sender=obj.__class__, instance=obj, created=True)
         return created
 
     def get_queryset(self):
@@ -85,7 +93,7 @@ class RoleBinding(JMSBaseModel):
         on_delete=models.CASCADE, verbose_name=_('Organization')
     )
     objects = RoleBindingManager()
-    objects_raw = models.Manager()
+    objects_raw = RoleBindingRawManager()
 
     class Meta:
         verbose_name = _('Role binding')
