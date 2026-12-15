@@ -3,12 +3,9 @@
 
 {% block html_title %}{{ title }}{% endblock %}
 {% block theme_switcher %}
-    {% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--floating' %}
+    {% include '_auth_header_with_theme_switcher.html' %}
 {% endblock %}
-{% block title %}
-    <img src="{{ INTERFACE.logo_logout }}" width="38" height="38" alt="">
-    {{ INTERFACE.login_title }}
-{% endblock %}
+{% block title %}{{ title }}{% endblock %}
 
 {% block custom_head_css_js %}
     <style>

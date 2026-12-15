@@ -12,10 +12,13 @@
                     sans-serif;
                 line-height: 1.7;
                 color: #333;
+                margin: 0;
+                background: #fff;
+            }
+            main {
                 max-width: 960px;
                 margin: 0 auto;
-                padding: 24px;
-                background: #fff;
+                padding: 0 clamp(16px, 5vw, 24px) 24px;
             }
             h1,
             h2,
@@ -55,11 +58,11 @@
             }
         </style>
         <script src="{% static 'js/auth-theme.js' %}"></script>
-        <link href="{% static 'css/auth-theme.css' %}?v=7" rel="stylesheet" />
+        <link href="{% static 'css/auth-theme.css' %}?v=12" rel="stylesheet" />
     </head>
     <body class="auth-legal-page">
-        {% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--floating' %}
-        <div>
+        {% include '_auth_header_with_theme_switcher.html' %}
+        <main>
             <h1>Community Edition User Agreement</h1>
             <p><strong>Version:</strong></p>
 
@@ -125,6 +128,6 @@
             <p><strong>7.1</strong> If you have any questions about this Agreement or the GPLv3 terms, or are unsure whether your use complies with this Agreement or GPLv3, please contact us before taking any action.</p>
             <p><strong>7.2</strong> If you wish to obtain a non-open-source version of the Software (such as a proprietary commercial license) or need customized development, technical support, trademark licensing, or other rights, please feel free to contact us.</p>
             <p><strong>7.3 Contact:</strong> You may send an email to support@fit2cloud.com or mail to: Marketing Department, Room 501, Tower A, Fortune Plaza Office Building, No. 7 Dongsanhuan Middle Road, Chaoyang District, Beijing, China.</p>
-        </div>
+        </main>
     </body>
 </html>

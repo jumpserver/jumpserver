@@ -12,10 +12,13 @@
                     sans-serif;
                 line-height: 1.7;
                 color: #333;
+                margin: 0;
+                background: #fff;
+            }
+            main {
                 max-width: 960px;
                 margin: 0 auto;
-                padding: 24px;
-                background: #fff;
+                padding: 0 clamp(16px, 5vw, 24px) 24px;
             }
             h1,
             h2,
@@ -55,11 +58,11 @@
             }
         </style>
         <script src="{% static 'js/auth-theme.js' %}"></script>
-        <link href="{% static 'css/auth-theme.css' %}?v=7" rel="stylesheet" />
+        <link href="{% static 'css/auth-theme.css' %}?v=12" rel="stylesheet" />
     </head>
     <body class="auth-legal-page">
-        {% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--floating' %}
-        <div>
+        {% include '_auth_header_with_theme_switcher.html' %}
+        <main>
             <h1>User Agreement</h1>
             <p><strong>Version:</strong></p>
 
@@ -147,6 +150,6 @@
                 Phone: 400-052-0755<br />
                 Email: support@fit2cloud.com<br />
                 Address: Room 501, Tower A, Fortune Plaza Office Building, No. 7 Dongsanhuan Middle Road, Chaoyang District, Beijing, China</p>
-        </div>
+        </main>
     </body>
 </html>

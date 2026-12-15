@@ -13,16 +13,6 @@
     <link href="{% static 'css/jumpserver.css' %}" rel="stylesheet">
 
     <style>
-        .ukey-login-box .logo-row {
-            text-align: center;
-            margin-bottom: 16px;
-        }
-
-        .ukey-login-box .logo-row img {
-            height: 48px;
-            width: 48px;
-        }
-
         .ukey-login-box h3 {
             text-align: center;
             font-weight: 400;
@@ -145,13 +135,10 @@
     </style>
 </head>
 
-<body class="gray-bg">
-{% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--floating' %}
+<body class="gray-bg auth-page-layout">
+{% include '_auth_header_with_theme_switcher.html' %}
 <main class="auth-page-shell">
 <div class="ukey-login-box auth-page-card">
-    <div class="logo-row">
-        <img src="{{ INTERFACE.logo_logout }}" alt="Logo"/>
-    </div>
     <h3>{% trans "UKey Authentication" %}</h3>
 
     <!-- UKey status indicator -->

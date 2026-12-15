@@ -17,20 +17,20 @@
     {% block custom_head_css_js %} {% endblock %}
 </head>
 
-<body class="gray-bg">
+<body class="gray-bg auth-page-layout">
 {% block theme_switcher %}
-    {% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--floating' %}
+    {% include '_auth_header_with_theme_switcher.html' %}
 {% endblock %}
 <main class="passwordBox auth-page-shell">
     <div class="ibox-content auth-page-card">
         <h2>{% block title %}{% endblock %}</h2>
         {% block content %}{% endblock %}
     </div>
-    {% if not XPACK_ENABLED %}
-        <footer class="auth-page-footer">{% include '_copyright.html' %}</footer>
-    {% endif %}
 </main>
-</body>
+{% if not XPACK_ENABLED %}
+    <footer class="auth-page-footer">{% include '_copyright.html' %}</footer>
+{% endif %}
 {% include '_foot_js.html' %}
 {% block custom_foot_js %} {% endblock %}
+</body>
 </html>

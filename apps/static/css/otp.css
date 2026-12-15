@@ -14,29 +14,6 @@ li{
 button{
 	outline: none;
 }
-/*header样式*/
-header{
-	overflow:hidden ;
-	background: #ffffff;
-	padding:15px 10%;
-}
-header .logo a{
-	float:left;
-}
-header .logo a:nth-child(2){
-	padding-top: 13px;
-}
-header div:nth-child(1){
-	float:left;
-}
-header div:nth-child(2){
-	float:right;
-	font-size: 12px;
-	padding-top: 20px;
-}
-header div:nth-child(2) a:hover{
-	color:var(--primary-color);
-}
 
 /*版权信息*/
 footer{
@@ -53,13 +30,6 @@ body.otp-page {
     justify-items: center;
     height: auto;
     color: var(--auth-text);
-}
-
-.otp-page > header {
-    align-self: start;
-    overflow: visible;
-    padding: 12px clamp(16px, 6vw, 72px);
-    border-bottom: 1px solid var(--auth-border);
 }
 
 .otp-page > .wrapper {
@@ -235,18 +205,6 @@ body.otp-page .mfa-setting-card {
 
     .otp-card {
         padding-block: 20px;
-    }
-
-}
-
-@media (max-width: 540px), (max-height: 750px) {
-    .otp-page > header .logo img {
-        width: 32px;
-        height: 32px;
-    }
-
-    .otp-page > header .logo span {
-        font-size: 16px;
     }
 }
 

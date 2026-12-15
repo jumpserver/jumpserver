@@ -8,13 +8,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% trans 'Login passkey' %}</title>
     <script src="{% static 'js/auth-theme.js' %}"></script>
-    <link href="{% static 'css/auth-theme.css' %}?v=11" rel="stylesheet">
+    <link href="{% static 'css/auth-theme.css' %}?v=12" rel="stylesheet">
     <script src="{% static 'js/jquery-3.6.1.min.js' %}?v=10"></script>
     <style>
         body {
             margin: 0;
             background-color: var(--auth-bg);
             font-family: system-ui, sans-serif;
+        }
+
+        .auth-page-card {
             text-align: center;
         }
 
@@ -23,15 +26,15 @@
         }
     </style>
 </head>
-<body>
-{% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--floating' %}
+<body class="auth-page-layout">
+{% include '_auth_header_with_theme_switcher.html' %}
 <main class="auth-page-shell">
     <div class="auth-page-card" role="status">
         <img src="{% static 'img/auth/passkey_logo.svg' %}" width="40" height="40" alt="">
         <h2>{% trans 'Login passkey' %}</h2>
     </div>
 </main>
-<form action="{% url 'api-auth:passkey-auth' %}" method="post" id="loginForm">
+<form action="{% url 'api-auth:passkey-auth' %}" method="post" id="loginForm" hidden>
     {% csrf_token %}
     <input type="hidden" name="passkeys" id="passkeys"/>
 </form>
