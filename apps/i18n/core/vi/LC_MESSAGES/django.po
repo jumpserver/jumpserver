@@ -12266,14 +12266,9 @@ msgstr "Kiểm tra hiệu suất dịch vụ định kỳ"
 
 #: ops/tasks.py:182
 msgid ""
-"Check every hour whether each component is offline and whether the CPU, "
-"memory, \n"
-"        and disk usage exceed the thresholds, and send an alert message to "
-"the administrator"
-msgstr ""
-"Mỗi giờ kiểm tra xem các thành phần có bị ngắt kết nối không, sử dụng CPU, "
-"bộ nhớ, tỷ lệ sử dụng đĩa có vượt quá ngưỡng không, gửi thông báo cảnh báo "
-"cho quản lý"
+"Check component availability, CPU load, memory and disk usage every 5 minutes. "
+"Repeat offline alerts at the configured interval."
+msgstr "Kiểm tra trạng thái kết nối của thành phần, tải CPU, mức sử dụng bộ nhớ và ổ đĩa 5 phút một lần. Nhắc lại cảnh báo ngoại tuyến theo khoảng thời gian đã đặt."
 
 #: ops/tasks.py:190
 msgid "Service performance checks are disabled by configuration."
@@ -16774,6 +16769,10 @@ msgid ""
 msgstr ""
 "Cho phép đăng ký thành phần. Để đảm bảo an toàn, hãy tắt tùy chọn này sau "
 "khi đăng ký xong tất cả thành phần."
+
+#: settings/serializers/terminal.py:32
+msgid "Offline reminder interval (minutes)"
+msgstr "Khoảng cách giữa các lần nhắc ngoại tuyến (phút)"
 
 #: settings/serializers/terminal.py:34
 msgid ""
