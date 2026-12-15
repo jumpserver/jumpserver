@@ -508,12 +508,16 @@
                                 {% bootstrap_field form.auto_login %}
                             </div>
                         {% endif %}
-                        <button type="submit" id="login" class="btn btn-transparent">
+                        <button type="submit" id="login" class="btn btn-transparent" disabled>
                             {% trans 'Login' %}
                         </button>
                         <a id="forgot_password" href="{{ forgot_password_url }}">
                             <small>{% trans 'Forgot password' %}?</small>
                         </a>
+                    </div>
+                    <div id="login-submit-error" class="red-fonts" role="alert" hidden>
+                        {% trans 'Please try again' %}
+                        <a class="m-l-sm" href="">{% trans 'Reload' %}</a>
                     </div>
 
                     {% if demo_mode %}
@@ -550,11 +554,47 @@
     </div>
 </div>
 
+<script>
+    (function () {
+        const form = document.getElementById('login-form');
+        const loginBtn = document.getElementById('login');
+        const error = document.getElementById('login-submit-error');
+        const hiddenPassword = document.getElementById('password-hidden');
+
+        function unlock() {
+            hiddenPassword.value = '';
+            loginBtn.disabled = false;
+        }
+
+        // Install the guard before loading the remaining scripts, even on a slow connection.
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            if (loginBtn.disabled) return;
+            if (typeof encryptPassword !== 'function' || typeof Buffer === 'undefined') {
+                error.hidden = false;
+                return;
+            }
+            try {
+                hiddenPassword.value = encryptPassword(document.getElementById('password').value);
+                error.hidden = true;
+                loginBtn.disabled = true;
+                form.submit();
+            } catch {
+                unlock();
+                error.hidden = false;
+            }
+        });
+        unlock();
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) unlock();
+        });
+    })();
+</script>
 {% include '_auth_footer.html' %}
 </body>
 {% include '_foot_js.html' with jumpserver_js_loaded=True %}
 
-<script type="text/javascript" src="/static/js/crypto.bundle.js"></script>
+<script type="text/javascript" src="{% static 'js/crypto.bundle.js' %}"></script>
 <script type="text/javascript" src="{% static 'js/session-encrypt.js' %}?v=2"></script>
 
 <script>
@@ -570,31 +610,6 @@
             this.focus({ preventScroll: true });
         }
     });
-
-    (function () {
-        var form = document.getElementById('login-form');
-        var loginBtn = document.getElementById('login');
-        if (!form) return;
-        var submitting = false;
-
-        function unlock() {
-            submitting = false;
-            if (loginBtn) loginBtn.disabled = false;
-        }
-
-        form.addEventListener('submit', function (evt) {
-            evt.preventDefault();
-            if (submitting) return;
-            submitting = true;
-            if (loginBtn) loginBtn.disabled = true;
-            $('#password-hidden').val(encryptPassword($('#password').val()));
-            form.submit();
-        });
-
-        window.addEventListener('pageshow', function (e) {
-            if (e.persisted) unlock();
-        });
-    })();
 
     function checkHealth() {
         let url = "{% url 'health' %}";
