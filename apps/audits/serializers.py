@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 #
+from collections.abc import Mapping
+
 from django.utils.translation import gettext_lazy as _
 from django.utils.text import format_lazy
 from rest_framework import serializers
@@ -104,6 +106,13 @@ class JobsAuditSerializer(JobSerializer):
 class FTPLogSerializer(serializers.ModelSerializer):
     operate = LabeledChoiceField(choices=OperateChoices.choices, label=_("Operate"))
     login_from = serializers.SerializerMethodField(label=_('Source'))
+
+    def to_internal_value(self, data: object) -> dict[str, object]:
+        if isinstance(data, Mapping):
+            errors = {field: _('Unknown field') for field in data if field not in self.fields}
+            if errors:
+                raise serializers.ValidationError(errors)
+        return super().to_internal_value(data)
 
     def get_login_from(self, obj):
         source = self.context.get('ftp_sources', {}).get(obj.pk)
