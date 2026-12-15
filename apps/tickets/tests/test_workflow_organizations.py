@@ -18,13 +18,19 @@ from users.models import User
 
 
 class WorkflowOrganizationTests(TestCase):
+    org: Organization
+    other_org: Organization
+    applicant: User
+    alice: User
+    bob: User
+
     setUpTestData = fixtures.WorkflowTests.__dict__['setUpTestData']
     setUp = fixtures.WorkflowTests.setUp
 
-    def global_workflow(self):
+    def global_workflow(self, ticket_type='general'):
         with tmp_to_root_org():
             workflow = Workflow.objects.create(
-                org_id=Organization.ROOT_ID, type='general', name='Shared approval',
+                org_id=Organization.ROOT_ID, type=ticket_type, name='Shared approval',
                 enabled=True, comment='Original comment',
             )
             definition = fixtures.approval_definition(
@@ -69,53 +75,52 @@ class WorkflowOrganizationTests(TestCase):
             self.assertEqual({row['id'] for row in response.data['results']},
                              {str(inherited.pk), str(local.pk), str(other.pk)})
 
-    def test_editing_inherited_flow_copies_version_and_preserves_other_organizations(self):
-        inherited = self.global_workflow()
-        original_version = inherited.active_version
-        ticket = Ticket.objects.create(type='general', title='Existing approval', applicant=self.applicant,
-                                       org_id=self.org.pk)
-        instance = self.engine.start(ticket, inherited, {})
-        response = self.request('partial_update', inherited, {'enabled': False, 'expected_version': 2}, method='patch')
-        self.assertEqual(response.status_code, 200, response.data)
-        local = Workflow.objects.get(pk=response.data['id'])
-        self.assertNotEqual(local.pk, inherited.pk)
-        self.assertEqual(local.org_id, self.org.pk)
-        self.assertEqual(local.name, inherited.name)
-        self.assertEqual(local.comment, inherited.comment)
-        self.assertFalse(local.enabled)
-        self.assertIsNone(local.legacy_flow_id)
-        self.assertEqual(local.active_version.number, 1)
-        copied = local.active_version.as_definition()
-        original = original_version.as_definition()
-        self.assertEqual(copied['nodes'], original['nodes'])
-        self.assertCountEqual(copied['edges'], original['edges'])
+    def assert_workflow_read_only(self, workflow):
+        for action, method, data in [
+            ('partial_update', 'patch', {'enabled': False}),
+            ('partial_update', 'patch', {'comment': 'Changed'}),
+            ('update', 'put', {'name': 'Changed', 'type': workflow.type}),
+            ('publish', 'post', {'expected_version': 0, 'definition': fixtures.approval_definition([self.bob])}),
+            ('archive', 'post', {}),
+            ('destroy', 'delete', {}),
+        ]:
+            with self.subTest(action=action, fields=list(data)):
+                response = self.request(action, workflow, data, method=method)
+                self.assertEqual(response.status_code, 404, response.data)
 
-        response = self.request('publish', local, {
-            'expected_version': 1, 'definition': fixtures.approval_definition([self.bob]),
-        }, method='post')
-        self.assertEqual(response.status_code, 201, response.data)
-        response = self.request('partial_update', local, {'enabled': True}, method='patch')
-        self.assertEqual(response.data['id'], str(local.pk))
-        self.assertTrue(response.data['enabled'])
+    def test_inherited_flow_can_be_used_but_not_modified_or_copied(self):
+        inherited = self.global_workflow('command_confirm')
+        self.assert_workflow_read_only(inherited)
+        self.assertFalse(Workflow.objects.filter(type=inherited.type, name=inherited.name).exists())
         with tmp_to_root_org():
             inherited.refresh_from_db()
         self.assertTrue(inherited.enabled)
-        self.assertEqual(inherited.active_version_id, original_version.pk)
         self.assertEqual(inherited.versions.count(), 2)
-        instance.refresh_from_db()
-        self.assertEqual(instance.version_id, original_version.pk)
-        self.assertEqual(instance.state, 'running')
+        options = self.request('options_list', data={'org_id': str(self.org.pk), 'type': inherited.type})
+        self.assertIn(str(inherited.pk), [item['id'] for item in options.data])
+        ticket = Ticket.objects.create(type=inherited.type, title='New approval', applicant=self.applicant,
+                                       org_id=self.org.pk)
+        instance = self.engine.start(ticket, inherited, {})
+        self.assertEqual(instance.version, inherited.active_version)
+
+    def test_existing_local_override_is_managed_only_in_its_own_organization(self):
+        inherited = self.global_workflow('command_confirm')
+        local = Workflow.objects.create(type=inherited.type, name=inherited.name)
+        with tmp_to_root_org():
+            self.assertEqual(self.request('retrieve', local).status_code, 200)
+            self.assert_workflow_read_only(local)
+        response = self.request('publish', local, {
+            'expected_version': 0, 'definition': fixtures.approval_definition([self.bob]),
+        }, method='post')
+        self.assertEqual(response.status_code, 201, response.data)
+        response = self.request('partial_update', local, {'enabled': True}, method='patch')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['id'], str(local.pk))
+        self.assertTrue(response.data['enabled'])
+        self.assertEqual(self.request('retrieve', inherited).status_code, 404)
         with tmp_to_org(self.other_org):
             self.assertEqual(self.request('retrieve', local).status_code, 404)
             self.assertEqual(self.request('retrieve', inherited).status_code, 200)
-
-    def test_stale_inherited_version_does_not_create_a_local_override(self):
-        inherited = self.global_workflow()
-        response = self.request('partial_update', inherited, {
-            'name': inherited.name, 'expected_version': 1,
-        }, method='patch')
-        self.assertEqual(response.status_code, 409, response.data)
-        self.assertFalse(Workflow.objects.filter(type='general').exists())
 
     def test_list_filters_and_displays_workflow_status(self):
         enabled = self.global_workflow()
@@ -292,21 +297,8 @@ class WorkflowOrganizationTests(TestCase):
         with self.assertRaises(WorkflowConflict):
             compose_workflows(workflows, self.org.pk, source.type)
 
-    def test_copy_with_invalid_local_cc_rolls_back_the_override(self):
-        inherited = self.global_workflow()
-        definition = inherited.active_version.as_definition()
-        definition['nodes'].insert(1, {'id': 'cc', 'type': 'cc', 'config': {'users': [str(self.outsider.pk)]}})
-        definition['edges'] = [['start', 'cc'], ['cc', 'approval_0'], ['approval_0', 'end']]
-        with tmp_to_root_org():
-            publish_workflow(inherited, definition)
-        response = self.request('partial_update', inherited, {'enabled': False}, method='patch')
-        self.assertEqual(response.status_code, 400, response.data)
-        self.assertFalse(Workflow.objects.filter(type='general').exists())
-
-    def test_inherited_and_other_organization_versions_cannot_be_published_directly(self):
-        inherited = self.global_workflow()
-        data = {'expected_version': 2, 'definition': fixtures.approval_definition([self.bob])}
-        self.assertEqual(self.request('publish', inherited, data, method='post').status_code, 404)
+    def test_other_organization_versions_cannot_be_published_directly(self):
+        data = {'expected_version': 0, 'definition': fixtures.approval_definition([self.bob])}
         with tmp_to_org(self.other_org):
             other = Workflow.objects.create(type='general', name='Other organization approval')
         self.assertEqual(self.request('partial_update', other, {'enabled': False}, method='patch').status_code, 404)
@@ -348,7 +340,7 @@ class WorkflowOrganizationTests(TestCase):
             self.assertTrue(response.data['enabled'])
         self.assertEqual(self.request('retrieve', workflow).status_code, 200)
         response = self.request('partial_update', workflow, {'comment': 'Local override'}, method='patch')
-        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(response.status_code, 404, response.data)
         self.assertFalse(Workflow.objects.filter(type='login_confirm').exists())
 
     def test_historical_local_login_workflow_is_preserved_but_cannot_be_republished(self):
