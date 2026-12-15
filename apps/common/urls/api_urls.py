@@ -13,6 +13,11 @@ urlpatterns = [
     path('countries/', api.CountryListApi.as_view(), name='resources-cache'),
 ]
 
+if settings.XPACK_ENABLED and settings.JUMPWAF_SSO_ENABLED:
+    from xpack.plugins.jumpwaf.api import JumpWAFConsoleSSO
+
+    urlpatterns.append(path('jumpwaf/sso/', JumpWAFConsoleSSO.as_view(), name='jumpwaf-sso'))
+
 if settings.XPACK_ENABLED and settings.JDMC_ENABLED:
     from xpack.plugins.jdmc.api import JdmcSSOTokenAPI
 

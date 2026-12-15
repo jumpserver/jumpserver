@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.conf import settings
 from rest_framework import generics
 from rest_framework.permissions import AllowAny
@@ -43,7 +45,7 @@ class PublicSettingApi(OpenPublicSettingApi):
     permission_classes = (IsValidUserOrConnectionToken,)
     serializer_class = serializers.PrivateSettingSerializer
 
-    def get_object(self):
+    def get_object(self) -> dict[str, Any]:
         if self.request.user.is_org_admin:
             SECURITY_PASSWORD_EXPIRATION_TIME = settings.SECURITY_PASSWORD_EXPIRATION_TIME_ADMIN
         else:
@@ -51,6 +53,10 @@ class PublicSettingApi(OpenPublicSettingApi):
 
         values = super().get_object()
         values.update({
+            "JUMPWAF_SSO_ENABLED": (
+                settings.JUMPWAF_SSO_ENABLED and self.request.is_secure()
+                and settings.JUMPWAF_SSO_ORIGIN == f'https://{self.request.get_host().lower()}'
+            ),
             "MFA_METHODS_STATUS": get_mfa_method_status(),
             "XPACK_LICENSE_IS_VALID": settings.XPACK_LICENSE_IS_VALID,
             "XPACK_LICENSE_INFO": settings.XPACK_LICENSE_INFO,
