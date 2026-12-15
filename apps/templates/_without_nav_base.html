@@ -20,6 +20,7 @@
             display: flex;
             align-items: center;
             flex-direction: column;
+            background-color: var(--auth-bg, #f3f3f4);
         }
 
         body > header {
@@ -69,7 +70,7 @@
     {% block custom_head_css_js %}{% endblock %}
 </head>
 
-<body class="{% block body_class %}{% endblock %}" style="background-color: #f3f3f4">
+<body class="{% block body_class %}{% endblock %}">
 <header>
     <div class="logo">
         <a href="{% url 'index' %}" aria-label="{% trans 'Home page' %}">
@@ -77,7 +78,8 @@
         </a>
         <span>{{ INTERFACE.login_title }}</span>
     </div>
-    <div>
+    <div class="without-nav-header-actions">
+        {% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--inline' %}
         <a href="{% url 'index' %}">{% trans 'Home page' %}</a>
     </div>
 </header>

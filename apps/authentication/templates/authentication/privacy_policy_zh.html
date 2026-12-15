@@ -1,4 +1,6 @@
-<html>
+{% load static %}
+<!doctype html>
+<html lang="zh-CN">
     <head>
         <title>隐私政策</title>
         <meta charset="UTF-8" />
@@ -49,8 +51,11 @@
                 font-size: 13px;
             }
         </style>
+        <script src="{% static 'js/auth-theme.js' %}"></script>
+        <link href="{% static 'css/auth-theme.css' %}" rel="stylesheet" />
     </head>
-    <body>
+    <body class="auth-legal-page">
+        {% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--floating' %}
         <h2>隐私政策</h2>
         <p><strong>版本号：v1</strong></p>
         <h2 id="-">【引言】</h2>

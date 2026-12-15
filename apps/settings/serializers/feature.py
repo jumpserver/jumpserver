@@ -2,6 +2,8 @@ import re
 import ssl
 import uuid
 from ipaddress import ip_network
+from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 from django.conf import settings
@@ -15,13 +17,17 @@ from rest_framework import serializers
 from common.serializers.fields import EncryptedField
 from common.utils import date_expired_default
 from ops.ansible.docker import ANSIBLE_EE_IMAGE
+from settings.certificates import certificate_summary
+from settings.ssh_ca_settings import ssh_ca_trust
 from tickets.const import TicketApplyAssetScope
+
+from .tls import CertificateVerifyMode
 
 __all__ = [
     'AnnouncementSettingSerializer', 'OpsSettingSerializer', 'VaultSettingSerializer',
     'OpenBaoSerializer', 'HashicorpKVSerializer', 'AzureKVSerializer', 'TicketSettingSerializer',
     'ChatAISettingSerializer', 'VirtualAppSerializer', 'AmazonSMSerializer',
-    'SSHCAOpenBaoSerializer',
+    'SSHCAOpenBaoSerializer', 'active_vault_form_serializer',
 ]
 
 ANSIBLE_DOCKER_HELP_TEXT = lazy(
@@ -66,6 +72,17 @@ def validate_openbao_ca_certificate(value):
     except (ValueError, ssl.SSLError):
         raise serializers.ValidationError(_('Invalid PEM CA certificate'))
     return value
+
+
+def openbao_ca_summary(serializer, instance, content_field):
+    # Settings responses are rendered before persistence. Blank uploads keep the saved CA.
+    content = getattr(serializer, '_validated_data', {}).get(content_field) or instance.get(content_field)
+    if not content:
+        return None
+    try:
+        return certificate_summary(content)
+    except serializers.ValidationError:
+        return {'invalid': True, 'certificates': []}
 
 
 def validate_ssh_ca_openbao_address(value):
@@ -113,8 +130,8 @@ def validate_ssh_ca_source_addresses(value):
 
 class AnnouncementSerializer(serializers.Serializer):
     ID = serializers.CharField(required=False, allow_blank=True, allow_null=True)
-    SUBJECT = serializers.CharField(required=True, max_length=1024, label=_("Subject"))
-    CONTENT = serializers.CharField(label=_("Content"))
+    SUBJECT = serializers.CharField(required=False, allow_blank=True, max_length=1024, label=_("Subject"))
+    CONTENT = serializers.CharField(required=False, allow_blank=True, label=_("Content"), trim_whitespace=False)
     LINK = serializers.URLField(
         required=False, allow_null=True, allow_blank=True,
         label=_("More Link"), default='',
@@ -128,15 +145,31 @@ class AnnouncementSerializer(serializers.Serializer):
         return super().to_representation(data)
 
     def to_internal_value(self, data):
-        data['ID'] = str(uuid.uuid4())
-        return super().to_internal_value(data)
+        result = super().to_internal_value(data)
+        result['ID'] = str(uuid.uuid4())
+        return result
 
 
 class AnnouncementSettingSerializer(serializers.Serializer):
     PREFIX_TITLE = _('Announcement')
 
     ANNOUNCEMENT_ENABLED = serializers.BooleanField(label=_('Announcement'), default=True)
-    ANNOUNCEMENT = AnnouncementSerializer(label=_("Announcement"))
+    ANNOUNCEMENT = AnnouncementSerializer(required=False, label=_("Announcement"))
+
+    def validate(self, attrs):
+        current = self.instance or {}
+        if not attrs.get('ANNOUNCEMENT_ENABLED', current.get('ANNOUNCEMENT_ENABLED', True)):
+            return attrs
+        # A toggle-only PATCH publishes the saved draft. A supplied document replaces it.
+        announcement = attrs.get('ANNOUNCEMENT', current.get('ANNOUNCEMENT')) or {}
+        fields = self.fields['ANNOUNCEMENT'].fields
+        errors = {
+            name: [fields[name].error_messages['blank' if name in announcement else 'required']]
+            for name in ('SUBJECT', 'CONTENT') if not (announcement.get(name) or '').strip()
+        }
+        if errors:
+            raise serializers.ValidationError({'ANNOUNCEMENT': errors})
+        return attrs
 
 
 class BaseVaultSettingSerializer(serializers.Serializer):
@@ -193,6 +226,11 @@ class OpenBaoSerializer(BaseVaultSettingSerializer, serializers.Serializer):
         validators=[validate_openbao_ca_certificate],
     )
 
+    VAULT_OPENBAO_CACERT_SUMMARY = serializers.SerializerMethodField()
+
+    def get_VAULT_OPENBAO_CACERT_SUMMARY(self, instance):
+        return openbao_ca_summary(self, instance, 'VAULT_OPENBAO_CACERT_CONTENT')
+
     def validate(self, attrs):
         validate_secret_destination(attrs, 'VAULT_OPENBAO_TOKEN', ('VAULT_OPENBAO_ADDR',))
         return attrs
@@ -225,6 +263,9 @@ class SSHCAOpenBaoSerializer(serializers.Serializer):
     SSH_CA_OPENBAO_VERIFY_TLS = serializers.BooleanField(
         required=False, label=_('Verify TLS certificate')
     )
+    SSH_CA_OPENBAO_CERT_VERIFY_MODE = serializers.ChoiceField(
+        required=False, choices=CertificateVerifyMode.choices, label=_('Certificate verification')
+    )
     SSH_CA_OPENBAO_CACERT_CONTENT = EncryptedField(
         allow_blank=True, required=False, write_only=True,
         max_length=1024 * 1024,
@@ -232,6 +273,7 @@ class SSHCAOpenBaoSerializer(serializers.Serializer):
         help_text=_('PEM CA certificate used to verify the OpenBao server'),
         validators=[validate_openbao_ca_certificate],
     )
+    SSH_CA_OPENBAO_CACERT_SUMMARY = serializers.SerializerMethodField()
     SSH_CA_OPENBAO_SOURCE_ADDRESS = serializers.CharField(
         max_length=1024, allow_blank=True, required=False,
         label=_('Allowed source addresses'),
@@ -239,14 +281,52 @@ class SSHCAOpenBaoSerializer(serializers.Serializer):
         validators=[validate_ssh_ca_source_addresses]
     )
 
+    def get_SSH_CA_OPENBAO_CACERT_SUMMARY(self, instance):
+        return openbao_ca_summary(self, instance, 'SSH_CA_OPENBAO_CACERT_CONTENT')
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        trust = ssh_ca_trust(instance, getattr(self, '_validated_data', None))
+        data['SSH_CA_OPENBAO_CERT_VERIFY_MODE'] = trust.mode
+        data['SSH_CA_OPENBAO_VERIFY_TLS'] = trust.mode != CertificateVerifyMode.none
+        if not trust.content and trust.ca_file:
+            path = Path(trust.ca_file)
+            try:
+                summary = certificate_summary(path.read_text(encoding='ascii'), filename=path.name)
+            except (OSError, UnicodeError, serializers.ValidationError):
+                summary = {'invalid': True, 'certificates': []}
+            if trust.builtin_only:
+                summary['builtin_only'] = True
+            data['SSH_CA_OPENBAO_CACERT_SUMMARY'] = summary
+        return data
+
     def validate(self, attrs):
         address_field = 'SSH_CA_OPENBAO_ADDR'
-        current_address = settings.SSH_CA_OPENBAO_ADDR or settings.VAULT_OPENBAO_ADDR
-        new_address = attrs.get(address_field, settings.SSH_CA_OPENBAO_ADDR)
+        token_field = 'SSH_CA_OPENBAO_TOKEN'
+        current = self.instance or {}
+        stored_token = current.get(token_field, settings.SSH_CA_OPENBAO_TOKEN)
+        current_address = current.get(address_field, settings.SSH_CA_OPENBAO_ADDR) or settings.VAULT_OPENBAO_ADDR
+        new_address = attrs.get(address_field, current_address) or settings.VAULT_OPENBAO_ADDR
         # Pinning the inherited Vault address does not change the destination.
-        if (new_address or settings.VAULT_OPENBAO_ADDR) != current_address:
-            validate_secret_destination(attrs, 'SSH_CA_OPENBAO_TOKEN', (address_field,))
+        if new_address != current_address and stored_token and not attrs.get(token_field):
+            raise serializers.ValidationError({
+                token_field: _('Enter a new credential when changing its destination.')
+            })
+        trust = ssh_ca_trust(current, attrs)
+        if trust.mode == CertificateVerifyMode.custom_ca and not (trust.content or trust.ca_file):
+            raise serializers.ValidationError({'SSH_CA_OPENBAO_CACERT_CONTENT': _('A CA certificate is required')})
+        if 'SSH_CA_OPENBAO_CERT_VERIFY_MODE' in attrs or 'SSH_CA_OPENBAO_VERIFY_TLS' in attrs:
+            attrs['SSH_CA_OPENBAO_CERT_VERIFY_MODE'] = trust.mode
+            attrs['SSH_CA_OPENBAO_VERIFY_TLS'] = trust.mode != CertificateVerifyMode.none
         return attrs
+
+    def connection_config(self) -> SimpleNamespace:
+        current = self.instance or {}
+        data = {**current, **self.validated_data}
+        for field in ('SSH_CA_OPENBAO_TOKEN', 'SSH_CA_OPENBAO_CACERT_CONTENT'):
+            if not data.get(field):
+                data[field] = current[field]
+        return SimpleNamespace(**data, SSH_CA_OPENBAO_CACERT_FILE=settings.SSH_CA_OPENBAO_CACERT_FILE)
 
 
 class HashicorpKVSerializer(BaseVaultSettingSerializer, serializers.Serializer):
@@ -294,6 +374,44 @@ class AmazonSMSerializer(serializers.Serializer):
         max_length=1024, required=False, allow_blank=True,
         label=_('Access key secret'), default=''
     )
+
+
+class VaultFormSerializer(VaultSettingSerializer):
+    provider_category = None
+
+    def to_internal_value(self, data):
+        # Reject stale provider fields if the deployment changed after the page opened.
+        if isinstance(data, dict):
+            unknown = data.keys() - self.fields.keys()
+            if unknown:
+                raise serializers.ValidationError({key: _('Unknown field') for key in unknown})
+        return super().to_internal_value(data)
+
+
+class OpenBaoFormSerializer(VaultFormSerializer, OpenBaoSerializer):
+    provider_category = 'openbao'
+
+
+class HashicorpFormSerializer(VaultFormSerializer, HashicorpKVSerializer):
+    provider_category = 'hcp'
+
+
+class AzureFormSerializer(VaultFormSerializer, AzureKVSerializer):
+    provider_category = 'azure_kv'
+
+
+class AmazonFormSerializer(VaultFormSerializer, AmazonSMSerializer):
+    provider_category = 'aws_sm'
+
+
+def active_vault_form_serializer():
+    if not settings.VAULT_ENABLED:
+        return VaultFormSerializer
+    providers = {
+        'openbao': OpenBaoFormSerializer, 'hcp': HashicorpFormSerializer,
+        'azure': AzureFormSerializer, 'aws': AmazonFormSerializer,
+    }
+    return providers.get(settings.VAULT_BACKEND, VaultFormSerializer)
 
 
 class ChatAISettingSerializer(serializers.Serializer):
@@ -360,8 +478,7 @@ class TicketSettingSerializer(serializers.Serializer):
 
     TICKET_ATTACHMENT_RETENTION_DAYS = serializers.IntegerField(
         min_value=1, max_value=3650, required=False, label=_('Attachment retention days'),
-        help_text=_('Days to retain attachments from ticket submission, regardless of ticket status. '
-                    'Changes apply to existing attachments; deleted files cannot be recovered.'),
+        help_text=_('How many days to keep ticket attachments before automatic cleanup'),
     )
 
     TICKETS_ENABLED = serializers.BooleanField(required=False, default=True, label=_("Ticket"))
@@ -384,7 +501,7 @@ class TicketSettingSerializer(serializers.Serializer):
     TICKET_AUTHORIZE_DEFAULT_TIME = serializers.IntegerField(
         min_value=1, max_value=999999, required=False,
         label=_("Period"),
-        help_text=_("The default authorization time period when applying for assets via a ticket")
+        help_text=_('New asset access requests use this duration to prefill the end time')
     )
     TICKET_AUTHORIZE_DEFAULT_TIME_UNIT = serializers.ChoiceField(
         choices=[('day', _("day")), ('hour', _("hour"))],

@@ -1,10 +1,13 @@
 """Public setup guide and owner-only human controls for Agent sessions."""
+from uuid import UUID
+
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.http import HttpResponse, HttpResponseRedirect
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
 from django.template.loader import render_to_string
+from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.utils.translation import gettext as _
 from django.views import View
@@ -67,7 +70,7 @@ class AgentSessionView(LoginRequiredMixin, View):
     def post(self, request, session_id):
         return self.handle(request, session_id)
 
-    def handle(self, request, session_id):
+    def handle(self, request: HttpRequest, session_id: UUID) -> HttpResponse:
         with tmp_to_root_org():
             queryset = AgentSession.objects.filter(user=request.user).select_for_update()
             session = get_object_or_404(queryset, pk=session_id)
@@ -78,19 +81,16 @@ class AgentSessionView(LoginRequiredMixin, View):
                 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin',
             })
         action_id = request.GET.get('action') or request.POST.get('action')
+        operation = request.POST.get('operation')
+        if operation not in (None, 'credentials', 'cancel_terminal'):
+            return HttpResponse(status=400)
+        cancel_terminal = request.method == 'POST' and operation == 'cancel_terminal'
+        if cancel_terminal and not action_id:
+            raise Http404
         error, notice, token, action = '', '', None, None
         connection, blocked, consumed = None, False, False
         with tmp_to_org(session.org_id):
             try:
-                if request.method == 'POST' and request.POST.get('operation') == 'revoke':
-                    if session.oauth_family:
-                        from oauth2_provider.models import get_refresh_token_model
-                        get_refresh_token_model().revoke_family(session.oauth_family)
-                    elif session.oauth_token_id:
-                        session.oauth_token.delete()
-                    raise service.Conflict(
-                        _('Agent authorization revoked; active operations are being stopped')
-                    )
                 if action_id:
                     service.check_handoff_authority(session)
                     actions = (
@@ -103,13 +103,19 @@ class AgentSessionView(LoginRequiredMixin, View):
                     )
                     if action.status in service.FINAL_STATES or action.cancel_requested:
                         return HttpResponse(
-                            _('This terminal handoff has finished'),
+                            _('This terminal connection was cancelled.') if action.status == 'cancelled'
+                            else _('This terminal handoff has finished'),
                             status=410,
                             headers={
                                 'Cache-Control': 'no-store',
                                 'Referrer-Policy': 'same-origin',
                             },
                         )
+                    if cancel_terminal:
+                        service.cancel_action(action)
+                        return HttpResponseRedirect(reverse(
+                            'authentication:agent-session', args=[session.id], query={'action': str(action.id)},
+                        ))
                     token = action.interactive_token
                 else:
                     token = session.connection_token
@@ -118,7 +124,7 @@ class AgentSessionView(LoginRequiredMixin, View):
                 error = connection_error(token, connection, consumed)
                 blocked = bool(error)
                 if not blocked and not consumed:
-                    if request.POST.get('operation') == 'credentials':
+                    if operation == 'credentials':
                         if token:
                             raise service.Conflict(_('Credentials have already been supplied'))
                         if action and action.status not in ('dispatching', 'awaiting_input'):
@@ -147,9 +153,8 @@ class AgentSessionView(LoginRequiredMixin, View):
                             raise ValidationError(_('Please enter MFA code'))
                         if is_true(payload.get('mfa_send')) or not payload.get('mfa_code'):
                             payload.pop('mfa_code', None)
-                        request.data = payload
                         if not token.acl_ready:
-                            token = advance_acl(token, request)
+                            token = advance_acl(token, request, data_override=payload)
                             if is_true(payload.get('mfa_send')):
                                 notice = _('The verification code has been sent')
                     error = connection_error(token, connection, consumed)

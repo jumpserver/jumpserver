@@ -7,6 +7,7 @@ from common.serializers.fields import ObjectRelatedField, LabeledChoiceField
 from common.utils import get_logger
 from ops.mixin import PeriodTaskSerializerMixin
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
+from users.models import User
 
 logger = get_logger(__file__)
 
@@ -14,6 +15,17 @@ __all__ = [
     'BaseAutomationSerializer', 'AutomationExecutionSerializer',
     'UpdateAssetSerializer', 'UpdateNodeSerializer', 'AutomationAssetsSerializer',
 ]
+
+
+class AssetReportTaskSerializer(serializers.Serializer):
+    recipients = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.all(), many=True, required=False, write_only=True,
+        label=_('Recipient'), help_text=_('Currently only mail sending is supported'),
+    )
+
+    @property
+    def recipient_ids(self) -> list[str]:
+        return [str(user.pk) for user in self.validated_data.get('recipients', [])]
 
 
 class BaseAutomationSerializer(PeriodTaskSerializerMixin, BulkOrgResourceModelSerializer):
@@ -32,10 +44,14 @@ class BaseAutomationSerializer(PeriodTaskSerializerMixin, BulkOrgResourceModelSe
             'crontab', 'comment', 'is_active'
         ]
         fields = mini_fields + [
-            'accounts', 'nodes', 'assets',
+            'accounts', 'nodes', 'assets', 'recipients',
         ] + read_only_fields
         extra_kwargs = {
             'name': {'required': True},
+            'recipients': {
+                'source': 'report_recipients',
+                'label': _('Recipient'), 'help_text': _('Currently only mail sending is supported'),
+            },
             'type': {'read_only': True},
             'executed_amount': {'label': _('Executions')},
         }

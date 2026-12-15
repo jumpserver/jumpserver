@@ -6,13 +6,14 @@ from celery import shared_task
 from django.utils.translation import gettext, gettext_lazy as _
 
 from common.utils import get_logger, lazyproperty, convert_html_to_markdown, convert_html_to_text
-from common.utils.timezone import local_now
+from common.utils.timezone import utc_now
 from notifications.backends import BACKEND
 from ops.celery.task_logging import TaskLog
 from settings.utils import get_login_title
 from users.models import User
 from users.utils import activate_user_language
 from .models import SystemMsgSubscription, UserMsgSubscription
+from .rendering import format_server_time
 
 __all__ = ('SystemMessage', 'UserMessage', 'system_msgs', 'Message')
 
@@ -235,7 +236,7 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
     def get_dingtalk_msg(self) -> dict:
         # 钉钉相同的消息一天只能发一次，所以给所有消息添加基于时间的序号，使他们不相同
         message = self.markdown_msg['message']
-        time = local_now().strftime('%Y-%m-%d %H:%M:%S')
+        time = format_server_time(utc_now())
         suffix = '\n{}: {}'.format(_('Time'), time)
 
         return {

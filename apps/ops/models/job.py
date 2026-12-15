@@ -8,6 +8,7 @@ import uuid
 from collections import defaultdict
 from datetime import timedelta, datetime
 from functools import cached_property, partial
+from typing import TYPE_CHECKING
 
 from celery import current_task
 from django.conf import settings
@@ -49,6 +50,9 @@ from perms.utils import UserPermAssetUtil
 from terminal.notifications import CommandExecutionAlert
 from terminal.notifications import CommandWarningMessage
 from terminal.const import RiskLevelChoices
+
+if TYPE_CHECKING:
+    from users.models import User
 
 
 def check_upload_permission(host, *, user, asset, account, **kwargs):
@@ -299,9 +303,13 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
         if self.type == 'playbook':
             return "{}:{}:{}".format(self.org.name, self.creator.name, self.playbook.name)
 
-    def create_execution(self):
-        return self.executions.create(job_version=self.version, material=self.material, job_type=Types[self.type].value,
-                                      creator=self.creator)
+    def create_execution(self, creator: 'User | None' = None) -> 'JobExecution':
+        if creator is None:
+            creator = self.creator
+        return JobExecution.objects.create(
+            job=self, job_version=self.version, material=self.material, job_type=Types[self.type].value,
+            creator=creator, creator_display=str(creator) if creator else None,
+        )
 
     class Meta:
         verbose_name = _("Job")
@@ -323,6 +331,7 @@ class JobExecution(JMSOrgBaseModel):
     result = models.JSONField(encoder=ModelJSONFieldEncoder, blank=True, null=True, verbose_name=_('Result'))
     summary = models.JSONField(encoder=ModelJSONFieldEncoder, default=dict, verbose_name=_('Summary'))
     creator = models.ForeignKey('users.User', verbose_name=_("Creator"), on_delete=models.SET_NULL, null=True)
+    creator_display = models.CharField(max_length=258, null=True, editable=False)
     date_created = models.DateTimeField(auto_now_add=True, verbose_name=_('Date created'))
     date_start = models.DateTimeField(null=True, verbose_name=_('Date start'), db_index=True)
     date_finished = models.DateTimeField(null=True, verbose_name=_("Date finished"))
@@ -489,7 +498,12 @@ class JobExecution(JMSOrgBaseModel):
             job_id = self.current_job.id
             args = json.loads(self.current_job.args)
             dst_path = args.get('dst_path', '/')
-            runner = UploadFileRunner(self.inventory_path, self.private_dir, job_id, dst_path)
+            source = f'{job_id}_{uuid.UUID(args["upload_id"])}' if args.get('upload_id') else str(job_id)
+            from ops.upload_audit import record_upload_results
+            runner = UploadFileRunner(
+                self.inventory_path, self.private_dir, source, dst_path,
+                record_results=partial(record_upload_results, self),
+            )
         else:
             raise Exception("unsupported job type")
         return runner

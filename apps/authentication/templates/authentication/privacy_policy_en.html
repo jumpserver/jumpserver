@@ -1,4 +1,6 @@
-<html>
+{% load static %}
+<!doctype html>
+<html lang="en">
     <head>
         <title>Privacy Policy</title>
         <meta charset="UTF-8" />
@@ -48,8 +50,11 @@
                 font-size: 13px;
             }
         </style>
+        <script src="{% static 'js/auth-theme.js' %}"></script>
+        <link href="{% static 'css/auth-theme.css' %}" rel="stylesheet" />
     </head>
-    <body>
+    <body class="auth-legal-page">
+        {% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--floating' %}
         <h2>Privacy Policy</h2>
         <p><strong>Version:</strong></p>
         <h2 id="introduction">Introduction</h2>

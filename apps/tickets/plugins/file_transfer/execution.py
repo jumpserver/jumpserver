@@ -1,6 +1,8 @@
 import logging
 import time
 from datetime import timedelta
+from contextlib import contextmanager
+from functools import partial
 
 from django.db import transaction
 from django.db.models import Q
@@ -52,9 +54,27 @@ def dispatch(ticket_id, task_log=None):
         })
 
 
+@contextmanager
+def transfer_operations(ticket, asset, account, protocol: str, port: int):
+    from . import transport
+    if protocol == 'winrm':
+        from . import winrm
+        with winrm.connect(asset, account, port) as connection:
+            root = winrm.transfer_root(connection, asset, account, ticket.applicant)
+            yield partial(winrm.upload, connection, root), partial(winrm.download, connection, root)
+        return
+
+    svnc = protocol == 'svnc'
+    if svnc and (account.username != 'vncuser' or account.secret_type != 'password'):
+        raise TransferError('access_changed')
+    with transport.connect(asset, account, port) as sftp:
+        root = '/' if svnc else transport.transfer_root(sftp, asset, account, ticket.applicant)
+        yield (partial(transport.upload, sftp, root, agent_creates_private_files=svnc),
+               partial(transport.download, sftp, root))
+
+
 def execute(ticket_id):
     from audits.models import FTPLog
-    from . import transport
     from .storage import reserve_download
     with tmp_to_root_org(), transaction.atomic():
         execution = TicketTransferExecution.objects.select_for_update().filter(pk=ticket_id, state='queued').first()
@@ -65,8 +85,6 @@ def execute(ticket_id):
     with tmp_to_org(execution.org_id):
         ticket = Ticket.objects.select_related('applicant', 'workflow_instance').get(pk=ticket_id)
         context = ticket.workflow_instance.context
-        if context['transfer_protocol'] == 'winrm':
-            from . import winrm as transport
         direction = context['request']['direction']
         started, last_check = time.monotonic(), 0
 
@@ -82,8 +100,7 @@ def execute(ticket_id):
         try:
             asset, account = validate_context(ticket, approved=True, remote_addr=execution.remote_addr)
             event(ticket, 'transfer.started')
-            with transport.connect(asset, account, context['transfer_port']) as sftp:
-                root = transport.transfer_root(sftp, asset, account, ticket.applicant)
+            with transfer_operations(ticket, asset, account, context['transfer_protocol'], context['transfer_port']) as (upload, download):
                 for item in execution.files:
                     record = None
                     try:
@@ -98,10 +115,10 @@ def execute(ticket_id):
                             frozen = next(f for f in context['transfer_files'] if f['id'] == item['id'])
                             if record.summary() != frozen:
                                 raise TransferError('source_changed')
-                            transport.upload(sftp, root, record, item['path'], guard)
+                            upload(record, item['path'], guard)
                         else:
                             record = reserve_download(ticket, path_module(context['transfer_protocol']).basename(item['path']))
-                            transport.download(sftp, root, item['path'], record, guard)
+                            download(item['path'], record, guard)
                         item.update(record.summary(), state='success')
                     except Exception as exc:
                         code = error_code(exc)

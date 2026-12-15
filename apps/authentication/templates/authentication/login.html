@@ -122,11 +122,42 @@
 
         .left-form-box .form-panel .form-mobile {
             padding: 15px 60px;
-            text-align: left
+            text-align: left;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
         }
 
         .left-form-box .form-panel .form-mobile h2 {
-            display: inline
+            display: inline;
+            margin: 0;
+        }
+
+        .login-header-actions {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-right: 0;
+        }
+
+        .login-header-actions .navbar-top-links {
+            margin: 0;
+            float: none !important;
+        }
+
+        .login-header-actions .navbar-top-links > li:last-child {
+            margin-right: 0;
+        }
+
+        .login-header-actions .navbar-top-links .login-page-language {
+            margin-right: 0 !important;
+            padding: 4px 2px !important;
+        }
+
+        .login-header-actions .navbar-right .dropdown-menu {
+            right: 0 !important;
+            left: auto;
         }
 
         .red-fonts {
@@ -306,7 +337,7 @@
     </style>
 </head>
 
-<body>
+<body class="auth-login-page">
 {% if error_origin %}
     <div class='alert alert-danger error-info'>
         {% trans 'Configuration file has problems and cannot be logged in. Please contact the administrator or view latest docs' %}<br/>
@@ -324,8 +355,12 @@
 {% endif %}
 <div class="login-content extra-fields-{{ extra_fields_count }}">
     <div class="right-image-box">
+        {% static 'img/login_image.png' as default_login_image %}
         <a href="{% if not XPACK_ENABLED %}https://github.com/jumpserver/jumpserver.git{% endif %}">
-            <img src="{{ INTERFACE.login_image }}" class="right-image" alt="screen-image"/>
+            <img src="{{ INTERFACE.login_image }}"
+                 class="right-image"
+                 {% if INTERFACE.login_image == default_login_image %}data-default-login-image="true"{% endif %}
+                 alt="screen-image"/>
         </a>
     </div>
     <div class="left-form-box {% if not form.challenge and not form.captcha %} no-captcha-challenge {% endif %}">
@@ -340,24 +375,27 @@
                 <h2 style='font-weight: 400;'>
                     {% trans 'Login' %}
                 </h2>
-                <ul class=" nav navbar-top-links navbar-right">
-                    <li class="dropdown">
-                        <a class="dropdown-toggle login-page-language" data-bs-toggle="dropdown" href="#"
-                           target="_blank">
-                            <i class="fa fa-globe fa-lg" style="margin-right: 2px"></i>
-                            <span>{{ current_lang.title }}<b class="caret"></b></span>
-                        </a>
-                        <ul class="dropdown-menu profile-dropdown dropdown-menu-right">
-                            {% for lang in langs %}
-                                <li>
-                                    <a href="{% url 'i18n-switch' lang=lang.code %}">
-                                        <span>{{ lang.title }}</span>
-                                    </a>
-                                </li>
-                            {% endfor %}
-                        </ul>
-                    </li>
-                </ul>
+                <div class="login-header-actions">
+                    {% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--inline' %}
+                    <ul class=" nav navbar-top-links navbar-right">
+                        <li class="dropdown">
+                            <a class="dropdown-toggle login-page-language" data-bs-toggle="dropdown" href="#"
+                               target="_blank">
+                                <i class="fa fa-globe fa-lg" style="margin-right: 2px"></i>
+                                <span>{{ current_lang.title }}<b class="caret"></b></span>
+                            </a>
+                            <ul class="dropdown-menu profile-dropdown dropdown-menu-right">
+                                {% for lang in langs %}
+                                    <li>
+                                        <a href="{% url 'i18n-switch' lang=lang.code %}">
+                                            <span>{{ lang.title }}</span>
+                                        </a>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        </li>
+                    </ul>
+                </div>
             </div>
             <div class="contact-form col-md-10 col-md-offset-1" style='float: none; overflow: hidden'>
                 <form id="login-form" autocomplete="off" action="" method="post" role="form" novalidate="novalidate">

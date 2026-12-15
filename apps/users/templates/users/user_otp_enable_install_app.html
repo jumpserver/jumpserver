@@ -9,22 +9,21 @@
 {% block content %}
     <div class="verify">
         <p style="margin: 20px auto;">
-            <strong style="color: #000000">
+            <strong class="otp-strong-text">
                 {% trans 'Download and install the MFA Authenticator application on your phone or applet of WeChat' %}
             </strong>
         </p>
         <div>
-            <img src="{{ authenticator_android_url }}" width="128" height="128" alt="">
+            <span class="otp-qr-box"><img src="{{ authenticator_android_url }}" width="128" height="128" alt=""></span>
             <p>{% trans 'Android downloads' %}</p>
         </div>
 
         <div>
-            <img src="{{ authenticator_iphone_url }}" width="128" height="128" alt="">
+            <span class="otp-qr-box"><img src="{{ authenticator_iphone_url }}" width="128" height="128" alt=""></span>
             <p>{% trans 'iPhone downloads' %}</p>
         </div>
 
-        <p style="margin: 20px auto;"><strong
-                style="color: #000000">{% trans 'After installation, click the next step to enter the binding page (if installed, go to the next step directly).' %}</strong>
+        <p style="margin: 20px auto;"><strong class="otp-strong-text">{% trans 'After installation, click the next step to enter the binding page (if installed, go to the next step directly).' %}</strong>
         </p>
     </div>
 

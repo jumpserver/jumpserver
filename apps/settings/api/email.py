@@ -16,6 +16,7 @@ from common.serializers import EmptySerializer
 from common.tasks import get_email_connection as get_connection
 from common.utils import get_logger, format_email_subject
 from rbac.permissions import RBACPermission
+from .certificate import CertificatePreviewAPI
 from .. import serializers
 from ..email_settings import (
     email_settings_lock, get_email_connection_settings, get_email_tls_settings,
@@ -30,14 +31,8 @@ __all__ = [
 ]
 
 
-class MailCertificatePreviewAPI(APIView):
-    serializer_class = serializers.EmailCertificatePreviewSerializer
+class MailCertificatePreviewAPI(CertificatePreviewAPI):
     rbac_perms = {'POST': 'settings.change_email'}
-
-    def post(self, request):
-        serializer = self.serializer_class(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        return Response(serializer.summary)
 
 
 @method_decorator(transaction.non_atomic_requests, name='dispatch')
@@ -116,6 +111,8 @@ class MailTestingAPI(APIView):
                 use_ssl=values['EMAIL_USE_SSL'], verify_mode=values['EMAIL_CERT_VERIFY_MODE'],
                 ca_content=values['EMAIL_CACERT_CONTENT'],
             )
+        else:
+            connection_options['mailbox'] = email_from
         try:
             subject = format_email_subject('Test')
             message = _("Test smtp setting")

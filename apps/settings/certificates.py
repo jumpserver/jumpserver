@@ -1,14 +1,36 @@
 import ssl
 
+from asn1crypto import x509 as asn1_x509
 from cryptography import x509
-from cryptography.hazmat.primitives import hashes
+from cryptography.exceptions import UnsupportedAlgorithm
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
+from common.serializers.fields import EncryptedField
 
-def certificate_summary(content, filename=''):
-    """Validate an SMTP trust bundle and expose metadata, never the PEM itself."""
+
+def _public_key_algorithm(certificate):
+    try:
+        key = certificate.public_key()
+    except UnsupportedAlgorithm:
+        # cryptography can read SM2 certificates but cannot construct their
+        # public keys. Read the named curve from SubjectPublicKeyInfo only.
+        der = certificate.public_bytes(serialization.Encoding.DER)
+        algorithm = asn1_x509.Certificate.load(der).public_key['algorithm']
+        if algorithm['algorithm'].native == 'ec' and algorithm['parameters'].native == '1.2.156.10197.1.301':
+            return 'SM2'
+        raise
+    if isinstance(key, rsa.RSAPublicKey):
+        return f'RSA {key.key_size}'
+    if isinstance(key, ec.EllipticCurvePublicKey):
+        return f'EC {key.curve.name}'
+    return type(key).__name__.removesuffix('PublicKey')
+
+
+def certificate_summary(content: str, filename: str | None = '') -> dict[str, object]:
+    """Validate a PEM trust bundle and expose metadata, never the PEM itself."""
     if 'PRIVATE KEY-----' in content:
         raise serializers.ValidationError(_('A CA certificate must not contain a private key'))
     try:
@@ -21,13 +43,10 @@ def certificate_summary(content, filename=''):
 
     items = []
     for certificate in certificates:
-        key = certificate.public_key()
-        if isinstance(key, rsa.RSAPublicKey):
-            algorithm = f'RSA {key.key_size}'
-        elif isinstance(key, ec.EllipticCurvePublicKey):
-            algorithm = f'EC {key.curve.name}'
-        else:
-            algorithm = type(key).__name__.removesuffix('PublicKey')
+        try:
+            algorithm = _public_key_algorithm(certificate)
+        except (UnsupportedAlgorithm, ValueError):
+            raise serializers.ValidationError(_('Invalid PEM CA certificate'))
         common_names = certificate.subject.get_attributes_for_oid(x509.NameOID.COMMON_NAME)
         fingerprint = certificate.fingerprint(hashes.SHA256()).hex().upper()
         items.append({
@@ -41,3 +60,18 @@ def certificate_summary(content, filename=''):
             'public_key_algorithm': algorithm,
         })
     return {'filename': filename, 'size_bytes': len(content.encode('utf-8')), 'certificates': items}
+
+
+class CertificatePreviewSerializer(serializers.Serializer):
+    content = EncryptedField(max_length=1024 * 1024, write_only=True)
+    filename = serializers.CharField(max_length=255, required=False, allow_blank=True)
+
+    def validate_filename(self, value):
+        return value.replace('\\', '/').rsplit('/', 1)[-1]
+
+    def validate(self, attrs):
+        try:
+            self.summary = certificate_summary(attrs['content'], attrs.get('filename', ''))
+        except serializers.ValidationError as exc:
+            raise serializers.ValidationError({'content': exc.detail})
+        return attrs

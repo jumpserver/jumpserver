@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 from importlib import import_module
+from os.path import basename
 from datetime import datetime, timezone as datetime_timezone
 
 from django.conf import settings
@@ -104,7 +105,7 @@ class JobLogAuditViewSet(ReportExportMixin, OrgReadonlyModelViewSet):
     date_range_filter_fields = [
         ('date_start', ('date_from', 'date_to'))
     ]
-    search_fields = ['creator__name', 'material']
+    search_fields = ['creator_display', 'creator__name', 'creator__username', 'material']
     serializer_class = JobLogSerializer
     ordering_fields = [
         'material', 'job_type', 'date_start', 'date_finished',
@@ -207,7 +208,7 @@ class FTPLogViewSet(ReportExportMixin, OrgModelViewSet):
         file = open(default_storage.path(local_path), 'rb')
         response = FileResponse(file)
         response['Content-Type'] = 'application/octet-stream'
-        filename = escape_uri_path(ftp_log.filename)
+        filename = escape_uri_path(basename(ftp_log.filename))
         response["Content-Disposition"] = "attachment; filename*=UTF-8''{}".format(filename)
 
         record_operate_log_and_activity_log(

@@ -11,6 +11,7 @@ from acls.serializers.login_acl import LoginACLSerializer
 from acls.serializers.login_asset_acl import LoginAssetACLSerializer
 from acls.serializers.command_acl import CommandFilterACLSerializer
 from assets.models import Asset, Platform
+from authentication.models import ConnectionToken
 from authentication.services.connection_acl import get_review_group_key
 from orgs.models import Organization
 from orgs.utils import tmp_to_org, tmp_to_root_org
@@ -297,7 +298,7 @@ class ACLReviewerSourceTests(TestCase):
                     )
                     ticket = acl.create_command_review_ticket('whoami', session, acl, self.org.pk)
                 instance = ticket.workflow_instance
-                original_version = instance.version_id
+                original_version = instance.version.pk
                 acl.reviewers.set([self.bob])
                 publish_workflow(flow, fixtures.approval_definition([self.carol]))
                 for _ in range(2):
@@ -308,7 +309,7 @@ class ACLReviewerSourceTests(TestCase):
                     self.engine.approve(task, self.alice)
                 instance.refresh_from_db()
                 self.assertEqual(instance.state, 'approved')
-                self.assertEqual(instance.version_id, original_version)
+                self.assertEqual(instance.version.pk, original_version)
 
     def test_same_flow_on_two_asset_acls_keeps_both_approvals_and_simple_approval(self):
         flow = self.workflow('login_asset_confirm')
@@ -375,12 +376,19 @@ class ACLReviewerSourceTests(TestCase):
         second = self.acl(LoginAssetACL, flow, 'B', [self.bob])
         asset = Asset.objects.create(name='Server', address='192.0.2.13', platform=self.platform)
         for rule in (first, second):
-            key = rule.get_review_cache_key(self.applicant.pk, asset.pk, 'root')
+            key = rule.get_review_cache_key(self.applicant.pk, asset.pk, 'root', 'svnc')
             cache.delete(key)
             self.addCleanup(cache.delete, key)
-        ticket = first.create_login_asset_review_ticket(
-            self.applicant, asset, 'root', [], self.org.pk, review_acls=[first, second],
+        token = ConnectionToken.objects.create(
+            user=self.applicant, asset=asset, account='root', protocol='svnc', connect_method='web_gui',
+            is_active=False, acl_context={'username': 'root'},
         )
+        ticket = first.create_login_asset_review_ticket(
+            self.applicant, asset, 'root', [], self.org.pk, review_acls=[first, second], connections=[(token, [first, second])],
+        )
+        from tickets.serializers.ticket import TicketSerializer
+        connection, = TicketSerializer.get_login_asset_connections(ticket)
+        self.assertEqual((connection['protocol'], connection['connect_method']), ('svnc', 'web_gui'))
         instance = ticket.workflow_instance
         for reviewer in (self.alice, self.bob):
             task = ApprovalTask.objects.get(
@@ -390,11 +398,14 @@ class ACLReviewerSourceTests(TestCase):
                 self.engine.approve(task, reviewer)
             for rule in (first, second):
                 self.assertEqual(
-                    rule.is_review_exempt(self.applicant, asset, 'root'), reviewer == self.bob,
+                    rule.is_review_exempt(self.applicant, asset, 'root', 'svnc'), reviewer == self.bob,
                 )
+        self.assertFalse(first.is_review_exempt(self.applicant, asset, 'root', 'ssh'))
+        self.assertFalse(first.is_review_exempt(self.applicant, asset, 'root', 'rdp'))
+        self.assertFalse(first.is_review_exempt(self.applicant, asset, 'root'))
         second.reviewers.set([self.carol])
-        self.assertTrue(first.is_review_exempt(self.applicant, asset, 'root'))
-        self.assertFalse(second.is_review_exempt(self.applicant, asset, 'root'))
+        self.assertTrue(first.is_review_exempt(self.applicant, asset, 'root', 'svnc'))
+        self.assertFalse(second.is_review_exempt(self.applicant, asset, 'root', 'svnc'))
 
     def test_empty_acl_binding_cannot_borrow_another_rules_reviewers(self):
         flow = self.workflow('login_asset_confirm')

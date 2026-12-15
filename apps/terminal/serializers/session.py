@@ -295,7 +295,7 @@ class SessionSerializer(BulkOrgResourceModelSerializer):
             validated_data['error_reason'] = ''
         is_finished = validated_data.get('is_finished')
         if (
-                instance.protocol != 'vnc' and  # VNC sessions do not require secret change
+                instance.protocol not in ('vnc', 'svnc') and
                 settings.XPACK_LICENSE_IS_VALID and
                 settings.CHANGE_SECRET_AFTER_SESSION_END and
                 is_finished and not instance.is_finished and instance.is_success

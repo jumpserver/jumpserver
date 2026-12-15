@@ -7,7 +7,7 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 from private_storage.fields import PrivateImageField
 
-from assets.const import AllTypes, Category, Protocol, SuMethodChoices
+from assets.const import AllTypes, Category, HostTypes, Protocol, SuMethodChoices
 from assets.icons import CATEGORY_ICONS, PLATFORM_ICONS, TYPE_ICONS, BUILTIN_ICONS, icon_url
 from common.db.fields import JsonDictTextField
 from common.db.models import JMSBaseModel
@@ -311,6 +311,10 @@ class PlatformProtocol(models.Model):
         return '{}/{}'.format(self.name, self.port)
 
     @property
+    def auto_assign_to_assets(self):
+        return self.name != Protocol.svnc or self.primary or self.required or self.default
+
+    @property
     def secret_types(self) -> list:
         return Protocol.settings().get(self.name, {}).get('secret_types', ['password'])
 
@@ -429,6 +433,16 @@ class Platform(LabeledMixin, JMSBaseModel):
     @property
     def type_constraints(self):
         return AllTypes.get_constraints(self.category, self.type)
+
+    @staticmethod
+    def supports_svnc(category, platform_type):
+        return category == Category.HOST and platform_type in (HostTypes.LINUX, HostTypes.WINDOWS)
+
+    def allows_asset_svnc(self, protocol, *, already_configured=False):
+        # Built-in platforms have a seeded optional row for existing SVNC assets.
+        return bool(protocol and self.supports_svnc(self.category, self.type) and (
+            not self.internal or protocol.auto_assign_to_assets or already_configured
+        ))
 
     @lazyproperty
     def assets_amount(self):

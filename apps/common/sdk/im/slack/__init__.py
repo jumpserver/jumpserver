@@ -1,3 +1,5 @@
+from html import escape
+
 import mistune
 import requests
 from django.conf import settings
@@ -37,8 +39,9 @@ class SlackRenderer(mistune.HTMLRenderer):
             lines[i] = prefix + line[4:-5]
         return '\n'.join(lines)
 
-    def block_code(self, code, info=None):
-        return f'`{code}`'
+    @staticmethod
+    def block_code(code: str, info: str | None = None) -> str:
+        return f'```\n{escape(code, quote=False)}```'
 
     def link(self, text, url, title=None):
         url = self.safe_url(url)
@@ -117,20 +120,34 @@ class Slack:
     def is_valid(self):
         return self._client.request('post', URL().AUTH_TEST)
 
-    def convert_to_markdown(self, message):
+    def convert_to_markdown(self, message: str) -> dict[str, list[dict]]:
+        state = mistune.BlockState()
+        message = message.replace('\r\n', '\n').replace('\r', '\n')
+        state.process(message.removesuffix('\n') + '\n')
+        # Parse fences across lines, but keep each notification field in its own section.
+        self.markdown.block.parse(state, rules=['fenced_code'])
         blocks = []
-        for line in message.split('\n'):
-            block = self.markdown(line)
-            if not block:
-                continue
-            if block.startswith('<hr />'):
-                block_item = {'type': 'divider'}
+        for token in state.tokens:
+            if token['type'] == 'block_code':
+                code = token['raw']
+                text = SlackRenderer.block_code(code)
+                # A mrkdwn section allows 3000 characters and cannot escape a closing fence.
+                if len(text) > 3000 or '```' in code:
+                    blocks.append({'type': 'rich_text', 'elements': [{
+                        'type': 'rich_text_preformatted',
+                        'elements': [{'type': 'text', 'text': code.removesuffix('\n')}],
+                    }]})
+                    continue
+                sections = [text]
             else:
-                block_item = {
-                    "type": "section",
-                    "text": {"type": "mrkdwn", "text": block}
-                }
-            blocks.append(block_item)
+                sections = (self.markdown(line) for line in token['text'].split('\n'))
+            for section in sections:
+                if not section:
+                    continue
+                if section.startswith('<hr />'):
+                    blocks.append({'type': 'divider'})
+                else:
+                    blocks.append({'type': 'section', 'text': {'type': 'mrkdwn', 'text': section}})
         return {'blocks': blocks}
 
     def send_text(self, user_ids, msg_body):

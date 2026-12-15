@@ -1,7 +1,7 @@
 from django.utils.translation import gettext_lazy as _
 
 from assets.models import DirectoryService
-from .common import AssetSerializer
+from .common import AssetBulkListSerializer, AssetSerializer
 
 __all__ = ['DSSerializer']
 
@@ -9,6 +9,7 @@ __all__ = ['DSSerializer']
 class DSSerializer(AssetSerializer):
     class Meta(AssetSerializer.Meta):
         model = DirectoryService
+        list_serializer_class = AssetBulkListSerializer
         fields = AssetSerializer.Meta.fields + [
             'domain_name',
         ]

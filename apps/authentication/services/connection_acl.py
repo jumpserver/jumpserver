@@ -1,5 +1,5 @@
-from hashlib import sha256
 import json
+from hashlib import sha256
 
 from django.core.cache import cache
 from django.db import transaction
@@ -36,7 +36,9 @@ def validate_connection_policy(token, account, *, require_complete=True):
     for control, enabled in controls.items():
         if enabled and (control not in states or (require_complete and states[control] != 'passed')):
             raise PermissionDenied(_('ACL changed; start a new connection'))
-    reviews = policy.pending_reviews(token.user, token.asset, context.get('username') or getattr(account, 'username', ''))
+    reviews = policy.pending_reviews(
+        token.user, token.asset, context.get('username') or getattr(account, 'username', ''), token.protocol,
+    )
     if reviews:
         current_ids = {str(rule.pk) for rule in reviews}
         if not current_ids.issubset(set(context.get('review_acls', []))) or 'review' not in states:
@@ -49,7 +51,7 @@ def validate_connection_policy(token, account, *, require_complete=True):
     if policy.enabled('face_online_enabled'):
         from authentication.api.face import FaceMonitorContext
         monitor = FaceMonitorContext.get(token.face_monitor_token) if token.face_monitor_token else None
-        if not context.get('face_online') or not monitor or str(monitor.user_id) != str(token.user_id):
+        if not context.get('face_online') or not monitor or str(monitor.user_id) != str(token.user.pk):
             raise PermissionDenied(_('Online face monitoring context is no longer available'))
 
 

@@ -1,3 +1,4 @@
+{% load static %}
 <!doctype html>
 <html lang="en">
     <head>
@@ -53,8 +54,11 @@
                 font-size: 13px;
             }
         </style>
+        <script src="{% static 'js/auth-theme.js' %}"></script>
+        <link href="{% static 'css/auth-theme.css' %}" rel="stylesheet" />
     </head>
-    <body>
+    <body class="auth-legal-page">
+        {% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--floating' %}
         <div>
             <h1>Community Edition User Agreement</h1>
             <p><strong>Version:</strong></p>

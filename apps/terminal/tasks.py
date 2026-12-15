@@ -2,9 +2,11 @@
 #
 
 import datetime
+from collections.abc import Callable, Iterable
 from itertools import chain
+from uuid import UUID
 
-from celery import shared_task, signals
+from celery import Task as CeleryTask, shared_task, signals
 from celery.exceptions import Ignore
 from celery.utils.log import get_task_logger
 from django.core.files.storage import default_storage
@@ -14,7 +16,7 @@ from django.utils.translation import gettext, gettext_lazy as _
 
 from common.storage.replay import ReplayStorageHandler
 from ops.celery.decorator import (
-    register_as_period_task, after_app_ready_start)
+    register_as_period_task, after_app_ready_start, cancellable_task)
 from ops.celery.task_logging import TaskLog
 from orgs.utils import tmp_to_builtin_org
 from orgs.utils import tmp_to_root_org
@@ -66,6 +68,7 @@ def delete_terminal_status_period():
 @tmp_to_root_org()
 def clean_orphan_session():
     logger.info(gettext('Checking unfinished sessions; active sessions will be kept.'))
+    first_heartbeat_cutoff = timezone.now() - datetime.timedelta(minutes=3)
     active_sessions = Session.objects.filter(is_finished=False)
     checked = finished = active = finished_tasks = 0
     for session in active_sessions:
@@ -77,6 +80,9 @@ def clean_orphan_session():
         # finished session
         if session.is_active():
             active += 1
+            continue
+        if session.date_start > first_heartbeat_cutoff:
+            logger.debug('Skipping new session %s while waiting for its first heartbeat', session.id)
             continue
         session.is_finished = True
         session.date_end = timezone.now()
@@ -208,15 +214,17 @@ def run_app_provider_deployments(ids):
             raise AppProviderDeploymentError('Virtual application publication failed: ' + ', '.join(failed))
 
 
-def _run_applet_deployments(task, ids, applet_id, operation):
+def _run_applet_deployments(
+    task: CeleryTask, ids: Iterable[str | UUID], applet_id: str | UUID, operation: Callable[..., None],
+) -> None:
     from celery.worker import state as worker_state
 
     task_id = task.request.id
 
-    def stop_requested():
+    def stop_requested() -> bool:
         return task_id in worker_state.revoked
 
-    with tmp_to_builtin_org(system=1):
+    with tmp_to_builtin_org(system=1), cancellable_task():
         for did in ids:
             if stop_requested():
                 break
@@ -227,6 +235,8 @@ def _run_applet_deployments(task, ids, applet_id, operation):
         else:
             return
 
+        if task_id is None:
+            return
         AppletHostDeployment.objects.filter(task=task_id, status='pending').update(
             status='canceled', date_finished=timezone.now(),
         )

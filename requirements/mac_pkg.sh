@@ -15,8 +15,7 @@ export LDFLAGS="-L$(brew --prefix mysql-client)/lib ${LDFLAGS}"
 pip install daphne==4.0.0 channels channels-redis
 
 echo "2. 下载 IP 数据库"
-ip_db_path="${PROJECT_DIR}/apps/common/utils/geoip/GeoLite2-City.mmdb"
-wget "https://download.jumpserver.org/files/GeoLite2-City.mmdb" -O "${ip_db_path}"
+bash "${BASE_DIR}/static_files.sh"
 
 if ! uname -a | grep 'ARM64' &> /dev/null;then
   exit 0

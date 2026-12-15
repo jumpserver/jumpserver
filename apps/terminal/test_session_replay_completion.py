@@ -18,7 +18,7 @@ class SessionReplayCompletionTests(SimpleTestCase):
             return serializer.save()
 
     def test_successful_completion_clears_only_unsupported_placeholder(self):
-        for protocol in ('ssh', 'mysql', 'postgresql', 'rdp', 'vnc'):
+        for protocol in ('ssh', 'mysql', 'postgresql', 'rdp', 'vnc', 'svnc'):
             with self.subTest(protocol=protocol):
                 session = self.update_session(
                     {'has_replay': True, 'replay_size': 355}, protocol=protocol

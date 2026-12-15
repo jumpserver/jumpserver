@@ -3,11 +3,10 @@
 {% block title %}{% trans 'Agent connection authorization' %}{% endblock %}
 {% block custom_head_css_js %}
 <style>
-    .agent-session-form { margin-bottom: 16px; }
     .agent-session-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .agent-session-actions:has(> .agent-session-cancel) { margin-top: 24px; padding-top: 16px; border-top: 1px solid #e7eaec; }
     .agent-session-actions .btn { margin: 0; max-width: 100%; white-space: normal; }
-    .agent-session-management { margin-top: 24px; padding-top: 16px; border-top: 1px solid #e7eaec; }
-    .agent-session-management form { margin: 0; max-width: 100%; }
+    .agent-session-actions .agent-session-cancel { margin: 0; max-width: 100%; }
 </style>
 {% endblock %}
 {% block content %}
@@ -22,22 +21,19 @@
 <div class="alert alert-success">{% trans 'Authorization completed. Return to your Agent to continue.' %}</div>
 {% endif %}
 {% if controls_available %}
-{% if not token %}
-<form method="post" class="agent-session-form">{% csrf_token %}
-<input type="hidden" name="operation" value="credentials">
+<form method="post" id="agent-connection-form">{% csrf_token %}
 {% if action %}<input type="hidden" name="action" value="{{ action.id }}">{% endif %}
+{% if not token %}
+<input type="hidden" name="operation" value="credentials">
 {% if session.requested.requires_credentials %}
 {% if session.requested.account == '@INPUT' %}<label>{% trans 'Username' %}<input class="form-control" name="input_username" autocomplete="username" maxlength="128"></label>{% endif %}
 <label>{% trans 'Password or private key' %}<textarea class="form-control" name="input_secret" autocomplete="off" maxlength="40960" required></textarea></label>
 <select class="form-control" name="input_secret_type"><option value="password">{% trans 'Password' %}</option><option value="ssh_key">{% trans 'SSH private key' %}</option></select>
 {% endif %}
-<button class="btn btn-primary" type="submit">{% trans 'Continue connection' %}</button>
-</form>
 {% elif pending_step == 'review' or pending_step == 'push_account' %}
 <div class="alert alert-info">{% trans 'Waiting for connection approval or preparation. This page refreshes automatically.' %}</div>
 {% elif pending_step %}
-<form method="post" class="agent-session-form">{% csrf_token %}<input type="hidden" name="step" value="{{ pending_step }}">
-{% if action %}<input type="hidden" name="action" value="{{ action.id }}">{% endif %}
+<input type="hidden" name="step" value="{{ pending_step }}">
 {% if pending_step == 'reason' %}
 <div class="form-group"><label for="agent-reason">{% trans 'Connection reason' %}</label>
 <textarea id="agent-reason" class="form-control" name="reason" maxlength="4096" required></textarea></div>
@@ -47,11 +43,20 @@
 <div class="form-group"><label for="agent-mfa-code">{% trans 'MFA code' %}</label>
 <input id="agent-mfa-code" class="form-control" name="mfa_code" autocomplete="one-time-code" required></div>
 {% endif %}
-<div class="agent-session-actions">
-<button class="btn btn-primary" type="submit">{% trans 'Continue' %}</button>
-{% if pending_step == 'mfa' %}<button id="agent-mfa-send" class="btn btn-default" name="mfa_send" value="true" formnovalidate style="display:none">{% trans 'Send verification code' %}</button>{% endif %}
-</div>
+{% endif %}
 </form>
+{% if token.from_ticket_id %}<p><a href="/ui/#/tickets/tickets/{{ token.from_ticket_id }}">{% trans 'Open approval ticket' %}</a></p>{% endif %}
+<div class="agent-session-actions">
+{% if not token or action and authorization_ready %}
+<button class="btn btn-primary" type="submit" form="agent-connection-form">{% trans 'Continue connection' %}</button>
+{% elif pending_step and pending_step != 'review' and pending_step != 'push_account' %}
+<button class="btn btn-primary" type="submit" form="agent-connection-form">{% trans 'Continue' %}</button>
+{% if pending_step == 'mfa' %}<button id="agent-mfa-send" class="btn btn-default" form="agent-connection-form" name="mfa_send" value="true" formnovalidate style="display:none">{% trans 'Send verification code' %}</button>{% endif %}
+{% endif %}
+{% if action %}
+<form method="post" class="agent-session-cancel">{% csrf_token %}<input type="hidden" name="action" value="{{ action.id }}"><button class="btn btn-danger" name="operation" value="cancel_terminal">{% trans 'Cancel this terminal connection' %}</button></form>
+{% endif %}
+</div>
 {% if pending_step == 'mfa' %}
 <script>
 (function () {
@@ -65,16 +70,6 @@
 }());
 </script>
 {% endif %}
-{% elif action and authorization_ready %}
-<form method="post" class="agent-session-form">{% csrf_token %}<input type="hidden" name="action" value="{{ action.id }}"><button class="btn btn-primary" type="submit">{% trans 'Continue connection' %}</button></form>
 {% endif %}
-{% if token.from_ticket_id %}<p><a href="/ui/#/tickets/tickets/{{ token.from_ticket_id }}">{% trans 'Open approval ticket' %}</a></p>{% endif %}
-{% endif %}
-<div class="agent-session-actions agent-session-management">
-{% if controls_available %}
-<form method="post">{% csrf_token %}{% if action %}<input type="hidden" name="action" value="{{ action.id }}">{% endif %}<button class="btn btn-default">{% trans 'Refresh authorization' %}</button></form>
-{% endif %}
-<form method="post">{% csrf_token %}<button class="btn btn-danger" name="operation" value="revoke">{% trans 'Revoke this Agent authorization' %}</button></form>
-</div>
 {% if poll %}<script>window.setTimeout(function () { window.location.replace("{% url 'authentication:agent-session' session.id %}{% if action %}?action={{ action.id }}{% endif %}"); }, 3000);</script>{% endif %}
 {% endblock %}

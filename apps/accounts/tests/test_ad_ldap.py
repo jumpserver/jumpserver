@@ -80,6 +80,24 @@ class ADLdapHelperTests(SimpleTestCase):
         })
         self.assertEqual(hints.reason_code, 'POLICY_HINTS_UNSUPPORTED')
 
+    def test_errors_drop_the_nul_that_ends_ad_messages(self):
+        # Real AD messages end with "\n\x00"; PostgreSQL cannot store NUL.
+        policy = ad_ldap.classify_modify_result({
+            'result': 19, 'description': 'constraintViolation',
+            'message': '0000052D: AtrErr: DSID-03191077, #1:\n\t0: 0000052D: DSID-03191077, '
+                       'problem 1005 (CONSTRAINT_ATT_TYPE), data 0, Att 9005a (unicodePwd)\n\x00',
+        })
+        bind = ad_ldap.classify_bind_result({
+            'result': RESULT_INVALID_CREDENTIALS,
+            'message': '80090308: LdapErr: DSID-0C090569, comment: '
+                       'AcceptSecurityContext error, data 52e, v4f7c\x00',
+        })
+        for error in (policy, bind):
+            self.assertNotIn('\x00', str(error))
+        self.assertEqual(policy.reason_code, 'PASSWORD_POLICY_VIOLATION')
+        self.assertIn('(unicodePwd)', str(policy))
+        self.assertEqual(bind.reason_code, 'AUTHENTICATION_FAILED')
+
     def test_tls_validates_by_default(self):
         tls = ad_ldap.StrictTls('dc01.corp.example.com')
         context = tls.create_context()
@@ -304,10 +322,45 @@ class ADLdapUserModuleTests(SimpleTestCase):
         with self.assertRaises(ad_ldap.ADLdapError):
             ad_ldap_user.change_password(self.make_module(mode='change'), self.make_client(conn))
 
-        module = self.make_module(mode='change', old_password='Old-Secret', unlock=True)
+        module = self.make_module(mode='change', old_password='Old-Secret')
         ad_ldap_user.change_password(module, self.make_client(conn))
         self.assertEqual(conn.modify_calls[0][2], 'Old-Secret')
         self.assertEqual(conn.unlocked, [])
+
+    def test_change_mode_unlocks_before_the_change(self):
+        # AD rejects a change with the old password while the account is locked.
+        conn = FakeConnection(response=[{'type': 'searchResEntry', 'dn': 'CN=Alice'}])
+        order = []
+        unlock, modify = conn.extend.microsoft.unlock_account, conn.extend.microsoft.modify_password
+        conn.extend.microsoft.unlock_account = lambda *a, **k: order.append('unlock') or unlock(*a, **k)
+        conn.extend.microsoft.modify_password = lambda *a, **k: order.append('change') or modify(*a, **k)
+        module = self.make_module(mode='change', old_password='Old-Secret', unlock=True)
+        result = ad_ldap_user.change_password(module, self.make_client(conn))
+        self.assertEqual(result, ('CN=Alice', True, None))
+        self.assertEqual(order, ['unlock', 'change'])
+        self.assertEqual(conn.modify_calls[0][2], 'Old-Secret')
+
+    def test_change_mode_reports_unlock_failure(self):
+        response = [{'type': 'searchResEntry', 'dn': 'CN=Alice'}]
+        # Not locked: the change still succeeds and the unlock failure is reported.
+        kind, result = self.run_main(self.make_client(FakeConnection(
+            response=response, unlock_result=self.UNLOCK_DENIED,
+        )), mode='change', old_password='Old-Secret', unlock=True)
+        self.assertEqual(kind, 'exit')
+        self.assertTrue(result['change_succeeded'])
+        self.assertEqual(result['reason_code'], 'UNLOCK_FAILED')
+
+        # Locked: the change fails and the error explains both steps.
+        locked = {'result': 19, 'description': 'constraintViolation',
+                  'message': '00000775: AtrErr: DSID-03191077, #1:'}
+        conn = FakeConnection(response=response, modify_results=[locked],
+                              unlock_result=self.UNLOCK_DENIED)
+        module = self.make_module(mode='change', old_password='Old-Secret', unlock=True)
+        with self.assertRaises(ad_ldap.ADLdapError) as ctx:
+            ad_ldap_user.change_password(module, self.make_client(conn))
+        self.assertEqual(ctx.exception.reason_code, 'ACCOUNT_LOCKED')
+        self.assertIn('Unlock account failed', str(ctx.exception))
+        self.assertIn('locked out', str(ctx.exception))
 
     def rejected_conn(self, result):
         return FakeConnection(response=[{'type': 'searchResEntry', 'dn': 'CN=Alice'}],

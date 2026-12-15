@@ -26,6 +26,7 @@ from common.permissions import IsValidLicense
 from orgs.mixins.api import OrgBulkModelViewSet, OrgGenericViewSet
 from rbac.permissions import RBACPermission
 from .base import (
+    AccountPreviewMixin,
     AutomationAssetsListApi, AutomationRemoveAssetApi, AutomationAddAssetApi,
     AutomationNodeAddRemoveApi, AutomationExecutionViewSet
 )
@@ -38,7 +39,8 @@ __all__ = [
 ]
 
 
-class ChangeSecretAutomationViewSet(OrgBulkModelViewSet):
+class ChangeSecretAutomationViewSet(AccountPreviewMixin, OrgBulkModelViewSet):
+    preview_serializer = serializers.SecretAccountPreviewSerializer
     # The serializer keeps the credential write-only; these actions return
     # automation metadata rather than account secrets.
     chat_ai_safe_sensitive_actions = (

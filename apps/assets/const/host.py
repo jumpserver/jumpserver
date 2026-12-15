@@ -37,8 +37,11 @@ class HostTypes(BaseType):
             '*': {
                 'choices': ['ssh', 'sftp', 'telnet', 'vnc', 'rdp']
             },
+            cls.LINUX: {
+                'choices': ['ssh', 'sftp', 'telnet', 'vnc', 'rdp', 'svnc']
+            },
             cls.WINDOWS: {
-                'choices': ['rdp', 'ssh', 'sftp', 'vnc', 'winrm']
+                'choices': ['rdp', 'ssh', 'sftp', 'vnc', 'winrm', 'svnc']
             }
         }
 

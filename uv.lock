@@ -1222,16 +1222,16 @@ wheels = [
 
 [[package]]
 name = "django"
-version = "5.2.17"
+version = "5.2.20"
 source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
 dependencies = [
     { name = "asgiref" },
     { name = "sqlparse" },
     { name = "tzdata", marker = "sys_platform == 'win32'" },
 ]
-sdist = { url = "https://mirrors.aliyun.com/pypi/packages/d5/d8/43e9d000519adceb189620b6869ff88031e046df91c2e9da72f8f6918399/django-5.2.17.tar.gz", hash = "sha256:9d4d93be539a18ab80d058eb515900e10951e04c537c5a6b394fc49528d3251f" }
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/f3/8d/6acf296dc3bbc421d0f6b763aea6921083ae531e1c9a2b6840c1c8f3ce21/django-5.2.20.tar.gz", hash = "sha256:37a2895b4039ad388ffc8fb62603aba497b0c2fe884eb40ead3e8ad7a3ccad57" }
 wheels = [
-    { url = "https://mirrors.aliyun.com/pypi/packages/df/f8/ce120525ca78f12b07daf65786679c5d0b54a75285a8958d3ae55e39da35/django-5.2.17-py3-none-any.whl", hash = "sha256:f04fb3b36ee119e1af4fa1d397d5fd6cf12700f49321e84d4f4c642c5b1973db" },
+    { url = "https://mirrors.aliyun.com/pypi/packages/57/23/f91e3911198229e639be6984c690dba7aef21c05f72390ebc5d517c01f8b/django-5.2.20-py3-none-any.whl", hash = "sha256:3b06f7a4843dea6bc14e33daf2044a40dc6df8c2105765ea03a29c64b61be0e0" },
 ]
 
 [[package]]
@@ -2134,12 +2134,6 @@ wheels = [
 ]
 
 [[package]]
-name = "ipip-ipdb"
-version = "1.6.1"
-source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
-sdist = { url = "https://mirrors.aliyun.com/pypi/packages/7a/11/ce5a155b2997ed3f622ad545e2c5c02a2b0bd886bbfdd98e63df33b50e22/ipip-ipdb-1.6.1.tar.gz", hash = "sha256:4f396f8f8b1a2fc7fe3c41e1b05b479aac9aa1bc310b5b0182dbaa5376dc0bb9" }
-
-[[package]]
 name = "ipy"
 version = "1.1"
 source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
@@ -2408,7 +2402,6 @@ dependencies = [
     { name = "gunicorn" },
     { name = "httpx" },
     { name = "hvac" },
-    { name = "ipip-ipdb" },
     { name = "ipy" },
     { name = "itsdangerous" },
     { name = "itypes" },
@@ -2436,6 +2429,7 @@ dependencies = [
     { name = "premailer" },
     { name = "psutil" },
     { name = "psycopg2-binary" },
+    { name = "py-ip2region" },
     { name = "pyasn1" },
     { name = "pycountry" },
     { name = "pycparser" },
@@ -2447,7 +2441,7 @@ dependencies = [
     { name = "pyfreerdp" },
     { name = "pyhcl" },
     { name = "pyhttpsig" },
-    { name = "pyjwkest" },
+    { name = "pyjwt", extra = ["crypto"] },
     { name = "pymongo" },
     { name = "pymssql" },
     { name = "pynacl" },
@@ -2524,7 +2518,6 @@ xpack = [
     { name = "python-keystoneclient" },
     { name = "python-novaclient" },
     { name = "qingcloud-sdk" },
-    { name = "requests-unixsocket" },
     { name = "sqlparse" },
     { name = "tencentcloud-sdk-python" },
     { name = "ucloud-sdk-python3" },
@@ -2559,7 +2552,7 @@ requires-dist = [
     { name = "decorator", specifier = "==5.1.1" },
     { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "distro", specifier = "==1.9.0" },
-    { name = "django", specifier = "==5.2.17" },
+    { name = "django", specifier = "==5.2.20" },
     { name = "django-auth-ldap", specifier = "==4.4.0" },
     { name = "django-bootstrap3", specifier = "==23.4" },
     { name = "django-cas-ng", url = "https://github.com/ibuler/django-cas-ng/releases/download/v4.3.2/django-cas-ng-4.3.2.zip" },
@@ -2598,7 +2591,6 @@ requires-dist = [
     { name = "gunicorn", specifier = "==23.0.0" },
     { name = "httpx", specifier = ">=0.27.0" },
     { name = "hvac", specifier = "==1.1.1" },
-    { name = "ipip-ipdb", specifier = "==1.6.1" },
     { name = "ipy", specifier = "==1.1" },
     { name = "itsdangerous", specifier = "==1.1.0" },
     { name = "itypes", specifier = "==1.2.0" },
@@ -2626,6 +2618,7 @@ requires-dist = [
     { name = "premailer", specifier = "==3.10.0" },
     { name = "psutil", specifier = "==5.9.5" },
     { name = "psycopg2-binary", specifier = "==2.9.12" },
+    { name = "py-ip2region", specifier = "==3.0.6" },
     { name = "pyasn1", specifier = "==0.6.5" },
     { name = "pycountry", specifier = ">=24.6.1" },
     { name = "pycparser", specifier = "==2.21" },
@@ -2637,7 +2630,7 @@ requires-dist = [
     { name = "pyfreerdp", specifier = "==0.0.4" },
     { name = "pyhcl", specifier = "==0.4.4" },
     { name = "pyhttpsig", specifier = "==1.3.0" },
-    { name = "pyjwkest", specifier = "==1.4.2" },
+    { name = "pyjwt", extras = ["crypto"], specifier = "==2.15.0" },
     { name = "pymongo", specifier = "==4.6.3" },
     { name = "pymssql", specifier = "==2.3.10" },
     { name = "pynacl", specifier = "==1.6.2" },
@@ -2714,7 +2707,6 @@ xpack = [
     { name = "python-keystoneclient", specifier = "==5.1.0" },
     { name = "python-novaclient", specifier = "==18.3.0" },
     { name = "qingcloud-sdk", specifier = "==1.2.15" },
-    { name = "requests-unixsocket", specifier = "==0.4.1" },
     { name = "sqlparse", specifier = "==0.6.0" },
     { name = "tencentcloud-sdk-python", specifier = "==3.0.941" },
     { name = "ucloud-sdk-python3", specifier = "==0.11.50" },
@@ -3759,6 +3751,15 @@ wheels = [
 ]
 
 [[package]]
+name = "py-ip2region"
+version = "3.0.6"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/ff/f0/eb0391aa7412f74bccd39a8c206b46f0e21c0b556e5d073a75381ed70455/py_ip2region-3.0.6.tar.gz", hash = "sha256:d02e5731adb64aa640701ba8ca62273055b4f8ee4e19d8fe57d56865e2878d8c" }
+wheels = [
+    { url = "https://mirrors.aliyun.com/pypi/packages/35/bd/458c269892659b7ebdfe3b27b32bc7980d8aeb0ff759fc93873f805dc45b/py_ip2region-3.0.6-py3-none-any.whl", hash = "sha256:c39ecbe7a5a34a5fac902551c8e718dfe8256b79980ef91ec61d509178a0f03e" },
+]
+
+[[package]]
 name = "pyasn1"
 version = "0.6.5"
 source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
@@ -3971,18 +3972,6 @@ dependencies = [
     { name = "six" },
 ]
 sdist = { url = "https://mirrors.aliyun.com/pypi/packages/f6/7d/565584ee7ef71821e4773f6c105fd9a5f8cf179a595491b25fa986384ac0/pyhttpsig-1.3.0.tar.gz", hash = "sha256:a34626a6b623857b8de4b732be2efa37d8ef0fad48f732ec123b3ceffb5ef033" }
-
-[[package]]
-name = "pyjwkest"
-version = "1.4.2"
-source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
-dependencies = [
-    { name = "future" },
-    { name = "pycryptodomex" },
-    { name = "requests" },
-    { name = "six" },
-]
-sdist = { url = "https://mirrors.aliyun.com/pypi/packages/d2/41/37bda420543432c3da450fcfb1a1d0102a7dc92b69ed02306e299b5f65eb/pyjwkest-1.4.2.tar.gz", hash = "sha256:5560fd5ba08655f29ff6ad1df1e15dc05abc9d976fcbcec8d2b5167f49b70222" }
 
 [[package]]
 name = "pyjwt"
@@ -4400,18 +4389,6 @@ dependencies = [
 sdist = { url = "https://mirrors.aliyun.com/pypi/packages/f3/61/d7545dafb7ac2230c70d38d31cbfe4cc64f7144dc41f6e4e4b78ecd9f5bb/requests-toolbelt-1.0.0.tar.gz", hash = "sha256:7681a0a3d047012b5bdc0ee37d7f8f07ebe76ab08caeccfc3921ce23c88d5bc6" }
 wheels = [
     { url = "https://mirrors.aliyun.com/pypi/packages/3f/51/d4db610ef29373b879047326cbf6fa98b6c1969d6f6dc423279de2b1be2c/requests_toolbelt-1.0.0-py2.py3-none-any.whl", hash = "sha256:cccfdd665f0a24fcf4726e690f65639d272bb0637b9b92dfd91a5568ccf6bd06" },
-]
-
-[[package]]
-name = "requests-unixsocket"
-version = "0.4.1"
-source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
-dependencies = [
-    { name = "requests" },
-]
-sdist = { url = "https://mirrors.aliyun.com/pypi/packages/22/80/44636b363e75af7f5e6ac0571137466fec66e47016179139d0019a453ab7/requests_unixsocket-0.4.1.tar.gz", hash = "sha256:b2596158c356ecee68d27ba469a52211230ac6fb0cde8b66afb19f0ed47a1995" }
-wheels = [
-    { url = "https://mirrors.aliyun.com/pypi/packages/63/86/df4771915e64a564c577ea2573956861c9c9f6c79450b172c5f9277cc48a/requests_unixsocket-0.4.1-py3-none-any.whl", hash = "sha256:60c4942e9dbecc2f64d611039fb1dfc25da382083c6434ac0316dca3ff908f4d" },
 ]
 
 [[package]]

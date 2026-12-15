@@ -229,10 +229,7 @@ def get_personal_credential_permission_context(
             # Management requests have no selected account. Prefer manual
             # permission, then same-name permission (including mapped accounts).
             with tmp_to_org(asset.org_id):
-                protocols = utility.get_permed_protocols_for_user(only_name=True)
-                accounts = utility.get_permed_accounts_for_user() if (
-                    'all' in protocols or protocol in protocols
-                ) else []
+                accounts = utility.get_permed_accounts_for_user(protocol=protocol)
             candidates = [
                 account for alias in virtual_aliases for account in accounts
                 if account.alias == alias
@@ -262,7 +259,7 @@ def get_personal_credential_permission_context(
         # Personal credentials supply the secret even when AD/LDAP login
         # password reuse is enabled for the same-name virtual account.
         account.secret = ''
-        account.__dict__.pop('has_secret', None)
+        vars(account).pop('has_secret', None)
     if account.alias not in virtual_aliases and (
         account.has_secret or not account.username
         or account.secret_type == SecretType.SSH_CERTIFICATE

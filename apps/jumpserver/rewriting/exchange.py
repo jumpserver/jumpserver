@@ -21,12 +21,14 @@ class EmailBackend(BaseEmailBackend):
             password=None,
             fail_silently=False,
             host=None,
+            mailbox=None,
             **kwargs,
     ):
         super().__init__(fail_silently=fail_silently)
         self.service_endpoint = service_endpoint or host or settings.EMAIL_HOST
         self.username = settings.EMAIL_HOST_USER if username is None else username
         self.password = settings.EMAIL_HOST_PASSWORD if password is None else password
+        self.mailbox = settings.EMAIL_FROM if mailbox is None else mailbox
         self._connection = None
 
     def open(self):
@@ -39,7 +41,12 @@ class EmailBackend(BaseEmailBackend):
                     username=self.username, password=self.password
                 )
             )
-            self._connection = Account(self.username, config=config, access_type=DELEGATE)
+            mailbox = self.username
+            if '@' not in mailbox:
+                mailbox = self.mailbox
+                if not mailbox:
+                    raise ValueError('A sender email address is required for this Exchange login.')
+            self._connection = Account(mailbox, config=config, access_type=DELEGATE)
             return True
         except TransportError:
             if not self.fail_silently:

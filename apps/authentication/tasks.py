@@ -24,7 +24,10 @@ from users.models import User
 logger = logging.getLogger(__name__)
 
 
-@shared_task(ignore_result=True, time_limit=130)
+# Celery accepts custom task attributes such as verbose_name; its stubs omit them.
+@shared_task(  # pyright: ignore[reportCallIssue]
+    verbose_name=_('Authenticate with RADIUS push'), ignore_result=True, time_limit=130,
+)
 def authenticate_radius_push(key, attempt_id):
     from authentication.services.radius_push import RadiusPushAttempt
     RadiusPushAttempt(key).run(attempt_id)
@@ -231,7 +234,9 @@ def clean_expire_token():
     logging.info('Cleaned expired temporary and connection tokens.')
 
 
-@shared_task
+@shared_task(  # pyright: ignore[reportCallIssue]
+    verbose_name=_('Clean up expired OAuth tokens and client login sessions'),
+)
 @register_as_period_task(crontab=CRONTAB_AT_AM_TWO)
 def clear_oauth2_provider_expired_tokens():
     """Reclaim obsolete credentials; request-time checks enforce login expiry."""
@@ -247,7 +252,9 @@ def clear_oauth2_provider_expired_tokens():
             clear_expired()
 
 
-@shared_task(expires=600)
+@shared_task(  # pyright: ignore[reportCallIssue]
+    verbose_name=_('Clean up unused Agent OAuth clients and stale bindings'), expires=600,
+)
 @register_as_period_task(interval=600)
 def clear_agent_oauth_clients():
     """Drain bounded Agent batches without changing normal OAuth token cleanup."""

@@ -1,13 +1,15 @@
 from django.urls import path
-from rest_framework.routers import DefaultRouter
+from rest_framework_bulk.routes import BulkRouter
 
 from reports import api
+from reports.api.delivery import ReportDeliveryViewSet
 
 app_name = 'reports'
 
-router = DefaultRouter()
+router = BulkRouter()
 router.register('reports', api.ReportViewSet, 'report')
 router.register('audit-reports', api.AuditReportViewSet, 'audit-report')
+router.register('report-subscriptions', ReportDeliveryViewSet, 'report-subscription')
 
 urlpatterns = [
     path('reports/users/', api.UserReportApi.as_view(), name='user-list'),

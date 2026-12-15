@@ -4,6 +4,7 @@ from django.utils.translation import gettext_lazy as _
 from accounts.const import AutomationTypes
 from accounts.models.account import Account
 from assets.const import Category
+from .account_match import AccountMatchMixin
 from .base import AccountBaseAutomation
 
 __all__ = ['VerifyAccountAutomation']
@@ -18,11 +19,16 @@ def get_target_account_details(accounts):
     }
 
 
-class VerifyAccountAutomation(AccountBaseAutomation):
-    def filter_target_accounts(self, accounts):
-        if not self.accounts:
-            return accounts
+class VerifyAccountAutomation(AccountMatchMixin, AccountBaseAutomation):
+    allow_all_accounts = True
 
+    def candidate_accounts(self, assets):
+        return Account.objects.filter(
+            Q(asset__in=assets) | Q(asset__in=assets.values('directory_services')),
+            is_active=True,
+        )
+
+    def username_filter(self):
         matches = Q(username__in=self.accounts)
         directory_matches = Q()
         for value in self.accounts:
@@ -41,16 +47,14 @@ class VerifyAccountAutomation(AccountBaseAutomation):
 
         if directory_matches:
             matches |= Q(asset__platform__category=Category.DS, asset__ds__isnull=False) & directory_matches
-        return accounts.filter(matches)
+        return matches
 
     def to_attr_json(self):
         snapshot = super().to_attr_json()
-        assets = self.get_all_assets()
-        accounts = Account.objects.filter(
-            Q(asset__in=assets) | Q(asset__in=assets.values('directory_services')),
-            is_active=True,
-        )
-        details = get_target_account_details(self.filter_target_accounts(accounts))
+        details = {
+            str(row['id']): {'asset_name': row['asset__name'], 'username': row['username']}
+            for row in self.iter_matching_accounts(self.get_all_assets(), include_asset_name=True)
+        }
         snapshot['accounts'] = list(details)
         snapshot['target_account_details'] = details
         return snapshot

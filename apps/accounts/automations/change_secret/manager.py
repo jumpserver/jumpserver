@@ -1,5 +1,5 @@
 import os
-import time
+from tempfile import TemporaryDirectory
 
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
@@ -139,17 +139,6 @@ class ChangeSecretManager(BaseChangeSecretPushManager):
         }
         return summary
 
-    def print_summary(self):
-        records = list(self.name_record_mapper.values())
-        success, failed, unverified = self.get_record_result_counts(records)
-        self.print_result_summary(
-            success,
-            failed,
-            unverified,
-            total=success + failed + unverified,
-            include_unverified=True,
-        )
-
     def send_report_if_need(self, *args, **kwargs):
         if self.secret_type and not self.check_secret():
             return
@@ -171,18 +160,25 @@ class ChangeSecretManager(BaseChangeSecretPushManager):
     def send_record_mail(self, recipients, records, summary):
         name = self.execution.snapshot['name']
         path = os.path.join(os.path.dirname(settings.BASE_DIR), 'tmp')
-        filename = os.path.join(path, f'{name}-{local_now_filename()}-{time.time()}.xlsx')
-        if not self.create_file(records, filename):
-            return
+        with TemporaryDirectory(dir=path) as directory:
+            basename = f'{name.replace("/", "-")}-{local_now_filename()}'
+            filename = os.path.join(directory, basename + '.xlsx')
+            attachment = os.path.join(directory, basename + '.zip')
+            if not self.create_file(records, filename):
+                return
 
-        for user in recipients:
-            attachments = []
-            if user.secret_key:
-                attachment = os.path.join(path, f'{name}-{local_now_filename()}-{time.time()}.zip')
-                encrypt_and_compress_zip_file(attachment, user.secret_key, [filename])
-                attachments = [attachment]
-            ChangeSecretExecutionTaskMsg(name, user, summary).publish(attachments)
-        os.remove(filename)
+            for user in recipients:
+                try:
+                    attachments = []
+                    if user.secret_key:
+                        encrypt_and_compress_zip_file(attachment, user.secret_key, [filename])
+                        attachments = [attachment]
+                    sent = ChangeSecretExecutionTaskMsg(name, user, summary).publish(attachments)
+                except Exception as exc:
+                    self.print_log(f"{_('Send')} {user.email}: {_('Failed')} ({type(exc).__name__})", 'error')
+                    continue
+                result = _('Success') if sent else _('Failed')
+                self.print_log(f"{_('Send')} {user.email}: {result}", 'success' if sent else 'error')
 
     @staticmethod
     def create_file(records, filename):

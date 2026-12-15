@@ -214,5 +214,6 @@ class LeakPasswords(models.Model):
     password = models.CharField(max_length=1024, verbose_name=_("Password"))
 
     class Meta:
+        verbose_name = _('Leaked passwords')
         db_table = 'passwords'
         managed = False

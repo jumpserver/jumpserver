@@ -70,31 +70,25 @@ class SecurityPasswordRuleSerializer(serializers.Serializer):
     )
 
 
-login_ip_limit_time_help_text = _(
-    'If the user has failed to log in for a limited number of times, '
-    'no login is allowed during this time interval.'
-)
-
-
 class SecurityLoginLimitSerializer(serializers.Serializer):
     SECURITY_LOGIN_LIMIT_COUNT = serializers.IntegerField(
         min_value=3, max_value=99999,
-        label=_('Login failures count')
+        label=_('User login failure limit')
     )
     SECURITY_LOGIN_LIMIT_TIME = serializers.IntegerField(
         min_value=5, max_value=99999, required=True,
         label=_('Login lockout duration'),
-        help_text=login_ip_limit_time_help_text
+        help_text=_('How long the user is locked out after reaching the failure limit.')
     )
 
     SECURITY_LOGIN_IP_LIMIT_COUNT = serializers.IntegerField(
         min_value=3, max_value=99999,
-        label=_('Login failures count')
+        label=_('IP login failure limit')
     )
     SECURITY_LOGIN_IP_LIMIT_TIME = serializers.IntegerField(
         min_value=5, max_value=99999, required=True,
         label=_('Login lockout duration'),
-        help_text=login_ip_limit_time_help_text
+        help_text=_('How long the IP address is blocked after reaching the failure limit.')
     )
     SECURITY_LOGIN_IP_WHITE_LIST = serializers.ListField(
         default=[], label=_('Login IP whitelist'), allow_empty=True,
@@ -167,7 +161,7 @@ class SecurityAuthSerializer(serializers.Serializer):
     SECURITY_MFA_IN_LOGIN_PAGE = serializers.BooleanField(
         required=False, default=False,
         label=_("MFA in login page"),
-        help_text=_("Eu security regulations(GDPR) require MFA to be on the login page")
+        help_text=_("Show the MFA code field on the login page")
     )
     VERIFY_CODE_TTL = serializers.IntegerField(
         min_value=5, max_value=60 * 60 * 10,

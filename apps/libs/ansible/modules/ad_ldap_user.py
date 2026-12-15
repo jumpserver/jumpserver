@@ -71,7 +71,10 @@ options:
         type: bool
         default: False
     unlock:
-        description: Clear a lockout after a successful reset.
+        description:
+            - Clear the account lockout.
+            - In reset mode it runs after a successful reset.
+            - In change mode it runs first, because AD rejects the change while the account is locked out.
         type: bool
         default: False
     domain_name:
@@ -212,6 +215,14 @@ def change_password(module, client):
         if module.check_mode:
             return user_dn, False, None
 
+        unlock_error = None
+        if params['unlock'] and params['mode'] == 'change':
+            # AD rejects a change with the old password while the account is
+            # locked out, so unlock first.
+            try:
+                client.unlock(conn, user_dn)
+            except ADLdapError as error:
+                unlock_error = error
         try:
             client.set_password(
                 conn, user_dn, params['password'], old_password=old_password,
@@ -222,8 +233,10 @@ def change_password(module, client):
                 error, client, conn, user_dn, params['password'],
                 params['change_started_at'],
             ):
+                if unlock_error is not None:
+                    raise ADLdapError('%s; %s' % (unlock_error, error), error.reason_code,
+                                      win32_code=error.win32_code)
                 raise
-        unlock_error = None
         if params['unlock'] and params['mode'] == 'reset':
             # The password is already changed here. A failed unlock must not
             # report "nothing changed", or the old secret would stay managed.

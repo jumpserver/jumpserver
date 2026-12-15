@@ -4,6 +4,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from common.utils.mcp import get_mcp_authorization_server
+from jumpserver.conf import Config
 from orgs.models import Organization
 
 
@@ -27,10 +28,12 @@ class BasicSettingSerializer(serializers.Serializer):
     )
     HELP_DOCUMENT_URL = serializers.URLField(
         required=False, allow_blank=True, allow_null=True, label=_("Document URL"),
+        default=Config.defaults['HELP_DOCUMENT_URL'],
         help_text=_('Document URL refers to the address in the top navigation bar Help - Document')
     )
     HELP_SUPPORT_URL = serializers.URLField(
         required=False, allow_blank=True, allow_null=True, label=_("Support URL"),
+        default=Config.defaults['HELP_SUPPORT_URL'],
         help_text=_('Support URL refers to the address in the top navigation bar Help - Support')
     )
 
