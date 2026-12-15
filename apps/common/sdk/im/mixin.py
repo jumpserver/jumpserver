@@ -1,3 +1,5 @@
+from typing import Any
+
 import requests
 from requests import exceptions as req_exce
 from rest_framework.exceptions import PermissionDenied
@@ -6,11 +8,13 @@ from django.core.cache import cache
 from .utils import DictWrapper
 from common.utils.common import get_logger
 from common.utils import lazyproperty
-from common.sdk.im.utils import set_default, as_request
+from common.sdk.im.utils import set_default, as_request, sanitize_url
 
 from . import exceptions as exce
 
 logger = get_logger(__name__)
+TimeoutType = float | tuple[float, float]
+DEFAULT_HTTP_TIMEOUT: tuple[int, int] = (5, 15)
 
 
 class RequestMixin:
@@ -25,10 +29,11 @@ class BaseRequest(RequestMixin):
     invalid_token_errcodes = ()
     code_key = 'errcode'
     msg_key = 'err_msg'
+    default_timeout: TimeoutType = DEFAULT_HTTP_TIMEOUT
 
-    def __init__(self, timeout=None):
+    def __init__(self, timeout: TimeoutType | None = None) -> None:
         self._request_kwargs = {
-            'timeout': timeout
+            'timeout': self.default_timeout if timeout is None else timeout
         }
         self.init_access_token()
 
@@ -94,18 +99,23 @@ class BaseRequest(RequestMixin):
         self.access_token = access_token
         cache.set(self.access_token_cache_key, access_token, expires_in - 10)
 
-    def raw_request(self, method, url, **kwargs):
+    def raw_request(self, method: str, url: str, **kwargs: Any) -> DictWrapper:
         set_default(kwargs, self._request_kwargs)
+        if kwargs.get('timeout') is None:
+            kwargs['timeout'] = self._request_kwargs['timeout']
         try:
             response = getattr(requests, method)(url, **kwargs)
-            self.check_http_is_200(response)
-            raw_data = response.json()
-            data = DictWrapper(raw_data)
+        except req_exce.RequestException as e:
+            logger.error(
+                'IM HTTP request failed: method=%s url=%s error=%s',
+                method, sanitize_url(url), type(e).__name__,
+            )
+            raise exce.NetError from None
+        self.check_http_is_200(response)
+        raw_data = response.json()
+        data = DictWrapper(raw_data)
 
-            return data
-        except req_exce.ReadTimeout as e:
-            logger.exception(e)
-            raise exce.NetError
+        return data
 
     def token_request(self, method, url, **kwargs):
         for i in range(3):

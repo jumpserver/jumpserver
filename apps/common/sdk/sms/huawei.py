@@ -6,22 +6,33 @@ import uuid
 import requests
 
 from collections import OrderedDict
+from typing import Any
 
 from django.conf import settings
 from common.exceptions import JMSException
 from common.utils import get_logger
 
-from .base import BaseSMSClient
+from .base import BaseSMSClient, DEFAULT_HTTP_TIMEOUT, TimeoutType
 
 logger = get_logger(__file__)
 
 
 class HuaweiClient:
-    def __init__(self, app_key, app_secret, url, sign_channel_num):
+    default_timeout: TimeoutType = DEFAULT_HTTP_TIMEOUT
+
+    def __init__(
+        self,
+        app_key: str,
+        app_secret: str,
+        url: str,
+        sign_channel_num: str,
+        timeout: TimeoutType | None = None,
+    ) -> None:
         self.url = url[:-1] if url.endswith('/') else url
         self.app_key = app_key
         self.app_secret = app_secret
         self.sign_channel_num = sign_channel_num
+        self.timeout = self.default_timeout if timeout is None else timeout
 
     def build_wsse_header(self):
         now = time.strftime('%Y-%m-%dT%H:%M:%SZ')
@@ -31,7 +42,13 @@ class HuaweiClient:
         formatter = 'UsernameToken Username="{}",PasswordDigest="{}",Nonce="{}",Created="{}"'
         return formatter.format(self.app_key, digestBase64, nonce, now)
 
-    def send_sms(self, receiver, signature, template_id, template_param):
+    def send_sms(
+        self,
+        receiver: str,
+        signature: str,
+        template_id: str,
+        template_param: str,
+    ) -> dict[str, Any]:
         sms_url = '%s/%s' % (self.url, 'sms/batchSendSms/v1')
         headers = {
             'Authorization': 'WSSE realm="SDP",profile="UsernameToken",type="Appkey"',
@@ -42,7 +59,7 @@ class HuaweiClient:
             'templateParas': template_param, 'signature': signature
         }
         try:
-            response = requests.post(sms_url, headers=headers, data=body)
+            response = requests.post(sms_url, headers=headers, data=body, timeout=self.timeout)
             msg = response.json()
         except Exception as error:
             raise JMSException(code='response_bad', detail=error)
@@ -61,8 +78,15 @@ class HuaweiSMS(BaseSMSClient):
             sign_channel_num=settings.HUAWEI_SIGN_CHANNEL_NUM
         )
 
-    def __init__(self, app_key: str, app_secret: str, url: str, sign_channel_num: str):
-        self.client = HuaweiClient(app_key, app_secret, url, sign_channel_num)
+    def __init__(
+        self,
+        app_key: str,
+        app_secret: str,
+        url: str,
+        sign_channel_num: str,
+        timeout: TimeoutType | None = None,
+    ) -> None:
+        self.client = HuaweiClient(app_key, app_secret, url, sign_channel_num, timeout=timeout)
 
     def send_sms(
             self, phone_numbers: list, sign_name: str, template_code: str,

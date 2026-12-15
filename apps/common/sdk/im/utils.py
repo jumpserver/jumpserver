@@ -1,11 +1,20 @@
 import hashlib
 import inspect
 from inspect import Parameter
+from urllib.parse import urlsplit
 
 from common.utils.common import get_logger
 from common.sdk.im import exceptions as exce
 
 logger = get_logger(__name__)
+
+
+def sanitize_url(url: str) -> str:
+    parts = urlsplit(str(url))
+    if parts.scheme and parts.netloc:
+        host = parts.netloc.rsplit('@', 1)[-1]
+        return f'{parts.scheme}://{host}{parts.path}'
+    return parts.path
 
 
 def digest(corp_id, corp_secret):
