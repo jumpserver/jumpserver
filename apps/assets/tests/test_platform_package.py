@@ -85,5 +85,6 @@ class PlatformPackageTestCase(TestCase):
         self.assertEqual(data['name'], 'MySQLWorkbench')
 
         # Applets and uploaded packages create the platform from this manifest.
-        platform = PlatformPackage.sync_platform(self.media_dir.name)
-        self.assertEqual(list(platform.protocols.values_list('name', 'port')), [('mysqlworkbench', 0)])
+        PlatformPackage.sync_platform(self.media_dir.name)
+        protocols = Platform.objects.get(name='MySQLWorkbench').protocols
+        self.assertEqual(list(protocols.values_list('name', 'port')), [('mysqlworkbench', 0)])
