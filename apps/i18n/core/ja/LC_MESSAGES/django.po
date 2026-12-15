@@ -10121,18 +10121,29 @@ msgstr ""
 msgid "Retry"
 msgstr "再試行"
 
-#: authentication/templates/authentication/face_capture.html:60
-#: authentication/templates/authentication/face_capture.html:145
+#: authentication/templates/authentication/face_capture.html:64
 msgid "Face recognition failed"
 msgstr "顔認証に失敗しました"
 
-#: authentication/templates/authentication/face_capture.html:93
+#: authentication/templates/authentication/face_capture.html:68
 msgid "Failed to start face recognition"
 msgstr "顔認証を開始できませんでした"
 
-#: authentication/templates/authentication/face_capture.html:129
-msgid "Face capture expired. Please retry."
-msgstr "顔撮影が期限切れです。再試行してください。"
+#: authentication/templates/authentication/face_capture.html:65
+msgid "Face the camera and make sure your face is clearly visible."
+msgstr "カメラに正面を向き、顔がはっきり映るようにしてください。"
+
+#: authentication/templates/authentication/face_capture.html:66
+msgid "Face capture expired"
+msgstr "顔撮影の有効期限が切れました"
+
+#: authentication/templates/authentication/face_capture.html:67
+msgid "Start a new capture to complete verification."
+msgstr "認証を完了するには、もう一度顔を撮影してください。"
+
+#: authentication/templates/authentication/face_capture.html:69
+msgid "Try again later or contact your administrator."
+msgstr "しばらくしてから再試行するか、管理者にお問い合わせください。"
 
 #: authentication/templates/authentication/login.html:313
 #: xpack/plugins/interface/templates/login_i18n.html:5

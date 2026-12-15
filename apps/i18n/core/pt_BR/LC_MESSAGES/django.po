@@ -10234,18 +10234,29 @@ msgstr ""
 msgid "Retry"
 msgstr "Tentar novamente"
 
-#: authentication/templates/authentication/face_capture.html:60
-#: authentication/templates/authentication/face_capture.html:145
+#: authentication/templates/authentication/face_capture.html:64
 msgid "Face recognition failed"
 msgstr "Falha no reconhecimento facial"
 
-#: authentication/templates/authentication/face_capture.html:93
+#: authentication/templates/authentication/face_capture.html:68
 msgid "Failed to start face recognition"
 msgstr "Não foi possível iniciar o reconhecimento facial"
 
-#: authentication/templates/authentication/face_capture.html:129
-msgid "Face capture expired. Please retry."
-msgstr "A captura facial expirou. Tente novamente."
+#: authentication/templates/authentication/face_capture.html:65
+msgid "Face the camera and make sure your face is clearly visible."
+msgstr "Olhe para a câmera e certifique-se de que seu rosto esteja bem visível."
+
+#: authentication/templates/authentication/face_capture.html:66
+msgid "Face capture expired"
+msgstr "A captura facial expirou"
+
+#: authentication/templates/authentication/face_capture.html:67
+msgid "Start a new capture to complete verification."
+msgstr "Inicie uma nova captura para concluir a verificação."
+
+#: authentication/templates/authentication/face_capture.html:69
+msgid "Try again later or contact your administrator."
+msgstr "Tente novamente mais tarde ou entre em contato com o administrador."
 
 #: authentication/templates/authentication/login.html:313
 #: xpack/plugins/interface/templates/login_i18n.html:5

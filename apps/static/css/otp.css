@@ -152,15 +152,45 @@ body.otp-page .mfa-setting-card {
     font-weight: inherit;
 }
 
-.mfa-switch-row .onoffswitch {
+.mfa-switch {
+    position: relative;
     flex: none;
 }
 
-.mfa-switch-row .onoffswitch-checkbox {
+.mfa-switch-control {
     display: block;
+    width: 34px;
+    height: 18px;
+    padding: 2px;
+    border-radius: 12px;
+    background: var(--auth-border-strong);
+    cursor: pointer;
 }
 
-.mfa-switch-row .onoffswitch-checkbox:focus-visible + label {
+.mfa-switch-control::before {
+    content: "";
+    display: block;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 15%);
+}
+
+.mfa-switch input:checked + label {
+    background: var(--primary-color);
+}
+
+.mfa-switch input:checked + label::before {
+    transform: translateX(16px);
+}
+
+.mfa-switch input:disabled + label {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+.mfa-switch input:focus-visible + label {
     outline: 2px solid var(--primary-color);
     outline-offset: 2px;
 }
@@ -179,6 +209,7 @@ body.otp-page .mfa-setting-card {
 
 .mfa-setting-card .action {
     flex: none;
+    gap: 12px;
 }
 
 .mfa-setting-card .status-set {
@@ -190,12 +221,30 @@ body.otp-page .mfa-setting-card {
 }
 
 .mfa-setting-card .btn {
-    min-width: 72px;
-    padding: 8px 16px;
-    line-height: 20px;
-    font-size: 13px;
+    min-width: 56px;
+    padding: 4px 12px;
+    line-height: 18px;
+    font-size: 12px;
+    color: var(--auth-text);
+    background: transparent;
+    border: 1px solid var(--auth-border-strong);
     border-radius: var(--login-control-radius);
     white-space: normal;
+}
+
+.mfa-setting-card .mfa-reset:enabled:hover {
+    background: var(--auth-surface-hover);
+}
+
+.mfa-setting-card .mfa-enable {
+    color: color-mix(in srgb, var(--primary-color) 68%, var(--auth-text));
+    background: color-mix(in srgb, var(--primary-color) 8%, var(--auth-surface));
+    border-color: color-mix(in srgb, var(--primary-color) 45%, var(--auth-border));
+}
+
+.mfa-setting-card .mfa-enable:hover {
+    background: color-mix(in srgb, var(--primary-color) 16%, var(--auth-surface));
+    border-color: var(--primary-color);
 }
 
 @media (max-height: 750px) {
