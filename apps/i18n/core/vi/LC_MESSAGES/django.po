@@ -21800,6 +21800,10 @@ msgstr "Đang mở ứng dụng"
 msgid "Returning to the home page in {seconds}s"
 msgstr "Quay lại trang chủ sau {seconds} giây"
 
+#: users/templates/users/reset_password.html:53
+msgid "Back to login"
+msgstr "Quay lại đăng nhập"
+
 #: templates/_login_success.html:4
 msgid "Sign in now"
 msgstr "Đăng nhập ngay"

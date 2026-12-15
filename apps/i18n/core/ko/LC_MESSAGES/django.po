@@ -21407,6 +21407,10 @@ msgstr "클라이언트 여는 중"
 msgid "Returning to the home page in {seconds}s"
 msgstr "{seconds}초 후 홈으로 돌아갑니다"
 
+#: users/templates/users/reset_password.html:53
+msgid "Back to login"
+msgstr "로그인 화면으로 돌아가기"
+
 #: templates/_login_success.html:4
 msgid "Sign in now"
 msgstr "지금 로그인"

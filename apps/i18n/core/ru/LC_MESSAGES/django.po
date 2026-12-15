@@ -21973,6 +21973,10 @@ msgstr "Открытие клиента"
 msgid "Returning to the home page in {seconds}s"
 msgstr "Возврат на главную через {seconds} с"
 
+#: users/templates/users/reset_password.html:53
+msgid "Back to login"
+msgstr "Вернуться к входу"
+
 #: templates/_login_success.html:4
 msgid "Sign in now"
 msgstr "Войти сейчас"

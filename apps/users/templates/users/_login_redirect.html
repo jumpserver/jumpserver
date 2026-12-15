@@ -61,8 +61,10 @@
                 error.textContent = Object.values(errors).flat().join(' ') || result.detail || retryMessage;
                 if (result.token_invalid) {
                     form.reset();
+                    error.className = 'form-group red-fonts';
                     form.replaceWith(error);
                     error.hidden = false;
+                    document.getElementById('reset-login-action')?.removeAttribute('hidden');
                     return;
                 }
                 const [field] = Object.keys(errors);

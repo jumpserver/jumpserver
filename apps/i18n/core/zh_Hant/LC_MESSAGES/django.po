@@ -20973,6 +20973,10 @@ msgstr "正在開啟用戶端"
 msgid "Returning to the home page in {seconds}s"
 msgstr "{seconds} 秒後自動返回首頁"
 
+#: users/templates/users/reset_password.html:53
+msgid "Back to login"
+msgstr "返回登入"
+
 #: templates/_login_success.html:4
 msgid "Sign in now"
 msgstr "立即登入"

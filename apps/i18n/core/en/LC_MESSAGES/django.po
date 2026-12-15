@@ -21646,6 +21646,10 @@ msgstr "Opening the client"
 msgid "Returning to the home page in {seconds}s"
 msgstr "Returning to the home page in {seconds}s"
 
+#: users/templates/users/reset_password.html:53
+msgid "Back to login"
+msgstr "Back to login"
+
 #: templates/_login_success.html:4
 msgid "Sign in now"
 msgstr "Sign in now"

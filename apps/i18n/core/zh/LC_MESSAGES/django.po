@@ -21047,6 +21047,10 @@ msgstr "正在打开客户端"
 msgid "Returning to the home page in {seconds}s"
 msgstr "{seconds} 秒后自动返回首页"
 
+#: users/templates/users/reset_password.html:53
+msgid "Back to login"
+msgstr "返回登录"
+
 #: templates/_login_success.html:4
 msgid "Sign in now"
 msgstr "立即登录"

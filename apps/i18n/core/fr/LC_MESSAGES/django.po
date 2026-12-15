@@ -22282,6 +22282,10 @@ msgstr "Ouverture du client"
 msgid "Returning to the home page in {seconds}s"
 msgstr "Retour à l’accueil dans {seconds} s"
 
+#: users/templates/users/reset_password.html:53
+msgid "Back to login"
+msgstr "Retour à la connexion"
+
 #: templates/_login_success.html:4
 msgid "Sign in now"
 msgstr "Se connecter maintenant"
