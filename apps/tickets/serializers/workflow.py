@@ -1,3 +1,6 @@
+from collections.abc import Iterable
+
+from django.db.models.manager import BaseManager
 from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 from django.db import transaction
@@ -15,6 +18,13 @@ from tickets.workflow.preview import upcoming_nodes
 from tickets.plugins import ticket_plugins
 
 
+class WorkflowListSerializer(serializers.ListSerializer):
+    def to_representation(self, data: Iterable[Workflow] | BaseManager[Workflow]) -> list[dict[str, object]]:
+        workflows = list(data.all() if isinstance(data, BaseManager) else data)
+        Workflow.resolve_inherited_names(workflows)
+        return super().to_representation(workflows)
+
+
 class WorkflowSerializer(serializers.ModelSerializer):
     status = LabeledChoiceField(choices=WorkflowStatus.choices, read_only=True, label=_('Status'))
     display_name = serializers.CharField(read_only=True)
@@ -29,6 +39,7 @@ class WorkflowSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Workflow
+        list_serializer_class = WorkflowListSerializer
         fields = ['id', 'name', 'display_name', 'type', 'type_label', 'enabled', 'archived', 'status', 'comment', 'org_id', 'org_name',
                   'active_version', 'active_version_number', 'expected_version', 'legacy_flow_id', 'migration_notes',
                   'created_by', 'date_created', 'date_updated']
