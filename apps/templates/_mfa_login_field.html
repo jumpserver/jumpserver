@@ -16,7 +16,7 @@
         {% endfor %}
     </select>
 </div>
-<div class="mfa-div">
+<div class="mfa-div" hidden>
     {% for backend in mfa_backends %}
     <div id="mfa-{{ backend.name }}" class="mfa-field"
          style="display: none"
@@ -112,8 +112,10 @@
     })
 
     function selectChange(name, onLoad) {
+        const currentMFAField = $('#mfa-' + name)
         $('.mfa-field').hide()
-        $('#mfa-' + name).show()
+        currentMFAField.show()
+        $('.mfa-div').prop('hidden', currentMFAField.children().length === 0)
         if (!onLoad) {
             localStorage.setItem(preferMFAKey, name)
         }
@@ -122,7 +124,7 @@
             $(ele).prop('disabled', true).removeAttr('name')
         })
 
-        const currentMFAInputRef = $('#mfa-' + name + ' .input-style')
+        const currentMFAInputRef = currentMFAField.find('.input-style')
         currentMFAInputRef.prop('disabled', false).attr('name', 'code')
 
         // 登录页时，不应该默认focus

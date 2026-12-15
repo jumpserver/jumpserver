@@ -69,6 +69,10 @@
             gap: 8px;
         }
 
+        .login-mfa:has(.mfa-div[hidden]) {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
         .right-image-box {
             position: relative;
             grid-column: 2;

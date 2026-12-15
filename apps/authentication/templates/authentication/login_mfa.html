@@ -19,10 +19,22 @@
         }
 
         #radius-push-status {
-            min-height: var(--login-control-height);
-            line-height: 19px;
+            display: block;
+            color: var(--auth-text-secondary);
+            line-height: 20px;
             padding: 0;
+        }
+
+        #radius-push-status:not(:empty),
+        #submit_button {
             margin-bottom: var(--login-form-gap);
+        }
+
+        .mfa-help {
+            display: block;
+            color: var(--auth-text-secondary);
+            font-size: 12px;
+            line-height: 1.5;
         }
     </style>
 {% endblock %}
@@ -36,12 +48,10 @@
         <div class="form-group">
             {% include '_mfa_login_field.html' with radius_push_controls=True %}
         </div>
-        <button id="submit_button" type="submit" class="btn btn-transparent m-b">
+        <button id="submit_button" type="submit" class="btn btn-transparent">
             {% trans 'Next' %}
         </button>
-        <div>
-            <small>{% trans "Can't provide security? Please contact the administrator!" %}</small>
-        </div>
+        <small class="mfa-help">{% trans "Can't complete verification? Contact your administrator." %}</small>
     </form>
     {% if radius_push_available %}
         <script src="{% static 'js/radius-push.js' %}" defer></script>

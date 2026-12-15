@@ -10415,10 +10415,9 @@ msgstr "Authentification MFA"
 msgid "Next"
 msgstr "Suivant"
 
-#: authentication/templates/authentication/login_mfa.html:22
-msgid "Can't provide security? Please contact the administrator!"
-msgstr ""
-"Impossible de garantir la sécurité ? Veuillez contacter l'administrateur !"
+#: authentication/templates/authentication/login_mfa.html:54
+msgid "Can't complete verification? Contact your administrator."
+msgstr "Vous ne parvenez pas à vous authentifier ? Contactez votre administrateur."
 
 #: authentication/templates/authentication/login_ukey.html:194
 msgid "UKey Authentication"

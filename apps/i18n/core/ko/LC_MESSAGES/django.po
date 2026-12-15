@@ -10086,9 +10086,9 @@ msgstr "MFA 다중 인증"
 msgid "Next"
 msgstr "다음 단계"
 
-#: authentication/templates/authentication/login_mfa.html:22
-msgid "Can't provide security? Please contact the administrator!"
-msgstr "MFA 인증 코드를 제공할 수 없는 경우 관리자를 연락해 주세요!"
+#: authentication/templates/authentication/login_mfa.html:54
+msgid "Can't complete verification? Contact your administrator."
+msgstr "인증을 완료할 수 없나요? 관리자에게 문의하세요."
 
 #: authentication/templates/authentication/login_ukey.html:194
 msgid "UKey Authentication"

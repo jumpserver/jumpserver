@@ -10310,11 +10310,9 @@ msgstr "MFA Autenticação de múltiplos fatores"
 msgid "Next"
 msgstr "Próximo passo"
 
-#: authentication/templates/authentication/login_mfa.html:22
-msgid "Can't provide security? Please contact the administrator!"
-msgstr ""
-"Se você não puder fornecer o código de verificação MFA, entre em contato com "
-"o administrador!"
+#: authentication/templates/authentication/login_mfa.html:54
+msgid "Can't complete verification? Contact your administrator."
+msgstr "Não consegue concluir a verificação? Fale com o administrador."
 
 #: authentication/templates/authentication/login_ukey.html:194
 msgid "UKey Authentication"

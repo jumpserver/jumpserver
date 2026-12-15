@@ -10195,9 +10195,9 @@ msgstr "MFA マルチファクタ認証"
 msgid "Next"
 msgstr "次へ"
 
-#: authentication/templates/authentication/login_mfa.html:22
-msgid "Can't provide security? Please contact the administrator!"
-msgstr "セキュリティを提供できませんか? 管理者に連絡してください!"
+#: authentication/templates/authentication/login_mfa.html:54
+msgid "Can't complete verification? Contact your administrator."
+msgstr "認証できない場合は、管理者にお問い合わせください。"
 
 #: authentication/templates/authentication/login_ukey.html:194
 msgid "UKey Authentication"

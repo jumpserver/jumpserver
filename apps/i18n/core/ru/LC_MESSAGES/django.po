@@ -10320,11 +10320,9 @@ msgstr "МФА Многофакторная аутентификация"
 msgid "Next"
 msgstr "Дальше"
 
-#: authentication/templates/authentication/login_mfa.html:22
-msgid "Can't provide security? Please contact the administrator!"
-msgstr ""
-"Если вы не можете предоставить код МФА, пожалуйста, свяжитесь с "
-"администратором!"
+#: authentication/templates/authentication/login_mfa.html:54
+msgid "Can't complete verification? Contact your administrator."
+msgstr "Не удаётся пройти проверку? Обратитесь к администратору."
 
 #: authentication/templates/authentication/login_ukey.html:194
 msgid "UKey Authentication"

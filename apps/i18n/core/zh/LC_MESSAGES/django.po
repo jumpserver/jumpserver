@@ -9894,9 +9894,9 @@ msgstr "MFA 多因子认证"
 msgid "Next"
 msgstr "下一步"
 
-#: authentication/templates/authentication/login_mfa.html:22
-msgid "Can't provide security? Please contact the administrator!"
-msgstr "如果不能提供 MFA 验证码，请联系管理员!"
+#: authentication/templates/authentication/login_mfa.html:54
+msgid "Can't complete verification? Contact your administrator."
+msgstr "无法完成验证？请联系管理员。"
 
 #: authentication/templates/authentication/login_ukey.html:194
 msgid "UKey Authentication"

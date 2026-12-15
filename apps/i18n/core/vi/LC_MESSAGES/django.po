@@ -10235,11 +10235,9 @@ msgstr "MFA Xác thực đa yếu tố"
 msgid "Next"
 msgstr "Bước tiếp theo"
 
-#: authentication/templates/authentication/login_mfa.html:22
-msgid "Can't provide security? Please contact the administrator!"
-msgstr ""
-"Nếu không thể cung cấp mã xác thực MFA, xin vui lòng liên hệ với quản trị "
-"viên!"
+#: authentication/templates/authentication/login_mfa.html:54
+msgid "Can't complete verification? Contact your administrator."
+msgstr "Không thể hoàn tất xác minh? Hãy liên hệ với quản trị viên."
 
 #: authentication/templates/authentication/login_ukey.html:194
 msgid "UKey Authentication"
