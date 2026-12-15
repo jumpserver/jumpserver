@@ -10498,13 +10498,21 @@ msgstr "Đăng xuất thành công, quay lại trang đăng nhập"
 msgid "Please verify an active MFA before binding OTP."
 msgstr "Vui lòng xác minh một MFA đang hoạt động trước khi liên kết OTP."
 
-#: authentication/views/mixins.py:31
-msgid ""
-"For your safety, automatic redirection login is not supported on the client. "
-"If you need to open it in the client, please log in again"
-msgstr ""
-"Để đảm bảo an toàn, ứng dụng không hỗ trợ tự động chuyển hướng đăng nhập. "
-"Nếu cần mở trong ứng dụng, vui lòng đăng nhập lại"
+#: authentication/views/base.py:143
+msgid "Account linking failed"
+msgstr "Không thể liên kết tài khoản"
+
+#: authentication/views/base.py:144
+msgid "Return to the previous page and try linking your account again."
+msgstr "Hãy quay lại trang trước và thử liên kết tài khoản lần nữa."
+
+#: authentication/views/mixins.py:36
+msgid "Unable to sign in automatically"
+msgstr "Không thể tự động đăng nhập"
+
+#: authentication/views/mixins.py:37
+msgid "For your security, sign in to the client again."
+msgstr "Để bảo mật tài khoản, vui lòng đăng nhập lại trong ứng dụng."
 
 #: authentication/views/slack.py:36 authentication/views/slack.py:124
 msgid "Slack Error"

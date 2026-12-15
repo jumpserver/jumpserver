@@ -10453,13 +10453,21 @@ msgstr "ログアウト成功、ログインページを返す"
 msgid "Please verify an active MFA before binding OTP."
 msgstr "OTP をバインドする前に、有効な MFA 認証を完了してください。"
 
-#: authentication/views/mixins.py:31
-msgid ""
-"For your safety, automatic redirection login is not supported on the client. "
-"If you need to open it in the client, please log in again"
-msgstr ""
-"安全のため、クライアントでの自動リダイレクトログインはサポートされていませ"
-"ん。クライアントで開く必要がある場合は、再度ログインしてください"
+#: authentication/views/base.py:143
+msgid "Account linking failed"
+msgstr "アカウントの連携に失敗しました"
+
+#: authentication/views/base.py:144
+msgid "Return to the previous page and try linking your account again."
+msgstr "元のページに戻り、アカウントの連携をやり直してください。"
+
+#: authentication/views/mixins.py:36
+msgid "Unable to sign in automatically"
+msgstr "自動ログインできません"
+
+#: authentication/views/mixins.py:37
+msgid "For your security, sign in to the client again."
+msgstr "安全のため、クライアントで再度ログインしてください。"
 
 #: authentication/views/slack.py:36 authentication/views/slack.py:124
 msgid "Slack Error"

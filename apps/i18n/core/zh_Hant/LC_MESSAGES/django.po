@@ -10139,12 +10139,21 @@ msgstr "退出登入成功，返回到登入頁面"
 msgid "Please verify an active MFA before binding OTP."
 msgstr "綁定 OTP 前，請先完成一次有效的 MFA 驗證。"
 
-#: authentication/views/mixins.py:31
-msgid ""
-"For your safety, automatic redirection login is not supported on the client. "
-"If you need to open it in the client, please log in again"
-msgstr ""
-"為了您的安全，客戶端不支援自動跳轉登入。如果需要在客戶端中打開，請重新登入"
+#: authentication/views/base.py:143
+msgid "Account linking failed"
+msgstr "帳號綁定失敗"
+
+#: authentication/views/base.py:144
+msgid "Return to the previous page and try linking your account again."
+msgstr "請返回原頁面，重新綁定帳號。"
+
+#: authentication/views/mixins.py:36
+msgid "Unable to sign in automatically"
+msgstr "無法自動登入"
+
+#: authentication/views/mixins.py:37
+msgid "For your security, sign in to the client again."
+msgstr "為保障帳號安全，請在用戶端重新登入。"
 
 #: authentication/views/slack.py:36 authentication/views/slack.py:124
 msgid "Slack Error"

@@ -10685,13 +10685,21 @@ msgstr "Cerrar sesión con éxito, regresando a la página de inicio de sesión"
 msgid "Please verify an active MFA before binding OTP."
 msgstr "Verifique un MFA activo antes de vincular OTP."
 
-#: authentication/views/mixins.py:31
-msgid ""
-"For your safety, automatic redirection login is not supported on the client. "
-"If you need to open it in the client, please log in again"
-msgstr ""
-"Por su seguridad, la aplicación no soporta el inicio de sesión automático. "
-"Si necesita abrir la aplicación, por favor inicie sesión de nuevo"
+#: authentication/views/base.py:143
+msgid "Account linking failed"
+msgstr "No se pudo vincular la cuenta"
+
+#: authentication/views/base.py:144
+msgid "Return to the previous page and try linking your account again."
+msgstr "Vuelva a la página anterior e intente vincular su cuenta de nuevo."
+
+#: authentication/views/mixins.py:36
+msgid "Unable to sign in automatically"
+msgstr "No se pudo iniciar sesión automáticamente"
+
+#: authentication/views/mixins.py:37
+msgid "For your security, sign in to the client again."
+msgstr "Por seguridad, vuelva a iniciar sesión en el cliente."
 
 #: authentication/views/slack.py:36 authentication/views/slack.py:124
 msgid "Slack Error"

@@ -8529,7 +8529,7 @@ msgstr "企业微信已经绑定"
 #: authentication/errors/mfa.py:23 authentication/views/wecom.py:142
 #: authentication/views/wecom.py:184
 msgid "WeCom is not bound"
-msgstr "没有绑定企业微信"
+msgstr "尚未绑定企业微信"
 
 #: authentication/errors/mfa.py:28 authentication/views/dingtalk.py:162
 #: authentication/views/dingtalk.py:206
@@ -10147,12 +10147,21 @@ msgstr "退出登录成功，返回到登录页面"
 msgid "Please verify an active MFA before binding OTP."
 msgstr "绑定 OTP 前，请先完成一次有效的 MFA 验证。"
 
-#: authentication/views/mixins.py:31
-msgid ""
-"For your safety, automatic redirection login is not supported on the client. "
-"If you need to open it in the client, please log in again"
-msgstr ""
-"为了您的安全，客户端不支持自动跳转登录。如果需要在客户端中打开，请重新登录"
+#: authentication/views/base.py:143
+msgid "Account linking failed"
+msgstr "账号绑定失败"
+
+#: authentication/views/base.py:144
+msgid "Return to the previous page and try linking your account again."
+msgstr "请返回原页面，重新绑定账号。"
+
+#: authentication/views/mixins.py:36
+msgid "Unable to sign in automatically"
+msgstr "无法自动登录"
+
+#: authentication/views/mixins.py:37
+msgid "For your security, sign in to the client again."
+msgstr "为保障账号安全，请在客户端重新登录。"
 
 #: authentication/views/slack.py:36 authentication/views/slack.py:124
 msgid "Slack Error"
