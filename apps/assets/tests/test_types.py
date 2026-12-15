@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, Event
 from unittest.mock import patch
 
 from django.conf import settings
@@ -84,6 +86,71 @@ class AllTypesAutomationMethodsTestCase(SimpleTestCase):
     def tearDown(self):
         AllTypes._automation_methods_by_language = {}
         super().tearDown()
+
+    def test_missing_request_language_reuses_default_cache(self) -> None:
+        with (
+            patch('assets.const.types.get_current_request') as current_request,
+            patch.object(AllTypes, 'load_automation_methods', return_value=[]) as load,
+        ):
+            current_request.return_value.LANGUAGE_CODE = None
+            default = AllTypes.get_automation_methods(settings.LANGUAGE_CODE)
+            self.assertIs(AllTypes.get_automation_methods(), default)
+            load.assert_called_once_with(settings.LANGUAGE_CODE)
+
+    def test_concurrent_reads_share_one_load_per_language(self) -> None:
+        start = Barrier(8, timeout=5)
+        loading = Barrier(2, timeout=5)
+
+        def load(language: str) -> list[dict]:
+            # Both languages must be able to load at the same time.
+            loading.wait()
+            return [{'id': language}]
+
+        def read(language: str) -> list[dict]:
+            start.wait()
+            return AllTypes.get_automation_methods(language)
+
+        with patch.object(AllTypes, 'load_automation_methods', side_effect=load) as loader:
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                results = list(pool.map(read, ['en', 'zh'] * 4))
+            self.assertEqual(loader.call_count, 2)
+            for index, language in enumerate(('en', 'zh')):
+                first = results[index]
+                self.assertEqual(first, [{'id': language}])
+                self.assertTrue(all(group is first for group in results[index::2]))
+
+    def test_reload_discards_inflight_results_from_previous_cache(self) -> None:
+        started = Event()
+        finish = Event()
+
+        def load(language: str) -> list[dict]:
+            if language == 'en' and not started.is_set():
+                started.set()
+                self.assertTrue(finish.wait(5))
+                return [{'id': 'old'}]
+            return [{'id': 'new'}]
+
+        with patch.object(AllTypes, 'load_automation_methods', side_effect=load):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                previous = pool.submit(AllTypes.get_automation_methods, 'en')
+                try:
+                    self.assertTrue(started.wait(5))
+                    AllTypes.reload_automation_methods('zh')
+                finally:
+                    finish.set()
+                self.assertEqual(previous.result(), [{'id': 'old'}])
+            self.assertEqual(AllTypes.get_automation_methods('en'), [{'id': 'new'}])
+
+    def test_failed_load_retries_and_empty_result_is_cached(self) -> None:
+        with patch.object(AllTypes, 'load_automation_methods', side_effect=[
+            ValueError('bad manifest'), [], [{'id': 'updated'}],
+        ]) as loader:
+            with self.assertRaisesMessage(ValueError, 'bad manifest'):
+                AllTypes.get_automation_methods('en')
+            self.assertEqual(AllTypes.get_automation_methods('en'), [])
+            self.assertEqual(AllTypes.get_automation_methods('en'), [])
+            self.assertEqual(loader.call_count, 2)
+            self.assertEqual(AllTypes.get_automation_methods('en', reload=True), [{'id': 'updated'}])
 
     @patch('assets.models.PlatformPackage.get_all_automation_methods')
     @patch('accounts.automations.methods.get_platform_automation_methods')
