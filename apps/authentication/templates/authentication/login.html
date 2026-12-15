@@ -189,6 +189,10 @@
             min-width: 0;
         }
 
+        html:not([data-theme="dark"]) .more-login-items :is(.more-login-item, .dropdown-item) {
+            color: var(--auth-text-secondary);
+        }
+
         .more-login-items .more-login-item {
             display: flex;
             align-items: center;
