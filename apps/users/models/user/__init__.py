@@ -108,7 +108,9 @@ class User(
     User can connect to multiple assets, If he has the permission. Permission was defined in Asset Permission.
     """
     id = models.UUIDField(default=uuid.uuid4, primary_key=True)
-    username = models.CharField(max_length=128, unique=True, verbose_name=_("Username"))
+    username: fields.CaseSensitiveCharField = fields.CaseSensitiveCharField(
+        max_length=128, unique=True, verbose_name=_("Username")
+    )
     name = models.CharField(max_length=128, verbose_name=_("Name"))
     # 256 UTF-8 characters need up to 1440 base64 characters with AES-GCM metadata.
     email = fields.EncryptCharField(
@@ -209,7 +211,7 @@ class User(
     )
     date_updated = models.DateTimeField(auto_now=True, verbose_name=_("Date updated"))
 
-    objects = UserManager()
+    objects: _UserManager['User'] = UserManager()
     DATE_EXPIRED_WARNING_DAYS = 5
 
     def __str__(self):

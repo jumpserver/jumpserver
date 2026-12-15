@@ -12,6 +12,7 @@ from django.utils import timezone
 from django.utils.translation import gettext, gettext_lazy as _, override
 
 from common.db.encoder import ModelJSONFieldEncoder
+from common.db.fields import CaseSensitiveCharField
 from common.sessions.cache import user_session_manager
 from common.utils import lazyproperty, i18n_trans, get_ip_city
 from ops.models import JobExecution
@@ -251,7 +252,7 @@ class PasswordChangeLog(models.Model):
 
 class UserLoginLog(models.Model):
     id = models.UUIDField(default=uuid.uuid4, primary_key=True)
-    username = models.CharField(max_length=128, verbose_name=_("Username"))
+    username = CaseSensitiveCharField(max_length=128, verbose_name=_("Username"))
     type = models.CharField(
         choices=LoginTypeChoices.choices, max_length=2, verbose_name=_("Login type")
     )

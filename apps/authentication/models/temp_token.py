@@ -3,11 +3,11 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from common.db.models import JMSBaseModel
-from common.db.fields import EncryptTextField
+from common.db.fields import CaseSensitiveCharField, EncryptTextField
 
 
 class TempToken(JMSBaseModel):
-    username = models.CharField(max_length=128, verbose_name=_("Username"))
+    username = CaseSensitiveCharField(max_length=128, verbose_name=_("Username"))
     secret = EncryptTextField(verbose_name=_("Secret"))
     verified = models.BooleanField(default=False, verbose_name=_("Verified"))
     date_verified = models.DateTimeField(null=True, verbose_name=_("Date verified"))

@@ -268,12 +268,10 @@ class MyLoginLogViewSet(UserLoginCommonMixin, OrgReadonlyModelViewSet):
     chat_ai_required_permissions = ()
     permission_classes = [IsAuthenticated]
 
-    def get_queryset(self):
-        qs = super().get_queryset()
+    def get_queryset(self) -> models.QuerySet[UserLoginLog]:
         username = self.request.user.username
-        q = Q(username=username) | Q(username__icontains=f'({username})')
-        qs = qs.filter(q)
-        return qs
+        # Login logs store either the bare username or "display name(username)".
+        return super().get_queryset().filter(Q(username=username) | Q(username__endswith=f'({username})'))
 
 
 class ResourceActivityAPIView(generics.ListAPIView):

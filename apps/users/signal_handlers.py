@@ -108,22 +108,22 @@ def save_passwd_change(sender, instance: User, **kwargs):
         instance._password_changed = False
 
 
-def update_role_superuser_if_need(user):
-    if not user._update_superuser:
-        return
-    value = user._is_superuser
-    if value:
-        user.system_roles.add_role_system_admin()
-    else:
-        user.system_roles.remove_role_system_admin()
-
-
 @receiver(post_save, sender=User)
-@on_transaction_commit
-def on_user_create_set_default_system_role(sender, instance, created, **kwargs):
-    update_role_superuser_if_need(instance)
+def on_user_create_set_default_system_role(
+    sender: type[User], instance: User, created: bool, **kwargs: object,
+) -> None:
     if not created:
         return
+    if instance._add_admin_on_create:
+        instance.system_roles.add_role_system_admin()
+        instance._add_admin_on_create = False
+
+    # Let callers finish assigning explicit roles before applying the fallback.
+    set_default_system_role_if_missing(instance)
+
+
+@on_transaction_commit
+def set_default_system_role_if_missing(instance: User) -> None:
     has_system_role = instance.system_roles.all().exists()
     if not has_system_role:
         logger.debug("Receive user create signal, set default role")

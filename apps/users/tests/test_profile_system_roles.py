@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.db import transaction
 from django.test import TestCase
 from django.utils.functional import SimpleLazyObject
 from rest_framework.test import APIRequestFactory
@@ -82,3 +83,39 @@ class ProfileSystemRolesTests(TestCase):
         with self.assertNumQueries(0):
             data = self.serializer('username').to_representation(self.member)
         self.assertEqual(data, {'username': self.member.username})
+
+
+class SuperuserCreationTests(TestCase):
+    def test_admin_role_is_visible_before_commit_and_bound_once(self) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            admin = User.objects.create_superuser(username='new-admin', email='new-admin@example.invalid')
+            self.assertTrue(User.objects.get(pk=admin.pk).is_superuser)
+        roles = RoleBinding.objects_raw.filter(user=admin, scope=Scope.system)
+        self.assertEqual(list(roles.values_list('role__name', flat=True)), [BuiltinRole.system_admin.name])
+
+    def test_revoked_admin_role_is_not_reapplied_on_commit(self) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            admin = User.objects.create_superuser(username='revoked-admin')
+            admin.system_roles.remove_role_system_admin()
+            admin.save(update_fields=['date_updated'])
+        self.assertFalse(User.objects.get(pk=admin.pk).is_superuser)
+
+    def test_unsaved_user_does_not_write_roles_and_rollback_removes_binding(self) -> None:
+        with self.assertNumQueries(0):
+            user = User(username='unsaved', is_superuser=True)
+        with transaction.atomic():
+            user.save()
+            self.assertTrue(User.objects.get(pk=user.pk).is_superuser)
+            transaction.set_rollback(True)
+        self.assertFalse(RoleBinding.objects_raw.filter(user_id=user.pk).exists())
+
+    def test_member_role_is_deferred_and_admin_changes_take_effect_immediately(self) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            member = User.objects.create_user(username='new-member')
+            self.assertFalse(member.system_roles.all().exists())
+        self.assertFalse(User.objects.get(pk=member.pk).is_superuser)
+        self.assertTrue(member.system_roles.all().filter(pk=BuiltinRole.system_user.id).exists())
+        member.is_superuser = True
+        self.assertTrue(User.objects.get(pk=member.pk).is_superuser)
+        member.is_superuser = False
+        self.assertFalse(User.objects.get(pk=member.pk).is_superuser)

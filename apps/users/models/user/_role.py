@@ -15,6 +15,9 @@ from rbac.const import Scope
 from rbac.models import RoleBinding
 from users.signals import post_user_leave_org, pre_user_leave_org
 
+if TYPE_CHECKING:
+    from django.db.models.base import ModelState
+
 logger = get_logger(__file__)
 
 
@@ -196,9 +199,10 @@ class RoleMixin:
     PERM_CACHE_KEY = "USER_PERMS_ROLES_V3_{}_{}"
     PERM_ORG_KEY = "USER_PERMS_ORG_{}"
     _is_superuser = None
-    _update_superuser = False
+    _add_admin_on_create = False
 
     if TYPE_CHECKING:
+        _state: ModelState
         orgs: models.Manager
 
         def has_perm(self, perm: str, obj: models.Model | None = None) -> bool: ...
@@ -331,9 +335,12 @@ class RoleMixin:
         return yes
 
     @is_superuser.setter
-    def is_superuser(self, value):
+    def is_superuser(self, value: bool) -> None:
         self._is_superuser = value
-        self._update_superuser = True
+        if self._state.adding:
+            # UUIDs exist before INSERT, but MySQL checks the role binding FK immediately.
+            self._add_admin_on_create = value
+            return
         if value:
             self.system_roles.add_role_system_admin()
         else:

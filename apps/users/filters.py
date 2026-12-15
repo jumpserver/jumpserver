@@ -1,5 +1,6 @@
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import Q, QuerySet
+from django.db.models.functions import Lower
 from django.utils import timezone
 from django.utils.translation import gettext, gettext_lazy as _
 from django_filters import rest_framework as filters
@@ -84,14 +85,14 @@ class UserFilter(BaseFilterSet):
             return queryset.exclude(id__in=admins)
         return queryset
 
-    def filter_is_blocked(self, queryset, name, value):
+    def filter_is_blocked(self, queryset: QuerySet[User], name: str, value: bool) -> QuerySet[User]:
         from users.utils import LoginBlockUtil
+        # LoginBlockUtil stores lowercase keys even for mixed-case usernames.
         usernames = LoginBlockUtil.get_blocked_usernames()
+        queryset = queryset.alias(block_username=Lower('username'))
         if value:
-            queryset = queryset.filter(username__in=usernames)
-        else:
-            queryset = queryset.exclude(username__in=usernames)
-        return queryset
+            return queryset.filter(block_username__in=usernames)
+        return queryset.exclude(block_username__in=usernames)
     
     def filter_is_password_expired(self, queryset, name, value):
         now = timezone.now()
