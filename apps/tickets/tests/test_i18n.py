@@ -24,10 +24,10 @@ class TicketTranslationTests(SimpleTestCase):
             self.assertEqual(workflow.display_name, gettext('Apply for asset'))
         self.assertEqual(workflow.name, 'Apply for asset')
 
-    def test_custom_names_are_preserved_even_when_they_match_an_english_default(self):
+    def test_only_matching_default_names_are_localized_regardless_of_creator(self) -> None:
         workflow = Workflow(name='Apply for asset', type='apply_asset', created_by='Administrator')
         with override('zh'):
-            self.assertEqual(workflow.display_name, 'Apply for asset')
+            self.assertEqual(workflow.display_name, '申请资产')
             workflow.created_by = 'System'
             workflow.name = 'Operations approval'
             self.assertEqual(workflow.display_name, 'Operations approval')

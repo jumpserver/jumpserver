@@ -1,10 +1,7 @@
-from collections import defaultdict
-from collections.abc import Iterable
 from contextlib import contextmanager
 
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
-from django.db.models import F, OuterRef, Subquery
 from django.utils.functional import Promise, cached_property
 from django.utils.translation import gettext_lazy as _, override
 
@@ -17,9 +14,6 @@ __all__ = ['Workflow', 'WorkflowVersion', 'WorkflowNode', 'WorkflowEdge']
 
 
 class Workflow(JMSOrgBaseModel):
-    DEFAULT_CREATORS = ('System', 'Legacy workflow import')
-    _inherited_name: str | None = None
-
     name = models.CharField(max_length=128, verbose_name=_('Name'))
     type = models.CharField(max_length=64, choices=ticket_type_choices, verbose_name=_('Type'))
     enabled = models.BooleanField(default=False, verbose_name=_('Enabled'))
@@ -64,65 +58,13 @@ class Workflow(JMSOrgBaseModel):
                 return _('Combined approval workflow')
             if self.name.startswith(f'ACL {self.type} '):
                 return self.get_type_display()
-        if self.created_by in self.DEFAULT_CREATORS:
-            use_type_label = self._has_default_name()
-        else:
-            if self._inherited_name is None:
-                self.resolve_inherited_names([self])
-            use_type_label = bool(self._inherited_name) and self._inherited_name == self.name
-        if use_type_label:
-            return self.get_type_display()
-        return self.name
-
-    def _has_default_name(self) -> bool:
         with override(None):
             source_name = str(self.get_type_display())
         with override('en'):
             default_name = str(self.get_type_display())
-        return self.name in (source_name, default_name)
-
-    @classmethod
-    def resolve_inherited_names(cls, workflows: Iterable['Workflow']) -> None:
-        from orgs.models import Organization
-
-        candidates = {}
-        for workflow in workflows:
-            if workflow.created_by in cls.DEFAULT_CREATORS or workflow._inherited_name is not None:
-                continue
-            workflow._inherited_name = ''
-            if (workflow.date_created and not workflow.is_system and workflow.org_id != Organization.ROOT_ID
-                    and not workflow.legacy_flow_id and workflow._has_default_name()):
-                candidates[workflow.pk] = workflow
-        if not candidates:
-            return
-
-        # Older edits copied the published global definition into local version 1.
-        # Either workflow may have been republished, so compare the versions at the time of the copy.
-        versions = WorkflowVersion.objects.filter(published_at__isnull=False)
-        source = versions.filter(
-            workflow__org_id=Organization.ROOT_ID, workflow__is_system=False,
-            workflow__created_by__in=cls.DEFAULT_CREATORS, workflow__type=OuterRef('workflow__type'),
-            workflow__name=OuterRef('workflow__name'), workflow__migration_notes=OuterRef('workflow__migration_notes'),
-            published_at__lte=OuterRef('workflow__date_created'),
-        ).order_by('-number')
-        first = versions.filter(workflow_id__in=candidates, number=1, created_by=F('workflow__created_by'))
-        pairs = first.annotate(original=Subquery(source.values('pk')[:1])).values_list('workflow_id', 'pk', 'original')
-        ids = {pk for _, local, original in pairs if original for pk in (local, original)}
-        if not ids:
-            return
-        graphs = defaultdict(dict)
-        for version, key, *data in WorkflowNode.objects.filter(version_id__in=ids).values_list(
-            'version_id', 'key', 'type', 'name', 'config', 'position_x', 'position_y',
-        ):
-            graphs[version][key] = data
-        for version, start, end, *data in WorkflowEdge.objects.filter(version_id__in=ids).values_list(
-            'version_id', 'source__key', 'target__key', 'condition', 'priority',
-        ):
-            graphs[version][start, end] = data
-        for workflow_id, local, original in pairs:
-            if original in graphs and graphs[local] == graphs[original]:
-                workflow = candidates[workflow_id]
-                workflow._inherited_name = workflow.name
+        if self.name in (source_name, default_name):
+            return self.get_type_display()
+        return self.name
 
     def node_display_name(self, node):
         if node.type == 'end' and node.key == 'end' and node.name == 'end':
