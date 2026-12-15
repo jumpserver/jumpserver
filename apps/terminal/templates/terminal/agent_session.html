@@ -3,6 +3,14 @@
 {% block title %}{% trans 'Agent connection authorization' %}{% endblock %}
 {% block custom_head_css_js %}
 <style>
+    .agent-password-control { position: relative; }
+    #agent-password { padding-right: 38px; }
+    #agent-password::-ms-reveal { display: none; }
+    #agent-password-toggle {
+        position: absolute; top: 1px; right: 1px; bottom: 1px; width: 36px;
+        border: 0; background: transparent; color: var(--auth-text-muted); font-size: 16px;
+    }
+    #agent-password-toggle:hover, #agent-password-toggle:focus-visible { color: var(--auth-text); }
     .agent-session-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .agent-session-actions:has(> .agent-session-cancel) { margin-top: 24px; padding-top: 16px; border-top: 1px solid #e7eaec; }
     .agent-session-actions .btn { margin: 0; max-width: 100%; white-space: normal; }
@@ -26,9 +34,69 @@
 {% if not token %}
 <input type="hidden" name="operation" value="credentials">
 {% if session.requested.requires_credentials %}
-{% if session.requested.account == '@INPUT' %}<label>{% trans 'Username' %}<input class="form-control" name="input_username" autocomplete="username" maxlength="128"></label>{% endif %}
-<label>{% trans 'Password or private key' %}<textarea class="form-control" name="input_secret" autocomplete="off" maxlength="40960" required></textarea></label>
-<select class="form-control" name="input_secret_type"><option value="password">{% trans 'Password' %}</option><option value="ssh_key">{% trans 'SSH private key' %}</option></select>
+{% if session.requested.account == '@INPUT' %}
+<div class="form-group">
+    <label for="agent-username">{% trans 'Username' %}</label>
+    <input id="agent-username" class="form-control" name="input_username" autocomplete="username" maxlength="128">
+</div>
+{% endif %}
+<div class="form-group">
+    <label for="agent-secret-type">{% trans 'Credential type' %}</label>
+    <select id="agent-secret-type" class="form-control" name="input_secret_type" autocomplete="off" disabled>
+        <option value="password">{% trans 'Password' %}</option>
+        <option value="ssh_key">{% trans 'SSH private key' %}</option>
+    </select>
+</div>
+<div class="form-group">
+    <label for="agent-password">{% trans 'Password' %}</label>
+    <div class="agent-password-control">
+        <input id="agent-password" type="password" class="form-control" name="input_secret" autocomplete="off"
+               autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40960" required>
+        <button id="agent-password-toggle" type="button" aria-controls="agent-password" aria-pressed="false"
+                aria-label="{% trans 'Show' %} {% trans 'Password' %}" hidden>
+            <i class="fa fa-eye-slash" aria-hidden="true"></i>
+        </button>
+    </div>
+</div>
+<div class="form-group" hidden>
+    <label for="agent-ssh-key">{% trans 'SSH private key' %}</label>
+    <textarea id="agent-ssh-key" class="form-control" name="input_secret" autocomplete="off" spellcheck="false" maxlength="40960" disabled></textarea>
+</div>
+<script>
+(function () {
+    const type = document.getElementById('agent-secret-type');
+    const password = document.getElementById('agent-password');
+    const toggle = document.getElementById('agent-password-toggle');
+    const key = document.getElementById('agent-ssh-key');
+    function setPasswordVisible(visible) {
+        password.type = visible ? 'text' : 'password';
+        toggle.setAttribute('aria-pressed', String(visible));
+        toggle.querySelector('i').className = visible ? 'fa fa-eye' : 'fa fa-eye-slash';
+    }
+    function updateToggle() {
+        toggle.hidden = !password.value;
+        if (toggle.hidden) setPasswordVisible(false);
+    }
+    function updateSecretType() {
+        const selected = type.value === 'ssh_key' ? key : password;
+        for (const field of [password, key]) {
+            const active = field === selected;
+            field.closest('.form-group').hidden = !active;
+            field.disabled = !active;
+            field.required = active;
+            if (!active) field.value = '';
+        }
+        updateToggle();
+    }
+    toggle.addEventListener('mousedown', event => event.preventDefault());
+    toggle.addEventListener('click', () => setPasswordVisible(password.type === 'password'));
+    password.addEventListener('input', updateToggle);
+    password.form.addEventListener('reset', () => requestAnimationFrame(updateSecretType));
+    type.disabled = false;
+    type.addEventListener('change', updateSecretType);
+    updateSecretType();
+}());
+</script>
 {% endif %}
 {% elif pending_step == 'review' or pending_step == 'push_account' %}
 <div class="alert alert-info">{% trans 'Waiting for connection approval or preparation. This page refreshes automatically.' %}</div>
