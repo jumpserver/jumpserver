@@ -186,13 +186,6 @@ html[data-theme="dark"] {
 }
 
 /* Utility layout hooks */
-.login-header-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    float: right;
-}
-
 .without-nav-header-actions {
     display: flex;
     align-items: center;
@@ -329,21 +322,6 @@ html[data-theme="dark"] .right-image:not([data-default-login-image="true"]) {
 
 html[data-theme="dark"] .jms-title {
     color: var(--auth-text);
-}
-
-html[data-theme="dark"] .login-page-language {
-    color: var(--auth-text-secondary) !important;
-}
-
-html[data-theme="dark"] .login-page-language:hover,
-html[data-theme="dark"] .login-page-language:focus,
-html[data-theme="dark"] .nav > li > a.login-page-language:hover,
-html[data-theme="dark"] .nav > li > a.login-page-language:focus,
-html[data-theme="dark"] .nav .open > a.login-page-language,
-html[data-theme="dark"] .nav .open > a.login-page-language:hover,
-html[data-theme="dark"] .nav .open > a.login-page-language:focus {
-    background-color: transparent !important;
-    color: var(--auth-text) !important;
 }
 
 html[data-theme="dark"] .more-methods-title {
