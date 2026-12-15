@@ -46,14 +46,15 @@ class Services(TextChoices):
 
     @classmethod
     def celery_services(cls) -> list['Services']:
-        if isolate_celery_queues() or SERVER_SIZE == 'small' or os.environ.get('CELERY_COMBINE_QUEUES') == '1':
+        if SERVER_SIZE == 'small' or os.environ.get('CELERY_COMBINE_QUEUES') == '1':
             return [cls.celery_combine]
         else:
             return [cls.celery_ansible, cls.celery_default]
 
     @classmethod
-    def task_services(cls):
-        return cls.celery_services() + [cls.beat]
+    def task_services(cls) -> list['Services']:
+        workers = cls.celery_services()
+        return workers if embedded_beat_enabled() else [*workers, cls.beat]
 
     @classmethod
     def all_services(cls):

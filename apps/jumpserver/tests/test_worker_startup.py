@@ -25,7 +25,7 @@ CONFIG.DEBUG = CONFIG.DEBUG_DEV = False
 test = unittest.TestCase()
 sys.argv = sys.argv[1:]
 queue = sys.argv[sys.argv.index('-Q') + 1]
-isolated = sys.argv[sys.argv.index('-P') + 1] == 'custom'
+embedded = '--jms-embed-beat' in sys.argv
 with patch.object(django_ready, 'send'), patch.object(Worker, 'start', autospec=True) as start:
     with test.assertRaises(SystemExit) as exit:
         main()
@@ -35,7 +35,7 @@ with patch.object(django_ready, 'send'), patch.object(Worker, 'start', autospec=
 
 test.assertEqual(set(worker.app.amqp.queues.consume_from), set(queue.split(',')))
 test.assertEqual(worker.hostname, queue + '@test-worker')
-test.assertEqual(worker.concurrency, 20 if isolated else 10)
+test.assertEqual(worker.concurrency, 10)
 test.assertEqual(worker.options['heartbeat_interval'], 10)
 test.assertTrue(worker.options['without_mingle'])
 test.assertIn('ops.tasks.run_ops_job', worker.app.tasks)
@@ -48,13 +48,10 @@ test.assertFalse({
     'ldap', 'django_auth_ldap',
 } & sys.modules.keys())
 
-if isolated:
-    from ops.celery.queue_pool import QueueThreadPool
-    test.assertIs(worker.pool_cls, QueueThreadPool)
-    test.assertEqual(worker.pool.queue_limits, {'celery': 10, 'ansible': 10})
-else:
-    from celery.concurrency.thread import TaskPool
-    test.assertIs(worker.pool_cls, TaskPool)
+from celery.concurrency.thread import TaskPool
+test.assertIs(worker.pool_cls, TaskPool)
+test.assertNotIn('--jms-embed-beat', sys.argv)
+test.assertEqual('ops.celery.beat_leader' in sys.modules, embedded)
 """
 
 LDAP_PROBE = """
@@ -108,22 +105,20 @@ for prefix, backend, timeout in [
 
 class WorkerStartupTests(SimpleTestCase):
     def test_worker_commands_and_deferred_dependencies(self) -> None:
-        for service, isolate in (
+        for service, embed in (
             (CeleryCombineService, True), (CeleryCombineService, False),
-            (CeleryDefaultService, False), (CeleryAnsibleService, False),
+            (CeleryDefaultService, True), (CeleryAnsibleService, True),
         ):
             with (
-                self.subTest(service=service.__name__, isolate=isolate),
+                self.subTest(service=service.__name__, embed=embed),
                 patch.dict(os.environ, SERVER_HOSTNAME='test-worker', CELERY_SKIP_CHECKS='1',
-                           CELERY_ISOLATE_QUEUES_IN_PROCESS=str(int(isolate)), XPACK_ENABLED='0'),
+                           CELERY_EMBED_BEAT=str(int(embed)), XPACK_ENABLED='0'),
             ):
-                os.environ.pop('CELERY_CUSTOM_WORKER_POOL', None)
                 instance = service(name='test-worker')
                 instance.num = 10
                 cmd = instance.cmd
-                # Keep the optional env prefix that selects the custom concurrency pool.
                 index = cmd.index('-m')
-                probe = WORKER_PROBE + (LDAP_PROBE if isolate else '')
+                probe = WORKER_PROBE + (LDAP_PROBE if service is CeleryCombineService and embed else '')
                 result = subprocess.run(
                     [*cmd[:index], '-c', probe, *cmd[index + 1:]],
                     cwd=instance.cwd, capture_output=True, text=True, timeout=30,

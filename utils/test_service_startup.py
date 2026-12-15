@@ -68,11 +68,10 @@ class StandaloneBeatTests(TestCase):
         publisher.recv.return_value = b'R'
         app = Mock(Beat=Beat)
         with (
-            patch.object(self.beat, 'cache', Mock()) as cache,
+            patch.object(self.beat, 'new_beat_lock', return_value=events),
             patch.dict(sys.modules, {'celery': SimpleNamespace(Celery=Mock(return_value=app))}),
             patch('os.chdir'), patch('signal.signal'), patch('time.sleep', events.sleep),
         ):
-            cache.lock.return_value = events
             self.beat.run_beat_in_process(publisher)
         self.assertEqual(events.mock_calls, [
             call.acquire(blocking=False), call.sleep(1), call.acquire(blocking=False),
@@ -82,12 +81,12 @@ class StandaloneBeatTests(TestCase):
     def test_former_leader_cannot_reserve_publish_or_sync(self) -> None:
         lock = Mock(id='former')
         lock.get_owner_id.return_value = 'successor'
-        lease = self.beat.BeatLease(lock)
+        lease = self.beat.BeatLease(lock, on_lost=self.beat.stop_on_lease_loss)
         publisher = Mock()
         base = type('Scheduler', (), {'sync': Mock()})
         with patch.dict(sys.modules, {'django_celery_beat.schedulers': SimpleNamespace(DatabaseScheduler=base)}):
-            scheduler = self.beat.leased_database_scheduler(lease, publisher)()
-        with self.assertRaises(self.beat.BeatLeaseLost):
+            scheduler = self.beat.publishing_scheduler(lease, publisher)()
+        with patch.object(self.beat.select, "select", return_value=([], [], [])), self.assertRaises(self.beat.BeatLeaseLost):
             scheduler.reserve(Mock())
         with self.assertRaises(self.beat.BeatLeaseLost):
             scheduler.apply_async(Mock(), advance=False)
@@ -98,7 +97,7 @@ class StandaloneBeatTests(TestCase):
     def test_renewal_failure_stops_the_standalone_scheduler(self) -> None:
         lock = Mock()
         lock.extend.side_effect = ConnectionError()
-        lease = self.beat.BeatLease(lock)
+        lease = self.beat.BeatLease(lock, on_lost=self.beat.stop_on_lease_loss)
         with patch.object(lease.stopping, 'wait', side_effect=[False, True]), patch('os.kill') as kill:
             lease._renew()
         self.assertTrue(lease.lost.is_set())

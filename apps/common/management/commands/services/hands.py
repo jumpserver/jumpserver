@@ -28,5 +28,5 @@ TMP_DIR = os.path.join(BASE_DIR, 'tmp')
 CELERY_WORKER_COUNT = CONFIG.CELERY_WORKER_COUNT or 10
 
 
-def isolate_celery_queues() -> bool:
-    return os.environ.get('CELERY_ISOLATE_QUEUES_IN_PROCESS', '1') == '1'
+def embedded_beat_enabled() -> bool:
+    return os.environ.get('CELERY_EMBED_BEAT', '1') != '0'

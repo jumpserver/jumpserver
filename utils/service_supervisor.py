@@ -274,7 +274,7 @@ class Supervisor:
             # Only the merged Core owns the control socket. Standalone web and
             # task supervisors may share the same runtime directory.
             names = {service['name'] for service in self.services}
-            if 'gunicorn' in names and 'beat' in names:
+            if 'gunicorn' in names and not names.isdisjoint(GROUPS['celery']):
                 listener = socket.socket(socket.AF_UNIX)
                 CONTROL_PATH.parent.mkdir(parents=True, exist_ok=True)
                 CONTROL_PATH.unlink(missing_ok=True)

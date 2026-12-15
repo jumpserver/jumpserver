@@ -4,7 +4,7 @@ import sys
 from django.conf import settings
 
 from .base import BaseService
-from ..hands import APPS_DIR, CELERY_WORKER_COUNT, isolate_celery_queues
+from ..hands import APPS_DIR, CELERY_WORKER_COUNT, embedded_beat_enabled
 
 
 class CeleryBaseService(BaseService):
@@ -29,26 +29,16 @@ class CeleryBaseService(BaseService):
         if not server_hostname:
             server_hostname = '%h'
 
-        concurrency = self.num
-        pool = 'threads'
-        prefix = []
-        if self.queue == 'ansible,celery' and isolate_celery_queues():
-            from ops.celery.const import QUEUE_THREAD_POOL
-
-            # Celery reads this alias while importing its CLI, before loading the app.
-            prefix = ['env', f'CELERY_CUSTOM_WORKER_POOL={QUEUE_THREAD_POOL}']
-            pool = 'custom'
-            try:
-                per_queue = int(str(self.num))
-            except ValueError as exc:
-                raise ValueError('CELERY_WORKER_COUNT must be a positive integer') from exc
-            if per_queue < 1:
-                raise ValueError('CELERY_WORKER_COUNT must be a positive integer')
-            concurrency = 2 * per_queue
+        try:
+            concurrency = int(str(self.num))
+        except ValueError as exc:
+            raise ValueError('CELERY_WORKER_COUNT must be a positive integer') from exc
+        if concurrency < 1:
+            raise ValueError('CELERY_WORKER_COUNT must be a positive integer')
 
         cmd = [
-            *prefix, sys.executable, '-m', 'celery_worker',
-            '-P', pool,
+            sys.executable, '-m', 'celery_worker',
+            '-P', 'threads',
             '-l', 'INFO',
             '-c', str(concurrency),
             '-Q', self.queue,
@@ -56,6 +46,8 @@ class CeleryBaseService(BaseService):
             '-n', f'{self.queue}@{server_hostname}',
             '--without-mingle',
         ]
+        if embedded_beat_enabled() and 'celery' in self.queue.split(','):
+            cmd.append('--jms-embed-beat')
         return cmd
 
     @property

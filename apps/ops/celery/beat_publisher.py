@@ -1,14 +1,14 @@
-"""Publish scheduled tasks on a dedicated thread, outside both task pools."""
+"""Publish for a standalone scheduler without occupying a task slot."""
 import logging
 import socket
 from typing import Any
 
 from celery import Celery
 from django.conf import settings
-from django.core.cache import cache
 from django.utils.translation import override
 from kombu.utils.json import loads
 
+from common.beat import new_beat_lock
 from common.db.utils import safe_db_connection
 from orgs.utils import tmp_to_root_org
 
@@ -18,10 +18,7 @@ logger = logging.getLogger(__name__)
 def publish(app: Celery, owner: str, name: str, args: list, kwargs: dict, options: dict[str, Any]) -> None:
     # Check again on this side of the pipe in case the scheduler lost its
     # lease while the message was in transit.
-    lock_factory = getattr(cache, 'lock', None)
-    if lock_factory is None:
-        raise RuntimeError('Beat publishing requires a cache supporting distributed locks')
-    lock = lock_factory('beat-distribute-start-lock', expire=60, auto_renewal=False)
+    lock = new_beat_lock()
     if not owner or lock.get_owner_id() != owner:
         raise RuntimeError('Refusing to publish for a former Beat leader')
     with tmp_to_root_org(), override(settings.LANGUAGE_CODE):

@@ -12,6 +12,8 @@ class SupervisorCheckTests(TestCase):
         for names, paired in [
             (['beat', 'celery_combine', 'gunicorn'], {'beat', 'celery_combine'}),
             (['celery_ansible', 'celery_default', 'beat'], {'beat', 'celery_default'}),
+            (['gunicorn', 'celery_default', 'celery_ansible'], set()),
+            (['gunicorn', 'celery_combine'], set()),
             (['beat'], set()),
             (['celery_default'], set()),
         ]:
@@ -39,6 +41,30 @@ class SupervisorCheckTests(TestCase):
                 for fd in fds:
                     with self.assertRaises(OSError):
                         os.fstat(fd)
+
+    def test_merged_core_owns_control_socket_with_or_without_beat_process(self) -> None:
+        for names, merged in [
+            (['gunicorn', 'celery_default', 'celery_ansible'], True),
+            (['gunicorn', 'celery_combine'], True),
+            (['gunicorn', 'celery_combine', 'beat'], True),
+            (['celery_default', 'celery_ansible'], False),
+            (['gunicorn'], False),
+        ]:
+            with (
+                self.subTest(names=names), TemporaryDirectory() as tmp,
+                patch.object(supervisor, 'CONTROL_PATH', Path(tmp, 'control.sock')),
+                patch.object(supervisor.signal, 'signal'),
+                patch.object(supervisor.Supervisor, 'become_subreaper'),
+                patch.object(supervisor.Supervisor, 'stop'),
+            ):
+                instance = supervisor.Supervisor([{'name': name} for name in names])
+                instance.stopping = True
+                with patch.object(instance, 'start') as launch:
+                    observed = []
+                    launch.side_effect = lambda services: observed.append(supervisor.CONTROL_PATH.is_socket())
+                    self.assertEqual(instance.run(), 0)
+                    self.assertEqual(observed, [merged])
+                self.assertFalse(supervisor.CONTROL_PATH.exists())
 
     def test_only_managed_celery_children_skip_repeated_checks(self) -> None:
         with TemporaryDirectory() as tmp, patch.object(supervisor.subprocess, 'Popen') as launch:

@@ -5,7 +5,6 @@ import select
 import signal
 import socket
 import sys
-import threading
 import time
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -22,88 +21,40 @@ os.environ.setdefault('PYTHONOPTIMIZE', '1')
 if os.getuid() == 0:
     os.environ.setdefault('C_FORCE_ROOT', '1')
 
-from django.core.cache import cache
+from common.beat import BEAT_MAX_INTERVAL, BeatLease, BeatLeaseLost, leased_database_scheduler, new_beat_lock
 
 scheduler = "django_celery_beat.schedulers:DatabaseScheduler"
 
 
-class BeatLeaseLost(RuntimeError):
-    pass
+def stop_on_lease_loss() -> None:
+    print('Beat lease renewal failed; stopping scheduler', flush=True)
+    os.kill(os.getpid(), signal.SIGTERM)
 
 
-class BeatLease:
-    """Renew the leader lease and stop the scheduler if renewal fails."""
+def publishing_scheduler(lease: BeatLease, publisher: socket.socket | None) -> type:
+    scheduler_cls = leased_database_scheduler(lease)
+    if publisher is None:
+        return scheduler_cls
 
-    def __init__(self, lock):
-        self.lock = lock
-        self.lost = threading.Event()
-        self.stopping = threading.Event()
-        self.thread = threading.Thread(target=self._renew, name='beat-lease', daemon=True)
-
-    def check(self):
-        if self.lost.is_set():
-            raise BeatLeaseLost('Beat leader lease was lost')
-        try:
-            owned = self.lock.get_owner_id() == self.lock.id
-        except Exception as exc:
-            self.lost.set()
-            raise BeatLeaseLost('Unable to verify Beat leader lease') from exc
-        if not owned:
-            self.lost.set()
-            raise BeatLeaseLost('Beat leader lease was lost')
-
-    def _renew(self):
-        while not self.stopping.wait(20):
-            try:
-                # extend checks the owner token atomically; never reacquire here.
-                self.lock.extend(expire=60)
-            except Exception:
-                if not self.stopping.is_set():
-                    self.lost.set()
-                    print('Beat lease renewal failed; stopping scheduler', flush=True)
-                    os.kill(os.getpid(), signal.SIGTERM)
-                return
-
-    def start(self):
-        self.thread.start()
-
-    def stop(self):
-        self.stopping.set()
-        # A broken Redis connection must not prevent process shutdown forever.
-        if self.thread.ident is not None:
-            self.thread.join(timeout=5)
-
-
-def leased_database_scheduler(lease, publisher=None):
-    # Import only after Celery has initialized Django and its task loader.
-    from django_celery_beat.schedulers import DatabaseScheduler
-
-    class LeasedDatabaseScheduler(DatabaseScheduler):
-        if publisher is not None:
-            # The worker has the real Celery producer and all publish hooks.
-            producer = None
+    class PublishingScheduler(scheduler_cls):
+        # The sibling worker has the full task registry and publish hooks.
+        producer = None
 
         def tick(self, *args, **kwargs):
-            lease.check()
             delay = super().tick(*args, **kwargs)
-            # Celery logs and swallows exceptions raised by apply_entry.
-            # A broken stream must never be reused after a lost reply.
-            if publisher is not None and publisher.fileno() < 0:
+            # Celery swallows apply_entry exceptions. Never reuse a broken stream.
+            if publisher.fileno() < 0:
                 raise RuntimeError('Lost the Beat publisher connection')
             return delay
 
         def reserve(self, *args, **kwargs):
-            lease.check()
-            if publisher is not None and select.select([publisher], [], [], 0)[0]:
-                # No request is outstanding. Readability here means EOF or
-                # an unexpected reply. Leave this due entry unreserved.
+            if select.select([publisher], [], [], 0)[0]:
+                # No request is outstanding. Readability means EOF or an unexpected reply.
                 raise ConnectionError('Beat publisher is no longer ready')
             return super().reserve(*args, **kwargs)
 
         def apply_async(self, entry, producer=None, advance=True, **kwargs):
             lease.check()
-            if publisher is None:
-                return super().apply_async(entry, producer=producer, advance=advance, **kwargs)
             from kombu.utils.json import dumps
 
             if advance:
@@ -128,15 +79,7 @@ def leased_database_scheduler(lease, publisher=None):
                 if self.should_sync():
                     self._do_sync()
 
-        def sync(self):
-            # A former leader must not overwrite the new leader's schedule state.
-            try:
-                lease.check()
-            except BeatLeaseLost:
-                return
-            return super().sync()
-
-    return LeasedDatabaseScheduler
+    return PublishingScheduler
 
 
 def run_beat_in_process(publisher=None):
@@ -153,12 +96,12 @@ def run_beat_in_process(publisher=None):
         publisher.settimeout(120)
         if publisher.recv(1) != b'R':
             raise ConnectionError('Worker stopped before the Beat publisher was ready')
-    lock = cache.lock('beat-distribute-start-lock', expire=60, auto_renewal=False)
+    lock = new_beat_lock()
     # Redis socket timeouts can be shorter than the previous leader's TTL.
     # Poll atomically instead of blocking in BLPOP until that lease expires.
     while not lock.acquire(blocking=False):
         time.sleep(1)
-    lease = BeatLease(lock)
+    lease = BeatLease(lock, on_lost=stop_on_lease_loss)
     try:
         lease.start()
         if publisher is None:
@@ -172,10 +115,10 @@ def run_beat_in_process(publisher=None):
         class LeasedBeat(app.Beat):
             def init_loader(self):
                 super().init_loader()
-                self.scheduler_cls = leased_database_scheduler(lease, publisher)
+                self.scheduler_cls = publishing_scheduler(lease, publisher)
 
         print('Get beat lock start to run it in process', flush=True)
-        LeasedBeat(loglevel='INFO', scheduler=scheduler, max_interval=60).run()
+        LeasedBeat(loglevel='INFO', scheduler=scheduler, max_interval=BEAT_MAX_INTERVAL).run()
         if lease.lost.is_set():
             raise BeatLeaseLost('Beat stopped after losing its leader lease')
     except SystemExit:

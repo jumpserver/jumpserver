@@ -18,7 +18,7 @@ from orgs.utils import get_current_org_id, tmp_to_org
 
 class BeatPublisherTests(TestCase):
     def setUp(self) -> None:
-        cache = self.enterContext(patch('ops.celery.beat_publisher.cache'))
+        cache = self.enterContext(patch('common.beat.cache'))
         cache.lock.return_value.get_owner_id.return_value = 'leader'
 
     def test_scheduled_job_keeps_routing_context_and_execution_audit(self) -> None:

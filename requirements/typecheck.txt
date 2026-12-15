@@ -2,6 +2,7 @@ celery==5.6.0
 celery-types==0.26.0
 channels==4.3.2
 django==5.2.17
+django-celery-beat==2.8.1
 django-filter==24.3
 django-stubs==5.2.9
 djangorestframework==3.17.2

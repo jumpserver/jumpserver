@@ -1,9 +1,15 @@
 """Celery worker entry point for services launched by the Core supervisor."""
 
 import os
+import sys
 
 
 def main() -> None:
+    # This supervisor flag belongs to our launcher, not the Celery CLI.
+    embed_beat = '--jms-embed-beat' in sys.argv
+    if embed_beat:
+        sys.argv.remove('--jms-embed-beat')
+
     from celery import maybe_patch_concurrency
 
     # Resolve the selected pool before importing Django or worker internals.
@@ -18,6 +24,11 @@ def main() -> None:
     from celery.bin.base import CLIContext
     from celery.bin.worker import worker
     from ops.celery import app
+
+    if embed_beat:
+        from ops.celery.beat_leader import install_embedded_beat
+
+        install_embedded_beat(app)
 
     context = CLIContext(app=app, no_color=bool(os.environ.get('NO_COLOR')), workdir=None)
     worker.main(obj=context, auto_envvar_prefix='CELERY_WORKER')
