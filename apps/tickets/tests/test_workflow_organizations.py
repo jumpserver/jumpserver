@@ -18,6 +18,12 @@ from users.models import User
 
 
 class WorkflowOrganizationTests(TestCase):
+    org: Organization
+    other_org: Organization
+    applicant: User
+    alice: User
+    bob: User
+
     setUpTestData = fixtures.WorkflowTests.__dict__['setUpTestData']
     setUp = fixtures.WorkflowTests.setUp
 
@@ -95,7 +101,7 @@ class WorkflowOrganizationTests(TestCase):
         ticket = Ticket.objects.create(type=inherited.type, title='New approval', applicant=self.applicant,
                                        org_id=self.org.pk)
         instance = self.engine.start(ticket, inherited, {})
-        self.assertEqual(instance.version_id, inherited.active_version_id)
+        self.assertEqual(instance.version, inherited.active_version)
 
     def test_existing_local_override_is_managed_only_in_its_own_organization(self):
         inherited = self.global_workflow('command_confirm')
