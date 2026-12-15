@@ -1,5 +1,9 @@
+from time import time
+
 from django.conf import settings
+from django.core.cache import cache
 from django.template.loader import render_to_string
+from django.utils.functional import Promise
 from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 
@@ -96,17 +100,19 @@ class ServerPerformanceCheckUtil(object):
         },
     }
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.terms_with_errors = []
         self._terminals = []
+        self._offline_notice_keys: list[str] = []
         self.inactive_count = 0
 
     def check_and_publish(self):
         self.check()
         self.publish()
 
-    def check(self):
+    def check(self) -> None:
         self.terms_with_errors = []
+        self._offline_notice_keys = []
         self.initial_terminals()
 
         for term in self._terminals:
@@ -115,14 +121,34 @@ class ServerPerformanceCheckUtil(object):
                 continue
             self.terms_with_errors.append((term, errors))
 
-    def check_terminal(self, term):
+    def check_terminal(self, term: Terminal) -> list[tuple[Promise, dict[str, object]]]:
         errors = []
         for item, data in self.items_mapper.items():
             result = self.check_item(term, item, data)
             if not result:
                 continue
+            if item == 'is_alive' and not self.reserve_offline_notice(term):
+                continue
             errors.append(result)
         return errors
+
+    def reserve_offline_notice(self, term: Terminal) -> bool:
+        key = term.OFFLINE_NOTICE_KEY.format(term.id)
+        lock = f'{key}:lock'
+        if not cache.add(lock, True, timeout=30):
+            return False
+        try:
+            # 记录上次提醒时间，持续离线期间修改间隔也能在下次巡检生效。
+            now = time()
+            last = cache.get(key)
+            interval = settings.TERMINAL_OFFLINE_NOTICE_INTERVAL_MINUTES * 60
+            if last is not None and now - last < interval:
+                return False
+            cache.set(key, now, timeout=7 * 24 * 60 * 60)
+            self._offline_notice_keys.append(key)
+            return True
+        finally:
+            cache.delete(lock)
 
     @staticmethod
     def check_item(term, item, data):
@@ -138,10 +164,15 @@ class ServerPerformanceCheckUtil(object):
         kwargs = {'name': term.name, 'value': value, 'max_threshold': max_threshold}
         return msg, kwargs
 
-    def publish(self):
+    def publish(self) -> None:
         if not self.terms_with_errors:
             return
-        ServerPerformanceMessage(self.terms_with_errors).publish()
+        try:
+            ServerPerformanceMessage(self.terms_with_errors).publish()
+        except Exception:
+            if self._offline_notice_keys:
+                cache.delete_many(self._offline_notice_keys)
+            raise
 
     def initial_terminals(self):
         terminals = []

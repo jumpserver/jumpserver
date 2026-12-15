@@ -12365,16 +12365,9 @@ msgstr "Периодическая проверка производительн
 
 #: ops/tasks.py:182
 msgid ""
-"Check every hour whether each component is offline and whether the CPU, "
-"memory, \n"
-"        and disk usage exceed the thresholds, and send an alert message to "
-"the administrator"
-msgstr ""
-"Определяет каждый час, не отключен ли каждый компонент, не превышает ли "
-"использование ЦП,\n"
-"        памяти и жесткого диска пороговое значение, и отправляет сообщение с "
-"предупреждением\n"
-"        администратору"
+"Check component availability, CPU load, memory and disk usage every 5 minutes. "
+"Repeat offline alerts at the configured interval."
+msgstr "Каждые 5 минут проверяется доступность компонентов, нагрузка на процессор, использование памяти и диска. Уведомления о недоступности повторяются с заданным интервалом."
 
 #: ops/tasks.py:190
 msgid "Service performance checks are disabled by configuration."
@@ -16906,6 +16899,10 @@ msgid ""
 msgstr ""
 "Разрешить регистрацию компонентов. В целях безопасности отключите эту "
 "настройку после регистрации всех компонентов."
+
+#: settings/serializers/terminal.py:32
+msgid "Offline reminder interval (minutes)"
+msgstr "Интервал напоминаний о недоступности (минуты)"
 
 #: settings/serializers/terminal.py:34
 msgid ""

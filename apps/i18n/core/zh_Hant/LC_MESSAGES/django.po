@@ -11856,13 +11856,9 @@ msgstr "週期檢測服務性能"
 
 #: ops/tasks.py:182
 msgid ""
-"Check every hour whether each component is offline and whether the CPU, "
-"memory, \n"
-"        and disk usage exceed the thresholds, and send an alert message to "
-"the administrator"
-msgstr ""
-"每小時檢測各組件是否離線，cpu，記憶體，硬碟使用率是否超過閾值，向管理人員發送消"
-"息預警"
+"Check component availability, CPU load, memory and disk usage every 5 minutes. "
+"Repeat offline alerts at the configured interval."
+msgstr "每 5 分鐘檢查元件上線狀態、CPU 負載、記憶體和磁碟使用率。元件持續離線時，依設定的間隔重複提醒。"
 
 #: ops/tasks.py:190
 msgid "Service performance checks are disabled by configuration."
@@ -16124,6 +16120,10 @@ msgid ""
 "Allow component register, after all component setup, you should disable this "
 "for security"
 msgstr "允許元件註冊。為確保安全，建議在所有元件完成註冊後關閉此選項"
+
+#: settings/serializers/terminal.py:32
+msgid "Offline reminder interval (minutes)"
+msgstr "離線提醒間隔（分鐘）"
 
 #: settings/serializers/terminal.py:34
 msgid ""

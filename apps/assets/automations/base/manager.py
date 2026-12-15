@@ -6,6 +6,7 @@ import re
 import shutil
 import time
 from collections import defaultdict
+from contextlib import closing
 from socket import gethostname
 from typing import Any
 
@@ -20,7 +21,7 @@ from premailer import transform
 
 from common.const import Status
 from common.db.utils import safe_atomic_db_connection
-from common.tasks import deliver_mail
+from common.tasks import deliver_mail, get_email_connection
 from common.utils import get_logger, lazyproperty, is_openssh_format_key, ssh_pubkey_gen
 from libs.ansible.modules_utils.ssh_tunnel import TimeoutSSHTunnelForwarder
 from ops.ansible import JMSInventory, DefaultCallback, SuperPlaybookRunner, escape_jinja2_syntax
@@ -353,14 +354,17 @@ class BaseManager:
         recipients = self.execution.recipients
         if not recipients:
             return
-        for user in recipients:
-            with activate_user_language(user):
-                report = self.gen_report()
-                report = transform(report, cssutils_logging_level="CRITICAL")
-                subject = self.get_report_subject()
-                sent = deliver_mail(subject, report, [user.email], html_message=report)
-            result = _('Success') if sent else _('Failed')
-            self.print_log(f"{_('Send')} {user.email}: {result}", 'success' if sent else 'error')
+        with closing(get_email_connection()) as connection:
+            for user in recipients:
+                with activate_user_language(user):
+                    report = self.gen_report()
+                    report = transform(report, cssutils_logging_level="CRITICAL")
+                    subject = self.get_report_subject()
+                    sent = deliver_mail(
+                        subject, report, [user.email], html_message=report, connection=connection,
+                    )
+                result = _('Success') if sent else _('Failed')
+                self.print_log(f"{_('Send')} {user.email}: {result}", 'success' if sent else 'error')
 
     def gen_report(self):
         template_path = self.get_report_template()

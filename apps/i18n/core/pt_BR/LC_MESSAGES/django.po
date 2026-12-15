@@ -12364,14 +12364,9 @@ msgstr "Verificação Periódica do Desempenho do Serviço"
 
 #: ops/tasks.py:182
 msgid ""
-"Check every hour whether each component is offline and whether the CPU, "
-"memory, \n"
-"        and disk usage exceed the thresholds, and send an alert message to "
-"the administrator"
-msgstr ""
-"Verifique se cada componente está offline a cada hora, cpu, memória, se a "
-"taxa de uso do disco rígido ultrapassa o limite, e envie mensagens de alerta "
-"para o administrador"
+"Check component availability, CPU load, memory and disk usage every 5 minutes. "
+"Repeat offline alerts at the configured interval."
+msgstr "Verifica a disponibilidade dos componentes, a carga da CPU e o uso de memória e disco a cada 5 minutos. Repete os alertas de desconexão no intervalo configurado."
 
 #: ops/tasks.py:190
 msgid "Service performance checks are disabled by configuration."
@@ -16927,6 +16922,10 @@ msgid ""
 msgstr ""
 "Permite registrar componentes. Por segurança, desative esta opção depois de "
 "registrar todos os componentes."
+
+#: settings/serializers/terminal.py:32
+msgid "Offline reminder interval (minutes)"
+msgstr "Intervalo de avisos de desconexão (minutos)"
 
 #: settings/serializers/terminal.py:34
 msgid ""
