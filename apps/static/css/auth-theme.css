@@ -329,15 +329,16 @@ html[data-theme="dark"] .form-group.required .control-label:after {
     color: var(--auth-danger);
 }
 
-html[data-theme="dark"] .markdown-footer {
-    color: var(--auth-text-secondary);
-}
-
-html[data-theme="dark"] .markdown-footer a {
-    color: var(--auth-link);
-}
-
 /* ── Cards, surfaces, and layout containers ────────────────────────────────── */
+
+.auth-page-column {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0;
+}
 
 .auth-page-layout {
     display: grid;
@@ -384,14 +385,41 @@ html[data-theme="dark"] .markdown-footer a {
 
 .auth-page-footer {
     grid-row: 3;
-    align-self: start;
-    padding: 0 16px 16px;
+    align-self: end;
+    flex: none;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 8px 16px;
     color: var(--auth-text-muted);
+    font-size: 13px;
+    line-height: 1.4;
     text-align: center;
+    overflow-wrap: anywhere;
 }
 
-.auth-page-layout > .markdown-footer {
-    justify-self: center;
+.auth-page-column > .auth-page-footer {
+    margin-top: auto;
+}
+
+.markdown-footer {
+    max-width: 520px;
+    margin-inline: auto;
+    color: var(--auth-text-secondary);
+}
+
+.auth-page-footer .markdown-footer p {
+    margin: 0;
+    color: inherit;
+    font-size: inherit;
+}
+
+.markdown-footer a {
+    color: var(--auth-link);
+    text-decoration: none;
+}
+
+.markdown-footer a:hover {
+    text-decoration: underline;
 }
 
 .auth-actions {
@@ -1017,10 +1045,6 @@ html[data-theme="dark"] .other-login a:hover {
 }
 
 /* ── OTP binding, MFA settings, & Resource download ──────────────────────── */
-
-html[data-theme="dark"] footer {
-    color: var(--auth-text-muted);
-}
 
 html[data-theme="dark"] .verify {
     color: var(--auth-text-secondary);

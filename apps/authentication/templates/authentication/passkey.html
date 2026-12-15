@@ -8,7 +8,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% trans 'Login passkey' %}</title>
     <script src="{% static 'js/auth-theme.js' %}?v=2"></script>
-    <link href="{% static 'css/auth-theme.css' %}?v=13" rel="stylesheet">
+    {% include '_auth_stylesheet.html' with stylesheet='css/auth-theme.css' %}
     <script src="{% static 'js/jquery-3.6.1.min.js' %}?v=10"></script>
     <style>
         body {
@@ -34,6 +34,7 @@
         <h2>{% trans 'Login passkey' %}</h2>
     </div>
 </main>
+{% include '_auth_footer.html' %}
 <form action="{% url 'api-auth:passkey-auth' %}" method="post" id="loginForm" hidden
       data-unsupported="{% trans 'This browser does not support passkeys.' %}"
       data-no-autofill="{% trans 'Passkey autofill is unavailable. Select a passkey manually.' %}"

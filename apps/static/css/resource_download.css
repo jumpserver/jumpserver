@@ -11,13 +11,8 @@ body.resource-download {
 .resource-download > .wrapper {
     width: calc(100% - 48px);
     max-width: 960px;
-    margin: 64px auto 0;
+    margin: 64px auto 32px;
     flex: 1;
-}
-.resource-download > footer > div {
-    margin: 40px 24px 24px;
-    color: var(--download-muted);
-    font-size: 12px;
 }
 
 .download-heading {

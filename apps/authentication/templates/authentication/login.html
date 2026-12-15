@@ -38,27 +38,19 @@
         }
 
         .login-content {
+            grid-row: 2;
+            justify-self: center;
+            margin-block: 16px;
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
             min-height: 500px;
             width: 1000px;
             max-width: 100%;
-            margin-top: auto;
-            margin-bottom: auto;
             border-radius: 12px;
             background-color: var(--auth-surface);
         }
 
-
         body {
-            box-sizing: border-box;
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-direction: column;
-            width: 100%;
-            height: auto;
             background-color: #f3f3f3;
         }
 
@@ -262,11 +254,16 @@
             border-top: 1px dashed var(--auth-border);
         }
 
-        .auto-login {
-            display: flex;
+        .login-actions {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
             align-items: center;
-            gap: 8px;
+            gap: var(--login-form-gap) 8px;
             text-align: left;
+        }
+
+        .login-actions #login {
+            grid-area: 2 / 1 / 3 / -1;
         }
 
         .auto-login .checkbox {
@@ -331,7 +328,7 @@
         }
 
         #forgot_password {
-            margin-left: auto;
+            grid-area: 1 / 2;
             text-align: right;
         }
 
@@ -402,21 +399,25 @@
     </style>
 </head>
 
-<body class="auth-login-page">
-{% if error_origin %}
-    <div class='alert alert-danger error-info'>
-        {% trans 'Configuration file has problems and cannot be logged in. Please contact the administrator or view latest docs' %}<br/>
-        {% trans 'If you are administrator, you can update the config resolve it, set' %} <br/>
-        DOMAINS={{ error_origin }}
-    </div>
-{% endif %}
-{% if csrf_cookie_error %}
-    <div class='alert alert-danger error-info'>
-        {% trans 'The browser did not carry the CSRF cookie and cannot be logged in. Please contact the administrator' %}<br/>
-        {% trans 'If you are administrator, check whether SESSION_COOKIE_DOMAIN is misconfigured: the domain you are accessing must be it or its subdomain, otherwise the browser will not save the cookie, fix or remove it' %} <br/>
-        SESSION_COOKIE_DOMAIN={% if session_cookie_domain %}{{ session_cookie_domain }}{% else %}{% trans 'not set' %}{% endif %}<br/>
-        {% trans 'Please make sure cookies are enabled in your browser, clear the site cookies and try again' %}
-    </div>
+<body class="auth-login-page auth-page-layout">
+{% if error_origin or csrf_cookie_error %}
+<div class="login-alerts">
+    {% if error_origin %}
+        <div class='alert alert-danger error-info'>
+            {% trans 'Configuration file has problems and cannot be logged in. Please contact the administrator or view latest docs' %}<br/>
+            {% trans 'If you are administrator, you can update the config resolve it, set' %} <br/>
+            DOMAINS={{ error_origin }}
+        </div>
+    {% endif %}
+    {% if csrf_cookie_error %}
+        <div class='alert alert-danger error-info'>
+            {% trans 'The browser did not carry the CSRF cookie and cannot be logged in. Please contact the administrator' %}<br/>
+            {% trans 'If you are administrator, check whether SESSION_COOKIE_DOMAIN is misconfigured: the domain you are accessing must be it or its subdomain, otherwise the browser will not save the cookie, fix or remove it' %} <br/>
+            SESSION_COOKIE_DOMAIN={% if session_cookie_domain %}{{ session_cookie_domain }}{% else %}{% trans 'not set' %}{% endif %}<br/>
+            {% trans 'Please make sure cookies are enabled in your browser, clear the site cookies and try again' %}
+        </div>
+    {% endif %}
+</div>
 {% endif %}
 <div class="login-content extra-fields-{{ extra_fields_count }}">
     <div class="right-image-box">
@@ -501,18 +502,19 @@
                             {% bootstrap_field form.captcha set_placeholder=False %}
                         </div>
                     {% endif %}
-                    <div class="form-group auto-login">
+                    <div class="login-actions">
                         {% if form.auto_login %}
-                            {% bootstrap_field form.auto_login %}
+                            <div class="form-group auto-login">
+                                {% bootstrap_field form.auto_login %}
+                            </div>
                         {% endif %}
+                        <button type="submit" id="login" class="btn btn-transparent">
+                            {% trans 'Login' %}
+                        </button>
                         <a id="forgot_password" href="{{ forgot_password_url }}">
                             <small>{% trans 'Forgot password' %}?</small>
                         </a>
                     </div>
-
-                    <button type="submit" id="login" class="btn btn-transparent">
-                        {% trans 'Login' %}
-                    </button>
 
                     {% if demo_mode %}
                         <div>
@@ -548,6 +550,7 @@
     </div>
 </div>
 
+{% include '_auth_footer.html' %}
 </body>
 {% include '_foot_js.html' %}
 

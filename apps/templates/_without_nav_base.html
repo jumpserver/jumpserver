@@ -11,7 +11,7 @@
     {% include '_head_css_js.html' %}
     <link href="{% static 'css/jumpserver.css' %}" rel="stylesheet">
     <link href="{% static 'css/style.css' %}" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'css/otp.css' %}?v=5"/>
+    {% include '_auth_stylesheet.html' with stylesheet='css/otp.css' %}
     <script src="{% static "js/plugins/qrcode/qrcode.js" %}"></script>
     <style>
         body {
@@ -26,10 +26,6 @@
         .wrapper {
             margin: auto;
         }
-
-        footer > div {
-            margin-top: 100px;
-        }
     </style>
     {% block custom_head_css_js %}{% endblock %}
 </head>
@@ -40,11 +36,7 @@
     {% block body %}
     {% endblock %}
 </div>
-<footer>
-    <div>
-        {% include '_copyright.html' %}
-    </div>
-</footer>
+{% include '_auth_footer.html' %}
 {% include '_foot_js.html' %}
 </body>
 </html>

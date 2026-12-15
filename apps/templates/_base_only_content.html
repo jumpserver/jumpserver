@@ -27,9 +27,7 @@
         {% block content %}{% endblock %}
     </div>
 </main>
-{% if not XPACK_ENABLED %}
-    <footer class="auth-page-footer">{% include '_copyright.html' %}</footer>
-{% endif %}
+{% include '_auth_footer.html' %}
 {% include '_foot_js.html' %}
 {% block custom_foot_js %} {% endblock %}
 </body>

@@ -58,9 +58,9 @@
             }
         </style>
         <script src="{% static 'js/auth-theme.js' %}?v=2"></script>
-        <link href="{% static 'css/auth-theme.css' %}?v=13" rel="stylesheet" />
+        {% include '_auth_stylesheet.html' with stylesheet='css/auth-theme.css' %}
     </head>
-    <body class="auth-legal-page">
+    <body class="auth-legal-page auth-page-column">
         {% include '_auth_header_with_theme_switcher.html' %}
         <main>
             <h1>用户协议</h1>
@@ -151,5 +151,6 @@
                 邮箱：support@fit2cloud.com<br />
                 联系地址：北京市朝阳区东三环中路7号财富中心写字楼A座501室</p>
         </main>
+        {% include '_auth_footer.html' %}
     </body>
 </html>

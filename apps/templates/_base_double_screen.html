@@ -14,14 +14,13 @@
     <script src="{% static "js/jumpserver.js" %}?v=10"></script>
     <style>
         .outerBox {
-            margin: 0 auto;
             padding: 24px 20px;
         }
     </style>
     {% block custom_head_css_js %} {% endblock %}
 </head>
 
-<body class="gray-bg">
+<body class="gray-bg auth-page-column">
 {% include '_auth_header_with_theme_switcher.html' %}
 <div class="outerBox animated fadeInDown">
     <div class="row">
@@ -31,6 +30,7 @@
     </div>
     <hr/>
 </div>
+{% include '_auth_footer.html' %}
 </body>
 {% block custom_foot_js %} {% endblock %}
 </html>

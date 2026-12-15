@@ -54,9 +54,9 @@
             }
         </style>
         <script src="{% static 'js/auth-theme.js' %}?v=2"></script>
-        <link href="{% static 'css/auth-theme.css' %}?v=13" rel="stylesheet" />
+        {% include '_auth_stylesheet.html' with stylesheet='css/auth-theme.css' %}
     </head>
-    <body class="auth-legal-page">
+    <body class="auth-legal-page auth-page-column">
         {% include '_auth_header_with_theme_switcher.html' %}
         <main>
         <h2>Privacy Policy</h2>
@@ -151,5 +151,6 @@
         <p><strong>Release Date:</strong></p>
         <p><strong>Effective Date:</strong></p>
         </main>
+        {% include '_auth_footer.html' %}
     </body>
 </html>

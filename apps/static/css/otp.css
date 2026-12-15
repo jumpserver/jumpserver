@@ -15,13 +15,6 @@ button{
 	outline: none;
 }
 
-/*版权信息*/
-footer{
-    text-align:center;
-	font-size: 14px;
-	color: #1a1a1a;
-}
-
 /* OTP and MFA share the header and footer with the resource download page. */
 body.otp-page {
     display: grid;
@@ -37,16 +30,6 @@ body.otp-page {
     max-width: 520px;
     padding: 24px 0;
     overflow-wrap: anywhere;
-}
-
-.otp-page > footer {
-    align-self: end;
-}
-
-.otp-page > footer > div {
-    margin: 16px;
-    color: var(--auth-text-secondary);
-    font-size: 12px;
 }
 
 .otp-card,
