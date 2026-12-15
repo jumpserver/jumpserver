@@ -1,12 +1,17 @@
 import os
 import shutil
 import stat
+from typing import Any, TextIO
 
 from django.conf import settings
 from django.core.exceptions import SuspiciousFileOperation
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import OpenApiExample, extend_schema
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
+from rest_framework.request import Request
+from rest_framework.serializers import BaseSerializer
 from rest_framework_bulk.mixins import BulkCreateModelMixin, BulkDestroyModelMixin
 
 from common.api.generic import JMSGenericViewSet, JMSModelViewSet
@@ -21,7 +26,10 @@ from rbac.permissions import RBACPermission
 from ..const import Scope
 from ..exception import PlaybookNoValidEntry
 from ..models import Playbook
-from ..serializers.playbook import PlaybookSerializer, PlaybookFileCreateSerializer, PlaybookFileUpdateSerializer
+from ..serializers.playbook import (
+    PlaybookFileCreateSerializer, PlaybookFileDeleteResponseSerializer, PlaybookFileNodeSerializer,
+    PlaybookFileUpdateSerializer, PlaybookSerializer,
+)
 
 __all__ = ["PlaybookViewSet", "PlaybookFileViewSet"]
 
@@ -190,11 +198,11 @@ class PlaybookFileViewSet(JMSGenericViewSet):
         if name in {'.', '..', 'root'} or any(char in name for char in ('/', '\\', '\x00')):
             raise JMSException(code='invalid_file_path', detail={"msg": _("Invalid file path")})
 
-    def get_response_serializer(self):
+    def get_response_serializer(self) -> dict[int, BaseSerializer] | BaseSerializer:
         if self.action == 'create':
-            return {200: self.get_serializer()}
-        if self.action == 'partial_update':
-            return None
+            return {200: PlaybookFileNodeSerializer()}
+        if self.action == 'destroy':
+            return {200: PlaybookFileDeleteResponseSerializer()}
         return self.get_serializer()
 
     def get_playbook(self, playbook_id):
@@ -223,7 +231,7 @@ class PlaybookFileViewSet(JMSGenericViewSet):
             nodes = self.generate_tree(playbook, work_path, expand_key)
             return Response(nodes)
 
-    def create(self, request, **kwargs):
+    def create(self, request: Request, **kwargs: Any) -> Response:
         playbook_id = kwargs.get('pk')
         playbook = self.get_playbook(playbook_id)
         work_path = playbook.work_dir
@@ -275,61 +283,62 @@ class PlaybookFileViewSet(JMSGenericViewSet):
         }
         if not is_directory:
             new_node['iconSkin'] = 'file'
-        return Response(self.get_serializer(new_node).data)
+        return Response(PlaybookFileNodeSerializer(new_node).data)
 
-    def partial_update(self, request, **kwargs):
+    @extend_schema(
+        description=(
+            'Provide the existing file or directory key and exactly one of new_name or content. '
+            'An empty content string clears the file. A blank new_name is invalid.'
+        ),
+        examples=[
+            OpenApiExample('Rename', value={'key': 'tasks.yml', 'new_name': 'setup.yml'}, request_only=True),
+            OpenApiExample('Save content', value={'key': 'tasks.yml', 'content': '[]\n'}, request_only=True),
+        ],
+        responses={200: None, 400: dict[str, list[str]]},
+    )
+    def partial_update(self, request: Request, **kwargs: Any) -> Response:
         playbook_id = kwargs.get('pk')
         playbook = self.get_playbook(playbook_id)
         work_path = playbook.work_dir
 
-        file_key = request.data.get('key', '')
-        if not file_key:
-            return Response(status=status.HTTP_400_BAD_REQUEST)
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        file_path = self.resolve_file_path(work_path, data['key'])
-        file_key = os.path.relpath(file_path, work_path)
-        new_name = data.get('new_name', '')
-        self.validate_file_name(new_name)
+        try:
+            file_path = self.resolve_file_path(work_path, data['key'])
+        except JMSException as exc:
+            raise ValidationError({'key': [_('Invalid file path')]}) from exc
 
-        if file_key.casefold() in self.protected_files and new_name:
-            raise JMSException(code='this_file_can_not_be_rename', detail={"msg": _("This file can not be rename")})
-
-        content = data.get('content', '')
-        is_directory = data.get('is_directory', False)
-
-        # rename
-        if new_name:
-            try:
-                new_file_path = safe_join(os.path.dirname(file_path), new_name)
+        try:
+            file_stat = os.stat(file_path, follow_symlinks=False)
+            if 'new_name' in data:
+                if os.path.relpath(file_path, work_path).casefold() in self.protected_files:
+                    raise ValidationError({'new_name': [_('This file can not be rename')]})
+                self.validate_file_name(data['new_name'])
+                new_file_path = safe_join(os.path.dirname(file_path), data['new_name'])
                 if new_file_path == file_path:
                     return Response(status=status.HTTP_200_OK)
                 self.resolve_file_path(work_path, os.path.relpath(new_file_path, work_path))
                 if os.path.lexists(new_file_path):
-                    raise JMSException(code='file_already exists', detail={"msg": _("File already exists")})
+                    raise ValidationError({'new_name': [_('File already exists')]})
                 os.rename(file_path, new_file_path)
-            except SuspiciousFileOperation:
-                raise JMSException(code='invalid_file_path', detail={"msg": _("Invalid file path")})
+            else:
+                if data.get('is_directory') or stat.S_ISDIR(file_stat.st_mode):
+                    raise ValidationError({'key': [_('Cannot edit the content of a directory.')]})
 
-        # edit content
-        else:
-            if not is_directory:
-                try:
-                    file_mode = stat.S_IMODE(os.stat(file_path, follow_symlinks=False).st_mode)
-                except FileNotFoundError:
-                    file_mode = None
-
-                def write_content(stream):
-                    stream.write(content)
-                    if file_mode is not None:
-                        stream.flush()
-                        os.fchmod(stream.fileno(), file_mode)
+                def write_content(stream: TextIO) -> None:
+                    stream.write(data['content'])
+                    stream.flush()
+                    os.fchmod(stream.fileno(), stat.S_IMODE(file_stat.st_mode))
 
                 atomic_dump_text(file_path, write_content)
+        except (FileNotFoundError, NotADirectoryError) as exc:
+            raise ValidationError({'key': [_('File not found')]}) from exc
+        except (JMSException, SuspiciousFileOperation) as exc:
+            raise ValidationError({'new_name': [_('Invalid file path')]}) from exc
         return Response(status=status.HTTP_200_OK)
 
-    def destroy(self, request, **kwargs):
+    def destroy(self, request: Request, **kwargs: Any) -> Response:
         playbook_id = kwargs.get('pk')
         playbook = self.get_playbook(playbook_id)
         work_path = playbook.work_dir
@@ -341,10 +350,13 @@ class PlaybookFileViewSet(JMSGenericViewSet):
         file_key = os.path.relpath(file_path, work_path)
         if file_key.casefold() in self.protected_files:
             raise JMSException(code='This file can not be delete', detail={"msg": _("This file can not be delete")})
-        if os.path.isdir(file_path):
-            shutil.rmtree(file_path)
-        else:
-            os.remove(file_path)
+        try:
+            if os.path.isdir(file_path):
+                shutil.rmtree(file_path)
+            else:
+                os.remove(file_path)
+        except (FileNotFoundError, NotADirectoryError) as exc:
+            raise ValidationError({'key': [_('File not found')]}) from exc
         return Response({'msg': 'ok'})
 
     @staticmethod
