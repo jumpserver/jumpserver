@@ -237,21 +237,100 @@ fieldset[disabled] .btn-login.active {
     background-color: #fff;
 }
 
-.contact-form .form-control {
+.contact-form .form-control,
+.auth-page-card .form-control {
     background-color: transparent;
     border: 1px solid #dedede;
     box-shadow: none;
     color: #0c0c0c;
-    height: 38px;
     font-family: -apple-system, BlinkMacSystemFont, "Neue Haas Grotesk Text Pro", "Arial Nova", "Segoe UI", "Helvetica Neue", ".PingFang SC", "PingFang SC", "Microsoft YaHei", "Microsoft JhengHei", "Source Han Sans SC", "Noto Sans CJK SC", "Source Han Sans CN", "Noto Sans SC", "Source Han Sans TC", "Noto Sans CJK TC", "Hiragino Sans GB", sans-serif;
     font-size: 14px;
-    border-radius: 0;
 }
 
-.contact-form input:hover,
-.contact-form textarea:hover,
-.contact-form #contact-submit:hover {
-    border-color: #28ABE3;
+.auth-page-card .form-control[readonly],
+.auth-page-card .form-control:disabled {
+    color: var(--auth-text-secondary);
+    background-color: var(--auth-input-disabled-bg);
+}
+
+.auth-page-card .has-error .form-control {
+    border-color: var(--auth-danger);
+}
+
+.auth-countdown {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    color: var(--auth-text-secondary);
+    font-size: 14px;
+    line-height: 1.6;
+    text-align: center;
+    text-wrap: balance;
+    font-variant-numeric: tabular-nums;
+}
+
+.auth-countdown-icon {
+    color: var(--primary-color);
+}
+
+.auth-countdown-icon.is-error {
+    color: var(--auth-danger);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .auth-countdown-ring {
+        animation: auth-countdown linear forwards;
+    }
+}
+
+@keyframes auth-countdown {
+    to { stroke-dashoffset: 100; }
+}
+
+.auth-page-card .auth-countdown h2 {
+    margin: 20px 0 8px;
+    font-size: 22px;
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--auth-text);
+    outline: none;
+}
+
+.auth-countdown-detail {
+    margin-bottom: 8px;
+}
+
+.auth-countdown-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    column-gap: 24px;
+    margin-top: 16px;
+}
+
+.auth-countdown-actions :is(a, button) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border: none;
+    background: none;
+    min-height: var(--login-control-height);
+    font-weight: 500;
+}
+
+.auth-countdown-actions [data-countdown-target] {
+    color: color-mix(in srgb, var(--primary-color) 68%, var(--auth-text));
+}
+
+.auth-countdown-actions .auth-countdown-secondary {
+    color: var(--auth-text-secondary);
+}
+
+.auth-countdown-actions :is(a, button):hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
 }
 
 .contact-form #contact-submit {
@@ -268,23 +347,6 @@ fieldset[disabled] .btn-login.active {
     padding: 10px;
     height: 120px !important;
     outline: none;
-}
-
-.btn-transparent {
-    color: #fff;
-    border: 1px solid var(--primary-color);
-    display: inline-block;
-    font-size: 13px;
-    letter-spacing: 1px;
-    padding: 10px 30px;
-    text-transform: uppercase;
-    border-radius: 5px;
-    background: var(--primary-color);
-    width: 100%;
-}
-
-.btn-transparent:hover {
-    color: #fff;
 }
 
 .border {

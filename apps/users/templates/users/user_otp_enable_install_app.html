@@ -1,39 +1,24 @@
 {% extends 'users/_base_otp.html' %}
 {% load i18n %}
-{% load static %}
 
-{% block small_title %}
-    {% trans 'Install app' %}
-{% endblock %}
+{% block html_title %}{% trans 'Bind MFA - Install the app' %}{% endblock %}
+{% block small_title %}{% trans 'Bind MFA - Install the app' %}{% endblock %}
 
 {% block content %}
-    <div class="verify">
-        <p style="margin: 20px auto;">
-            <strong class="otp-strong-text">
-                {% trans 'Download and install the MFA Authenticator application on your phone or applet of WeChat' %}
-            </strong>
-        </p>
-        <div>
+    <p>{% trans 'Download and install the MFA Authenticator application on your phone or applet of WeChat' %}</p>
+    <div class="otp-downloads">
+        <figure>
             <span class="otp-qr-box"><img src="{{ authenticator_android_url }}" width="128" height="128" alt=""></span>
-            <p>{% trans 'Android downloads' %}</p>
-        </div>
-
-        <div>
+            <figcaption>{% trans 'Android downloads' %}</figcaption>
+        </figure>
+        <figure>
             <span class="otp-qr-box"><img src="{{ authenticator_iphone_url }}" width="128" height="128" alt=""></span>
-            <p>{% trans 'iPhone downloads' %}</p>
-        </div>
-
-        <p style="margin: 20px auto;"><strong class="otp-strong-text">{% trans 'After installation, click the next step to enter the binding page (if installed, go to the next step directly).' %}</strong>
-        </p>
+            <figcaption>{% trans 'iPhone downloads' %}</figcaption>
+        </figure>
     </div>
-
-    <a href="{% url 'authentication:user-otp-enable-bind' %}" class="next">{% trans 'Next' %}</a>
-
-    <script>
-        $(function () {
-            $('.change-color li:eq(1) i').css('color', '{{ INTERFACE.primary_color }}')
-        })
-    </script>
-
+    <p>{% trans 'After installation, click the next step to enter the binding page (if installed, go to the next step directly).' %}</p>
 {% endblock %}
 
+{% block action %}
+    <a class="btn-transparent" href="{% url 'authentication:user-otp-enable-bind' %}">{% trans 'Next' %}</a>
+{% endblock %}

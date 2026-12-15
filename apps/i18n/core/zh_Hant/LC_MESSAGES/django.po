@@ -8576,7 +8576,7 @@ msgstr "您的密碼已過期，先修改再登入"
 
 #: authentication/forms.py:35
 msgid "Auto-login"
-msgstr "自动登录"
+msgstr "自動登入"
 
 #: authentication/forms.py:60
 msgid "Application reason (optional)"
@@ -9820,18 +9820,29 @@ msgstr ""
 msgid "Retry"
 msgstr "重試"
 
-#: authentication/templates/authentication/face_capture.html:60
-#: authentication/templates/authentication/face_capture.html:145
+#: authentication/templates/authentication/face_capture.html:64
 msgid "Face recognition failed"
 msgstr "人臉識別失敗"
 
-#: authentication/templates/authentication/face_capture.html:93
+#: authentication/templates/authentication/face_capture.html:68
 msgid "Failed to start face recognition"
 msgstr "啓動人臉識別失敗"
 
-#: authentication/templates/authentication/face_capture.html:129
-msgid "Face capture expired. Please retry."
-msgstr "人臉採集已過期，請重試。"
+#: authentication/templates/authentication/face_capture.html:65
+msgid "Face the camera and make sure your face is clearly visible."
+msgstr "請正對鏡頭，確保臉部清晰可見。"
+
+#: authentication/templates/authentication/face_capture.html:66
+msgid "Face capture expired"
+msgstr "臉部擷取已過期"
+
+#: authentication/templates/authentication/face_capture.html:67
+msgid "Start a new capture to complete verification."
+msgstr "請重新擷取臉部影像以完成驗證。"
+
+#: authentication/templates/authentication/face_capture.html:69
+msgid "Try again later or contact your administrator."
+msgstr "請稍後重試，若仍無法啟動，請聯絡管理員。"
 
 #: authentication/templates/authentication/login.html:313
 #: xpack/plugins/interface/templates/login_i18n.html:5
@@ -9872,7 +9883,7 @@ msgstr "請確認瀏覽器已啟用 Cookie，並清除本站 Cookie 後重試"
 
 #: authentication/templates/authentication/login.html:431
 msgid "More login options"
-msgstr "其他方式登入"
+msgstr "更多登入方式"
 
 #: authentication/templates/authentication/login_mfa.html:6
 msgid "MFA Auth"
@@ -9886,9 +9897,9 @@ msgstr "MFA 多因子認證"
 msgid "Next"
 msgstr "下一步"
 
-#: authentication/templates/authentication/login_mfa.html:22
-msgid "Can't provide security? Please contact the administrator!"
-msgstr "如果不能提供 MFA 驗證碼，請聯絡管理員!"
+#: authentication/templates/authentication/login_mfa.html:54
+msgid "Can't complete verification? Contact your administrator."
+msgstr "無法完成驗證？請聯絡管理員。"
 
 #: authentication/templates/authentication/login_ukey.html:194
 msgid "UKey Authentication"
@@ -10129,7 +10140,7 @@ msgstr "本次登入需要覆核，可填寫申請原因後提交。"
 
 #: authentication/views/login.py:439
 msgid "Logout success"
-msgstr "退出登入成功"
+msgstr "登出成功"
 
 #: authentication/views/login.py:440
 msgid "Logout success, return login page"
@@ -10139,12 +10150,21 @@ msgstr "退出登入成功，返回到登入頁面"
 msgid "Please verify an active MFA before binding OTP."
 msgstr "綁定 OTP 前，請先完成一次有效的 MFA 驗證。"
 
-#: authentication/views/mixins.py:31
-msgid ""
-"For your safety, automatic redirection login is not supported on the client. "
-"If you need to open it in the client, please log in again"
-msgstr ""
-"為了您的安全，客戶端不支援自動跳轉登入。如果需要在客戶端中打開，請重新登入"
+#: authentication/views/base.py:143
+msgid "Account linking failed"
+msgstr "帳號綁定失敗"
+
+#: authentication/views/base.py:144
+msgid "Return to the previous page and try linking your account again."
+msgstr "請返回原頁面，重新綁定帳號。"
+
+#: authentication/views/mixins.py:36
+msgid "Unable to sign in automatically"
+msgstr "無法自動登入"
+
+#: authentication/views/mixins.py:37
+msgid "For your security, sign in to the client again."
+msgstr "為保障帳號安全，請在用戶端重新登入。"
 
 #: authentication/views/slack.py:36 authentication/views/slack.py:124
 msgid "Slack Error"
@@ -15469,6 +15489,45 @@ msgstr "預設的連線開啟方式"
 msgid "Theme"
 msgstr "主題"
 
+#: templates/_theme_switcher.html:2
+msgctxt "theme"
+msgid "Light"
+msgstr "明亮模式"
+
+#: templates/_theme_switcher.html:3
+msgctxt "theme"
+msgid "Dark"
+msgstr "暗黑模式"
+
+#: templates/_theme_switcher.html:4
+msgctxt "theme"
+msgid "System"
+msgstr "跟隨系統"
+
+#: authentication/templates/authentication/passkey.html:38
+msgid "This browser does not support passkeys."
+msgstr "目前的瀏覽器不支援通行密鑰。"
+
+#: authentication/templates/authentication/passkey.html:39
+msgid "Passkey autofill is unavailable. Select a passkey manually."
+msgstr "無法自動填入通行密鑰，請手動選取。"
+
+#: authentication/templates/authentication/passkey.html:40
+msgid "No passkey is available for sign-in."
+msgstr "沒有可用於登入的通行密鑰。"
+
+#: authentication/templates/authentication/passkey.html:41
+msgid "Unable to load the passkey form. Please reload the page."
+msgstr "無法載入通行密鑰表單，請重新整理頁面。"
+
+#: authentication/templates/authentication/login_ukey.html:151
+msgid "UKey method not found"
+msgstr "找不到 UKey 方法"
+
+#: authentication/templates/authentication/login_ukey.html:152
+msgid "The UKey SDK script URL is not configured."
+msgstr "尚未設定 UKey SDK 指令碼網址。"
+
 #: settings/serializers/luna.py:34 users/serializers/preference/luna.py:41
 msgid "RDP resolution"
 msgstr "RDP 解析度"
@@ -16561,11 +16620,11 @@ msgstr "首頁"
 
 #: templates/redirect_confirm.html:30
 msgid "You are about to be redirected to an external website."
-msgstr "您即將跳轉到一個外部網站"
+msgstr "即將前往外部網站"
 
 #: templates/redirect_confirm.html:33
 msgid "Please confirm that you trust this link: "
-msgstr "請確保你信任以下連結:"
+msgstr "繼續前，請確認你信任以下連結。"
 
 #: templates/resource_download.html:4 templates/resource_download.html:14
 #, python-format
@@ -20861,9 +20920,10 @@ msgstr "強"
 msgid "Very strong"
 msgstr "很強"
 
-#: users/templates/users/user_otp_enable_bind.html:6
-msgid "Bind one-time password authenticator"
-msgstr "綁定MFA驗證器"
+#: users/templates/users/user_otp_enable_bind.html:4
+#: users/templates/users/user_otp_enable_bind.html:5
+msgid "Bind MFA - Scan with the authenticator app"
+msgstr "綁定 MFA - 驗證器掃碼"
 
 #: users/templates/users/user_otp_enable_bind.html:13
 msgid ""
@@ -20876,9 +20936,10 @@ msgstr "使用 MFA 驗證器應用掃描以下二維碼，取得6位驗證碼"
 msgid "Six figures"
 msgstr "6 位數字"
 
-#: users/templates/users/user_otp_enable_install_app.html:6
-msgid "Install app"
-msgstr "安裝應用"
+#: users/templates/users/user_otp_enable_install_app.html:4
+#: users/templates/users/user_otp_enable_install_app.html:5
+msgid "Bind MFA - Install the app"
+msgstr "綁定 MFA - 安裝應用"
 
 #: users/templates/users/user_otp_enable_install_app.html:13
 msgid ""
@@ -20935,25 +20996,49 @@ msgstr "已經綁定"
 msgid "MFA already bound, disable first, then bound"
 msgstr "MFA(OTP) 已經綁定，請先禁用，再綁定"
 
-#: users/views/profile/otp.py:190
-msgid "OTP enable success"
-msgstr "MFA(OTP) 啟用成功"
+#: users/templates/users/user_otp_enable_bind.html:8
+msgid "MFA bound successfully"
+msgstr "MFA 綁定成功"
 
-#: users/views/profile/otp.py:191
-msgid "OTP enable success, return login page"
-msgstr "MFA(OTP) 啟用成功，返回到登入頁面"
+#: users/templates/users/_login_redirect.html:15
+#, python-brace-format
+msgid "Returning to the login page in {seconds}s"
+msgstr "{seconds} 秒後自動返回登入頁面"
 
-#: users/views/profile/otp.py:233
-msgid "Disable OTP"
-msgstr "禁用虛擬 MFA(OTP)"
+#: users/templates/users/user_verify_mfa.html:4
+#: users/templates/users/user_verify_mfa.html:5
+msgid "Unbind MFA"
+msgstr "解除綁定 MFA"
 
-#: users/views/profile/otp.py:239
-msgid "OTP disable success"
-msgstr "MFA(OTP) 禁用成功"
+#: users/templates/users/user_verify_mfa.html:8
+msgid "MFA unbound successfully"
+msgstr "MFA 已解除綁定"
 
-#: users/views/profile/otp.py:240
-msgid "OTP disable success, return login page"
-msgstr "MFA(OTP) 禁用成功，返回登入頁面"
+#: templates/flash_message_standalone.html
+#, python-brace-format
+msgid "Redirecting in {seconds}s"
+msgstr "{seconds} 秒後自動跳轉"
+
+#: templates/flash_message_standalone.html
+msgid "Continue now"
+msgstr "立即跳轉"
+
+#: templates/redirect_confirm.html
+msgid "Opening the client"
+msgstr "正在開啟用戶端"
+
+#: templates/redirect_confirm.html
+#, python-brace-format
+msgid "Returning to the home page in {seconds}s"
+msgstr "{seconds} 秒後自動返回首頁"
+
+#: users/templates/users/reset_password.html:53
+msgid "Back to login"
+msgstr "返回登入"
+
+#: templates/_login_success.html:4
+msgid "Sign in now"
+msgstr "立即登入"
 
 #: users/views/profile/password.py:33 users/views/profile/password.py:38
 msgid "Password invalid"
@@ -20985,9 +21070,9 @@ msgstr "* 您的密碼不符合要求"
 msgid "* The new password cannot be the last {} passwords"
 msgstr "* 新密碼不能是最近 {} 次的密碼"
 
-#: users/views/profile/reset.py:246
-msgid "Reset password success, return to login page"
-msgstr "重設密碼成功，返回到登入頁面"
+#: users/templates/users/reset_password.html:46
+msgid "Password reset successful"
+msgstr "密碼重設成功"
 
 #: xpack/apps.py:12
 msgid "XPACK"

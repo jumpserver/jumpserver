@@ -3,6 +3,7 @@ from functools import lru_cache
 from django.conf import settings
 from django.contrib.auth import logout as auth_logout
 from django.db.utils import IntegrityError
+from django.http import HttpResponseRedirect
 from django.utils.module_loading import import_string
 from django.utils.translation import gettext_lazy as _
 from django.views import View
@@ -134,12 +135,14 @@ class BaseBindCallbackView(FlashMessageMixin, IMClientMixin, View):
     def get_already_bound_response(self, redirect_uri):
         raise NotImplementedError
 
-    def get(self, request: Request):
+    def get(self, request: Request) -> HttpResponseRedirect:
         code = request.GET.get('code')
         redirect_url = request.GET.get('redirect_url')
 
         if not self.verify_state():
-            return self.get_verify_state_failed_response(redirect_url)
+            title = _('Account linking failed')
+            msg = _('Return to the previous page and try linking your account again.')
+            return self.get_failed_response(redirect_url, title, msg)
 
         user = request.user
         source_id = getattr(user, f'{self.auth_type}_id', None)

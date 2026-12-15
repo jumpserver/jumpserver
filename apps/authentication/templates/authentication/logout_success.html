@@ -1,0 +1,16 @@
+{% extends '_base_only_content.html' %}
+{% load i18n static %}
+
+{% block html_title %}{% trans 'Logout success' %}{% endblock %}
+
+{% block content %}
+    {% trans 'Logout success' as success_message %}
+    {% include '_login_success.html' with interval=3 %}
+{% endblock %}
+
+{% block custom_foot_js %}
+    <script src="{% static 'js/login-success.js' %}?v=2"></script>
+    <script>
+        startAuthCountdown(document.querySelector('.auth-submit-success'));
+    </script>
+{% endblock %}
