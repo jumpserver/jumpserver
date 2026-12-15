@@ -935,9 +935,7 @@ function checkPasswordRules(password, minLength) {
 
 // 最小长度
 function wordMinLength(word, minLength) {
-    //var minLength = {{ min_length }};
-    var re = new RegExp("^(.{" + minLength + ",})$");
-    return word.match(re)
+    return Array.from(word).length >= minLength;
 }
 
 // 大写字母
@@ -952,12 +950,17 @@ function wordLowerCase(word) {
 
 // 数字字符
 function wordNumber(word) {
-    return word.match(/([\d]+)/)
+    return /\p{Decimal_Number}/u.test(word);
 }
 
 // 特殊字符
 function wordSpecialChar(word) {
-    return word.match(/[`,~,!,@,#,\$,%,\^,&,\*,\(,\),\-,_,=,\+,\{,\},\[,\],\|,\\,;,',:,",\,,\.,<,>,\/,\?]+/)
+    return /[`~!@#$%^&*()_=+\[\]{}|;:'",.<>/?-]/.test(word);
+}
+
+// 与 users.utils.check_password_rules 的首字符限制保持一致。
+function wordValidStart(word) {
+    return !word || /^[a-zA-Z\p{Decimal_Number}]/u.test(word) || wordSpecialChar(word[0]);
 }
 
 

@@ -22381,6 +22381,10 @@ msgid "* The new password cannot be the last {} passwords"
 msgstr ""
 "* Le nouveau mot de passe ne peut pas être l'un des {} derniers mots de passe"
 
+#: users/templates/users/reset_password.html:96
+msgid "Start with an English letter, a digit or a symbol such as !"
+msgstr "Commencez par une lettre de A à Z, un chiffre ou un symbole comme !"
+
 #: users/templates/users/reset_password.html:46
 msgid "Password reset successful"
 msgstr "Mot de passe réinitialisé"

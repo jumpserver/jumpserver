@@ -21739,6 +21739,10 @@ msgstr "* パスワードが要件を満たしていない"
 msgid "* The new password cannot be the last {} passwords"
 msgstr "* 新しいパスワードを最後の {} パスワードにすることはできません"
 
+#: users/templates/users/reset_password.html:96
+msgid "Start with an English letter, a digit or a symbol such as !"
+msgstr "先頭には半角英字、数字、または ! などの記号を使用してください。"
+
 #: users/templates/users/reset_password.html:46
 msgid "Password reset successful"
 msgstr "パスワードをリセットしました"

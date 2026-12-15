@@ -21744,6 +21744,10 @@ msgstr "* Your password does not meet the requirements"
 msgid "* The new password cannot be the last {} passwords"
 msgstr "* The new password cannot be one of the last {} passwords"
 
+#: users/templates/users/reset_password.html:96
+msgid "Start with an English letter, a digit or a symbol such as !"
+msgstr "Start with an English letter, a digit or a symbol such as !"
+
 #: users/templates/users/reset_password.html:46
 msgid "Password reset successful"
 msgstr "Password reset successful"

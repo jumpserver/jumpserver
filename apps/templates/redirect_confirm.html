@@ -79,15 +79,8 @@
     {% endif %}
 
     <script>
-        if (sessionStorage.getItem('page_refreshed')) {
-            // 用户刷新了页面，清除标记并跳转到首页
-            sessionStorage.removeItem('page_refreshed');
-            window.location.href = '/';
-        } else {
-            // 第一次加载，设置标记
-            window.addEventListener('beforeunload', function() {
-                sessionStorage.setItem('page_refreshed', 'true');
-            });
+        if (performance.getEntriesByType('navigation')[0]?.type === 'reload') {
+            window.location.replace('/');
         }
 
         const targetUrl = '{{ target_url|escapejs }}';

@@ -21506,6 +21506,10 @@ msgstr "* 귀하의 비밀번호가 요구 사항을 충족하지 않습니다."
 msgid "* The new password cannot be the last {} passwords"
 msgstr "* 새 비밀번호는 최근 {} 번의 비밀번호 중 하나일 수 없습니다."
 
+#: users/templates/users/reset_password.html:96
+msgid "Start with an English letter, a digit or a symbol such as !"
+msgstr "영문자, 숫자 또는 ! 같은 기호로 시작하세요."
+
 #: users/templates/users/reset_password.html:46
 msgid "Password reset successful"
 msgstr "비밀번호 재설정 완료"

@@ -3,6 +3,7 @@
 from __future__ import unicode_literals
 
 import time
+from typing import Any
 
 from django.conf import settings
 from django.core.cache import cache
@@ -107,9 +108,13 @@ class UserForgotPasswordView(FormView):
             validate_backends.append(sms_backend)
         return {'validate_backends': validate_backends}
 
-    def get_context_data(self, has_phone=False, **kwargs):
+    def get_context_data(self, has_phone: bool | None = None, **kwargs: Any) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
         form = context['form']
+
+        if has_phone is None:
+            user_info = get_password_preview(self.request.GET.get('token'))
+            has_phone = bool(user_info and user_info['phone'])
 
         cleaned_data = getattr(form, 'cleaned_data', {})
         for k, v in cleaned_data.items():

@@ -22070,6 +22070,10 @@ msgstr "* Ваш пароль не соответствует требовани
 msgid "* The new password cannot be the last {} passwords"
 msgstr "* Новый пароль не может быть одним из последних {} паролей"
 
+#: users/templates/users/reset_password.html:96
+msgid "Start with an English letter, a digit or a symbol such as !"
+msgstr "Начните с латинской буквы, цифры или символа, например !"
+
 #: users/templates/users/reset_password.html:46
 msgid "Password reset successful"
 msgstr "Пароль изменён"

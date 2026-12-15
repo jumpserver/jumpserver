@@ -22130,6 +22130,10 @@ msgstr "* Sua senha não atende aos requisitos"
 msgid "* The new password cannot be the last {} passwords"
 msgstr "* A nova senha não pode ser as últimas {} senhas"
 
+#: users/templates/users/reset_password.html:96
+msgid "Start with an English letter, a digit or a symbol such as !"
+msgstr "Comece com uma letra de A a Z, um número ou um símbolo como !"
+
 #: users/templates/users/reset_password.html:46
 msgid "Password reset successful"
 msgstr "Senha redefinida"
