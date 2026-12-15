@@ -10137,7 +10137,7 @@ msgstr "本次登录需要复核，可填写申请原因后提交。"
 
 #: authentication/views/login.py:439
 msgid "Logout success"
-msgstr "退出登录成功"
+msgstr "退出成功"
 
 #: authentication/views/login.py:440
 msgid "Logout success, return login page"

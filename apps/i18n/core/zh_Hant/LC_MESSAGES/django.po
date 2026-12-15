@@ -10129,7 +10129,7 @@ msgstr "本次登入需要覆核，可填寫申請原因後提交。"
 
 #: authentication/views/login.py:439
 msgid "Logout success"
-msgstr "退出登入成功"
+msgstr "登出成功"
 
 #: authentication/views/login.py:440
 msgid "Logout success, return login page"
