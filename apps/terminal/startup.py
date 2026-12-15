@@ -14,7 +14,7 @@ from common.decorators import Singleton
 from common.utils import get_disk_usage, get_cpu_load, get_memory_usage
 from .const import TerminalType
 from .models import Terminal
-from .serializers.terminal import TerminalRegistrationSerializer, StatSerializer
+from .runtime_stats import StatSerializer
 
 __all__ = ['CoreTerminal', 'CeleryTerminal']
 
@@ -214,7 +214,10 @@ class BaseTerminal(object):
         terminal.save()
         return terminal
 
-    def register_terminal(self):
+    def register_terminal(self) -> Terminal:
+        # Existing components can report status without loading the full API.
+        from .serializers.terminal import TerminalRegistrationSerializer
+
         data = {
             'name': self.name, 'type': self.type,
             'remote_addr': self.remote_addr

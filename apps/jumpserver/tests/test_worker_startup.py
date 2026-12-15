@@ -42,9 +42,15 @@ test.assertIn('ops.tasks.run_ops_job', worker.app.tasks)
 test.assertIn('accounts.tasks.vault.sync_secret_to_vault', worker.app.tasks)
 test.assertIn('ops.celery.monitor_control', sys.modules)
 test.assertIn('ops.celery.signal_handler', sys.modules)
+if 'celery' in queue.split(','):
+    from terminal.startup import CeleryTerminal
+from tickets.plugins import ticket_plugins
+test.assertIn('view_secret', {plugin.type for plugin in ticket_plugins.all()})
 test.assertFalse({
     'celery.bin.celery', 'prompt_toolkit', 'ops.ansible.runner',
     'audits.serializers', 'terminal.serializers', 'settings.serializers', 'users.serializers',
+    'tickets.serializers', 'accounts.serializers', 'common.serializers.dynamic',
+    'authentication.backends.oidc.backends', 'authentication.backends.radius.backends',
     'ldap', 'django_auth_ldap',
 } & sys.modules.keys())
 

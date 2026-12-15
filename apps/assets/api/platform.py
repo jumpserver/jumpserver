@@ -13,6 +13,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.serializers import ValidationError
 
+from assets.automations.methods import automation_params_serializer
 from assets.const import AllTypes
 from assets.icons import PLATFORM_ICONS, icon_url
 from assets.models import (
@@ -237,13 +238,11 @@ class PlatformAutomationMethodsApi(generics.ListAPIView):
     def automation_methods():
         return AllTypes.get_automation_methods()
 
-    def generate_serializer_fields(self):
-        data = self.automation_methods()
-        fields = {
-            i['id']: i['params_serializer'](label=i['name'])
-            if i['params_serializer'] else None
-            for i in data
-        }
+    def generate_serializer_fields(self) -> dict[str, serializers.Serializer | None]:
+        fields = {}
+        for method in self.automation_methods():
+            serializer = automation_params_serializer(method)
+            fields[method['id']] = serializer(label=method['name']) if serializer else None
         return fields
 
     def get_serializer_class(self):

@@ -18,6 +18,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.translation import gettext as _, gettext_noop
 
+from assets.automations.methods import automation_params_serializer
 from common.const import Status
 from common.db.utils import safe_atomic_db_connection
 from common.tasks import deliver_mail
@@ -28,6 +29,7 @@ from ops.celery.decorator import cancellable_task
 from users.utils import activate_user_language
 
 if TYPE_CHECKING:
+    from assets.models import PlatformAutomation
     from ops.ansible.runner import AdHocRunner, PlaybookRunner, UploadFileRunner
 
 logger = get_logger(__name__)
@@ -443,12 +445,12 @@ class PlaybookPrepareMixin:
     def method_type(cls):
         raise NotImplementedError
 
-    def get_params(self, automation, method_type):
+    def get_params(self, automation: 'PlatformAutomation | None', method_type: str) -> dict:
         method_attr = "{}_method".format(method_type)
         method_params = "{}_params".format(method_type)
         method_id = getattr(automation, method_attr)
         automation_params = getattr(automation, method_params)
-        serializer = self.method_id_meta_mapper[method_id]["params_serializer"]
+        serializer = automation_params_serializer(self.method_id_meta_mapper[method_id])
 
         if serializer is None:
             return {}
@@ -460,7 +462,7 @@ class PlaybookPrepareMixin:
 
         # JSON inventory cannot preserve Ansible unsafe wrappers. Escape after
         # serialization so task parameters and platform defaults stay literal.
-        return escape_jinja2_syntax(params)
+        return {key: escape_jinja2_syntax(value) for key, value in params.items()}
 
     @property
     def platform_automation_methods(self):
