@@ -21289,9 +21289,10 @@ msgstr "강함"
 msgid "Very strong"
 msgstr "매우 강함"
 
-#: users/templates/users/user_otp_enable_bind.html:6
-msgid "Bind one-time password authenticator"
-msgstr "MFA 인증기 연결"
+#: users/templates/users/user_otp_enable_bind.html:4
+#: users/templates/users/user_otp_enable_bind.html:5
+msgid "Bind MFA - Scan with the authenticator app"
+msgstr "MFA 연결 - 인증 앱으로 스캔"
 
 #: users/templates/users/user_otp_enable_bind.html:13
 msgid ""
@@ -21306,9 +21307,10 @@ msgstr ""
 msgid "Six figures"
 msgstr "6자리 숫자"
 
-#: users/templates/users/user_otp_enable_install_app.html:6
-msgid "Install app"
-msgstr "애플리케이션 설치"
+#: users/templates/users/user_otp_enable_install_app.html:4
+#: users/templates/users/user_otp_enable_install_app.html:5
+msgid "Bind MFA - Install the app"
+msgstr "MFA 연결 - 애플리케이션 설치"
 
 #: users/templates/users/user_otp_enable_install_app.html:13
 msgid ""
@@ -21369,25 +21371,27 @@ msgstr "이미 바인딩됨"
 msgid "MFA already bound, disable first, then bound"
 msgstr "MFA가 이미 바인딩되어 있습니다. 먼저 비활성화한 후 다시 바인딩하세요."
 
-#: users/views/profile/otp.py:190
-msgid "OTP enable success"
-msgstr "MFA(OTP) 활성화 성공"
+#: users/templates/users/user_otp_enable_bind.html:8
+msgid "MFA bound successfully"
+msgstr "MFA 연결 완료"
 
-#: users/views/profile/otp.py:191
-msgid "OTP enable success, return login page"
-msgstr "MFA(OTP) 활성화 성공, 로그인 페이지로 돌아갑니다."
+#: users/templates/users/_login_redirect.html:15
+#, python-brace-format
+msgid "Returning to the login page in {seconds}s"
+msgstr "{seconds}초 후 로그인 화면으로 돌아갑니다"
 
-#: users/views/profile/otp.py:233
-msgid "Disable OTP"
-msgstr "가상 MFA(OTP) 비활성화"
+#: users/templates/users/user_verify_mfa.html:4
+#: users/templates/users/user_verify_mfa.html:5
+msgid "Unbind MFA"
+msgstr "MFA 연결 해제"
 
-#: users/views/profile/otp.py:239
-msgid "OTP disable success"
-msgstr "MFA(OTP) 비활성화 성공"
+#: users/templates/users/user_verify_mfa.html:8
+msgid "MFA unbound successfully"
+msgstr "MFA 연결 해제 완료"
 
-#: users/views/profile/otp.py:240
-msgid "OTP disable success, return login page"
-msgstr "MFA(OTP) 비활성화 성공, 로그인 페이지로 돌아갑니다."
+#: users/templates/users/_login_redirect.html:17
+msgid "Sign in now"
+msgstr "지금 로그인"
 
 #: users/views/profile/password.py:33 users/views/profile/password.py:38
 msgid "Password invalid"
@@ -21422,10 +21426,9 @@ msgstr "* 귀하의 비밀번호가 요구 사항을 충족하지 않습니다."
 msgid "* The new password cannot be the last {} passwords"
 msgstr "* 새 비밀번호는 최근 {} 번의 비밀번호 중 하나일 수 없습니다."
 
-#: users/views/profile/reset.py:246
-msgid "Reset password success, return to login page"
-msgstr ""
-"비밀번호 재설정이 성공적으로 완료되었습니다. 로그인 페이지로 돌아갑니다."
+#: users/templates/users/reset_password.html:46
+msgid "Password reset successful"
+msgstr "비밀번호 재설정 완료"
 
 #: xpack/apps.py:12
 msgid "XPACK"

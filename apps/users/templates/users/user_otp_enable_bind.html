@@ -1,7 +1,13 @@
 {% extends 'users/_base_otp.html' %}
 {% load i18n %}
 
-{% block small_title %}{% trans 'Bind one-time password authenticator' %}{% endblock %}
+{% block html_title %}{% trans 'Bind MFA - Scan with the authenticator app' %}{% endblock %}
+{% block small_title %}{% trans 'Bind MFA - Scan with the authenticator app' %}{% endblock %}
+
+{% block form_feedback %}
+    {% trans 'MFA bound successfully' as success_message %}
+    {% include 'users/_login_redirect.html' with interval=5 %}
+{% endblock %}
 
 {% block content %}
     <p>{% trans 'Use the MFA Authenticator application to scan the following qr code for a 6-bit verification code' %}</p>

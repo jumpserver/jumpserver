@@ -21523,9 +21523,10 @@ msgstr "強い"
 msgid "Very strong"
 msgstr "非常に強い"
 
-#: users/templates/users/user_otp_enable_bind.html:6
-msgid "Bind one-time password authenticator"
-msgstr "ワンタイムパスワード認証子のバインド"
+#: users/templates/users/user_otp_enable_bind.html:4
+#: users/templates/users/user_otp_enable_bind.html:5
+msgid "Bind MFA - Scan with the authenticator app"
+msgstr "MFA の設定 - 認証アプリでスキャン"
 
 #: users/templates/users/user_otp_enable_bind.html:13
 msgid ""
@@ -21540,9 +21541,10 @@ msgstr ""
 msgid "Six figures"
 msgstr "6つの数字"
 
-#: users/templates/users/user_otp_enable_install_app.html:6
-msgid "Install app"
-msgstr "アプリのインストール"
+#: users/templates/users/user_otp_enable_install_app.html:4
+#: users/templates/users/user_otp_enable_install_app.html:5
+msgid "Bind MFA - Install the app"
+msgstr "MFA の設定 - アプリのインストール"
 
 #: users/templates/users/user_otp_enable_install_app.html:13
 msgid ""
@@ -21605,25 +21607,27 @@ msgid "MFA already bound, disable first, then bound"
 msgstr ""
 "MFAはすでにバインドされており、最初に無効にしてからバインドされています。"
 
-#: users/views/profile/otp.py:190
-msgid "OTP enable success"
-msgstr "OTP有効化成功"
+#: users/templates/users/user_otp_enable_bind.html:8
+msgid "MFA bound successfully"
+msgstr "MFA の設定が完了しました"
 
-#: users/views/profile/otp.py:191
-msgid "OTP enable success, return login page"
-msgstr "OTP有効化成功、ログインページを返す"
+#: users/templates/users/_login_redirect.html:15
+#, python-brace-format
+msgid "Returning to the login page in {seconds}s"
+msgstr "{seconds} 秒後にログイン画面に戻ります"
 
-#: users/views/profile/otp.py:233
-msgid "Disable OTP"
-msgstr "OTPの無効化"
+#: users/templates/users/user_verify_mfa.html:4
+#: users/templates/users/user_verify_mfa.html:5
+msgid "Unbind MFA"
+msgstr "MFA の連携解除"
 
-#: users/views/profile/otp.py:239
-msgid "OTP disable success"
-msgstr "OTP無効化成功"
+#: users/templates/users/user_verify_mfa.html:8
+msgid "MFA unbound successfully"
+msgstr "MFA の連携を解除しました"
 
-#: users/views/profile/otp.py:240
-msgid "OTP disable success, return login page"
-msgstr "OTP無効化成功、ログインページを返す"
+#: users/templates/users/_login_redirect.html:17
+msgid "Sign in now"
+msgstr "今すぐログイン"
 
 #: users/views/profile/password.py:33 users/views/profile/password.py:38
 msgid "Password invalid"
@@ -21657,9 +21661,9 @@ msgstr "* パスワードが要件を満たしていない"
 msgid "* The new password cannot be the last {} passwords"
 msgstr "* 新しいパスワードを最後の {} パスワードにすることはできません"
 
-#: users/views/profile/reset.py:246
-msgid "Reset password success, return to login page"
-msgstr "パスワードの成功をリセットし、ログインページに戻る"
+#: users/templates/users/reset_password.html:46
+msgid "Password reset successful"
+msgstr "パスワードをリセットしました"
 
 #: xpack/apps.py:12
 msgid "XPACK"

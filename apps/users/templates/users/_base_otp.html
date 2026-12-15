@@ -3,7 +3,7 @@
 
 {% block body_class %}otp-page{% endblock %}
 {% block custom_head_css_js %}
-    <link href="{% static 'css/login-style.css' %}?v=5" rel="stylesheet">
+    <link href="{% static 'css/login-style.css' %}?v=7" rel="stylesheet">
 {% endblock %}
 
 {% block body %}
@@ -19,6 +19,7 @@
                 {% if form.otp_code.errors %}
                     <div class="text-danger" role="alert">{{ form.otp_code.errors.as_text }}</div>
                 {% endif %}
+                {% block form_feedback %}{% endblock %}
                 <button type="submit" class="btn-transparent">{% trans 'Next' %}</button>
             </form>
         {% endblock %}

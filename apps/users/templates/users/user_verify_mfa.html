@@ -1,8 +1,12 @@
 {% extends 'users/_base_otp.html' %}
 {% load static i18n %}
 
-{% block small_title %}
-    {% if title %}{{ title }}{% else %}{% trans 'Authenticate' %}{% endif %}
+{% block html_title %}{% trans 'Unbind MFA' %}{% endblock %}
+{% block small_title %}{% trans 'Unbind MFA' %}{% endblock %}
+
+{% block form_feedback %}
+    {% trans 'MFA unbound successfully' as success_message %}
+    {% include 'users/_login_redirect.html' with interval=5 %}
 {% endblock %}
 
 {% block content %}

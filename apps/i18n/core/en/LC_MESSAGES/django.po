@@ -21526,9 +21526,10 @@ msgstr "Strong"
 msgid "Very strong"
 msgstr "Very strong"
 
-#: users/templates/users/user_otp_enable_bind.html:6
-msgid "Bind one-time password authenticator"
-msgstr "Bind MFA authenticator"
+#: users/templates/users/user_otp_enable_bind.html:4
+#: users/templates/users/user_otp_enable_bind.html:5
+msgid "Bind MFA - Scan with the authenticator app"
+msgstr "Bind MFA - Scan with the authenticator app"
 
 #: users/templates/users/user_otp_enable_bind.html:13
 msgid ""
@@ -21543,9 +21544,10 @@ msgstr ""
 msgid "Six figures"
 msgstr "6-digit number"
 
-#: users/templates/users/user_otp_enable_install_app.html:6
-msgid "Install app"
-msgstr "Install the app"
+#: users/templates/users/user_otp_enable_install_app.html:4
+#: users/templates/users/user_otp_enable_install_app.html:5
+msgid "Bind MFA - Install the app"
+msgstr "Bind MFA - Install the app"
 
 #: users/templates/users/user_otp_enable_install_app.html:13
 msgid ""
@@ -21608,25 +21610,27 @@ msgstr "Already bound"
 msgid "MFA already bound, disable first, then bound"
 msgstr "MFA(OTP) is already bound. Please disable it before binding again."
 
-#: users/views/profile/otp.py:190
-msgid "OTP enable success"
-msgstr "MFA(OTP) enabled successfully"
+#: users/templates/users/user_otp_enable_bind.html:8
+msgid "MFA bound successfully"
+msgstr "MFA bound successfully"
 
-#: users/views/profile/otp.py:191
-msgid "OTP enable success, return login page"
-msgstr "MFA(OTP) enabled successfully. Return to the login page."
+#: users/templates/users/_login_redirect.html:15
+#, python-brace-format
+msgid "Returning to the login page in {seconds}s"
+msgstr "Returning to the login page in {seconds}s"
 
-#: users/views/profile/otp.py:233
-msgid "Disable OTP"
-msgstr "Disable virtual MFA(OTP)"
+#: users/templates/users/user_verify_mfa.html:4
+#: users/templates/users/user_verify_mfa.html:5
+msgid "Unbind MFA"
+msgstr "Unbind MFA"
 
-#: users/views/profile/otp.py:239
-msgid "OTP disable success"
-msgstr "MFA(OTP) disabled successfully"
+#: users/templates/users/user_verify_mfa.html:8
+msgid "MFA unbound successfully"
+msgstr "MFA unbound successfully"
 
-#: users/views/profile/otp.py:240
-msgid "OTP disable success, return login page"
-msgstr "MFA(OTP) disabled successfully. Return to the login page."
+#: users/templates/users/_login_redirect.html:17
+msgid "Sign in now"
+msgstr "Sign in now"
 
 #: users/views/profile/password.py:33 users/views/profile/password.py:38
 msgid "Password invalid"
@@ -21662,9 +21666,9 @@ msgstr "* Your password does not meet the requirements"
 msgid "* The new password cannot be the last {} passwords"
 msgstr "* The new password cannot be one of the last {} passwords"
 
-#: users/views/profile/reset.py:246
-msgid "Reset password success, return to login page"
-msgstr "Password reset successful. Returning to the login page."
+#: users/templates/users/reset_password.html:46
+msgid "Password reset successful"
+msgstr "Password reset successful"
 
 #: xpack/apps.py:12
 msgid "XPACK"

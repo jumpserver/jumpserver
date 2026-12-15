@@ -1,0 +1,115 @@
+{% load i18n %}
+{% trans 'Please try again' as retry_message %}
+<div class="text-danger m-b-sm" role="alert" hidden></div>
+<template>
+    <div class="auth-submit-success">
+        <svg class="auth-success-icon" width="64" height="64" viewBox="0 0 64 64" fill="none"
+             stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+            <circle cx="32" cy="32" r="30" stroke-opacity=".16"/>
+            <circle class="auth-success-ring" cx="32" cy="32" r="30" pathLength="100" stroke-dasharray="100"
+                    transform="rotate(-90 32 32)" style="animation-duration: {{ interval }}s"/>
+            <circle cx="32" cy="32" r="24" stroke="none" fill="currentColor" fill-opacity=".1"/>
+            <path d="m21 32 7.5 7.5L43 25" stroke-linejoin="round" stroke-width="3.5"/>
+        </svg>
+        <h2 tabindex="-1">{{ success_message }}</h2>
+        <div role="timer" data-countdown="{% trans 'Returning to the login page in {seconds}s' %}"></div>
+        <a href="{% url 'authentication:login' %}">
+            {% trans 'Sign in now' %}
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                 stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 10h14m-6-6 6 6-6 6"/>
+            </svg>
+        </a>
+    </div>
+</template>
+<script>
+    (function () {
+        const template = document.currentScript.previousElementSibling;
+        const error = template.previousElementSibling;
+        const form = template.closest('form');
+        const retryMessage = '{{ retry_message|escapejs }}';
+
+        function showSuccess() {
+            const card = form.closest('.auth-page-card');
+            const content = template.content;
+            const countdown = content.querySelector('[data-countdown]');
+            const login = content.querySelector('a');
+            const heading = content.querySelector('h2');
+            let remaining = {{ interval }};
+
+            function updateCountdown() {
+                countdown.textContent = countdown.dataset.countdown.replace('{seconds}', remaining);
+            }
+
+            form.reset();
+            updateCountdown();
+            card.replaceChildren(content);
+            document.title = heading.textContent;
+            heading.focus();
+            {% if encrypt_passwords %}
+            history.replaceState(null, '', location.pathname);
+            {% endif %}
+            const timer = setInterval(() => {
+                remaining -= 1;
+                if (remaining <= 0) {
+                    clearInterval(timer);
+                    window.location.replace(login.href);
+                } else {
+                    updateCountdown();
+                }
+            }, 1000);
+            login.addEventListener('click', event => {
+                event.preventDefault();
+                clearInterval(timer);
+                window.location.replace(login.href);
+            });
+        }
+
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            const submit = form.querySelector('button[type="submit"]');
+            if (!submit || submit.disabled) return;
+            submit.disabled = true;
+            error.hidden = true;
+
+            try {
+                const data = new FormData(form);
+                {% if encrypt_passwords %}
+                for (const name of ['new_password', 'confirm_password']) {
+                    data.set(name, encryptPassword(data.get(name)));
+                }
+                {% endif %}
+                const response = await fetch(form.action, {
+                    method: 'POST',
+                    redirect: 'manual',
+                    headers: {'X-Requested-With': 'XMLHttpRequest'},
+                    body: new URLSearchParams(data)
+                });
+                if (response.type === 'opaqueredirect') {
+                    // Re-run the page's session and MFA checks as a navigation.
+                    window.location.replace(form.action);
+                    return;
+                }
+                const result = await response.json();
+                if (response.ok && result.success === true) {
+                    showSuccess();
+                    return;
+                }
+                const errors = result.errors || {};
+                error.textContent = Object.values(errors).flat().join(' ') || result.detail || retryMessage;
+                if (result.token_invalid) {
+                    form.reset();
+                    form.replaceWith(error);
+                    error.hidden = false;
+                    return;
+                }
+                const [field] = Object.keys(errors);
+                if (field) form.elements.namedItem(field)?.focus();
+            } catch {
+                error.textContent = retryMessage;
+            }
+            error.hidden = false;
+            submit.disabled = false;
+        });
+    })();
+</script>

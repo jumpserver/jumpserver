@@ -6,6 +6,7 @@ import time
 
 from django.conf import settings
 from django.core.cache import cache
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, reverse
 from django.urls import reverse_lazy
 from django.views.generic import FormView, RedirectView
@@ -18,10 +19,11 @@ from common.auth.cache import (
     PASSWORD_PREVIEW_USER_SEND_AT_KEY, get_password_preview,
 )
 from common.const.choices import COUNTRY_CALLING_CODES
-from common.utils import FlashMessageUtil, get_object_or_none, random_string
+from common.utils import get_object_or_none, random_string
 from common.utils.verify_code import SendAndVerifyCodeUtil
 from users.notifications import ResetPasswordSuccessMsg
 from users.serializers import SmsUserSerializer
+from .base import LoginRedirectFormView
 from ... import forms
 from ...models import User
 from ...utils import check_password_rules, get_password_check_rules
@@ -173,7 +175,7 @@ class UserForgotPasswordView(FormView):
         return redirect(self.get_redirect_url(user))
 
 
-class UserResetPasswordView(FormView):
+class UserResetPasswordView(LoginRedirectFormView):
     template_name = 'users/reset_password.html'
     form_class = forms.UserTokenResetPasswordForm
 
@@ -196,12 +198,14 @@ class UserResetPasswordView(FormView):
             context['password_check_rules'] = check_rules
         return context
 
-    def form_valid(self, form):
+    def form_valid(self, form: forms.UserTokenResetPasswordForm) -> HttpResponse:
         token = self.request.GET.get('token')
         user = User.validate_reset_password_token(token)
         if not user:
             error = _('Token invalid or expired')
             form.add_error('new_password', error)
+            if self.is_ajax:
+                return JsonResponse({'errors': form.errors, 'token_invalid': True}, status=400)
             return self.form_invalid(form)
 
         if not user.can_update_password():
@@ -236,15 +240,4 @@ class UserResetPasswordView(FormView):
         if lang:
             user.lang = lang
         ResetPasswordSuccessMsg(user, self.request).publish_async()
-        url = self.get_redirect_url()
-        return redirect(url)
-
-    @staticmethod
-    def get_redirect_url():
-        message_data = {
-            'title': _('Reset password success'),
-            'message': _('Reset password success, return to login page'),
-            'redirect_url': reverse('authentication:login'),
-            'auto_redirect': True,
-        }
-        return FlashMessageUtil.gen_message_url(message_data)
+        return super().form_valid(form)

@@ -20861,9 +20861,10 @@ msgstr "強"
 msgid "Very strong"
 msgstr "很強"
 
-#: users/templates/users/user_otp_enable_bind.html:6
-msgid "Bind one-time password authenticator"
-msgstr "綁定MFA驗證器"
+#: users/templates/users/user_otp_enable_bind.html:4
+#: users/templates/users/user_otp_enable_bind.html:5
+msgid "Bind MFA - Scan with the authenticator app"
+msgstr "綁定 MFA - 驗證器掃碼"
 
 #: users/templates/users/user_otp_enable_bind.html:13
 msgid ""
@@ -20876,9 +20877,10 @@ msgstr "使用 MFA 驗證器應用掃描以下二維碼，取得6位驗證碼"
 msgid "Six figures"
 msgstr "6 位數字"
 
-#: users/templates/users/user_otp_enable_install_app.html:6
-msgid "Install app"
-msgstr "安裝應用"
+#: users/templates/users/user_otp_enable_install_app.html:4
+#: users/templates/users/user_otp_enable_install_app.html:5
+msgid "Bind MFA - Install the app"
+msgstr "綁定 MFA - 安裝應用"
 
 #: users/templates/users/user_otp_enable_install_app.html:13
 msgid ""
@@ -20935,25 +20937,27 @@ msgstr "已經綁定"
 msgid "MFA already bound, disable first, then bound"
 msgstr "MFA(OTP) 已經綁定，請先禁用，再綁定"
 
-#: users/views/profile/otp.py:190
-msgid "OTP enable success"
-msgstr "MFA(OTP) 啟用成功"
+#: users/templates/users/user_otp_enable_bind.html:8
+msgid "MFA bound successfully"
+msgstr "MFA 綁定成功"
 
-#: users/views/profile/otp.py:191
-msgid "OTP enable success, return login page"
-msgstr "MFA(OTP) 啟用成功，返回到登入頁面"
+#: users/templates/users/_login_redirect.html:15
+#, python-brace-format
+msgid "Returning to the login page in {seconds}s"
+msgstr "{seconds} 秒後自動返回登入頁面"
 
-#: users/views/profile/otp.py:233
-msgid "Disable OTP"
-msgstr "禁用虛擬 MFA(OTP)"
+#: users/templates/users/user_verify_mfa.html:4
+#: users/templates/users/user_verify_mfa.html:5
+msgid "Unbind MFA"
+msgstr "解除綁定 MFA"
 
-#: users/views/profile/otp.py:239
-msgid "OTP disable success"
-msgstr "MFA(OTP) 禁用成功"
+#: users/templates/users/user_verify_mfa.html:8
+msgid "MFA unbound successfully"
+msgstr "MFA 已解除綁定"
 
-#: users/views/profile/otp.py:240
-msgid "OTP disable success, return login page"
-msgstr "MFA(OTP) 禁用成功，返回登入頁面"
+#: users/templates/users/_login_redirect.html:17
+msgid "Sign in now"
+msgstr "立即登入"
 
 #: users/views/profile/password.py:33 users/views/profile/password.py:38
 msgid "Password invalid"
@@ -20985,9 +20989,9 @@ msgstr "* 您的密碼不符合要求"
 msgid "* The new password cannot be the last {} passwords"
 msgstr "* 新密碼不能是最近 {} 次的密碼"
 
-#: users/views/profile/reset.py:246
-msgid "Reset password success, return to login page"
-msgstr "重設密碼成功，返回到登入頁面"
+#: users/templates/users/reset_password.html:46
+msgid "Password reset successful"
+msgstr "密碼重設成功"
 
 #: xpack/apps.py:12
 msgid "XPACK"

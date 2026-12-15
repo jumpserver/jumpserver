@@ -257,6 +257,56 @@ fieldset[disabled] .btn-login.active {
     border-color: var(--auth-danger);
 }
 
+.auth-submit-success {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    color: var(--auth-text-secondary);
+    font-size: 14px;
+    line-height: 1.6;
+    text-align: center;
+    text-wrap: balance;
+    font-variant-numeric: tabular-nums;
+}
+
+.auth-success-icon {
+    color: var(--primary-color);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .auth-success-ring {
+        animation: auth-countdown linear forwards;
+    }
+}
+
+@keyframes auth-countdown {
+    to { stroke-dashoffset: 100; }
+}
+
+.auth-page-card .auth-submit-success h2 {
+    margin: 20px 0 8px;
+    font-size: 22px;
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--auth-text);
+    outline: none;
+}
+
+.auth-page-card .auth-submit-success a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--login-control-height);
+    margin-top: 16px;
+    color: color-mix(in srgb, var(--primary-color) 68%, var(--auth-text));
+    font-weight: 500;
+}
+
+.auth-submit-success a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
 .contact-form #contact-submit {
     border: none;
     padding: 15px 0;
