@@ -3,6 +3,7 @@
 
 from django.urls import path
 from django.conf import settings
+from django.utils.module_loading import import_string
 
 from .. import api
 
@@ -14,9 +15,8 @@ urlpatterns = [
 ]
 
 if settings.XPACK_ENABLED and settings.JUMPWAF_SSO_ENABLED:
-    from xpack.plugins.jumpwaf.api import JumpWAFConsoleSSO
-
-    urlpatterns.append(path('jumpwaf/sso/', JumpWAFConsoleSSO.as_view(), name='jumpwaf-sso'))
+    gateway_sso = import_string('xpack.plugins.jumpwaf.api.JumpWAFConsoleSSO')
+    urlpatterns.append(path('jumpwaf/sso/', gateway_sso.as_view(), name='jumpwaf-sso'))
 
 if settings.XPACK_ENABLED and settings.JDMC_ENABLED:
     from xpack.plugins.jdmc.api import JdmcSSOTokenAPI
