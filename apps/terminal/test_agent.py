@@ -1890,7 +1890,7 @@ class AgentBoundaryTests(TestCase):
         self.assertEqual(response.status_code, status, response.data)
         return response.data
 
-    def test_audit_metadata_exposes_search_filters_and_sorting(self):
+    def test_audit_metadata_exposes_search_filters_and_sorting(self) -> None:
         for kind, statuses in (
             ('sessions', AgentSessionStatus.values), ('actions', AgentActionStatus.values),
         ):
@@ -1903,6 +1903,7 @@ class AgentBoundaryTests(TestCase):
             self.assertIn('date_created', [field['name'] for field in data['ordering']['fields']])
             for field in ('asset_name', 'asset_address', 'account_name'):
                 self.assertIn(field, data['actions']['GET'])
+                self.assertEqual(field in data['filters'], kind == 'sessions')
             self.assertNotIn('capability', data['actions']['GET'])
         self.assertIn('kind', data['filters'])
         self.assertIn('session_id', data['filters'])
@@ -2014,6 +2015,25 @@ class AgentBoundaryTests(TestCase):
         self.assertEqual(by_date['count'], 1)
         by_search = self.audit_api('actions', {'search': 'execute_command'})
         self.assertEqual(by_search['count'], 1)
+
+    def test_audit_session_search_uses_recorded_names_and_address(self) -> None:
+        self.session.requested.update(
+            asset_name='Production host', asset_address='192.0.2.10',
+            account=str(uuid.uuid4()), account_name='Deploy user',
+        )
+        self.session.save(update_fields=['requested'])
+        for field, value, part in (
+            ('user_display', self.session.user_display, self.user.username),
+            ('asset_name', 'Production host', 'prod'),
+            ('asset_address', '192.0.2.10', '192.0.2'),
+            ('account_name', 'Deploy user', 'deploy'),
+        ):
+            with self.subTest(field=field):
+                self.assertEqual(self.audit_api('sessions', {field: value})['count'], 1)
+                self.assertEqual(self.audit_api('sessions', {field: part})['count'], 0)
+                self.assertEqual(self.audit_api('sessions', {f'{field}__icontains': part})['count'], 1)
+                self.assertEqual(self.audit_api('sessions', {f'{field}__icontains': 'missing'})['count'], 0)
+                self.assertEqual(self.audit_api('sessions', {'search': part})['count'], 1)
 
     def test_audit_session_queries_filter_requested_fields_and_dates(self):
         older = timezone.now() - timedelta(days=2)
