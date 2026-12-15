@@ -16791,6 +16791,46 @@ msgstr "部署应用提供者需要 SSH 协议"
 msgid "Provider terminal must be Panda"
 msgstr "应用提供者的终端必须为 Panda"
 
+#: terminal/automations/deploy_app_provider/__init__.py:182
+#, python-format
+msgid "Preparing image %(image)s"
+msgstr "正在准备镜像 %(image)s"
+
+#: terminal/automations/deploy_app_provider/__init__.py:187
+#, python-format
+msgid "Offline images ready (%(size).2f MiB)"
+msgstr "离线镜像已就绪（%(size).2f MiB）"
+
+#: terminal/automations/deploy_app_provider/__init__.py:221
+#: terminal/tasks.py:181
+msgid "Publish virtual app"
+msgstr "发布虚拟应用"
+
+#: terminal/automations/deploy_app_provider/__init__.py:222
+#, python-format
+msgid "Target: %(app)s %(version)s → %(provider)s"
+msgstr "目标：%(app)s %(version)s → %(provider)s"
+
+#: terminal/automations/deploy_app_provider/__init__.py:236
+msgid ""
+"Sending files to the Ansible executor. Large images may take a few minutes."
+msgstr "正在向 Ansible 执行器传输文件，较大的镜像可能需要几分钟。"
+
+#: terminal/automations/deploy_app_provider/__init__.py:263
+#, python-format
+msgid "Virtual app publication error: %(error)s"
+msgstr "虚拟应用发布异常：%(error)s"
+
+#: terminal/automations/deploy_app_provider/__init__.py:285
+#, python-format
+msgid "✓ %(provider)s: published %(app)s %(version)s"
+msgstr "✓ %(provider)s：已发布 %(app)s %(version)s"
+
+#: terminal/automations/deploy_app_provider/__init__.py:287
+#, python-format
+msgid "✗ %(provider)s: failed to publish %(app)s %(version)s"
+msgstr "✗ %(provider)s：发布 %(app)s %(version)s 失败"
+
 #: terminal/automations/deploy_applet_host/__init__.py:111
 msgid "Applet host terminal must be Tinker"
 msgstr "应用主机的终端必须为 Tinker"
@@ -18062,6 +18102,14 @@ msgstr "在应用发布机上部署 Panda 运行环境"
 msgid "Application provider deployment failed; see the Ansible task log"
 msgstr "应用提供者部署失败，请查看 Ansible 任务日志"
 
+#: terminal/tasks.py:183
+msgid "Publish a virtual app on an application provider"
+msgstr "在应用发布机上发布虚拟应用"
+
+#: terminal/tasks.py:188
+msgid "Virtual app publication failed. Check the task log for details."
+msgstr "虚拟应用发布失败，请查看任务日志。"
+
 #: terminal/tasks.py:187
 msgid "Publish all virtual apps"
 msgstr "发布所有虚拟应用"
@@ -18069,6 +18117,11 @@ msgstr "发布所有虚拟应用"
 #: terminal/tasks.py:189
 msgid "Publish all virtual applications on an application provider"
 msgstr "在应用发布机上发布所有虚拟应用"
+
+#: terminal/tasks.py:231
+#, python-format
+msgid "Virtual app publication failed for deployments: %(ids)s"
+msgstr "以下部署任务未能发布虚拟应用：%(ids)s"
 
 #: terminal/tasks.py:243
 msgid "Install applet"
