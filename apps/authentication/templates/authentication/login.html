@@ -137,7 +137,8 @@
             color: var(--auth-text);
         }
 
-        .login-language-menu {
+        .login-language-menu,
+        .more-login-menu {
             --bs-position: end;
             min-width: 168px;
             max-height: clamp(120px, 100vh - 200px, 60vh);
@@ -150,7 +151,7 @@
             box-shadow: var(--auth-menu-shadow);
         }
 
-        .login-language-menu .dropdown-item {
+        :is(.login-language-menu, .more-login-menu) .dropdown-item {
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -162,8 +163,7 @@
             white-space: nowrap;
         }
 
-        .login-language-menu .dropdown-item:hover,
-        .login-language-menu .dropdown-item:focus {
+        :is(.login-language-menu, .more-login-menu) .dropdown-item:is(:hover, :focus) {
             background: var(--auth-surface-hover);
             color: var(--auth-text);
             text-decoration: none;
@@ -184,13 +184,16 @@
             margin-top: 12px;
         }
 
+        .more-login-items > * {
+            flex: 1 1 calc((100% - 16px) / 3);
+            min-width: 0;
+        }
+
         .more-login-items .more-login-item {
             display: flex;
-            flex: 1 1 max(108px, calc((100% - 16px) / 3));
             align-items: center;
             justify-content: center;
             gap: 10px;
-            min-width: 0;
             min-height: var(--login-control-height);
             padding: 5px 8px;
             border: 1px solid var(--auth-border);
@@ -205,7 +208,7 @@
             transition: background-color .15s, border-color .15s;
         }
 
-        .more-login-items .more-login-item:is(:hover, :focus-visible) {
+        .more-login-items .more-login-item:is(:hover, :focus-visible, [aria-expanded="true"]) {
             border-color: var(--auth-border-strong);
             background: var(--auth-surface-hover);
             text-decoration: none;
@@ -216,11 +219,34 @@
             outline-offset: 2px;
         }
 
-        #login-form .more-login-item img {
+        #login-form .more-login-items img {
             flex: none;
             object-fit: contain;
             padding: 0;
             background: transparent;
+        }
+
+        #more-login-toggle {
+            display: flex !important; /* Override Bootstrap's .show while open. */
+            width: 100%;
+            height: 100%;
+        }
+
+        .more-login-menu {
+            width: max-content;
+            max-width: min(260px, 100vw - 32px);
+            max-height: min(320px, 100vh - 32px);
+        }
+
+        .more-login-menu .dropdown-item {
+            justify-content: flex-start;
+            gap: 10px;
+            height: auto;
+            min-height: 36px;
+            padding-block: 6px;
+            font-size: 13px;
+            white-space: normal;
+            overflow-wrap: anywhere;
         }
 
         .right-image {
@@ -373,6 +399,12 @@
         }
 
         @media (max-width: 480px) {
+            .more-login-items .more-login-item {
+                gap: 5px;
+                padding-inline: 3px;
+                font-size: 12px;
+            }
+
             .form-mobile .auth-theme-menu {
                 right: auto;
                 left: 50%;
@@ -539,11 +571,36 @@
                             </div>
                             <div class="more-login-items">
                                 {% for method in auth_methods %}
-                                    <a href="{{ method.url }}" class="more-login-item">
-                                        <img src="{{ method.logo }}" height="16" width="16" alt=""/>
-                                        <span>{{ method.name }}</span>
-                                    </a>
+                                    {% if auth_methods|length <= 6 or forloop.counter <= 5 %}
+                                        <a href="{{ method.url }}" class="more-login-item">
+                                            <img src="{{ method.logo }}" height="16" width="16" alt=""/>
+                                            <span>{{ method.name }}</span>
+                                        </a>
+                                    {% endif %}
                                 {% endfor %}
+                                {% if auth_methods|length > 6 %}
+                                    <div class="dropdown dropend">
+                                        <button type="button" class="more-login-item" id="more-login-toggle"
+                                                data-bs-toggle="dropdown" data-bs-offset="0,8"
+                                                aria-label="{% trans 'More login methods' %}"
+                                                aria-expanded="false" aria-controls="more-login-menu">
+                                            <svg width="20" height="16" viewBox="0 0 20 16" fill="currentColor" aria-hidden="true">
+                                                <circle cx="4" cy="8" r="1.6"/>
+                                                <circle cx="10" cy="8" r="1.6"/>
+                                                <circle cx="16" cy="8" r="1.6"/>
+                                            </svg>
+                                        </button>
+                                        <div class="dropdown-menu more-login-menu" id="more-login-menu"
+                                             aria-labelledby="more-login-toggle">
+                                            {% for method in auth_methods|slice:"5:" %}
+                                                <a href="{{ method.url }}" class="dropdown-item">
+                                                    <img src="{{ method.logo }}" height="16" width="16" alt=""/>
+                                                    <span>{{ method.name }}</span>
+                                                </a>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                {% endif %}
                             </div>
                         </div>
                     {% endif %}
