@@ -15494,6 +15494,45 @@ msgstr "默认连接打开方式"
 msgid "Theme"
 msgstr "主题"
 
+#: templates/_theme_switcher.html:2
+msgctxt "theme"
+msgid "Light"
+msgstr "明亮模式"
+
+#: templates/_theme_switcher.html:3
+msgctxt "theme"
+msgid "Dark"
+msgstr "暗黑模式"
+
+#: templates/_theme_switcher.html:4
+msgctxt "theme"
+msgid "System"
+msgstr "跟随系统"
+
+#: authentication/templates/authentication/passkey.html:38
+msgid "This browser does not support passkeys."
+msgstr "当前浏览器不支持通行密钥。"
+
+#: authentication/templates/authentication/passkey.html:39
+msgid "Passkey autofill is unavailable. Select a passkey manually."
+msgstr "无法自动填充通行密钥，请手动选择。"
+
+#: authentication/templates/authentication/passkey.html:40
+msgid "No passkey is available for sign-in."
+msgstr "没有可用于登录的通行密钥。"
+
+#: authentication/templates/authentication/passkey.html:41
+msgid "Unable to load the passkey form. Please reload the page."
+msgstr "无法加载通行密钥表单，请刷新页面。"
+
+#: authentication/templates/authentication/login_ukey.html:151
+msgid "UKey method not found"
+msgstr "未找到 UKey 方法"
+
+#: authentication/templates/authentication/login_ukey.html:152
+msgid "The UKey SDK script URL is not configured."
+msgstr "未配置 UKey SDK 脚本地址。"
+
 #: settings/serializers/luna.py:34 users/serializers/preference/luna.py:41
 msgid "RDP resolution"
 msgstr "RDP 分辨率"

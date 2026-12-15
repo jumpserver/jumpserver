@@ -16197,6 +16197,45 @@ msgstr "Способ открытия подключения по умолчан
 msgid "Theme"
 msgstr "Тема"
 
+#: templates/_theme_switcher.html:2
+msgctxt "theme"
+msgid "Light"
+msgstr "Светлый режим"
+
+#: templates/_theme_switcher.html:3
+msgctxt "theme"
+msgid "Dark"
+msgstr "Тёмный режим"
+
+#: templates/_theme_switcher.html:4
+msgctxt "theme"
+msgid "System"
+msgstr "Следовать системе"
+
+#: authentication/templates/authentication/passkey.html:38
+msgid "This browser does not support passkeys."
+msgstr "Этот браузер не поддерживает ключи доступа."
+
+#: authentication/templates/authentication/passkey.html:39
+msgid "Passkey autofill is unavailable. Select a passkey manually."
+msgstr "Автозаполнение недоступно. Выберите ключ доступа вручную."
+
+#: authentication/templates/authentication/passkey.html:40
+msgid "No passkey is available for sign-in."
+msgstr "Нет доступных ключей для входа."
+
+#: authentication/templates/authentication/passkey.html:41
+msgid "Unable to load the passkey form. Please reload the page."
+msgstr "Не удалось загрузить форму входа с ключом доступа. Обновите страницу."
+
+#: authentication/templates/authentication/login_ukey.html:151
+msgid "UKey method not found"
+msgstr "Метод UKey не найден"
+
+#: authentication/templates/authentication/login_ukey.html:152
+msgid "The UKey SDK script URL is not configured."
+msgstr "URL скрипта UKey SDK не настроен."
+
 #: settings/serializers/luna.py:34 users/serializers/preference/luna.py:41
 msgid "RDP resolution"
 msgstr "Разрешение RDP"
@@ -19542,7 +19581,7 @@ msgstr "Начало"
 #: tickets/templates/tickets/approve_check_password.html:43
 #: tickets/workflow/const.py:13
 msgid "Approval"
-msgstr "Согласен"
+msgstr "Одобрить"
 
 #: tickets/models/workflow.py:87
 #, python-brace-format

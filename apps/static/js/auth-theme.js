@@ -230,6 +230,11 @@
 
     if (typeof global.addEventListener === 'function') {
         global.addEventListener('storage', handleStorageChange);
+        global.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                applyTheme(getStoredPreference());
+            }
+        });
     }
 
     if (global.document) {

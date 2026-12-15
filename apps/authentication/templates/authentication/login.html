@@ -14,7 +14,7 @@
     <!-- Stylesheets -->
     <link href="{% static 'css/login-style.css' %}?v=5" rel="stylesheet">
     <link href="{% static 'css/jumpserver.css' %}" rel="stylesheet">
-    <script src="{% static 'js/jumpserver.js' %}?v=11"></script>
+    <script src="{% static 'js/jumpserver.js' %}?v=12"></script>
 
     <style>
         .help-block {
@@ -376,6 +376,13 @@
         }
 
         @media (max-width: 480px) {
+            .form-mobile .auth-theme-menu {
+                right: auto;
+                left: 50%;
+                width: max-content;
+                transform: translateX(-50%);
+            }
+
             .login-mfa {
                 grid-template-columns: minmax(0, 1fr);
                 row-gap: var(--login-form-gap);

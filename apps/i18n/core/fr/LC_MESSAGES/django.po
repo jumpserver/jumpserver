@@ -16375,6 +16375,45 @@ msgstr "Mode d’ouverture des connexions par défaut"
 msgid "Theme"
 msgstr "Thème"
 
+#: templates/_theme_switcher.html:2
+msgctxt "theme"
+msgid "Light"
+msgstr "Mode clair"
+
+#: templates/_theme_switcher.html:3
+msgctxt "theme"
+msgid "Dark"
+msgstr "Mode sombre"
+
+#: templates/_theme_switcher.html:4
+msgctxt "theme"
+msgid "System"
+msgstr "Suivre le système"
+
+#: authentication/templates/authentication/passkey.html:38
+msgid "This browser does not support passkeys."
+msgstr "Ce navigateur ne prend pas en charge les clés d’accès."
+
+#: authentication/templates/authentication/passkey.html:39
+msgid "Passkey autofill is unavailable. Select a passkey manually."
+msgstr "La saisie automatique est indisponible. Sélectionnez une clé d’accès manuellement."
+
+#: authentication/templates/authentication/passkey.html:40
+msgid "No passkey is available for sign-in."
+msgstr "Aucune clé d’accès n’est disponible pour la connexion."
+
+#: authentication/templates/authentication/passkey.html:41
+msgid "Unable to load the passkey form. Please reload the page."
+msgstr "Impossible de charger le formulaire de clé d’accès. Rechargez la page."
+
+#: authentication/templates/authentication/login_ukey.html:151
+msgid "UKey method not found"
+msgstr "Méthode UKey introuvable"
+
+#: authentication/templates/authentication/login_ukey.html:152
+msgid "The UKey SDK script URL is not configured."
+msgstr "L’URL du script du SDK UKey n’est pas configurée."
+
 #: settings/serializers/luna.py:34 users/serializers/preference/luna.py:41
 msgid "RDP resolution"
 msgstr "Résolution RDP"
@@ -19762,7 +19801,7 @@ msgstr "Début"
 #: tickets/templates/tickets/approve_check_password.html:43
 #: tickets/workflow/const.py:13
 msgid "Approval"
-msgstr "Approbation"
+msgstr "Approuver"
 
 #: tickets/models/workflow.py:87
 #, python-brace-format

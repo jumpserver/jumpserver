@@ -4753,7 +4753,7 @@ msgstr "Control de acceso"
 #: terminal/const.py:15 tickets/const.py:52
 #: tickets/templates/tickets/approve_check_password.html:47
 msgid "Reject"
-msgstr "Denegado"
+msgstr "Rechazar"
 
 #: acls/const.py:7 acls/models/login_asset_acl.py:27 audits/const.py:35
 #: terminal/const.py:13
@@ -9017,7 +9017,7 @@ msgstr "Su contraseña ha expirado; modifíquela antes de iniciar sesión."
 
 #: authentication/forms.py:35
 msgid "Auto-login"
-msgstr "Inicio de sesión automático."
+msgstr "Inicio de sesión automático"
 
 #: authentication/forms.py:60
 msgid "Application reason (optional)"
@@ -16364,6 +16364,45 @@ msgstr "Modo predeterminado de apertura de conexiones"
 msgid "Theme"
 msgstr "Tema"
 
+#: templates/_theme_switcher.html:2
+msgctxt "theme"
+msgid "Light"
+msgstr "Modo claro"
+
+#: templates/_theme_switcher.html:3
+msgctxt "theme"
+msgid "Dark"
+msgstr "Modo oscuro"
+
+#: templates/_theme_switcher.html:4
+msgctxt "theme"
+msgid "System"
+msgstr "Seguir el sistema"
+
+#: authentication/templates/authentication/passkey.html:38
+msgid "This browser does not support passkeys."
+msgstr "Este navegador no admite claves de acceso."
+
+#: authentication/templates/authentication/passkey.html:39
+msgid "Passkey autofill is unavailable. Select a passkey manually."
+msgstr "El autocompletado no está disponible. Seleccione una clave de acceso manualmente."
+
+#: authentication/templates/authentication/passkey.html:40
+msgid "No passkey is available for sign-in."
+msgstr "No hay ninguna clave de acceso disponible para iniciar sesión."
+
+#: authentication/templates/authentication/passkey.html:41
+msgid "Unable to load the passkey form. Please reload the page."
+msgstr "No se pudo cargar el formulario de claves de acceso. Vuelva a cargar la página."
+
+#: authentication/templates/authentication/login_ukey.html:151
+msgid "UKey method not found"
+msgstr "No se encontró el método de UKey"
+
+#: authentication/templates/authentication/login_ukey.html:152
+msgid "The UKey SDK script URL is not configured."
+msgstr "No se ha configurado la URL del script del SDK de UKey."
+
 #: settings/serializers/luna.py:34 users/serializers/preference/luna.py:41
 msgid "RDP resolution"
 msgstr "Resolución RDP"
@@ -17532,21 +17571,21 @@ msgstr "Activar MFA (OTP)"
 #: templates/_mfa_login_field.html:39
 #: users/templates/users/forgot_password.html:101
 msgid "Send"
-msgstr "Esperando:"
+msgstr "Enviar"
 
 #: templates/_mfa_login_field.html:153
 #: users/templates/users/forgot_password.html:176
 msgid "Wait: "
-msgstr "El código de verificación ha sido enviado"
+msgstr "Espera: "
 
 #: templates/_mfa_login_field.html:163 terminal/agent_views.py:154
 #: users/templates/users/forgot_password.html:192
 msgid "The verification code has been sent"
-msgstr "Página principal"
+msgstr "Se ha enviado el código de verificación"
 
 #: templates/_without_nav_base.html:75 templates/_without_nav_base.html:81
 msgid "Home page"
-msgstr "Cliente"
+msgstr "Inicio"
 
 #: templates/redirect_confirm.html:30
 msgid "You are about to be redirected to an external website."
@@ -19722,7 +19761,7 @@ msgstr "Inicio"
 #: tickets/templates/tickets/approve_check_password.html:43
 #: tickets/workflow/const.py:13
 msgid "Approval"
-msgstr "Aceptar"
+msgstr "Aprobar"
 
 #: tickets/models/workflow.py:87
 #, python-brace-format

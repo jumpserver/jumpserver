@@ -142,7 +142,18 @@
     <h3>{% trans "UKey Authentication" %}</h3>
 
     <!-- UKey status indicator -->
-    <div id="ukey-status-bar" class="ukey-status-bar ukey-status-loading">
+    <div id="ukey-status-bar" class="ukey-status-bar ukey-status-loading"
+         data-loading="{% trans 'Loading UKey SDK...' %}"
+         data-inserted="{% trans 'UKey connected' %}"
+         data-not-inserted="{% trans 'Please insert UKey' %}"
+         data-sdk-error="{% trans 'SDK unavailable' %}"
+         data-init-error="{% trans 'UKey SDK initialization failed' %}"
+         data-method-missing="{% trans 'UKey method not found' %}"
+         data-url-missing="{% trans 'The UKey SDK script URL is not configured.' %}"
+         data-step-failed="{% trans 'Authentication failed' %}"
+         data-pin-checking="{% trans 'Verifying PIN...' %}"
+         data-pin-ok="{% trans 'PIN verified' %}"
+         data-pin-fail="{% trans 'PIN verification failed' %}">
         <span class="ukey-dot"></span>
         <span id="ukey-status-text">{% trans "Loading UKey SDK..." %}</span>
     </div>
@@ -187,28 +198,12 @@
 (function () {
     'use strict';
 
-    /* ── i18n strings (rendered server-side) ───────────────── */
-    var MSG = {
-        loading:      '{% trans "Loading UKey SDK..." %}',
-        detecting:    '{% trans "Detecting UKey..." %}',
-        inserted:     '{% trans "UKey connected" %}',
-        notInserted:  '{% trans "Please insert UKey" %}',
-        sdkError:     '{% trans "SDK unavailable" %}',
-        initError:    '{% trans "UKey SDK initialization failed" %}',
-        pinChecking:  '{% trans "Verifying PIN..." %}',
-        pinOk:        '{% trans "PIN verified" %}',
-        pinFail:      '{% trans "PIN verification failed" %}',
-        signing:      '{% trans "Signing challenge code..." %}',
-        signFail:     '{% trans "Signing failed" %}',
-        certFail:     '{% trans "Failed to retrieve UKey cert" %}',
-        noCN:         '{% trans "No UKey cert detected, please contact administrator" %}'
-    };
-
     /* ── API URLs ───────────────────────────────────────────── */
     var API_CONFIG = '/api/v1/authentication/ukey/ukey-sdk-config/';
 
     /* ── DOM refs ───────────────────────────────────────────── */
     var statusBar  = document.getElementById('ukey-status-bar');
+    var MSG        = statusBar.dataset;
     var statusText = document.getElementById('ukey-status-text');
     var loginBtn   = document.getElementById('ukey-login-btn');
 
@@ -383,7 +378,7 @@
         /* ukey: SDK method call */
         var methodName = step.call;
         if (!methodName || typeof api[methodName] !== 'function') {
-            var notFoundErr = new Error('Method not found: ' + methodName);
+            var notFoundErr = new Error(MSG.methodMissing + ': ' + methodName);
             notFoundErr.step = step;
             return Promise.reject(notFoundErr);
         }
@@ -407,7 +402,7 @@
                 if (!evalCheck(step.check, checkCtx)) {
                     var msg = (typeof step.check === 'object' && step.check.message)
                         ? resolve(step.check.message, checkCtx)
-                        : (step.label || step.name || step.call || 'Step failed');
+                        : (step.label || step.name || step.call || MSG.stepFailed);
                     var err = new Error(msg);
                     err.isCheckFailure = true;
                     err.step = step;
@@ -452,7 +447,7 @@
 
             // 2. Fetch vendor SDK JS from config.api.ukey_sdk_script_url
             var jsUrl = ((sdkConfig.config || {}).api || {}).ukey_sdk_script_url || '';
-            if (!jsUrl) throw new Error(MSG.initError + ': ukey_sdk_script_url not configured');
+            if (!jsUrl) throw new Error(MSG.urlMissing);
             return fetch(jsUrl).then(function (r) {
                 if (!r.ok) throw new Error('sdk js ' + r.status);
                 return r.text();

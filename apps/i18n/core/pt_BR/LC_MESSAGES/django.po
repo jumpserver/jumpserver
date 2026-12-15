@@ -11439,7 +11439,7 @@ msgstr "Sua conta foi criada com sucesso"
 
 #: jumpserver/context_processor.py:16
 msgid "JumpServer - An open-source PAM"
-msgstr "JumpServer Open Fortress Machine"
+msgstr "JumpServer – PAM de código aberto"
 
 #: jumpserver/middleware.py:157
 msgid "Service temporarily unavailable"
@@ -16222,6 +16222,45 @@ msgstr "Modo padrão de abertura de conexões"
 msgid "Theme"
 msgstr "Tema"
 
+#: templates/_theme_switcher.html:2
+msgctxt "theme"
+msgid "Light"
+msgstr "Modo claro"
+
+#: templates/_theme_switcher.html:3
+msgctxt "theme"
+msgid "Dark"
+msgstr "Modo escuro"
+
+#: templates/_theme_switcher.html:4
+msgctxt "theme"
+msgid "System"
+msgstr "Seguir o sistema"
+
+#: authentication/templates/authentication/passkey.html:38
+msgid "This browser does not support passkeys."
+msgstr "Este navegador não oferece suporte a chaves de acesso."
+
+#: authentication/templates/authentication/passkey.html:39
+msgid "Passkey autofill is unavailable. Select a passkey manually."
+msgstr "O preenchimento automático não está disponível. Selecione uma chave de acesso manualmente."
+
+#: authentication/templates/authentication/passkey.html:40
+msgid "No passkey is available for sign-in."
+msgstr "Nenhuma chave de acesso está disponível para entrar."
+
+#: authentication/templates/authentication/passkey.html:41
+msgid "Unable to load the passkey form. Please reload the page."
+msgstr "Não foi possível carregar o formulário da chave de acesso. Recarregue a página."
+
+#: authentication/templates/authentication/login_ukey.html:151
+msgid "UKey method not found"
+msgstr "Método UKey não encontrado"
+
+#: authentication/templates/authentication/login_ukey.html:152
+msgid "The UKey SDK script URL is not configured."
+msgstr "A URL do script do SDK do UKey não está configurada."
+
 #: settings/serializers/luna.py:34 users/serializers/preference/luna.py:41
 msgid "RDP resolution"
 msgstr "Resolução RDP"
@@ -19567,7 +19606,7 @@ msgstr "Início"
 #: tickets/templates/tickets/approve_check_password.html:43
 #: tickets/workflow/const.py:13
 msgid "Approval"
-msgstr " Acordo"
+msgstr "Aprovar"
 
 #: tickets/models/workflow.py:87
 #, python-brace-format
@@ -21273,7 +21312,7 @@ msgstr "Tipos MFA permitidos"
 
 #: users/models/user/__init__.py:146
 msgid "OTP secret key"
-msgstr "OTP chave"
+msgstr "Chave secreta OTP"
 
 #: users/models/user/__init__.py:156 users/serializers/profile.py:98
 #: users/serializers/user.py:308

@@ -8576,7 +8576,7 @@ msgstr "您的密碼已過期，先修改再登入"
 
 #: authentication/forms.py:35
 msgid "Auto-login"
-msgstr "自动登录"
+msgstr "自動登入"
 
 #: authentication/forms.py:60
 msgid "Application reason (optional)"
@@ -15488,6 +15488,45 @@ msgstr "預設的連線開啟方式"
 #: xpack/plugins/interface/serializers/interface.py:36
 msgid "Theme"
 msgstr "主題"
+
+#: templates/_theme_switcher.html:2
+msgctxt "theme"
+msgid "Light"
+msgstr "明亮模式"
+
+#: templates/_theme_switcher.html:3
+msgctxt "theme"
+msgid "Dark"
+msgstr "暗黑模式"
+
+#: templates/_theme_switcher.html:4
+msgctxt "theme"
+msgid "System"
+msgstr "跟隨系統"
+
+#: authentication/templates/authentication/passkey.html:38
+msgid "This browser does not support passkeys."
+msgstr "目前的瀏覽器不支援通行密鑰。"
+
+#: authentication/templates/authentication/passkey.html:39
+msgid "Passkey autofill is unavailable. Select a passkey manually."
+msgstr "無法自動填入通行密鑰，請手動選取。"
+
+#: authentication/templates/authentication/passkey.html:40
+msgid "No passkey is available for sign-in."
+msgstr "沒有可用於登入的通行密鑰。"
+
+#: authentication/templates/authentication/passkey.html:41
+msgid "Unable to load the passkey form. Please reload the page."
+msgstr "無法載入通行密鑰表單，請重新整理頁面。"
+
+#: authentication/templates/authentication/login_ukey.html:151
+msgid "UKey method not found"
+msgstr "找不到 UKey 方法"
+
+#: authentication/templates/authentication/login_ukey.html:152
+msgid "The UKey SDK script URL is not configured."
+msgstr "尚未設定 UKey SDK 指令碼網址。"
 
 #: settings/serializers/luna.py:34 users/serializers/preference/luna.py:41
 msgid "RDP resolution"

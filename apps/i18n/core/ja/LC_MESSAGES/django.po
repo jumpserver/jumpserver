@@ -15985,6 +15985,45 @@ msgstr "既定の接続の開き方"
 msgid "Theme"
 msgstr "テーマ"
 
+#: templates/_theme_switcher.html:2
+msgctxt "theme"
+msgid "Light"
+msgstr "ライトモード"
+
+#: templates/_theme_switcher.html:3
+msgctxt "theme"
+msgid "Dark"
+msgstr "ダークモード"
+
+#: templates/_theme_switcher.html:4
+msgctxt "theme"
+msgid "System"
+msgstr "システムに従う"
+
+#: authentication/templates/authentication/passkey.html:38
+msgid "This browser does not support passkeys."
+msgstr "このブラウザーはパスキーに対応していません。"
+
+#: authentication/templates/authentication/passkey.html:39
+msgid "Passkey autofill is unavailable. Select a passkey manually."
+msgstr "パスキーを自動入力できません。手動で選択してください。"
+
+#: authentication/templates/authentication/passkey.html:40
+msgid "No passkey is available for sign-in."
+msgstr "ログインに使用できるパスキーがありません。"
+
+#: authentication/templates/authentication/passkey.html:41
+msgid "Unable to load the passkey form. Please reload the page."
+msgstr "パスキーのフォームを読み込めません。ページを再読み込みしてください。"
+
+#: authentication/templates/authentication/login_ukey.html:151
+msgid "UKey method not found"
+msgstr "UKey のメソッドが見つかりません"
+
+#: authentication/templates/authentication/login_ukey.html:152
+msgid "The UKey SDK script URL is not configured."
+msgstr "UKey SDK のスクリプト URL が設定されていません。"
+
 #: settings/serializers/luna.py:34 users/serializers/preference/luna.py:41
 msgid "RDP resolution"
 msgstr "RDP 解像度"
@@ -20912,7 +20951,7 @@ msgstr "許可する MFA タイプ"
 
 #: users/models/user/__init__.py:146
 msgid "OTP secret key"
-msgstr "OTP 秘密"
+msgstr "OTP シークレットキー"
 
 #: users/models/user/__init__.py:156 users/serializers/profile.py:98
 #: users/serializers/user.py:308
@@ -21551,9 +21590,7 @@ msgstr "MFA の設定 - 認証アプリでスキャン"
 msgid ""
 "Use the MFA Authenticator application to scan the following qr code for a 6-"
 "bit verification code"
-msgstr ""
-"MFA Authenticatorアプリケーションを使用して、次のqrコードを6ビット検証コード"
-"でスキャンします。"
+msgstr "認証アプリで以下のQRコードをスキャンし、6桁の確認コードを取得してください。"
 
 #: users/templates/users/user_otp_enable_bind.html:22
 #: users/templates/users/user_verify_mfa.html:27
@@ -21607,7 +21644,7 @@ msgstr ""
 
 #: users/templates/users/user_verify_mfa.html:17
 msgid "Open MFA Authenticator and enter the 6-bit dynamic code"
-msgstr "MFA Authenticatorを開き、6ビットの動的コードを入力します"
+msgstr "認証アプリを開き、6桁のワンタイムコードを入力してください。"
 
 #: users/views/profile/face.py:57 users/views/profile/face.py:58
 msgid "Face binding successful"

@@ -7594,7 +7594,7 @@ msgstr "Kết nối"
 #: templates/_header_bar.html:109
 #: xpack/plugins/interface/templates/login_i18n.html:21
 msgid "Login"
-msgstr "Sign in"
+msgstr "Đăng nhập"
 
 #: audits/const.py:37 rbac/tree.py:63
 msgid "Notifications"
@@ -8759,9 +8759,7 @@ msgstr ""
 msgid ""
 "{error}, You can also try {times_try} times (The account will be temporarily "
 "locked for {block_time} minutes)"
-msgstr ""
-"{error} You can also try {times_try} times (The account will be temporarily "
-"locked for {block_time} minutes)"
+msgstr "{error}. Bạn còn có thể thử {times_try} lần nữa (tài khoản sẽ bị khóa tạm thời trong {block_time} phút)"
 
 #: authentication/errors/const.py:75
 msgid "MFA required"
@@ -8859,7 +8857,7 @@ msgstr "Mật khẩu của bạn đã hết hạn, hãy thay đổi rồi mới 
 
 #: authentication/forms.py:35
 msgid "Auto-login"
-msgstr "Remember me"
+msgstr "Ghi nhớ đăng nhập"
 
 #: authentication/forms.py:60
 msgid "Application reason (optional)"
@@ -10232,7 +10230,7 @@ msgstr ""
 
 #: authentication/templates/authentication/login.html:431
 msgid "More login options"
-msgstr "Or"
+msgstr "Các cách đăng nhập khác"
 
 #: authentication/templates/authentication/login_mfa.html:6
 msgid "MFA Auth"
@@ -16081,6 +16079,45 @@ msgstr "Cách mở kết nối mặc định"
 msgid "Theme"
 msgstr "Chủ đề"
 
+#: templates/_theme_switcher.html:2
+msgctxt "theme"
+msgid "Light"
+msgstr "Chế độ sáng"
+
+#: templates/_theme_switcher.html:3
+msgctxt "theme"
+msgid "Dark"
+msgstr "Chế độ tối"
+
+#: templates/_theme_switcher.html:4
+msgctxt "theme"
+msgid "System"
+msgstr "Theo hệ thống"
+
+#: authentication/templates/authentication/passkey.html:38
+msgid "This browser does not support passkeys."
+msgstr "Trình duyệt này không hỗ trợ khóa truy cập."
+
+#: authentication/templates/authentication/passkey.html:39
+msgid "Passkey autofill is unavailable. Select a passkey manually."
+msgstr "Không thể tự động điền khóa truy cập. Vui lòng chọn khóa theo cách thủ công."
+
+#: authentication/templates/authentication/passkey.html:40
+msgid "No passkey is available for sign-in."
+msgstr "Không có khóa truy cập nào để đăng nhập."
+
+#: authentication/templates/authentication/passkey.html:41
+msgid "Unable to load the passkey form. Please reload the page."
+msgstr "Không thể tải biểu mẫu khóa truy cập. Vui lòng tải lại trang."
+
+#: authentication/templates/authentication/login_ukey.html:151
+msgid "UKey method not found"
+msgstr "Không tìm thấy phương thức UKey"
+
+#: authentication/templates/authentication/login_ukey.html:152
+msgid "The UKey SDK script URL is not configured."
+msgstr "Chưa cấu hình URL tập lệnh SDK UKey."
+
 #: settings/serializers/luna.py:34 users/serializers/preference/luna.py:41
 msgid "RDP resolution"
 msgstr "Độ phân giải RDP"
@@ -17236,7 +17273,7 @@ msgstr "Mã xác thực đã được gửi"
 
 #: templates/_without_nav_base.html:75 templates/_without_nav_base.html:81
 msgid "Home page"
-msgstr "Home"
+msgstr "Trang chủ"
 
 #: templates/redirect_confirm.html:30
 msgid "You are about to be redirected to an external website."
@@ -21050,7 +21087,7 @@ msgstr "Loại MFA được phép"
 
 #: users/models/user/__init__.py:146
 msgid "OTP secret key"
-msgstr "OTP khóa"
+msgstr "Khóa bí mật OTP"
 
 #: users/models/user/__init__.py:156 users/serializers/profile.py:98
 #: users/serializers/user.py:308
