@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 #
+from typing import TYPE_CHECKING
+
 from celery import shared_task
 from django.conf import settings
 from django.contrib.auth.signals import user_logged_out
@@ -8,7 +10,6 @@ from django.db import transaction
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.utils.translation import gettext_lazy as _
-from django_auth_ldap.backend import populate_user
 from django_cas_ng.signals import cas_user_authenticated
 
 from audits.models import UserSession
@@ -31,6 +32,9 @@ from rbac.models import RoleBinding
 from settings.signals import setting_changed
 from .models import User, UserPasswordHistory, UserGroup
 from .signals import post_user_create
+
+if TYPE_CHECKING:
+    from authentication.backends.ldap import LDAPUser
 
 logger = get_logger(__file__)
 
@@ -180,8 +184,13 @@ def on_openid_create_or_update_user(sender, user, created, attrs, **kwargs):
     user_authenticated_handle(user, created, source, attrs, **kwargs)
 
 
-@receiver(populate_user)
-def on_ldap_create_user(sender, user, ldap_user, **kwargs):
+def connect_ldap_user_signal() -> None:
+    from django_auth_ldap.backend import populate_user
+
+    populate_user.connect(on_ldap_create_user)
+
+
+def on_ldap_create_user(sender: type | None, user: User | None, ldap_user: 'LDAPUser', **kwargs: object) -> None:
     if user and user.username not in ['admin']:
         exists = User.objects.filter(username=user.username).exists()
         if not exists:

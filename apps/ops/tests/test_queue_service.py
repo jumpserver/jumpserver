@@ -1,4 +1,5 @@
 import os
+import sys
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
@@ -33,7 +34,9 @@ class QueueServiceTests(TestCase):
                 workers = command.Services.get_service_objects(['celery'])
                 self.assertEqual([w.name for w in workers], ['celery_combine'])
                 args = workers[0].cmd
-                self.assertEqual(args[:3], ['env', f'CELERY_CUSTOM_WORKER_POOL={QUEUE_THREAD_POOL}', 'celery'])
+                self.assertEqual(args[:5], [
+                    'env', f'CELERY_CUSTOM_WORKER_POOL={QUEUE_THREAD_POOL}', sys.executable, '-m', 'celery_worker',
+                ])
                 for flag, expected in [('-Q', 'ansible,celery'), ('-P', 'custom'), ('-c', '6'), ('-n', 'ansible,celery@node-a')]:
                     self.assertEqual(args[args.index(flag) + 1], expected)
                 self.assertNotIn('CELERY_CUSTOM_WORKER_POOL', os.environ)
@@ -69,7 +72,7 @@ class QueueServiceTests(TestCase):
                 self.assertEqual({w.queue for w in workers if isinstance(w, CeleryBaseService)}, queues)
                 for worker in workers:
                     args = worker.cmd
-                    self.assertEqual(args[:3], ['celery', '-A', 'ops'])
+                    self.assertEqual(args[:3], [sys.executable, '-m', 'celery_worker'])
                     self.assertEqual(args[args.index('-P') + 1], 'threads')
                     self.assertEqual(args[args.index('-c') + 1], str(worker.num))
                     self.assertEqual(args[args.index('-Q') + 1], worker.queue)

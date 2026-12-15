@@ -13,9 +13,7 @@ from jumpserver.utils import current_request
 from orgs.models import Organization
 from orgs.utils import get_current_org_id
 from settings.models import Setting
-from settings.serializers import SettingsSerializer
 from users.models import Preference
-from users.serializers import PreferenceSerializer
 from .backends import get_operate_log_storage
 from .redaction import mask_sensitive_value
 
@@ -113,16 +111,14 @@ class OperatorLogHandler(metaclass=Singleton):
         return log_id, before, after
 
     @staticmethod
-    def get_resource_display(resource):
+    def get_resource_display(resource: object) -> str:
         if isinstance(resource, Setting):
-            serializer = SettingsSerializer()
-            resource_display = serializer.get_field_label(resource.name)
-        elif isinstance(resource, Preference):
-            serializer = PreferenceSerializer()
-            resource_display = serializer.get_field_label(resource.name)
-        else:
-            resource_display = str(resource)
-        return resource_display
+            from settings.serializers import SettingsSerializer
+            return SettingsSerializer().get_field_label(resource.name)
+        if isinstance(resource, Preference):
+            from users.serializers import PreferenceSerializer
+            return PreferenceSerializer().get_field_label(resource.name)
+        return str(resource)
 
     @staticmethod
     def serialized_value(value: (list, tuple)):

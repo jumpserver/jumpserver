@@ -1,5 +1,10 @@
+import os
+import sys
+
+from django.conf import settings
+
 from .base import BaseService
-from ..hands import *
+from ..hands import APPS_DIR, CELERY_WORKER_COUNT, isolate_celery_queues
 
 
 class CeleryBaseService(BaseService):
@@ -42,9 +47,7 @@ class CeleryBaseService(BaseService):
             concurrency = 2 * per_queue
 
         cmd = [
-            *prefix, 'celery',
-            '-A', 'ops',
-            'worker',
+            *prefix, sys.executable, '-m', 'celery_worker',
             '-P', pool,
             '-l', 'INFO',
             '-c', str(concurrency),
