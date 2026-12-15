@@ -10121,18 +10121,29 @@ msgstr ""
 msgid "Retry"
 msgstr "再試行"
 
-#: authentication/templates/authentication/face_capture.html:60
-#: authentication/templates/authentication/face_capture.html:145
+#: authentication/templates/authentication/face_capture.html:64
 msgid "Face recognition failed"
 msgstr "顔認証に失敗しました"
 
-#: authentication/templates/authentication/face_capture.html:93
+#: authentication/templates/authentication/face_capture.html:68
 msgid "Failed to start face recognition"
 msgstr "顔認証を開始できませんでした"
 
-#: authentication/templates/authentication/face_capture.html:129
-msgid "Face capture expired. Please retry."
-msgstr "顔撮影が期限切れです。再試行してください。"
+#: authentication/templates/authentication/face_capture.html:65
+msgid "Face the camera and make sure your face is clearly visible."
+msgstr "カメラに正面を向き、顔がはっきり映るようにしてください。"
+
+#: authentication/templates/authentication/face_capture.html:66
+msgid "Face capture expired"
+msgstr "顔撮影の有効期限が切れました"
+
+#: authentication/templates/authentication/face_capture.html:67
+msgid "Start a new capture to complete verification."
+msgstr "認証を完了するには、もう一度顔を撮影してください。"
+
+#: authentication/templates/authentication/face_capture.html:69
+msgid "Try again later or contact your administrator."
+msgstr "しばらくしてから再試行するか、管理者にお問い合わせください。"
 
 #: authentication/templates/authentication/login.html:313
 #: xpack/plugins/interface/templates/login_i18n.html:5
@@ -10195,9 +10206,9 @@ msgstr "MFA マルチファクタ認証"
 msgid "Next"
 msgstr "次へ"
 
-#: authentication/templates/authentication/login_mfa.html:22
-msgid "Can't provide security? Please contact the administrator!"
-msgstr "セキュリティを提供できませんか? 管理者に連絡してください!"
+#: authentication/templates/authentication/login_mfa.html:54
+msgid "Can't complete verification? Contact your administrator."
+msgstr "認証できない場合は、管理者にお問い合わせください。"
 
 #: authentication/templates/authentication/login_ukey.html:194
 msgid "UKey Authentication"
@@ -10453,13 +10464,21 @@ msgstr "ログアウト成功、ログインページを返す"
 msgid "Please verify an active MFA before binding OTP."
 msgstr "OTP をバインドする前に、有効な MFA 認証を完了してください。"
 
-#: authentication/views/mixins.py:31
-msgid ""
-"For your safety, automatic redirection login is not supported on the client. "
-"If you need to open it in the client, please log in again"
-msgstr ""
-"安全のため、クライアントでの自動リダイレクトログインはサポートされていませ"
-"ん。クライアントで開く必要がある場合は、再度ログインしてください"
+#: authentication/views/base.py:143
+msgid "Account linking failed"
+msgstr "アカウントの連携に失敗しました"
+
+#: authentication/views/base.py:144
+msgid "Return to the previous page and try linking your account again."
+msgstr "元のページに戻り、アカウントの連携をやり直してください。"
+
+#: authentication/views/mixins.py:36
+msgid "Unable to sign in automatically"
+msgstr "自動ログインできません"
+
+#: authentication/views/mixins.py:37
+msgid "For your security, sign in to the client again."
+msgstr "安全のため、クライアントで再度ログインしてください。"
 
 #: authentication/views/slack.py:36 authentication/views/slack.py:124
 msgid "Slack Error"
@@ -15966,6 +15985,45 @@ msgstr "既定の接続の開き方"
 msgid "Theme"
 msgstr "テーマ"
 
+#: templates/_theme_switcher.html:2
+msgctxt "theme"
+msgid "Light"
+msgstr "ライトモード"
+
+#: templates/_theme_switcher.html:3
+msgctxt "theme"
+msgid "Dark"
+msgstr "ダークモード"
+
+#: templates/_theme_switcher.html:4
+msgctxt "theme"
+msgid "System"
+msgstr "システムに従う"
+
+#: authentication/templates/authentication/passkey.html:38
+msgid "This browser does not support passkeys."
+msgstr "このブラウザーはパスキーに対応していません。"
+
+#: authentication/templates/authentication/passkey.html:39
+msgid "Passkey autofill is unavailable. Select a passkey manually."
+msgstr "パスキーを自動入力できません。手動で選択してください。"
+
+#: authentication/templates/authentication/passkey.html:40
+msgid "No passkey is available for sign-in."
+msgstr "ログインに使用できるパスキーがありません。"
+
+#: authentication/templates/authentication/passkey.html:41
+msgid "Unable to load the passkey form. Please reload the page."
+msgstr "パスキーのフォームを読み込めません。ページを再読み込みしてください。"
+
+#: authentication/templates/authentication/login_ukey.html:151
+msgid "UKey method not found"
+msgstr "UKey のメソッドが見つかりません"
+
+#: authentication/templates/authentication/login_ukey.html:152
+msgid "The UKey SDK script URL is not configured."
+msgstr "UKey SDK のスクリプト URL が設定されていません。"
+
 #: settings/serializers/luna.py:34 users/serializers/preference/luna.py:41
 msgid "RDP resolution"
 msgstr "RDP 解像度"
@@ -20893,7 +20951,7 @@ msgstr "許可する MFA タイプ"
 
 #: users/models/user/__init__.py:146
 msgid "OTP secret key"
-msgstr "OTP 秘密"
+msgstr "OTP シークレットキー"
 
 #: users/models/user/__init__.py:156 users/serializers/profile.py:98
 #: users/serializers/user.py:308
@@ -21523,26 +21581,26 @@ msgstr "強い"
 msgid "Very strong"
 msgstr "非常に強い"
 
-#: users/templates/users/user_otp_enable_bind.html:6
-msgid "Bind one-time password authenticator"
-msgstr "ワンタイムパスワード認証子のバインド"
+#: users/templates/users/user_otp_enable_bind.html:4
+#: users/templates/users/user_otp_enable_bind.html:5
+msgid "Bind MFA - Scan with the authenticator app"
+msgstr "MFA の設定 - 認証アプリでスキャン"
 
 #: users/templates/users/user_otp_enable_bind.html:13
 msgid ""
 "Use the MFA Authenticator application to scan the following qr code for a 6-"
 "bit verification code"
-msgstr ""
-"MFA Authenticatorアプリケーションを使用して、次のqrコードを6ビット検証コード"
-"でスキャンします。"
+msgstr "認証アプリで以下のQRコードをスキャンし、6桁の確認コードを取得してください。"
 
 #: users/templates/users/user_otp_enable_bind.html:22
 #: users/templates/users/user_verify_mfa.html:27
 msgid "Six figures"
 msgstr "6つの数字"
 
-#: users/templates/users/user_otp_enable_install_app.html:6
-msgid "Install app"
-msgstr "アプリのインストール"
+#: users/templates/users/user_otp_enable_install_app.html:4
+#: users/templates/users/user_otp_enable_install_app.html:5
+msgid "Bind MFA - Install the app"
+msgstr "MFA の設定 - アプリのインストール"
 
 #: users/templates/users/user_otp_enable_install_app.html:13
 msgid ""
@@ -21586,7 +21644,7 @@ msgstr ""
 
 #: users/templates/users/user_verify_mfa.html:17
 msgid "Open MFA Authenticator and enter the 6-bit dynamic code"
-msgstr "MFA Authenticatorを開き、6ビットの動的コードを入力します"
+msgstr "認証アプリを開き、6桁のワンタイムコードを入力してください。"
 
 #: users/views/profile/face.py:57 users/views/profile/face.py:58
 msgid "Face binding successful"
@@ -21605,25 +21663,49 @@ msgid "MFA already bound, disable first, then bound"
 msgstr ""
 "MFAはすでにバインドされており、最初に無効にしてからバインドされています。"
 
-#: users/views/profile/otp.py:190
-msgid "OTP enable success"
-msgstr "OTP有効化成功"
+#: users/templates/users/user_otp_enable_bind.html:8
+msgid "MFA bound successfully"
+msgstr "MFA の設定が完了しました"
 
-#: users/views/profile/otp.py:191
-msgid "OTP enable success, return login page"
-msgstr "OTP有効化成功、ログインページを返す"
+#: users/templates/users/_login_redirect.html:15
+#, python-brace-format
+msgid "Returning to the login page in {seconds}s"
+msgstr "{seconds} 秒後にログイン画面に戻ります"
 
-#: users/views/profile/otp.py:233
-msgid "Disable OTP"
-msgstr "OTPの無効化"
+#: users/templates/users/user_verify_mfa.html:4
+#: users/templates/users/user_verify_mfa.html:5
+msgid "Unbind MFA"
+msgstr "MFA の連携解除"
 
-#: users/views/profile/otp.py:239
-msgid "OTP disable success"
-msgstr "OTP無効化成功"
+#: users/templates/users/user_verify_mfa.html:8
+msgid "MFA unbound successfully"
+msgstr "MFA の連携を解除しました"
 
-#: users/views/profile/otp.py:240
-msgid "OTP disable success, return login page"
-msgstr "OTP無効化成功、ログインページを返す"
+#: templates/flash_message_standalone.html
+#, python-brace-format
+msgid "Redirecting in {seconds}s"
+msgstr "{seconds} 秒後に自動的に移動します"
+
+#: templates/flash_message_standalone.html
+msgid "Continue now"
+msgstr "今すぐ移動"
+
+#: templates/redirect_confirm.html
+msgid "Opening the client"
+msgstr "クライアントを開いています"
+
+#: templates/redirect_confirm.html
+#, python-brace-format
+msgid "Returning to the home page in {seconds}s"
+msgstr "{seconds} 秒後にホームに戻ります"
+
+#: users/templates/users/reset_password.html:53
+msgid "Back to login"
+msgstr "ログイン画面に戻る"
+
+#: templates/_login_success.html:4
+msgid "Sign in now"
+msgstr "今すぐログイン"
 
 #: users/views/profile/password.py:33 users/views/profile/password.py:38
 msgid "Password invalid"
@@ -21657,9 +21739,9 @@ msgstr "* パスワードが要件を満たしていない"
 msgid "* The new password cannot be the last {} passwords"
 msgstr "* 新しいパスワードを最後の {} パスワードにすることはできません"
 
-#: users/views/profile/reset.py:246
-msgid "Reset password success, return to login page"
-msgstr "パスワードの成功をリセットし、ログインページに戻る"
+#: users/templates/users/reset_password.html:46
+msgid "Password reset successful"
+msgstr "パスワードをリセットしました"
 
 #: xpack/apps.py:12
 msgid "XPACK"

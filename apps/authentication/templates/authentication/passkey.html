@@ -5,19 +5,48 @@
 <html lang="{{ LANGUAGE_CODE }}">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% trans 'Login passkey' %}</title>
-    <script src="{% static 'js/auth-theme.js' %}"></script>
-    <link href="{% static 'css/auth-theme.css' %}" rel="stylesheet">
+    <script src="{% static 'js/auth-theme.js' %}?v=2"></script>
+    {% include '_auth_stylesheet.html' with stylesheet='css/auth-theme.css' %}
     <script src="{% static 'js/jquery-3.6.1.min.js' %}?v=10"></script>
+    <style>
+        body {
+            margin: 0;
+            background-color: var(--auth-bg);
+            font-family: system-ui, sans-serif;
+        }
+
+        .auth-page-card {
+            text-align: center;
+        }
+
+        .auth-page-card > h2 {
+            margin: 16px 0 0;
+        }
+    </style>
 </head>
-<body>
-<form action="{% url 'api-auth:passkey-auth' %}" method="post" id="loginForm">
+<body class="auth-page-layout">
+{% include '_auth_header_with_theme_switcher.html' %}
+<main class="auth-page-shell">
+    <div class="auth-page-card" role="status">
+        <img src="{% static 'img/auth/passkey_logo.svg' %}" width="40" height="40" alt="">
+        <h2>{% trans 'Login passkey' %}</h2>
+    </div>
+</main>
+{% include '_auth_footer.html' %}
+<form action="{% url 'api-auth:passkey-auth' %}" method="post" id="loginForm" hidden
+      data-unsupported="{% trans 'This browser does not support passkeys.' %}"
+      data-no-autofill="{% trans 'Passkey autofill is unavailable. Select a passkey manually.' %}"
+      data-unavailable="{% trans 'No passkey is available for sign-in.' %}"
+      data-form-error="{% trans 'Unable to load the passkey form. Please reload the page.' %}">
     {% csrf_token %}
     <input type="hidden" name="passkeys" id="passkeys"/>
 </form>
 </body>
 <script>
     const loginUrl = "/core/auth/login/";
+    const messages = document.getElementById('loginForm').dataset;
     window.conditionalUI = false;
     window.conditionUIAbortController = new AbortController();
     window.conditionUIAbortSignal = conditionUIAbortController.signal;
@@ -78,7 +107,7 @@
 
     function checkConditionalUI(form) {
         if (!navigator.credentials) {
-            alert('WebAuthn is not supported in this browser')
+            alert(messages.unsupported)
             return
         }
         if (window.PublicKeyCredential && PublicKeyCredential.isConditionalMediationAvailable) {
@@ -86,7 +115,7 @@
             PublicKeyCredential.isConditionalMediationAvailable().then((result) => {
                 window.conditionalUI = result;
                 if (!window.conditionalUI) {
-                    alert("Conditional UI is not available. Please use the legacy UI.");
+                    alert(messages.noAutofill);
                 } else {
                     return true
                 }
@@ -144,7 +173,7 @@
                     return GetAssertReq(req)
                 })
             }
-            throw new Error('No credential available to authenticate!')
+            throw new Error(messages.unavailable)
         }).then(function (options) {
             if (conditionalUI) {
                 options.mediation = 'conditional'
@@ -156,7 +185,7 @@
         }).then(function (assertion) {
             const pk = $('#passkeys')
             if (pk.length === 0) {
-                retry("Did you add the 'passkeys' hidden input field")
+                retry(messages.formError)
                 return
             }
             pk.val(JSON.stringify(publicKeyCredentialToJSON(assertion)))
@@ -198,7 +227,7 @@
             safeStartAuthn()
         }
     {% else %}
-        const error = "{{ error }}"
+        const error = "{{ error|escapejs }}"
         retry(error)
     {% endif %}
 </script>

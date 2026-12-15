@@ -1,61 +1,51 @@
 {% extends "oauth2_provider/base.html" %}
 {% load i18n %}
-{% load static %}
+{% block title %}{% trans "Authorize" %}{% endblock %}
 {% block css %}
-    {{ block.super }}
-    <script src="{% static 'js/auth-theme.js' %}"></script>
-    <link href="{% static 'css/auth-theme.css' %}" rel="stylesheet">
+    {% include '_head_css_js.html' %}
     <style>
-        html[data-theme="dark"] .block-center {
-            background-color: var(--auth-surface);
-            border: 1px solid var(--auth-border);
-            border-radius: 6px;
-            box-shadow: var(--auth-shadow);
-            color: var(--auth-text);
+        body {
+            background-color: var(--auth-bg);
         }
 
-        html[data-theme="dark"] .block-center-heading {
-            color: var(--auth-text);
+        .container {
+            width: 100%;
+            padding: 0;
         }
 
-        html[data-theme="dark"] .block-center .btn:not(.btn-primary) {
-            background-color: var(--auth-surface-subtle);
-            background-image: none;
-            border-color: var(--auth-border-strong);
-            color: var(--auth-text);
-            text-shadow: none;
+        .auth-page-card p {
+            margin: 16px 0 0;
+            line-height: 1.7;
         }
 
-        html[data-theme="dark"] .block-center .btn:not(.btn-primary):hover {
-            background-color: var(--auth-surface-hover);
-        }
-
-        html[data-theme="dark"] .block-center .btn-primary {
-            background-color: var(--primary-color, #1ab394);
-            background-image: none;
-            border-color: var(--primary-color, #1ab394);
-            color: #ffffff;
-            text-shadow: none;
+        .auth-actions {
+            margin-top: 24px;
         }
     </style>
 {% endblock %}
 {% block content %}
-{% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--floating' %}
-<div class="block-center">
-    {% if not error %}
-    <form id="authorizationForm" method="post">
-        <h3 class="block-center-heading">{% trans "Authorize" %} {{ application.name }}?</h3>
-        {% csrf_token %}
-        {% for field in form %}{% if field.is_hidden %}{{ field }}{% endif %}{% endfor %}
-        <p>{% trans "Allow this application to access assets you are authorized to use across all your available organizations. Asset, account and operation permissions are checked on every request." %}</p>
-        {{ form.errors }}
-        <div class="control-group"><div class="controls">
-            <input type="submit" class="btn btn-large" value="{% trans 'Cancel' %}"/>
-            <input type="submit" class="btn btn-large btn-primary" name="allow" value="{% trans 'Authorize' %}"/>
-        </div></div>
-    </form>
-    {% else %}
-    <h2>Error: {{ error.error }}</h2><p>{{ error.description }}</p>
-    {% endif %}
+<div class="auth-page-layout">
+    {% include '_auth_header_with_theme_switcher.html' %}
+    <main class="auth-page-shell">
+        {% if not error %}
+        <form id="authorizationForm" class="auth-page-card" method="post">
+            <h2>{% trans "Authorize" %} {{ application.name }}?</h2>
+            {% csrf_token %}
+            {% for field in form %}{% if field.is_hidden %}{{ field }}{% endif %}{% endfor %}
+            <p>{% trans "Allow this application to access assets you are authorized to use across all your available organizations. Asset, account and operation permissions are checked on every request." %}</p>
+            {{ form.errors }}
+            <div class="auth-actions">
+                <input type="submit" class="btn btn-default" value="{% trans 'Cancel' %}"/>
+                <input type="submit" class="btn btn-primary" name="allow" value="{% trans 'Authorize' %}"/>
+            </div>
+        </form>
+        {% else %}
+        <div class="auth-page-card">
+            <h2>{% trans 'Error' %}: {{ error.error }}</h2>
+            <p>{{ error.description }}</p>
+        </div>
+        {% endif %}
+    </main>
+    {% include '_auth_footer.html' %}
 </div>
 {% endblock %}

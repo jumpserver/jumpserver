@@ -1,130 +1,67 @@
-{% load i18n %}
-{% load static %}
-<!DOCTYPE html>
-{% get_current_language as page_language %}
-<html lang="{{ page_language }}">
+{% extends '_base_only_content.html' %}
+{% load i18n static %}
 
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="shortcut icon" href="{{ INTERFACE.favicon }}" type="image/x-icon">
-    <title>{{ title }}</title>
-    {% include '_head_css_js.html' %}
-    <link href="{% static "css/jumpserver.css" %}" rel="stylesheet">
-    <script src="{% static "js/jumpserver.js" %}?v=10"></script>
+{% block html_title %}{{ title }}{% endblock %}
+{% block theme_switcher %}
+    {% include '_auth_header_with_theme_switcher.html' %}
+{% endblock %}
+{% block title %}{{ title }}{% endblock %}
+
+{% block custom_head_css_js %}
     <style>
-        .btn-sm i {
-            margin-right: 6px;
-        }
-
-        .passwordBox2 {
-            max-width: 560px;
-            margin-bottom: auto;
-            padding: 100px 20px 20px 20px;
-            width: 100%;
-        }
-
-        .ibox-content {
-            padding: 30px;
-        }
-
-        .ibox-context-margin {
-            margin: 20px 0 0 0;
-        }
-
         .error-messages {
             white-space: pre-wrap;
-            overflow-wrap: anywhere;
         }
 
-        body {
-            box-sizing: border-box;
-            min-height: 100%;
-            display: flex;
-            align-items: center;
-            flex-direction: column;
-        }
-
-        .wrapper {
-            margin: auto;
+        .auth-actions i {
+            margin-right: 4px;
         }
     </style>
+{% endblock %}
 
-</head>
+{% block content %}
+    <div class="alert alert-success info-messages">
+        {{ msg }}
+    </div>
+    {% if not ticket %}
+    <form method="post">
+        {% csrf_token %}
+        <div class="text-danger" role="alert">{{ form.non_field_errors }}</div>
+        <div class="form-group{% if form.reason.errors %} has-error{% endif %}">
+            <label for="{{ form.reason.id_for_label }}">{{ form.reason.label }}</label>
+            {{ form.reason }}
+            <div class="text-danger" role="alert">{{ form.reason.errors }}</div>
+        </div>
+        <div class="auth-actions">
+            <a class="btn btn-default" href="{% url 'authentication:logout' %}">{% trans 'Cancel' %}</a>
+            <button type="submit" class="btn btn-primary">{% trans 'Submit for approval' %}</button>
+        </div>
+    </form>
+    {% else %}
+    <div class="alert alert-danger error-messages" role="alert" style="display: none"></div>
+    <div class="alert alert-warning deadline-notice" role="status" style="display: none">
+        <strong>{% trans 'Approval deadline' %} <time></time></strong>
+        <div class="timeout-action"></div>
+    </div>
+    <div class="progress progress-bar-default progress-striped active">
+        <div class="progress-bar" role="progressbar" aria-label="{% trans 'Login confirm' %}"
+             aria-valuemin="0" aria-valuemax="100" style="width: 100%"></div>
+    </div>
+    <div class="auth-actions">
+        <a class="btn btn-primary btn-refresh">
+            <i class="fa fa-refresh"></i> {% trans 'Refresh' %}
+        </a>
+        <a class="btn btn-primary btn-copy" data-link="{{ ticket_detail_url }}">
+            <i class="fa fa-clipboard"></i> {% trans 'Copy link' %}
+        </a>
+        <a class="btn btn-default btn-return">
+            <i class="fa fa-reply"></i> {% trans 'Return' %}
+        </a>
+    </div>
+    {% endif %}
+{% endblock %}
 
-<body class="gray-bg">
-{% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--floating' %}
-<div class="passwordBox2 animated fadeInDown">
-    <div class="row">
-        <div class="col-md-12">
-            <div class="ibox-content">
-                <div>
-                    <img src="{{ INTERFACE.logo_logout }}" style="margin: auto" width="62" height="62" alt="logo">
-                    <h2 style="display: inline">
-                        {{ INTERFACE.login_title }}
-                    </h2>
-                </div>
-                <div class="alert alert-success info-messages">
-                    {{ msg }}
-                </div>
-                {% if not ticket %}
-                <form method="post">
-                    {% csrf_token %}
-                    <div class="text-danger" role="alert">{{ form.non_field_errors }}</div>
-                    <div class="form-group{% if form.reason.errors %} has-error{% endif %}">
-                        <label for="{{ form.reason.id_for_label }}">{{ form.reason.label }}</label>
-                        {{ form.reason }}
-                        <div class="text-danger" role="alert">{{ form.reason.errors }}</div>
-                    </div>
-                    <div class="row">
-                        <div class="col-xs-6">
-                            <button type="submit" class="btn btn-primary btn-block">{% trans 'Submit for approval' %}</button>
-                        </div>
-                        <div class="col-xs-6">
-                            <a class="btn btn-default btn-block" href="{% url 'authentication:logout' %}">{% trans 'Cancel' %}</a>
-                        </div>
-                    </div>
-                </form>
-                {% else %}
-                <div class="alert alert-danger error-messages" role="alert" style="display: none"></div>
-                <div class="alert alert-warning deadline-notice" role="status" style="display: none">
-                    <strong>{% trans 'Approval deadline' %} <time></time></strong>
-                    <div class="timeout-action"></div>
-                </div>
-                <div class="progress progress-bar-default progress-striped active">
-                    <div class="progress-bar" role="progressbar" aria-label="{% trans 'Login confirm' %}"
-                         aria-valuemin="0" aria-valuemax="100" style="width: 100%"></div>
-                </div>
-                <div class="row">
-                    <div class="col-sm-3">
-                        <a class="btn btn-primary btn-sm block btn-refresh">
-                            <i class="fa fa-refresh"></i> {% trans 'Refresh' %}
-                        </a>
-                    </div>
-                    <div class="col-sm-3">
-                        <a class="btn btn-primary btn-sm block btn-copy" data-link="{{ ticket_detail_url }}">
-                            <i class="fa fa-clipboard"></i> {% trans 'Copy link' %}
-                        </a>
-                    </div>
-                    <div class="col-sm-3">
-                        <a class="btn btn-default btn-sm block btn-return">
-                            <i class="fa fa-reply"></i> {% trans 'Return' %}
-                        </a>
-                    </div>
-                </div>
-                {% endif %}
-            </div>
-        </div>
-    </div>
-    <hr/>
-    <div class="row">
-        <div class="col-md-6">
-            {% include '_copyright.html' %}
-        </div>
-    </div>
-</div>
-</body>
-{% include '_foot_js.html' %}
+{% block custom_foot_js %}
 <script src="{% static "js/plugins/clipboard/clipboard.min.js" %}"></script>
 <script>
     var errorMsgRef = $(".error-messages");
@@ -259,4 +196,4 @@
     })
 
 </script>
-</html>
+{% endblock %}

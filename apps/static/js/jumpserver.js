@@ -147,7 +147,7 @@ function activeNav(prefix) {
     }
     var path = document.location.pathname;
     path = path.replace(prefix, '');
-    if (path === '/core/download/') {
+    if (path === '/download/' || path === '/core/download/') {
         return
     }
     var urlArray = path.split("/");
@@ -899,11 +899,11 @@ var rules_short_map_id = {
 };
 
 var rules_id_map_label = {
-    'id_security_password_min_length': gettext('Password minimum length {N} bits'),
-    'id_security_password_upper_case': gettext('Must contain capital letters'),
-    'id_security_password_lower_case': gettext('Must contain lowercase letters'),
-    'id_security_password_number': gettext('Must contain numeric characters'),
-    'id_security_password_special_char': gettext('Must contain special characters')
+    'id_security_password_min_length': gettext('At least {N} characters'),
+    'id_security_password_upper_case': gettext('Uppercase letter'),
+    'id_security_password_lower_case': gettext('Lowercase letter'),
+    'id_security_password_number': gettext('Digit'),
+    'id_security_password_special_char': gettext('Special character')
 };
 
 function getRuleLabel(rule) {
@@ -916,37 +916,21 @@ function getRuleLabel(rule) {
     return label
 }
 
-// 校验密码-改变规则颜色
+// 校验密码并更新每条规则的状态
 function checkPasswordRules(password, minLength) {
-    if (wordMinLength(password, minLength)) {
-        $('#' + rules_short_map_id['min']).css('color', 'green')
-    } else {
-        $('#' + rules_short_map_id['min']).css('color', '#908a8a')
-    }
-
-    if (wordUpperCase(password)) {
-        $('#' + rules_short_map_id['upper']).css('color', 'green')
-    } else {
-        $('#' + rules_short_map_id['upper']).css('color', '#908a8a')
-    }
-
-    if (wordLowerCase(password)) {
-        $('#' + rules_short_map_id['lower']).css('color', 'green')
-    } else {
-        $('#' + rules_short_map_id['lower']).css('color', '#908a8a')
-    }
-
-    if (wordNumber(password)) {
-        $('#' + rules_short_map_id['number']).css('color', 'green')
-    } else {
-        $('#' + rules_short_map_id['number']).css('color', '#908a8a')
-    }
-
-    if (wordSpecialChar(password)) {
-        $('#' + rules_short_map_id['special']).css('color', 'green')
-    } else {
-        $('#' + rules_short_map_id['special']).css('color', '#908a8a')
-    }
+    const checks = {
+        min: wordMinLength(password, minLength),
+        upper: wordUpperCase(password),
+        lower: wordLowerCase(password),
+        number: wordNumber(password),
+        special: wordSpecialChar(password)
+    };
+    $.each(checks, function (name, match) {
+        const met = Boolean(match);
+        const item = $('#' + rules_short_map_id[name]);
+        item.toggleClass('is-met', met);
+        item.find('i').toggleClass('fa-check-circle-o', met).toggleClass('fa-circle-o', !met);
+    });
 }
 
 // 最小长度
@@ -979,17 +963,17 @@ function wordSpecialChar(word) {
 
 // 显示弹窗密码规则
 function popoverPasswordRules(password_check_rules, $el) {
-    var message = "";
-    jQuery.each(password_check_rules, function (idx, rule) {
-        message += "<li id=" + rule.key + " style='list-style-type:none;'> <i class='fa fa-check-circle-o' style='margin-right:10px;' ></i>" + getRuleLabel(rule) + "</li>";
+    $el.empty();
+    $.each(password_check_rules, function (idx, rule) {
+        $('<li>').attr('id', rule.key).text(getRuleLabel(rule))
+            .prepend('<i class="fa fa-circle-o" aria-hidden="true"></i>')
+            .appendTo($el);
     });
-    //$('#id_password_rules').html(message);
-    $el.html(message)
 }
 
 // 初始化弹窗popover
 function initPopover($container, $progress, $idPassword, $el, password_check_rules, i18n_fallback) {
-    options = {};
+    const options = {common: {events: ['input', 'change', 'paste']}};
     // User Interface
     options.ui = {
         container: $container,

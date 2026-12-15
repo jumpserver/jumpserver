@@ -1,0 +1,13 @@
+{% load i18n %}
+<header class="auth-page-header">
+    <div class="logo">
+        <a href="{% url 'index' %}" aria-label="{% trans 'Home page' %}">
+            <img src="{{ INTERFACE.logo_logout }}" alt="" width="50" height="50">
+        </a>
+        <span title="{{ INTERFACE.login_title }}">{{ INTERFACE.login_title }}</span>
+    </div>
+    <nav class="without-nav-header-actions">
+        {% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--inline' %}
+        <a href="{% url 'index' %}">{% trans 'Home page' %}</a>
+    </nav>
+</header>

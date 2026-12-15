@@ -14,137 +14,236 @@ li{
 button{
 	outline: none;
 }
-.red-fonts{
-	color: #ed5565;
-    font-size: 15px;
+
+/* OTP and MFA share the header and footer with the resource download page. */
+body.otp-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr auto 1fr;
+    justify-items: center;
+    height: auto;
+    color: var(--auth-text);
+}
+
+.otp-page > .wrapper {
+    width: calc(100% - 32px);
+    max-width: 520px;
+    padding: 24px 0;
+    overflow-wrap: anywhere;
+}
+
+.otp-card,
+body.otp-page .mfa-setting-card {
+    padding: clamp(16px, 6vw, 32px) clamp(16px, 6vw, 40px);
+    background: var(--auth-surface);
+    border: 0;
+    border-radius: 8px;
+    box-shadow: var(--auth-shadow);
+}
+
+.otp-page h2 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 500;
+    line-height: 1.35;
+}
+
+.otp-card {
+    padding-inline: var(--login-card-padding);
+    border-radius: 12px;
     text-align: center;
 }
 
-/*header样式*/
-header{
-	overflow:hidden ;
-	background: #ffffff;
-	padding:15px 10%;
-}
-header .logo a{
-	float:left;
-}
-header .logo a:nth-child(2){
-	padding-top: 13px;
-}
-header div:nth-child(1){
-	float:left;
-}
-header div:nth-child(2){
-	float:right;
-	font-size: 12px;
-	padding-top: 20px;
-}
-header div:nth-child(2) a:hover{
-	color:var(--primary-color);
+.otp-card > * + *,
+.otp-card form .btn-transparent {
+    margin-top: var(--login-form-gap);
 }
 
-/*article样式*/
-article{
-	padding-top: 50px;
-	padding:50px 370px
-}
-article ul{
-	float: left;
-	position: relative;
-	left: 50%;
-	margin-bottom: 50px;
-}
-article ul li{
-	float: left;
-	position: relative;
-	right: 50%;
-}
-article ul li span,article ul li i{
-	display: block;
-	float: left;
-}
-article ul li span{
-	width: 150px;
-	height: 4px;
-	margin: 15px 0;
-	background: black;
-}
-article ul li:last-child{
-	padding-left: 2px;
-}
-.iconfont{
-	font-size: 30px;
-	color: grey;
-}
-.back{
-	margin-left:-15px;
-}
-.active{
-	color:var(--primary-color);
-}
-.clearfix:after {
-	  content:"";
-	  height:0;
-	  visibility:hidden;
-	  display:block;
-	  clear:both;
-}
-.verify{
-	text-align: center;
-	font-size: 14px;
-	/*padding-left:70px;*/
-	color: grey;
-}
-.verify span{
-	color:red;
-}
-.line{
-	width: 500px;
-	height:1px;
-	margin-left:100px;
-	margin-top:10px ;
-	background: grey;
+.otp-page .otp-card p {
+    margin-bottom: 0;
+    color: var(--auth-text-secondary);
+    font-size: 14px;
+    line-height: 1.6;
 }
 
-/*输入框样式*/
-.form-input{
-    text-align: center;
-    margin: 20px auto;
+.otp-card .text-danger {
+    margin-top: 6px;
+    text-align: left;
 }
-.form-input input{
-    width: 200px;
-    height: 30px;
-    padding-left: 10px;
-	outline: none;
+
+.otp-downloads {
+    display: flex;
+    justify-content: space-evenly;
+    gap: 12px;
 }
-/*身份验证*/
-/*安装应用*/
-.verify div{
-	display: inline-block;
+
+.otp-downloads figure {
+    min-width: 0;
 }
-.verify div:nth-child(3){
-	margin-left: 58px;
+
+.otp-downloads figcaption {
+    margin-top: 6px;
 }
-.next{
-	margin: 20px auto;
+
+.otp-card .otp-qr-box,
+.otp-card #qr_code {
+    display: inline-block;
+    max-width: 100%;
+    padding: 10px;
+    background: #fff;
+    border-radius: 8px;
+    vertical-align: top;
+}
+
+.otp-card img,
+.otp-card canvas {
+    max-width: 100%;
+    height: auto;
+}
+
+.otp-page .otp-card #qr_code {
+    margin-bottom: 0;
+}
+
+.otp-secret kbd {
+    display: inline-block;
+    padding: 4px 8px;
+    background: var(--auth-surface-subtle);
+    color: var(--auth-text);
+    box-shadow: none;
+    font-size: 13px;
+    user-select: all;
+}
+
+/* MFA settings */
+.mfa-setting-card + .mfa-setting-card,
+.mfa-setting-card .alert {
+    margin: 16px 0 0;
+}
+
+.mfa-switch-row,
+.mfa-setting-card .section,
+.mfa-setting-card .action {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.mfa-switch-row label {
+    margin: 0;
+    font-weight: inherit;
+}
+
+.mfa-switch {
+    position: relative;
+    flex: none;
+}
+
+.mfa-switch-control {
     display: block;
-    width: 214px;
-    line-height: 34px;
+    width: 34px;
+    height: 18px;
+    padding: 2px;
+    border-radius: 12px;
+    background: var(--auth-border-strong);
+    cursor: pointer;
+}
+
+.mfa-switch-control::before {
+    content: "";
+    display: block;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 15%);
+}
+
+.mfa-switch input:checked + label {
     background: var(--primary-color);
-    text-align: center;
-    border-radius: 6px;
-    color: white;
 }
 
-.next:hover {
-	color: white;
+.mfa-switch input:checked + label::before {
+    transform: translateX(16px);
 }
-/*绑定TOTP*/
 
-/*版权信息*/
-footer{
-    text-align:center;
-	font-size: 14px;
-	color: #1a1a1a;
+.mfa-switch input:disabled + label {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+.mfa-switch input:focus-visible + label {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+}
+
+.mfa-setting-card .section {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--auth-border);
+}
+
+.mfa-setting-card .description,
+.mfa-setting-card .help-inline {
+    margin-top: 4px;
+    color: var(--auth-text-secondary);
+}
+
+.mfa-setting-card .action {
+    flex: none;
+    gap: 12px;
+}
+
+.mfa-setting-card .status-set {
+    color: var(--primary-color);
+}
+
+.mfa-setting-card .status-warning {
+    color: var(--auth-text-secondary);
+}
+
+.mfa-setting-card .btn {
+    min-width: 56px;
+    padding: 4px 12px;
+    line-height: 18px;
+    font-size: 12px;
+    color: var(--auth-text);
+    background: transparent;
+    border: 1px solid var(--auth-border-strong);
+    border-radius: var(--login-control-radius);
+    white-space: normal;
+}
+
+.mfa-setting-card .mfa-reset:enabled:hover {
+    background: var(--auth-surface-hover);
+}
+
+.mfa-setting-card .mfa-enable {
+    color: color-mix(in srgb, var(--primary-color) 68%, var(--auth-text));
+    background: color-mix(in srgb, var(--primary-color) 8%, var(--auth-surface));
+    border-color: color-mix(in srgb, var(--primary-color) 45%, var(--auth-border));
+}
+
+.mfa-setting-card .mfa-enable:hover {
+    background: color-mix(in srgb, var(--primary-color) 16%, var(--auth-surface));
+    border-color: var(--primary-color);
+}
+
+@media (max-height: 750px) {
+    .otp-page > .wrapper {
+        padding-block: 10px;
+    }
+
+    .otp-card {
+        padding-block: 20px;
+    }
+}
+
+@media (max-width: 540px) {
+    .mfa-setting-card .section {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
 }

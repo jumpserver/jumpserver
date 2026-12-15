@@ -2,12 +2,45 @@
 {% load static %}
 {% load i18n %}
 
+{% block html_title %}{% trans 'MFA Auth' %}{% endblock %}
+
 {% block title %}
     {% trans 'MFA Auth' %}
 {% endblock %}
 
+{% block custom_head_css_js %}
+    <style>
+        #radius-push [hidden], #submit_button[hidden] {
+            display: none !important;
+        }
+
+        .mfa-div {
+            margin-top: var(--login-form-gap);
+        }
+
+        #radius-push-status {
+            display: block;
+            color: var(--auth-text-secondary);
+            line-height: 20px;
+            padding: 0;
+        }
+
+        #radius-push-status:not(:empty),
+        #submit_button {
+            margin-bottom: var(--login-form-gap);
+        }
+
+        .mfa-help {
+            display: block;
+            color: var(--auth-text-secondary);
+            font-size: 12px;
+            line-height: 1.5;
+        }
+    </style>
+{% endblock %}
+
 {% block content %}
-    <form class="m-t" role="form" method="post" action="">
+    <form role="form" method="post" action="">
         {% csrf_token %}
         {% if 'code' in form.errors %}
             <p class="red-fonts">{{ form.code.errors.as_text }}</p>
@@ -15,22 +48,11 @@
         <div class="form-group">
             {% include '_mfa_login_field.html' with radius_push_controls=True %}
         </div>
-        <button id='submit_button' type="submit" class="btn btn-primary block full-width m-b">
+        <button id="submit_button" type="submit" class="btn btn-transparent">
             {% trans 'Next' %}
         </button>
-        <div>
-            <small>{% trans "Can't provide security? Please contact the administrator!" %}</small>
-        </div>
+        <small class="mfa-help">{% trans "Can't complete verification? Contact your administrator." %}</small>
     </form>
-    <style>
-        #radius-push [hidden], #submit_button[hidden] {
-            display: none !important;
-        }
-
-        .mfa-div {
-            margin-top: 15px;
-        }
-    </style>
     {% if radius_push_available %}
         <script src="{% static 'js/radius-push.js' %}" defer></script>
     {% endif %}

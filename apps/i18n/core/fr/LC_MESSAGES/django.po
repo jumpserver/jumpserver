@@ -10338,18 +10338,29 @@ msgstr ""
 msgid "Retry"
 msgstr "Réessayer"
 
-#: authentication/templates/authentication/face_capture.html:60
-#: authentication/templates/authentication/face_capture.html:145
+#: authentication/templates/authentication/face_capture.html:64
 msgid "Face recognition failed"
 msgstr "Échec de la reconnaissance faciale"
 
-#: authentication/templates/authentication/face_capture.html:93
+#: authentication/templates/authentication/face_capture.html:68
 msgid "Failed to start face recognition"
 msgstr "Impossible de démarrer la reconnaissance faciale"
 
-#: authentication/templates/authentication/face_capture.html:129
-msgid "Face capture expired. Please retry."
-msgstr "La capture faciale a expiré. Réessayez."
+#: authentication/templates/authentication/face_capture.html:65
+msgid "Face the camera and make sure your face is clearly visible."
+msgstr "Placez-vous face à la caméra et assurez-vous que votre visage est bien visible."
+
+#: authentication/templates/authentication/face_capture.html:66
+msgid "Face capture expired"
+msgstr "La capture faciale a expiré"
+
+#: authentication/templates/authentication/face_capture.html:67
+msgid "Start a new capture to complete verification."
+msgstr "Relancez la capture pour terminer la vérification."
+
+#: authentication/templates/authentication/face_capture.html:69
+msgid "Try again later or contact your administrator."
+msgstr "Réessayez plus tard ou contactez votre administrateur."
 
 #: authentication/templates/authentication/login.html:313
 #: xpack/plugins/interface/templates/login_i18n.html:5
@@ -10415,10 +10426,9 @@ msgstr "Authentification MFA"
 msgid "Next"
 msgstr "Suivant"
 
-#: authentication/templates/authentication/login_mfa.html:22
-msgid "Can't provide security? Please contact the administrator!"
-msgstr ""
-"Impossible de garantir la sécurité ? Veuillez contacter l'administrateur !"
+#: authentication/templates/authentication/login_mfa.html:54
+msgid "Can't complete verification? Contact your administrator."
+msgstr "Vous ne parvenez pas à vous authentifier ? Contactez votre administrateur."
 
 #: authentication/templates/authentication/login_ukey.html:194
 msgid "UKey Authentication"
@@ -10680,14 +10690,21 @@ msgstr "Déconnexion réussie, retour à la page de connexion"
 msgid "Please verify an active MFA before binding OTP."
 msgstr "Veuillez vérifier un MFA actif avant de lier l'OTP."
 
-#: authentication/views/mixins.py:31
-msgid ""
-"For your safety, automatic redirection login is not supported on the client. "
-"If you need to open it in the client, please log in again"
-msgstr ""
-"Pour votre sécurité, la connexion par redirection automatique n'est pas "
-"prise en charge sur le client. Si vous devez l'ouvrir dans le client, "
-"veuillez vous reconnecter"
+#: authentication/views/base.py:143
+msgid "Account linking failed"
+msgstr "Échec de la liaison du compte"
+
+#: authentication/views/base.py:144
+msgid "Return to the previous page and try linking your account again."
+msgstr "Revenez à la page précédente et réessayez de lier votre compte."
+
+#: authentication/views/mixins.py:36
+msgid "Unable to sign in automatically"
+msgstr "Connexion automatique impossible"
+
+#: authentication/views/mixins.py:37
+msgid "For your security, sign in to the client again."
+msgstr "Par mesure de sécurité, reconnectez-vous dans le client."
 
 #: authentication/views/slack.py:36 authentication/views/slack.py:124
 msgid "Slack Error"
@@ -16358,6 +16375,45 @@ msgstr "Mode d’ouverture des connexions par défaut"
 msgid "Theme"
 msgstr "Thème"
 
+#: templates/_theme_switcher.html:2
+msgctxt "theme"
+msgid "Light"
+msgstr "Mode clair"
+
+#: templates/_theme_switcher.html:3
+msgctxt "theme"
+msgid "Dark"
+msgstr "Mode sombre"
+
+#: templates/_theme_switcher.html:4
+msgctxt "theme"
+msgid "System"
+msgstr "Suivre le système"
+
+#: authentication/templates/authentication/passkey.html:38
+msgid "This browser does not support passkeys."
+msgstr "Ce navigateur ne prend pas en charge les clés d’accès."
+
+#: authentication/templates/authentication/passkey.html:39
+msgid "Passkey autofill is unavailable. Select a passkey manually."
+msgstr "La saisie automatique est indisponible. Sélectionnez une clé d’accès manuellement."
+
+#: authentication/templates/authentication/passkey.html:40
+msgid "No passkey is available for sign-in."
+msgstr "Aucune clé d’accès n’est disponible pour la connexion."
+
+#: authentication/templates/authentication/passkey.html:41
+msgid "Unable to load the passkey form. Please reload the page."
+msgstr "Impossible de charger le formulaire de clé d’accès. Rechargez la page."
+
+#: authentication/templates/authentication/login_ukey.html:151
+msgid "UKey method not found"
+msgstr "Méthode UKey introuvable"
+
+#: authentication/templates/authentication/login_ukey.html:152
+msgid "The UKey SDK script URL is not configured."
+msgstr "L’URL du script du SDK UKey n’est pas configurée."
+
 #: settings/serializers/luna.py:34 users/serializers/preference/luna.py:41
 msgid "RDP resolution"
 msgstr "Résolution RDP"
@@ -19745,7 +19801,7 @@ msgstr "Début"
 #: tickets/templates/tickets/approve_check_password.html:43
 #: tickets/workflow/const.py:13
 msgid "Approval"
-msgstr "Approbation"
+msgstr "Approuver"
 
 #: tickets/models/workflow.py:87
 #, python-brace-format
@@ -22162,9 +22218,10 @@ msgstr "Fort"
 msgid "Very strong"
 msgstr "Très fort"
 
-#: users/templates/users/user_otp_enable_bind.html:6
-msgid "Bind one-time password authenticator"
-msgstr "Lier l'authentificateur à mot de passe unique"
+#: users/templates/users/user_otp_enable_bind.html:4
+#: users/templates/users/user_otp_enable_bind.html:5
+msgid "Bind MFA - Scan with the authenticator app"
+msgstr "Configurer la MFA - Scanner avec l’application"
 
 #: users/templates/users/user_otp_enable_bind.html:13
 msgid ""
@@ -22179,9 +22236,10 @@ msgstr ""
 msgid "Six figures"
 msgstr "Six chiffres"
 
-#: users/templates/users/user_otp_enable_install_app.html:6
-msgid "Install app"
-msgstr "Installer l'application"
+#: users/templates/users/user_otp_enable_install_app.html:4
+#: users/templates/users/user_otp_enable_install_app.html:5
+msgid "Bind MFA - Install the app"
+msgstr "Configurer la MFA - Installer l'application"
 
 #: users/templates/users/user_otp_enable_install_app.html:13
 msgid ""
@@ -22244,25 +22302,49 @@ msgstr "Déjà lié"
 msgid "MFA already bound, disable first, then bound"
 msgstr "MFA déjà lié, désactivez-le d'abord puis relier"
 
-#: users/views/profile/otp.py:190
-msgid "OTP enable success"
-msgstr "Activation OTP réussie"
+#: users/templates/users/user_otp_enable_bind.html:8
+msgid "MFA bound successfully"
+msgstr "MFA configurée"
 
-#: users/views/profile/otp.py:191
-msgid "OTP enable success, return login page"
-msgstr "Activation OTP réussie, retour à la page de connexion"
+#: users/templates/users/_login_redirect.html:15
+#, python-brace-format
+msgid "Returning to the login page in {seconds}s"
+msgstr "Retour à la page de connexion dans {seconds} s"
 
-#: users/views/profile/otp.py:233
-msgid "Disable OTP"
-msgstr "Désactiver OTP"
+#: users/templates/users/user_verify_mfa.html:4
+#: users/templates/users/user_verify_mfa.html:5
+msgid "Unbind MFA"
+msgstr "Dissocier la MFA"
 
-#: users/views/profile/otp.py:239
-msgid "OTP disable success"
-msgstr "Désactivation OTP réussie"
+#: users/templates/users/user_verify_mfa.html:8
+msgid "MFA unbound successfully"
+msgstr "MFA dissociée"
 
-#: users/views/profile/otp.py:240
-msgid "OTP disable success, return login page"
-msgstr "Désactivation OTP réussie, retour à la page de connexion"
+#: templates/flash_message_standalone.html
+#, python-brace-format
+msgid "Redirecting in {seconds}s"
+msgstr "Redirection dans {seconds} s"
+
+#: templates/flash_message_standalone.html
+msgid "Continue now"
+msgstr "Continuer maintenant"
+
+#: templates/redirect_confirm.html
+msgid "Opening the client"
+msgstr "Ouverture du client"
+
+#: templates/redirect_confirm.html
+#, python-brace-format
+msgid "Returning to the home page in {seconds}s"
+msgstr "Retour à l’accueil dans {seconds} s"
+
+#: users/templates/users/reset_password.html:53
+msgid "Back to login"
+msgstr "Retour à la connexion"
+
+#: templates/_login_success.html:4
+msgid "Sign in now"
+msgstr "Se connecter maintenant"
 
 #: users/views/profile/password.py:33 users/views/profile/password.py:38
 msgid "Password invalid"
@@ -22299,10 +22381,9 @@ msgid "* The new password cannot be the last {} passwords"
 msgstr ""
 "* Le nouveau mot de passe ne peut pas être l'un des {} derniers mots de passe"
 
-#: users/views/profile/reset.py:246
-msgid "Reset password success, return to login page"
-msgstr ""
-"Réinitialisation du mot de passe réussie, retour à la page de connexion"
+#: users/templates/users/reset_password.html:46
+msgid "Password reset successful"
+msgstr "Mot de passe réinitialisé"
 
 #: xpack/apps.py:12
 msgid "XPACK"

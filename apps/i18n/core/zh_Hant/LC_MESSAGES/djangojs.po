@@ -83,24 +83,24 @@ msgid "Unknown error occur"
 msgstr "出現未知錯誤"
 
 #: static/js/jumpserver.js:902
-msgid "Password minimum length {N} bits"
-msgstr "密碼最小長度 {N} 位"
+msgid "At least {N} characters"
+msgstr "至少 {N} 個字元"
 
 #: static/js/jumpserver.js:903
-msgid "Must contain capital letters"
-msgstr "必須包含大寫字母"
+msgid "Uppercase letter"
+msgstr "包含大寫字母"
 
 #: static/js/jumpserver.js:904
-msgid "Must contain lowercase letters"
-msgstr "必須包含小寫字母"
+msgid "Lowercase letter"
+msgstr "包含小寫字母"
 
 #: static/js/jumpserver.js:905
-msgid "Must contain numeric characters"
-msgstr "必須包含數字字元"
+msgid "Digit"
+msgstr "包含數字"
 
 #: static/js/jumpserver.js:906
-msgid "Must contain special characters"
-msgstr "必須包含特殊字元"
+msgid "Special character"
+msgstr "包含特殊字元"
 
 msgid "Queued: waiting for an available ansible worker."
 msgstr "已入佇列，等待可用的 ansible worker。"

@@ -11,7 +11,7 @@
     {% include '_head_css_js.html' %}
     <link href="{% static 'css/jumpserver.css' %}" rel="stylesheet">
     <link href="{% static 'css/style.css' %}" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'css/otp.css' %}"/>
+    {% include '_auth_stylesheet.html' with stylesheet='css/otp.css' %}
     <script src="{% static "js/plugins/qrcode/qrcode.js" %}"></script>
     <style>
         body {
@@ -23,75 +23,20 @@
             background-color: var(--auth-bg, #f3f3f4);
         }
 
-        body > header {
-            width: 100%;
-            flex-grow: 0;
-            flex-shrink: 0;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 16px;
-        }
-
         .wrapper {
             margin: auto;
-        }
-        
-        body > header .logo {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            min-width: 0;
-        }
-
-        body > header .logo a {
-            flex-shrink: 0;
-        }
-
-        body > header .logo img {
-            display: block;
-        }
-
-        body > header .logo span {
-            font-size: 21px;
-            line-height: 1.4;
-            overflow-wrap: anywhere;
-        }
-
-        body > header > div:last-child {
-            flex-shrink: 0;
-            padding-top: 0;
-        }
-
-        footer > div {
-            margin-top: 100px;
         }
     </style>
     {% block custom_head_css_js %}{% endblock %}
 </head>
 
 <body class="{% block body_class %}{% endblock %}">
-<header>
-    <div class="logo">
-        <a href="{% url 'index' %}" aria-label="{% trans 'Home page' %}">
-            <img src="{{ INTERFACE.logo_logout }}" alt="" width="50px" height="50px"/>
-        </a>
-        <span>{{ INTERFACE.login_title }}</span>
-    </div>
-    <div class="without-nav-header-actions">
-        {% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--inline' %}
-        <a href="{% url 'index' %}">{% trans 'Home page' %}</a>
-    </div>
-</header>
+{% include '_auth_header_with_theme_switcher.html' %}
 <div class="wrapper">
     {% block body %}
     {% endblock %}
 </div>
-<footer>
-    <div>
-        {% include '_copyright.html' %}
-    </div>
-</footer>
+{% include '_auth_footer.html' %}
 {% include '_foot_js.html' %}
 </body>
 </html>

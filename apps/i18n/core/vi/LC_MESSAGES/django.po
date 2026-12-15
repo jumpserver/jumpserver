@@ -7594,7 +7594,7 @@ msgstr "Kết nối"
 #: templates/_header_bar.html:109
 #: xpack/plugins/interface/templates/login_i18n.html:21
 msgid "Login"
-msgstr "Sign in"
+msgstr "Đăng nhập"
 
 #: audits/const.py:37 rbac/tree.py:63
 msgid "Notifications"
@@ -8759,9 +8759,7 @@ msgstr ""
 msgid ""
 "{error}, You can also try {times_try} times (The account will be temporarily "
 "locked for {block_time} minutes)"
-msgstr ""
-"{error} You can also try {times_try} times (The account will be temporarily "
-"locked for {block_time} minutes)"
+msgstr "{error}. Bạn còn có thể thử {times_try} lần nữa (tài khoản sẽ bị khóa tạm thời trong {block_time} phút)"
 
 #: authentication/errors/const.py:75
 msgid "MFA required"
@@ -8859,7 +8857,7 @@ msgstr "Mật khẩu của bạn đã hết hạn, hãy thay đổi rồi mới 
 
 #: authentication/forms.py:35
 msgid "Auto-login"
-msgstr "Remember me"
+msgstr "Ghi nhớ đăng nhập"
 
 #: authentication/forms.py:60
 msgid "Application reason (optional)"
@@ -10160,18 +10158,29 @@ msgstr ""
 msgid "Retry"
 msgstr "Thử lại"
 
-#: authentication/templates/authentication/face_capture.html:60
-#: authentication/templates/authentication/face_capture.html:145
+#: authentication/templates/authentication/face_capture.html:64
 msgid "Face recognition failed"
 msgstr "Nhận diện khuôn mặt thất bại"
 
-#: authentication/templates/authentication/face_capture.html:93
+#: authentication/templates/authentication/face_capture.html:68
 msgid "Failed to start face recognition"
 msgstr "Không thể bắt đầu nhận diện khuôn mặt"
 
-#: authentication/templates/authentication/face_capture.html:129
-msgid "Face capture expired. Please retry."
-msgstr "Thu thập khuôn mặt đã hết hạn. Hãy thử lại."
+#: authentication/templates/authentication/face_capture.html:65
+msgid "Face the camera and make sure your face is clearly visible."
+msgstr "Nhìn thẳng vào camera và đảm bảo khuôn mặt của bạn hiển thị rõ nét."
+
+#: authentication/templates/authentication/face_capture.html:66
+msgid "Face capture expired"
+msgstr "Phiên chụp khuôn mặt đã hết hạn"
+
+#: authentication/templates/authentication/face_capture.html:67
+msgid "Start a new capture to complete verification."
+msgstr "Vui lòng chụp lại khuôn mặt để hoàn tất xác minh."
+
+#: authentication/templates/authentication/face_capture.html:69
+msgid "Try again later or contact your administrator."
+msgstr "Vui lòng thử lại sau hoặc liên hệ với quản trị viên."
 
 #: authentication/templates/authentication/login.html:313
 #: xpack/plugins/interface/templates/login_i18n.html:5
@@ -10221,7 +10230,7 @@ msgstr ""
 
 #: authentication/templates/authentication/login.html:431
 msgid "More login options"
-msgstr "Or"
+msgstr "Các cách đăng nhập khác"
 
 #: authentication/templates/authentication/login_mfa.html:6
 msgid "MFA Auth"
@@ -10235,11 +10244,9 @@ msgstr "MFA Xác thực đa yếu tố"
 msgid "Next"
 msgstr "Bước tiếp theo"
 
-#: authentication/templates/authentication/login_mfa.html:22
-msgid "Can't provide security? Please contact the administrator!"
-msgstr ""
-"Nếu không thể cung cấp mã xác thực MFA, xin vui lòng liên hệ với quản trị "
-"viên!"
+#: authentication/templates/authentication/login_mfa.html:54
+msgid "Can't complete verification? Contact your administrator."
+msgstr "Không thể hoàn tất xác minh? Hãy liên hệ với quản trị viên."
 
 #: authentication/templates/authentication/login_ukey.html:194
 msgid "UKey Authentication"
@@ -10498,13 +10505,21 @@ msgstr "Đăng xuất thành công, quay lại trang đăng nhập"
 msgid "Please verify an active MFA before binding OTP."
 msgstr "Vui lòng xác minh một MFA đang hoạt động trước khi liên kết OTP."
 
-#: authentication/views/mixins.py:31
-msgid ""
-"For your safety, automatic redirection login is not supported on the client. "
-"If you need to open it in the client, please log in again"
-msgstr ""
-"Để đảm bảo an toàn, ứng dụng không hỗ trợ tự động chuyển hướng đăng nhập. "
-"Nếu cần mở trong ứng dụng, vui lòng đăng nhập lại"
+#: authentication/views/base.py:143
+msgid "Account linking failed"
+msgstr "Không thể liên kết tài khoản"
+
+#: authentication/views/base.py:144
+msgid "Return to the previous page and try linking your account again."
+msgstr "Hãy quay lại trang trước và thử liên kết tài khoản lần nữa."
+
+#: authentication/views/mixins.py:36
+msgid "Unable to sign in automatically"
+msgstr "Không thể tự động đăng nhập"
+
+#: authentication/views/mixins.py:37
+msgid "For your security, sign in to the client again."
+msgstr "Để bảo mật tài khoản, vui lòng đăng nhập lại trong ứng dụng."
 
 #: authentication/views/slack.py:36 authentication/views/slack.py:124
 msgid "Slack Error"
@@ -16064,6 +16079,45 @@ msgstr "Cách mở kết nối mặc định"
 msgid "Theme"
 msgstr "Chủ đề"
 
+#: templates/_theme_switcher.html:2
+msgctxt "theme"
+msgid "Light"
+msgstr "Chế độ sáng"
+
+#: templates/_theme_switcher.html:3
+msgctxt "theme"
+msgid "Dark"
+msgstr "Chế độ tối"
+
+#: templates/_theme_switcher.html:4
+msgctxt "theme"
+msgid "System"
+msgstr "Theo hệ thống"
+
+#: authentication/templates/authentication/passkey.html:38
+msgid "This browser does not support passkeys."
+msgstr "Trình duyệt này không hỗ trợ khóa truy cập."
+
+#: authentication/templates/authentication/passkey.html:39
+msgid "Passkey autofill is unavailable. Select a passkey manually."
+msgstr "Không thể tự động điền khóa truy cập. Vui lòng chọn khóa theo cách thủ công."
+
+#: authentication/templates/authentication/passkey.html:40
+msgid "No passkey is available for sign-in."
+msgstr "Không có khóa truy cập nào để đăng nhập."
+
+#: authentication/templates/authentication/passkey.html:41
+msgid "Unable to load the passkey form. Please reload the page."
+msgstr "Không thể tải biểu mẫu khóa truy cập. Vui lòng tải lại trang."
+
+#: authentication/templates/authentication/login_ukey.html:151
+msgid "UKey method not found"
+msgstr "Không tìm thấy phương thức UKey"
+
+#: authentication/templates/authentication/login_ukey.html:152
+msgid "The UKey SDK script URL is not configured."
+msgstr "Chưa cấu hình URL tập lệnh SDK UKey."
+
 #: settings/serializers/luna.py:34 users/serializers/preference/luna.py:41
 msgid "RDP resolution"
 msgstr "Độ phân giải RDP"
@@ -17219,7 +17273,7 @@ msgstr "Mã xác thực đã được gửi"
 
 #: templates/_without_nav_base.html:75 templates/_without_nav_base.html:81
 msgid "Home page"
-msgstr "Home"
+msgstr "Trang chủ"
 
 #: templates/redirect_confirm.html:30
 msgid "You are about to be redirected to an external website."
@@ -21033,7 +21087,7 @@ msgstr "Loại MFA được phép"
 
 #: users/models/user/__init__.py:146
 msgid "OTP secret key"
-msgstr "OTP khóa"
+msgstr "Khóa bí mật OTP"
 
 #: users/models/user/__init__.py:156 users/serializers/profile.py:98
 #: users/serializers/user.py:308
@@ -21679,9 +21733,10 @@ msgstr "Mạnh"
 msgid "Very strong"
 msgstr "Rất mạnh"
 
-#: users/templates/users/user_otp_enable_bind.html:6
-msgid "Bind one-time password authenticator"
-msgstr "Liên kết trình xác thực MFA"
+#: users/templates/users/user_otp_enable_bind.html:4
+#: users/templates/users/user_otp_enable_bind.html:5
+msgid "Bind MFA - Scan with the authenticator app"
+msgstr "Liên kết MFA - Quét mã bằng ứng dụng xác thực"
 
 #: users/templates/users/user_otp_enable_bind.html:13
 msgid ""
@@ -21696,9 +21751,10 @@ msgstr ""
 msgid "Six figures"
 msgstr "6 chữ số"
 
-#: users/templates/users/user_otp_enable_install_app.html:6
-msgid "Install app"
-msgstr "Cài đặt ứng dụng"
+#: users/templates/users/user_otp_enable_install_app.html:4
+#: users/templates/users/user_otp_enable_install_app.html:5
+msgid "Bind MFA - Install the app"
+msgstr "Liên kết MFA - Cài đặt ứng dụng"
 
 #: users/templates/users/user_otp_enable_install_app.html:13
 msgid ""
@@ -21762,25 +21818,49 @@ msgid "MFA already bound, disable first, then bound"
 msgstr ""
 "MFA (OTP) đã được gắn bó, vui lòng vô hiệu hóa trước khi tiến hành gắn bó lại"
 
-#: users/views/profile/otp.py:190
-msgid "OTP enable success"
-msgstr "MFA (OTP) đã được kích hoạt thành công"
+#: users/templates/users/user_otp_enable_bind.html:8
+msgid "MFA bound successfully"
+msgstr "Đã liên kết MFA"
 
-#: users/views/profile/otp.py:191
-msgid "OTP enable success, return login page"
-msgstr "MFA (OTP) đã được kích hoạt thành công, quay lại trang đăng nhập"
+#: users/templates/users/_login_redirect.html:15
+#, python-brace-format
+msgid "Returning to the login page in {seconds}s"
+msgstr "Trở về trang đăng nhập sau {seconds} giây"
 
-#: users/views/profile/otp.py:233
-msgid "Disable OTP"
-msgstr "Vô hiệu hóa MFA ảo (OTP)"
+#: users/templates/users/user_verify_mfa.html:4
+#: users/templates/users/user_verify_mfa.html:5
+msgid "Unbind MFA"
+msgstr "Hủy liên kết MFA"
 
-#: users/views/profile/otp.py:239
-msgid "OTP disable success"
-msgstr "MFA (OTP) đã được vô hiệu hóa thành công"
+#: users/templates/users/user_verify_mfa.html:8
+msgid "MFA unbound successfully"
+msgstr "Đã hủy liên kết MFA"
 
-#: users/views/profile/otp.py:240
-msgid "OTP disable success, return login page"
-msgstr "MFA (OTP) đã được vô hiệu hóa thành công, quay lại trang đăng nhập"
+#: templates/flash_message_standalone.html
+#, python-brace-format
+msgid "Redirecting in {seconds}s"
+msgstr "Tự động chuyển hướng sau {seconds} giây"
+
+#: templates/flash_message_standalone.html
+msgid "Continue now"
+msgstr "Chuyển ngay"
+
+#: templates/redirect_confirm.html
+msgid "Opening the client"
+msgstr "Đang mở ứng dụng"
+
+#: templates/redirect_confirm.html
+#, python-brace-format
+msgid "Returning to the home page in {seconds}s"
+msgstr "Quay lại trang chủ sau {seconds} giây"
+
+#: users/templates/users/reset_password.html:53
+msgid "Back to login"
+msgstr "Quay lại đăng nhập"
+
+#: templates/_login_success.html:4
+msgid "Sign in now"
+msgstr "Đăng nhập ngay"
 
 #: users/views/profile/password.py:33 users/views/profile/password.py:38
 msgid "Password invalid"
@@ -21816,9 +21896,9 @@ msgstr "* Mật khẩu của bạn không đáp ứng yêu cầu."
 msgid "* The new password cannot be the last {} passwords"
 msgstr "* Mật khẩu mới không được trùng với {} lần mật khẩu gần đây."
 
-#: users/views/profile/reset.py:246
-msgid "Reset password success, return to login page"
-msgstr "Đặt lại mật khẩu thành công, quay lại trang đăng nhập."
+#: users/templates/users/reset_password.html:46
+msgid "Password reset successful"
+msgstr "Đã đặt lại mật khẩu"
 
 #: xpack/apps.py:12
 msgid "XPACK"

@@ -1,0 +1,79 @@
+{% load i18n static %}
+<script src="{% static 'js/login-success.js' %}?v=2"></script>
+{% trans 'Please try again' as retry_message %}
+<div class="text-danger m-b-sm" role="alert" hidden></div>
+<template>
+    {% include '_login_success.html' %}
+</template>
+<script>
+    (function () {
+        const template = document.currentScript.previousElementSibling;
+        const error = template.previousElementSibling;
+        const form = template.closest('form');
+        const retryMessage = '{{ retry_message|escapejs }}';
+
+        function showSuccess() {
+            const card = form.closest('.auth-page-card');
+            const content = template.content;
+            const success = content.querySelector('.auth-submit-success');
+            const heading = success.querySelector('h2');
+            form.reset();
+            card.replaceChildren(content);
+            document.title = heading.textContent;
+            heading.focus();
+            {% if encrypt_passwords %}
+            history.replaceState(null, '', location.pathname);
+            {% endif %}
+            startAuthCountdown(success);
+        }
+
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            const submit = form.querySelector('button[type="submit"]');
+            if (!submit || submit.disabled) return;
+            submit.disabled = true;
+            error.hidden = true;
+
+            try {
+                const data = new FormData(form);
+                {% if encrypt_passwords %}
+                for (const name of ['new_password', 'confirm_password']) {
+                    data.set(name, encryptPassword(data.get(name)));
+                }
+                {% endif %}
+                const response = await fetch(form.action, {
+                    method: 'POST',
+                    redirect: 'manual',
+                    headers: {'X-Requested-With': 'XMLHttpRequest'},
+                    body: new URLSearchParams(data)
+                });
+                if (response.type === 'opaqueredirect') {
+                    // Re-run the page's session and MFA checks as a navigation.
+                    window.location.replace(form.action);
+                    return;
+                }
+                const result = await response.json();
+                if (response.ok && result.success === true) {
+                    showSuccess();
+                    return;
+                }
+                const errors = result.errors || {};
+                error.textContent = Object.values(errors).flat().join(' ') || result.detail || retryMessage;
+                if (result.token_invalid) {
+                    form.reset();
+                    error.className = 'form-group red-fonts';
+                    form.replaceWith(error);
+                    error.hidden = false;
+                    document.getElementById('reset-login-action')?.removeAttribute('hidden');
+                    return;
+                }
+                const [field] = Object.keys(errors);
+                if (field) form.elements.namedItem(field)?.focus();
+            } catch {
+                error.textContent = retryMessage;
+            }
+            error.hidden = false;
+            submit.disabled = false;
+        });
+    })();
+</script>
