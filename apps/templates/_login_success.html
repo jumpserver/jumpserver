@@ -1,20 +1,5 @@
 {% load i18n %}
-<div class="auth-submit-success">
-    <svg class="auth-success-icon" width="64" height="64" viewBox="0 0 64 64" fill="none"
-         stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
-        <circle cx="32" cy="32" r="30" stroke-opacity=".16"/>
-        <circle class="auth-success-ring" cx="32" cy="32" r="30" pathLength="100" stroke-dasharray="100"
-                transform="rotate(-90 32 32)" style="animation-duration: {{ interval }}s"/>
-        <circle cx="32" cy="32" r="24" stroke="none" fill="currentColor" fill-opacity=".1"/>
-        <path d="m21 32 7.5 7.5L43 25" stroke-linejoin="round" stroke-width="3.5"/>
-    </svg>
-    <h2 tabindex="-1">{{ success_message }}</h2>
-    <div role="timer" data-interval="{{ interval }}" data-countdown="{% trans 'Returning to the login page in {seconds}s' %}"></div>
-    <a href="{% url 'authentication:login' %}">
-        {% trans 'Sign in now' %}
-        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor"
-             stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 10h14m-6-6 6 6-6 6"/>
-        </svg>
-    </a>
-</div>
+{% url 'authentication:login' as login_url %}
+{% trans 'Returning to the login page in {seconds}s' as countdown_text %}
+{% trans 'Sign in now' as login_label %}
+{% include '_auth_countdown.html' with success=True heading=success_message interval=interval redirect_url=login_url countdown_text=countdown_text confirm_button=login_label only %}

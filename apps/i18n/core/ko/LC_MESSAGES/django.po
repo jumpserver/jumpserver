@@ -21389,7 +21389,25 @@ msgstr "MFA 연결 해제"
 msgid "MFA unbound successfully"
 msgstr "MFA 연결 해제 완료"
 
-#: users/templates/users/_login_redirect.html:17
+#: templates/flash_message_standalone.html
+#, python-brace-format
+msgid "Redirecting in {seconds}s"
+msgstr "{seconds}초 후 자동으로 이동합니다"
+
+#: templates/flash_message_standalone.html
+msgid "Continue now"
+msgstr "지금 이동"
+
+#: templates/redirect_confirm.html
+msgid "Opening the client"
+msgstr "클라이언트 여는 중"
+
+#: templates/redirect_confirm.html
+#, python-brace-format
+msgid "Returning to the home page in {seconds}s"
+msgstr "{seconds}초 후 홈으로 돌아갑니다"
+
+#: templates/_login_success.html:4
 msgid "Sign in now"
 msgstr "지금 로그인"
 

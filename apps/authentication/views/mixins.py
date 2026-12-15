@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 #
+from django.http import HttpResponseRedirect
+from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
 from django.utils.crypto import constant_time_compare
 from common.utils import FlashMessageUtil
@@ -8,9 +10,13 @@ from common.utils import safe_next_url
 
 class FlashMessageMixin:
     @staticmethod
-    def get_response(redirect_url='', title='', msg='', m_type='message', interval=5):
+    def get_response(
+        redirect_url: str = '', title: str | Promise = '', msg: str | Promise = '',
+        m_type: str = 'message', interval: int = 5,
+    ) -> HttpResponseRedirect:
         message_data = {
             'title': title,
+            'success': m_type == 'success',
             'interval': interval,
             'redirect_url': safe_next_url(redirect_url),
         }

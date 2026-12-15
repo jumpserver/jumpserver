@@ -14,7 +14,7 @@
     <!-- Stylesheets -->
     <link href="{% static 'css/login-style.css' %}?v=5" rel="stylesheet">
     <link href="{% static 'css/jumpserver.css' %}" rel="stylesheet">
-    <script src="{% static 'js/jumpserver.js' %}?v=10"></script>
+    <script src="{% static 'js/jumpserver.js' %}?v=11"></script>
 
     <style>
         .help-block {
@@ -190,27 +190,28 @@
 
         .more-login-items .more-login-item {
             display: flex;
-            flex: 1 1 max(88px, calc(25% - 6px));
+            flex: 1 1 max(108px, calc((100% - 16px) / 3));
             align-items: center;
             justify-content: center;
-            gap: 6px;
+            gap: 10px;
             min-width: 0;
             min-height: var(--login-control-height);
-            padding: 5px 4px;
-            border: 1px solid var(--auth-border-subtle);
-            border-radius: var(--login-control-radius);
-            background: var(--auth-surface-subtle);
-            color: var(--auth-text-secondary);
-            font-size: 12px;
+            padding: 5px 8px;
+            border: 1px solid var(--auth-border);
+            border-radius: 8px;
+            background: transparent;
+            color: var(--auth-text);
+            font-size: 13px;
+            font-weight: 600;
             line-height: 1.4;
             text-align: left;
             overflow-wrap: anywhere;
+            transition: background-color .15s, border-color .15s;
         }
 
         .more-login-items .more-login-item:is(:hover, :focus-visible) {
             border-color: var(--auth-border-strong);
             background: var(--auth-surface-hover);
-            color: var(--auth-text);
             text-decoration: none;
         }
 
@@ -268,6 +269,63 @@
             margin: 0;
         }
 
+        .auto-login .checkbox label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 0;
+            padding: 0;
+            color: var(--auth-text);
+            line-height: 20px;
+            cursor: pointer;
+        }
+
+        .auto-login input[type="checkbox"] {
+            position: relative;
+            flex: none;
+            width: 16px;
+            height: 16px;
+            margin: 0;
+            cursor: pointer;
+        }
+
+        @media (forced-colors: none) {
+            .auto-login input[type="checkbox"] {
+                appearance: none;
+                border: 1px solid var(--auth-border-strong);
+                border-radius: 4px;
+                background: var(--auth-input-bg);
+                outline: none;
+            }
+
+            .auto-login label:hover input[type="checkbox"],
+            .auto-login input[type="checkbox"]:checked {
+                border-color: var(--primary-color);
+            }
+
+            .auto-login input[type="checkbox"]:checked {
+                background-color: var(--primary-color);
+            }
+
+            .auto-login input[type="checkbox"]:checked::after {
+                content: '';
+                position: absolute;
+                top: 50%;
+                left: 50%;
+                box-sizing: content-box;
+                width: 3px;
+                height: 8px;
+                border: solid #fff;
+                border-width: 0 1px 1px 0;
+                transform: translate(-45%, -60%) rotate(45deg);
+            }
+
+            .auto-login input[type="checkbox"]:focus-visible {
+                outline: 2px solid var(--primary-color);
+                outline-offset: 2px;
+            }
+        }
+
         #forgot_password {
             margin-left: auto;
             text-align: right;
@@ -317,10 +375,6 @@
             .login-mfa {
                 grid-template-columns: minmax(0, 1fr);
                 row-gap: var(--login-form-gap);
-            }
-
-            .more-login-items .more-login-item {
-                flex-basis: 100px;
             }
         }
 

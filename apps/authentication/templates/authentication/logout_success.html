@@ -9,8 +9,8 @@
 {% endblock %}
 
 {% block custom_foot_js %}
-    <script src="{% static 'js/login-success.js' %}"></script>
+    <script src="{% static 'js/login-success.js' %}?v=2"></script>
     <script>
-        startLoginCountdown(document.querySelector('.auth-submit-success'));
+        startAuthCountdown(document.querySelector('.auth-submit-success'));
     </script>
 {% endblock %}

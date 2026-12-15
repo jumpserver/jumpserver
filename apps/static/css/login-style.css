@@ -257,7 +257,7 @@ fieldset[disabled] .btn-login.active {
     border-color: var(--auth-danger);
 }
 
-.auth-submit-success {
+.auth-countdown {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -269,12 +269,16 @@ fieldset[disabled] .btn-login.active {
     font-variant-numeric: tabular-nums;
 }
 
-.auth-success-icon {
+.auth-countdown-icon {
     color: var(--primary-color);
 }
 
+.auth-countdown-icon.is-error {
+    color: var(--auth-danger);
+}
+
 @media (prefers-reduced-motion: no-preference) {
-    .auth-success-ring {
+    .auth-countdown-ring {
         animation: auth-countdown linear forwards;
     }
 }
@@ -283,7 +287,7 @@ fieldset[disabled] .btn-login.active {
     to { stroke-dashoffset: 100; }
 }
 
-.auth-page-card .auth-submit-success h2 {
+.auth-page-card .auth-countdown h2 {
     margin: 20px 0 8px;
     font-size: 22px;
     font-weight: 500;
@@ -292,17 +296,39 @@ fieldset[disabled] .btn-login.active {
     outline: none;
 }
 
-.auth-page-card .auth-submit-success a {
+.auth-countdown-detail {
+    margin-bottom: 8px;
+}
+
+.auth-countdown-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    column-gap: 24px;
+    margin-top: 16px;
+}
+
+.auth-countdown-actions :is(a, button) {
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    padding: 0;
+    border: none;
+    background: none;
     min-height: var(--login-control-height);
-    margin-top: 16px;
-    color: color-mix(in srgb, var(--primary-color) 68%, var(--auth-text));
     font-weight: 500;
 }
 
-.auth-submit-success a:hover {
+.auth-countdown-actions [data-countdown-target] {
+    color: color-mix(in srgb, var(--primary-color) 68%, var(--auth-text));
+}
+
+.auth-countdown-actions .auth-countdown-secondary {
+    color: var(--auth-text-secondary);
+}
+
+.auth-countdown-actions :is(a, button):hover {
     text-decoration: underline;
     text-underline-offset: 3px;
 }

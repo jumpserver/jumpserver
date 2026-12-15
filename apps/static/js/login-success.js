@@ -1,28 +1,35 @@
-function startLoginCountdown(success) {
-    const countdown = success.querySelector('[data-countdown]');
-    const login = success.querySelector('a');
+function startAuthCountdown(container) {
+    const countdown = container.querySelector('[data-countdown]');
+    const target = container.querySelector('[data-countdown-target]');
+    const cancel = container.querySelector('a.auth-countdown-secondary');
+    const [prefix, suffix] = countdown.dataset.countdown.split('{seconds}');
     let remaining = Number(countdown.dataset.interval);
+    const seconds = document.createElement('span');
+    seconds.id = 'redirect-countdown';
+    seconds.textContent = remaining;
+    countdown.replaceChildren(prefix, seconds, suffix);
 
-    function updateCountdown() {
-        countdown.textContent = countdown.dataset.countdown.replace('{seconds}', remaining);
-    }
-
-    function returnToLogin() {
-        clearInterval(timer);
-        window.location.replace(login.href);
-    }
-
-    updateCountdown();
     const timer = setInterval(() => {
         remaining -= 1;
         if (remaining <= 0) {
-            returnToLogin();
+            redirect();
         } else {
-            updateCountdown();
+            seconds.textContent = remaining;
         }
     }, 1000);
-    login.addEventListener('click', event => {
+
+    function stop() {
+        clearInterval(timer);
+    }
+
+    function redirect() {
+        stop();
+        window.location.replace(target.href);
+    }
+
+    cancel?.addEventListener('click', stop);
+    target.addEventListener('click', event => {
         event.preventDefault();
-        returnToLogin();
+        redirect();
     });
 }

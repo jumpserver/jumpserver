@@ -22264,7 +22264,25 @@ msgstr "Dissocier la MFA"
 msgid "MFA unbound successfully"
 msgstr "MFA dissociée"
 
-#: users/templates/users/_login_redirect.html:17
+#: templates/flash_message_standalone.html
+#, python-brace-format
+msgid "Redirecting in {seconds}s"
+msgstr "Redirection dans {seconds} s"
+
+#: templates/flash_message_standalone.html
+msgid "Continue now"
+msgstr "Continuer maintenant"
+
+#: templates/redirect_confirm.html
+msgid "Opening the client"
+msgstr "Ouverture du client"
+
+#: templates/redirect_confirm.html
+#, python-brace-format
+msgid "Returning to the home page in {seconds}s"
+msgstr "Retour à l’accueil dans {seconds} s"
+
+#: templates/_login_success.html:4
 msgid "Sign in now"
 msgstr "Se connecter maintenant"
 

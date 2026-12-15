@@ -16561,11 +16561,11 @@ msgstr "首頁"
 
 #: templates/redirect_confirm.html:30
 msgid "You are about to be redirected to an external website."
-msgstr "您即將跳轉到一個外部網站"
+msgstr "即將前往外部網站"
 
 #: templates/redirect_confirm.html:33
 msgid "Please confirm that you trust this link: "
-msgstr "請確保你信任以下連結:"
+msgstr "繼續前，請確認你信任以下連結。"
 
 #: templates/resource_download.html:4 templates/resource_download.html:14
 #, python-format
@@ -20955,7 +20955,25 @@ msgstr "解除綁定 MFA"
 msgid "MFA unbound successfully"
 msgstr "MFA 已解除綁定"
 
-#: users/templates/users/_login_redirect.html:17
+#: templates/flash_message_standalone.html
+#, python-brace-format
+msgid "Redirecting in {seconds}s"
+msgstr "{seconds} 秒後自動跳轉"
+
+#: templates/flash_message_standalone.html
+msgid "Continue now"
+msgstr "立即跳轉"
+
+#: templates/redirect_confirm.html
+msgid "Opening the client"
+msgstr "正在開啟用戶端"
+
+#: templates/redirect_confirm.html
+#, python-brace-format
+msgid "Returning to the home page in {seconds}s"
+msgstr "{seconds} 秒後自動返回首頁"
+
+#: templates/_login_success.html:4
 msgid "Sign in now"
 msgstr "立即登入"
 

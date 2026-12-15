@@ -147,7 +147,7 @@ function activeNav(prefix) {
     }
     var path = document.location.pathname;
     path = path.replace(prefix, '');
-    if (path === '/core/download/') {
+    if (path === '/download/' || path === '/core/download/') {
         return
     }
     var urlArray = path.split("/");

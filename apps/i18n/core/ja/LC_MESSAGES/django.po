@@ -21625,7 +21625,25 @@ msgstr "MFA の連携解除"
 msgid "MFA unbound successfully"
 msgstr "MFA の連携を解除しました"
 
-#: users/templates/users/_login_redirect.html:17
+#: templates/flash_message_standalone.html
+#, python-brace-format
+msgid "Redirecting in {seconds}s"
+msgstr "{seconds} 秒後に自動的に移動します"
+
+#: templates/flash_message_standalone.html
+msgid "Continue now"
+msgstr "今すぐ移動"
+
+#: templates/redirect_confirm.html
+msgid "Opening the client"
+msgstr "クライアントを開いています"
+
+#: templates/redirect_confirm.html
+#, python-brace-format
+msgid "Returning to the home page in {seconds}s"
+msgstr "{seconds} 秒後にホームに戻ります"
+
+#: templates/_login_success.html:4
 msgid "Sign in now"
 msgstr "今すぐログイン"
 

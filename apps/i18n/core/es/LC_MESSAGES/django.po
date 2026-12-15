@@ -22194,7 +22194,25 @@ msgstr "Desvincular MFA"
 msgid "MFA unbound successfully"
 msgstr "MFA desvinculada"
 
-#: users/templates/users/_login_redirect.html:17
+#: templates/flash_message_standalone.html
+#, python-brace-format
+msgid "Redirecting in {seconds}s"
+msgstr "Redirección automática en {seconds} s"
+
+#: templates/flash_message_standalone.html
+msgid "Continue now"
+msgstr "Continuar ahora"
+
+#: templates/redirect_confirm.html
+msgid "Opening the client"
+msgstr "Abriendo el cliente"
+
+#: templates/redirect_confirm.html
+#, python-brace-format
+msgid "Returning to the home page in {seconds}s"
+msgstr "Volviendo al inicio en {seconds} s"
+
+#: templates/_login_success.html:4
 msgid "Sign in now"
 msgstr "Iniciar sesión ahora"
 

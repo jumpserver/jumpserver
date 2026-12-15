@@ -21782,7 +21782,25 @@ msgstr "Hủy liên kết MFA"
 msgid "MFA unbound successfully"
 msgstr "Đã hủy liên kết MFA"
 
-#: users/templates/users/_login_redirect.html:17
+#: templates/flash_message_standalone.html
+#, python-brace-format
+msgid "Redirecting in {seconds}s"
+msgstr "Tự động chuyển hướng sau {seconds} giây"
+
+#: templates/flash_message_standalone.html
+msgid "Continue now"
+msgstr "Chuyển ngay"
+
+#: templates/redirect_confirm.html
+msgid "Opening the client"
+msgstr "Đang mở ứng dụng"
+
+#: templates/redirect_confirm.html
+#, python-brace-format
+msgid "Returning to the home page in {seconds}s"
+msgstr "Quay lại trang chủ sau {seconds} giây"
+
+#: templates/_login_success.html:4
 msgid "Sign in now"
 msgstr "Đăng nhập ngay"
 

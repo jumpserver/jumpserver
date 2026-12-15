@@ -8,14 +8,6 @@ body.resource-download {
     color: var(--download-text);
 }
 
-.resource-download > header {
-    padding: 16px max(24px, calc((100% - 960px) / 2));
-    border-bottom: 1px solid var(--download-border);
-}
-.resource-download > header .logo img {
-    width: 40px;
-    height: 40px;
-}
 .resource-download > .wrapper {
     width: calc(100% - 48px);
     max-width: 960px;
@@ -186,9 +178,6 @@ body.resource-download {
 }
 
 @media (max-width: 680px) {
-    .resource-download > header {
-        padding: 12px 20px;
-    }
     .resource-download > .wrapper {
         width: calc(100% - 32px);
         margin-top: 36px;

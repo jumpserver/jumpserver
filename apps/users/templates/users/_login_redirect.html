@@ -1,5 +1,5 @@
 {% load i18n static %}
-<script src="{% static 'js/login-success.js' %}"></script>
+<script src="{% static 'js/login-success.js' %}?v=2"></script>
 {% trans 'Please try again' as retry_message %}
 <div class="text-danger m-b-sm" role="alert" hidden></div>
 <template>
@@ -24,7 +24,7 @@
             {% if encrypt_passwords %}
             history.replaceState(null, '', location.pathname);
             {% endif %}
-            startLoginCountdown(success);
+            startAuthCountdown(success);
         }
 
         form.addEventListener('submit', async event => {

@@ -21955,7 +21955,25 @@ msgstr "Отключить MFA"
 msgid "MFA unbound successfully"
 msgstr "MFA отключена"
 
-#: users/templates/users/_login_redirect.html:17
+#: templates/flash_message_standalone.html
+#, python-brace-format
+msgid "Redirecting in {seconds}s"
+msgstr "Переход через {seconds} с"
+
+#: templates/flash_message_standalone.html
+msgid "Continue now"
+msgstr "Перейти сейчас"
+
+#: templates/redirect_confirm.html
+msgid "Opening the client"
+msgstr "Открытие клиента"
+
+#: templates/redirect_confirm.html
+#, python-brace-format
+msgid "Returning to the home page in {seconds}s"
+msgstr "Возврат на главную через {seconds} с"
+
+#: templates/_login_success.html:4
 msgid "Sign in now"
 msgstr "Войти сейчас"
 
