@@ -307,6 +307,11 @@ html[data-theme="dark"] .markdown-footer a {
     padding: 56px 16px;
 }
 
+.auth-page-card {
+    min-height: min(312px, 70vh);
+    align-content: center;
+}
+
 .auth-page-shell .auth-page-card {
     grid-row: 2;
     box-sizing: border-box;
@@ -351,6 +356,11 @@ html[data-theme="dark"] .markdown-footer a {
 .auth-page-card .form-group,
 .auth-page-card > p {
     margin-bottom: var(--login-form-gap);
+}
+
+.auth-page-card > .alert {
+    margin-bottom: var(--login-form-gap);
+    text-wrap: balance;
 }
 
 .auth-page-card .btn-primary,
@@ -502,7 +512,7 @@ select.form-control {
 }
 
 .password-field .form-control {
-    padding-right: 44px;
+    padding-right: 50px;
 }
 
 .password-field input::-ms-reveal {
@@ -511,19 +521,20 @@ select.form-control {
 
 .password-toggle {
     position: absolute;
-    top: 50%;
-    right: 6px;
-    transform: translateY(-50%);
+    inset: 3px 3px 3px auto;
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: 40px;
     padding: 0;
     border: 0;
-    border-radius: var(--login-control-radius);
+    border-radius: 7px;
     background: transparent;
     color: var(--auth-text);
     cursor: pointer;
+}
+
+.password-toggle:hover {
+    background-color: var(--auth-surface-subtle);
 }
 
 .password-toggle:focus-visible {
@@ -532,6 +543,10 @@ select.form-control {
 
 .password-toggle[aria-pressed="false"] .password-toggle-slash {
     display: none;
+}
+
+select.form-control:enabled:not([multiple]) {
+    cursor: pointer;
 }
 
 select.form-control:not([multiple]) {
@@ -705,6 +720,21 @@ html[data-theme="dark"] .captcha {
 }
 
 /* ── Buttons ───────────────────────────────────────────────────────────────── */
+
+:is(.auth-login-page, .auth-page-card, .mfa-setting-card) :is(a, button, .btn) {
+    -webkit-tap-highlight-color: transparent;
+}
+
+:is(.auth-login-page, .auth-page-card, .mfa-setting-card) :is(a, .btn, .btn-transparent):is(:focus, :active) {
+    outline: none;
+    box-shadow: none;
+}
+
+:is(.auth-login-page, .auth-page-card, .mfa-setting-card) :is(a, .btn, .btn-transparent):focus-visible {
+    /* Override the global .btn:focus reset in style.css for keyboard navigation. */
+    outline: 2px solid var(--primary-color) !important;
+    outline-offset: 2px;
+}
 
 html[data-theme="dark"] .btn-primary,
 html[data-theme="dark"] .btn-transparent,

@@ -1,33 +1,3 @@
 {% extends 'flash_message_standalone.html' %}
 
 {% block alert_class %}alert-msg{% endblock %}
-
-{% block custom_foot_js %}
-<script>
-    var message = ''
-    var time = '{{ interval }}'
-    var error = '{{ error }}'
-    var auto_redirect = '{{ auto_redirect }}'
-
-    if (error) {
-        message = error
-    } else {
-        message = '{{ message|safe }}'
-    }
-
-    function redirect_page() {
-        if (time > 0) {
-            var msg = message + '， <b>' + time + '</b> ...';
-            $('#messages').html(msg);
-            time--;
-            setTimeout(redirect_page, 1000);
-        } else {
-            window.location.href = '{{ redirect_url|escapejs }}';
-        }
-    }
-
-    if (auto_redirect) {
-        window.onload = redirect_page;
-    }
-</script>
-{% endblock %}
