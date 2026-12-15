@@ -150,8 +150,10 @@
             align-items: center;
             gap: 6px;
             height: 28px;
-            padding: 0 2px;
+            margin-inline: -6px;
+            padding: 0 8px;
             border: 0;
+            border-radius: 6px;
             background: transparent;
             color: var(--auth-text-secondary);
             font-size: 12px;
@@ -159,7 +161,9 @@
         }
 
         .login-page-language:hover,
+        .login-page-language:focus-visible,
         .login-page-language[aria-expanded="true"] {
+            background: var(--auth-surface-hover);
             color: var(--auth-text);
         }
 
@@ -169,19 +173,21 @@
             max-height: clamp(120px, 100vh - 200px, 60vh);
             overflow-y: auto;
             margin: 0;
-            padding: 8px 0;
+            padding: 4px;
             border: 1px solid var(--auth-border);
-            border-radius: 6px;
+            border-radius: 8px;
             background: var(--auth-surface);
             box-shadow: var(--auth-menu-shadow);
         }
 
         .login-language-menu .dropdown-item {
-            position: relative;
             display: flex;
             align-items: center;
+            justify-content: space-between;
+            gap: 8px;
             height: 32px;
-            padding: 0 16px 0 36px;
+            padding: 0 12px;
+            border-radius: 5px;
             color: var(--auth-text);
             white-space: nowrap;
         }
@@ -189,16 +195,12 @@
         .login-language-menu .dropdown-item:hover,
         .login-language-menu .dropdown-item:focus {
             background: var(--auth-surface-hover);
+            color: var(--auth-text);
             text-decoration: none;
         }
 
         .login-language-menu .dropdown-item[aria-current="true"] {
             color: var(--primary-color);
-        }
-
-        .login-language-menu .dropdown-item svg {
-            position: absolute;
-            left: 14px;
         }
 
         .red-fonts {
@@ -409,13 +411,13 @@
                         {% for lang in langs %}
                             <a class="dropdown-item" href="{% url 'i18n-switch' lang=lang.code %}" lang="{{ lang.code }}"
                                {% if lang.code == current_lang.code %}aria-current="true"{% endif %}>
+                                {{ lang.title }}
                                 {% if lang.code == current_lang.code %}
                                     <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor"
                                          stroke-linecap="round" aria-hidden="true">
                                         <path d="M2.5 8l4 4 8-8"/>
                                     </svg>
                                 {% endif %}
-                                {{ lang.title }}
                             </a>
                         {% endfor %}
                     </div>
