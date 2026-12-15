@@ -1,11 +1,16 @@
 from html import escape
+from typing import Any
 
 import mistune
 import requests
+from requests import exceptions as req_exce
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import APIException
 
+from common.sdk.im import exceptions as exce
+from common.sdk.im.mixin import DEFAULT_HTTP_TIMEOUT, TimeoutType
+from common.sdk.im.utils import sanitize_url
 from common.utils.common import get_logger
 from jumpserver.utils import get_current_request
 from users.utils import construct_user_email, flatten_dict, map_attributes
@@ -58,10 +63,19 @@ class SlackRenderer(mistune.HTMLRenderer):
 
 
 class SlackRequests:
-    def __init__(self, client_id=None, client_secret=None, bot_token=None):
+    default_timeout: TimeoutType = DEFAULT_HTTP_TIMEOUT
+
+    def __init__(
+        self,
+        client_id: str | None = None,
+        client_secret: str | None = None,
+        bot_token: str | None = None,
+        timeout: TimeoutType | None = None,
+    ) -> None:
         self._client_id = client_id
         self._client_secret = client_secret
         self._bot_token = bot_token
+        self._timeout = self.default_timeout if timeout is None else timeout
         self.access_token = None
         self.user_id = None
 
@@ -71,12 +85,29 @@ class SlackRequests:
         if with_bot_token:
             headers.update({'Authorization': f'Bearer {self._bot_token}'})
 
-    def request(self, method, url, with_bot_token=True, with_access_token=False, **kwargs):
+    def request(
+        self,
+        method: str,
+        url: str,
+        with_bot_token: bool = True,
+        with_access_token: bool = False,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
         headers = kwargs.pop('headers', {})
         self.add_token(headers, with_bot_token=with_bot_token, with_access_token=with_access_token)
+        if kwargs.get('timeout') is None:
+            kwargs['timeout'] = self._timeout
 
         func_handler = getattr(requests, method, requests.get)
-        data = func_handler(url, headers=headers, **kwargs).json()
+        try:
+            response = func_handler(url, headers=headers, **kwargs)
+        except req_exce.RequestException as e:
+            logger.error(
+                'Slack HTTP request failed: method=%s url=%s error=%s',
+                method, sanitize_url(url), type(e).__name__,
+            )
+            raise exce.NetError from None
+        data = response.json()
         if not data.get('ok'):
             raise APIException(
                 detail=data.get('error', _('Unknown error occur'))
@@ -99,9 +130,16 @@ class SlackRequests:
 
 class Slack:
 
-    def __init__(self, client_id=None, client_secret=None, bot_token=None, **kwargs):
+    def __init__(
+        self,
+        client_id: str | None = None,
+        client_secret: str | None = None,
+        bot_token: str | None = None,
+        timeout: TimeoutType | None = None,
+        **kwargs: Any,
+    ) -> None:
         self._client = SlackRequests(
-            client_id=client_id, client_secret=client_secret, bot_token=bot_token
+            client_id=client_id, client_secret=client_secret, bot_token=bot_token, timeout=timeout
         )
         self.markdown = mistune.Markdown(renderer=SlackRenderer())
 

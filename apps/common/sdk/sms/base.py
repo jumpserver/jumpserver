@@ -1,6 +1,8 @@
 from common.utils import get_logger
 
 logger = get_logger(__file__)
+TimeoutType = float | tuple[float, float]
+DEFAULT_HTTP_TIMEOUT: tuple[int, int] = (5, 15)
 
 
 class BaseSMSClient:
