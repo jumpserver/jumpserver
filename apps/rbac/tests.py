@@ -1,6 +1,7 @@
 from django.test import TestCase, override_settings
 from django.utils.translation import override
 
+from rbac.builtin import BuiltinRole
 from rbac.models import Permission
 
 # Create your tests here.
@@ -36,3 +37,15 @@ class PermissionTreeTranslationTests(TestCase):
             self.assertEqual(by_title['terminal.agentsession'].name, 'Agent 会话 (0/4)')
             self.assertEqual(by_title['audits.integrationapplicationlog'].name, '集成应用日志 (0/4)')
             self.assertEqual(by_title['audits.add_integrationapplicationlog'].name, '创建集成应用日志')
+
+
+class BuiltinRolePermissionTests(TestCase):
+    def test_system_component_excludes_organization_write_permissions(self):
+        permissions = Permission.objects.filter(
+            id__in=BuiltinRole.system_component.default_perms
+        )
+        perms = set(Permission.to_perms(permissions))
+        self.assertNotIn('orgs.add_organization', perms)
+        self.assertNotIn('orgs.change_organization', perms)
+        self.assertNotIn('orgs.delete_organization', perms)
+        self.assertIn('orgs.view_organization', perms)
