@@ -21144,6 +21144,10 @@ msgstr "* 您的密码不符合要求"
 msgid "* The new password cannot be the last {} passwords"
 msgstr "* 新密码不能是最近 {} 次的密码"
 
+#: users/templates/users/reset_password.html:96
+msgid "Start with an English letter, a digit or a symbol such as !"
+msgstr "请以英文字母、数字或符号（如 !）开头"
+
 #: users/templates/users/reset_password.html:46
 msgid "Password reset successful"
 msgstr "密码重置成功"

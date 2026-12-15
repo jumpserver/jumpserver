@@ -21896,6 +21896,10 @@ msgstr "* Mật khẩu của bạn không đáp ứng yêu cầu."
 msgid "* The new password cannot be the last {} passwords"
 msgstr "* Mật khẩu mới không được trùng với {} lần mật khẩu gần đây."
 
+#: users/templates/users/reset_password.html:96
+msgid "Start with an English letter, a digit or a symbol such as !"
+msgstr "Bắt đầu bằng chữ cái tiếng Anh, chữ số hoặc ký hiệu như !"
+
 #: users/templates/users/reset_password.html:46
 msgid "Password reset successful"
 msgstr "Đã đặt lại mật khẩu"

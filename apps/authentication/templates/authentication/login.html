@@ -14,7 +14,7 @@
     <!-- Stylesheets -->
     <link href="{% static 'css/login-style.css' %}?v=5" rel="stylesheet">
     <link href="{% static 'css/jumpserver.css' %}" rel="stylesheet">
-    <script src="{% static 'js/jumpserver.js' %}?v=12"></script>
+    <script src="{% static 'js/jumpserver.js' %}?v=13"></script>
 
     <style>
         .help-block {
@@ -552,7 +552,7 @@
 
 {% include '_auth_footer.html' %}
 </body>
-{% include '_foot_js.html' %}
+{% include '_foot_js.html' with jumpserver_js_loaded=True %}
 
 <script type="text/javascript" src="/static/js/crypto.bundle.js"></script>
 <script type="text/javascript" src="{% static 'js/session-encrypt.js' %}?v=2"></script>
