@@ -25,13 +25,13 @@ def set_default_if_need(data, i):
     return data
 
 
-def set_default_by_type(tp, data, field_info):
+def set_default_by_type(tp: str, data: dict, field_info: dict) -> dict:
     if tp == 'str':
         data['max_length'] = 4096
     elif tp == 'password':
         data['write_only'] = True
     elif tp == 'choice':
-        choices = field_info.pop('choices', [])
+        choices = field_info.get('choices', [])
         if isinstance(choices, str):
             choices = choices.split(',')
         choices = [
@@ -70,3 +70,13 @@ def create_serializer_class(serializer_name, fields_info):
         field_class = type_field_map.get(field_type, serializers.CharField)
         serializer_fields[field_name] = field_class(**data)
     return type(serializer_name, (serializers.Serializer,), serializer_fields)
+
+
+def automation_params_serializer(method: dict) -> type[serializers.Serializer] | None:
+    """Cache the generated class for the lifetime of this localized manifest."""
+    if not method.get('params'):
+        return None
+    if 'params_serializer' not in method:
+        name = method['id'].title().replace('_', '') + 'Serializer'
+        method['params_serializer'] = create_serializer_class(name, method['params'])
+    return method['params_serializer']

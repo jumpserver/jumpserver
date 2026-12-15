@@ -361,8 +361,12 @@ class PlatformSerializer(ResourceLabelsMixin, CommonSerializerMixin, WritableNes
         if 'automation' not in self.initial_data:
             self.initial_data['automation'] = {}
 
-    def add_type_choices(self, name, label):
+    def add_type_choices(self, name: str, label: str) -> None:
         tp = self.fields['type']
+        if not isinstance(tp, serializers.ChoiceField):
+            raise TypeError('Platform type must be a choice field')
+        if name in tp.choices:
+            return
         tp.choices[name] = label
         tp.choice_strings_to_values[name] = label
 

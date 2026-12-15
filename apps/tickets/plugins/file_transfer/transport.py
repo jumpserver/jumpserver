@@ -2,12 +2,16 @@ import hashlib
 import logging
 import posixpath
 import stat
+from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import TYPE_CHECKING
 
-import paramiko
 from django.conf import settings
 
-from libs.ansible.modules_utils.ssh_tunnel import TimeoutSSHTunnelForwarder
+if TYPE_CHECKING:
+    from accounts.models import Account
+    from assets.models import Asset
+    from paramiko import SFTPClient
 
 
 class TransferError(Exception):
@@ -17,15 +21,17 @@ class TransferError(Exception):
 
 
 @contextmanager
-def connection_address(asset, port):
+def connection_address(asset: "Asset", port: int) -> Iterator[tuple[str, int]]:
     tunnel = None
     timeout = min(max(int(settings.SSH_GATEWAY_CONNECT_TIMEOUT), 1), 30)
     host = asset.address
     try:
         gateway = asset.gateway
-        if asset.zone_id and asset.platform.gateway_enabled and not gateway:
+        if getattr(asset, "zone_id") and asset.platform.gateway_enabled and not gateway:
             raise TransferError('gateway_unavailable')
         if gateway:
+            from libs.ansible.modules_utils.ssh_tunnel import TimeoutSSHTunnelForwarder
+
             credential = gateway.select_account
             if not credential:
                 raise TransferError('gateway_unavailable')
@@ -46,7 +52,9 @@ def connection_address(asset, port):
 
 
 @contextmanager
-def connect(asset, account, port):
+def connect(asset: "Asset", account: "Account", port: int) -> Iterator["SFTPClient"]:
+    import paramiko
+
     client = paramiko.SSHClient()
     # Match the existing asset automation SSH host-key policy.
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())

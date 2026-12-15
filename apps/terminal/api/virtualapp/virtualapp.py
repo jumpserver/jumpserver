@@ -15,6 +15,7 @@ from rest_framework.serializers import ValidationError
 from common.api import JMSBulkModelViewSet
 from common.serializers import FileSerializer
 from terminal import serializers
+from terminal.utils.app_packages import install_virtual_app
 from terminal.models import VirtualAppPublication, VirtualApp, AppProviderDeployment
 from terminal.tasks import run_app_provider_deployment
 from terminal.utils.virtualapp import (
@@ -57,7 +58,7 @@ class UploadMixin:
         return tmp_dir, rel_path, extract_to
 
     @action(detail=False, methods=['post'], serializer_class=FileSerializer)
-    def upload(self, request, *args, **kwargs):
+    def upload(self, request: Request, *args: object, **kwargs: object) -> Response:
         rel_path = None
         extract_to = None
         try:
@@ -68,7 +69,7 @@ class UploadMixin:
             if instance:
                 return Response({'error': 'virtual app already exists: {}'.format(name)}, status=400)
 
-            app, serializer = VirtualApp.install_from_dir(tmp_dir)
+            app, serializer = install_virtual_app(tmp_dir)
             return Response(serializer.data, status=201)
         finally:
             self.cleanup_tmp_files(rel_path, extract_to)

@@ -10,7 +10,7 @@ from rest_framework.response import Response
 
 from assets.locks import NodeAddChildrenLock
 from common.exceptions import JMSException
-from common.tree import TreeNodeSerializer
+from common.serializers.common import TreeNodeSerializer
 from common.utils import get_logger
 from orgs.mixins import generics
 from orgs.utils import current_org

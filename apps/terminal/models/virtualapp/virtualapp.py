@@ -1,5 +1,4 @@
 import os
-import shutil
 
 from django.conf import settings
 from django.core.cache import cache
@@ -7,7 +6,7 @@ from django.core.files.storage import default_storage
 from django.db import models
 from django.utils._os import safe_join
 from django.utils.translation import gettext, gettext_lazy as _
-from rest_framework.serializers import ValidationError
+from rest_framework.exceptions import ValidationError
 
 from assets.utils.platform_package import locate_package_root
 from common.db.models import JMSBaseModel
@@ -83,22 +82,6 @@ class VirtualApp(JMSBaseModel):
     @staticmethod
     def locate_pkg_root(extract_to, filename):
         return locate_package_root(extract_to, filename, 'manifest.yml')
-
-    @classmethod
-    def install_from_dir(cls, path):
-        from terminal.serializers import VirtualAppSerializer
-        manifest = cls.validate_pkg(path)
-        name = manifest['name']
-        instance = cls.objects.filter(name=name).first()
-        serializer = VirtualAppSerializer(instance=instance, data=manifest)
-        serializer.is_valid(raise_exception=True)
-        instance = serializer.save()
-
-        pkg_path = default_storage.path('virtual_apps/{}'.format(name))
-        if os.path.exists(pkg_path):
-            shutil.rmtree(pkg_path)
-        shutil.copytree(path, pkg_path)
-        return instance, serializer
 
     def filter_available_providers(self):
         """Return providers where this app has been published successfully.

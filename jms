@@ -10,6 +10,7 @@ import time
 
 import django
 from django.core import management
+from django.core.management.base import SystemCheckError
 from django.db.utils import OperationalError
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -68,6 +69,9 @@ def check_database_connection():
             return
         except OperationalError:
             logging.info('Database not setup, retry')
+        except SystemCheckError:
+            # Configuration errors will not recover by retrying.
+            raise
         except Exception as exc:
             logging.error('Unexpect error occur: {}'.format(str(exc)))
         time.sleep(1)
@@ -150,6 +154,9 @@ def start_services():
     services = args.services if isinstance(args.services, list) else [args.services]
     if action == 'start' and {'all', 'web'} & set(services):
         prepare()
+    elif action in {'start', 'restart'} and {'all', 'task'} & set(services):
+        # Workers skip checks, so validate once before starting or stopping services.
+        management.call_command('check')
 
     start_args = []
     if args.daemon:

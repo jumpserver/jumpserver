@@ -2,9 +2,8 @@
 # -*- coding: utf-8 -*-
 #
 import datetime
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
-import sshpubkeys
 from django.conf import settings
 from django.contrib.auth.hashers import check_password
 from django.core.cache import cache
@@ -20,9 +19,17 @@ from common.utils import (
 from settings.models import LeakPasswords
 from users.signals import post_user_change_password
 
-logger = get_logger(__file__)
+if TYPE_CHECKING:
+    from sshpubkeys import SSHKey as SSHPublicKey
 
 __all__ = ['MFAMixin', 'AuthMixin']
+
+logger = get_logger(__file__)
+
+
+class _EmptyPublicKey:
+    def __getattr__(self, item: str) -> str:
+        return ""
 
 
 class MFAMixin:
@@ -194,17 +201,15 @@ class AuthMixin:
         return False
 
     @property
-    def public_key_obj(self):
-        class PubKey(object):
-            def __getattr__(self, item):
-                return ""
-
+    def public_key_obj(self) -> "SSHPublicKey | _EmptyPublicKey":
         if self.public_key:
+            from sshpubkeys import SSHKey as SSHPublicKey
+
             try:
-                return sshpubkeys.SSHKey(self.public_key)
+                return SSHPublicKey(self.public_key)
             except (TabError, TypeError):
                 pass
-        return PubKey()
+        return _EmptyPublicKey()
 
     def get_public_key_comment(self):
         return self.public_key_obj.comment
@@ -267,9 +272,11 @@ class AuthMixin:
         return backend == settings.AUTH_BACKEND_MODEL
 
     @staticmethod
-    def get_public_key_md5(key):
+    def get_public_key_md5(key: str | bytes) -> str:
+        from sshpubkeys import SSHKey as SSHPublicKey
+
         try:
-            key_obj = sshpubkeys.SSHKey(key)
+            key_obj = SSHPublicKey(key)
             return key_obj.hash_md5()
         except Exception as e:
             return ""

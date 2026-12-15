@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 #
 
-from rest_framework import serializers
-
 
 class TreeNode:
     id = ""
@@ -90,19 +88,3 @@ class Tree:
 
     def get_node(self, tid):
         return self.nodes.get(tid) or TreeNode.root()
-
-
-class TreeNodeSerializer(serializers.Serializer):
-    id = serializers.CharField(max_length=128)
-    name = serializers.CharField(max_length=128)
-    title = serializers.CharField(max_length=128)
-    pId = serializers.CharField(max_length=128)
-    parentInfo = serializers.CharField(max_length=4096, allow_blank=True)
-    isParent = serializers.BooleanField(default=False)
-    open = serializers.BooleanField(default=False)
-    iconSkin = serializers.CharField(max_length=128, allow_blank=True)
-    nocheck = serializers.BooleanField(default=False)
-    checked = serializers.BooleanField(default=False)
-    halfCheck = serializers.BooleanField(default=False)
-    chkDisabled = serializers.BooleanField(default=False)
-    meta = serializers.JSONField()

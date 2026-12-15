@@ -1,5 +1,19 @@
+import os
+import sys
+
+from django.conf import settings
+
 from .base import BaseService
-from ..hands import *
+from ..hands import APPS_DIR, CELERY_WORKER_COUNT
+
+
+def embedded_beat_enabled() -> bool:
+    """Run Beat inside the worker that consumes the default queue instead of its own process.
+
+    Beat consumes no queue, so this holds for any server size. Set CELERY_EMBED_BEAT=0 to
+    fall back to the standalone Beat process.
+    """
+    return os.environ.get('CELERY_EMBED_BEAT', '1') != '0'
 
 
 class CeleryBaseService(BaseService):
@@ -10,7 +24,7 @@ class CeleryBaseService(BaseService):
         self.num = CELERY_WORKER_COUNT
 
     @property
-    def cmd(self):
+    def cmd(self) -> list[str]:
         print('\n- Start Celery as Distributed Task Queue: {}'.format(self.queue.capitalize()))
         os.environ.setdefault('PYTHONPATH', settings.APPS_DIR)
         os.environ.setdefault('LC_ALL', 'C.UTF-8')
@@ -25,9 +39,7 @@ class CeleryBaseService(BaseService):
             server_hostname = '%h'
 
         cmd = [
-            'celery',
-            '-A', 'ops',
-            'worker',
+            sys.executable, '-m', 'celery_worker',
             '-P', 'threads',
             '-l', 'INFO',
             '-c', str(self.num),
@@ -36,6 +48,8 @@ class CeleryBaseService(BaseService):
             '-n', f'{self.queue}@{server_hostname}',
             '--without-mingle',
         ]
+        if embedded_beat_enabled() and 'celery' in self.queue.split(','):
+            cmd.append('--jms-embed-beat')
         return cmd
 
     @property

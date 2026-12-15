@@ -5,7 +5,7 @@ from assets.models import Asset, Node, BaseAutomation, AutomationExecution
 from common.const.choices import Trigger, Status
 from common.serializers.fields import ObjectRelatedField, LabeledChoiceField
 from common.utils import get_logger
-from ops.mixin import PeriodTaskSerializerMixin
+from ops.serializers.mixin import PeriodTaskSerializerMixin
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 from users.models import User
 

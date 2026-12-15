@@ -4,6 +4,7 @@ from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
 from rest_framework.exceptions import ValidationError
 
+from common.const.choices import get_country_phone_choices
 from common.sdk.sms.endpoint import SMS
 from common.serializers.fields import PhoneField
 from common.utils.verify_code import SendAndVerifyCodeUtil
@@ -71,3 +72,14 @@ class SMSPhoneTests(SimpleTestCase):
             sign_name='sign', template_code='template', template_param={'code': '123456'},
         )
         self.assertEqual(numbers, ['13800138000', '+44 7911 123456'])
+
+
+class CountryPhoneChoicesTests(SimpleTestCase):
+    def test_cached_country_choices(self) -> None:
+        get_country_phone_choices.cache_clear()
+        self.addCleanup(get_country_phone_choices.cache_clear)
+        choices = get_country_phone_choices()
+        self.assertIs(get_country_phone_choices(), choices)
+        countries = {item['code']: item for item in choices}
+        self.assertEqual(countries['CN']['phone_code'], '+86')
+        self.assertEqual(countries['TW']['flag'], countries['CN']['flag'])

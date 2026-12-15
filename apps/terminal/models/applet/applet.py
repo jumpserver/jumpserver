@@ -1,6 +1,5 @@
 import os.path
 import random
-import shutil
 from collections import defaultdict
 
 import yaml
@@ -9,7 +8,7 @@ from django.core.cache import cache
 from django.core.files.storage import default_storage
 from django.db import models
 from django.utils.translation import gettext, gettext_lazy as _
-from rest_framework.serializers import ValidationError
+from rest_framework.exceptions import ValidationError
 
 from assets.models import Platform, PlatformPackage
 from assets.utils.platform_package import (
@@ -66,7 +65,7 @@ class Applet(JMSBaseModel):
             if os.path.isdir(path):
                 return path
         # Builtin applets removed from a release may still be published on
-        # existing hosts. install_from_dir persists their packages in storage.
+        # existing hosts. install_applet persists their packages in storage.
         return default_storage.path('applets/{}'.format(self.name))
 
     @lazyproperty
@@ -126,48 +125,6 @@ class Applet(JMSBaseModel):
     @staticmethod
     def locate_pkg_root(extract_to, filename):
         return locate_package_root(extract_to, filename, 'manifest.yml')
-
-    def load_platform_if_need(self, d):
-        if not PlatformPackage.source_exists(d):
-            return
-        created_by = 'Applet:{}'.format(self.name)
-        instance = self.get_related_platform()
-        platform = PlatformPackage.sync_platform(
-            d, instance=instance, created_by=created_by
-        )
-
-        # Applet is only the delivery vehicle. Once it contains automation,
-        # persist it as a PlatformPackage and load methods from that package.
-        methods = PlatformPackage.load_automation_methods(d)
-        package = platform.package
-        if not methods and package is None:
-            return platform
-        if package is None:
-            package = PlatformPackage.objects.create(name=platform.name)
-            platform.package = package
-            platform.save(update_fields=['package'])
-        package.persist(d)
-        return platform
-
-    @classmethod
-    def install_from_dir(cls, path, builtin=True):
-        from assets.const import AllTypes
-        from terminal.serializers import AppletSerializer
-
-        manifest = cls.validate_pkg(path)
-        name = manifest['name']
-        instance = cls.objects.filter(name=name).first()
-        serializer = AppletSerializer(instance=instance, data=manifest)
-        serializer.is_valid(raise_exception=True)
-        instance = serializer.save(builtin=builtin)
-        instance.load_platform_if_need(path)
-
-        pkg_path = default_storage.path('applets/{}'.format(name))
-        if os.path.exists(pkg_path):
-            shutil.rmtree(pkg_path)
-        shutil.copytree(path, pkg_path)
-        AllTypes.reload_automation_methods()
-        return instance, serializer
 
     host_prefer_key_tpl = 'applet_host_prefer_{}'
 

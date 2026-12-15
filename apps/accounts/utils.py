@@ -3,7 +3,7 @@ import copy
 from django.conf import settings
 from django.core.cache import cache
 from django.utils.translation import gettext_lazy as _
-from rest_framework import serializers
+from rest_framework.exceptions import ValidationError
 
 from accounts.const import SecretType, DEFAULT_PASSWORD_RULES
 from common.utils import ssh_key_gen, random_string
@@ -49,10 +49,10 @@ class SecretGenerator:
         return secret
 
 
-def validate_password_for_ansible(password):
+def validate_password_for_ansible(password: str) -> None:
     """校验 Ansible 不支持的特殊字符"""
     if password.startswith("{{") and password.endswith("}}"):
-        raise serializers.ValidationError(
+        raise ValidationError(
             _(
                 "If the password starts with {{` and ends with }} `, then the password is not allowed."
             )
@@ -66,7 +66,7 @@ def get_account_username_forbidden_chars():
     return frozenset(chars)
 
 
-def validate_account_username(value):
+def validate_account_username(value: str | None) -> str | None:
     if value is None:
         return value
 
@@ -74,7 +74,7 @@ def validate_account_username(value):
     invalid_chars = [char for char in get_account_username_forbidden_chars() if char in value]
     if invalid_chars:
         invalid_chars = ''.join(sorted(invalid_chars))
-        raise serializers.ValidationError(
+        raise ValidationError(
             _("Username contains invalid characters: %(chars)s") % {'chars': invalid_chars}
         )
     return value
@@ -88,10 +88,12 @@ def is_account_username_valid(value):
     return not any(char in value for char in forbidden)
 
 
-def validate_ssh_key(ssh_key, passphrase=None):
+def validate_ssh_key(ssh_key: str | bytes, passphrase: str | None = None) -> str:
+    if isinstance(ssh_key, str):
+        ssh_key = ssh_key.encode("utf-8")
     valid = validate_ssh_private_key(ssh_key, password=passphrase)
     if not valid:
-        raise serializers.ValidationError(_("private key invalid or passphrase error"))
+        raise ValidationError(_("private key invalid or passphrase error"))
     return parse_ssh_private_key_str(ssh_key, passphrase)
 
 

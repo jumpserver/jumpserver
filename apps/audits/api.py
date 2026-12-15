@@ -6,7 +6,7 @@ from datetime import datetime, timezone as datetime_timezone
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F, Value, CharField, Q, BooleanField, Case, DateTimeField, When
+from django.db.models import QuerySet, F, Value, CharField, Q, BooleanField, Case, DateTimeField, When
 from django.db.models.functions import Cast
 from django.http import HttpResponse, FileResponse, Http404, JsonResponse
 from django.utils.translation import gettext
@@ -26,7 +26,6 @@ from common.const.http import GET, POST
 from common.drf.filters import DatetimeRangeFilterBackend
 from common.drf.throttling import FileTransferThrottle
 from common.permissions import IsServiceAccount
-from common.plugins.es import QuerySet as ESQuerySet
 from common.sessions.cache import user_session_manager
 from common.storage.ftp_file import FTPFileStorageHandler
 from common.utils import is_uuid, get_logger, lazyproperty
@@ -351,7 +350,7 @@ class OperateLogViewSet(ReportExportMixin, OrgReadonlyModelViewSet):
             return OperateLogFullSerializer
         return OperateLogSerializer
 
-    def get_queryset(self):
+    def get_queryset(self) -> QuerySet[OperateLog]:
         current_org_id = str(current_org.id)
 
         with tmp_to_root_org():
@@ -366,6 +365,8 @@ class OperateLogViewSet(ReportExportMixin, OrgReadonlyModelViewSet):
 
         es_config = settings.OPERATE_LOG_ELASTICSEARCH_CONFIG
         if es_config:
+            from common.plugins.es import QuerySet as ESQuerySet
+
             engine_mod = import_module(TYPE_ENGINE_MAPPING['es'])
             store = engine_mod.OperateLogStore(es_config)
             if store.ping(timeout=2):

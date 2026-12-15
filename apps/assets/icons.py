@@ -9,14 +9,13 @@ from uuid import uuid4
 from django.core.files.base import ContentFile
 from django.templatetags.static import static
 from django.utils.translation import gettext as _
-from PIL import Image, ImageOps, UnidentifiedImageError
 from rest_framework.exceptions import ValidationError
 
 
 MAX_ICON_UPLOAD_BYTES = 1024 * 1024
 
 
-def decode_icon_upload(value):
+def decode_icon_upload(value: str | None) -> ContentFile | str:
     """Decode a JSON image upload and discard metadata and non-image payloads."""
     if value is None:
         return ''
@@ -25,6 +24,8 @@ def decode_icon_upload(value):
             'data:image/png;base64', 'data:image/jpeg;base64', 'data:image/webp;base64',
     ) or len(encoded) > 4 * ((MAX_ICON_UPLOAD_BYTES + 2) // 3)):
         raise ValidationError(_('Upload a PNG, JPEG or WebP image no larger than 1 MB.'))
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
     try:
         raw = base64.b64decode(encoded, validate=True)
         if len(raw) > MAX_ICON_UPLOAD_BYTES:

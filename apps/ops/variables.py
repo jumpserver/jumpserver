@@ -31,3 +31,10 @@ JMS_JOB_VARIABLE_HELP = {
     JMS_JOB_ID: _('ID of the job'),
     JMS_JOB_NAME: _('Name of the job'),
 }
+
+
+def normalize_job_parameters(parameters: dict[str, object]) -> dict[str, object]:
+    return {
+        key if key.startswith('jms_') else f'jms_{key}': value
+        for key, value in parameters.items()
+    }

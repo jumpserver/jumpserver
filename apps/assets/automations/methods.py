@@ -2,6 +2,8 @@ import json
 import os
 from functools import partial
 
+from django.utils.functional import SimpleLazyObject
+
 from common.utils.yml import yaml_load_with_i18n
 
 
@@ -32,16 +34,7 @@ def check_platform_methods(methods):
             raise ValueError("Duplicate id: {}".format(_id))
 
 
-def generate_serializer(data):
-    from common.serializers import create_serializer_class
-    params = data.pop('params', None)
-    if not params:
-        return None
-    serializer_name = data['id'].title().replace('_', '') + 'Serializer'
-    return create_serializer_class(serializer_name, params)
-
-
-def get_platform_automation_methods(path, lang=None):
+def get_platform_automation_methods(path: str, lang: str | None = None) -> list[dict]:
     methods = []
     if not os.path.isdir(path):
         return methods
@@ -58,7 +51,6 @@ def get_platform_automation_methods(path, lang=None):
                 manifest = yaml_load_with_i18n(f, lang=lang)
                 check_platform_method(manifest, path)
                 manifest['dir'] = os.path.dirname(path)
-                manifest['params_serializer'] = generate_serializer(manifest)
             methods.append(manifest)
 
     check_platform_methods(methods)
@@ -88,7 +80,7 @@ def sorted_methods(methods):
 
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-platform_automation_methods = get_platform_automation_methods(BASE_DIR)
+platform_automation_methods = SimpleLazyObject(lambda: get_platform_automation_methods(BASE_DIR))
 
 if __name__ == '__main__':
-    print(json.dumps(platform_automation_methods, indent=4))
+    print(json.dumps(list(platform_automation_methods), indent=4))

@@ -101,10 +101,7 @@ class AppProvider(JMSBaseModel):
             return None
         return self.deployments.filter(publication__isnull=True).first()
 
-    def validate_deployment(self):
-        from terminal.serializers.virtualapp_provider import AppProviderDeployOptionsSerializer
-        from terminal.automations.deploy_app_provider import load_manifest
-
+    def validate_deployment_host(self) -> int:
         if not self.host:
             raise ValidationError({'host': _('Provider host is required before deployment')})
         if self.host.platform.type != 'linux':
@@ -118,23 +115,7 @@ class AppProvider(JMSBaseModel):
             })
         if self.container_count:
             raise ValidationError({'host': _('Disable the provider and wait for all containers to exit before deployment')})
-        try:
-            load_manifest()
-        except (OSError, ValueError) as exc:
-            raise ValidationError({'deploy_options': _('Invalid offline deployment resources: %s') % exc}) from exc
-        options = AppProviderDeployOptionsSerializer(data=self.deploy_options)
-        if not options.is_valid():
-            raise ValidationError({'deploy_options': options.errors})
-        if not options.validated_data['PANDA_IMAGE']:
-            raise ValidationError({'deploy_options': {
-                'PANDA_IMAGE': _('Select a Panda image already loaded on the provider or prepare the Installer offline resources')
-            }})
-        start, end = map(int, options.validated_data['PANDA_RANGE_PORTS'].split('-'))
-        if start <= ssh.port <= end:
-            raise ValidationError({'deploy_options': {
-                'PANDA_RANGE_PORTS': _('Container port range must not include the SSH port')
-            }})
-        return options.validated_data
+        return ssh.port
 
     @property
     def connection_ready(self):

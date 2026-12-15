@@ -6,13 +6,17 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured, ObjectDoesNotExist
 from django.utils.translation import gettext
-from django_auth_ldap.backend import _LDAPUser, LDAPBackend, valid_cache_key
+from django_auth_ldap.backend import _LDAPUser, LDAPBackend, populate_user, valid_cache_key
 from django_auth_ldap.config import _LDAPConfig, LDAPSearch, LDAPSearchUnion
 
+from users.signal_handlers import on_ldap_create_user
 from users.utils import construct_user_email
 from common.const import LDAP_AD_ACCOUNT_DISABLE
 from common.utils.http import is_true
 from .base import JMSBaseAuthBackend
+
+# Register before either LDAP backend can populate a user, including after runtime enablement.
+populate_user.connect(on_ldap_create_user)
 
 logger = _LDAPConfig.get_logger()
 
@@ -170,8 +174,8 @@ class LDAPUser(_LDAPUser):
         self.search_filter = getattr(settings, f"AUTH_LDAP{config_prefix.upper()}_SEARCH_FILTER", None)
         self.search_ou = getattr(settings, f"AUTH_LDAP{config_prefix.upper()}_SEARCH_OU", None)
 
-    def _search_for_user_dn_from_ldap_util(self):
-        from settings.utils import LDAPServerUtil
+    def _search_for_user_dn_from_ldap_util(self) -> str | None:
+        from settings.utils.ldap import LDAPServerUtil
         util = LDAPServerUtil(category=self.category)
         user_dn = util.search_for_user_dn(self._username)
         return user_dn

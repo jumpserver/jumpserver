@@ -1,3 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from time import sleep
 from unittest.mock import patch
 
 from django.test import SimpleTestCase
@@ -15,6 +18,27 @@ class AllTypesAutomationMethodsTestCase(SimpleTestCase):
     def tearDown(self):
         AllTypes._automation_methods_by_language = {}
         super().tearDown()
+
+    def test_concurrent_first_access_loads_once_per_language(self) -> None:
+        start = Barrier(4, timeout=5)
+
+        def load(language: str) -> list[dict]:
+            sleep(0.02)
+            return [{'language': language}]
+
+        def read() -> list[dict]:
+            start.wait()
+            return AllTypes.get_automation_methods('en')
+
+        with patch.object(AllTypes, 'load_automation_methods', side_effect=load) as loader:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                futures = [pool.submit(read) for _ in range(4)]
+                results = [future.result() for future in futures]
+            self.assertTrue(all(result is results[0] for result in results))
+            loader.assert_called_once_with('en')
+            self.assertEqual(AllTypes.get_automation_methods('zh-hans'), [{'language': 'zh-hans'}])
+            self.assertIs(AllTypes.get_automation_methods('en'), results[0])
+            self.assertEqual(loader.call_count, 2)
 
     @patch('assets.models.PlatformPackage.get_all_automation_methods')
     @patch('accounts.automations.methods.get_platform_automation_methods')

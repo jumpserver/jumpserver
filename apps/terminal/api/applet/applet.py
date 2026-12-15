@@ -22,6 +22,7 @@ from common.serializers import FileSerializer
 from common.utils import is_uuid
 from common.utils.http import is_true
 from terminal import serializers
+from terminal.utils.app_packages import install_applet
 from terminal.models import AppletPublication, Applet
 from common.utils.zip import safe_extract_zip
 
@@ -66,7 +67,7 @@ class DownloadUploadMixin:
         return manifest, tmp_dir, rel_path, extract_to
 
     @action(detail=False, methods=['post'], serializer_class=FileSerializer)
-    def upload(self, request, *args, **kwargs):
+    def upload(self, request: Request, *args: object, **kwargs: object) -> Response:
         rel_path = None
         extract_to = None
         try:
@@ -82,7 +83,7 @@ class DownloadUploadMixin:
             if instance and not update:
                 return Response({'error': 'Applet already exists: {}'.format(name)}, status=400)
 
-            applet, serializer = Applet.install_from_dir(tmp_dir, builtin=False)
+            applet, serializer = install_applet(tmp_dir, builtin=False)
             return Response(serializer.data, status=201)
         finally:
             self.cleanup_tmp_files(rel_path, extract_to)

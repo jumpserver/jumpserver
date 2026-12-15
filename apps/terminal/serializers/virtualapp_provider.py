@@ -11,7 +11,7 @@ from common.const.choices import Status
 from assets.models import Platform
 from assets.serializers import HostSerializer
 from terminal import const
-from terminal.automations.deploy_app_provider import default_panda_image
+from terminal.automations.deploy_app_provider import default_panda_image, load_manifest
 from ..models import AppProvider, AppProviderDeployment
 
 __all__ = [
@@ -80,6 +80,27 @@ class AppProviderDeployOptionsSerializer(serializers.Serializer):
                 })
             attrs['PANDA_RANGE_PORTS'] = f'{start}-{end}'
         return attrs
+
+
+def validate_deployment(provider: AppProvider) -> dict:
+    ssh_port = provider.validate_deployment_host()
+    try:
+        load_manifest()
+    except (OSError, ValueError) as exc:
+        raise serializers.ValidationError({'deploy_options': _('Invalid offline deployment resources: %s') % exc}) from exc
+    options = AppProviderDeployOptionsSerializer(data=provider.deploy_options)
+    if not options.is_valid():
+        raise serializers.ValidationError({'deploy_options': options.errors})
+    if not options.validated_data['PANDA_IMAGE']:
+        raise serializers.ValidationError({'deploy_options': {
+            'PANDA_IMAGE': _('Select a Panda image already loaded on the provider or prepare the Installer offline resources')
+        }})
+    start, end = map(int, options.validated_data['PANDA_RANGE_PORTS'].split('-'))
+    if start <= ssh_port <= end:
+        raise serializers.ValidationError({'deploy_options': {
+            'PANDA_RANGE_PORTS': _('Container port range must not include the SSH port')
+        }})
+    return options.validated_data
 
 
 class AppProviderHostSerializer(HostSerializer):
@@ -155,7 +176,7 @@ class AppProviderSerializer(serializers.ModelSerializer):
         return {key: data[key] for key in ('id', 'status', 'task', 'date_start', 'date_finished')}
 
     @staticmethod
-    def get_deployment_error(instance):
+    def get_deployment_error(instance: AppProvider) -> str:
         def message(detail):
             if isinstance(detail, dict):
                 return '; '.join(message(value) for value in detail.values())
@@ -164,7 +185,7 @@ class AppProviderSerializer(serializers.ModelSerializer):
             return str(detail)
 
         try:
-            instance.validate_deployment()
+            validate_deployment(instance)
         except serializers.ValidationError as exc:
             return message(exc.detail)
         return ''

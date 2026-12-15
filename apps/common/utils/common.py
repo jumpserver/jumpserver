@@ -15,9 +15,8 @@ import hashlib
 from collections import OrderedDict
 from functools import wraps, cached_property
 from itertools import chain
+from typing import Any
 
-from bs4 import BeautifulSoup
-from markdownify import MarkdownConverter
 import psutil
 from django.conf import settings
 from django.templatetags.static import static
@@ -472,12 +471,17 @@ def is_macos():
     return platform.system() == 'Darwin'
 
 
-def convert_html_to_markdown(html_str, *, converter_class=MarkdownConverter, **options):
+def convert_html_to_markdown(html_str: str, *, converter_class: type | None = None, **options: Any) -> str:
+    if converter_class is None:
+        from markdownify import MarkdownConverter as converter_class
+
     markdown = converter_class(**options).convert(html_str)
     return markdown.replace('\n ', '\n')
 
 
-def convert_html_to_text(html_str, body_width=90):
+def convert_html_to_text(html_str: str | None, body_width: int | None = 90) -> str:
+    from bs4 import BeautifulSoup
+
     soup = BeautifulSoup(html_str or '', 'html.parser')
 
     for tag in soup(['script', 'style']):

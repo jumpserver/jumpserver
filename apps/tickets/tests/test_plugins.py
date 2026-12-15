@@ -26,6 +26,7 @@ from rbac.builtin import BuiltinRole
 from rbac.models import Permission, Role, RoleBinding
 from terminal.models import Session
 from tickets.api.plugin import TicketTypeViewSet
+from tickets.apps import check_ticket_plugins
 from tickets.api.ticket import TicketViewSet
 from tickets.api.workflow import WorkflowInstanceViewSet
 from tickets.api.workflow import WorkflowViewSet
@@ -87,6 +88,10 @@ class PluginRegistryTests(SimpleTestCase):
         with self.assertRaisesMessage(ImproperlyConfigured, 'test_invalid'):
             registry.validate()
         ticket_plugins.validate()
+        self.assertEqual(check_ticket_plugins(), [])
+        with patch.object(ticket_plugins, 'validate', side_effect=ImproperlyConfigured('broken plugin')):
+            errors = check_ticket_plugins()
+        self.assertEqual([(error.id, error.msg) for error in errors], [('tickets.E001', 'broken plugin')])
 
     def test_schema_preserves_boolean_multiple_choices_and_rejects_complex_fields(self):
         fields = {field['name']: field for field in request_fields(ExtensionParameters())}

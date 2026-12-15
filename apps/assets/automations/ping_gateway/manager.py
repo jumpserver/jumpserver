@@ -1,15 +1,13 @@
 import logging
 import time
+from typing import TYPE_CHECKING
 
 from celery import current_task
 from celery.worker import state as celery_worker_state
 from django.conf import settings
 from django.utils import timezone
+from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
-import paramiko
-from sshtunnel import (
-    BaseSSHTunnelForwarderError, HandlerSSHTunnelForwarderError,
-)
 
 from assets.automations.base.manager import (
     BasePlaybookManager, print_automation_log,
@@ -18,10 +16,10 @@ from assets.const import AutomationTypes, Connectivity
 from assets.models import Gateway
 from common.const import Status
 from common.utils import get_logger
-from libs.ansible.modules_utils.ssh_tunnel import (
-    GatewayConnectTimeout, TimeoutSSHTunnelForwarder,
-)
 from ops.celery.decorator import cancellable_task
+
+if TYPE_CHECKING:
+    from accounts.models import Account
 
 logger = get_logger(__name__)
 _ssh_tunnel_logger = logging.Logger(
@@ -67,7 +65,11 @@ class PingGatewayManager:
         return AutomationTypes.ping_gateway
 
     @staticmethod
-    def get_error_message(error, gateway, local_port, phase):
+    def get_error_message(error: Exception, gateway: Gateway, local_port: int | str, phase: str) -> str | Promise:
+        import paramiko
+        from sshtunnel import BaseSSHTunnelForwarderError, HandlerSSHTunnelForwarderError
+        from libs.ansible.modules_utils.ssh_tunnel import GatewayConnectTimeout
+
         error_text = str(getattr(error, 'text', None) or error).strip()
         normalized = error_text.lower()
 
@@ -151,8 +153,12 @@ class PingGatewayManager:
             'error': error_text.splitlines()[0][:240],
         }
 
-    def execute_task(self, gateway, account):
+    def execute_task(self, gateway: Gateway, account: "Account | None") -> tuple[bool, str | Promise | None]:
+        import paramiko
+        from sshtunnel import BaseSSHTunnelForwarderError
+        from libs.ansible.modules_utils.ssh_tunnel import GatewayConnectTimeout, TimeoutSSHTunnelForwarder
         from accounts.models import Account
+
         local_port = self.execution.snapshot.get('local_port')
         local_port = gateway.port if local_port is None else local_port
         if not isinstance(account, Account):

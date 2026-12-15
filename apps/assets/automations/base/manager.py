@@ -8,7 +8,7 @@ import time
 from collections import defaultdict
 from contextlib import closing
 from socket import gethostname
-from typing import Any
+from typing import TYPE_CHECKING, Any, Callable
 
 import yaml
 from celery import current_task
@@ -23,11 +23,14 @@ from common.const import Status
 from common.db.utils import safe_atomic_db_connection
 from common.tasks import deliver_mail, get_email_connection
 from common.utils import get_logger, lazyproperty, is_openssh_format_key, ssh_pubkey_gen
-from libs.ansible.modules_utils.ssh_tunnel import TimeoutSSHTunnelForwarder
 from ops.ansible import JMSInventory, DefaultCallback, SuperPlaybookRunner, escape_jinja2_syntax
 from ops.ansible.interface import interface
 from ops.celery.decorator import cancellable_task
 from users.utils import activate_user_language
+
+if TYPE_CHECKING:
+    from assets.models import PlatformAutomation
+    from ops.ansible.runner import AdHocRunner, PlaybookRunner, UploadFileRunner
 
 logger = get_logger(__name__)
 
@@ -69,7 +72,10 @@ class SSHTunnelManager:
         with open(path, "w") as f:
             json.dump(data, f, indent=4, sort_keys=True)
 
-    def local_gateway_prepare(self, runner, cancel_callback=None):
+    def local_gateway_prepare(
+        self, runner: "AdHocRunner | PlaybookRunner | UploadFileRunner",
+        cancel_callback: Callable[[], bool] | None = None,
+    ) -> bool:
         info = self.file_to_json(runner.inventory)
         servers, not_valid = [], []
         servers_by_target = {}
@@ -105,6 +111,8 @@ class SSHTunnelManager:
             try:
                 server = servers_by_target.get(target_key)
                 if server is None:
+                    from libs.ansible.modules_utils.ssh_tunnel import TimeoutSSHTunnelForwarder
+
                     server = TimeoutSSHTunnelForwarder(
                         (jms_gateway["address"], jms_gateway["port"]),
                         ssh_username=jms_gateway["username"],
@@ -437,12 +445,14 @@ class PlaybookPrepareMixin:
     def method_type(cls):
         raise NotImplementedError
 
-    def get_params(self, automation, method_type):
+    def get_params(self, automation: "PlatformAutomation | None", method_type: str) -> dict:
+        from common.serializers.dynamic import automation_params_serializer
+
         method_attr = "{}_method".format(method_type)
         method_params = "{}_params".format(method_type)
         method_id = getattr(automation, method_attr)
         automation_params = getattr(automation, method_params)
-        serializer = self.method_id_meta_mapper[method_id]["params_serializer"]
+        serializer = automation_params_serializer(self.method_id_meta_mapper[method_id])
 
         if serializer is None:
             return {}
@@ -454,7 +464,7 @@ class PlaybookPrepareMixin:
 
         # JSON inventory cannot preserve Ansible unsafe wrappers. Escape after
         # serialization so task parameters and platform defaults stay literal.
-        return escape_jinja2_syntax(params)
+        return {key: escape_jinja2_syntax(value) for key, value in params.items()}
 
     @property
     def platform_automation_methods(self):

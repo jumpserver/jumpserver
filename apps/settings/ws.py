@@ -24,7 +24,7 @@ from settings.serializers import (
     LDAPTestLoginSerializer
 )
 from settings.tasks import sync_ldap_user
-from settings.utils import (
+from settings.utils.ldap import (
     LDAPServerUtil, LDAPCacheUtil, LDAPImportUtil, LDAPSyncUtil,
     LDAP_USE_CACHE_FLAGS, LDAPTestUtil
 )

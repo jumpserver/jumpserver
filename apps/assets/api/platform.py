@@ -10,6 +10,7 @@ from rest_framework import generics
 from rest_framework import serializers
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import ValidationError
 
@@ -22,10 +23,11 @@ from assets.serializers import (
     PlatformSerializer, PlatformProtocolSerializer, PlatformProtocolCreateSerializer, PlatformListSerializer,
 )
 from assets.utils.platform_package import (
-    locate_package_root,
+    locate_package_root, sync_platform,
 )
 from common.api import JMSModelViewSet
 from common.permissions import IsValidUser
+from common.serializers.dynamic import automation_params_serializer
 from common.serializers import GroupedChoiceSerializer, FileSerializer
 from common.utils.zip import safe_extract_zip
 from rbac.models import RoleBinding
@@ -164,7 +166,7 @@ class AssetPlatformViewSet(JMSModelViewSet):
         return Response(serializer.data)
 
     @action(methods=['post'], detail=False)
-    def upload(self, request, *args, **kwargs):
+    def upload(self, request: Request, *args: object, **kwargs: object) -> Response:
         input_serializer = FileSerializer(data=request.data)
         input_serializer.is_valid(raise_exception=True)
 
@@ -191,9 +193,11 @@ class AssetPlatformViewSet(JMSModelViewSet):
                 raise ValidationError({'error': gettext('Missing platform.yml in package')})
             name = data['name']
             instance = Platform.objects.filter(name=name).first()
-            platform = PlatformPackage.sync_platform(
+            platform = sync_platform(
                 tmp_dir, instance=instance, created_by='PlatformPackageUpload'
             )
+            if platform is None:
+                raise ValidationError({'error': gettext('Missing platform.yml in package')})
             package = platform.package
             if package is None:
                 package = PlatformPackage.objects.create(name=platform.name)
@@ -237,13 +241,11 @@ class PlatformAutomationMethodsApi(generics.ListAPIView):
     def automation_methods():
         return AllTypes.get_automation_methods()
 
-    def generate_serializer_fields(self):
-        data = self.automation_methods()
-        fields = {
-            i['id']: i['params_serializer'](label=i['name'])
-            if i['params_serializer'] else None
-            for i in data
-        }
+    def generate_serializer_fields(self) -> dict[str, serializers.Serializer | None]:
+        fields = {}
+        for method in self.automation_methods():
+            serializer = automation_params_serializer(method)
+            fields[method['id']] = serializer(label=method['name']) if serializer else None
         return fields
 
     def get_serializer_class(self):

@@ -6,9 +6,10 @@ from rest_framework import serializers
 from assets.models import Asset, Node
 from common.serializers import WritableNestedModelSerializer
 from common.serializers.fields import ReadableHiddenField, ObjectRelatedField
-from ops.mixin import PeriodTaskSerializerMixin
+from ops.serializers.mixin import PeriodTaskSerializerMixin
 from ops.models import Job, JobExecution
 from ops.serializers import JobVariableSerializer
+from ops.variables import normalize_job_parameters
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 
 
@@ -133,14 +134,7 @@ class JobExecutionSerializer(BulkOrgResourceModelSerializer):
     def validate_parameters(self, parameters):
         return self.transform_parameters(parameters)
     
-    def transform_parameters(self, parameters):
-        prefix = "jms_"
-        new_parameters = {}
-        for key, value in parameters.items():
-            if not key.startswith("jms_"):
-                key = prefix + key
-            new_parameters[key] = value
-        return new_parameters
+    transform_parameters = staticmethod(normalize_job_parameters)
     
     def get_job_default_parameters(self, job):
         try:

@@ -5,8 +5,6 @@ import threading
 import time
 from email.utils import formatdate
 
-from rest_framework.serializers import BooleanField
-
 _STRPTIME_LOCK = threading.Lock()
 
 _GMT_FORMAT = "%a, %d %b %Y %H:%M:%S GMT"
@@ -39,9 +37,13 @@ def iso8601_to_unixtime(time_string):
     return to_unixtime(time_string, _ISO8601_FORMAT)
 
 
-def is_true(value):
+def is_true(value: object) -> bool:
+    from rest_framework.fields import BooleanField
+
     return value in BooleanField.TRUE_VALUES
 
 
-def is_false(value):
+def is_false(value: object) -> bool:
+    from rest_framework.fields import BooleanField
+
     return value in BooleanField.FALSE_VALUES

@@ -4,7 +4,7 @@ from django.db import models
 from django.db.models import Q
 from django.db.models.signals import post_save
 from django.utils.translation import gettext_lazy as _
-from rest_framework.serializers import ValidationError
+from rest_framework.exceptions import ValidationError
 
 from common.db.models import JMSBaseModel, CASCADE_SIGNAL_SKIP
 from common.exceptions import JMSException

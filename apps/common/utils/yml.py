@@ -1,12 +1,11 @@
 import json
 import os
 import tempfile
+from typing import TextIO
 
 import yaml
 from ansible.utils.unsafe_proxy import wrap_var
 from django.conf import settings
-from jinja2 import StrictUndefined
-from jinja2.sandbox import SandboxedEnvironment
 
 
 class AnsibleUnsafeDumper(yaml.SafeDumper):
@@ -27,7 +26,10 @@ def translate(key, i18n, lang):
     return lang_data.get(lang, lang_data.get(lang.split('-')[0], key))
 
 
-def yaml_load_with_i18n(stream, lang=None):
+def yaml_load_with_i18n(stream: TextIO, lang: str | None = None) -> dict:
+    from jinja2 import StrictUndefined
+    from jinja2.sandbox import SandboxedEnvironment
+
     ori_text = stream.read()
     data = yaml.safe_load(ori_text)
     i18n = data.get("i18n", {})
@@ -37,7 +39,7 @@ def yaml_load_with_i18n(stream, lang=None):
         autoescape=False,
     )
 
-    def safe_trans(key):
+    def safe_trans(key: str) -> str:
         if not isinstance(key, str):
             raise ValueError("invalid i18n key")
         return translate(key, i18n, lang)

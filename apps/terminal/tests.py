@@ -42,7 +42,7 @@ from terminal.models import (
     VirtualAppPublication,
 )
 from terminal.serializers import AppProviderSerializer, SessionSerializer
-from terminal.serializers.virtualapp_provider import AppProviderDeployOptionsSerializer
+from terminal.serializers.virtualapp_provider import AppProviderDeployOptionsSerializer, validate_deployment
 from terminal.tasks import (
     AppProviderDeploymentError, run_app_provider_deployment, run_app_provider_deployments,
 )
@@ -263,11 +263,11 @@ class WebAppletDefaultsTests(SimpleTestCase):
         self.assertEqual(uninstall['type'], 'msi')
         self.assertEqual(uninstall['product_name'], installer)
 
-    def test_builtin_install_excludes_chrome_and_includes_web_applet(self):
+    def test_builtin_install_excludes_chrome_and_includes_web_applet(self) -> None:
         from unittest.mock import patch
         from terminal.applets import install_or_update_builtin_applets
 
-        with patch.object(Applet, 'install_from_dir', return_value=None) as install:
+        with patch('terminal.utils.app_packages.install_applet', return_value=None) as install:
             install_or_update_builtin_applets()
         names = [os.path.basename(call.args[0]) for call in install.call_args_list]
         self.assertIn('weblite', names)
@@ -1092,8 +1092,11 @@ class AppProviderDeploymentTests(SimpleTestCase):
     @mock.patch(
         'terminal.automations.deploy_app_provider.SuperPlaybookRunner'
     )
-    def test_deployment_keeps_normal_playbook_output_visible(self, mocked_runner):
-        provider = mock.Mock(host=mock.Mock())
+    def test_deployment_keeps_normal_playbook_output_visible(self, mocked_runner: Mock) -> None:
+        provider = mock.Mock(host=mock.Mock(), deploy_options={
+            'CORE_HOST': 'https://core.example.com', 'PANDA_IMAGE': 'jumpserver/panda:test',
+        })
+        provider.validate_deployment_host.return_value = 22
         deployment = mock.Mock(provider=provider, publication_id=None)
         result = mock.Mock(status='success')
         mocked_runner.return_value.run.return_value = result
@@ -1328,18 +1331,18 @@ class AppProviderDeploymentAPITests(TestCase):
         self.assertEqual(deployment.status, 'success')
         self.assertIsNotNone(deployment.date_finished)
 
-    def test_maintenance_host_can_deploy_but_cannot_receive_connections(self):
+    def test_maintenance_host_can_deploy_but_cannot_receive_connections(self) -> None:
         self.provider.host.is_active = False
         self.provider.host.save(update_fields=['is_active'])
-        self.assertEqual(self.provider.validate_deployment()['PANDA_RANGE_PORTS'], '6900-7900')
+        self.assertEqual(validate_deployment(self.provider)['PANDA_RANGE_PORTS'], '6900-7900')
         self.assertFalse(self.provider.connection_ready)
 
-    def test_missing_bundle_and_unspecified_panda_image_use_core_version(self):
+    def test_missing_bundle_and_unspecified_panda_image_use_core_version(self) -> None:
         from django.test import override_settings
 
         self.provider.deploy_options.pop('PANDA_IMAGE')
         with tempfile.TemporaryDirectory() as data_dir, override_settings(DATA_DIR=data_dir, VERSION='dev'):
-            self.assertEqual(self.provider.validate_deployment()['PANDA_IMAGE'], 'jumpserver/panda:dev')
+            self.assertEqual(validate_deployment(self.provider)['PANDA_IMAGE'], 'jumpserver/panda:dev')
 
     def test_invalid_offline_manifest_is_exposed_as_deployment_error(self):
         from pathlib import Path
@@ -1364,10 +1367,10 @@ class AppProviderDeploymentAPITests(TestCase):
             self.create_deployment()
         self.assertFalse(AppProviderDeployment.objects.filter(provider=self.provider).exists())
 
-    def test_live_containers_block_deployment(self):
+    def test_live_containers_block_deployment(self) -> None:
         self.cache.get.return_value = [{'container_id': 'running-container'}]
         with self.assertRaisesMessage(ValidationError, 'containers to exit'):
-            self.provider.validate_deployment()
+            validate_deployment(self.provider)
 
     def test_ssh_account_selection_skips_unusable_credentials(self):
         Account.objects.create(
