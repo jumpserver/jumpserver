@@ -89,7 +89,12 @@
 
     $(document).ready(function () {
         const mfaSelectRef = document.getElementById('mfa-select');
-        const preferMFA = localStorage.getItem(preferMFAKey);
+        let preferMFA = null;
+        try {
+            preferMFA = localStorage.getItem(preferMFAKey);
+        } catch {
+            // Use the default method when browser storage is blocked.
+        }
         const preferMFAOption = getMFAOption(mfaSelectRef, preferMFA)
 
         if (preferMFAOption && !preferMFAOption.disabled && !optionNeedsBind(preferMFAOption)) {
@@ -116,16 +121,20 @@
         $('.mfa-field').hide()
         currentMFAField.show()
         $('.mfa-div').prop('hidden', currentMFAField.children().length === 0)
-        if (!onLoad) {
-            localStorage.setItem(preferMFAKey, name)
-        }
-
         $('.input-style').each(function (i, ele) {
             $(ele).prop('disabled', true).removeAttr('name')
         })
 
         const currentMFAInputRef = currentMFAField.find('.input-style')
         currentMFAInputRef.prop('disabled', false).attr('name', 'code')
+
+        if (!onLoad) {
+            try {
+                localStorage.setItem(preferMFAKey, name)
+            } catch {
+                // A full or read-only store must not prevent verification.
+            }
+        }
 
         // 登录页时，不应该默认focus
         const usernameRef = $('input[name="username"]')
