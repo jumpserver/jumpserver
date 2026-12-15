@@ -24,4 +24,10 @@
   if (themeInfo && themeInfo.colors && themeInfo.colors['--color-primary']) {
       document.documentElement.style.setProperty('--primary-color', themeInfo.colors['--color-primary']);
   }
+  // Keep the first frame of Lina consistent with the login screen.
+  try {
+      localStorage.setItem('themeColors', JSON.stringify(themeInfo?.colors || {}));
+  } catch (e) {
+      // The page still works when browser storage is unavailable.
+  }
 </script>
