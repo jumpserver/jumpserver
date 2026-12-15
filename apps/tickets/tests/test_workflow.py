@@ -793,11 +793,11 @@ class WorkflowTests(WorkflowFixture):
         self.assertEqual(workflow.active_version_id, original_version)
         self.assertEqual(workflow.versions.count(), 1)
 
-    def test_publish_unknown_condition_field_reports_full_path_without_creating_version(self):
+    def test_publish_unknown_condition_field_reports_full_path_without_creating_version(self) -> None:
         workflow = self.create_workflow()
         original_version = workflow.active_version_id
         for language, message in [('zh', '未知的流程上下文字段：{field}。'),
-                                  ('zh-hant', '未知的流程上下文字段：{field}。'),
+                                  ('zh-hant', '未知的流程上下文欄位：{field}。'),
                                   ('en', 'Unknown workflow context field: {field}.')]:
             for field, nested in [('qa477_missing_field', False), ('qa477_missing_field.value', True)]:
                 definition = conditional_definition([self.alice])

@@ -5,12 +5,15 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+from django.db import transaction
+from django.http import StreamingHttpResponse
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import include, path
 from PIL import Image, PngImagePlugin
 from private_storage.storage.files import PrivateFileSystemStorage
 from private_storage.views import PrivateStorageView
 from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from accounts.serializers.account.account import AccountAssetSerializer
@@ -143,13 +146,18 @@ class PlatformIconApiTests(TestCase):
         self.platform = Platform.objects.create(name='Icon API', icon='ubuntu')
         self.protocol = self.platform.protocols.create(name='ssh', port=2222, primary=True)
 
-    def request(self, method, action, data=None, pk=None, query=''):
+    def request(
+        self, method: str, action: str, data: dict | None = None, pk: int | None = None, query: str = '',
+    ) -> Response:
         request = getattr(APIRequestFactory(), method)(
             '/api/v1/assets/platforms/' + query, data=data or {}, format='json',
         )
         force_authenticate(request, user=self.user)
         kwargs = {'pk': str(pk)} if pk else {}
-        return AssetPlatformViewSet.as_view({method: action})(request, **kwargs)
+        # Direct view calls bypass Django's ATOMIC_REQUESTS wrapper. Keep a
+        # rejected request from rolling back the enclosing test transaction.
+        with transaction.atomic():
+            return AssetPlatformViewSet.as_view({method: action})(request, **kwargs)
 
     def test_editor_can_load_catalog_and_change_or_clear_icon_without_changing_protocols(self):
         response = self.request('get', 'icons')
@@ -238,14 +246,17 @@ class PlatformIconUploadTests(PlatformIconApiTests):
         asset = Asset(name='Test', platform=self.platform)
         self.assertEqual(asset.icon_url, self.platform.icon_url)
 
-    def test_icons_load_without_admin_or_session_and_can_be_cached(self):
+    def test_icons_load_without_admin_or_session_and_can_be_cached(self) -> None:
         response = self.upload()
         result = self.client.get(response.data['icon_url'])
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result['Content-Type'], 'image/png')
         self.assertEqual(result['Cache-Control'], 'public, max-age=31536000, immutable')
         self.assertEqual(result['X-Content-Type-Options'], 'nosniff')
-        result.close()
+        if not isinstance(result, StreamingHttpResponse):
+            self.fail('Expected a streaming platform icon response')
+        # Consume the stream so the test client closes it inside its request wrapper.
+        self.assertTrue(result.getvalue().startswith(b'\x89PNG\r\n\x1a\n'))
         # Reusing the existing public image directory must not expose private application images.
         self.assertEqual(self.client.get('/media/images/private-application.png').status_code, 403)
 
