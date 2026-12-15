@@ -172,7 +172,23 @@ def run_applet_host_deployment(did, install_applets):
     soft_time_limit=1860, time_limit=1920,
     throws=(AppProviderDeploymentError,),
 )
-def run_app_provider_deployment(did):
+def run_app_provider_deployment(did: UUID | str) -> None:
+    _run_app_provider_deployment(did, gettext('Application provider deployment failed; see the Ansible task log'))
+
+
+@shared_task(
+    base=CeleryTask,
+    verbose_name=_('Publish virtual app'),
+    activity_callback=lambda self, did, *args, **kwargs: ([did],),
+    description=_('Publish a virtual app on an application provider'),
+    soft_time_limit=1860, time_limit=1920,
+    throws=(AppProviderDeploymentError,),
+)
+def publish_virtual_app(did: UUID | str) -> None:
+    _run_app_provider_deployment(did, gettext('Virtual app publication failed. Check the task log for details.'))
+
+
+def _run_app_provider_deployment(did: UUID | str, failure_message: str) -> None:
     with tmp_to_builtin_org(system=1):
         claimed = AppProviderDeployment.objects.filter(pk=did, status='pending').update(
             status='running', date_start=timezone.now(), date_updated=timezone.now(),
@@ -182,7 +198,7 @@ def run_app_provider_deployment(did):
         deployment = AppProviderDeployment.objects.get(id=did)
         deployment.start()
         if deployment.status != 'success':
-            raise AppProviderDeploymentError(gettext('Application provider deployment failed; see the Ansible task log'))
+            raise AppProviderDeploymentError(failure_message)
 
 
 @shared_task(
@@ -191,7 +207,7 @@ def run_app_provider_deployment(did):
     description=_('Publish all virtual applications on an application provider'),
     throws=(AppProviderDeploymentError,),
 )
-def run_app_provider_deployments(ids):
+def run_app_provider_deployments(ids: list[str]) -> None:
     with tmp_to_builtin_org(system=1):
         deployments = AppProviderDeployment.objects.filter(id__in=ids).select_related(
             'provider', 'publication', 'publication__app'
@@ -211,7 +227,9 @@ def run_app_provider_deployments(ids):
             if deployment.status != 'success':
                 failed.append(str(deployment.pk))
         if failed:
-            raise AppProviderDeploymentError('Virtual application publication failed: ' + ', '.join(failed))
+            raise AppProviderDeploymentError(
+                gettext('Virtual app publication failed for deployments: %(ids)s') % {'ids': ', '.join(failed)}
+            )
 
 
 def _run_applet_deployments(
