@@ -17,7 +17,8 @@ from assets.serializers.platform import PlatformProtocolSerializer
 from authentication.models import ConnectionToken
 from authentication.serializers import ConnectionTokenSecretSerializer
 from authentication.services.connection_token import ConnectionTokenService, get_connection_token_secret
-from authentication.services.svnc import desktop_password
+from authentication.services.svnc import desktop_password, get_svnc_credentials
+from common.utils import ssh_key_gen
 from orgs.mixins.serializers import OrgResourceModelSerializerMixin
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
@@ -130,6 +131,68 @@ class SVNCPlatformTests(APITestCase):
             payload['connect_method'] = 'web_gui'
             self.assertEqual(self.client.post(url, payload, format='json').status_code, 201)
 
+    @override_settings(XPACK_LICENSE_IS_VALID=True, CONNECTION_TOKEN_REUSABLE=True)
+    def test_svnc_file_grants_are_scoped_and_rechecked(self) -> None:
+        org = Organization.default()
+        with tmp_to_org(org):
+            user = User.objects.create(username='svnc-file-user')
+            user.system_roles.add(BuiltinRole.system_user.get_role())
+            org.add_member(user)
+            host = Host.objects.create(name='File desktop', address='192.0.2.13', platform=Platform.objects.get(name='Linux'))
+            AssetProtocol.objects.create(asset=host, **self.svnc)
+            account = Account.objects.create(asset=host, name='Desktop', username='vncuser', secret='asset-password')
+            rule = AssetPermission.objects.create(name='File access', protocols=['svnc'], accounts=['vncuser'],
+                                                 actions=ActionChoices.connect)
+            rule.users.add(user)
+            rule.assets.add(host)
+            self.client.force_authenticate(user)
+            self.client.credentials(HTTP_X_JMS_ORG=str(org.pk))
+            url = '/api/v1/authentication/connection-token/'
+            payload = {'asset': str(host.pk), 'account': str(account.pk), 'protocol': 'svnc',
+                       'connect_method': 'svnc_client'}
+            serializer = Mock(return_value=SimpleNamespace(data={'ok': True}))
+            endpoint = SimpleNamespace(host='nec.example.org', get_port=Mock(return_value=15901))
+            private_key, public_key = ssh_key_gen(hostname='localhost')
+            for reusable in (False, True):
+                response = self.client.post(url, payload, format='json')
+                self.assertEqual(response.status_code, 201, response.content)
+                token = ConnectionToken.objects.get(pk=response.json()['id'])
+                original = token.value
+                download = f'{url}{token.pk}/svnc-file/'
+                with override_settings(XPACK_LICENSE_IS_VALID=False):
+                    self.assertEqual(self.client.post(download).status_code, 403)
+                with override_settings(CONNECTION_TOKEN_REUSABLE=False):
+                    self.assertEqual(self.client.post(download, {'reusable': True}, format='json').status_code, 403)
+                with override_settings(TERMINAL_HOST_KEY=private_key), patch(
+                    'authentication.api.connection_token.ConnectionTokenViewSet.get_smart_endpoint', return_value=endpoint,
+                ):
+                    response = self.client.post(download, {'reusable': reusable} if reusable else {}, format='json')
+                self.assertEqual(response.status_code, 200, response.content)
+                self.assertEqual(response['Cache-Control'], 'no-store')
+                self.assertTrue(response['Content-Disposition'].endswith('.svnc'))
+                grant = json.loads(response.content)
+                self.assertEqual((grant['format'], grant['version']), ('jumpserver-svnc', 1))
+                self.assertEqual((grant['host'], grant['port']), (endpoint.host, 15901))
+                self.assertEqual(grant['host_key'], public_key)
+                self.assertNotIn('asset-password', response.content.decode())
+                self.assertNotIn(original, response.content.decode())
+                self.assertEqual(self.client.post(download).status_code, 400)
+                self.assertEqual(self.client.get(f'{url}{token.pk}/client-url/').status_code, 400)
+                token.refresh_from_db()
+                self.assertEqual(token.is_reusable, reusable)
+                for invalid in (original, token.value, 'wrong'):
+                    with self.assertRaises(PermissionDenied):
+                        get_connection_token_secret(token, serializer, svnc_ticket=invalid)
+                self.assertEqual(get_connection_token_secret(token, serializer, svnc_ticket=grant['value'],
+                                                             expire_now=False), {'ok': True})
+                if reusable:
+                    with override_settings(CONNECTION_TOKEN_REUSABLE=False), self.assertRaises(PermissionDenied):
+                        get_connection_token_secret(token, serializer, svnc_ticket=grant['value'])
+                    self.assertEqual(get_connection_token_secret(token, serializer, svnc_ticket=grant['value']), {'ok': True})
+                    rule.assets.remove(host)
+                with self.assertRaises(PermissionDenied):
+                    get_connection_token_secret(token, serializer, svnc_ticket=grant['value'])
+
     def test_platform_and_protocol_creation_follow_the_host_type(self):
         for category, tp, allowed in (
             ('host', 'linux', True), ('host', 'windows', True),
@@ -205,6 +268,22 @@ class SVNCWebTests(SimpleTestCase):
         self.assertEqual(desktop_password('test-access-password-A'), 'dcEgwzCN')
         self.assertEqual(desktop_password('test-access-password-B'), 'ExJCB0Xb')
         self.assertEqual(desktop_password('长口令测试-1234567890AB'), '9sXnYaKC')
+
+    def test_svnc_password_limits(self) -> None:
+        asset = Mock(org_id='org')
+        asset.platform.protocols.filter.return_value.first.return_value.setting = {}
+        token = Mock(asset=asset, org_id='org', connect_method='web_gui')
+        token.account_object.secret_type = SecretType.PASSWORD
+        caller = Mock(is_service_account=True, terminal=Mock(type='koko', is_deleted=False, is_active=True))
+        for password in ('12345678', '连接密码测试八位', 'a' * 1024):
+            result = get_svnc_credentials(token, caller, {'username': 'vncuser', 'secret': password})
+            self.assertEqual(result['vnc_password'], desktop_password(password))
+        for password in ('1234567', '连接密码测试七', 'a' * 1025, '12345678\n'):
+            with self.assertRaises(ValidationError) as error:
+                get_svnc_credentials(token, caller, {'username': 'vncuser', 'secret': password})
+            detail = error.exception.detail
+            assert isinstance(detail, dict)
+            self.assertEqual(detail['code'], 'svnc_invalid_credentials')
 
     def test_component_credentials_are_distinct_and_scoped(self):
         platform = Mock()

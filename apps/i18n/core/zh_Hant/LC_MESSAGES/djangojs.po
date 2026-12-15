@@ -31,7 +31,7 @@ msgstr "未找到"
 
 #: static/js/jumpserver.js:344
 msgid "Server error"
-msgstr "服務器錯誤"
+msgstr "伺服器錯誤"
 
 #: static/js/jumpserver.js:346 static/js/jumpserver.js:384
 #: static/js/jumpserver.js:386
@@ -76,7 +76,7 @@ msgstr "請確保組織內的以下資訊已刪除"
 msgid ""
 "User list、User group、Asset list、Domain list、Admin user、System "
 "user、Labels、Asset permission"
-msgstr "用戶列表、用戶組、資產列表、網域列表、特權用戶、系統用戶、標籤管理、資產授權規則"
+msgstr "使用者列表、使用者群組、資產列表、網域列表、特權使用者、系統使用者、標籤管理、資產授權規則"
 
 #: static/js/jumpserver.js:650
 msgid "Unknown error occur"

@@ -12,6 +12,7 @@ from django_filters import rest_framework as drf_filters
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.response import Response
 from rest_framework.status import HTTP_200_OK
 
@@ -264,7 +265,7 @@ class BaseAssetViewSet(OrgBulkModelViewSet):
             self.model is not Asset or self.action != 'list' or self.request.method != 'GET'
             or self.request.query_params.get('format') or not self.request.query_params.get('limit')
             or getattr(renderer, 'format', None) != 'json'
-            or self.paginator is None or not self.paginator.get_limit(self.request)
+            or not isinstance(self.paginator, LimitOffsetPagination) or not self.paginator.get_limit(self.request)
             or self.get_serializer_class() is not serializers.AssetSerializer
             or not isinstance(queryset, QuerySet) or hasattr(queryset, 'custom')
         ):
@@ -287,7 +288,9 @@ class BaseAssetViewSet(OrgBulkModelViewSet):
             fields = None
             if any(key in self.request.query_params for key in ('fields', 'fields!', 'fields_size')):
                 # Use DRF's resolved fields so exclusions and size presets still apply.
-                fields = set(self.get_serializer().fields)
+                serializer = self.get_serializer()
+                if isinstance(serializer, AssetPageSerializer):
+                    fields = set(serializer.fields)
             return AssetPageSerializer.load_page(queryset, fields)
         return super().setup_eager_loading(queryset, is_paginated=is_paginated)
 

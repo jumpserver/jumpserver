@@ -7,10 +7,33 @@ from unittest.mock import Mock, PropertyMock, patch
 
 from django.test import SimpleTestCase
 
-from assets.automations.base.manager import BasePlaybookManager, PlaybookCallback, PlaybookPrepareMixin
+from assets.automations.base.manager import BaseManager, BasePlaybookManager, PlaybookCallback, PlaybookPrepareMixin
 from assets.automations.methods import automation_params_serializer, get_platform_automation_methods
 from assets.models import PlatformAutomation, PlatformPackage
 from ops.ansible import SuperPlaybookRunner
+
+
+class ReportDeliveryTests(SimpleTestCase):
+    def test_report_reuses_and_closes_one_connection(self) -> None:
+        manager = Mock(spec=BaseManager)
+        manager.execution = SimpleNamespace(recipients=[
+            SimpleNamespace(email='one@example.org', lang='en'),
+            SimpleNamespace(email='two@example.org', lang='en'),
+        ])
+        manager.gen_report.return_value = '<p>Example</p>'
+        with (
+            patch('assets.automations.base.manager.get_email_connection') as connect,
+            patch('assets.automations.base.manager.deliver_mail') as send,
+            patch('premailer.transform', return_value='report'),
+        ):
+            BaseManager.send_report_if_need(manager)
+        connect.assert_called_once_with()
+        self.assertEqual([call.args[2] for call in send.call_args_list], [
+            ['one@example.org'], ['two@example.org'],
+        ])
+        for call in send.call_args_list:
+            self.assertIs(call.kwargs['connection'], connect.return_value)
+        connect.return_value.close.assert_called_once_with()
 
 
 class DummyPlaybookPrepareManager(PlaybookPrepareMixin):

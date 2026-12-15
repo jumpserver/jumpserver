@@ -68,7 +68,7 @@ dependencies = [
     'geoip2==4.8.0',
     'py-ip2region==3.0.6',
     'pywinrm==0.4.3',
-    'django==5.2.17',
+    'django==5.2.20',
     'django-bootstrap3==23.4',
     'django-filter==24.3',
     'django-formtools==2.5.1',

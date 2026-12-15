@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import hmac
 import unicodedata
 from typing import TYPE_CHECKING, Any
@@ -12,6 +13,15 @@ from assets.const import Protocol
 if TYPE_CHECKING:
     from authentication.models import ConnectionToken
     from users.models import User
+
+
+SVNC_FILE_PREFIX = 'svnc-file:'
+
+
+def svnc_file_digest(ticket: str) -> str:
+    # The file is the only copy of this bearer ticket. Token APIs only see a digest.
+    digest = hashlib.sha256(ticket.encode()).digest()
+    return SVNC_FILE_PREFIX + base64.urlsafe_b64encode(digest).decode('ascii')
 
 
 def desktop_password(password: str) -> str:
@@ -28,9 +38,12 @@ def get_svnc_credentials(token: 'ConnectionToken', caller: 'User | None', accoun
         raise PermissionDenied(_('This component cannot retrieve the SVNC agent credentials.'))
     password = account.get('secret')
     if (getattr(token.account_object, 'secret_type', None) != SecretType.PASSWORD or
-            account.get('username') != 'vncuser' or not isinstance(password, str) or len(password) < 16 or
+            account.get('username') != 'vncuser' or not isinstance(password, str) or len(password) < 8 or
             len(password.encode('utf-8')) > 1024 or any(unicodedata.category(c) == 'Cc' for c in password)):
-        raise ValidationError(_('Select the authorized vncuser password account for SVNC.'))
+        raise ValidationError({
+            'code': 'svnc_invalid_credentials',
+            'detail': _('Select the authorized vncuser password account for SVNC.'),
+        })
     asset = token.asset
     protocol = asset.platform.protocols.filter(name=Protocol.svnc).first()
     if (asset.org_id != token.org_id or not protocol or not asset.protocols.filter(name=Protocol.svnc).exists()):

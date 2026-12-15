@@ -12226,13 +12226,9 @@ msgstr "サービスのパフォーマンスを定期的に確認する"
 
 #: ops/tasks.py:182
 msgid ""
-"Check every hour whether each component is offline and whether the CPU, "
-"memory, \n"
-"        and disk usage exceed the thresholds, and send an alert message to "
-"the administrator"
-msgstr ""
-"毎時、各コンポーネントがオフラインになっていないか、CPU、メモリ、ディスク使用"
-"率が閾値を超えていないかをチェックし、管理者にメッセージで警告を送ります"
+"Check component availability, CPU load, memory and disk usage every 5 minutes. "
+"Repeat offline alerts at the configured interval."
+msgstr "5 分ごとにコンポーネントの稼働状況、CPU 負荷、メモリとディスクの使用率を確認します。オフライン状態が続く場合は、指定された間隔で再通知します。"
 
 #: ops/tasks.py:190
 msgid "Service performance checks are disabled by configuration."
@@ -16642,6 +16638,10 @@ msgid ""
 "Allow component register, after all component setup, you should disable this "
 "for security"
 msgstr "コンポーネントの登録を許可します。セキュリティのため、すべてのコンポーネントの登録が完了したら、この設定を無効にすることをお勧めします。"
+
+#: settings/serializers/terminal.py:32
+msgid "Offline reminder interval (minutes)"
+msgstr "オフライン通知の間隔（分）"
 
 #: settings/serializers/terminal.py:34
 msgid ""

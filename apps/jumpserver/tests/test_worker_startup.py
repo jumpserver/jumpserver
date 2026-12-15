@@ -51,7 +51,7 @@ test.assertFalse({
     'audits.serializers', 'terminal.serializers', 'settings.serializers', 'users.serializers',
     'tickets.serializers', 'accounts.serializers', 'common.serializers.dynamic',
     'authentication.backends.oidc.backends', 'authentication.backends.radius.backends',
-    'ldap', 'django_auth_ldap',
+    'ldap', 'django_auth_ldap', 'bs4', 'markdownify', 'premailer',
 } & sys.modules.keys())
 
 from celery.concurrency.thread import TaskPool

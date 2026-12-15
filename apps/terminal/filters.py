@@ -16,37 +16,42 @@ class AgentAuditFilterBackend(LookupFilterBackend):
         return field if field is not None else getattr(annotation, 'output_field', None)
 
 
-class AgentSessionAuditFilterSet(BaseFilterSet):
+class AgentAuditFilterSet(BaseFilterSet):
     user_id = filters.UUIDFilter(label=_('User ID'))
-    user_display = filters.CharFilter(lookup_expr='icontains', label=_('User'))
-    client_id = filters.CharFilter(lookup_expr='icontains', label=_('Client ID'))
     asset_id = filters.CharFilter(lookup_expr='iexact', label=_('Asset ID'))
     account = filters.CharFilter(lookup_expr='icontains', label=_('Account'))
     protocol = filters.CharFilter(max_length=16, label=_('Protocol'))
+
+
+class AgentSessionAuditFilterSet(AgentAuditFilterSet):
+    user_display = filters.CharFilter(lookup_expr='iexact', label=_('User'))
+    asset_name = filters.CharFilter(lookup_expr='iexact', label=_('Asset name'))
+    asset_address = filters.CharFilter(lookup_expr='iexact', label=_('Asset address'))
+    account_name = filters.CharFilter(lookup_expr='iexact', label=_('Account'))
     status = filters.ChoiceFilter(choices=AgentSessionStatus.choices, label=_('Status'))
+    client_id = filters.CharFilter(lookup_expr='iexact', label=_('Client ID'))
 
     class Meta:
         model = AgentSession
         fields = [
-            'id',
-            'user_id',
-            'user_display',
-            'status',
-            'client_id',
-            'asset_id',
-            'account',
-            'protocol',
+            'id', 'user_display', 'user_id', 'asset_name', 'asset_address', 'asset_id',
+            'account_name', 'status', 'protocol', 'client_id', 'account',
         ]
 
 
-class AgentActionAuditFilterSet(AgentSessionAuditFilterSet):
+class AgentActionAuditFilterSet(AgentAuditFilterSet):
+    user_display = filters.CharFilter(lookup_expr='icontains', label=_('User'))
+    client_id = filters.CharFilter(lookup_expr='icontains', label=_('Client ID'))
     kind = filters.ChoiceFilter(choices=AgentActionKind.choices, label=_('Operation'))
     status = filters.ChoiceFilter(choices=AgentActionStatus.choices, label=_('Status'))
     session_id = filters.UUIDFilter(label=_('Session ID'))
 
     class Meta:
         model = AgentAction
-        fields = AgentSessionAuditFilterSet.Meta.fields + ['kind', 'session_id']
+        fields = [
+            'id', 'user_id', 'user_display', 'status', 'client_id', 'asset_id',
+            'account', 'protocol', 'kind', 'session_id',
+        ]
 
 
 class CommandFilter(BaseFilterSet):

@@ -1,5 +1,5 @@
 {% load i18n %}
-<div class="auth-theme-switcher {{ switcher_class|default:'' }}" data-theme-switcher data-active-preference="system" data-active-theme="light">
+<div class="auth-theme-switcher {{ switcher_class|default:'' }}" data-theme-switcher data-active-preference="light" data-active-theme="light">
     <button type="button"
             class="auth-theme-toggle"
             data-theme-toggle
@@ -69,7 +69,7 @@
                 </svg>
             </span>
         </button>
-        <button type="button" class="auth-theme-option" role="menuitemradio" aria-checked="false" data-theme-option="system" data-theme-label="{% trans 'System' %}">
+        <button type="button" class="auth-theme-option" role="menuitemradio" aria-checked="false" data-theme-option="auto" data-theme-label="{% trans 'System' %}">
             <span class="auth-theme-option-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <rect x="2" y="3" width="20" height="14" rx="2"></rect>

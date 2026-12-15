@@ -4,6 +4,8 @@
   
 ## Plataforma PAM de código aberto (bastião)
 
+Totalmente auto-hospedado. Funciona offline. [Sem telemetria em tempo de execução](../SECURITY.md#self-hosting-and-installation-statistics).
+
 [![][license-shield]][license-link]
 [![][docs-shield]][docs-link]
 [![][deepwiki-shield]][deepwiki-link]
@@ -39,30 +41,37 @@ Abra `https://<jumpserver-host>/` no navegador e substitua `<jumpserver-host>` p
 
 ## Capturas de tela
 
-<p align="center">
-  <img src="assets/screenshot-01.png" alt="Painel de PAM do JumpServer" title="Painel de PAM do JumpServer" width="49%" />
-  <img src="assets/screenshot-02.png" alt="Gerenciamento de ativos do JumpServer" title="Gerenciamento de ativos do JumpServer" width="49%" />
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-01.png" alt="Painel" width="100%" /><br />Painel</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-02.png" alt="Gerenciamento de ativos" width="100%" /><br />Gerenciamento de ativos</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-05.png" alt="Assistente de IA" width="100%" /><br />Assistente de IA</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-06.png" alt="Área de trabalho remota (RDP)" width="100%" /><br />Área de trabalho remota (RDP)</td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="assets/screenshot-03.png" alt="Janela de conexão SSH do JumpServer" title="Janela de conexão SSH do JumpServer" width="49%" />
-  <img src="assets/screenshot-04.png" alt="Pergunta à IA no terminal do JumpServer" title="Pergunta à IA no terminal do JumpServer" width="49%" />
-</p>
+<details>
+<summary><b>Mais capturas de tela</b></summary>
+<br />
 
-<p align="center">
-  <img src="assets/screenshot-05.png" alt="Assistente de IA do JumpServer" title="Assistente de IA do JumpServer" width="49%" />
-  <img src="assets/screenshot-06.png" alt="Sessão de área de trabalho remota do JumpServer" title="Sessão de área de trabalho remota do JumpServer" width="49%" />
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-03.png" alt="Conexão SSH" width="100%" /><br />Conexão SSH</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-04.png" alt="Pergunta à IA no terminal" width="100%" /><br />Pergunta à IA no terminal</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-07.png" alt="Navegador de ativos do KoKo TUI" width="100%" /><br />Navegador de ativos do KoKo TUI</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-08.png" alt="Gerenciador de sessões do KoKo TUI" width="100%" /><br />Gerenciador de sessões do KoKo TUI</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-09.png" alt="Tela inicial clássica do KoKo" width="100%" /><br />Tela inicial clássica do KoKo</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-10.png" alt="Lista de ativos clássica do KoKo" width="100%" /><br />Lista de ativos clássica do KoKo</td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="assets/screenshot-07.png" alt="KoKo TUI asset browser with searchable authorized assets" title="KoKo TUI asset browser with searchable authorized assets" width="49%" />
-  <img src="assets/screenshot-08.png" alt="KoKo TUI multi-session manager for switching between active SSH sessions" title="KoKo TUI multi-session manager for switching between active SSH sessions" width="49%" />
-</p>
-
-<p align="center">
-  <img src="assets/screenshot-09.png" alt="KoKo classic text-mode home screen with connection shortcuts" title="KoKo classic text-mode home screen with connection shortcuts" width="49%" />
-  <img src="assets/screenshot-10.png" alt="KoKo classic text-mode asset list with authorized SSH targets" title="KoKo classic text-mode asset list with authorized SSH targets" width="49%" />
-</p>
+</details>
 
 ## Componentes
 

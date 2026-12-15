@@ -106,7 +106,7 @@ html[data-theme="dark"] {
 
 .auth-theme-switcher[data-active-preference="light"] .auth-theme-icon--sun,
 .auth-theme-switcher[data-active-preference="dark"] .auth-theme-icon--moon,
-.auth-theme-switcher[data-active-preference="system"] .auth-theme-icon--system {
+.auth-theme-switcher[data-active-preference="auto"] .auth-theme-icon--system {
     display: inline-flex;
 }
 
