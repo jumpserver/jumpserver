@@ -5,7 +5,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 import yaml
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
 from rest_framework.exceptions import ValidationError
 
 from terminal.api.applet.applet import AppletViewSet
@@ -88,3 +88,45 @@ class AppletUpgradeTests(SimpleTestCase):
         names = [Path(call.args[0]).name for call in install.call_args_list]
         self.assertIn('dbx', names)
         self.assertNotIn('dbeaver', names)
+
+
+class AppletInstallTests(TestCase):
+    def setUp(self) -> None:
+        root = Path(self.enterContext(TemporaryDirectory()))
+        self.media = root / 'media'
+        self.enterContext(self.settings(MEDIA_ROOT=str(self.media)))
+        self.source = root / 'source'
+        self.source.mkdir()
+        (self.source / 'manifest.yml').write_text(yaml.safe_dump({
+            'name': 'demo', 'display_name': 'Demo', 'version': '1.0',
+            'author': 'JumpServer', 'type': 'general', 'protocols': ['ssh'],
+        }))
+        (self.source / 'setup.yml').write_text('type: exe\n')
+        (self.source / 'icon.png').write_bytes(b'icon')
+
+    def test_builtin_without_platform_keeps_automation_cache_on_install_and_upgrade(self) -> None:
+        with patch('assets.const.AllTypes.reload_automation_methods') as reload_methods:
+            Applet.install_from_dir(self.source)
+            (self.source / 'icon.png').write_bytes(b'updated')
+            Applet.install_from_dir(self.source)
+        reload_methods.assert_not_called()
+        self.assertEqual((self.media / 'applets/demo/icon.png').read_bytes(), b'updated')
+
+    def test_uploaded_applet_without_platform_still_refreshes_automation_cache(self) -> None:
+        with patch('assets.const.AllTypes.reload_automation_methods') as reload_methods:
+            Applet.install_from_dir(self.source, builtin=False)
+        reload_methods.assert_called_once_with()
+
+    def test_platform_install_refreshes_automation_cache_for_builtin_and_uploaded_applets(self) -> None:
+        (self.source / 'platform.yml').write_text(yaml.safe_dump({
+            'name': 'DemoPlatform', 'category': 'custom', 'type': 'demo',
+            'protocols': [{'name': 'ssh', 'port': 22, 'primary': True}],
+        }))
+        for builtin in (True, False):
+            with (
+                self.subTest(builtin=builtin),
+                patch('assets.const.AllTypes.reload_automation_methods') as reload_methods,
+            ):
+                applet, _ = Applet.install_from_dir(self.source, builtin=builtin)
+                reload_methods.assert_called_once_with()
+                self.assertIsNotNone(applet.get_related_platform())
