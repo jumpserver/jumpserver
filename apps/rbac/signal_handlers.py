@@ -103,13 +103,11 @@ def defer_rbac_perms_cache_invalidation() -> Iterator[None]:
         _deferred_state.stack = stack
     batch = _DeferredRBACCacheBatch()
     stack.append(batch)
-    succeeded = False
     try:
         yield
-        succeeded = True
     finally:
         stack.pop()
-        if succeeded and not batch.is_empty:
+        if not batch.is_empty:
             if stack:
                 stack[-1].merge(batch)
             elif batch.expire_all:

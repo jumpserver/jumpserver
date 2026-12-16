@@ -1,15 +1,17 @@
+from collections.abc import Iterator
 from fnmatch import fnmatch
 from typing import Any
 from unittest.mock import patch
 
 from django.db import transaction
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from rbac.models import (
     OrgRoleBinding, Permission, Role, RoleBinding, SystemRoleBinding,
 )
+from rbac.signal_handlers import defer_rbac_perms_cache_invalidation
 from users.models import User
 
 
@@ -37,6 +39,10 @@ class _InMemoryPatternCache:
 
 class RoleBindingCacheInvalidationTests(TestCase):
     def setUp(self) -> None:
+        Organization.objects.get_or_create(
+            id=Organization.DEFAULT_ID,
+            defaults={'name': Organization.DEFAULT_NAME, 'builtin': True},
+        )
         self.alice = User.objects.create(username='cache-alice')
         self.bob = User.objects.create(username='cache-bob')
         self.charlie = User.objects.create(username='cache-charlie')
@@ -506,3 +512,91 @@ class RoleBindingCacheInvalidationTests(TestCase):
                 cache.reset_mock()
 
             self.assert_cache_expired_only_for(cache, self.alice)
+
+
+class RoleBindingCacheAutocommitTests(TransactionTestCase):
+
+    @staticmethod
+    def _ensure_default_org() -> None:
+        Organization.objects.get_or_create(
+            id=Organization.DEFAULT_ID,
+            defaults={'name': Organization.DEFAULT_NAME, 'builtin': True},
+        )
+
+    def setUp(self) -> None:
+        self._ensure_default_org()
+        self.alice = User.objects.create(username='autocommit-alice')
+        self.bob = User.objects.create(username='autocommit-bob')
+        self.role = Role.objects.create(name='autocommit-role', scope='system')
+        self.other_role = Role.objects.create(
+            name='autocommit-role-other', scope='system',
+        )
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        super().tearDownClass()
+        cls._ensure_default_org()
+
+    def _populate_cache(
+        self, cache: _InMemoryPatternCache, user: User, marker: str
+    ) -> tuple[str, str]:
+        perm_key = User.PERM_CACHE_KEY.format(user.id, 'default')
+        org_key = User.PERM_ORG_KEY.format(user.id)
+        cache.set(perm_key, {'perms': [marker]})
+        cache.set(org_key, {'console_orgs': [marker]})
+        return perm_key, org_key
+
+    def test_set_clear_with_failing_iterator_without_outer_transaction(self) -> None:
+        self.assertFalse(transaction.get_connection().in_atomic_block)
+        self.alice.system_roles.add(self.role)
+
+        fake_cache = _InMemoryPatternCache()
+        alice_perm, alice_org = self._populate_cache(fake_cache, self.alice, 'old')
+        bob_perm, bob_org = self._populate_cache(fake_cache, self.bob, 'keep')
+
+        def failing_roles() -> Iterator[Role]:
+            yield self.other_role
+            raise RuntimeError('iterator failed')
+
+        with patch('users.models.user._role.cache', fake_cache):
+            with self.assertRaisesRegex(RuntimeError, 'iterator failed'):
+                self.alice.system_roles.set(failing_roles(), clear=True)
+
+        # clear() was rolled back atomically so the original binding remains intact.
+        self.assertTrue(
+            RoleBinding.objects_raw.filter(
+                user=self.alice, role=self.role, scope='system',
+            ).exists()
+        )
+        # Cache invalidation was still flushed for alice and untouched for bob.
+        self.assertNotIn(alice_perm, fake_cache.store)
+        self.assertNotIn(alice_org, fake_cache.store)
+        self.assertIn(bob_perm, fake_cache.store)
+        self.assertIn(bob_org, fake_cache.store)
+
+    def test_deferred_invalidation_flushes_committed_delete_on_exception(self) -> None:
+        self.assertFalse(transaction.get_connection().in_atomic_block)
+        self.alice.system_roles.add(self.role)
+
+        fake_cache = _InMemoryPatternCache()
+        alice_perm, alice_org = self._populate_cache(fake_cache, self.alice, 'old')
+        bob_perm, bob_org = self._populate_cache(fake_cache, self.bob, 'keep')
+
+        with patch('users.models.user._role.cache', fake_cache):
+            with self.assertRaisesRegex(RuntimeError, 'post-delete failure'):
+                with defer_rbac_perms_cache_invalidation():
+                    RoleBinding.objects.filter(
+                        user=self.alice, role=self.role,
+                    ).delete()
+                    raise RuntimeError('post-delete failure')
+
+        # Without an outer transaction, delete() already committed; cache must be cleared.
+        self.assertFalse(
+            RoleBinding.objects_raw.filter(
+                user=self.alice, role=self.role,
+            ).exists()
+        )
+        self.assertNotIn(alice_perm, fake_cache.store)
+        self.assertNotIn(alice_org, fake_cache.store)
+        self.assertIn(bob_perm, fake_cache.store)
+        self.assertIn(bob_org, fake_cache.store)

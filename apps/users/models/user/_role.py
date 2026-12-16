@@ -5,7 +5,7 @@ from uuid import UUID
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db import models
+from django.db import models, transaction
 from django.db.models.signals import pre_save
 
 from common.utils import (
@@ -126,8 +126,9 @@ class RoleManager(models.Manager):
 
         if clear:
             with defer_rbac_perms_cache_invalidation():
-                self.clear()
-                self.add(*roles)
+                with transaction.atomic():
+                    self.clear()
+                    self.add(*roles)
             return
 
         role_ids = set([r.id for r in roles])
@@ -137,8 +138,9 @@ class RoleManager(models.Manager):
         del_ids = old_ids - role_ids
         add_ids = role_ids - old_ids
         with defer_rbac_perms_cache_invalidation():
-            self.remove(*del_ids)
-            self.add(*add_ids)
+            with transaction.atomic():
+                self.remove(*del_ids)
+                self.add(*add_ids)
         self.user.save(update_fields=['date_updated'])
 
     def remove(self, *roles: models.Model | str | UUID) -> tuple[int, dict[str, int]] | None:
