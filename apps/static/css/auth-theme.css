@@ -7,6 +7,7 @@
     --auth-surface-subtle: #f5f6f7;
     --auth-surface-hover: #eef0f2;
     --auth-input-bg: #ffffff;
+    --auth-input-border: #dedede;
     --auth-input-disabled-bg: #f7f7f7;
     --login-form-width: 386px;
     --login-form-gap: 24px;
@@ -33,6 +34,7 @@ html[data-theme="dark"] {
     --auth-surface-subtle: #1f2833;
     --auth-surface-hover: #263240;
     --auth-input-bg: #121820;
+    --auth-input-border: var(--auth-border);
     --auth-input-disabled-bg: #1c242e;
     --auth-border: #2c3744;
     --auth-border-strong: #3b495a;
@@ -95,18 +97,6 @@ html[data-theme="dark"] {
 .auth-theme-toggle:focus-visible {
     outline: 2px solid var(--primary-color, #1ab394);
     outline-offset: 2px;
-}
-
-.auth-theme-icon {
-    display: none;
-    align-items: center;
-    justify-content: center;
-}
-
-.auth-theme-switcher[data-active-preference="light"] .auth-theme-icon--sun,
-.auth-theme-switcher[data-active-preference="dark"] .auth-theme-icon--moon,
-.auth-theme-switcher[data-active-preference="auto"] .auth-theme-icon--system {
-    display: inline-flex;
 }
 
 .auth-theme-menu {
@@ -715,7 +705,7 @@ html[data-theme="dark"] .contact-form .form-control-1,
 html[data-theme="dark"] .login-input-control,
 html[data-theme="dark"] .form-input input {
     background-color: var(--auth-input-bg);
-    border: 1px solid var(--auth-border);
+    border: 1px solid var(--auth-input-border);
     color: var(--auth-text);
     box-shadow: none;
 }

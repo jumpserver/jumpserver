@@ -29,7 +29,7 @@
 
 .contact-form .form-control-1 {
     background-color: transparent;
-    border: 1px solid #dedede;
+    border: 1px solid var(--auth-input-border);
     box-shadow: none;
     color: #0c0c0c;
     height: 30px;
@@ -240,7 +240,7 @@ fieldset[disabled] .btn-login.active {
 .contact-form .form-control,
 .auth-page-card .form-control {
     background-color: transparent;
-    border: 1px solid #dedede;
+    border: 1px solid var(--auth-input-border);
     box-shadow: none;
     color: #0c0c0c;
     font-family: -apple-system, BlinkMacSystemFont, "Neue Haas Grotesk Text Pro", "Arial Nova", "Segoe UI", "Helvetica Neue", ".PingFang SC", "PingFang SC", "Microsoft YaHei", "Microsoft JhengHei", "Source Han Sans SC", "Noto Sans CJK SC", "Source Han Sans CN", "Noto Sans SC", "Source Han Sans TC", "Noto Sans CJK TC", "Hiragino Sans GB", sans-serif;

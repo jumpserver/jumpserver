@@ -2,7 +2,7 @@
 {% trans 'Light' context 'theme' as theme_light %}
 {% trans 'Dark' context 'theme' as theme_dark %}
 {% trans 'System' context 'theme' as theme_auto %}
-<div class="auth-theme-switcher {{ switcher_class|default:'' }}" data-theme-switcher data-active-preference="light" data-active-theme="light">
+<div class="auth-theme-switcher {{ switcher_class|default:'' }}" data-theme-switcher>
     <button type="button"
             class="auth-theme-toggle"
             data-theme-toggle
@@ -11,31 +11,11 @@
             aria-label="{% trans 'Theme' %}"
             aria-haspopup="menu"
             aria-expanded="false">
-        <span class="auth-theme-icon auth-theme-icon--sun" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="4"></circle>
-                <path d="M12 2v2"></path>
-                <path d="M12 20v2"></path>
-                <path d="m4.93 4.93 1.41 1.41"></path>
-                <path d="m17.66 17.66 1.41 1.41"></path>
-                <path d="M2 12h2"></path>
-                <path d="M20 12h2"></path>
-                <path d="m6.34 17.66-1.41 1.41"></path>
-                <path d="m19.07 4.93-1.41 1.41"></path>
-            </svg>
-        </span>
-        <span class="auth-theme-icon auth-theme-icon--moon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
-            </svg>
-        </span>
-        <span class="auth-theme-icon auth-theme-icon--system" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2" y="3" width="20" height="14" rx="2"></rect>
-                <path d="M8 21h8"></path>
-                <path d="M12 17v4"></path>
-            </svg>
-        </span>
+        <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8.65 5.1a6.55 6.55 0 1 0 6.25 6.25A5.48 5.48 0 0 1 8.65 5.1Z"/>
+            <path d="M11.8 1.45V3M16.6 3.4l-1.12 1.12M18.55 8.2H17"/>
+        </svg>
     </button>
     <div class="auth-theme-menu" role="menu" aria-label="{% trans 'Theme' %}">
         <button type="button" class="auth-theme-option" role="menuitemradio" aria-checked="false" data-theme-option="light" data-theme-label="{{ theme_light }}">

@@ -77,7 +77,7 @@
             root.setAttribute('data-theme-preference', normalized);
             root.style.colorScheme = resolved;
         }
-        syncSwitchers(normalized, resolved);
+        syncSwitchers(normalized);
         return {
             preference: normalized,
             theme: resolved
@@ -108,16 +108,13 @@
         }
     }
 
-    function syncSwitchers(preference, resolved) {
+    function syncSwitchers(preference) {
         if (!global.document || !global.document.querySelectorAll) {
             return;
         }
         var switchers = global.document.querySelectorAll('[data-theme-switcher]');
         for (var i = 0; i < switchers.length; i++) {
             var switcher = switchers[i];
-            switcher.setAttribute('data-active-preference', preference);
-            switcher.setAttribute('data-active-theme', resolved);
-
             var options = switcher.querySelectorAll('[data-theme-option]');
             var activeLabel = '';
             for (var j = 0; j < options.length; j++) {
