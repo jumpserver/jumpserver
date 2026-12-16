@@ -39,7 +39,7 @@
             display: grid;
             grid-template-columns: minmax(0, 1fr) auto;
             align-content: space-evenly;
-            min-height: 280px;
+            min-height: 308px;
             gap: 12px 8px;
             overflow-wrap: anywhere;
         }
@@ -112,7 +112,7 @@
             border-right: 1px solid var(--auth-border-subtle);
         }
 
-        /* Leave more room between the password form and the alternate methods. */
+        /* Keep the alternate methods inside the card on short screens. */
         .left-form-box:has(.more-login) {
             padding-bottom: 12px;
         }
@@ -140,10 +140,6 @@
         .login-error {
             line-height: 20px;
             text-align: left;
-        }
-
-        .more-login {
-            margin-top: 16px;
         }
 
         .more-login-items {
