@@ -1,15 +1,27 @@
 {% extends "oauth2_provider/authorize.html" %}
+{% load static %}
 {% block css %}
     {{ block.super }}
+    <script src="{% static 'js/auth-theme.js' %}?v=2"></script>
     {% include '_auth_stylesheet.html' with stylesheet='css/auth-theme.css' %}
     <style>
-        body { padding: 0; }
-        .auth-page-column { box-sizing: border-box; padding-top: 40px; }
+        body { padding: 0; background: var(--auth-bg); }
+        .container { max-width: none; padding: 0; }
+        .block-center { margin: 0; }
+        .block-center :is(h2, h3) {
+            color: var(--auth-text);
+            font-size: 22px;
+            font-weight: 500;
+            text-align: center;
+        }
+        .block-center > p { text-align: center; }
+        .block-center .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
     </style>
 {% endblock %}
 {% block content %}
-    <div class="auth-page-column">
-        {{ block.super }}
+    <div class="auth-page-layout">
+        {% include '_auth_header_with_theme_switcher.html' %}
+        <main class="auth-page-shell">{{ block.super }}</main>
         {% include '_auth_footer.html' %}
     </div>
 {% endblock %}

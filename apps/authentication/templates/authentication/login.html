@@ -65,7 +65,7 @@
             min-height: 500px; /* Matches the 500px in the page rows below. */
             width: 1000px;
             max-width: 100%;
-            border-radius: 12px;
+            border-radius: var(--auth-card-radius, 8px);
             background-color: var(--auth-surface);
         }
 
@@ -154,19 +154,16 @@
 
         .more-login-items {
             display: flex;
-            flex-wrap: wrap;
             justify-content: center;
             align-items: center;
-            gap: 6px 9px;
+            gap: 9px;
             margin-top: 8px; /* 12 to the link text, which sits centered in the 28px hover box. */
         }
 
         /* Text links with dashed dividers in the gaps, so the rounded hover fill never bends them. */
         .more-login-items > * {
             position: relative;
-            display: inline-flex;
-            min-width: 0;
-            max-width: 100%;
+            flex: none;
         }
 
         .more-login-items > * + *::before {
@@ -183,8 +180,7 @@
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            min-width: 0;
-            max-width: 100%;
+            white-space: nowrap;
             height: 28px;
             padding: 0 8px;
             border-radius: 6px;
@@ -196,10 +192,9 @@
             transition: color .15s, background-color .15s;
         }
 
-        .more-login-item > span {
-            overflow: hidden;
-            white-space: nowrap;
-            text-overflow: ellipsis;
+        .more-login-items.is-compact .more-login-item {
+            gap: 4px;
+            padding-inline: 2px;
         }
 
         .more-login-items .more-login-item:is(:hover, :focus-visible, [aria-expanded="true"]) {
@@ -232,7 +227,6 @@
 
         .more-login-menu {
             width: max-content;
-            /* Leave room to open to the left of the last column on narrow screens. */
             min-width: min(168px, 60vw);
             max-width: min(260px, 60vw);
             max-height: min(320px, 100vh - 32px);
@@ -535,36 +529,36 @@
                             </div>
                             <div class="more-login-items">
                                 {% for method in auth_methods %}
-                                    {% if auth_methods|length <= 3 or forloop.counter <= 2 %}
+                                    {% if auth_methods|length <= 4 or forloop.counter <= 3 %}
                                         <a href="{{ method.url }}" class="more-login-item">
                                             <img src="{{ method.logo }}" height="16" width="16" alt=""/>
                                             <span title="{{ method.name }}">{{ method.name }}</span>
                                         </a>
                                     {% endif %}
                                 {% endfor %}
-                                {% if auth_methods|length > 3 %}
-                                    <div class="dropdown dropend">
-                                        <button type="button" class="more-login-item" id="more-login-toggle"
-                                                data-bs-toggle="dropdown" data-bs-offset="0,8"
-                                                aria-label="{% trans 'More login methods' %}"
-                                                aria-expanded="false" aria-controls="more-login-menu">
-                                            <svg width="20" height="16" viewBox="0 0 20 16" fill="currentColor" aria-hidden="true">
-                                                <circle cx="4" cy="8" r="1.6"/>
-                                                <circle cx="10" cy="8" r="1.6"/>
-                                                <circle cx="16" cy="8" r="1.6"/>
-                                            </svg>
-                                        </button>
-                                        <div class="dropdown-menu more-login-menu" id="more-login-menu"
-                                             aria-labelledby="more-login-toggle">
-                                            {% for method in auth_methods|slice:"2:" %}
+                                <div class="dropdown dropend"{% if auth_methods|length <= 4 %} hidden{% endif %}>
+                                    <button type="button" class="more-login-item" id="more-login-toggle"
+                                            data-bs-toggle="dropdown" data-bs-offset="0,8"
+                                            aria-label="{% trans 'More login methods' %}"
+                                            aria-expanded="false" aria-controls="more-login-menu">
+                                        <svg width="20" height="16" viewBox="0 0 20 16" fill="currentColor" aria-hidden="true">
+                                            <circle cx="4" cy="8" r="1.6"/>
+                                            <circle cx="10" cy="8" r="1.6"/>
+                                            <circle cx="16" cy="8" r="1.6"/>
+                                        </svg>
+                                    </button>
+                                    <div class="dropdown-menu more-login-menu" id="more-login-menu"
+                                         aria-labelledby="more-login-toggle">
+                                        {% if auth_methods|length > 4 %}
+                                            {% for method in auth_methods|slice:"3:" %}
                                                 <a href="{{ method.url }}" class="dropdown-item">
                                                     <img src="{{ method.logo }}" height="16" width="16" alt=""/>
                                                     <span>{{ method.name }}</span>
                                                 </a>
                                             {% endfor %}
-                                        </div>
+                                        {% endif %}
                                     </div>
-                                {% endif %}
+                                </div>
                             </div>
                         </div>
                     {% endif %}
@@ -611,6 +605,45 @@
         });
     })();
 </script>
+{% if auth_methods %}
+<script>
+    (function () {
+        const row = document.querySelector('.more-login-items');
+        const toggle = document.getElementById('more-login-toggle');
+        const dropdown = toggle.parentElement;
+        const menu = document.getElementById('more-login-menu');
+        const methods = row.querySelectorAll(':scope > a');
+
+        // On phones a side menu may not fit on either side of the toggle.
+        toggle.addEventListener('show.bs.dropdown', function () {
+            dropdown.classList.toggle('dropend', window.innerWidth >= 576);
+        });
+
+        function fitMethods() {
+            // Restore only the server-rendered shortcuts before measuring the available space.
+            bootstrap.Dropdown.getInstance(toggle)?.hide();
+            for (const method of methods) {
+                if (method.parentElement === menu) {
+                    method.className = 'more-login-item';
+                    row.insertBefore(method, dropdown);
+                }
+            }
+            dropdown.hidden = !menu.childElementCount;
+            row.classList.remove('is-compact');
+            if (row.scrollWidth > row.clientWidth) row.classList.add('is-compact');
+            while (dropdown.previousElementSibling && row.scrollWidth > row.clientWidth) {
+                const method = dropdown.previousElementSibling;
+                method.className = 'dropdown-item';
+                menu.prepend(method);
+                dropdown.hidden = false;
+            }
+        }
+
+        new ResizeObserver(fitMethods).observe(row);
+        document.fonts.ready.then(fitMethods);
+    })();
+</script>
+{% endif %}
 {% include '_auth_footer.html' %}
 </body>
 {% include '_foot_js.html' with jumpserver_js_loaded=True %}
