@@ -45,11 +45,8 @@
         }
 
         #login-form:not(:has(.more-login)) .login-fields {
-            min-height: 324px;
-        }
-
-        #login-form:not(:has(.more-login)) :is(.auto-login, #forgot_password) {
-            margin-block: 6px;
+            /* Allow a 24px gap between rows with the captcha and auto-login visible. */
+            min-height: 354px;
         }
 
         .login-fields > * {
