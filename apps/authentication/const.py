@@ -3,6 +3,7 @@ from django.utils.translation import gettext_lazy as _
 
 
 USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD = 'next'
+AUTH_SESSION_NEXT_URL_KEY = 'auth_next_url'
 
 RSA_PRIVATE_KEY = 'rsa_private_key'
 RSA_PUBLIC_KEY = 'rsa_public_key'
