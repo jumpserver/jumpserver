@@ -51,7 +51,7 @@ class OrgViewSet(JMSBulkModelViewSet):
             data = model.get_org_users(org=org)
         elif model == Node:
             # 根节点不能手动删除，所以排除检查
-            data = model.objects.filter(org_id=org.id).exclude(parent_key='', key__regex=r'^[0-9]+$')
+            data = model.objects.filter(org_id=org.id).exclude(parent_key='', key__iregex=r'^[0-9]+$')
         else:
             data = model.objects.filter(org_id=org.id)
         return data

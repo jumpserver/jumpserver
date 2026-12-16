@@ -177,7 +177,7 @@ class JSONFilterMixin:
                 assets = Asset.objects.all()
                 for n in nodes:
                     children_pattern = Node.get_node_all_children_key_pattern(n.key)
-                    assets = assets.filter(nodes__key__regex=children_pattern)
+                    assets = assets.filter(nodes__key__iregex=children_pattern)
                 q = Q(id__in=assets.values_list('id', flat=True))
                 return q
             else:

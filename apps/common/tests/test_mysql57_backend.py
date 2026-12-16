@@ -99,10 +99,15 @@ class MySQL57BackendTests(TestCase):
             with self.subTest(feature=name):
                 self.assertFalse(getattr(features, name))
 
-    def test_mysql57_uses_legacy_regex_and_column_rename(self):
+    def test_mysql57_uses_plain_regexp_for_both_lookups(self) -> None:
+        for version in ('5.7.36', '5.7.25-OceanBase-v4.1.0.0'):
+            connection = self.connection(version)
+            for lookup in ('regex', 'iregex'):
+                with self.subTest(version=version, lookup=lookup):
+                    self.assertEqual(connection.ops.regex_lookup(lookup), '%s REGEXP %s')
+
+    def test_mysql57_uses_legacy_column_rename(self) -> None:
         connection = self.connection('5.7.36')
-        self.assertEqual(connection.ops.regex_lookup('regex'), '%s REGEXP BINARY %s')
-        self.assertEqual(connection.ops.regex_lookup('iregex'), '%s REGEXP %s')
         old_field = models.CharField(max_length=32, null=True)
         old_field.set_attributes_from_name('domain')
         new_field = models.CharField(max_length=32, null=True)
