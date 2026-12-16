@@ -10654,6 +10654,26 @@ msgstr "Kiểm tra cuộc trò chuyện AI"
 msgid "Chat AI audit message"
 msgstr "Thông điệp kiểm toán Chat AI"
 
+#: chat_ai/serializers.py:27
+msgid "Message count"
+msgstr "Số tin nhắn"
+
+#: chat_ai/serializers.py:28
+msgid "Question count"
+msgstr "Số câu hỏi"
+
+#: chat_ai/serializers.py:29
+msgid "Last question time"
+msgstr "Thời điểm hỏi gần nhất"
+
+#: chat_ai/serializers.py:39
+msgid "Assistant"
+msgstr "Trợ lý"
+
+#: chat_ai/serializers.py:40
+msgid "Assistant profile"
+msgstr "Cấu hình trợ lý"
+
 #: chat_ai/serializers.py:85 settings/serializers/auth/sms.py:129
 msgid "A JSON object is required."
 msgstr "Cần một đối tượng JSON."
