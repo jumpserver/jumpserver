@@ -104,14 +104,72 @@ body.otp-page .mfa-setting-card {
     margin-bottom: 0;
 }
 
-.otp-secret kbd {
-    display: inline-block;
-    padding: 4px 8px;
+.otp-secret {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.otp-key {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    padding-left: 8px;
+    border-radius: var(--login-control-radius);
     background: var(--auth-surface-subtle);
+}
+
+.otp-key kbd {
+    padding: 0;
+    background: transparent;
     color: var(--auth-text);
     box-shadow: none;
     font-size: 13px;
-    user-select: all;
+}
+
+.otp-copy {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: var(--auth-text-secondary);
+}
+
+.otp-copy:is(:hover, :focus-visible, .is-copied) {
+    color: var(--primary-color);
+}
+
+.otp-copy:focus-visible {
+    outline: 2px solid currentColor;
+}
+
+.otp-copy .check-icon,
+.otp-copy.is-copied .copy-icon {
+    opacity: 0;
+    transform: scale(.6);
+}
+
+.otp-copy.is-copied .check-icon {
+    opacity: 1;
+    transform: scale(1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .otp-copy svg > * {
+        transform-origin: center;
+        transition: opacity .16s ease, transform .16s ease;
+    }
+}
+
+#otp-copy-status:not(:empty, .sr-only) {
+    flex-basis: 100%;
+    color: var(--auth-text-secondary);
 }
 
 /* MFA settings */

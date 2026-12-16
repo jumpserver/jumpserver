@@ -6947,7 +6947,7 @@ msgstr "Paramètres d'envoi de compte"
 
 #: assets/models/platform.py:355 assets/serializers/platform.py:59
 msgid "Verify account method"
-msgstr "Méthode de vérification de compte"
+msgstr "Méthode de vérification"
 
 #: assets/models/platform.py:357
 msgid "Verify account params"
@@ -7638,7 +7638,7 @@ msgstr "Jeton temporaire"
 #: settings/serializers/auth/passkey.py:8
 #: settings/serializers/auth/passkey.py:11
 msgid "Passkey"
-msgstr "Clé d'accès (Passkey)"
+msgstr "Passkey"
 
 #: audits/backends/db.py:18
 msgid "The text content is too long. Use Elasticsearch to store operation logs"
@@ -9062,7 +9062,7 @@ msgstr "Code de vérification MFA personnalisé"
 
 #: authentication/mfa/custom.py:57
 msgid "MFA custom global enabled, cannot disable"
-msgstr "MFA personnalisé activé globalement, désactivation impossible"
+msgstr "La MFA personnalisée est activée pour tout le système et ne peut pas être désactivée ici."
 
 #: authentication/mfa/email.py:11
 msgid "Email verify code invalid"
@@ -9090,11 +9090,11 @@ msgstr "Code de vérification OTP"
 
 #: authentication/mfa/otp.py:48
 msgid "Virtual OTP based MFA"
-msgstr "MFA virtuel basé sur OTP"
+msgstr "Générez des codes à usage unique avec une application d’authentification"
 
 #: authentication/mfa/passkey.py:44 authentication/mfa/passkey.py:48
 msgid "Using passkey as MFA"
-msgstr "Utiliser une clé d'accès comme MFA"
+msgstr "Utiliser Passkey pour la MFA"
 
 #: authentication/mfa/radius.py:8
 msgid "Radius verify code invalid"
@@ -9102,11 +9102,11 @@ msgstr "Code de vérification Radius invalide"
 
 #: authentication/mfa/radius.py:14
 msgid "Radius verification code"
-msgstr "Code de vérification Radius"
+msgstr "Code de vérification RADIUS"
 
 #: authentication/mfa/radius.py:45
 msgid "Radius global enabled, cannot disable"
-msgstr "Radius activé globalement, désactivation impossible"
+msgstr "RADIUS est activé pour tout le système et ne peut pas être désactivé ici."
 
 #: authentication/mfa/radius_push.py:24 authentication/views/mfa.py:85
 msgid "Use Send push to verify your sign-in."
@@ -9123,11 +9123,11 @@ msgstr "Code de vérification SMS"
 
 #: authentication/mfa/sms.py:64
 msgid "Set phone number to enable"
-msgstr "Définir le numéro de téléphone pour activer"
+msgstr "Ajoutez un numéro de mobile pour activer la vérification par SMS"
 
 #: authentication/mfa/sms.py:68
 msgid "Clear phone number to disable"
-msgstr "Effacer le numéro de téléphone pour désactiver"
+msgstr "Supprimez votre numéro de mobile pour désactiver la vérification par SMS"
 
 #: authentication/middleware.py:131 terminal/api/component/storage.py:158
 #: xpack/plugins/cloud/providers/fc.py:51
@@ -21553,6 +21553,14 @@ msgstr "Types MFA autorisés"
 msgid "OTP secret key"
 msgstr "Clé secrète OTP"
 
+#: users/templates/users/user_otp_enable_bind.html:19
+msgid "Copy OTP key"
+msgstr "Copier la clé OTP"
+
+#: users/templates/users/user_otp_enable_bind.html:21
+msgid "Could not copy the key. Please copy it manually."
+msgstr "Impossible de copier la clé. Veuillez la copier manuellement."
+
 #: users/models/user/__init__.py:156 users/serializers/profile.py:98
 #: users/serializers/user.py:308
 msgid "Is first login"
@@ -22146,7 +22154,7 @@ msgstr "cliquez ici pour définir votre mot de passe"
 
 #: users/templates/users/forgot_password.html:46
 msgid "Input your email account, that will send a email to your"
-msgstr "Saisissez votre compte e-mail, un e-mail vous sera envoyé à"
+msgstr "Saisissez votre adresse e-mail pour recevoir un code de vérification."
 
 #: users/templates/users/forgot_password.html:49
 msgid ""
@@ -22177,11 +22185,25 @@ msgstr ""
 
 #: users/templates/users/mfa_setting.html:124
 msgid "MFA force enable, cannot disable"
-msgstr "MFA forcé activé, désactivation impossible"
+msgstr "La MFA est obligatoire et ne peut pas être désactivée."
 
 #: users/templates/users/mfa_setting.html:22
 msgid "Set up MFA methods"
 msgstr "Configurer les méthodes MFA"
+
+#: users/templates/users/mfa_setting.html:9
+msgid "Enable MFA"
+msgstr "Activer la MFA"
+
+#: users/templates/users/mfa_setting.html:42
+msgctxt "MFA status"
+msgid "Enabled"
+msgstr "Activée"
+
+#: users/templates/users/mfa_setting.html:46
+msgctxt "MFA status"
+msgid "Not enabled"
+msgstr "Désactivée"
 
 #: users/templates/users/mfa_setting.html:148
 #, python-format

@@ -6784,7 +6784,7 @@ msgstr "アカウントプッシュパラメータ"
 
 #: assets/models/platform.py:355 assets/serializers/platform.py:59
 msgid "Verify account method"
-msgstr "アカウント認証方法"
+msgstr "認証方法"
 
 #: assets/models/platform.py:357
 msgid "Verify account params"
@@ -8884,8 +8884,7 @@ msgstr "カスタム MFA 検証コード"
 
 #: authentication/mfa/custom.py:57
 msgid "MFA custom global enabled, cannot disable"
-msgstr ""
-"カスタム MFA はグローバルに有効になっており、無効にすることはできません"
+msgstr "カスタム MFA はシステム全体で有効なため、ここでは無効にできません。"
 
 #: authentication/mfa/email.py:11
 msgid "Email verify code invalid"
@@ -8913,23 +8912,23 @@ msgstr "OTP検証コード"
 
 #: authentication/mfa/otp.py:48
 msgid "Virtual OTP based MFA"
-msgstr "仮想OTPベースのMFA"
+msgstr "認証アプリでワンタイムコードを生成"
 
 #: authentication/mfa/passkey.py:44 authentication/mfa/passkey.py:48
 msgid "Using passkey as MFA"
-msgstr "MFAとしてPasskeyを使用する"
+msgstr "MFA に Passkey を使用"
 
 #: authentication/mfa/radius.py:8
 msgid "Radius verify code invalid"
-msgstr "Radius verifyコードが無効"
+msgstr "RADIUS 認証コードが正しくありません。"
 
 #: authentication/mfa/radius.py:14
 msgid "Radius verification code"
-msgstr "半径確認コード"
+msgstr "RADIUS 認証コード"
 
 #: authentication/mfa/radius.py:45
 msgid "Radius global enabled, cannot disable"
-msgstr "Radius globalが有効になり、無効にできません"
+msgstr "RADIUS 認証はシステム全体で有効なため、ここでは無効にできません。"
 
 #: authentication/mfa/radius_push.py:24 authentication/views/mfa.py:85
 msgid "Use Send push to verify your sign-in."
@@ -8945,11 +8944,11 @@ msgstr "SMS確認コード"
 
 #: authentication/mfa/sms.py:64
 msgid "Set phone number to enable"
-msgstr "電話番号を設定して有効にする"
+msgstr "携帯電話番号を登録して SMS 認証を有効にする"
 
 #: authentication/mfa/sms.py:68
 msgid "Clear phone number to disable"
-msgstr "無効にする電話番号をクリアする"
+msgstr "携帯電話番号を削除して SMS 認証を無効にする"
 
 #: authentication/middleware.py:131 terminal/api/component/storage.py:158
 #: xpack/plugins/cloud/providers/fc.py:51
@@ -9513,7 +9512,7 @@ msgstr "同名アカウントのユーザー名はサーバーが決定します
 #: authentication/serializers/password_mfa.py:29
 #: users/templates/users/forgot_password.html:153
 msgid "The {} cannot be empty"
-msgstr "{} 空にしてはならない"
+msgstr "{}を入力してください。"
 
 #: authentication/serializers/rdp_login.py:22
 #: authentication/serializers/rdp_login.py:27
@@ -10028,7 +10027,7 @@ msgstr "新しいものを要求する"
 #: terminal/templates/terminal/_msg_session_sharing.html:12
 #: users/forms/profile.py:108 users/templates/users/forgot_password.html:98
 msgid "Verify code"
-msgstr "コードの確認"
+msgstr "認証コード"
 
 #: authentication/templates/authentication/_msg_reset_password_code.html:15
 msgid ""
@@ -10294,7 +10293,7 @@ msgstr "リンクのコピー"
 
 #: authentication/templates/authentication/login_wait_confirm.html:110
 msgid "Return"
-msgstr "返品"
+msgstr "戻る"
 
 #: authentication/templates/authentication/login_wait_confirm.html:182
 msgid "Copy success"
@@ -20957,6 +20956,14 @@ msgstr "許可する MFA タイプ"
 msgid "OTP secret key"
 msgstr "OTP シークレットキー"
 
+#: users/templates/users/user_otp_enable_bind.html:19
+msgid "Copy OTP key"
+msgstr "OTP キーをコピー"
+
+#: users/templates/users/user_otp_enable_bind.html:21
+msgid "Could not copy the key. Please copy it manually."
+msgstr "キーをコピーできませんでした。手動でコピーしてください。"
+
 #: users/models/user/__init__.py:156 users/serializers/profile.py:98
 #: users/serializers/user.py:308
 msgid "Is first login"
@@ -21515,7 +21522,7 @@ msgstr "ここをクリックしてパスワードを設定してください"
 
 #: users/templates/users/forgot_password.html:46
 msgid "Input your email account, that will send a email to your"
-msgstr "あなたのメールを入力し、それはあなたにメールを送信します"
+msgstr "メールアドレスを入力すると、認証コードが届きます。"
 
 #: users/templates/users/forgot_password.html:49
 msgid ""
@@ -21542,11 +21549,25 @@ msgstr "パスワードを取り戻す必要があるユーザー名を入力し
 
 #: users/templates/users/mfa_setting.html:124
 msgid "MFA force enable, cannot disable"
-msgstr "MFA強制有効化、無効化できません"
+msgstr "MFA は必須のため、無効にできません。"
 
 #: users/templates/users/mfa_setting.html:22
 msgid "Set up MFA methods"
 msgstr "MFA 認証方法の設定"
+
+#: users/templates/users/mfa_setting.html:9
+msgid "Enable MFA"
+msgstr "MFA を有効にする"
+
+#: users/templates/users/mfa_setting.html:42
+msgctxt "MFA status"
+msgid "Enabled"
+msgstr "有効"
+
+#: users/templates/users/mfa_setting.html:46
+msgctxt "MFA status"
+msgid "Not enabled"
+msgstr "無効"
 
 #: users/templates/users/mfa_setting.html:148
 #, python-format
@@ -21599,7 +21620,7 @@ msgstr "認証アプリで以下のQRコードをスキャンし、6桁の確認
 #: users/templates/users/user_otp_enable_bind.html:22
 #: users/templates/users/user_verify_mfa.html:27
 msgid "Six figures"
-msgstr "6つの数字"
+msgstr "6桁の数字"
 
 #: users/templates/users/user_otp_enable_install_app.html:4
 #: users/templates/users/user_otp_enable_install_app.html:5

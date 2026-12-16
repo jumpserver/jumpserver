@@ -7,8 +7,8 @@ from ..const import MFAType
 
 class MFAPasskey(BaseMFA):
     name = MFAType.Passkey.value
-    display_name = MFAType.Passkey.name
-    placeholder = 'Passkey'
+    display_name = MFAType.Passkey.label
+    placeholder = display_name
     has_code = False
 
     def _check_code(self, code):

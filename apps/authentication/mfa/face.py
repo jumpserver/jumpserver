@@ -8,8 +8,8 @@ from ..const import MFAType
 
 class MFAFace(BaseMFA, AuthFaceMixin):
     name = MFAType.Face.value
-    display_name = MFAType.Face.name
-    placeholder = 'Face recognition'
+    display_name = MFAType.Face.label
+    placeholder = display_name
     skip_cache_check = True
     has_code = False
 

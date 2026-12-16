@@ -36,7 +36,7 @@
                    {% if compact %}placeholder="{{ backend.placeholder }}"{% endif %} autocomplete="one-time-code">
             {% if backend.challenge_required %}
                 <button class="btn btn-challenge" type="button" onclick="sendChallengeCode(this)">
-                    {% trans 'Send' %}
+                    {% include '_send_icon.html' %} {% trans 'Send' %}
                 </button>
             {% endif %}
         </div>

@@ -11,7 +11,7 @@ sms_failed_msg = _("SMS verify code invalid")
 
 class MFASms(BaseMFA):
     name = MFAType.SMS.value
-    display_name = MFAType.SMS.name
+    display_name = MFAType.SMS.label
     placeholder = _("SMS verification code")
 
     def __init__(self, user):

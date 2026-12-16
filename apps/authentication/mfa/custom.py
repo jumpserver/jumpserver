@@ -23,7 +23,7 @@ custom_failed_msg = _("MFA Custom code invalid")
 
 class MFACustom(BaseMFA):
     name = MFAType.Custom.value
-    display_name = MFAType.Custom.name
+    display_name = MFAType.Custom.label
     placeholder = _("MFA custom verification code")
 
     def _check_code(self, code):

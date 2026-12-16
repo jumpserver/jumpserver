@@ -6759,7 +6759,7 @@ msgstr "Account Push Parameters"
 
 #: assets/models/platform.py:355 assets/serializers/platform.py:59
 msgid "Verify account method"
-msgstr "Account Verification Method"
+msgstr "Verification method"
 
 #: assets/models/platform.py:357
 msgid "Verify account params"
@@ -8877,11 +8877,11 @@ msgstr "Virtual MFA verification code"
 
 #: authentication/mfa/otp.py:48
 msgid "Virtual OTP based MFA"
-msgstr "Virtual MFA (OTP)"
+msgstr "Generate one-time codes with an authenticator app"
 
 #: authentication/mfa/passkey.py:44 authentication/mfa/passkey.py:48
 msgid "Using passkey as MFA"
-msgstr "Use Passkey as MFA"
+msgstr "Use a Passkey for MFA"
 
 #: authentication/mfa/radius.py:8
 msgid "Radius verify code invalid"
@@ -8893,7 +8893,7 @@ msgstr "Radius dynamic security code"
 
 #: authentication/mfa/radius.py:45
 msgid "Radius global enabled, cannot disable"
-msgstr "Radius MFA is globally enabled and cannot be disabled"
+msgstr "RADIUS is enabled system-wide and cannot be turned off here."
 
 #: authentication/mfa/radius_push.py:24 authentication/views/mfa.py:85
 msgid "Use Send push to verify your sign-in."
@@ -8909,11 +8909,11 @@ msgstr "SMS verification code"
 
 #: authentication/mfa/sms.py:64
 msgid "Set phone number to enable"
-msgstr "Set phone number to enable"
+msgstr "Add a mobile number to enable SMS verification"
 
 #: authentication/mfa/sms.py:68
 msgid "Clear phone number to disable"
-msgstr "Clear phone number to disable"
+msgstr "Remove your mobile number to turn off SMS verification"
 
 #: authentication/middleware.py:131 terminal/api/component/storage.py:158
 #: xpack/plugins/cloud/providers/fc.py:51
@@ -20954,6 +20954,14 @@ msgstr "Allowed MFA types"
 msgid "OTP secret key"
 msgstr "OTP secret"
 
+#: users/templates/users/user_otp_enable_bind.html:19
+msgid "Copy OTP key"
+msgstr "Copy OTP key"
+
+#: users/templates/users/user_otp_enable_bind.html:21
+msgid "Could not copy the key. Please copy it manually."
+msgstr "Could not copy the key. Please copy it manually."
+
 #: users/models/user/__init__.py:156 users/serializers/profile.py:98
 #: users/serializers/user.py:308
 msgid "Is first login"
@@ -21515,7 +21523,7 @@ msgstr "Click here to set your password"
 
 #: users/templates/users/forgot_password.html:46
 msgid "Input your email account, that will send a email to your"
-msgstr "Enter your email address. A reset email will be sent to your inbox."
+msgstr "Enter your email address to receive a verification code."
 
 #: users/templates/users/forgot_password.html:49
 msgid ""
@@ -21543,11 +21551,25 @@ msgstr "Please enter the username for password recovery"
 
 #: users/templates/users/mfa_setting.html:124
 msgid "MFA force enable, cannot disable"
-msgstr "MFA has been force-enabled and cannot be disabled"
+msgstr "MFA is required and cannot be turned off."
 
 #: users/templates/users/mfa_setting.html:22
 msgid "Set up MFA methods"
 msgstr "Set up MFA methods"
+
+#: users/templates/users/mfa_setting.html:9
+msgid "Enable MFA"
+msgstr "Enable MFA"
+
+#: users/templates/users/mfa_setting.html:42
+msgctxt "MFA status"
+msgid "Enabled"
+msgstr "Enabled"
+
+#: users/templates/users/mfa_setting.html:46
+msgctxt "MFA status"
+msgid "Not enabled"
+msgstr "Not enabled"
 
 #: users/templates/users/mfa_setting.html:148
 #, python-format

@@ -6,7 +6,7 @@
 {% block body %}
     <section class="mfa-setting-card">
         <div class="mfa-switch-row">
-            <h2><label for="mfa-switch">{% trans 'Enable' %} MFA</label></h2>
+            <h2><label for="mfa-switch">{% trans 'Enable MFA' %}</label></h2>
             <div class="mfa-switch">
                 <input type="checkbox" role="switch" class="sr-only" id="mfa-switch" onchange="switchMFA()"
                        {% if user.mfa_force_enabled %}disabled aria-describedby="mfa-force-hint"{% endif %}
@@ -39,11 +39,11 @@
                 </div>
                 <div class="action">
                     {% if b.is_active %}
-                        <span class="status-set"><i class="fa fa-check" aria-hidden="true"></i> {% trans 'Enable' %}</span>
+                        <span class="status-set"><i class="fa fa-check" aria-hidden="true"></i> {% trans 'Enabled' context 'MFA status' %}</span>
                         <button class="btn btn-sm mfa-reset" {% if not b.can_disable %}disabled{% endif %}
                                 onclick="goTo('{{ b.get_disable_url }}')">{% trans 'Reset' %}</button>
                     {% else %}
-                        <span class="status-warning"><i class="fa fa-exclamation-circle" aria-hidden="true"></i> {% trans 'Not enabled' %}</span>
+                        <span class="status-warning"><i class="fa fa-exclamation-circle" aria-hidden="true"></i> {% trans 'Not enabled' context 'MFA status' %}</span>
                         <button class="btn btn-sm mfa-enable" onclick="goTo('{{ b.get_enable_url }}')">{% trans 'Enable' %}</button>
                     {% endif %}
                 </div>

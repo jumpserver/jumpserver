@@ -6812,7 +6812,7 @@ msgstr "Tham số Đẩy Tài Khoản"
 
 #: assets/models/platform.py:355 assets/serializers/platform.py:59
 msgid "Verify account method"
-msgstr "Phương thức Xác Minh Tài Khoản"
+msgstr "Phương thức xác minh"
 
 #: assets/models/platform.py:357
 msgid "Verify account params"
@@ -7504,7 +7504,7 @@ msgstr "Mật khẩu tạm thời"
 #: settings/serializers/auth/passkey.py:8
 #: settings/serializers/auth/passkey.py:11
 msgid "Passkey"
-msgstr "Khóa truy cập"
+msgstr "Passkey"
 
 #: audits/backends/db.py:18
 msgid "The text content is too long. Use Elasticsearch to store operation logs"
@@ -8908,7 +8908,7 @@ msgstr "Mã xác thực MFA tùy chỉnh"
 
 #: authentication/mfa/custom.py:57
 msgid "MFA custom global enabled, cannot disable"
-msgstr "MFA tùy chỉnh đã được mở toàn cầu, không thể bị vô hiệu hóa."
+msgstr "MFA tùy chỉnh đã được bật cho toàn hệ thống và không thể tắt tại đây."
 
 #: authentication/mfa/email.py:11
 msgid "Email verify code invalid"
@@ -8937,11 +8937,11 @@ msgstr "Mã xác minh MFA ảo"
 
 #: authentication/mfa/otp.py:48
 msgid "Virtual OTP based MFA"
-msgstr "MFA ảo (OTP)"
+msgstr "Tạo mã dùng một lần bằng ứng dụng xác thực"
 
 #: authentication/mfa/passkey.py:44 authentication/mfa/passkey.py:48
 msgid "Using passkey as MFA"
-msgstr "Sử dụng Passkey làm MFA"
+msgstr "Sử dụng Passkey cho MFA"
 
 #: authentication/mfa/radius.py:8
 msgid "Radius verify code invalid"
@@ -8953,7 +8953,7 @@ msgstr "Mã bảo mật động Radius"
 
 #: authentication/mfa/radius.py:45
 msgid "Radius global enabled, cannot disable"
-msgstr "MFA Radius được bật toàn cầu, không thể vô hiệu hóa"
+msgstr "RADIUS đã được bật cho toàn hệ thống và không thể tắt tại đây."
 
 #: authentication/mfa/radius_push.py:24 authentication/views/mfa.py:85
 msgid "Use Send push to verify your sign-in."
@@ -8969,11 +8969,11 @@ msgstr "Mã xác minh qua tin nhắn"
 
 #: authentication/mfa/sms.py:64
 msgid "Set phone number to enable"
-msgstr "Cài đặt số điện thoại để kích hoạt"
+msgstr "Thêm số điện thoại để bật xác minh qua SMS"
 
 #: authentication/mfa/sms.py:68
 msgid "Clear phone number to disable"
-msgstr "Xóa số điện thoại để vô hiệu hóa."
+msgstr "Xóa số điện thoại để tắt xác minh qua SMS"
 
 #: authentication/middleware.py:131 terminal/api/component/storage.py:158
 #: xpack/plugins/cloud/providers/fc.py:51
@@ -21092,6 +21092,14 @@ msgstr "Loại MFA được phép"
 msgid "OTP secret key"
 msgstr "Khóa bí mật OTP"
 
+#: users/templates/users/user_otp_enable_bind.html:19
+msgid "Copy OTP key"
+msgstr "Sao chép khóa OTP"
+
+#: users/templates/users/user_otp_enable_bind.html:21
+msgid "Could not copy the key. Please copy it manually."
+msgstr "Không thể sao chép khóa. Vui lòng sao chép thủ công."
+
 #: users/models/user/__init__.py:156 users/serializers/profile.py:98
 #: users/serializers/user.py:308
 msgid "Is first login"
@@ -21663,9 +21671,7 @@ msgstr "Nhấn vào đây để đặt mật khẩu"
 
 #: users/templates/users/forgot_password.html:46
 msgid "Input your email account, that will send a email to your"
-msgstr ""
-"Nhập địa chỉ email của bạn, một email đặt lại mật khẩu sẽ được gửi đến hộp "
-"thư của bạn"
+msgstr "Nhập địa chỉ email để nhận mã xác minh."
 
 #: users/templates/users/forgot_password.html:49
 msgid ""
@@ -21693,11 +21699,25 @@ msgstr "Vui lòng nhập tên người dùng mà bạn muốn khôi phục mật
 
 #: users/templates/users/mfa_setting.html:124
 msgid "MFA force enable, cannot disable"
-msgstr "MFA đã được kích hoạt bắt buộc, không thể tắt"
+msgstr "MFA là bắt buộc và không thể tắt."
 
 #: users/templates/users/mfa_setting.html:22
 msgid "Set up MFA methods"
 msgstr "Thiết lập phương thức MFA"
+
+#: users/templates/users/mfa_setting.html:9
+msgid "Enable MFA"
+msgstr "Bật MFA"
+
+#: users/templates/users/mfa_setting.html:42
+msgctxt "MFA status"
+msgid "Enabled"
+msgstr "Đã bật"
+
+#: users/templates/users/mfa_setting.html:46
+msgctxt "MFA status"
+msgid "Not enabled"
+msgstr "Chưa bật"
 
 #: users/templates/users/mfa_setting.html:148
 #, python-format

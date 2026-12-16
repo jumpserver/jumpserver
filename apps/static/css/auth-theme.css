@@ -877,8 +877,13 @@ select.form-control:not([multiple]) {
 
 .challenge-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) min(35%, 76px);
+    grid-template-columns: minmax(0, 1fr) minmax(88px, max-content);
     gap: 8px;
+}
+
+.auth-send-icon {
+    flex: none;
+    vertical-align: -0.2em;
 }
 
 .challenge-row .btn-challenge {
@@ -887,7 +892,7 @@ select.form-control:not([multiple]) {
     align-items: center;
     justify-content: center;
     gap: 4px;
-    padding-inline: 4px;
+    padding-inline: 8px;
     font-size: 12px;
     font-weight: 400;
     color: color-mix(in srgb, var(--primary-color) 68%, var(--auth-text));

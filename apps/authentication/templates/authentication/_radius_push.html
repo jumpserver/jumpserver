@@ -12,7 +12,7 @@
      data-failed="{% trans 'Could not verify the push request. Try again.' %}">
     <output id="radius-push-status" aria-live="polite"></output>
     <button id="radius-push-send" type="button" class="btn btn-primary block full-width">
-        {% trans 'Send push' %}
+        {% include '_send_icon.html' %} {% trans 'Send push' %}
     </button>
     <button id="radius-push-cancel" type="button" class="btn btn-default block full-width" hidden>
         {% trans 'Cancel' %}
