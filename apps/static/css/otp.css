@@ -23,7 +23,7 @@ body.otp-page {
 
 .otp-page > .wrapper {
     width: calc(100% - 32px);
-    max-width: 520px;
+    max-width: var(--auth-card-width);
     padding: 24px 0;
     overflow-wrap: anywhere;
 }
@@ -46,7 +46,7 @@ body.otp-page .mfa-setting-card {
 
 .otp-card {
     padding-inline: var(--login-card-padding);
-    border-radius: 12px;
+    border-radius: 14px;
     text-align: center;
 }
 
@@ -124,6 +124,11 @@ body.otp-page .mfa-setting-card {
     align-items: center;
     justify-content: space-between;
     gap: 16px;
+}
+
+.mfa-setting-card > h2,
+.mfa-setting-card .help-inline {
+    text-align: center;
 }
 
 .mfa-switch-row label {

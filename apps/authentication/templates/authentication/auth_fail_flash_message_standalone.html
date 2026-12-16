@@ -1,7 +1,5 @@
 {% extends 'flash_message_standalone.html' %}
 
-{% block alert_class %}alert-msg{% endblock %}
-
 {% block countdown %}
     {% include '_auth_countdown.html' with heading=title detail=error|default:message failed=True confirm_button=confirm_button|default:continue_label %}
 {% endblock %}

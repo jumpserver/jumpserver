@@ -10445,8 +10445,8 @@ msgid ""
 "Wait for <b>{}</b> confirm, You also can copy link to her/him <br/>\n"
 "                  Don't close this page"
 msgstr ""
-"<b>{}</b> 確認を待ちます。彼女/彼へのリンクをコピーすることもできます <br/>\n"
-"                  このページを閉じないでください"
+"<b>{}</b> の承認を待っています<br/>"
+"このページを開いたままにしてください。リンクをコピーして承認者に送ることもできます。"
 
 #: authentication/views/login.py:399
 msgid "Login approval is required. You can provide a reason before submitting."

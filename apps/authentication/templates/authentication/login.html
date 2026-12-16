@@ -34,6 +34,21 @@
             gap: var(--login-form-gap);
         }
 
+        /* Extra challenges and errors consume the spare space before the card grows. */
+        .login-fields {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            align-content: space-between;
+            min-height: 304px;
+            gap: 12px 8px;
+            overflow-wrap: anywhere;
+        }
+
+        .login-fields > * {
+            grid-column: 1 / -1;
+            min-width: 0;
+        }
+
         #login-form .form-group {
             margin-bottom: 0;
         }
@@ -93,7 +108,6 @@
         }
 
         .form-mobile {
-            margin-bottom: var(--login-form-gap);
             text-align: left;
             display: flex;
             align-items: center;
@@ -108,17 +122,13 @@
             min-width: 0;
         }
 
-        .form-mobile .auth-theme-toggle {
-            border-color: var(--auth-input-border);
-        }
-
-        .form-mobile .auth-theme-toggle > svg {
-            width: 16px;
-            height: 16px;
-        }
-
         .red-fonts {
-            color: red;
+            color: var(--auth-danger);
+        }
+
+        .login-error {
+            line-height: 20px;
+            text-align: left;
         }
 
         .more-login-items {
@@ -232,16 +242,15 @@
             border-top: 1px dashed var(--auth-border);
         }
 
-        .login-actions {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) auto;
-            align-items: center;
-            gap: var(--login-form-gap) 8px;
+        .login-fields > .auto-login {
+            grid-column: 1;
+            align-self: center;
             text-align: left;
         }
 
-        .login-actions #login {
-            grid-area: 2 / 1 / 3 / -1;
+        /* Keep the submit button before the recovery link in the tab order. */
+        #login {
+            order: 1;
         }
 
         .auto-login .checkbox {
@@ -306,7 +315,8 @@
         }
 
         #forgot_password {
-            grid-area: 1 / 2;
+            grid-column: 2;
+            align-self: center;
             text-align: right;
         }
 
@@ -359,7 +369,7 @@
 
             .login-mfa {
                 grid-template-columns: minmax(0, 1fr);
-                row-gap: var(--login-form-gap);
+                row-gap: 12px;
             }
         }
 
@@ -415,60 +425,60 @@
             </div>
         </div>
         <div class="form-panel">
-            <div class="form-mobile">
-                <h2 style='font-weight: 400;'>
-                    {% trans 'Login' %}
-                </h2>
-                {% include '_language_switcher.html' %}
-                {% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--inline' %}
-            </div>
             <div class="contact-form">
                 <form id="login-form" autocomplete="off" action="" method="post" role="form" novalidate="novalidate">
                     {% csrf_token %}
-                    {% if form.non_field_errors %}
-                        <p class="help-block red-fonts">{{ form.non_field_errors.as_text }}</p>
-                    {% endif %}
-
-                    {% bootstrap_field form.username autocomplete="off" show_label=False %}
-                    <div class="form-group {% if form.password.errors %} has-error {% endif %}">
-                        <label for="password" class="sr-only">{% trans 'Password' %}</label>
-                        <input type="password" autocomplete="off" class="form-control" id="password"
-                               placeholder="{% trans 'Password' %}" required>
-                        <input id="password-hidden" type="text" style="display:none"
-                               name="{{ form.password.html_name }}" autocomplete="off" aria-hidden="true" tabindex="-1">
-                        {% if form.password.errors %}
-                            <p class="help-block" style="text-align: left">
-                                {{ form.password.errors.as_text }}
-                            </p>
-                        {% endif %}
-                    </div>
-                    {% if form.challenge %}
-                        {% bootstrap_field form.challenge %}
-                    {% elif form.mfa_type %}
-                        <div class="form-group login-mfa">
-                            {% include '_mfa_login_field.html' %}
+                    <div class="login-fields">
+                        <div class="form-mobile">
+                            <h2 style="font-weight: 400;">{% trans 'Login' %}</h2>
+                            {% include '_language_switcher.html' %}
+                            {% include '_theme_switcher.html' %}
                         </div>
-                    {% elif form.captcha %}
-                        <div class="captcha-field">
-                            {% bootstrap_field form.captcha set_placeholder=False %}
-                        </div>
-                    {% endif %}
-                    <div class="login-actions">
-                        {% if form.auto_login %}
-                            <div class="form-group auto-login">
-                                {% bootstrap_field form.auto_login %}
+                        {% if form.non_field_errors or form.code.errors or form.mfa_type.errors %}
+                            <div class="login-error red-fonts" role="alert">
+                                {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+                                {% for error in form.code.errors %}<div>{{ error }}</div>{% endfor %}
+                                {% for error in form.mfa_type.errors %}<div>{{ error }}</div>{% endfor %}
                             </div>
                         {% endif %}
+                        <div id="login-submit-error" class="login-error red-fonts" role="alert" hidden>
+                            {% trans 'Please try again' %}
+                            <a class="m-l-sm" href="">{% trans 'Reload' %}</a>
+                        </div>
+                        {% bootstrap_field form.username autocomplete="off" show_label=False %}
+                        <div class="form-group{% if form.password.errors %} has-error{% endif %}">
+                            <label for="password" class="sr-only">{% trans 'Password' %}</label>
+                            <input type="password" autocomplete="off" class="form-control" id="password"
+                                   placeholder="{% trans 'Password' %}" required>
+                            <input id="password-hidden" type="text" style="display:none"
+                                   name="{{ form.password.html_name }}" autocomplete="off" aria-hidden="true" tabindex="-1">
+                            {% for error in form.password.errors %}
+                                <p class="help-block">{{ error }}</p>
+                            {% endfor %}
+                        </div>
+                        {% if form.challenge %}
+                            {% bootstrap_field form.challenge show_label=False %}
+                        {% elif form.mfa_type %}
+                            <div class="form-group login-mfa">
+                                {% include '_mfa_login_field.html' with compact=True %}
+                            </div>
+                        {% elif form.captcha %}
+                            <div class="captcha-field">
+                                <label class="sr-only" for="{{ form.captcha.auto_id }}_1">{{ form.captcha.label }}</label>
+                                {% bootstrap_field form.captcha label='' placeholder=form.captcha.label %}
+                            </div>
+                        {% endif %}
+                        <div class="auto-login">
+                            {% if form.auto_login %}
+                                {% bootstrap_field form.auto_login %}
+                            {% endif %}
+                        </div>
                         <button type="submit" id="login" class="btn btn-transparent" disabled>
                             {% trans 'Login' %}
                         </button>
                         <a id="forgot_password" href="{{ forgot_password_url }}">
                             <small>{% trans 'Forgot password' %}?</small>
                         </a>
-                    </div>
-                    <div id="login-submit-error" class="red-fonts" role="alert" hidden>
-                        {% trans 'Please try again' %}
-                        <a class="m-l-sm" href="">{% trans 'Reload' %}</a>
                     </div>
 
                     {% if demo_mode %}

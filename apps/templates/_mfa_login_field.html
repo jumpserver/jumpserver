@@ -2,7 +2,7 @@
 {% load static %}
 
 <div class="mfa-method">
-    <label class="control-label" for="mfa-select">{% trans 'MFA type' %}</label>
+    <label class="control-label{% if compact %} sr-only{% endif %}" for="mfa-select">{% trans 'MFA type' %}</label>
     <select id="mfa-select" name="mfa_type" class="form-control select-con" autocomplete="off"
             onchange="selectChange(this.value)"
     >
@@ -30,10 +30,10 @@
         {% elif backend.name == 'otp' and not backend.is_active %}
         <small class="text-muted">{% trans 'Enable OTP' %}</small>
         {% elif backend.has_code %}
-        <label class="control-label" for="code-{{ backend.name }}">{{ backend.placeholder }}</label>
+        <label class="control-label{% if compact %} sr-only{% endif %}" for="code-{{ backend.name }}">{{ backend.placeholder }}</label>
         <div{% if backend.challenge_required %} class="challenge-row"{% endif %}>
             <input type="text" class="form-control input-style" id="code-{{ backend.name }}"
-                   autocomplete="one-time-code">
+                   {% if compact %}placeholder="{{ backend.placeholder }}"{% endif %} autocomplete="one-time-code">
             {% if backend.challenge_required %}
                 <button class="btn btn-challenge" type="button" onclick="sendChallengeCode(this)">
                     {% trans 'Send' %}
