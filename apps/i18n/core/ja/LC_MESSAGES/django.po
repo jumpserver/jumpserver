@@ -21544,9 +21544,9 @@ msgstr "パスワードを取り戻す必要があるユーザー名を入力し
 msgid "MFA force enable, cannot disable"
 msgstr "MFA強制有効化、無効化できません"
 
-#: users/templates/users/mfa_setting.html:143
-msgid "MFA setting"
-msgstr "MFAの設定"
+#: users/templates/users/mfa_setting.html:22
+msgid "Set up MFA methods"
+msgstr "MFA 認証方法の設定"
 
 #: users/templates/users/mfa_setting.html:148
 #, python-format

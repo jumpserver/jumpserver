@@ -21869,9 +21869,9 @@ msgstr "Введите имя пользователя, для которого 
 msgid "MFA force enable, cannot disable"
 msgstr "МФА была включена принудительно, отключение невозможно"
 
-#: users/templates/users/mfa_setting.html:143
-msgid "MFA setting"
-msgstr "Настройки МФА"
+#: users/templates/users/mfa_setting.html:22
+msgid "Set up MFA methods"
+msgstr "Настройка методов MFA"
 
 #: users/templates/users/mfa_setting.html:148
 #, python-format

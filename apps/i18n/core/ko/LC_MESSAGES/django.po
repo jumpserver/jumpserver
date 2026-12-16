@@ -21309,9 +21309,9 @@ msgstr "비밀번호를 찾으려는 사용자 이름을 입력하십시오"
 msgid "MFA force enable, cannot disable"
 msgstr "MFA가 강제로 활성화되어 있어 비활성화할 수 없습니다"
 
-#: users/templates/users/mfa_setting.html:143
-msgid "MFA setting"
-msgstr "MFA 다중 인증 설정"
+#: users/templates/users/mfa_setting.html:22
+msgid "Set up MFA methods"
+msgstr "MFA 인증 방식 설정"
 
 #: users/templates/users/mfa_setting.html:148
 #, python-format

@@ -20883,9 +20883,9 @@ msgstr "請輸入您需要找回密碼的使用者名稱"
 msgid "MFA force enable, cannot disable"
 msgstr "MFA 已強制啟用，無法禁用"
 
-#: users/templates/users/mfa_setting.html:143
-msgid "MFA setting"
-msgstr "設定 MFA 多因子認證"
+#: users/templates/users/mfa_setting.html:22
+msgid "Set up MFA methods"
+msgstr "設定 MFA 驗證方式"
 
 #: users/templates/users/mfa_setting.html:148
 #, python-format

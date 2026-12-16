@@ -12,6 +12,7 @@
     --auth-card-width: 480px;
     --login-form-width: 386px;
     --login-form-gap: 24px;
+    --login-submit-gap: 40px;
     --login-card-padding: max(16px, (100% - var(--login-form-width)) / 2);
     --login-control-radius: 5px;
     --login-control-height: 38px;
@@ -521,8 +522,9 @@ body.otp-page {
     margin-bottom: var(--login-form-gap);
 }
 
-.auth-verify-password .form-group {
-    margin-bottom: 40px;
+/* Feedback and hidden alternate inputs can follow the final field. */
+.auth-page-card > form > :nth-last-child(1 of .form-group:not([hidden])) {
+    margin-bottom: var(--login-submit-gap);
 }
 
 .auth-page-card > .alert {

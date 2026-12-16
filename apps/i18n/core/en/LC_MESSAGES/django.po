@@ -21545,9 +21545,9 @@ msgstr "Please enter the username for password recovery"
 msgid "MFA force enable, cannot disable"
 msgstr "MFA has been force-enabled and cannot be disabled"
 
-#: users/templates/users/mfa_setting.html:143
-msgid "MFA setting"
-msgstr "Set up MFA (multi-factor authentication)"
+#: users/templates/users/mfa_setting.html:22
+msgid "Set up MFA methods"
+msgstr "Set up MFA methods"
 
 #: users/templates/users/mfa_setting.html:148
 #, python-format

@@ -30,6 +30,10 @@
             margin-bottom: var(--login-form-gap);
         }
 
+        #radius-push-status:empty + #radius-push-send {
+            margin-top: calc(var(--login-submit-gap) - var(--login-form-gap));
+        }
+
         .form-group:has(+ #submit_button[hidden]) {
             margin-bottom: 0;
         }

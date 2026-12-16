@@ -21695,9 +21695,9 @@ msgstr "Vui lòng nhập tên người dùng mà bạn muốn khôi phục mật
 msgid "MFA force enable, cannot disable"
 msgstr "MFA đã được kích hoạt bắt buộc, không thể tắt"
 
-#: users/templates/users/mfa_setting.html:143
-msgid "MFA setting"
-msgstr "Thiết lập xác thực đa yếu tố MFA"
+#: users/templates/users/mfa_setting.html:22
+msgid "Set up MFA methods"
+msgstr "Thiết lập phương thức MFA"
 
 #: users/templates/users/mfa_setting.html:148
 #, python-format

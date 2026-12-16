@@ -22179,9 +22179,9 @@ msgstr ""
 msgid "MFA force enable, cannot disable"
 msgstr "MFA forcé activé, désactivation impossible"
 
-#: users/templates/users/mfa_setting.html:143
-msgid "MFA setting"
-msgstr "Paramètre MFA"
+#: users/templates/users/mfa_setting.html:22
+msgid "Set up MFA methods"
+msgstr "Configurer les méthodes MFA"
 
 #: users/templates/users/mfa_setting.html:148
 #, python-format

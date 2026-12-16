@@ -22105,9 +22105,9 @@ msgstr "Introduce el nombre de usuario cuya contraseña necesitas recuperar"
 msgid "MFA force enable, cannot disable"
 msgstr "MFA ha sido habilitado de forma obligatoria, no se puede deshabilitar"
 
-#: users/templates/users/mfa_setting.html:143
-msgid "MFA setting"
-msgstr "Configurar autenticación multifactor (MFA)"
+#: users/templates/users/mfa_setting.html:22
+msgid "Set up MFA methods"
+msgstr "Configurar métodos de MFA"
 
 #: users/templates/users/mfa_setting.html:148
 #, python-format

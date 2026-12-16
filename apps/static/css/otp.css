@@ -50,9 +50,12 @@ body.otp-page .mfa-setting-card {
     text-align: center;
 }
 
-.otp-card > * + *,
-.otp-card form .btn-transparent {
+.otp-card > * + * {
     margin-top: var(--login-form-gap);
+}
+
+.otp-card form .btn-transparent {
+    margin-top: var(--login-submit-gap);
 }
 
 .otp-page .otp-card p {
@@ -126,9 +129,12 @@ body.otp-page .mfa-setting-card {
     gap: 16px;
 }
 
-.mfa-setting-card > h2,
-.mfa-setting-card .help-inline {
+.mfa-setting-card > h2 {
     text-align: center;
+}
+
+.mfa-setting-card .help-inline {
+    text-align: left;
 }
 
 .mfa-switch-row label {
