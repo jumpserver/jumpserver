@@ -277,11 +277,11 @@ class FamilyMixin:
                 child.key = child.key.replace(old_key, self.key, 1)
                 child.save()
 
-    def get_siblings(self, with_self=False):
+    def get_siblings(self, with_self: bool = False) -> models.QuerySet['Node']:
         key = ':'.join(self.key.split(':')[:-1])
         pattern = r'^{}:[0-9]+$'.format(key)
         sibling = Node.objects.filter(
-            key__regex=pattern.format(self.key)
+            key__iregex=pattern.format(self.key)
         )
         if not with_self:
             sibling = sibling.exclude(key=self.key)
@@ -568,6 +568,7 @@ class NodeAssetsMixin(NodeAllAssetsMappingMixin):
 
 
 class SomeNodesMixin:
+    objects: Manager['Node']
     key = ''
     default_key = '1'
     empty_key = '-11'
@@ -634,8 +635,8 @@ class SomeNodesMixin:
             return key
 
     @classmethod
-    def org_root_nodes(cls):
-        root_nodes = cls.objects.filter(parent_key='', key__regex=r'^[0-9]+$') \
+    def org_root_nodes(cls) -> models.QuerySet['Node']:
+        root_nodes = cls.objects.filter(parent_key='', key__iregex=r'^[0-9]+$') \
             .exclude(key__startswith='-').order_by('key')
         return root_nodes
 
