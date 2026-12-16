@@ -101,13 +101,21 @@
         }
 
         .left-form-box {
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
             min-width: 0;
             padding: 48px 0;
             text-align: center;
             border-right: 1px solid var(--auth-border-subtle);
+        }
+
+        /* Center the default form in the 500px card, keeping its heading fixed as fields appear. */
+        @media (min-width: 769px) {
+            .left-form-box {
+                padding-top: 120px;
+            }
+
+            .left-form-box:has(.more-login) {
+                padding-top: 78px; /* Allow for the extra row of login methods and its gap. */
+            }
         }
 
         /*
