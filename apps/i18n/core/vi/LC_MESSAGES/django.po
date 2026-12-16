@@ -21214,6 +21214,10 @@ msgstr "Đặt lại MFA"
 msgid "Reset MFA url"
 msgstr "Địa chỉ trang web đặt lại MFA"
 
+#: users/serializers/group.py:73
+msgid "The users field must be an array."
+msgstr "Trường users phải là một mảng."
+
 #: users/serializers/preference/lina.py:25 users/serializers/profile.py:77
 msgid "Language"
 msgstr "Ngôn ngữ"

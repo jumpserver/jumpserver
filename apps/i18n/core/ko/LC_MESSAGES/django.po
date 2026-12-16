@@ -20848,6 +20848,10 @@ msgstr "MFA 재설정"
 msgid "Reset MFA url"
 msgstr "MFA 재설정 웹사이트"
 
+#: users/serializers/group.py:73
+msgid "The users field must be an array."
+msgstr "users 필드는 배열이어야 합니다."
+
 #: users/serializers/preference/lina.py:25 users/serializers/profile.py:77
 msgid "Language"
 msgstr "언어"

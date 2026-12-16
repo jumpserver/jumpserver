@@ -21375,6 +21375,10 @@ msgstr "Сброс МФА"
 msgid "Reset MFA url"
 msgstr "Ссылка для сброса МФА"
 
+#: users/serializers/group.py:73
+msgid "The users field must be an array."
+msgstr "Поле users должно быть массивом."
+
 #: users/serializers/preference/lina.py:25 users/serializers/profile.py:77
 msgid "Language"
 msgstr "Язык"
