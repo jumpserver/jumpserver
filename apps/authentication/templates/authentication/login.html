@@ -190,7 +190,7 @@
         }
 
         html:not([data-theme="dark"]) .more-login-items :is(.more-login-item, .dropdown-item) {
-            color: inherit;
+            color: #121212;
         }
 
         .more-login-items .more-login-item {
@@ -205,7 +205,7 @@
             background: transparent;
             color: var(--auth-text);
             font-size: 13px;
-            font-weight: 600;
+            font-weight: 400;
             line-height: 1.4;
             text-align: left;
             overflow-wrap: anywhere;
@@ -489,7 +489,10 @@
                             <path d="M2 10h16"/>
                         </svg>
                         <span>{{ current_lang.title }}</span>
-                        <b class="caret"></b>
+                        <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor"
+                             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M1.5 3.75 6 8.25l4.5-4.5"/>
+                        </svg>
                     </button>
                     <div class="dropdown-menu login-language-menu">
                         {% for lang in langs %}
