@@ -24,38 +24,75 @@
             white-space: pre-wrap;
         }
 
-        .info-messages b,
-        .error-messages::first-line {
+        .info-messages b {
             color: var(--auth-text);
             font-weight: 500;
         }
 
         .review-progress {
             height: 4px;
-            width: min(100%, 252px);
-            margin: 24px auto 0;
+            width: 100%;
+            margin-top: 24px;
             overflow: hidden;
             border-radius: 4px;
             background: var(--auth-border);
         }
 
         .review-progress .progress-bar {
-            width: calc(100% / 3);
+            width: 33%;
             height: 100%;
+            transition: none;
             border-radius: inherit;
             background: var(--primary-color);
             box-shadow: none;
-            transition: width .4s ease;
         }
 
         @media (prefers-reduced-motion: no-preference) {
+            .review-progress .progress-bar[aria-valuenow] {
+                transition: width .4s ease;
+            }
+
             .review-progress .progress-bar:not([aria-valuenow]) {
-                animation: review-wait 2s ease-in-out infinite alternate;
+                /* A slow activity indicator, independent of the approval deadline and polling. */
+                animation: review-wait 1500s linear infinite;
+            }
+
+            .review-progress .progress-bar:not([aria-valuenow])::after {
+                content: "";
+                display: block;
+                margin-left: auto;
+                width: 8px;
+                height: 100%;
+                border-radius: inherit;
+                background: white;
+                animation: review-pulse 1.5s ease-in-out infinite alternate;
             }
         }
 
         @keyframes review-wait {
-            to { transform: translateX(200%); }
+            from { width: 8px; }
+            to { width: 100%; }
+        }
+
+        @keyframes review-pulse {
+            from { opacity: 0; }
+            to { opacity: .42; }
+        }
+
+        .info-messages {
+            text-wrap: balance;
+        }
+
+        .info-messages .btn-refresh {
+            text-decoration: underline;
+            margin-inline-start: 4px;
+            vertical-align: baseline;
+        }
+
+        @media (max-width: 440px) {
+            .info-messages {
+                font-size: 13px;
+            }
         }
 
         .deadline-notice {
@@ -85,13 +122,16 @@
                 </div>
             </div>
             <div class="auth-status-actions">
-                <a class="btn btn-default" href="{% url 'authentication:logout' %}">{% trans 'Cancel' %}</a>
                 <button type="submit" class="btn btn-primary">{% trans 'Submit for approval' %}</button>
+                <a class="btn auth-status-link" href="{% url 'authentication:logout' %}">{% trans 'Cancel' %}</a>
             </div>
         </form>
     {% else %}
         <div class="auth-status-content">
-            <div class="info-messages">{{ msg }}</div>
+            <div class="info-messages">
+                {{ msg }}
+                <button type="button" class="btn auth-status-link btn-refresh">{% trans 'Refresh' %}</button>
+            </div>
             <div class="error-messages" role="alert" style="display: none"></div>
             <div class="review-progress">
                 <div class="progress-bar" role="progressbar" aria-label="{% trans 'Login confirm' %}"
@@ -103,8 +143,7 @@
             </div>
         </div>
         <div class="auth-status-actions">
-            <button type="button" class="btn btn-default btn-return">{% trans 'Return' %}</button>
-            <button type="button" class="btn btn-default btn-copy" data-link="{{ ticket_detail_url }}">
+            <button type="button" class="btn btn-primary btn-copy" data-link="{{ ticket_detail_url }}">
                 <svg width="14" height="14" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6"
                      fill="none" stroke-linejoin="round" aria-hidden="true">
                     <rect x="7" y="7" width="10" height="10" rx="2"/>
@@ -112,15 +151,10 @@
                 </svg>
                 {% trans 'Copy link' %}
             </button>
-            <button type="button" class="btn btn-primary btn-refresh">
-                <svg width="14" height="14" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6"
-                     fill="none" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
-                    <path d="M17 7a7.3 7.3 0 1 0 .2 5M17 2.5V7h-4.5"/>
-                </svg>
-                {% trans 'Refresh' %}
-            </button>
+            <button type="button" class="btn auth-status-link btn-return">{% trans 'Return' %}</button>
         </div>
     {% endif %}
+    {% include '_auth_status_actions_js.html' %}
 {% endblock %}
 
 {% block custom_foot_js %}
@@ -156,12 +190,14 @@
                     authCompleted = true;
                     infoMsgRef.hide();
                     errorMsgRef.show();
-                    $(".review-progress, .deadline-notice, .btn-copy, .btn-refresh").hide();
-                    $(".btn-return").removeClass('btn-default').addClass('btn-primary');
+                    $(".review-progress, .deadline-notice, .btn-copy").hide();
+                    $(".btn-return").removeClass('auth-status-link').addClass('btn-primary');
                     clearInterval(checkInterval);
                     cancelTicket();
-                    var reason = data.data && data.data.rejection_reason;
-                    errorMsgRef.text(reason ? data.msg + '\n' + reason : data.msg);
+                    var result = data.data || {};
+                    var message = result.status_label || data.msg;
+                    var reason = result.rejection_reason;
+                    errorMsgRef.text(reason ? message + '\n' + reason : message);
                 }
             },
             error: function (text, data) {

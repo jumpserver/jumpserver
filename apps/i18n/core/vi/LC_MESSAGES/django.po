@@ -10402,15 +10402,19 @@ msgstr ""
 msgid "%s query user failed"
 msgstr "%s truy vấn người dùng không thành công"
 
-#: authentication/views/base.py:160
+#: authentication/views/base.py:164
 #, python-format
-msgid "The %s is already bound to another user"
-msgstr "%s đã được liên kết với một người dùng khác"
+msgid "This %s identity is already linked to another user."
+msgstr "Danh tính %s này đã được liên kết với người dùng khác."
 
-#: authentication/views/base.py:167
+#: authentication/views/base.py:169
+msgid "User linked successfully"
+msgstr "Đã liên kết người dùng"
+
+#: authentication/views/base.py:170
 #, python-format
-msgid "Binding %s successfully"
-msgstr "Liên kết %s thành công"
+msgid "You can now sign in by selecting %(provider)s on the login page."
+msgstr "Giờ đây, bạn có thể chọn %(provider)s trên trang đăng nhập để đăng nhập."
 
 #: authentication/views/dingtalk.py:39
 msgid "DingTalk Error, Please contact your system administrator"
@@ -10504,13 +10508,13 @@ msgstr "Đăng xuất thành công, quay lại trang đăng nhập"
 msgid "Please verify an active MFA before binding OTP."
 msgstr "Vui lòng xác minh một MFA đang hoạt động trước khi liên kết OTP."
 
-#: authentication/views/base.py:143
-msgid "Account linking failed"
-msgstr "Không thể liên kết tài khoản"
+#: authentication/views/base.py:143 authentication/views/base.py:156 authentication/views/base.py:163
+msgid "User linking failed"
+msgstr "Không thể liên kết người dùng"
 
 #: authentication/views/base.py:144
-msgid "Return to the previous page and try linking your account again."
-msgstr "Hãy quay lại trang trước và thử liên kết tài khoản lần nữa."
+msgid "Return to the previous page and try linking again."
+msgstr "Quay lại trang trước và thử liên kết lại."
 
 #: authentication/views/mixins.py:36
 msgid "Unable to sign in automatically"
@@ -10542,7 +10546,7 @@ msgstr "Lỗi WeChat Doanh Nghiệp"
 
 #: authentication/views/wecom.py:106
 msgid "Wecom"
-msgstr "WeChat Doanh Nghiệp"
+msgstr "WeChat"
 
 #: authentication/views/wecom.py:143 authentication/views/wecom.py:178
 msgid "Failed to get user from WeCom"
@@ -21898,6 +21902,14 @@ msgstr "* Mật khẩu mới không được trùng với {} lần mật khẩu 
 #: users/templates/users/reset_password.html:96
 msgid "Start with an English letter, a digit or a symbol such as !"
 msgstr "Bắt đầu bằng chữ cái tiếng Anh, chữ số hoặc ký hiệu như !"
+
+#: users/templates/users/reset_password.html:112
+msgid "Unable to reset password"
+msgstr "Không thể đặt lại mật khẩu"
+
+#: users/templates/users/reset_password.html:114
+msgid "This reset link is invalid or has expired. Return to the login page to request a new one."
+msgstr "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng quay lại trang đăng nhập để yêu cầu liên kết mới."
 
 #: users/templates/users/reset_password.html:46
 msgid "Password reset successful"

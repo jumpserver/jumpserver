@@ -25,9 +25,6 @@
             {% endif %}
         </div>
         <div class="auth-status-actions">
-            {% if has_cancel %}
-                <a href="{{ cancel_url }}" class="btn btn-default">{% trans 'Cancel' %}</a>
-            {% endif %}
             <a href="{{ redirect_url }}" class="btn btn-primary">
                 {% if confirm_button %}
                     {{ confirm_button }}
@@ -35,7 +32,11 @@
                     {% trans 'Confirm' %}
                 {% endif %}
             </a>
+            {% if has_cancel %}
+                <a href="{{ cancel_url }}" class="btn auth-status-link">{% trans 'Cancel' %}</a>
+            {% endif %}
         </div>
+        {% include '_auth_status_actions_js.html' %}
     {% endif %}
 {% endblock %}
 

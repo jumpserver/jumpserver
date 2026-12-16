@@ -10050,15 +10050,19 @@ msgstr "如果有疑問或需求，請聯絡系統管理員"
 msgid "%s query user failed"
 msgstr "%s 查詢使用者失敗"
 
-#: authentication/views/base.py:160
+#: authentication/views/base.py:164
 #, python-format
-msgid "The %s is already bound to another user"
-msgstr "%s 已綁定到另一個使用者"
+msgid "This %s identity is already linked to another user."
+msgstr "此%s已綁定其他使用者，無法重複綁定。"
 
-#: authentication/views/base.py:167
+#: authentication/views/base.py:169
+msgid "User linked successfully"
+msgstr "使用者綁定成功"
+
+#: authentication/views/base.py:170
 #, python-format
-msgid "Binding %s successfully"
-msgstr "綁定 %s 成功"
+msgid "You can now sign in by selecting %(provider)s on the login page."
+msgstr "目前的使用者已綁定%(provider)s。下次登入時，在「更多登入方式」中選擇%(provider)s即可。"
 
 #: authentication/views/dingtalk.py:39
 msgid "DingTalk Error, Please contact your system administrator"
@@ -10150,13 +10154,13 @@ msgstr "退出登入成功，返回到登入頁面"
 msgid "Please verify an active MFA before binding OTP."
 msgstr "綁定 OTP 前，請先完成一次有效的 MFA 驗證。"
 
-#: authentication/views/base.py:143
-msgid "Account linking failed"
-msgstr "帳號綁定失敗"
+#: authentication/views/base.py:143 authentication/views/base.py:156 authentication/views/base.py:163
+msgid "User linking failed"
+msgstr "使用者綁定失敗"
 
 #: authentication/views/base.py:144
-msgid "Return to the previous page and try linking your account again."
-msgstr "請返回原頁面，重新綁定帳號。"
+msgid "Return to the previous page and try linking again."
+msgstr "請返回上一頁，重新綁定。"
 
 #: authentication/views/mixins.py:36
 msgid "Unable to sign in automatically"
@@ -21073,6 +21077,14 @@ msgstr "* 新密碼不能是最近 {} 次的密碼"
 #: users/templates/users/reset_password.html:96
 msgid "Start with an English letter, a digit or a symbol such as !"
 msgstr "請以英文字母、數字或符號（如 !）開頭"
+
+#: users/templates/users/reset_password.html:112
+msgid "Unable to reset password"
+msgstr "無法重設密碼"
+
+#: users/templates/users/reset_password.html:114
+msgid "This reset link is invalid or has expired. Return to the login page to request a new one."
+msgstr "重設連結無效或已過期，請返回登入頁面重新申請。"
 
 #: users/templates/users/reset_password.html:46
 msgid "Password reset successful"

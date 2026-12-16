@@ -462,7 +462,8 @@ body.otp-page {
     overflow-wrap: anywhere;
 }
 
-.auth-page-card > h2 {
+.auth-page-card > h2,
+.auth-status-card > h2 {
     margin: 0 0 var(--login-form-gap);
     color: var(--auth-text);
     font-size: 22px;
@@ -515,22 +516,13 @@ body.otp-page {
     text-decoration: underline;
 }
 
-.auth-actions {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    gap: 8px;
-}
-
-@media (max-width: 480px) {
-    .auth-actions {
-        grid-auto-flow: row;
-    }
-}
-
 .auth-page-card .form-group,
 .auth-page-card > p {
     margin-bottom: var(--login-form-gap);
+}
+
+.auth-verify-password .form-group {
+    margin-bottom: 40px;
 }
 
 .auth-page-card > .alert {
@@ -555,10 +547,6 @@ body.otp-page {
     white-space: normal;
 }
 
-.auth-actions .btn {
-    padding-inline: 10px;
-}
-
 .auth-page-card .btn-primary,
 .btn-transparent {
     background-color: var(--primary-color);
@@ -576,7 +564,8 @@ body.otp-page {
 
 /* Leave flexible space either side of the form or review message. */
 .auth-help-card,
-.auth-status-card,
+.auth-page-card:has(> .auth-status-card:not([hidden])),
+.auth-status-card:not([hidden]),
 .auth-status-card > form {
     display: flex;
     flex-direction: column;
@@ -598,6 +587,7 @@ body.otp-page {
     text-wrap: balance;
 }
 
+.auth-page-card > .auth-status-card,
 .auth-status-card > form {
     flex: 1;
 }
@@ -607,7 +597,7 @@ body.otp-page {
 }
 
 .auth-status-content {
-    margin-block: auto;
+    margin: auto 0;
     padding-block: 28px;
     color: var(--auth-text-secondary);
     text-align: center;
@@ -616,11 +606,26 @@ body.otp-page {
     line-height: 1.7;
 }
 
+/* Center each action on its own row unless both fit around the same center. */
 .auth-status-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 10px;
+    display: grid;
+    justify-items: center;
+    align-items: center;
+    gap: 4px 16px;
+}
+
+.auth-status-actions.is-inline {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+.auth-status-actions.is-inline .btn-primary {
+    grid-column: 2;
+}
+
+.auth-status-actions.is-inline .auth-status-link {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: start;
 }
 
 .auth-status-actions .btn {
@@ -628,37 +633,51 @@ body.otp-page {
     align-items: center;
     justify-content: center;
     gap: 6px;
-    width: auto;
-    min-width: 76px;
-    min-height: 34px;
-    padding: 6px 16px;
-    border-radius: 6px;
+    min-height: 32px;
+    padding: 5px 0;
+    border-radius: var(--login-control-radius);
+    font-size: 13px;
+    line-height: 20px;
     letter-spacing: normal;
     text-transform: none;
+    white-space: normal;
+}
+
+.auth-status-actions .btn-primary {
+    grid-row: 1;
+    width: auto;
+    padding-inline: 16px;
+    text-wrap: balance;
 }
 
 .auth-status-actions .btn svg {
     flex: none;
 }
 
-.auth-status-actions .btn-default {
+.auth-status-card .auth-status-link {
+    padding: 0;
+    text-underline-offset: 3px;
+    font-size: 12px;
+    line-height: 20px;
+    white-space: nowrap;
+    text-decoration: none;
     color: var(--auth-text-secondary);
     background: transparent;
-    border-color: var(--auth-input-border);
+    border: 0;
+    box-shadow: none;
 }
 
-.auth-status-actions .btn-default:is(:hover, :focus-visible) {
-    color: var(--auth-text);
-    background: var(--auth-surface-hover);
+.auth-status-card .auth-status-link:is(:hover, :focus-visible) {
+    color: var(--auth-link);
+    text-decoration: underline;
 }
 
 @media (max-width: 440px) {
     .auth-status-actions {
-        gap: 6px;
+        column-gap: 10px;
     }
 
-    .auth-status-actions .btn {
-        min-width: 60px;
+    .auth-status-actions .btn-primary {
         padding-inline: 10px;
     }
 }

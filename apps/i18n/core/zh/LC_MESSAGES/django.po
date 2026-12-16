@@ -10058,15 +10058,19 @@ msgstr "如果有疑问或需求，请联系系统管理员"
 msgid "%s query user failed"
 msgstr "%s 查询用户失败"
 
-#: authentication/views/base.py:160
+#: authentication/views/base.py:164
 #, python-format
-msgid "The %s is already bound to another user"
-msgstr "%s 已绑定到另一个用户"
+msgid "This %s identity is already linked to another user."
+msgstr "该%s已绑定其他用户，无法重复绑定。"
 
-#: authentication/views/base.py:167
+#: authentication/views/base.py:169
+msgid "User linked successfully"
+msgstr "用户绑定成功"
+
+#: authentication/views/base.py:170
 #, python-format
-msgid "Binding %s successfully"
-msgstr "绑定 %s 成功"
+msgid "You can now sign in by selecting %(provider)s on the login page."
+msgstr "当前用户已绑定%(provider)s。下次登录时，在「更多登录方式」中选择%(provider)s即可。"
 
 #: authentication/views/dingtalk.py:39
 msgid "DingTalk Error, Please contact your system administrator"
@@ -10158,13 +10162,13 @@ msgstr "退出登录成功，返回到登录页面"
 msgid "Please verify an active MFA before binding OTP."
 msgstr "绑定 OTP 前，请先完成一次有效的 MFA 验证。"
 
-#: authentication/views/base.py:143
-msgid "Account linking failed"
-msgstr "账号绑定失败"
+#: authentication/views/base.py:143 authentication/views/base.py:156 authentication/views/base.py:163
+msgid "User linking failed"
+msgstr "用户绑定失败"
 
 #: authentication/views/base.py:144
-msgid "Return to the previous page and try linking your account again."
-msgstr "请返回原页面，重新绑定账号。"
+msgid "Return to the previous page and try linking again."
+msgstr "请返回上一页，重新绑定。"
 
 #: authentication/views/mixins.py:36
 msgid "Unable to sign in automatically"
@@ -21147,6 +21151,14 @@ msgstr "* 新密码不能是最近 {} 次的密码"
 #: users/templates/users/reset_password.html:96
 msgid "Start with an English letter, a digit or a symbol such as !"
 msgstr "请以英文字母、数字或符号（如 !）开头"
+
+#: users/templates/users/reset_password.html:112
+msgid "Unable to reset password"
+msgstr "无法重置密码"
+
+#: users/templates/users/reset_password.html:114
+msgid "This reset link is invalid or has expired. Return to the login page to request a new one."
+msgstr "重置链接无效或已过期，请返回登录页重新申请。"
 
 #: users/templates/users/reset_password.html:46
 msgid "Password reset successful"

@@ -8,18 +8,13 @@
             background-color: var(--auth-bg);
         }
 
+        #authorizationForm .auth-status-content {
+            text-wrap: balance;
+        }
+
         .container {
             width: 100%;
             padding: 0;
-        }
-
-        .auth-page-card p {
-            margin: 16px 0 0;
-            line-height: 1.7;
-        }
-
-        .auth-actions {
-            margin-top: 24px;
         }
     </style>
 {% endblock %}
@@ -28,21 +23,24 @@
     {% include '_auth_header_with_theme_switcher.html' %}
     <main class="auth-page-shell">
         {% if not error %}
-        <form id="authorizationForm" class="auth-page-card" method="post">
+        <form id="authorizationForm" class="auth-page-card auth-status-card" method="post">
             <h2>{% trans "Authorize" %} {{ application.name }}?</h2>
             {% csrf_token %}
             {% for field in form %}{% if field.is_hidden %}{{ field }}{% endif %}{% endfor %}
-            <p>{% trans "Allow this application to access assets you are authorized to use across all your available organizations. Asset, account and operation permissions are checked on every request." %}</p>
-            {{ form.errors }}
-            <div class="auth-actions">
-                <input type="submit" class="btn btn-default" value="{% trans 'Cancel' %}"/>
+            <div class="auth-status-content">
+                {% trans "Allow this application to access assets you are authorized to use across all your available organizations. Asset, account and operation permissions are checked on every request." %}
+                {{ form.errors }}
+            </div>
+            <div class="auth-status-actions">
+                <button type="submit" class="btn auth-status-link">{% trans 'Cancel' %}</button>
                 <input type="submit" class="btn btn-primary" name="allow" value="{% trans 'Authorize' %}"/>
             </div>
         </form>
+        {% include '_auth_status_actions_js.html' %}
         {% else %}
         <div class="auth-page-card">
             <h2>{% trans 'Error' %}: {{ error.error }}</h2>
-            <p>{{ error.description }}</p>
+            <div class="text-center">{{ error.description }}</div>
         </div>
         {% endif %}
     </main>

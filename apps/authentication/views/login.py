@@ -11,10 +11,11 @@ from django.conf import settings
 from django.contrib.auth import BACKEND_SESSION_KEY
 from django.contrib.auth import login as auth_login, logout as auth_logout
 from django.db import IntegrityError
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponseRedirect
 from django.shortcuts import reverse, redirect
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
+from django.utils.functional import Promise
 from django.utils.html import format_html
 from django.utils.translation import gettext as _, get_language_from_request
 from django.views.decorators.cache import never_cache
@@ -256,16 +257,16 @@ class UserLoginGuardView(mixins.AuthMixin, RedirectView):
     login_confirm_url = reverse_lazy('authentication:login-wait-confirm')
     query_string = True
 
-    def format_redirect_url(self, url):
+    def format_redirect_url(self, url: str | Promise) -> str:
         args = self.request.META.get('QUERY_STRING', '')
         if args and self.query_string:
-            url = "%s?%s" % (url, args)
-        return url
+            return f'{url}?{args}'
+        return str(url)
 
     def login_it(self, user):
         auth_login(self.request, user)
 
-    def get_redirect_url(self, *args, **kwargs):
+    def get_redirect_url(self, *args: Any, **kwargs: Any) -> str:
         try:
             user = self.get_user_from_session()
             self.check_user_mfa_if_need(user)
@@ -285,7 +286,7 @@ class UserLoginGuardView(mixins.AuthMixin, RedirectView):
             return FlashMessageUtil.gen_message_url({
                 'title': _('Login confirm'), 'error': message,
                 'redirect_url': reverse('authentication:login') + '?admin=1',
-                'confirm_button': _('Login'), 'auto_redirect': False,
+                'confirm_button': _('Return'), 'auto_redirect': False,
             })
         except errors.MFAUnsetError as e:
             return e.url
@@ -346,7 +347,7 @@ class UserLoginWaitConfirmView(mixins.AuthMixin, FormView):
             return super().dispatch(request, *args, **kwargs)
         return redirect(self.get_success_url())
 
-    def form_valid(self, form):
+    def form_valid(self, form: LoginConfirmReasonForm) -> HttpResponseRedirect:
         try:
             self.check_user_login_confirm_if_need(self.user, reason=form.cleaned_data['reason'])
         except errors.LoginConfirmBaseError:
@@ -359,7 +360,7 @@ class UserLoginWaitConfirmView(mixins.AuthMixin, FormView):
             return redirect(FlashMessageUtil.gen_message_url({
                 'title': _('Login confirm'), 'error': message,
                 'redirect_url': reverse('authentication:login') + '?admin=1',
-                'confirm_button': _('Login'), 'auto_redirect': False,
+                'confirm_button': _('Return'), 'auto_redirect': False,
             }))
         return redirect(self.get_success_url())
 

@@ -1,0 +1,18 @@
+<script>
+    // Measure translated labels at their natural width so the primary stays centered.
+    document.querySelectorAll('.auth-status-actions').forEach(actions => {
+        const primary = actions.querySelector('.btn-primary');
+        const link = actions.querySelector('.auth-status-link');
+        if (!primary || !link || !window.ResizeObserver) return;
+
+        const layout = () => {
+            const gap = parseFloat(getComputedStyle(actions).columnGap);
+            const space = (actions.clientWidth - primary.offsetWidth) / 2;
+            actions.classList.toggle('is-inline', space >= link.offsetWidth + gap);
+        };
+        // Wrapping changes the observed height. Apply it outside the resize callback.
+        const observer = new ResizeObserver(() => requestAnimationFrame(layout));
+        [actions, primary, link].forEach(element => observer.observe(element));
+        layout();
+    });
+</script>
