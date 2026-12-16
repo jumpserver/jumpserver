@@ -1,17 +1,21 @@
 """Read-only recovery, scoped to the component and current OAuth principal."""
 from django.shortcuts import get_object_or_404
-from django.db.models import Exists, OuterRef, Prefetch, Q
+from django.db.models import Exists, OuterRef, Prefetch, Q, QuerySet
 from django.utils import timezone
 from oauth2_provider.models import get_access_token_model
 from rest_framework.exceptions import ValidationError
 
+from authentication.models import ConnectionToken
 from authentication.services.agent_clients import active_agent_refresh_tokens
 from orgs.utils import tmp_to_root_org
 from terminal import agent_service as service
-from terminal.models import AgentAction, AgentSession
+from terminal.models import AgentAction, AgentSession, Terminal
+from users.models import User
 
 
-def scoped_queryset(node, context, user, model):
+def scoped_queryset(
+    node: Terminal, context: dict, user: User, model: type[AgentSession] | type[AgentAction],
+) -> QuerySet:
     with tmp_to_root_org():
         queryset = model.objects.filter(
             user=user, application_id=context['application_id'],
@@ -39,6 +43,10 @@ def scoped_queryset(node, context, user, model):
         if model is AgentSession:
             queryset = queryset.prefetch_related(
                 Prefetch(
+                    'connection_token',
+                    queryset=ConnectionToken.objects.only('id', 'from_ticket_id', 'acl_context', 'date_expired'),
+                ),
+                Prefetch(
                     'actions',
                     queryset=AgentAction.objects.filter(kind='connect_asset'),
                     to_attr='connect_actions',
@@ -49,12 +57,13 @@ def scoped_queryset(node, context, user, model):
     return queryset
 
 
-def public_session(session, *, capabilities=False):
+def public_session(session: AgentSession, *, capabilities: bool = False) -> dict:
     deadline = service.result_deadline(session)
+    actions = getattr(session, 'connect_actions', [])
     result = {
         'session_id': str(session.id),
         'status': session.status,
-        'action_id': str(session.connect_actions[0].id) if session.connect_actions else None,
+        'action_id': str(actions[0].id) if actions else None,
         'asset_id': session.requested.get('asset_id'),
         'account': session.requested.get('account'),
         'org_id': session.org_id,
@@ -65,7 +74,7 @@ def public_session(session, *, capabilities=False):
         'terminal_session_id': (
             str(session.terminal_session_id) if session.terminal_session_id else None
         ),
-        'approval_url': f'/core/auth/agent/session/{session.id}/',
+        **service.connection_links(session),
         'result_expires_at': deadline.isoformat() if deadline else None,
     }
     if capabilities:
@@ -73,8 +82,8 @@ def public_session(session, *, capabilities=False):
     return result
 
 
-def public_action(action):
-    result = service.action_data(action)
+def public_action(action: AgentAction) -> dict:
+    result = service.action_data(action, include_connection_links=True)
     # Recovery locates IDs; large results and output have their own paged read.
     result.pop('result', None)
     return result
