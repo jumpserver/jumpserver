@@ -236,7 +236,7 @@ class FamilyMixin:
         key = ':'.join(self.key.split(':')[:-1])
         pattern = r'^{}:[0-9]+$'.format(key)
         sibling = Node.objects.filter(
-            key__regex=pattern.format(self.key)
+            key__iregex=pattern.format(self.key)
         )
         if not with_self:
             sibling = sibling.exclude(key=self.key)
@@ -535,7 +535,7 @@ class SomeNodesMixin:
 
     @classmethod
     def org_root_nodes(cls):
-        root_nodes = cls.objects.filter(parent_key='', key__regex=r'^[0-9]+$') \
+        root_nodes = cls.objects.filter(parent_key='', key__iregex=r'^[0-9]+$') \
             .exclude(key__startswith='-').order_by('key')
         return root_nodes
 
