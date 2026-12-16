@@ -82,13 +82,17 @@ class UserLoginContextMixin:
             count += 1
         return count
 
-    def set_csrf_error_if_need(self, context):
+    def set_csrf_error_if_need(self, context: dict[str, Any]) -> dict[str, Any]:
         if not self.request.GET.get('csrf_failure'):
             return context
 
-        if self.request.GET.get('csrf_reason') == 'cookie':
+        reason = self.request.GET.get('csrf_reason')
+        if reason == 'cookie':
             context['csrf_cookie_error'] = True
             context['session_cookie_domain'] = settings.SESSION_COOKIE_DOMAIN
+            return context
+        if reason == 'token':
+            context['csrf_token_error'] = True
             return context
 
         http_origin = self.request.META.get('HTTP_ORIGIN')
