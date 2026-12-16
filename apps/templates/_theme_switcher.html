@@ -11,27 +11,14 @@
             aria-label="{% trans 'Theme' %}"
             aria-haspopup="menu"
             aria-expanded="false">
-        <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6"
-             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="10" cy="10" r="4.55"/>
-            <path fill="currentColor" stroke="none" d="M10 5.45a4.55 4.55 0 0 1 0 9.1Z"/>
-            <path d="M10 1.25v1.5m0 14.5v1.5M1.25 10h1.5m14.5 0h1.5M3.81 3.81l1.06 1.06m10.26 10.26 1.06 1.06m0-12.38-1.06 1.06M4.87 15.13l-1.06 1.06"/>
-        </svg>
+        {% include '_theme_icon.html' with mode='light' size=15 only %}
+        {% include '_theme_icon.html' with mode='dark' size=15 only %}
+        {% include '_theme_icon.html' with mode='auto' size=15 only %}
     </button>
     <div class="auth-theme-menu" role="menu" aria-label="{% trans 'Theme' %}">
         <button type="button" class="auth-theme-option" role="menuitemradio" aria-checked="false" data-theme-option="light" data-theme-label="{{ theme_light }}">
             <span class="auth-theme-option-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="4"></circle>
-                    <path d="M12 2v2"></path>
-                    <path d="M12 20v2"></path>
-                    <path d="m4.93 4.93 1.41 1.41"></path>
-                    <path d="m17.66 17.66 1.41 1.41"></path>
-                    <path d="M2 12h2"></path>
-                    <path d="M20 12h2"></path>
-                    <path d="m6.34 17.66-1.41 1.41"></path>
-                    <path d="m19.07 4.93-1.41 1.41"></path>
-                </svg>
+                {% include '_theme_icon.html' with mode='light' size=14 only %}
             </span>
             <span class="auth-theme-option-label">{{ theme_light }}</span>
             <span class="auth-theme-check" aria-hidden="true">
@@ -42,9 +29,7 @@
         </button>
         <button type="button" class="auth-theme-option" role="menuitemradio" aria-checked="false" data-theme-option="dark" data-theme-label="{{ theme_dark }}">
             <span class="auth-theme-option-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
-                </svg>
+                {% include '_theme_icon.html' with mode='dark' size=14 only %}
             </span>
             <span class="auth-theme-option-label">{{ theme_dark }}</span>
             <span class="auth-theme-check" aria-hidden="true">
@@ -55,11 +40,7 @@
         </button>
         <button type="button" class="auth-theme-option" role="menuitemradio" aria-checked="false" data-theme-option="auto" data-theme-label="{{ theme_auto }}">
             <span class="auth-theme-option-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="2" y="3" width="20" height="14" rx="2"></rect>
-                    <path d="M8 21h8"></path>
-                    <path d="M12 17v4"></path>
-                </svg>
+                {% include '_theme_icon.html' with mode='auto' size=14 only %}
             </span>
             <span class="auth-theme-option-label">{{ theme_auto }}</span>
             <span class="auth-theme-check" aria-hidden="true">

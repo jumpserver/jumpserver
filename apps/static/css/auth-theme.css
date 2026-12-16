@@ -99,6 +99,17 @@ html[data-theme="dark"] {
     outline-offset: 2px;
 }
 
+.auth-theme-toggle [data-theme-icon] {
+    display: none;
+}
+
+html:not([data-theme-preference]) .auth-theme-toggle [data-theme-icon="light"],
+html[data-theme-preference="light"] .auth-theme-toggle [data-theme-icon="light"],
+html[data-theme-preference="dark"] .auth-theme-toggle [data-theme-icon="dark"],
+html[data-theme-preference="auto"] .auth-theme-toggle [data-theme-icon="auto"] {
+    display: block;
+}
+
 .auth-theme-menu {
     display: none;
     position: absolute;
