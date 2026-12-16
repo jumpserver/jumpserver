@@ -267,6 +267,10 @@ html[data-theme-preference="auto"] .auth-theme-toggle [data-theme-icon="auto"] {
     min-width: 0;
 }
 
+.auth-page-actions :is(.auth-home, .login-page-language, .auth-theme-toggle) {
+    --auth-surface-hover: color-mix(in srgb, var(--auth-bg) 91%, var(--auth-text));
+}
+
 .auth-page-header .auth-home {
     display: inline-flex;
     text-decoration: none;
