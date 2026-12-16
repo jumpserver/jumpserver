@@ -33,7 +33,7 @@ body.otp-page .mfa-setting-card {
     padding: clamp(16px, 6vw, 32px) clamp(16px, 6vw, 40px);
     background: var(--auth-surface);
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--auth-card-radius);
     box-shadow: var(--auth-shadow);
 }
 
@@ -46,7 +46,6 @@ body.otp-page .mfa-setting-card {
 
 .otp-card {
     padding-inline: var(--login-card-padding);
-    border-radius: 14px;
     text-align: center;
 }
 

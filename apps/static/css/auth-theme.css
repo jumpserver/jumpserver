@@ -10,6 +10,7 @@
     --auth-input-border: #dedede;
     --auth-input-disabled-bg: #f7f7f7;
     --auth-card-width: 480px;
+    --auth-card-radius: 8px;
     --login-form-width: 386px;
     --login-form-gap: 24px;
     --login-submit-gap: 40px;
@@ -457,7 +458,7 @@ body.otp-page {
     padding: 32px var(--login-card-padding);
     background: var(--auth-surface);
     border: 0;
-    border-radius: 14px;
+    border-radius: var(--auth-card-radius);
     box-shadow: 0 2px 4px rgb(15 23 42 / 2%), 0 8px 28px rgb(15 23 42 / 5%);
     color: var(--auth-text-secondary);
     overflow-wrap: anywhere;
