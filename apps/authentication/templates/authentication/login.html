@@ -515,9 +515,9 @@
                                             <img src="{{ method.logo }}" height="16" width="16" alt=""/>
                                             {% if auth_methods|length == 1 %}
                                                 {% if method.is_key %}
-                                                    {% blocktranslate with key=method.name asvar label %}Log in using {{ key }}{% endblocktranslate %}
+                                                    {% blocktranslate with key=method.name|auth_method_spacing asvar label %}Log in using {{ key }}{% endblocktranslate %}
                                                 {% else %}
-                                                    {% blocktranslate with provider=method.name asvar label %}Log in with {{ provider }}{% endblocktranslate %}
+                                                    {% blocktranslate with provider=method.name|auth_method_spacing asvar label %}Log in with {{ provider }}{% endblocktranslate %}
                                                 {% endif %}
                                                 <span title="{{ label }}">{{ label }}</span>
                                             {% else %}

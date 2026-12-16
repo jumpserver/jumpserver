@@ -38,6 +38,14 @@ def auth_languages() -> AuthLanguages:
 
 
 @register.filter
+def auth_method_spacing(name: str | Promise) -> str:
+    text = str(name).strip()
+    if (get_language() or '').startswith('zh') and text.isascii():
+        return f' {text} '
+    return text
+
+
+@register.filter
 def join_queryset_attr(queryset, attr, delimiter=', '):
     return delimiter.join([getattr(obj, attr, '') for obj in queryset])
 
