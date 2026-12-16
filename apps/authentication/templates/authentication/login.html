@@ -107,6 +107,10 @@
             min-width: 0;
         }
 
+        .form-mobile .auth-theme-toggle {
+            border-color: var(--auth-input-border);
+        }
+
         .form-mobile .auth-theme-toggle > svg {
             width: 16px;
             height: 16px;
@@ -410,13 +414,6 @@
                 font-size: 12px;
             }
 
-            .form-mobile .auth-theme-menu {
-                right: auto;
-                left: 50%;
-                width: max-content;
-                transform: translateX(-50%);
-            }
-
             .login-mfa {
                 grid-template-columns: minmax(0, 1fr);
                 row-gap: var(--login-form-gap);
@@ -479,7 +476,6 @@
                 <h2 style='font-weight: 400;'>
                     {% trans 'Login' %}
                 </h2>
-                {% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--inline' %}
                 <div class="dropdown">
                     <button type="button" class="login-page-language" data-bs-toggle="dropdown" data-bs-offset="0,6"
                             aria-expanded="false" aria-label="{% trans 'Language' %}: {{ current_lang.title }}">
@@ -510,6 +506,7 @@
                         {% endfor %}
                     </div>
                 </div>
+                {% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--inline' %}
             </div>
             <div class="contact-form">
                 <form id="login-form" autocomplete="off" action="" method="post" role="form" novalidate="novalidate">
