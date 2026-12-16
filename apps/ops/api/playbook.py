@@ -159,7 +159,7 @@ class PlaybookFileViewSet(JMSGenericViewSet):
         'destroy': 'ops.change_playbook',
         'partial_update': 'ops.change_playbook',
     }
-    protected_files = {'main.yml', 'main.yaml', 'main'}
+    protected_files = Playbook.entry_filenames
 
     @staticmethod
     def resolve_file_path(work_path, key, allow_root=False):
@@ -360,7 +360,7 @@ class PlaybookFileViewSet(JMSGenericViewSet):
         return Response({'msg': 'ok'})
 
     @staticmethod
-    def generate_tree(playbook, root_path, expand_key=None):
+    def generate_tree(playbook: Playbook, root_path: str, expand_key: str | None = None) -> list[dict[str, Any]]:
         nodes = [{
             "name": playbook.name,
             "title": playbook.name,
@@ -371,8 +371,9 @@ class PlaybookFileViewSet(JMSGenericViewSet):
             "temp": False
         }]
         for path, dirs, files in os.walk(root_path):
-            dirs.sort()
-            files.sort()
+            # Update dirs in place so os.walk visits only directories shown in the tree.
+            for names in (dirs, files):
+                names[:] = sorted(name for name in names if not os.path.islink(os.path.join(path, name)))
 
             relative_path = os.path.relpath(path, root_path)
             for d in dirs:
