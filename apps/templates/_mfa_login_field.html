@@ -53,6 +53,7 @@
     }
 
 </style>
+{% include '_send_challenge_js.html' %}
 <script>
     const preferMFAKey = 'mfaPrefer'
 
@@ -102,45 +103,12 @@
     }
 
     function sendChallengeCode(currentBtn) {
-        let time = 60;
         const url = "{% url 'api-auth:mfa-select' %}";
         const data = {
             type: $("#mfa-select").val(),
             username: $('input[name="username"]').val()
         };
 
-        function onSuccess() {
-            const originBtnText = currentBtn.innerHTML;
-            currentBtn.disabled = true
-
-            const interval = setInterval(function () {
-                currentBtn.innerHTML = `<span>{% trans 'Wait: ' %}</span> ${time}`;
-                time -= 1
-
-                if (time === 0) {
-                    currentBtn.innerHTML = originBtnText
-                    currentBtn.disabled = false
-                    clearInterval(interval)
-                }
-            }, 1000)
-            setTimeout(function () {
-                toastr.success("{% trans 'The verification code has been sent' %}");
-            })
-        }
-
-        function onError(responseText, responseJson, status) {
-            setTimeout(function () {
-                toastr.error(responseJson.detail || responseJson.error);
-            });
-        };
-
-        requestApi({
-            url: url,
-            method: "POST",
-            body: JSON.stringify(data),
-            success: onSuccess,
-            error: onError,
-            flash_message: false
-        })
+        requestChallengeCode(currentBtn, url, data)
     }
 </script>

@@ -57,21 +57,25 @@
 
         function switchMFA() {
             const switchRef = $('#mfa-switch')
+            if (switchRef.prop('disabled')) return
             const enabled = switchRef.is(":checked")
+            switchRef.prop('disabled', true)
             requestApi({
                 url: '/api/v1/users/profile/',
                 data: {
                     mfa_level: enabled ? 1 : 0
                 },
                 method: 'PATCH',
+                timeout: 30000,
                 success() {
+                    switchRef.prop('disabled', false)
                     showSettingOrNot()
                 },
                 error() {
-                    switchRef.prop('checked', !enabled)
+                    switchRef.prop({checked: !enabled, disabled: false})
+                    showSettingOrNot()
                 }
             })
-            showSettingOrNot()
         }
 
         function showSettingOrNot() {

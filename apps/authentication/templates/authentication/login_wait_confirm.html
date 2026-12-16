@@ -178,6 +178,7 @@
         requestApi({
             url: url,
             method: "GET",
+            timeout: 15000,
             headers: {
                 "X-JMS-LOGIN-TYPE": "W"
             },
@@ -249,6 +250,7 @@
         requestApi({
             url: url,
             method: "DELETE",
+            timeout: 15000,
             success: success,
             error: error,
             flash_message: false

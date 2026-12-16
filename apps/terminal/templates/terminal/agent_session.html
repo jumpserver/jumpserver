@@ -106,10 +106,17 @@
 <div class="form-group"><label for="agent-reason">{% trans 'Connection reason' %}</label>
 <textarea id="agent-reason" class="form-control" name="reason" maxlength="4096" required></textarea></div>
 {% elif pending_step == 'mfa' %}
+{% if not state.mfa_methods %}
+<div class="alert alert-warning" role="alert">{% trans 'Select an active MFA method; enroll MFA first if none are available.' %}</div>
+{% endif %}
 <div class="form-group"><label for="agent-mfa-method">{% trans 'MFA' %}</label>
-<select id="agent-mfa-method" class="form-control" name="mfa_type">{% for method in state.mfa_methods %}<option value="{{ method.value }}" data-challenge="{{ method.challenge_required|yesno:'true,false' }}">{{ method.label }}</option>{% endfor %}</select></div>
+<select id="agent-mfa-method" class="form-control" name="mfa_type"{% if not state.mfa_methods %} disabled{% endif %}>
+    {% for method in state.mfa_methods %}
+    <option value="{{ method.value }}" data-challenge="{{ method.challenge_required|yesno:'true,false' }}"{% if method.value == request.POST.mfa_type %} selected{% endif %}>{{ method.label }}</option>
+    {% endfor %}
+</select></div>
 <div class="form-group"><label for="agent-mfa-code">{% trans 'MFA code' %}</label>
-<input id="agent-mfa-code" class="form-control" name="mfa_code" autocomplete="one-time-code" required></div>
+<input id="agent-mfa-code" class="form-control" name="mfa_code" autocomplete="one-time-code"{% if state.mfa_methods %} required{% else %} disabled{% endif %}></div>
 {% endif %}
 {% endif %}
 </form>
@@ -118,7 +125,7 @@
 {% if not token or action and authorization_ready %}
 <button class="btn btn-primary" type="submit" form="agent-connection-form">{% trans 'Continue connection' %}</button>
 {% elif pending_step and pending_step != 'review' and pending_step != 'push_account' %}
-<button class="btn btn-primary" type="submit" form="agent-connection-form">{% trans 'Continue' %}</button>
+<button class="btn btn-primary" type="submit" form="agent-connection-form"{% if pending_step == 'mfa' and not state.mfa_methods %} disabled{% endif %}>{% trans 'Continue' %}</button>
 {% if pending_step == 'mfa' %}
 <button id="agent-mfa-send" class="btn btn-default" form="agent-connection-form" name="mfa_send" value="true" formnovalidate style="display:none">
     {% include '_send_icon.html' %} {% trans 'Send verification code' %}

@@ -3,8 +3,12 @@
 
 from __future__ import unicode_literals
 
-from django.http import HttpResponse
-from django.shortcuts import redirect, reverse
+from typing import Any
+
+from django.http import HttpRequest, HttpResponse
+from django.http.response import HttpResponseBase
+from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.views.generic.edit import FormView
 
@@ -37,54 +41,43 @@ class UserLoginMFAView(mixins.AuthMixin, FormView):
     form_class = forms.UserCheckOtpCodeForm
     redirect_field_name = 'next'
 
-    def get(self, *args, **kwargs):
+    def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
         try:
             user = self.get_user_from_session()
         except errors.SessionEmptyError:
             return redirect_to_guard_view('session_empty')
 
-        try:
-            self._check_if_no_active_mfa(
-                user, include_web_login_only=MFARadiusPush.login_attempt(self.request, user) is not None,
-            )
-        except errors.MFAUnsetError as e:
-            return redirect(e.url)
+        self.push_attempt = MFARadiusPush.login_attempt(request, user)
+        backends = self.get_user_mfa_context(user)['mfa_backends']
+        self.mfa_backends = [b for b in backends if not b.web_login_only or self.push_attempt is not None]
+        self.active_methods = {b.name for b in backends if b.is_active()}
+        if any(b.name in self.active_methods for b in self.mfa_backends):
+            return super().dispatch(request, *args, **kwargs)
 
-        return super().get(*args, **kwargs)
+        # Enrollment requires verification of any existing factor, even if this session cannot use it.
+        if not self.active_methods and any(b.name == MFAType.OTP for b in backends):
+            return redirect(_otp_enable_url(request))
 
-    def _has_active_mfa_except_otp(self, user):
-        push_available = MFARadiusPush.login_attempt(self.request, user) is not None
-        return any(name != MFAType.OTP.value for name in self._active_mfa_names(user, push_available))
-
-    @staticmethod
-    def _is_inactive_otp(user, mfa_type):
-        if mfa_type != MFAType.OTP:
-            return False
-        otp_backend = user.get_mfa_backend_by_type(MFAType.OTP.value)
-        return otp_backend and not otp_backend.is_active()
+        # Pending SSO sessions are redirected back here from both the flash page and the login page.
+        context = self._mfa_unavailable_context()
+        if request.user.is_authenticated and request.session.get('auth_mfa_required'):
+            context.update(redirect_url=reverse('authentication:logout'), confirm_button=_('Logout'))
+        return render(request, 'flash_message_standalone.html', context)
 
     def form_valid(self, form: forms.UserCheckOtpCodeForm) -> HttpResponse:
         code = form.cleaned_data.get('code')
         mfa_type = form.cleaned_data.get('mfa_type')
-        try:
-            user = self.get_user_from_session()
-        except errors.SessionEmptyError:
-            return redirect_to_guard_view('session_empty')
-
         if mfa_type == MFAType.RadiusPush:
             form.add_error('code', _('Use Send push to verify your sign-in.'))
             return super().form_invalid(form)
 
-        if self._is_inactive_otp(user, mfa_type):
-            if not self._has_active_mfa_except_otp(user):
-                return redirect(_otp_enable_url(self.request))
+        if mfa_type == MFAType.OTP and mfa_type not in self.active_methods:
             # A stale sign-in form must not start enrollment after another method succeeds.
             form.add_error('code', _('The MFA type ({}) is not enabled').format(MFAType.OTP.label))
             return super().form_invalid(form)
 
-        attempt = MFARadiusPush.login_attempt(self.request, user)
-        if attempt:
-            attempt.cancel()
+        if self.push_attempt:
+            self.push_attempt.cancel()
 
         if mfa_type == MFAType.Face:
             return redirect(reverse('authentication:login-face-capture'))
@@ -111,16 +104,10 @@ class UserLoginMFAView(mixins.AuthMixin, FormView):
             traceback.print_exc()
             return redirect_to_guard_view('unexpect')
 
-    def get_context_data(self, **kwargs):
-        user = self.get_user_from_session()
-        mfa_context = self.get_user_mfa_context(user)
-        kwargs.update(mfa_context)
-        attempt = MFARadiusPush.login_attempt(self.request, user)
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        kwargs['mfa_backends'] = self.mfa_backends
+        attempt = self.push_attempt
         kwargs['radius_push_available'] = attempt is not None
-        if not attempt:
-            kwargs['mfa_backends'] = [
-                backend for backend in kwargs['mfa_backends'] if not backend.web_login_only
-            ]
         current = attempt.get() if attempt else None
         if current and current['status'] in ACTIVE_STATUSES:
             kwargs['radius_push_attempt_id'] = current['id']
