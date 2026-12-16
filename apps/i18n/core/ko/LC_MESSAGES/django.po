@@ -10055,6 +10055,10 @@ msgstr ""
 "브라우저가 CSRF 쿠키를 전송하지 않아 로그인할 수 없습니다. 관리자에게 문의하"
 "세요"
 
+#: authentication/templates/authentication/login.html:409
+msgid "The login form has expired. Refresh the page and try again."
+msgstr "로그인 양식이 만료되었습니다. 페이지를 새로 고친 후 다시 시도하세요."
+
 #: authentication/templates/authentication/login.html:321
 msgid ""
 "If you are administrator, check whether SESSION_COOKIE_DOMAIN is "
