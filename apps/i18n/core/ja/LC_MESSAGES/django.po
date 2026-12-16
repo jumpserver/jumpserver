@@ -10612,6 +10612,26 @@ msgstr "AI 会話監査"
 msgid "Chat AI audit message"
 msgstr "Chat AI 監査メッセージ"
 
+#: chat_ai/serializers.py:27
+msgid "Message count"
+msgstr "メッセージ数"
+
+#: chat_ai/serializers.py:28
+msgid "Question count"
+msgstr "質問数"
+
+#: chat_ai/serializers.py:29
+msgid "Last question time"
+msgstr "最終質問日時"
+
+#: chat_ai/serializers.py:39
+msgid "Assistant"
+msgstr "アシスタント"
+
+#: chat_ai/serializers.py:40
+msgid "Assistant profile"
+msgstr "アシスタントの設定"
+
 #: chat_ai/serializers.py:85 settings/serializers/auth/sms.py:129
 msgid "A JSON object is required."
 msgstr "JSON オブジェクトが必要です。"

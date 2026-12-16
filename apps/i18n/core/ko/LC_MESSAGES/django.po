@@ -10501,6 +10501,26 @@ msgstr "AI 대화 감사"
 msgid "Chat AI audit message"
 msgstr "Chat AI 감사 메시지"
 
+#: chat_ai/serializers.py:27
+msgid "Message count"
+msgstr "메시지 수"
+
+#: chat_ai/serializers.py:28
+msgid "Question count"
+msgstr "질문 수"
+
+#: chat_ai/serializers.py:29
+msgid "Last question time"
+msgstr "마지막 질문 시간"
+
+#: chat_ai/serializers.py:39
+msgid "Assistant"
+msgstr "도우미"
+
+#: chat_ai/serializers.py:40
+msgid "Assistant profile"
+msgstr "도우미 설정"
+
 #: chat_ai/serializers.py:85 settings/serializers/auth/sms.py:129
 msgid "A JSON object is required."
 msgstr "JSON 객체가 필요합니다."

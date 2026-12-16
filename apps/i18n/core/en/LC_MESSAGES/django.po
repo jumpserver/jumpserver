@@ -10583,6 +10583,26 @@ msgstr "AI conversation audit"
 msgid "Chat AI audit message"
 msgstr "Chat AI audit message"
 
+#: chat_ai/serializers.py:27
+msgid "Message count"
+msgstr "Message count"
+
+#: chat_ai/serializers.py:28
+msgid "Question count"
+msgstr "Question count"
+
+#: chat_ai/serializers.py:29
+msgid "Last question time"
+msgstr "Last question time"
+
+#: chat_ai/serializers.py:39
+msgid "Assistant"
+msgstr "Assistant"
+
+#: chat_ai/serializers.py:40
+msgid "Assistant profile"
+msgstr "Assistant profile"
+
 #: chat_ai/serializers.py:85 settings/serializers/auth/sms.py:129
 msgid "A JSON object is required."
 msgstr "A JSON object is required."

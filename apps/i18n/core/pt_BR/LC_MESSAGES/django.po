@@ -10739,6 +10739,26 @@ msgstr "Auditoria de conversas de IA"
 msgid "Chat AI audit message"
 msgstr "Mensagem de auditoria do Chat AI"
 
+#: chat_ai/serializers.py:27
+msgid "Message count"
+msgstr "Número de mensagens"
+
+#: chat_ai/serializers.py:28
+msgid "Question count"
+msgstr "Número de perguntas"
+
+#: chat_ai/serializers.py:29
+msgid "Last question time"
+msgstr "Horário da última pergunta"
+
+#: chat_ai/serializers.py:39
+msgid "Assistant"
+msgstr "Assistente"
+
+#: chat_ai/serializers.py:40
+msgid "Assistant profile"
+msgstr "Perfil do assistente"
+
 #: chat_ai/serializers.py:85 settings/serializers/auth/sms.py:129
 msgid "A JSON object is required."
 msgstr "É necessário um objeto JSON."
