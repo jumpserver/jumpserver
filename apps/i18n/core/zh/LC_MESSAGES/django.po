@@ -8529,7 +8529,7 @@ msgstr "企业微信已经绑定"
 #: authentication/errors/mfa.py:23 authentication/views/wecom.py:142
 #: authentication/views/wecom.py:184
 msgid "WeCom is not bound"
-msgstr "没有绑定企业微信"
+msgstr "尚未绑定企业微信"
 
 #: authentication/errors/mfa.py:28 authentication/views/dingtalk.py:162
 #: authentication/views/dingtalk.py:206
@@ -9828,18 +9828,29 @@ msgstr ""
 msgid "Retry"
 msgstr "重试"
 
-#: authentication/templates/authentication/face_capture.html:60
-#: authentication/templates/authentication/face_capture.html:145
+#: authentication/templates/authentication/face_capture.html:64
 msgid "Face recognition failed"
 msgstr "人脸识别失败"
 
-#: authentication/templates/authentication/face_capture.html:93
+#: authentication/templates/authentication/face_capture.html:68
 msgid "Failed to start face recognition"
 msgstr "启动人脸识别失败"
 
-#: authentication/templates/authentication/face_capture.html:129
-msgid "Face capture expired. Please retry."
-msgstr "人脸采集已过期，请重试。"
+#: authentication/templates/authentication/face_capture.html:65
+msgid "Face the camera and make sure your face is clearly visible."
+msgstr "请正对摄像头，确保面部清晰可见。"
+
+#: authentication/templates/authentication/face_capture.html:66
+msgid "Face capture expired"
+msgstr "人脸采集已过期"
+
+#: authentication/templates/authentication/face_capture.html:67
+msgid "Start a new capture to complete verification."
+msgstr "请重新采集人脸以完成验证。"
+
+#: authentication/templates/authentication/face_capture.html:69
+msgid "Try again later or contact your administrator."
+msgstr "请稍后重试，若仍无法启动，请联系管理员。"
 
 #: authentication/templates/authentication/login.html:313
 #: xpack/plugins/interface/templates/login_i18n.html:5
@@ -9894,9 +9905,9 @@ msgstr "MFA 多因子认证"
 msgid "Next"
 msgstr "下一步"
 
-#: authentication/templates/authentication/login_mfa.html:22
-msgid "Can't provide security? Please contact the administrator!"
-msgstr "如果不能提供 MFA 验证码，请联系管理员!"
+#: authentication/templates/authentication/login_mfa.html:54
+msgid "Can't complete verification? Contact your administrator."
+msgstr "无法完成验证？请联系管理员。"
 
 #: authentication/templates/authentication/login_ukey.html:194
 msgid "UKey Authentication"
@@ -10137,7 +10148,7 @@ msgstr "本次登录需要复核，可填写申请原因后提交。"
 
 #: authentication/views/login.py:439
 msgid "Logout success"
-msgstr "退出登录成功"
+msgstr "退出成功"
 
 #: authentication/views/login.py:440
 msgid "Logout success, return login page"
@@ -10147,12 +10158,21 @@ msgstr "退出登录成功，返回到登录页面"
 msgid "Please verify an active MFA before binding OTP."
 msgstr "绑定 OTP 前，请先完成一次有效的 MFA 验证。"
 
-#: authentication/views/mixins.py:31
-msgid ""
-"For your safety, automatic redirection login is not supported on the client. "
-"If you need to open it in the client, please log in again"
-msgstr ""
-"为了您的安全，客户端不支持自动跳转登录。如果需要在客户端中打开，请重新登录"
+#: authentication/views/base.py:143
+msgid "Account linking failed"
+msgstr "账号绑定失败"
+
+#: authentication/views/base.py:144
+msgid "Return to the previous page and try linking your account again."
+msgstr "请返回原页面，重新绑定账号。"
+
+#: authentication/views/mixins.py:36
+msgid "Unable to sign in automatically"
+msgstr "无法自动登录"
+
+#: authentication/views/mixins.py:37
+msgid "For your security, sign in to the client again."
+msgstr "为保障账号安全，请在客户端重新登录。"
 
 #: authentication/views/slack.py:36 authentication/views/slack.py:124
 msgid "Slack Error"
@@ -11864,13 +11884,9 @@ msgstr "周期检测服务性能"
 
 #: ops/tasks.py:182
 msgid ""
-"Check every hour whether each component is offline and whether the CPU, "
-"memory, \n"
-"        and disk usage exceed the thresholds, and send an alert message to "
-"the administrator"
-msgstr ""
-"每小时检测各组件是否离线，cpu，内存，硬盘使用率是否超过阈值，向管理员发送消息"
-"预警"
+"Check component availability, CPU load, memory and disk usage every 5 minutes. "
+"Repeat offline alerts at the configured interval."
+msgstr "每 5 分钟检查组件在线状态、CPU 负载、内存和磁盘使用率。组件持续离线时，按设置的间隔重复提醒。"
 
 #: ops/tasks.py:190
 msgid "Service performance checks are disabled by configuration."
@@ -15478,6 +15494,45 @@ msgstr "默认连接打开方式"
 msgid "Theme"
 msgstr "主题"
 
+#: templates/_theme_switcher.html:2
+msgctxt "theme"
+msgid "Light"
+msgstr "明亮模式"
+
+#: templates/_theme_switcher.html:3
+msgctxt "theme"
+msgid "Dark"
+msgstr "暗黑模式"
+
+#: templates/_theme_switcher.html:4
+msgctxt "theme"
+msgid "System"
+msgstr "跟随系统"
+
+#: authentication/templates/authentication/passkey.html:38
+msgid "This browser does not support passkeys."
+msgstr "当前浏览器不支持通行密钥。"
+
+#: authentication/templates/authentication/passkey.html:39
+msgid "Passkey autofill is unavailable. Select a passkey manually."
+msgstr "无法自动填充通行密钥，请手动选择。"
+
+#: authentication/templates/authentication/passkey.html:40
+msgid "No passkey is available for sign-in."
+msgstr "没有可用于登录的通行密钥。"
+
+#: authentication/templates/authentication/passkey.html:41
+msgid "Unable to load the passkey form. Please reload the page."
+msgstr "无法加载通行密钥表单，请刷新页面。"
+
+#: authentication/templates/authentication/login_ukey.html:151
+msgid "UKey method not found"
+msgstr "未找到 UKey 方法"
+
+#: authentication/templates/authentication/login_ukey.html:152
+msgid "The UKey SDK script URL is not configured."
+msgstr "未配置 UKey SDK 脚本地址。"
+
 #: settings/serializers/luna.py:34 users/serializers/preference/luna.py:41
 msgid "RDP resolution"
 msgstr "RDP 分辨率"
@@ -16130,6 +16185,10 @@ msgid ""
 "for security"
 msgstr "允许组件注册。为保障安全，建议在所有组件完成注册后关闭此选项"
 
+#: settings/serializers/terminal.py:32
+msgid "Offline reminder interval (minutes)"
+msgstr "离线提醒间隔（分钟）"
+
 #: settings/serializers/terminal.py:34
 msgid ""
 "* Allow users to log in to the KoKo component via password authentication"
@@ -16565,11 +16624,11 @@ msgstr "首页"
 
 #: templates/redirect_confirm.html:30
 msgid "You are about to be redirected to an external website."
-msgstr "您即将跳转到一个外部网站"
+msgstr "即将跳转到外部网站"
 
 #: templates/redirect_confirm.html:33
 msgid "Please confirm that you trust this link: "
-msgstr "请确保你信任以下链接: "
+msgstr "继续前，请确认你信任以下链接。"
 
 #: templates/resource_download.html:4 templates/resource_download.html:14
 #, python-format
@@ -16790,6 +16849,46 @@ msgstr "部署应用提供者需要 SSH 协议"
 #: terminal/automations/deploy_app_provider/__init__.py:154
 msgid "Provider terminal must be Panda"
 msgstr "应用提供者的终端必须为 Panda"
+
+#: terminal/automations/deploy_app_provider/__init__.py:182
+#, python-format
+msgid "Preparing image %(image)s"
+msgstr "正在准备镜像 %(image)s"
+
+#: terminal/automations/deploy_app_provider/__init__.py:187
+#, python-format
+msgid "Offline images ready (%(size).2f MiB)"
+msgstr "离线镜像已就绪（%(size).2f MiB）"
+
+#: terminal/automations/deploy_app_provider/__init__.py:221
+#: terminal/tasks.py:181
+msgid "Publish virtual app"
+msgstr "发布虚拟应用"
+
+#: terminal/automations/deploy_app_provider/__init__.py:222
+#, python-format
+msgid "Target: %(app)s %(version)s → %(provider)s"
+msgstr "目标：%(app)s %(version)s → %(provider)s"
+
+#: terminal/automations/deploy_app_provider/__init__.py:236
+msgid ""
+"Sending files to the Ansible executor. Large images may take a few minutes."
+msgstr "正在向 Ansible 执行器传输文件，较大的镜像可能需要几分钟。"
+
+#: terminal/automations/deploy_app_provider/__init__.py:263
+#, python-format
+msgid "Virtual app publication error: %(error)s"
+msgstr "虚拟应用发布异常：%(error)s"
+
+#: terminal/automations/deploy_app_provider/__init__.py:285
+#, python-format
+msgid "✓ %(provider)s: published %(app)s %(version)s"
+msgstr "✓ %(provider)s：已发布 %(app)s %(version)s"
+
+#: terminal/automations/deploy_app_provider/__init__.py:287
+#, python-format
+msgid "✗ %(provider)s: failed to publish %(app)s %(version)s"
+msgstr "✗ %(provider)s：发布 %(app)s %(version)s 失败"
 
 #: terminal/automations/deploy_applet_host/__init__.py:111
 msgid "Applet host terminal must be Tinker"
@@ -18062,6 +18161,14 @@ msgstr "在应用发布机上部署 Panda 运行环境"
 msgid "Application provider deployment failed; see the Ansible task log"
 msgstr "应用提供者部署失败，请查看 Ansible 任务日志"
 
+#: terminal/tasks.py:183
+msgid "Publish a virtual app on an application provider"
+msgstr "在应用发布机上发布虚拟应用"
+
+#: terminal/tasks.py:188
+msgid "Virtual app publication failed. Check the task log for details."
+msgstr "虚拟应用发布失败，请查看任务日志。"
+
 #: terminal/tasks.py:187
 msgid "Publish all virtual apps"
 msgstr "发布所有虚拟应用"
@@ -18069,6 +18176,11 @@ msgstr "发布所有虚拟应用"
 #: terminal/tasks.py:189
 msgid "Publish all virtual applications on an application provider"
 msgstr "在应用发布机上发布所有虚拟应用"
+
+#: terminal/tasks.py:231
+#, python-format
+msgid "Virtual app publication failed for deployments: %(ids)s"
+msgstr "以下部署任务未能发布虚拟应用：%(ids)s"
 
 #: terminal/tasks.py:243
 msgid "Install applet"
@@ -20882,9 +20994,10 @@ msgstr "强"
 msgid "Very strong"
 msgstr "很强"
 
-#: users/templates/users/user_otp_enable_bind.html:6
-msgid "Bind one-time password authenticator"
-msgstr "绑定MFA验证器"
+#: users/templates/users/user_otp_enable_bind.html:4
+#: users/templates/users/user_otp_enable_bind.html:5
+msgid "Bind MFA - Scan with the authenticator app"
+msgstr "绑定 MFA - 验证器扫码"
 
 #: users/templates/users/user_otp_enable_bind.html:13
 msgid ""
@@ -20897,9 +21010,10 @@ msgstr "使用 MFA 验证器应用扫描以下二维码，获取6位验证码"
 msgid "Six figures"
 msgstr "6 位数字"
 
-#: users/templates/users/user_otp_enable_install_app.html:6
-msgid "Install app"
-msgstr "安装应用"
+#: users/templates/users/user_otp_enable_install_app.html:4
+#: users/templates/users/user_otp_enable_install_app.html:5
+msgid "Bind MFA - Install the app"
+msgstr "绑定 MFA - 安装应用"
 
 #: users/templates/users/user_otp_enable_install_app.html:13
 msgid ""
@@ -20956,25 +21070,49 @@ msgstr "已经绑定"
 msgid "MFA already bound, disable first, then bound"
 msgstr "MFA(OTP) 已经绑定，请先禁用，再绑定"
 
-#: users/views/profile/otp.py:190
-msgid "OTP enable success"
-msgstr "MFA(OTP) 启用成功"
+#: users/templates/users/user_otp_enable_bind.html:8
+msgid "MFA bound successfully"
+msgstr "MFA 绑定成功"
 
-#: users/views/profile/otp.py:191
-msgid "OTP enable success, return login page"
-msgstr "MFA(OTP) 启用成功，返回到登录页面"
+#: users/templates/users/_login_redirect.html:15
+#, python-brace-format
+msgid "Returning to the login page in {seconds}s"
+msgstr "{seconds} 秒后自动返回登录页"
 
-#: users/views/profile/otp.py:233
-msgid "Disable OTP"
-msgstr "禁用虚拟 MFA(OTP)"
+#: users/templates/users/user_verify_mfa.html:4
+#: users/templates/users/user_verify_mfa.html:5
+msgid "Unbind MFA"
+msgstr "解绑 MFA"
 
-#: users/views/profile/otp.py:239
-msgid "OTP disable success"
-msgstr "MFA(OTP) 禁用成功"
+#: users/templates/users/user_verify_mfa.html:8
+msgid "MFA unbound successfully"
+msgstr "MFA 解绑成功"
 
-#: users/views/profile/otp.py:240
-msgid "OTP disable success, return login page"
-msgstr "MFA(OTP) 禁用成功，返回登录页面"
+#: templates/flash_message_standalone.html
+#, python-brace-format
+msgid "Redirecting in {seconds}s"
+msgstr "{seconds} 秒后自动跳转"
+
+#: templates/flash_message_standalone.html
+msgid "Continue now"
+msgstr "立即跳转"
+
+#: templates/redirect_confirm.html
+msgid "Opening the client"
+msgstr "正在打开客户端"
+
+#: templates/redirect_confirm.html
+#, python-brace-format
+msgid "Returning to the home page in {seconds}s"
+msgstr "{seconds} 秒后自动返回首页"
+
+#: users/templates/users/reset_password.html:53
+msgid "Back to login"
+msgstr "返回登录"
+
+#: templates/_login_success.html:4
+msgid "Sign in now"
+msgstr "立即登录"
 
 #: users/views/profile/password.py:33 users/views/profile/password.py:38
 msgid "Password invalid"
@@ -21006,9 +21144,13 @@ msgstr "* 您的密码不符合要求"
 msgid "* The new password cannot be the last {} passwords"
 msgstr "* 新密码不能是最近 {} 次的密码"
 
-#: users/views/profile/reset.py:246
-msgid "Reset password success, return to login page"
-msgstr "重置密码成功，返回到登录页面"
+#: users/templates/users/reset_password.html:96
+msgid "Start with an English letter, a digit or a symbol such as !"
+msgstr "请以英文字母、数字或符号（如 !）开头"
+
+#: users/templates/users/reset_password.html:46
+msgid "Password reset successful"
+msgstr "密码重置成功"
 
 #: xpack/apps.py:12
 msgid "XPACK"

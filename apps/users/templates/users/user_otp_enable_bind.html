@@ -1,59 +1,30 @@
 {% extends 'users/_base_otp.html' %}
-{% load static %}
 {% load i18n %}
 
-{% block small_title %}
-    {% trans 'Bind one-time password authenticator' %}
+{% block html_title %}{% trans 'Bind MFA - Scan with the authenticator app' %}{% endblock %}
+{% block small_title %}{% trans 'Bind MFA - Scan with the authenticator app' %}{% endblock %}
+
+{% block form_feedback %}
+    {% trans 'MFA bound successfully' as success_message %}
+    {% include 'users/_login_redirect.html' with interval=5 %}
 {% endblock %}
 
 {% block content %}
-    <div class="verify">
-        <p style="margin:20px auto;">
-            <strong class="otp-strong-text">
-            {% trans 'Use the MFA Authenticator application to scan the following qr code for a 6-bit verification code' %}
-            </strong>
-        </p>
-
-        <div id="qr_code"></div>
-        <div style="display: block; margin: 0">Secret: {{ otp_secret_key }}</div>
-        <form id="bind-form" class="" role="form" method="post" action="">
-            {% csrf_token %}
-            <div class="form-input">
-                <input type="text" class="" name="otp_code" placeholder="{% trans 'Six figures' %}" required="">
-            </div>
-            <a type="submit" class="next button" onclick="submitForm()">{% trans 'Next' %}</a>
-            {% if 'otp_code' in form.errors %}
-                <p class="red-fonts">{{ form.otp_code.errors.as_text }}</p>
-            {% endif %}
-        </form>
-    </div>
-
-
+    <p>{% trans 'Use the MFA Authenticator application to scan the following qr code for a 6-bit verification code' %}</p>
+    <div id="qr_code"></div>
+    <div class="otp-secret">{% trans 'OTP secret key' %} <kbd>{{ otp_secret_key }}</kbd></div>
     <script>
-        $('.change-color li:eq(1) i').css('color', '{{ INTERFACE.primary_color }}');
-        $('.change-color li:eq(2) i').css('color', '{{ INTERFACE.primary_color }}');
-
-        function submitForm() {
-            $('#bind-form').submit()
-        }
-
-        $(document).ready(function() {
-            // 生成用户绑定otp的二维码
-            var qrcode = new QRCode(document.getElementById('qr_code'), {
-                text: "{{ otp_uri|safe}}",
-                width: 190 ,
+        $(function () {
+            const target = document.getElementById('qr_code');
+            new QRCode(target, {
+                text: "{{ otp_uri|escapejs }}",
+                width: 190,
                 height: 190,
                 colorDark: '#000000',
                 colorLight: '#ffffff',
-                correctlevel: QRCode.CorrectLevel.H
+                correctLevel: QRCode.CorrectLevel.H
             });
-
-            document.getElementById('qr_code').removeAttribute("title");
-        })
-
+            target.removeAttribute('title');
+        });
     </script>
-
-
-
 {% endblock %}
-

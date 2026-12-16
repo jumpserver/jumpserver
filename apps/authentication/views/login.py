@@ -408,7 +408,7 @@ class UserLoginWaitConfirmView(mixins.AuthMixin, FormView):
 
 @method_decorator(never_cache, name='dispatch')
 class UserLogoutView(TemplateView):
-    template_name = 'flash_message_standalone.html'
+    template_name = 'authentication/logout_success.html'
 
     def get_backend_logout_url(self):
         backend = self.request.session.get(BACKEND_SESSION_KEY, '')
@@ -433,14 +433,3 @@ class UserLogoutView(TemplateView):
         auth_logout(request)
         response = super().get(request, *args, **kwargs)
         return response
-
-    def get_context_data(self, **kwargs):
-        context = {
-            'title': _('Logout success'),
-            'message': _('Logout success, return login page'),
-            'interval': 3,
-            'redirect_url': reverse('authentication:login'),
-            'auto_redirect': True,
-        }
-        kwargs.update(context)
-        return super().get_context_data(**kwargs)

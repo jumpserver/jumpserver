@@ -74,7 +74,7 @@ system_auditor_perms = system_user_perms + _auditor_perms + _view_root_perms
 
 app_exclude_perms = [
     ('users', 'user', 'add,delete', 'user'),
-    ('orgs', 'org', 'add,delete,change', 'org'),
+    ('orgs', 'organization', 'add,delete,change', 'organization'),
     ('rbac', '*', '*', '*'),
     *chat_ai_user_perms,
 ]

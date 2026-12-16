@@ -1,10 +1,12 @@
 import os
 from contextlib import nullcontext
+from smtplib import SMTPServerDisconnected
 from typing import Any
 
 from celery import shared_task
 from django.conf import settings
 from django.core.mail import send_mail, EmailMultiAlternatives, get_connection
+from django.core.mail.backends.base import BaseEmailBackend
 from django.utils.translation import gettext_lazy as _
 
 from common.storage import jms_storage
@@ -34,7 +36,9 @@ def task_activity_callback(self, subject, message, recipient_list, *args, **kwar
     return resource_ids,
 
 
-def deliver_mail(*mail_args: Any, safe_errors: bool = False, **kwargs: Any) -> int:
+def deliver_mail(
+        *mail_args: Any, safe_errors: bool = False, connection: BaseEmailBackend | None = None, **kwargs: Any,
+) -> int:
     from users.utils import activate_user_language
 
     args = list(mail_args)
@@ -73,7 +77,20 @@ def deliver_mail(*mail_args: Any, safe_errors: bool = False, **kwargs: Any) -> i
         user = users_by_email.get(email_lookup)
         try:
             with activate_user_language(user) if user else nullcontext():
-                sent += send_mail(connection=get_email_connection(), *args, **kwargs)
+                if connection is None:
+                    sent += send_mail(connection=get_email_connection(), *args, **kwargs)
+                    continue
+
+                # 显式打开后，Django 会保留连接供同一批次的下一位收件人使用。
+                for attempt in range(2):
+                    try:
+                        connection.open()
+                        sent += send_mail(connection=connection, *args, **kwargs)
+                        break
+                    except (SMTPServerDisconnected, ConnectionError):
+                        connection.close()
+                        if attempt:
+                            raise
         except Exception as e:
             if safe_errors:
                 # SMTP 异常可能回显正文，必须在此处打印日志前去敏；

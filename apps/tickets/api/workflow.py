@@ -41,12 +41,15 @@ class WorkflowViewSet(viewsets.ModelViewSet):
                   'references': 'tickets.view_workflow', 'archive': 'tickets.change_workflow'}
 
     def get_queryset(self):
-        # The root organization may manage global and organization definitions.
         queryset = Workflow.objects.all()
+        if self.action in ('list', 'retrieve', 'versions', 'references'):
+            if not current_org.is_root():
+                queryset = Workflow.get_org_related_flows(current_org.id)
+        else:
+            # Global and inherited workflows can only be managed in their owning organization.
+            queryset = queryset.filter(org_id=current_org.id)
         if self.action in ('destroy', 'archive'):
             return queryset.filter(is_system=False).select_for_update()
-        if not current_org.is_root() and self.action in ('list', 'retrieve', 'versions', 'references', 'update', 'partial_update'):
-            queryset = Workflow.get_org_related_flows(current_org.id)
         if self.action == 'list' and not self.request.query_params.get('status'):
             queryset = queryset.filter(archived=self.request.query_params.get('archived') == 'true')
         return queryset.select_related('active_version').filter(is_system=False)

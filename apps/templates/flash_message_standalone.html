@@ -1,71 +1,48 @@
 {% extends '_base_only_content.html' %}
-{% load static %}
-{% load i18n %}
-{% block html_title %} {{ title }} {% endblock %}
-{% block title %} {{ title }}{% endblock %}
+{% load i18n static %}
+
+{% block html_title %}{{ title }}{% endblock %}
+{% block title %}{% if not auto_redirect %}{{ title }}{% endif %}{% endblock %}
 
 {% block content %}
-    <style>
-        .alert.alert-msg {
-            background: #F5F5F7;
-        }
-    </style>
-    <div>
-        <p>
-            <div class="alert {% if error %} alert-danger {% else %} alert-info {% endif %}" id="messages">
+    {% if auto_redirect %}
+        {% trans 'Redirecting in {seconds}s' as countdown_text %}
+        {% trans 'Continue now' as continue_label %}
+        {% block countdown %}
+            {% if has_cancel and message and not error %}
+                {% include '_auth_countdown.html' with heading=message confirm_button=confirm_button|default:continue_label %}
+            {% else %}
+                {% include '_auth_countdown.html' with heading=title detail=error|default:message failed=error confirm_button=confirm_button|default:continue_label %}
+            {% endif %}
+        {% endblock %}
+    {% else %}
+        <div class="alert {% block alert_class %}{% if error %}alert-danger{% else %}alert-info{% endif %}{% endblock %}" id="messages">
             {% if error %}
                 {{ error }}
             {% else %}
-                {{ message | safe }}
+                {{ message|safe }}
             {% endif %}
-            </div>
-        </p>
-
-        <div class="row">
-            {% if has_cancel %}
-                <div class="col-sm-3">
-                <a href="{{ cancel_url }}" class="btn btn-default block full-width m-b">
-                    {% trans 'Cancel' %}
-                </a>
-            </div>
-            {% endif %}
-            <div class="col-sm-3">
-                <a href="{{ redirect_url }}" class="btn btn-primary block full-width m-b">
-                    {% if confirm_button %}
-                        {{ confirm_button }}
-                    {% else %}
-                        {% trans 'Confirm' %}
-                    {% endif %}
-                </a>
-            </div>
         </div>
-    </div>
+        <div class="auth-actions">
+            {% if has_cancel %}
+                <a href="{{ cancel_url }}" class="btn btn-default">{% trans 'Cancel' %}</a>
+            {% endif %}
+            <a href="{{ redirect_url }}" class="btn btn-primary">
+                {% if confirm_button %}
+                    {{ confirm_button }}
+                {% else %}
+                    {% trans 'Confirm' %}
+                {% endif %}
+            </a>
+        </div>
+    {% endif %}
 {% endblock %}
 
 {% block custom_foot_js %}
-    <script>
-    var ttl = 1
-    var message = ''
-    var time = '{{ interval }}'
-    {% if error %}
-        message = '{{ error }}'
-    {% else %}
-        message = '{{ message|safe }}'
-    {% endif %}
-    var redirect_url = '{{ redirect_url|escapejs }}'
-
-    function redirect_page() {
-        if (time > 0) {
-            var msg = message + '， <b>' + time + '</b> ...';
-            $('#messages').html(msg);
-            time -= ttl;
-            setTimeout(redirect_page, ttl * 1000);
-        } else {
-            window.location.href = redirect_url
-        }
-    }
     {% if auto_redirect %}
-        window.onload = redirect_page;
+        <script src="{% static 'js/login-success.js' %}?v=2"></script>
+        <script>
+            startAuthCountdown(document.querySelector('.auth-countdown'));
+        </script>
     {% endif %}
-</script>
 {% endblock %}

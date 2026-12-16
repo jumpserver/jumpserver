@@ -2,7 +2,7 @@ from contextlib import contextmanager
 
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
-from django.utils.functional import cached_property
+from django.utils.functional import Promise, cached_property
 from django.utils.translation import gettext_lazy as _, override
 
 from common.db.models import JMSBaseModel
@@ -50,7 +50,7 @@ class Workflow(JMSOrgBaseModel):
         return bool(self.active_version_id and self.active_version.acl_reviewer_keys)
 
     @property
-    def display_name(self):
+    def display_name(self) -> str | Promise:
         if self.is_system and self.created_by == 'Legacy ticket import':
             return _('Legacy ticket approval')
         if self.is_system:
@@ -58,13 +58,12 @@ class Workflow(JMSOrgBaseModel):
                 return _('Combined approval workflow')
             if self.name.startswith(f'ACL {self.type} '):
                 return self.get_type_display()
-        if self.created_by in ('System', 'Legacy workflow import'):
-            with override(None):
-                source_name = str(self.get_type_display())
-            with override('en'):
-                default_name = str(self.get_type_display())
-            if self.name in (source_name, default_name):
-                return self.get_type_display()
+        with override(None):
+            source_name = str(self.get_type_display())
+        with override('en'):
+            default_name = str(self.get_type_display())
+        if self.name in (source_name, default_name):
+            return self.get_type_display()
         return self.name
 
     def node_display_name(self, node):

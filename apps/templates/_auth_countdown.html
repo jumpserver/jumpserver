@@ -1,0 +1,37 @@
+{% load i18n %}
+<div class="auth-countdown{% if success %} auth-submit-success{% endif %}">
+    <svg class="auth-countdown-icon{% if failed %} is-error{% endif %}"
+         width="64" height="64" viewBox="0 0 64 64" fill="none"
+         stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+        <circle cx="32" cy="32" r="30" stroke-opacity=".16"/>
+        <circle class="auth-countdown-ring" cx="32" cy="32" r="30" pathLength="100" stroke-dasharray="100"
+                transform="rotate(-90 32 32)" style="animation-duration: {{ interval }}s"/>
+        <circle cx="32" cy="32" r="24" stroke="none" fill="currentColor" fill-opacity=".1"/>
+        {% if failed %}
+            <path d="M32 20v14m0 8v.1" stroke-width="4"/>
+        {% elif success %}
+            <path d="m21 32 7.5 7.5L43 25" stroke-linejoin="round" stroke-width="3.5"/>
+        {% else %}
+            <path d="M20 32h24m-10-10 10 10-10 10" stroke-linejoin="round" stroke-width="3"/>
+        {% endif %}
+    </svg>
+    <h2 tabindex="-1">{{ heading }}</h2>
+    {% if detail and detail != heading %}
+        <div class="auth-countdown-detail">{{ detail }}</div>
+    {% endif %}
+    <div role="timer" data-countdown="{{ countdown_text }}" data-interval="{{ interval }}"></div>
+    <div class="auth-countdown-actions">
+        {% if has_cancel %}
+            <a href="{{ cancel_url }}" class="auth-countdown-secondary">{% trans 'Cancel' %}</a>
+        {% elif retry_client %}
+            <button type="button" class="auth-countdown-secondary" onclick="handleRedirect()">{% trans 'Retry' %}</button>
+        {% endif %}
+        <a href="{{ redirect_url }}" data-countdown-target>
+            {{ confirm_button }}
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                 stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 10h14m-6-6 6 6-6 6"/>
+            </svg>
+        </a>
+    </div>
+</div>

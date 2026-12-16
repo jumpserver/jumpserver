@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import CharField, F
+from django.db.models import CharField, F, QuerySet
 from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Cast
 from django.shortcuts import get_object_or_404
@@ -365,6 +365,7 @@ class AgentComponentAPI(APIView):
 class AgentAuditAPI(GenericAPIView):
     permission_classes = [IsValidUser, RBACPermission]
     kind = 'sessions'
+    session_display_fields = ('asset_name', 'asset_address', 'account_name')
     filter_backends = [
         AgentAuditFilterBackend,
         SearchFilter,
@@ -385,9 +386,9 @@ class AgentAuditAPI(GenericAPIView):
         return AgentSessionAuditFilterSet if self.kind == 'sessions' else AgentActionAuditFilterSet
 
     @property
-    def search_fields(self):
+    def search_fields(self) -> list[str]:
         fields = ['id', 'user_display', 'client_id', 'asset_id', 'account', 'protocol', 'status']
-        return fields if self.kind == 'sessions' else fields + ['kind']
+        return [*fields, *self.session_display_fields] if self.kind == 'sessions' else fields + ['kind']
 
     @property
     def ordering_fields(self):
@@ -412,12 +413,16 @@ class AgentAuditAPI(GenericAPIView):
             AgentSessionAuditSerializer if self.kind == 'sessions' else AgentActionAuditSerializer
         )
 
-    def get_queryset(self):
+    def get_queryset(self) -> QuerySet[AgentSession | AgentAction]:
         model = AgentSession if self.kind == 'sessions' else AgentAction
         path = 'requested' if self.kind == 'sessions' else 'session__requested'
         queryset = service.audit_queryset(self.request.user, model).select_related('application')
         if self.kind == 'actions':
             queryset = queryset.select_related('session')
+        else:
+            queryset = queryset.alias(**{
+                field: KeyTextTransform(field, path) for field in self.session_display_fields
+            })
         return queryset.annotate(
             client_id=F('application__client_id'),
             **{field: Cast(KeyTextTransform(field, path), CharField())

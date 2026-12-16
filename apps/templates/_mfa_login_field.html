@@ -1,22 +1,24 @@
 {% load i18n %}
 {% load static %}
 
-<select id="mfa-select" name="mfa_type" class="form-control select-con" autocomplete="off"
-        onchange="selectChange(this.value)"
->
-    {% for backend in mfa_backends %}
-    <option value="{{ backend.name }}"
-            data-needs-bind="{% if backend.name == 'otp' and not backend.is_active %}true{% else %}false{% endif %}"
-            {% if not backend.is_active and backend.name != 'otp' %} disabled {% endif %}
+<div class="mfa-method">
+    <label class="control-label" for="mfa-select">{% trans 'MFA type' %}</label>
+    <select id="mfa-select" name="mfa_type" class="form-control select-con" autocomplete="off"
+            onchange="selectChange(this.value)"
     >
-        {{ backend.display_name }}
-    </option>
-    {% endfor %}
-</select>
-<div class="mfa-div">
+        {% for backend in mfa_backends %}
+        <option value="{{ backend.name }}"
+                data-needs-bind="{% if backend.name == 'otp' and not backend.is_active %}true{% else %}false{% endif %}"
+                {% if not backend.is_active and backend.name != 'otp' %} disabled {% endif %}
+        >
+            {{ backend.display_name }}
+        </option>
+        {% endfor %}
+    </select>
+</div>
+<div class="mfa-div" hidden>
     {% for backend in mfa_backends %}
-    <div id="mfa-{{ backend.name }}" class="mfa-field
-            {% if backend.challenge_required %}challenge-required{% endif %}"
+    <div id="mfa-{{ backend.name }}" class="mfa-field"
          style="display: none"
     >
         {% if backend.name == 'radius_push' %}
@@ -28,38 +30,33 @@
         {% elif backend.name == 'otp' and not backend.is_active %}
         <small class="text-muted">{% trans 'Enable OTP' %}</small>
         {% elif backend.has_code %}
-        <input type="text" class="form-control input-style"
-               placeholder="{{ backend.placeholder }}"
-               autocomplete="off"
-        >
-        {% if backend.challenge_required %}
-        <button class="btn btn-primary full-width btn-challenge"
-                type='button' onclick="sendChallengeCode(this)"
-        >
-            {% trans 'Send' %}
-        </button>
-        {% endif %}
+        <label class="control-label" for="code-{{ backend.name }}">{{ backend.placeholder }}</label>
+        <div{% if backend.challenge_required %} class="challenge-row"{% endif %}>
+            <input type="text" class="form-control input-style" id="code-{{ backend.name }}"
+                   autocomplete="one-time-code">
+            {% if backend.challenge_required %}
+                <button class="btn btn-challenge" type="button" onclick="sendChallengeCode(this)">
+                    {% trans 'Send' %}
+                </button>
+            {% endif %}
+        </div>
         {% endif %}
     </div>
     {% endfor %}
 </div>
 
 <style>
-    .input-style {
-        width: 100%;
-        display: inline-block;
+    .mfa-method, .mfa-div {
+        min-width: 0;
+        min-height: var(--login-control-height);
     }
 
-    .challenge-required .input-style {
-        width: calc(100% - 104px);
-        display: inline-block;
+    .mfa-field > small {
+        display: flex;
+        align-items: center;
+        min-height: var(--login-control-height);
     }
 
-    .btn-challenge {
-        width: 100px !important;
-        height: 100%;
-        vertical-align: top;
-    }
 </style>
 <script>
     const preferMFAKey = 'mfaPrefer'
@@ -92,7 +89,12 @@
 
     $(document).ready(function () {
         const mfaSelectRef = document.getElementById('mfa-select');
-        const preferMFA = localStorage.getItem(preferMFAKey);
+        let preferMFA = null;
+        try {
+            preferMFA = localStorage.getItem(preferMFAKey);
+        } catch {
+            // Use the default method when browser storage is blocked.
+        }
         const preferMFAOption = getMFAOption(mfaSelectRef, preferMFA)
 
         if (preferMFAOption && !preferMFAOption.disabled && !optionNeedsBind(preferMFAOption)) {
@@ -115,18 +117,24 @@
     })
 
     function selectChange(name, onLoad) {
+        const currentMFAField = $('#mfa-' + name)
         $('.mfa-field').hide()
-        $('#mfa-' + name).show()
-        if (!onLoad) {
-            localStorage.setItem(preferMFAKey, name)
-        }
-
+        currentMFAField.show()
+        $('.mfa-div').prop('hidden', currentMFAField.children().length === 0)
         $('.input-style').each(function (i, ele) {
             $(ele).prop('disabled', true).removeAttr('name')
         })
 
-        const currentMFAInputRef = $('#mfa-' + name + ' .input-style')
+        const currentMFAInputRef = currentMFAField.find('.input-style')
         currentMFAInputRef.prop('disabled', false).attr('name', 'code')
+
+        if (!onLoad) {
+            try {
+                localStorage.setItem(preferMFAKey, name)
+            } catch {
+                // A full or read-only store must not prevent verification.
+            }
+        }
 
         // 登录页时，不应该默认focus
         const usernameRef = $('input[name="username"]')
@@ -150,7 +158,7 @@
             currentBtn.disabled = true
 
             const interval = setInterval(function () {
-                currentBtn.innerHTML = `{% trans 'Wait: ' %} ${time}`;
+                currentBtn.innerHTML = `<span>{% trans 'Wait: ' %}</span> ${time}`;
                 time -= 1
 
                 if (time === 0) {

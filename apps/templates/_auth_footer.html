@@ -1,0 +1,23 @@
+{% load static i18n %}
+{% if INTERFACE.footer_content or not XPACK_ENABLED and COPYRIGHT %}
+<footer class="auth-page-footer" aria-label="{% trans 'Page footer' %}">
+    {% if not XPACK_ENABLED and COPYRIGHT %}
+        <div>{% include '_copyright.html' %}</div>
+    {% endif %}
+    {% if INTERFACE.footer_content %}
+        <div id="markdown-output" class="markdown-footer">{{ INTERFACE.footer_content|force_escape }}</div>
+        <script src="{% static 'js/plugins/markdown-it.min.js' %}"></script>
+        <script>
+            (function () {
+                const footer = document.getElementById('markdown-output');
+                const markdown = window.markdownit({html: false, linkify: true, typographer: true, breaks: true});
+                footer.innerHTML = markdown.render(footer.textContent.trim());
+                footer.querySelectorAll('a').forEach(link => {
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                });
+            })();
+        </script>
+    {% endif %}
+</footer>
+{% endif %}

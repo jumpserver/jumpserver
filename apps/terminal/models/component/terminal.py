@@ -23,6 +23,7 @@ class TerminalStatusMixin:
     id: str
     type: str
     ALIVE_KEY = 'TERMINAL_ALIVE_{}'
+    OFFLINE_NOTICE_KEY = 'TERMINAL_OFFLINE_NOTICE_{}'
     status_set: models.Manager
 
     @lazyproperty
@@ -39,9 +40,11 @@ class TerminalStatusMixin:
         key = self.ALIVE_KEY.format(self.id)
         return cache.get(key, False)
 
-    def set_alive(self, ttl=60 * 3):
+    def set_alive(self, ttl: int = 60 * 3) -> None:
         key = self.ALIVE_KEY.format(self.id)
         cache.set(key, True, ttl)
+        # 两次巡检之间恢复过心跳，下一次离线也应立即提醒。
+        cache.delete(self.OFFLINE_NOTICE_KEY.format(self.id))
 
 
 class StorageMixin:

@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 #
+from django.http import HttpResponseRedirect
+from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
 from django.utils.crypto import constant_time_compare
 from common.utils import FlashMessageUtil
@@ -8,9 +10,13 @@ from common.utils import safe_next_url
 
 class FlashMessageMixin:
     @staticmethod
-    def get_response(redirect_url='', title='', msg='', m_type='message', interval=5):
+    def get_response(
+        redirect_url: str = '', title: str | Promise = '', msg: str | Promise = '',
+        m_type: str = 'message', interval: int = 5,
+    ) -> HttpResponseRedirect:
         message_data = {
             'title': title,
+            'success': m_type == 'success',
             'interval': interval,
             'redirect_url': safe_next_url(redirect_url),
         }
@@ -26,11 +32,10 @@ class FlashMessageMixin:
     def get_failed_response(self, redirect_url, title, msg, interval=10):
         return self.get_response(redirect_url, title, msg, 'error', interval)
 
-    def get_verify_state_failed_response(self, redirect_uri):
-        msg = _(
-            "For your safety, automatic redirection login is not supported on the client."
-            " If you need to open it in the client, please log in again")
-        return self.get_failed_response(redirect_uri, msg, msg)
+    def get_verify_state_failed_response(self, redirect_uri: str | None) -> HttpResponseRedirect:
+        title = _('Unable to sign in automatically')
+        msg = _('For your security, sign in to the client again.')
+        return self.get_failed_response(redirect_uri, title, msg)
 
     def verify_state_with_session_key(self, session_key):
         state = self.request.GET.get('state')

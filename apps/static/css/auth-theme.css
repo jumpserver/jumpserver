@@ -8,6 +8,11 @@
     --auth-surface-hover: #eef0f2;
     --auth-input-bg: #ffffff;
     --auth-input-disabled-bg: #f7f7f7;
+    --login-form-width: 386px;
+    --login-form-gap: 24px;
+    --login-card-padding: max(16px, (100% - var(--login-form-width)) / 2);
+    --login-control-radius: 5px;
+    --login-control-height: 38px;
     --auth-border: #e5e6e7;
     --auth-border-strong: #d4d8dd;
     --auth-border-subtle: #eff0f1;
@@ -50,12 +55,6 @@ html[data-theme="dark"] {
     align-items: center;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     z-index: 1050;
-}
-
-.auth-theme-switcher--floating {
-    position: fixed;
-    top: 16px;
-    right: 16px;
 }
 
 .auth-theme-switcher--inline {
@@ -185,34 +184,78 @@ html[data-theme="dark"] {
     visibility: visible;
 }
 
-/* Utility layout hooks */
-.login-header-actions {
-    display: inline-flex;
+/* Shared header for the steps after the login form. */
+.auth-page-header {
+    box-sizing: border-box;
+    display: flex;
     align-items: center;
-    gap: 6px;
-    float: right;
+    align-self: start;
+    justify-content: space-between;
+    flex: none;
+    gap: 16px;
+    width: 100%;
+    padding: 12px clamp(16px, 6vw, 72px);
+    background: var(--auth-surface);
+    color: var(--auth-text);
+    border-bottom: 1px solid var(--auth-border);
+    line-height: 1.4;
+}
+
+.auth-page-header .logo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.auth-page-header .logo img {
+    display: block;
+    object-fit: contain;
+}
+
+.auth-page-header .logo span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 21px;
+    font-weight: 400;
 }
 
 .without-nav-header-actions {
     display: flex;
     align-items: center;
+    flex: none;
     gap: 12px;
+    font-size: 12px;
 }
 
-body > header .auth-theme-switcher,
-body > header .auth-theme-menu {
-    float: none;
-    font-size: 13px;
+.auth-page-header a {
+    flex: none;
+    color: inherit;
+    text-decoration: none;
 }
 
-body > header .auth-theme-switcher {
-    padding-top: 0;
+html[data-theme="dark"] .auth-page-header a {
+    color: var(--auth-text-secondary);
 }
 
-body > header .auth-theme-menu {
-    padding: 4px;
+.auth-page-header a:hover,
+html[data-theme="dark"] .auth-page-header a:hover {
+    color: var(--primary-color, #1ab394);
 }
 
+@media (max-width: 540px), (max-height: 750px) {
+    .auth-page-header .logo img {
+        width: 32px;
+        height: 32px;
+    }
+
+    .auth-page-header .logo span {
+        font-size: 16px;
+    }
+}
+
+/* Utility layout hooks */
 .otp-qr-box {
     display: inline-block;
     border-radius: 8px;
@@ -286,15 +329,157 @@ html[data-theme="dark"] .form-group.required .control-label:after {
     color: var(--auth-danger);
 }
 
-html[data-theme="dark"] .markdown-footer {
+/* ── Cards, surfaces, and layout containers ────────────────────────────────── */
+
+.auth-page-column {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0;
+}
+
+.auth-page-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr auto 1fr;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+}
+
+.auth-page-shell {
+    grid-row: 2;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: var(--auth-card-width, 552px);
+    margin: 0 auto;
+    padding: 24px 16px;
+}
+
+.auth-page-card {
+    min-height: min(312px, 70vh);
+    align-content: center;
+}
+
+.auth-page-shell .auth-page-card {
+    box-sizing: border-box;
+    padding: 32px var(--login-card-padding);
+    background: var(--auth-surface);
+    border: 0;
+    border-radius: 12px;
+    color: var(--auth-text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.auth-page-card > h2 {
+    margin: 0 0 var(--login-form-gap);
+    font-size: 24px;
+    font-weight: 400;
+}
+
+.auth-page-card > h2:empty {
+    display: none;
+}
+
+.auth-page-footer {
+    grid-row: 3;
+    align-self: end;
+    flex: none;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 8px 16px;
+    color: var(--auth-text-muted);
+    font-size: 13px;
+    line-height: 1.4;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+.auth-page-column > .auth-page-footer {
+    margin-top: auto;
+}
+
+.markdown-footer {
+    max-width: 520px;
+    margin-inline: auto;
     color: var(--auth-text-secondary);
 }
 
-html[data-theme="dark"] .markdown-footer a {
-    color: var(--auth-link);
+.auth-page-footer .markdown-footer p {
+    margin: 0;
+    color: inherit;
+    font-size: inherit;
 }
 
-/* ── Cards, surfaces, and layout containers ────────────────────────────────── */
+.markdown-footer a {
+    color: var(--auth-link);
+    text-decoration: none;
+}
+
+.markdown-footer a:hover {
+    text-decoration: underline;
+}
+
+.auth-actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 8px;
+}
+
+@media (max-width: 480px) {
+    .auth-actions {
+        grid-auto-flow: row;
+    }
+}
+
+.auth-page-card .form-group,
+.auth-page-card > p {
+    margin-bottom: var(--login-form-gap);
+}
+
+.auth-page-card > .alert {
+    margin-bottom: var(--login-form-gap);
+    text-wrap: balance;
+}
+
+.auth-page-card .btn-primary,
+.auth-page-card .btn-default,
+.btn-transparent {
+    display: inline-block;
+    width: 100%;
+    min-height: var(--login-control-height);
+    padding: 8px 30px;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 20px;
+    letter-spacing: 1px;
+    text-align: center;
+    text-transform: uppercase;
+    border-radius: var(--login-control-radius);
+    white-space: normal;
+}
+
+.auth-actions .btn {
+    padding-inline: 10px;
+}
+
+.auth-page-card .btn-primary,
+.btn-transparent {
+    background-color: var(--primary-color);
+    border: 1px solid var(--primary-color);
+    color: #fff;
+}
+
+.auth-page-card .btn-primary:is(:hover, :focus),
+.btn-transparent:is(:hover, :focus) {
+    background-color: color-mix(in srgb, var(--primary-color) 90%, black);
+    border-color: transparent;
+    color: #fff;
+    text-decoration: none;
+}
 
 html[data-theme="dark"] .ibox-content {
     background-color: var(--auth-surface);
@@ -309,67 +494,43 @@ html[data-theme="dark"] .login-content {
 }
 
 html[data-theme="dark"] .left-form-box {
-    background-color: var(--auth-surface);
     border-right-color: var(--auth-border);
     color: var(--auth-text);
 }
 
 html[data-theme="dark"] .right-image-box {
     background-color: #141b23;
-    overflow: hidden;
 }
 
-html[data-theme="dark"] .right-image[data-default-login-image="true"] {
-    filter: invert(0.905) hue-rotate(180deg) saturate(1.1) contrast(1.02);
+.default-login-image {
+    width: 100%;
+    aspect-ratio: 1;
+    background: url("../img/login_image.png") center / contain no-repeat;
 }
 
-html[data-theme="dark"] .right-image:not([data-default-login-image="true"]) {
+html[data-theme="dark"] .default-login-image {
+    position: relative;
+    background-image: url("../img/login_image_dark.webp");
+}
+
+html[data-theme="dark"] .default-login-image::before {
+    content: "";
+    position: absolute;
+    top: 7%;
+    right: 10%;
+    width: 33%;
+    aspect-ratio: 197 / 39;
+    background-color: #24957d;
+    -webkit-mask: url("../img/logo_text_white.svg") center / contain no-repeat;
+    mask: url("../img/logo_text_white.svg") center / contain no-repeat;
+}
+
+html[data-theme="dark"] .right-image {
     filter: brightness(0.88) contrast(1.04);
 }
 
 html[data-theme="dark"] .jms-title {
     color: var(--auth-text);
-}
-
-html[data-theme="dark"] .login-page-language {
-    color: var(--auth-text-secondary) !important;
-}
-
-html[data-theme="dark"] .login-page-language:hover,
-html[data-theme="dark"] .login-page-language:focus,
-html[data-theme="dark"] .nav > li > a.login-page-language:hover,
-html[data-theme="dark"] .nav > li > a.login-page-language:focus,
-html[data-theme="dark"] .nav .open > a.login-page-language,
-html[data-theme="dark"] .nav .open > a.login-page-language:hover,
-html[data-theme="dark"] .nav .open > a.login-page-language:focus {
-    background-color: transparent !important;
-    color: var(--auth-text) !important;
-}
-
-html[data-theme="dark"] .more-methods-title {
-    color: var(--auth-text-secondary);
-}
-
-html[data-theme="dark"] .more-methods-title:before,
-html[data-theme="dark"] .more-methods-title:after {
-    border-color: var(--auth-border);
-}
-
-html[data-theme="dark"] .more-login-item {
-    border-right-color: var(--auth-border);
-    color: var(--auth-text-secondary);
-}
-
-html[data-theme="dark"] .more-login-item:hover {
-    color: var(--auth-text);
-}
-
-html[data-theme="dark"] .more-login-item img {
-    background-color: rgba(255, 255, 255, 0.92);
-    border-radius: 3px;
-    padding: 1px;
-    box-sizing: content-box;
-    vertical-align: middle;
 }
 
 html[data-theme="dark"] .login-footer,
@@ -390,6 +551,158 @@ html[data-theme="dark"] .footer-item a {
 }
 
 /* ── Forms, inputs, selects, and autofill ──────────────────────────────────── */
+
+.auth-page-card label:not(.sr-only),
+.auth-login-page .control-label:not(.sr-only) {
+    display: block;
+    margin: 0 0 6px;
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 500;
+    color: var(--auth-text);
+    text-align: left;
+}
+
+.auth-login-page .form-control,
+.auth-page-card .form-control {
+    width: 100%;
+    min-width: 0;
+    height: var(--login-control-height);
+    padding: 6px 12px;
+    border-radius: var(--login-control-radius);
+    text-align: left;
+    text-overflow: ellipsis;
+}
+
+.auth-page-card textarea.form-control {
+    height: auto;
+}
+
+.auth-login-page .form-control:enabled:not([readonly]):hover,
+.auth-page-card .form-control:enabled:not([readonly]):hover {
+    border-color: var(--primary-color);
+}
+
+input.form-control,
+textarea.form-control,
+select.form-control {
+    background-clip: padding-box;
+}
+
+.password-field {
+    position: relative;
+}
+
+.password-field .form-control {
+    padding-right: 50px;
+}
+
+.password-field input::-ms-reveal {
+    display: none;
+}
+
+.password-toggle {
+    position: absolute;
+    inset: 3px 3px 3px auto;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--auth-text);
+    cursor: pointer;
+}
+
+.password-toggle:hover {
+    background-color: var(--auth-surface-subtle);
+}
+
+.password-toggle:focus-visible {
+    outline: 1px solid var(--primary-color);
+}
+
+.password-toggle[aria-pressed="false"] .password-toggle-slash {
+    display: none;
+}
+
+select.form-control:enabled:not([multiple]) {
+    cursor: pointer;
+}
+
+select.form-control:not([multiple]) {
+    appearance: none;
+    padding-right: 34px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238f959e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 6 5 5 5-5'/%3E%3C/svg%3E");
+    background-size: 14px;
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+}
+
+@media (forced-colors: active) {
+    select.form-control:not([multiple]) {
+        appearance: auto;
+        background-image: none;
+    }
+}
+
+.captcha-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.captcha-input {
+    min-width: 0;
+    flex: 1;
+}
+
+.captcha-input input[type="text"] {
+    width: 100%;
+    height: var(--login-control-height);
+    border-radius: var(--login-control-radius);
+    text-overflow: ellipsis;
+}
+
+.captcha-row .captcha {
+    width: min(45%, 180px);
+    height: var(--login-control-height);
+    border-radius: var(--login-control-radius);
+    cursor: pointer;
+}
+
+.challenge-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(35%, 76px);
+    gap: 8px;
+}
+
+.challenge-row .btn-challenge {
+    display: flex;
+    min-height: var(--login-control-height);
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding-inline: 4px;
+    font-size: 12px;
+    font-weight: 400;
+    color: color-mix(in srgb, var(--primary-color) 68%, var(--auth-text));
+    background: color-mix(in srgb, var(--primary-color) 8%, var(--auth-surface));
+    border: 1px solid color-mix(in srgb, var(--primary-color) 45%, var(--auth-border));
+    border-radius: var(--login-control-radius);
+    font-variant-numeric: tabular-nums;
+}
+
+.challenge-row .btn-challenge:is(:hover, :focus-visible):enabled {
+    border-color: var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 14%, var(--auth-surface));
+}
+
+.btn-challenge span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 
 html[data-theme="dark"] form label {
     color: var(--auth-text-secondary);
@@ -417,7 +730,7 @@ html[data-theme="dark"] .form-input input::placeholder {
 html[data-theme="dark"] .form-control:hover,
 html[data-theme="dark"] .contact-form input:hover,
 html[data-theme="dark"] .contact-form textarea:hover {
-    border-color: var(--auth-border-strong);
+    border-color: var(--primary-color, #1ab394);
 }
 
 html[data-theme="dark"] .form-control:focus,
@@ -427,7 +740,7 @@ html[data-theme="dark"] .form-input input:focus {
     background-color: var(--auth-input-bg);
     border-color: var(--primary-color, #1ab394) !important;
     color: var(--auth-text);
-    box-shadow: 0 0 0 2px rgba(26, 179, 148, 0.2);
+    box-shadow: none;
 }
 
 html[data-theme="dark"] .form-control[disabled],
@@ -484,11 +797,26 @@ html[data-theme="dark"] .input-group .input-group-btn .btn-secondary:focus {
 
 html[data-theme="dark"] .captcha {
     border: 1px solid var(--auth-border);
-    border-radius: 4px;
+    border-radius: var(--login-control-radius);
     filter: brightness(0.92) contrast(1.05);
 }
 
 /* ── Buttons ───────────────────────────────────────────────────────────────── */
+
+:is(.auth-login-page, .auth-page-header, .auth-page-card, .mfa-setting-card) :is(a, button, .btn) {
+    -webkit-tap-highlight-color: transparent;
+}
+
+:is(.auth-login-page, .auth-page-header, .auth-page-card, .mfa-setting-card) :is(a, .btn, .btn-transparent):is(:focus, :active) {
+    outline: none;
+    box-shadow: none;
+}
+
+:is(.auth-login-page, .auth-page-header, .auth-page-card, .mfa-setting-card) :is(a, .btn, .btn-transparent):focus-visible {
+    /* Override the global .btn:focus reset in style.css for keyboard navigation. */
+    outline: 2px solid var(--primary-color, #1ab394) !important;
+    outline-offset: 2px;
+}
 
 html[data-theme="dark"] .btn-primary,
 html[data-theme="dark"] .btn-transparent,
@@ -621,7 +949,7 @@ html[data-theme="dark"] .alert-info {
     color: #90ccf8;
 }
 
-html[data-theme="dark"] .alert.alert-msg {
+.auth-page-card .alert.alert-msg {
     background-color: var(--auth-surface-subtle);
     border-color: var(--auth-border);
     color: var(--auth-text);
@@ -662,12 +990,6 @@ html[data-theme="dark"] #id_password_rules {
 }
 
 /* ── UKey login page ───────────────────────────────────────────────────────── */
-
-html[data-theme="dark"] .ukey-login-box {
-    background-color: var(--auth-surface);
-    border: 1px solid var(--auth-border);
-    box-shadow: var(--auth-shadow);
-}
 
 html[data-theme="dark"] .ukey-login-box h3 {
     color: var(--auth-text);
@@ -722,25 +1044,7 @@ html[data-theme="dark"] .other-login a:hover {
     color: var(--auth-text);
 }
 
-/* ── Without-nav header, OTP binding, MFA settings, & Resource download ────── */
-
-html[data-theme="dark"] body > header {
-    background-color: var(--auth-surface);
-    border-bottom: 1px solid var(--auth-border);
-    color: var(--auth-text);
-}
-
-html[data-theme="dark"] body > header a {
-    color: var(--auth-text-secondary);
-}
-
-html[data-theme="dark"] body > header a:hover {
-    color: var(--primary-color, #1ab394);
-}
-
-html[data-theme="dark"] footer {
-    color: var(--auth-text-muted);
-}
+/* ── OTP binding, MFA settings, & Resource download ──────────────────────── */
 
 html[data-theme="dark"] .verify {
     color: var(--auth-text-secondary);
@@ -845,46 +1149,11 @@ html[data-theme="dark"] .agent-session-management {
     border-top-color: var(--auth-border);
 }
 
-/* ── OAuth2 Agent Authorize page ───────────────────────────────────────────── */
-
-html[data-theme="dark"] body.auth-oauth-page {
-    background-color: var(--auth-bg);
-    color: var(--auth-text);
-}
-
-html[data-theme="dark"] .auth-oauth-page .block-center {
-    background-color: var(--auth-surface);
-    border: 1px solid var(--auth-border);
-    border-radius: 6px;
-    box-shadow: var(--auth-shadow);
-    color: var(--auth-text);
-}
-
-html[data-theme="dark"] .auth-oauth-page .block-center-heading {
-    color: var(--auth-text);
-}
-
-html[data-theme="dark"] .auth-oauth-page .btn:not(.btn-primary) {
-    background-color: var(--auth-surface-subtle);
-    background-image: none;
-    border-color: var(--auth-border-strong);
-    color: var(--auth-text);
-    text-shadow: none;
-}
-
-html[data-theme="dark"] .auth-oauth-page .btn:not(.btn-primary):hover {
-    background-color: var(--auth-surface-hover);
-}
-
-html[data-theme="dark"] .auth-oauth-page .btn-primary {
-    background-color: var(--primary-color, #1ab394);
-    background-image: none;
-    border-color: var(--primary-color, #1ab394);
-    color: #ffffff;
-    text-shadow: none;
-}
-
 /* ── Legal / Agreement / Privacy Policy pages ──────────────────────────────── */
+
+.auth-legal-page {
+    overflow-wrap: anywhere;
+}
 
 html[data-theme="dark"] body.auth-legal-page {
     background-color: var(--auth-bg) !important;
