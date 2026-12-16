@@ -337,7 +337,7 @@ class AgentComponentAPI(APIView):
                             action.save(update_fields=['status', 'date_started'])
                             service.notify_action_warning(action)
                         return {**service.action_data(action), 'claimed': claimed}
-            result = service.action_data(action)
+            result = service.action_data(action, include_connection_links=self.operation == 'get')
             if self.operation == 'get':
                 offset = service.integer(data.get('offset', 0), 'offset', 0, 1000000)
                 limit = service.integer(data.get('limit', 16), 'limit', 1, 32)
