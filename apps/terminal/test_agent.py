@@ -1736,8 +1736,10 @@ class AgentBoundaryTests(TestCase):
         service.refresh_connection_status(session)
         self.assertTrue(ticket.has_current_assignee(self.auditor))
         query = {'context_token': principal['context_token'], 'session_id': created['id']}
+        page = agent_queries.query(self.node, 'sessions/list', {'context_token': principal['context_token']})
         for result in (
             first_level, service.session_data(session),
+            next(row for row in page['results'] if row['session_id'] == created['id']),
             agent_queries.query(self.node, 'sessions/get', query),
             agent_queries.query(self.node, 'actions/list', query)['results'][0],
             AgentComponentAPI(operation='get').action_operation(

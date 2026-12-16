@@ -1,6 +1,6 @@
 """Read-only recovery, scoped to the component and current OAuth principal."""
 from django.shortcuts import get_object_or_404
-from django.db.models import Exists, OuterRef, Prefetch, Q, QuerySet
+from django.db.models import Exists, OuterRef, Prefetch, Q, QuerySet, prefetch_related_objects
 from django.utils import timezone
 from oauth2_provider.models import get_access_token_model
 from rest_framework.exceptions import ValidationError
@@ -43,10 +43,6 @@ def scoped_queryset(
         if model is AgentSession:
             queryset = queryset.prefetch_related(
                 Prefetch(
-                    'connection_token',
-                    queryset=ConnectionToken.objects.only('id', 'from_ticket_id', 'acl_context', 'date_expired'),
-                ),
-                Prefetch(
                     'actions',
                     queryset=AgentAction.objects.filter(kind='connect_asset'),
                     to_attr='connect_actions',
@@ -55,6 +51,15 @@ def scoped_queryset(
         else:
             queryset = queryset.select_related('session__user', 'session__application')
     return queryset
+
+
+def prefetch_pending_tokens(sessions: list[AgentSession]) -> None:
+    pending = [s for s in sessions if s.status == 'awaiting_approval' and s.connection_token_id]
+    if not pending:
+        return
+    with tmp_to_root_org():
+        tokens = ConnectionToken.objects.only('id', 'from_ticket_id', 'acl_context', 'date_expired')
+        prefetch_related_objects(pending, Prefetch('connection_token', queryset=tokens))
 
 
 def public_session(session: AgentSession, *, capabilities: bool = False) -> dict:
@@ -89,7 +94,7 @@ def public_action(action: AgentAction) -> dict:
     return result
 
 
-def query(node, operation, data):
+def query(node: Terminal, operation: str, data: dict) -> dict:
     sessions = operation.startswith('sessions/')
     listing = operation.endswith('/list')
     allowed = ('context_token', 'session_id', 'idempotency_key')
@@ -127,9 +132,12 @@ def query(node, operation, data):
         if data.get('status'):
             queryset = queryset.filter(status=service.text_field(data['status'], 'status', 32))
         rows = list(queryset.order_by('-date_created', '-id')[offset:offset + limit + 1])
+        page = rows[:limit]
+        if sessions:
+            prefetch_pending_tokens(page)
         serialize = public_session if sessions else public_action
         return {
-            'results': [serialize(row) for row in rows[:limit]],
+            'results': [serialize(row) for row in page],
             'next_offset': offset + limit if len(rows) > limit else None,
             'has_more': len(rows) > limit,
         }
