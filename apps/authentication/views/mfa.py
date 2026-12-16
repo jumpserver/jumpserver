@@ -3,6 +3,7 @@
 
 from __future__ import unicode_literals
 
+from django.http import HttpResponse
 from django.shortcuts import redirect, reverse
 from django.utils.translation import gettext as _
 from django.views.generic.edit import FormView
@@ -62,18 +63,7 @@ class UserLoginMFAView(mixins.AuthMixin, FormView):
         otp_backend = user.get_mfa_backend_by_type(MFAType.OTP.value)
         return otp_backend and not otp_backend.is_active()
 
-    def _handle_inactive_otp(self, form, user):
-        self.request.session[OTP_BIND_AFTER_MFA_SESSION_KEY] = 1
-        if not self._has_active_mfa_except_otp(user):
-            return redirect(_otp_enable_url(self.request))
-
-        form.add_error(
-            'code',
-            _('Please verify an active MFA before binding OTP.')
-        )
-        return super().form_invalid(form)
-
-    def form_valid(self, form):
+    def form_valid(self, form: forms.UserCheckOtpCodeForm) -> HttpResponse:
         code = form.cleaned_data.get('code')
         mfa_type = form.cleaned_data.get('mfa_type')
         try:
@@ -85,12 +75,16 @@ class UserLoginMFAView(mixins.AuthMixin, FormView):
             form.add_error('code', _('Use Send push to verify your sign-in.'))
             return super().form_invalid(form)
 
+        if self._is_inactive_otp(user, mfa_type):
+            if not self._has_active_mfa_except_otp(user):
+                return redirect(_otp_enable_url(self.request))
+            # A stale sign-in form must not start enrollment after another method succeeds.
+            form.add_error('code', _('The MFA type ({}) is not enabled').format(MFAType.OTP.label))
+            return super().form_invalid(form)
+
         attempt = MFARadiusPush.login_attempt(self.request, user)
         if attempt:
             attempt.cancel()
-
-        if self._is_inactive_otp(user, mfa_type):
-            return self._handle_inactive_otp(form, user)
 
         if mfa_type == MFAType.Face:
             return redirect(reverse('authentication:login-face-capture'))

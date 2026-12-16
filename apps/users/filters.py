@@ -86,14 +86,16 @@ class UserFilter(BaseFilterSet):
         return queryset
 
     def filter_is_blocked(self, queryset: QuerySet[User], name: str, value: bool) -> QuerySet[User]:
-        from users.utils import LoginBlockUtil
-        # LoginBlockUtil stores lowercase keys even for mixed-case usernames.
-        usernames = LoginBlockUtil.get_blocked_usernames()
-        queryset = queryset.alias(block_username=Lower('username'))
+        from users.utils import LoginBlockUtil, MFABlockUtils
+
+        usernames = set(LoginBlockUtil.get_blocked_usernames())
+        usernames.update(MFABlockUtils.get_blocked_usernames())
+        # Both lock types use lowercase cache keys, including for mixed-case LDAP usernames.
+        queryset = queryset.alias(login_username=Lower('username'))
         if value:
-            return queryset.filter(block_username__in=usernames)
-        return queryset.exclude(block_username__in=usernames)
-    
+            return queryset.filter(login_username__in=usernames)
+        return queryset.exclude(login_username__in=usernames)
+
     def filter_is_password_expired(self, queryset, name, value):
         now = timezone.now()
         key = 'date_password_last_updated'

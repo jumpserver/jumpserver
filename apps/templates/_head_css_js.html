@@ -1,13 +1,13 @@
 {% load static %}
 
-<script src="{% static 'js/auth-theme.js' %}"></script>
+<script src="{% static 'js/auth-theme.js' %}?v=2"></script>
 <!-- css file -->
 <link href="{% static 'css/bootstrap.min.css' %}" rel="stylesheet">
 <link href="{% static 'css/font-awesome.min.css' %}" rel="stylesheet">
 <link href="{% static 'css/plugins/toastr/toastr.min.css' %}" rel="stylesheet">
 <link href="{% static 'css/style.css' %}" rel="stylesheet">
 <link href="{% static 'css/plugins/select2/select2.min.css' %}" rel="stylesheet">
-<link href="{% static 'css/auth-theme.css' %}" rel="stylesheet">
+{% include '_auth_stylesheet.html' with stylesheet='css/auth-theme.css' %}
 
 <!-- scripts -->
 <script src="{% static 'js/jquery-3.6.1.min.js' %}"></script>
@@ -23,5 +23,11 @@
   const themeInfo = {{ INTERFACE.theme_info | safe }};
   if (themeInfo && themeInfo.colors && themeInfo.colors['--color-primary']) {
       document.documentElement.style.setProperty('--primary-color', themeInfo.colors['--color-primary']);
+  }
+  // Keep the first frame of Lina consistent with the login screen.
+  try {
+      localStorage.setItem('themeColors', JSON.stringify(themeInfo?.colors || {}));
+  } catch (e) {
+      // The page still works when browser storage is unavailable.
   }
 </script>

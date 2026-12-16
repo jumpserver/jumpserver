@@ -4,7 +4,7 @@
 {% block html_title %}{% blocktrans with vendor=VENDOR %}Download {{ vendor }} Client{% endblocktrans %}{% endblock %}
 {% block body_class %}resource-download{% endblock %}
 {% block custom_head_css_js %}
-    <link href="{% static 'css/resource_download.css' %}" rel="stylesheet">
+    {% include '_auth_stylesheet.html' with stylesheet='css/resource_download.css' %}
 {% endblock %}
 
 {% block body %}

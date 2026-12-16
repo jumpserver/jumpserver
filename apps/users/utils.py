@@ -206,11 +206,14 @@ class BlockUtilBase:
         return bool(cache.get(self.block_key))
 
     @classmethod
-    def get_blocked_usernames(cls):
+    def get_blocked_usernames(cls) -> list[str]:
         prefix = cls.BLOCK_KEY_TMPL.format('')
+        # The login wildcard also matches IP locks, which are not user accounts.
+        ip_prefix = LoginIpBlockUtil.BLOCK_KEY_TMPL.format('')
         return [
             key.removeprefix(prefix)
             for key in cache.keys(cls.BLOCK_KEY_TMPL.format('*'))
+            if not key.startswith(ip_prefix)
         ]
 
 

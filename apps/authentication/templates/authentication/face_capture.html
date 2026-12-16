@@ -2,17 +2,49 @@
 {% load i18n %}
 {% load static %}
 
+{% block html_title %}{% trans 'Face recognition' %}{% endblock %}
+{% block custom_head_css_js %}
+    <style>
+        /* Only the live camera needs a wider card with a narrow inset. */
+        .auth-page-shell:has(#iframe_container:not([hidden])) {
+            --auth-card-width: 520px;
+        }
+
+        .auth-page-card:has(#iframe_container:not([hidden])) {
+            padding: 12px;
+        }
+
+        #face_capture_iframe {
+            display: block;
+            width: 100%;
+            height: clamp(350px, 62vh, 520px);
+            border: 0;
+            border-radius: var(--login-control-radius);
+        }
+    </style>
+{% endblock %}
+
 {% block content %}
 
-    {% if 'code' in form.errors %}
-        <div class="alert  alert-danger" id="messages">
-            <p class="red-fonts">{{ form.code.errors.as_text }}</p>
+    <div id="retry_container" class="auth-status-card" hidden
+         data-failed="{% trans 'Face recognition failed' %}"
+         data-guidance="{% trans 'Face the camera and make sure your face is clearly visible.' %}"
+         data-expired="{% trans 'Face capture expired' %}"
+         data-expired-hint="{% trans 'Start a new capture to complete verification.' %}"
+         data-start-failed="{% trans 'Failed to start face recognition' %}"
+         data-start-hint="{% trans 'Try again later or contact your administrator.' %}"
+         data-form-error="{{ form.code.errors|join:' ' }}">
+        <h2 id="retry_title"></h2>
+        <div id="retry_message" class="auth-status-content" role="alert"></div>
+        <div class="auth-status-actions">
+            <button id="retry_button" type="button" class="btn btn-primary">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 7"/>
+                </svg>
+                {% trans 'Retry' %}
+            </button>
         </div>
-    {% endif %}
-
-    <div id="retry_container" style="text-align: center; margin-top: 20px; display: none;">
-        <p id="retry_message" class="text-muted" style="margin-bottom: 12px;"></p>
-        <button id="retry_button" class="btn btn-primary">{% trans 'Retry' %}</button>
     </div>
 
     <form class="m-t" role="form" method="post" action="" style="display: none">
@@ -20,14 +52,12 @@
         <button id="submit_button" type="submit" style="display: none"></button>
     </form>
 
-    <div id="iframe_container"
-         style="display: none; justify-content: center; align-items: center; height: 520px; width: 100%;">
+    <div id="iframe_container" hidden>
         <iframe
-                title="face capture"
+                title="{% trans 'Face recognition' %}"
                 id="face_capture_iframe"
                 allow="camera"
-                sandbox="allow-scripts allow-same-origin"
-                style="width: 100%; height:100%;border: none;">
+                sandbox="allow-scripts allow-same-origin">
         </iframe>
     </div>
 
@@ -40,6 +70,7 @@
             const sitePrefix = coreIndex > 0 ? window.location.pathname.slice(0, coreIndex) : '';
             const faceCaptureUrl = `${sitePrefix}/luna/facelive/capture`;
             const faceFrame = document.getElementById('face_capture_iframe');
+            const messages = document.getElementById('retry_container').dataset;
             let token = '';
             let statusTimer = null;
             let statusRequestPending = false;
@@ -53,18 +84,19 @@
                 statusRequestPending = false;
             }
 
-            function showRetry(message) {
+            function showRetry(title, message) {
                 stopCheckingStatus();
-                $('#iframe_container').hide();
+                $('#iframe_container').prop('hidden', true);
                 $('#face_capture_iframe').attr('src', 'about:blank');
-                $('#retry_message').text(message || "{% trans 'Face recognition failed' %}");
-                $('#retry_container').show();
+                $('#retry_title').text(title);
+                $('#retry_message').text(message && message !== title ? message : messages.guidance);
+                $('#retry_container').prop('hidden', false);
             }
 
             function createFaceCaptureToken() {
                 stopCheckingStatus();
                 const generation = ++captureGeneration;
-                $('#retry_container').hide();
+                $('#retry_container').prop('hidden', true);
                 $('#retry_message').text('');
                 let prefix = getCookie('SESSION_COOKIE_NAME_PREFIX');
                 if (!prefix || [`""`, `''`].includes(prefix)) {
@@ -83,14 +115,14 @@
                         }
                         token = data.token;
                         $('#face_capture_iframe').attr('src', `${faceCaptureUrl}?token=${encodeURIComponent(token)}`);
-                        $('#iframe_container').css('display', 'flex');
+                        $('#iframe_container').prop('hidden', false);
                         startCheckingStatus(generation, token);
                     },
                     error: function () {
                         if (generation !== captureGeneration) {
                             return;
                         }
-                        showRetry("{% trans 'Failed to start face recognition' %}");
+                        showRetry(messages.startFailed, messages.startHint);
                     }
                 });
             }
@@ -117,7 +149,7 @@
                                 if (data.success) {
                                     $('#submit_button').click();
                                 } else {
-                                    showRetry(data.error_message);
+                                    showRetry(messages.failed, data.error_message);
                                 }
                             }
                         },
@@ -126,7 +158,7 @@
                                 return;
                             }
                             if (error.status === 403 || error.status === 404) {
-                                showRetry("{% trans 'Face capture expired. Please retry.' %}");
+                                showRetry(messages.expired, messages.expiredHint);
                             }
                         },
                         complete: function () {
@@ -142,7 +174,7 @@
             if (active) {
                 createFaceCaptureToken();
             } else {
-                showRetry("{% trans 'Face recognition failed' %}");
+                showRetry(messages.failed, messages.formError);
             }
 
             $('#retry_button').on('click', function () {

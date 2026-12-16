@@ -2,6 +2,7 @@
 #
 import ipaddress
 from datetime import timedelta
+from typing import NotRequired, TypedDict
 from urllib.parse import urljoin, urlparse
 
 from django.conf import settings
@@ -9,7 +10,8 @@ from django.shortcuts import reverse
 from django.urls import resolve, Resolver404
 from django.templatetags.static import static
 from django.utils import timezone
-from django.utils.translation import gettext_lazy as _
+from django.utils.functional import Promise
+from django.utils.translation import get_language, gettext_lazy as _
 from rest_framework.exceptions import ValidationError
 
 from audits.models import UserLoginLog
@@ -19,6 +21,7 @@ from common.utils import get_logger, get_object_or_none
 from common.utils import static_or_direct
 from common.utils.http import is_true
 from common.utils.phone import normalize_phone_number
+from jumpserver.conf import Config
 from users.models import User
 from .notifications import DifferentCityLoginMessage
 
@@ -133,76 +136,90 @@ def check_user_property_is_correct(username, **properties):
     return user
 
 
-def get_auth_methods():
+class AuthMethod(TypedDict):
+    name: str | Promise
+    enabled: bool
+    url: str
+    logo: str
+    auto_redirect: NotRequired[bool]
+
+
+def get_auth_methods() -> list[AuthMethod]:
+    is_chinese = (get_language() or '').startswith('zh')
+    oauth2_logo = settings.AUTH_OAUTH2_LOGO_PATH
+    legacy_logo = 'img/login_oauth2_logo.png'
+    if not oauth2_logo or oauth2_logo in (legacy_logo, f'{settings.STATIC_URL}{legacy_logo}'):
+        oauth2_logo = Config.defaults['AUTH_OAUTH2_LOGO_PATH']
+
     return [
         {
             'name': 'OpenID',
             'enabled': settings.AUTH_OPENID,
             'url': reverse('authentication:openid:login'),
-            'logo': static('img/login_oidc_logo.png'),
+            'logo': static('img/auth/oidc_logo.svg'),
             'auto_redirect': True  # 是否支持自动重定向
         },
         {
             'name': 'CAS',
             'enabled': settings.AUTH_CAS,
             'url': reverse('authentication:cas:cas-login'),
-            'logo': static('img/login_cas_logo.png'),
+            'logo': static('img/auth/cas_logo.svg'),
             'auto_redirect': True
         },
         {
             'name': 'SAML2',
             'enabled': settings.AUTH_SAML2,
             'url': reverse('authentication:saml2:saml2-login'),
-            'logo': static('img/login_saml2_logo.png'),
+            'logo': static('img/auth/saml2_logo.svg'),
             'auto_redirect': True
         },
         {
             'name': settings.AUTH_OAUTH2_PROVIDER,
             'enabled': settings.AUTH_OAUTH2,
             'url': reverse('authentication:oauth2:login'),
-            'logo': static_or_direct(settings.AUTH_OAUTH2_LOGO_PATH),
+            'logo': static_or_direct(oauth2_logo),
             'auto_redirect': True
         },
         {
-            'name': _('WeCom'),
+            'name': _('WeCom') if is_chinese else 'WeChat',
             'enabled': settings.AUTH_WECOM,
             'url': reverse('authentication:wecom-qr-login'),
-            'logo': static('img/login_wecom_logo.png'),
+            'logo': static('img/auth/wecom_logo.svg'),
         },
         {
             'name': _('DingTalk'),
             'enabled': settings.AUTH_DINGTALK,
             'url': reverse('authentication:dingtalk-qr-login'),
-            'logo': static('img/login_dingtalk_logo.png')
+            'logo': static('img/auth/dingtalk_logo.svg')
         },
         {
             'name': _('FeiShu'),
             'enabled': settings.AUTH_FEISHU,
             'url': reverse('authentication:feishu-qr-login'),
-            'logo': static('img/login_feishu_logo.png')
+            'logo': static('img/auth/feishu_logo.svg')
         },
         {
             'name': 'Lark',
             'enabled': settings.AUTH_LARK,
             'url': reverse('authentication:lark-qr-login'),
-            'logo': static('img/login_lark_logo.png')
+            'logo': static('img/auth/lark_logo.svg')
         },
         {
             'name': _('Slack'),
             'enabled': settings.AUTH_SLACK,
             'url': reverse('authentication:slack-qr-login'),
-            'logo': static('img/login_slack_logo.png')
+            'logo': static('img/auth/slack_logo.svg')
         },
         {
-            'name': _("Passkey"),
+            'name': _('Passkey') if is_chinese else 'Passkey',
             'enabled': settings.AUTH_PASSKEY,
             'url': reverse('api-auth:passkey-login'),
-            'logo': static('img/login_passkey.png')
+            'logo': static('img/auth/passkey_logo.svg')
         },
         {
             'name': _('UKey'),
             'enabled': settings.AUTH_UKEY,
             'url': reverse('authentication:ukey:ukey-login'),
-            'logo': static('img/login_ukey.png')
+            'logo': static('img/auth/ukey_logo.svg')
         }
     ]

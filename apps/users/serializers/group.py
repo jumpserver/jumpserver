@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 #
+from collections.abc import Mapping
+
 from django.db import IntegrityError, transaction
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
@@ -61,6 +63,16 @@ class UserGroupSerializer(ResourceLabelsMixin, BulkOrgResourceModelSerializer):
         users_field = self.fields.get('users')
         if users_field:
             users_field.child_relation.queryset = utils.get_current_org_members()
+
+    def to_internal_value(self, data: object) -> dict[str, object]:
+        # ManyRelatedField iterates object keys, so {} would clear the group.
+        if isinstance(data, Mapping) and 'users' in data:
+            field = self.fields.get('users')
+            if field is not None and not isinstance(field.get_value(data), list):
+                raise serializers.ValidationError(
+                    {'users': [_('The users field must be an array.')]}, code='not_a_list',
+                )
+        return super().to_internal_value(data)
 
     def validate_name_conflict(self, validated_data, instance=None):
         name = validated_data.get('name', getattr(instance, 'name', None))

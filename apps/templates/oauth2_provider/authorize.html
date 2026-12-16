@@ -1,0 +1,15 @@
+{% extends "oauth2_provider/authorize.html" %}
+{% block css %}
+    {{ block.super }}
+    {% include '_auth_stylesheet.html' with stylesheet='css/auth-theme.css' %}
+    <style>
+        body { padding: 0; }
+        .auth-page-column { box-sizing: border-box; padding-top: 40px; }
+    </style>
+{% endblock %}
+{% block content %}
+    <div class="auth-page-column">
+        {{ block.super }}
+        {% include '_auth_footer.html' %}
+    </div>
+{% endblock %}

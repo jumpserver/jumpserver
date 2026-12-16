@@ -1,7 +1,8 @@
 {% load static %}
 {% load i18n %}
 <!DOCTYPE html>
-<html>
+{% get_current_language as page_language %}
+<html lang="{{ page_language }}">
 
 <head>
     <meta charset="utf-8">
@@ -11,62 +12,23 @@
 
     {% include '_head_css_js.html' %}
     <link href="{% static "css/jumpserver.css" %}" rel="stylesheet">
-    <script src="{% static "js/jumpserver.js" %}?v=10"></script>
-    <style>
-        .passwordBox {
-            max-width: 560px;
-            margin-bottom: auto;
-            padding: 100px 20px 20px 20px;
-            width: 100%;
-        }
-
-        .ibox-content {
-            padding: 30px;
-        }
-
-        .ibox-context-margin {
-            margin: 20px 0 0 0;
-        }
-
-        body {
-            box-sizing: border-box;
-            min-height: 100%;
-            display: flex;
-            align-items: center;
-            flex-direction: column;
-        }
-
-        .wrapper {
-            margin: auto;
-        }
-    </style>
+    <script src="{% static "js/jumpserver.js" %}?v=13"></script>
+    <link href="{% static 'css/login-style.css' %}?v=8" rel="stylesheet">
     {% block custom_head_css_js %} {% endblock %}
 </head>
 
-<body class=" gray-bg
-    ">
-{% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--floating' %}
-<div class="passwordBox animated fadeInDown">
-    <div class="row">
-        <div class="col-md-12">
-            <div class="ibox-content">
-                <h2 class="font-bold">
-                    {% block title %}{% endblock %}
-                </h2>
-                <div class="ibox-context-margin">
-                    {% block content %} {% endblock %}
-                </div>
-            </div>
-        </div>
+<body class="gray-bg auth-page-layout">
+{% block theme_switcher %}
+    {% include '_auth_header_with_theme_switcher.html' %}
+{% endblock %}
+<main class="passwordBox auth-page-shell">
+    <div class="ibox-content auth-page-card{% block card_class %}{% endblock %}">
+        <h2>{% block title %}{% endblock %}</h2>
+        {% block content %}{% endblock %}
     </div>
-    <hr/>
-    <div class="row">
-        <div class="col-md-12">
-            {% include '_copyright.html' %}
-        </div>
-    </div>
-</div>
-</body>
-{% include '_foot_js.html' %}
+</main>
+{% include '_auth_footer.html' %}
+{% include '_foot_js.html' with jumpserver_js_loaded=True %}
 {% block custom_foot_js %} {% endblock %}
+</body>
 </html>
