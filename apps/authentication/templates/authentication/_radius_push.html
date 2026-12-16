@@ -11,7 +11,10 @@
      data-rate-limited="{% trans 'Wait before sending another push notification.' %}"
      data-failed="{% trans 'Could not verify the push request. Try again.' %}">
     <output id="radius-push-status" aria-live="polite"></output>
-    <button id="radius-push-send" type="button" class="btn btn-primary block full-width">
+    <span id="radius-push-reload" hidden>
+        {% trans 'Could not verify the push request. Try again.' %} <a href="">{% trans 'Refresh' %}</a>
+    </span>
+    <button id="radius-push-send" type="button" class="btn btn-primary block full-width" hidden>
         {% include '_send_icon.html' %} {% trans 'Send push' %}
     </button>
     <button id="radius-push-cancel" type="button" class="btn btn-default block full-width" hidden>

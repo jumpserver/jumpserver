@@ -11,7 +11,8 @@
 
 {% block custom_head_css_js %}
     <style>
-        #radius-push [hidden], #submit_button[hidden] {
+        #radius-push [hidden], #submit_button[hidden],
+        form:has(#mfa-select option[value="radius_push"]:checked) #submit_button {
             display: none !important;
         }
 
@@ -55,6 +56,7 @@
     </form>
     <small class="auth-card-help mfa-help">{% trans "Can't complete verification? Contact your administrator." %}</small>
     {% if radius_push_available %}
-        <script src="{% static 'js/radius-push.js' %}" defer></script>
+        <script src="{% static 'js/radius-push.js' %}?v=2" defer
+                onerror="document.getElementById('radius-push-reload')?.removeAttribute('hidden')"></script>
     {% endif %}
 {% endblock %}
