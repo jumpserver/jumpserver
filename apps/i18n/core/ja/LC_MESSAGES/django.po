@@ -21078,6 +21078,10 @@ msgstr "MFAのリセット"
 msgid "Reset MFA url"
 msgstr "MFAリセットのURL"
 
+#: users/serializers/group.py:73
+msgid "The users field must be an array."
+msgstr "users フィールドには配列を指定してください。"
+
 #: users/serializers/preference/lina.py:25 users/serializers/profile.py:77
 msgid "Language"
 msgstr "言語"

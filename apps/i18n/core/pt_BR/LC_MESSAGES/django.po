@@ -21439,6 +21439,10 @@ msgstr "Reiniciar MFA"
 msgid "Reset MFA url"
 msgstr "URL para redefinir MFA"
 
+#: users/serializers/group.py:73
+msgid "The users field must be an array."
+msgstr "O campo users deve ser um array."
+
 #: users/serializers/preference/lina.py:25 users/serializers/profile.py:77
 msgid "Language"
 msgstr "Idioma"

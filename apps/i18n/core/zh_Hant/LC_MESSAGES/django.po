@@ -20439,6 +20439,10 @@ msgstr "重設 MFA"
 msgid "Reset MFA url"
 msgstr "重置 MFA 網址"
 
+#: users/serializers/group.py:73
+msgid "The users field must be an array."
+msgstr "users 應為陣列"
+
 #: users/serializers/preference/lina.py:25 users/serializers/profile.py:77
 msgid "Language"
 msgstr "語言"
