@@ -4,7 +4,7 @@
 from __future__ import unicode_literals
 
 import os
-from typing import Callable
+from typing import Any, Callable
 from urllib.parse import urlparse, urlsplit, urlunsplit, urlencode
 
 from django.conf import settings
@@ -16,14 +16,13 @@ from django.shortcuts import reverse, redirect
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
 from django.utils.html import format_html
-from django.utils.translation import gettext as _, get_language, get_language_from_request
+from django.utils.translation import gettext as _, get_language_from_request
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.generic.base import TemplateView, RedirectView
 from django.views.generic.edit import FormView
 
-from common.const import Language
 from common.utils import FlashMessageUtil, safe_next_url, get_logger
 from tickets.workflow.errors import WorkflowConfigurationError
 from users.utils import (
@@ -62,23 +61,6 @@ class UserLoginContextMixin:
                 method['url'] = '{}?{}'.format(url, query_string)
             methods.append(method)
         return methods
-
-    @staticmethod
-    def get_support_langs():
-        langs = [
-            {
-                'title': title,
-                'code': code
-            }
-            for code, title in Language.choices_supported()
-        ]
-        return langs
-
-    def get_current_lang(self):
-        langs = self.get_support_langs()
-        lang = get_language()
-        matched_lang = filter(lambda x: x['code'] == lang, langs)
-        return next(matched_lang, langs[0])
 
     @staticmethod
     def get_forgot_password_url():
@@ -122,14 +104,12 @@ class UserLoginContextMixin:
             pass
         return context
 
-    def get_context_data(self, **kwargs):
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
         self.set_csrf_error_if_need(context)
         context.update({
             'demo_mode': os.environ.get("DEMO_MODE"),
             'auth_methods': self.get_support_auth_methods(),
-            'langs': self.get_support_langs(),
-            'current_lang': self.get_current_lang(),
             'forgot_password_url': self.get_forgot_password_url(),
             'extra_fields_count': self.get_extra_fields_count(context),
             **self.get_user_mfa_context(self.request.user)

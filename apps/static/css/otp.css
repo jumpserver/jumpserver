@@ -17,11 +17,7 @@ button{
 
 /* OTP and MFA share the header and footer with the resource download page. */
 body.otp-page {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 1fr auto 1fr;
     justify-items: center;
-    height: auto;
     color: var(--auth-text);
 }
 

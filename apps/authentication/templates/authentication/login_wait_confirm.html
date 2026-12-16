@@ -173,6 +173,8 @@
         doRequestAuth();
         initClipboard();
         setCloseConfirm();
+        // A language switch refreshes the waiting page and keeps the ticket open.
+        document.addEventListener('auth-language-change', cancelCloseConfirm);
     }).on('click', '.btn-refresh', function () {
         if (cancelling) return;
         cancelCloseConfirm();

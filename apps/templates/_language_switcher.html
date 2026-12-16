@@ -1,0 +1,32 @@
+{% load i18n %}
+<div class="auth-language-switcher{% if not in_header %} dropdown{% endif %}">
+    <button type="button" class="login-page-language" aria-controls="auth-language-menu"
+            {% if in_header %}data-language-toggle{% else %}data-bs-toggle="dropdown" data-bs-offset="0,6"{% endif %}
+            aria-expanded="false" aria-label="{% trans 'Language' %}: {{ current_lang.title }}">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor"
+             stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="10" cy="10" r="8"/>
+            <ellipse cx="10" cy="10" rx="3.6" ry="8"/>
+            <path d="M2 10h16"/>
+        </svg>
+        <span>{{ current_lang.title }}</span>
+        <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M1.5 3.75 6 8.25l4.5-4.5"/>
+        </svg>
+    </button>
+    <div id="auth-language-menu" class="login-language-menu{% if not in_header %} dropdown-menu{% endif %}">
+        {% for code, title in current_lang.choices.items %}
+            <a class="dropdown-item" href="{% url 'i18n-switch' lang=code %}" lang="{{ code }}"
+               {% if code == current_lang.code %}aria-current="true"{% endif %}>
+                {{ title }}
+                {% if code == current_lang.code %}
+                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor"
+                         stroke-linecap="round" aria-hidden="true">
+                        <path d="M2.5 8l4 4 8-8"/>
+                    </svg>
+                {% endif %}
+            </a>
+        {% endfor %}
+    </div>
+</div>
