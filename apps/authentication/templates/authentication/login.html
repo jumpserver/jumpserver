@@ -45,7 +45,11 @@
         }
 
         #login-form:not(:has(.more-login)) .login-fields {
-            min-height: 312px;
+            min-height: 324px;
+        }
+
+        #login-form:not(:has(.more-login)) :is(.auto-login, #forgot_password) {
+            margin-block: 6px;
         }
 
         .login-fields > * {
