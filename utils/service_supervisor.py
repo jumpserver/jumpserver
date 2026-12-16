@@ -182,6 +182,18 @@ class Supervisor:
         except ProcessLookupError:
             pass
 
+    @staticmethod
+    def _process_group_exists(pgid: int) -> bool:
+        # Signal 0 probes the whole group, including children that outlive the leader.
+        try:
+            os.killpg(pgid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            # The group exists, but we cannot signal it.
+            return True
+        return True
+
     def stop(self, children, *, in_place=False):
         # Stop scheduling first. Signal leaders so workers can finish in-flight tasks.
         children = sorted(children, key=lambda item: item[0]['name'] != 'beat')
@@ -197,14 +209,17 @@ class Supervisor:
                 return
             self.reap()
             time.sleep(0.1)
-        for service, process in children:
-            # Clear any descendants left after their leader has stopped.
+        # Give remaining descendants up to two seconds, tracking only live groups.
+        pending = [process for _, process in children]
+        for process in pending:
             self.signal_group(process, signal.SIGTERM)
         deadline = time.monotonic() + 2
-        while time.monotonic() < deadline:
+        while pending and time.monotonic() < deadline:
             self.reap()
-            time.sleep(0.1)
-        for service, process in children:
+            pending = [p for p in pending if self._process_group_exists(p.pid)]
+            if pending:
+                time.sleep(0.1)
+        for process in pending:
             self.signal_group(process, signal.SIGKILL)
         for service, process in children:
             if process.returncode is None:

@@ -1,8 +1,10 @@
 import os
+import signal
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from utils import service_supervisor as supervisor
 
@@ -112,3 +114,55 @@ class SupervisorCheckTests(TestCase):
                 self.assertEqual(supervisor.request_control(action, target), 0)
                 self.assertEqual(run.call_count, checks)
                 client.sendall.assert_called_once_with(f'{action} {target}\n'.encode())
+
+
+class SupervisorStopTests(TestCase):
+    def setUp(self) -> None:
+        directory = self.enterContext(TemporaryDirectory())
+        self.children = []
+        for pid, name in enumerate(('celery_default', 'celery_ansible'), start=101):
+            path = Path(directory, name + '.pid')
+            path.write_text(str(pid))
+            # The leaders have exited, but their descendants may still be running.
+            self.children.append(({'name': name, 'pid_path': path}, SimpleNamespace(pid=pid, returncode=0)))
+        self.manager = supervisor.Supervisor([])
+        self.enterContext(patch.object(self.manager, 'reap'))
+        self.killpg = self.enterContext(patch.object(supervisor.os, 'killpg'))
+        self.clock = self.enterContext(patch.object(supervisor, 'time'))
+        self.clock.monotonic.side_effect = [0, 0, 0, 1, 2]
+
+    def test_exited_groups_skip_wait_and_force_kill(self) -> None:
+        self.killpg.side_effect = ProcessLookupError
+        self.manager.stop(self.children, in_place=True)
+        self.clock.sleep.assert_not_called()
+        self.assertFalse(any(sig == signal.SIGKILL for (pid, sig), _ in self.killpg.call_args_list))
+        for service, _ in self.children:
+            self.assertFalse(service['pid_path'].exists())
+
+    def test_stop_waits_only_until_last_descendant_exits(self) -> None:
+        probes = iter([False, True, False])
+
+        def signal_group(pid: int, sig: int) -> None:
+            if sig == 0 and not next(probes):
+                raise ProcessLookupError
+
+        self.killpg.side_effect = signal_group
+        self.manager.stop(self.children, in_place=True)
+        self.clock.sleep.assert_called_once_with(0.1)
+        self.assertEqual(self.killpg.call_args_list, [
+            call(101, signal.SIGTERM), call(102, signal.SIGTERM),
+            call(101, 0), call(102, 0), call(102, 0),
+        ])
+
+    def test_timeout_targets_only_groups_not_confirmed_gone(self) -> None:
+        def signal_group(pid: int, sig: int) -> None:
+            if sig == 0:
+                if pid == 101:
+                    raise ProcessLookupError
+                raise PermissionError
+
+        self.killpg.side_effect = signal_group
+        self.manager.stop(self.children)
+        self.assertEqual(self.clock.sleep.call_count, 2)
+        self.assertEqual(self.killpg.call_args_list[-1], call(102, signal.SIGKILL))
+        self.assertNotIn(call(101, signal.SIGKILL), self.killpg.call_args_list)
