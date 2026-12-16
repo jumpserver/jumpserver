@@ -11256,6 +11256,10 @@ msgstr "文件已存在"
 msgid "This file can not be rename"
 msgstr "该文件不能重命名"
 
+#: ops/api/playbook.py:327
+msgid "Cannot edit the content of a directory."
+msgstr "不能编辑目录的内容。"
+
 #: ops/api/playbook.py:337
 msgid "File key is required"
 msgstr "文件密钥该字段是必填项。"
@@ -11775,6 +11779,10 @@ msgstr "任务 ID"
 #: ops/serializers/job.py:130
 msgid "You do not have permission for the current job."
 msgstr "你没有当前作业的权限。"
+
+#: ops/serializers/playbook.py:74
+msgid "Provide exactly one of new_name or content."
+msgstr "new_name 和 content 必须且只能提供一个。"
 
 #: ops/serializers/variable.py:29
 msgid "Variable Type"
