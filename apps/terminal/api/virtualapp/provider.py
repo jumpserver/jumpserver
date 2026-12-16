@@ -153,7 +153,7 @@ class AppProviderViewSet(JMSBulkModelViewSet):
 
 class AppProviderDeploymentViewSet(viewsets.ModelViewSet):
     serializer_class = AppProviderDeploymentSerializer
-    queryset = AppProviderDeployment.objects.all()
+    queryset = AppProviderDeployment.objects.select_related('publication__app')
     filterset_fields = {'provider': ['exact'], 'status': ['exact'], 'publication': ['isnull']}
     http_method_names = ['get', 'post', 'head', 'options']
 
