@@ -44,6 +44,10 @@
             overflow-wrap: anywhere;
         }
 
+        #login-form:not(:has(.more-login)) .login-fields {
+            min-height: 312px;
+        }
+
         .login-fields > * {
             grid-column: 1 / -1;
             min-width: 0;
@@ -138,7 +142,7 @@
         }
 
         .more-login {
-            margin-top: var(--login-form-gap);
+            margin-top: 16px;
         }
 
         .more-login-items {
