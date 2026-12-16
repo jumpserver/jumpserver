@@ -320,7 +320,7 @@ class MFAMixin:
     get_user_from_session: Callable
     get_request_ip: Callable
 
-    def _get_mfa_bind_url(self, user):
+    def _get_mfa_bind_url(self, user: User) -> str:
         # Only OTP supports enrollment before login; profile pages require authentication.
         otp_backend = user.get_mfa_backend_by_type(MFAType.OTP.value)
         if otp_backend:
@@ -331,6 +331,7 @@ class MFAMixin:
                 'No available MFA method. Please contact your administrator.'
             ),
             'redirect_url': reverse('authentication:login') + '?admin=1',
+            'confirm_button': _('Return'),
             'auto_redirect': False,
         }
         return FlashMessageUtil.gen_message_url(message_data)

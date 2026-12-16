@@ -140,8 +140,8 @@ class BaseBindCallbackView(FlashMessageMixin, IMClientMixin, View):
         redirect_url = request.GET.get('redirect_url')
 
         if not self.verify_state():
-            title = _('Account linking failed')
-            msg = _('Return to the previous page and try linking your account again.')
+            title = _('User linking failed')
+            msg = _('Return to the previous page and try linking again.')
             return self.get_failed_response(redirect_url, title, msg)
 
         user = request.user
@@ -153,21 +153,22 @@ class BaseBindCallbackView(FlashMessageMixin, IMClientMixin, View):
         auth_user_id, __ = self.client.get_user_id_by_code(code)
         if not auth_user_id:
             msg = _('%s query user failed') % self.auth_type_label
-            response = self.get_failed_response(redirect_url, msg, msg)
-            return response
+            return self.get_failed_response(redirect_url, _('User linking failed'), msg)
 
         try:
             setattr(user, f'{self.auth_type}_id', auth_user_id)
             user.save()
         except IntegrityError as e:
-            msg = _('The %s is already bound to another user') % self.auth_type_label
             logger.error(e, exc_info=True)
-            response = self.get_failed_response(redirect_url, msg, msg)
-            return response
+            title = _('User linking failed')
+            msg = _('This %s identity is already linked to another user.') % self.auth_type_label
+            return self.get_failed_response(redirect_url, title, msg)
 
         ip = get_request_ip(request)
         OAuthBindMessage(user, ip, self.auth_type_label, auth_user_id).publish_async()
-        msg = _('Binding %s successfully') % self.auth_type_label
+        title = _('User linked successfully')
+        msg = _('You can now sign in by selecting %(provider)s on the login page.') % {
+            'provider': self.auth_type_label,
+        }
         auth_logout(request)
-        response = self.get_success_response(redirect_url, msg, msg)
-        return response
+        return self.get_success_response(redirect_url, title, msg)

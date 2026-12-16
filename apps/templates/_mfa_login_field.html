@@ -2,15 +2,12 @@
 {% load static %}
 
 <div class="mfa-method">
-    <label class="control-label" for="mfa-select">{% trans 'MFA type' %}</label>
+    <label class="control-label{% if compact %} sr-only{% endif %}" for="mfa-select">{% trans 'MFA type' %}</label>
     <select id="mfa-select" name="mfa_type" class="form-control select-con" autocomplete="off"
             onchange="selectChange(this.value)"
     >
         {% for backend in mfa_backends %}
-        <option value="{{ backend.name }}"
-                data-needs-bind="{% if backend.name == 'otp' and not backend.is_active %}true{% else %}false{% endif %}"
-                {% if not backend.is_active and backend.name != 'otp' %} disabled {% endif %}
-        >
+        <option value="{{ backend.name }}"{% if not backend.is_active %} disabled{% endif %}>
             {{ backend.display_name }}
         </option>
         {% endfor %}
@@ -27,16 +24,14 @@
         {% else %}
             <small class="text-muted">{% trans 'Continue to send a push notification.' %}</small>
         {% endif %}
-        {% elif backend.name == 'otp' and not backend.is_active %}
-        <small class="text-muted">{% trans 'Enable OTP' %}</small>
-        {% elif backend.has_code %}
-        <label class="control-label" for="code-{{ backend.name }}">{{ backend.placeholder }}</label>
+        {% elif backend.has_code and backend.is_active %}
+        <label class="control-label{% if compact %} sr-only{% endif %}" for="code-{{ backend.name }}">{{ backend.placeholder }}</label>
         <div{% if backend.challenge_required %} class="challenge-row"{% endif %}>
             <input type="text" class="form-control input-style" id="code-{{ backend.name }}"
-                   autocomplete="one-time-code">
+                   {% if compact %}placeholder="{{ backend.placeholder }}"{% endif %} autocomplete="one-time-code">
             {% if backend.challenge_required %}
                 <button class="btn btn-challenge" type="button" onclick="sendChallengeCode(this)">
-                    {% trans 'Send' %}
+                    {% include '_send_icon.html' %} {% trans 'Send' %}
                 </button>
             {% endif %}
         </div>
@@ -61,59 +56,20 @@
 <script>
     const preferMFAKey = 'mfaPrefer'
 
-    function getMFAOption(selectRef, value) {
-        let optionRef = null
-        $(selectRef).find('option').each(function () {
-            if (this.value === value) {
-                optionRef = this
-                return false
-            }
-        })
-        return optionRef
-    }
-
-    function optionNeedsBind(optionRef) {
-        return optionRef && optionRef.dataset.needsBind === 'true'
-    }
-
-    function getFirstReadyMFAOption(selectRef) {
-        let optionRef = null
-        $(selectRef).find('option').each(function () {
-            if (!this.disabled && !optionNeedsBind(this)) {
-                optionRef = this
-                return false
-            }
-        })
-        return optionRef
-    }
-
     $(document).ready(function () {
         const mfaSelectRef = document.getElementById('mfa-select');
+        const available = Array.from(mfaSelectRef.options).filter(option => !option.disabled);
+        if (!available.length) return;
+
         let preferMFA = null;
         try {
             preferMFA = localStorage.getItem(preferMFAKey);
         } catch {
             // Use the default method when browser storage is blocked.
         }
-        const preferMFAOption = getMFAOption(mfaSelectRef, preferMFA)
-
-        if (preferMFAOption && !preferMFAOption.disabled && !optionNeedsBind(preferMFAOption)) {
-            mfaSelectRef.value = preferMFA;
-        }
-
-        let mfaSelect = mfaSelectRef.value;
-        const selectedOption = getMFAOption(mfaSelectRef, mfaSelect)
-        if (optionNeedsBind(selectedOption)) {
-            const readyOption = getFirstReadyMFAOption(mfaSelectRef)
-            if (readyOption) {
-                mfaSelectRef.value = readyOption.value
-                mfaSelect = readyOption.value
-            }
-        }
-
-        if (mfaSelect !== null) {
-            selectChange(mfaSelect, true);
-        }
+        const selected = available.find(option => option.value === preferMFA) || available[0];
+        mfaSelectRef.value = selected.value;
+        selectChange(selected.value, true);
     })
 
     function selectChange(name, onLoad) {

@@ -6575,7 +6575,7 @@ msgstr "账号推送参数"
 
 #: assets/models/platform.py:355 assets/serializers/platform.py:59
 msgid "Verify account method"
-msgstr "账号验证方式"
+msgstr "验证方式"
 
 #: assets/models/platform.py:357
 msgid "Verify account params"
@@ -8459,7 +8459,7 @@ msgstr ""
 msgid ""
 "The account has been locked (please contact admin to unlock it or try again "
 "after {block_time} minutes)"
-msgstr "账号已被锁定 (请联系管理员解锁或{block_time}分钟后重试)"
+msgstr "用户已被锁定，请联系管理员解锁或在 {block_time} 分钟后重试。"
 
 #: authentication/errors/const.py:56
 #, python-brace-format
@@ -8649,11 +8649,11 @@ msgstr "虚拟 MFA 验证码"
 
 #: authentication/mfa/otp.py:48
 msgid "Virtual OTP based MFA"
-msgstr "虚拟 MFA(OTP)"
+msgstr "使用验证器应用生成动态验证码"
 
 #: authentication/mfa/passkey.py:44 authentication/mfa/passkey.py:48
 msgid "Using passkey as MFA"
-msgstr "使用 Passkey 作为 MFA"
+msgstr "使用通行密钥进行 MFA 验证"
 
 #: authentication/mfa/radius.py:8
 msgid "Radius verify code invalid"
@@ -8665,7 +8665,7 @@ msgstr "Radius 动态安全码"
 
 #: authentication/mfa/radius.py:45
 msgid "Radius global enabled, cannot disable"
-msgstr "Radius MFA 全局开启，无法被禁用"
+msgstr "系统已启用 RADIUS 验证，无法单独禁用"
 
 #: authentication/mfa/radius_push.py:24 authentication/views/mfa.py:85
 msgid "Use Send push to verify your sign-in."
@@ -8681,11 +8681,11 @@ msgstr "短信验证码"
 
 #: authentication/mfa/sms.py:64
 msgid "Set phone number to enable"
-msgstr "设置手机号码启用"
+msgstr "设置手机号码以启用短信验证"
 
 #: authentication/mfa/sms.py:68
 msgid "Clear phone number to disable"
-msgstr "清空手机号码禁用"
+msgstr "移除手机号码以停用短信验证"
 
 #: authentication/middleware.py:131 terminal/api/component/storage.py:158
 #: xpack/plugins/cloud/providers/fc.py:51
@@ -10044,8 +10044,7 @@ msgid ""
 "A local account with the same username already exists. Please log in with "
 "another authentication method and bind this account before using it to log "
 "in."
-msgstr ""
-"已存在同名本地账号，请先使用其他认证方式登录并绑定此账号，再使用此方式登录。"
+msgstr "已存在同名本地用户，请先用其他方式登录并完成绑定。"
 
 #: authentication/views/base.py:80
 #: perms/templates/perms/_msg_asset_permission_expire_soon.html:19
@@ -10058,15 +10057,19 @@ msgstr "如果有疑问或需求，请联系系统管理员"
 msgid "%s query user failed"
 msgstr "%s 查询用户失败"
 
-#: authentication/views/base.py:160
+#: authentication/views/base.py:164
 #, python-format
-msgid "The %s is already bound to another user"
-msgstr "%s 已绑定到另一个用户"
+msgid "This %s identity is already linked to another user."
+msgstr "该%s已绑定其他用户，无法重复绑定。"
 
-#: authentication/views/base.py:167
+#: authentication/views/base.py:169
+msgid "User linked successfully"
+msgstr "用户绑定成功"
+
+#: authentication/views/base.py:170
 #, python-format
-msgid "Binding %s successfully"
-msgstr "绑定 %s 成功"
+msgid "You can now sign in by selecting %(provider)s on the login page."
+msgstr "当前用户已绑定%(provider)s。下次登录时，在「更多登录方式」中选择%(provider)s即可。"
 
 #: authentication/views/dingtalk.py:39
 msgid "DingTalk Error, Please contact your system administrator"
@@ -10139,8 +10142,8 @@ msgid ""
 "Wait for <b>{}</b> confirm, You also can copy link to her/him <br/>\n"
 "                  Don't close this page"
 msgstr ""
-"等待 <b>{}</b> 确认, 你也可以复制链接发给他/她 <br/>\n"
-"                  不要关闭本页面"
+"正在等待 <b>{}</b> 复核<br/>"
+"请保持页面打开。你也可以复制链接发给复核人。"
 
 #: authentication/views/login.py:399
 msgid "Login approval is required. You can provide a reason before submitting."
@@ -10158,13 +10161,13 @@ msgstr "退出登录成功，返回到登录页面"
 msgid "Please verify an active MFA before binding OTP."
 msgstr "绑定 OTP 前，请先完成一次有效的 MFA 验证。"
 
-#: authentication/views/base.py:143
-msgid "Account linking failed"
-msgstr "账号绑定失败"
+#: authentication/views/base.py:143 authentication/views/base.py:156 authentication/views/base.py:163
+msgid "User linking failed"
+msgstr "用户绑定失败"
 
 #: authentication/views/base.py:144
-msgid "Return to the previous page and try linking your account again."
-msgstr "请返回原页面，重新绑定账号。"
+msgid "Return to the previous page and try linking again."
+msgstr "请返回上一页，重新绑定。"
 
 #: authentication/views/mixins.py:36
 msgid "Unable to sign in automatically"
@@ -20416,6 +20419,14 @@ msgstr "允许的 MFA 类型"
 msgid "OTP secret key"
 msgstr "OTP 密钥"
 
+#: users/templates/users/user_otp_enable_bind.html:19
+msgid "Copy OTP key"
+msgstr "复制 OTP 密钥"
+
+#: users/templates/users/user_otp_enable_bind.html:21
+msgid "Could not copy the key. Please copy it manually."
+msgstr "复制失败，请手动复制密钥。"
+
 #: users/models/user/__init__.py:156 users/serializers/profile.py:98
 #: users/serializers/user.py:308
 msgid "Is first login"
@@ -20956,7 +20967,7 @@ msgstr "点击这里设置密码"
 
 #: users/templates/users/forgot_password.html:46
 msgid "Input your email account, that will send a email to your"
-msgstr "输入您的邮箱, 将会发一封重置邮件到您的邮箱中"
+msgstr "输入邮箱地址，我们会向该邮箱发送验证码。"
 
 #: users/templates/users/forgot_password.html:49
 msgid ""
@@ -20985,9 +20996,23 @@ msgstr "请输入您需要找回密码的用户名"
 msgid "MFA force enable, cannot disable"
 msgstr "MFA 已强制启用，无法禁用"
 
-#: users/templates/users/mfa_setting.html:143
-msgid "MFA setting"
-msgstr "设置 MFA 多因子认证"
+#: users/templates/users/mfa_setting.html:22
+msgid "Set up MFA methods"
+msgstr "设置 MFA 认证方式"
+
+#: users/templates/users/mfa_setting.html:9
+msgid "Enable MFA"
+msgstr "启用 MFA"
+
+#: users/templates/users/mfa_setting.html:42
+msgctxt "MFA status"
+msgid "Enabled"
+msgstr "已启用"
+
+#: users/templates/users/mfa_setting.html:46
+msgctxt "MFA status"
+msgid "Not enabled"
+msgstr "未启用"
 
 #: users/templates/users/mfa_setting.html:148
 #, python-format
@@ -21179,6 +21204,14 @@ msgstr "* 新密码不能是最近 {} 次的密码"
 #: users/templates/users/reset_password.html:96
 msgid "Start with an English letter, a digit or a symbol such as !"
 msgstr "请以英文字母、数字或符号（如 !）开头"
+
+#: users/templates/users/reset_password.html:112
+msgid "Unable to reset password"
+msgstr "无法重置密码"
+
+#: users/templates/users/reset_password.html:114
+msgid "This reset link is invalid or has expired. Return to the login page to request a new one."
+msgstr "重置链接无效或已过期，请返回登录页重新申请。"
 
 #: users/templates/users/reset_password.html:46
 msgid "Password reset successful"

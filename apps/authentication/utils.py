@@ -11,7 +11,7 @@ from django.urls import resolve, Resolver404
 from django.templatetags.static import static
 from django.utils import timezone
 from django.utils.functional import Promise
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import get_language, gettext_lazy as _
 from rest_framework.exceptions import ValidationError
 
 from audits.models import UserLoginLog
@@ -145,6 +145,7 @@ class AuthMethod(TypedDict):
 
 
 def get_auth_methods() -> list[AuthMethod]:
+    is_chinese = (get_language() or '').startswith('zh')
     oauth2_logo = settings.AUTH_OAUTH2_LOGO_PATH
     legacy_logo = 'img/login_oauth2_logo.png'
     if not oauth2_logo or oauth2_logo in (legacy_logo, f'{settings.STATIC_URL}{legacy_logo}'):
@@ -180,7 +181,7 @@ def get_auth_methods() -> list[AuthMethod]:
             'auto_redirect': True
         },
         {
-            'name': _('WeCom'),
+            'name': _('WeCom') if is_chinese else 'WeChat',
             'enabled': settings.AUTH_WECOM,
             'url': reverse('authentication:wecom-qr-login'),
             'logo': static('img/auth/wecom_logo.svg'),
@@ -210,7 +211,7 @@ def get_auth_methods() -> list[AuthMethod]:
             'logo': static('img/auth/slack_logo.svg')
         },
         {
-            'name': _("Passkey"),
+            'name': _('Passkey') if is_chinese else 'Passkey',
             'enabled': settings.AUTH_PASSKEY,
             'url': reverse('api-auth:passkey-login'),
             'logo': static('img/auth/passkey_logo.svg')

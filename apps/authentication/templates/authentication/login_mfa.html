@@ -4,6 +4,7 @@
 
 {% block html_title %}{% trans 'MFA Auth' %}{% endblock %}
 
+{% block card_class %} auth-help-card{% endblock %}
 {% block title %}
     {% trans 'MFA Auth' %}
 {% endblock %}
@@ -25,16 +26,16 @@
             padding: 0;
         }
 
-        #radius-push-status:not(:empty),
-        #submit_button {
+        #radius-push-status:not(:empty) {
             margin-bottom: var(--login-form-gap);
         }
 
-        .mfa-help {
-            display: block;
-            color: var(--auth-text-secondary);
-            font-size: 12px;
-            line-height: 1.5;
+        #radius-push-status:empty + #radius-push-send {
+            margin-top: calc(var(--login-submit-gap) - var(--login-form-gap));
+        }
+
+        .form-group:has(+ #submit_button[hidden]) {
+            margin-bottom: 0;
         }
     </style>
 {% endblock %}
@@ -51,8 +52,8 @@
         <button id="submit_button" type="submit" class="btn btn-transparent">
             {% trans 'Next' %}
         </button>
-        <small class="mfa-help">{% trans "Can't complete verification? Contact your administrator." %}</small>
     </form>
+    <small class="auth-card-help mfa-help">{% trans "Can't complete verification? Contact your administrator." %}</small>
     {% if radius_push_available %}
         <script src="{% static 'js/radius-push.js' %}" defer></script>
     {% endif %}

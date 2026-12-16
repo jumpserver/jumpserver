@@ -5,51 +5,17 @@
 {% block html_title %}{% trans 'Face recognition' %}{% endblock %}
 {% block custom_head_css_js %}
     <style>
-        .passwordBox {
-            --auth-card-width: 552px;
+        /* Only the live camera needs a wider card with a narrow inset. */
+        .auth-page-shell:has(#iframe_container:not([hidden])) {
+            --auth-card-width: 520px;
         }
 
-        .passwordBox .auth-page-card {
+        .auth-page-card:has(#iframe_container:not([hidden])) {
             padding: 12px;
         }
 
-        #retry_container {
-            max-width: var(--login-form-width);
-            margin: 18px auto;
-            text-align: center;
-        }
-
-        #retry_title {
-            margin: 0 0 12px;
-            color: var(--auth-text);
-            font-size: 22px;
-            font-weight: 500;
-            line-height: 1.35;
-        }
-
-        #retry_message {
-            margin: 0;
-            color: var(--auth-text-secondary);
-            font-size: 14px;
-            line-height: 1.6;
-            text-wrap: balance;
-        }
-
-        #retry_button {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-            margin-top: var(--login-form-gap);
-            width: auto;
-            min-width: 104px;
-            min-height: 34px;
-            padding: 6px 20px;
-            letter-spacing: normal;
-            text-transform: none;
-        }
-
         #face_capture_iframe {
+            display: block;
             width: 100%;
             height: clamp(350px, 62vh, 520px);
             border: 0;
@@ -60,7 +26,7 @@
 
 {% block content %}
 
-    <div id="retry_container" style="display: none;"
+    <div id="retry_container" class="auth-status-card" hidden
          data-failed="{% trans 'Face recognition failed' %}"
          data-guidance="{% trans 'Face the camera and make sure your face is clearly visible.' %}"
          data-expired="{% trans 'Face capture expired' %}"
@@ -68,17 +34,17 @@
          data-start-failed="{% trans 'Failed to start face recognition' %}"
          data-start-hint="{% trans 'Try again later or contact your administrator.' %}"
          data-form-error="{{ form.code.errors|join:' ' }}">
-        <div role="alert">
-            <h2 id="retry_title"></h2>
-            <p id="retry_message"></p>
+        <h2 id="retry_title"></h2>
+        <div id="retry_message" class="auth-status-content" role="alert"></div>
+        <div class="auth-status-actions">
+            <button id="retry_button" type="button" class="btn btn-primary">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 7"/>
+                </svg>
+                {% trans 'Retry' %}
+            </button>
         </div>
-        <button id="retry_button" type="button" class="btn btn-primary">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 7"/>
-            </svg>
-            {% trans 'Retry' %}
-        </button>
     </div>
 
     <form class="m-t" role="form" method="post" action="" style="display: none">
@@ -86,7 +52,7 @@
         <button id="submit_button" type="submit" style="display: none"></button>
     </form>
 
-    <div id="iframe_container" style="display: none;">
+    <div id="iframe_container" hidden>
         <iframe
                 title="{% trans 'Face recognition' %}"
                 id="face_capture_iframe"
@@ -120,17 +86,17 @@
 
             function showRetry(title, message) {
                 stopCheckingStatus();
-                $('#iframe_container').hide();
+                $('#iframe_container').prop('hidden', true);
                 $('#face_capture_iframe').attr('src', 'about:blank');
                 $('#retry_title').text(title);
                 $('#retry_message').text(message && message !== title ? message : messages.guidance);
-                $('#retry_container').show();
+                $('#retry_container').prop('hidden', false);
             }
 
             function createFaceCaptureToken() {
                 stopCheckingStatus();
                 const generation = ++captureGeneration;
-                $('#retry_container').hide();
+                $('#retry_container').prop('hidden', true);
                 $('#retry_message').text('');
                 let prefix = getCookie('SESSION_COOKIE_NAME_PREFIX');
                 if (!prefix || [`""`, `''`].includes(prefix)) {
@@ -149,7 +115,7 @@
                         }
                         token = data.token;
                         $('#face_capture_iframe').attr('src', `${faceCaptureUrl}?token=${encodeURIComponent(token)}`);
-                        $('#iframe_container').css('display', 'flex');
+                        $('#iframe_container').prop('hidden', false);
                         startCheckingStatus(generation, token);
                     },
                     error: function () {

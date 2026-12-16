@@ -59,14 +59,17 @@
                 }
                 const errors = result.errors || {};
                 error.textContent = Object.values(errors).flat().join(' ') || result.detail || retryMessage;
+                {% if encrypt_passwords %}
                 if (result.token_invalid) {
+                    const card = form.closest('.auth-page-card');
+                    const notice = card.querySelector('#reset-login-action');
                     form.reset();
-                    error.className = 'form-group red-fonts';
-                    form.replaceWith(error);
-                    error.hidden = false;
-                    document.getElementById('reset-login-action')?.removeAttribute('hidden');
+                    card.replaceChildren(notice);
+                    notice.hidden = false;
+                    notice.querySelector('h2').focus();
                     return;
                 }
+                {% endif %}
                 const [field] = Object.keys(errors);
                 if (field) form.elements.namedItem(field)?.focus();
             } catch {

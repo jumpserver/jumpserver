@@ -10,7 +10,7 @@ mfa_failed_msg = _("Radius verify code invalid")
 
 class MFARadius(BaseMFA):
     name = MFAType.Radius.value
-    display_name = MFAType.Radius.name
+    display_name = MFAType.Radius.label
     placeholder = _("Radius verification code")
 
     def _check_code(self, code=None):

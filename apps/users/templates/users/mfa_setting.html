@@ -6,20 +6,20 @@
 {% block body %}
     <section class="mfa-setting-card">
         <div class="mfa-switch-row">
-            <h2><label for="mfa-switch">{% trans 'Enable' %} MFA</label></h2>
+            <h2><label for="mfa-switch">{% trans 'Enable MFA' %}</label></h2>
             <div class="mfa-switch">
                 <input type="checkbox" role="switch" class="sr-only" id="mfa-switch" onchange="switchMFA()"
-                       {% if user.mfa_force_enabled %}disabled{% endif %}
+                       {% if user.mfa_force_enabled %}disabled aria-describedby="mfa-force-hint"{% endif %}
                        {% if user.mfa_enabled %}checked{% endif %}>
                 <label class="mfa-switch-control" for="mfa-switch"></label>
             </div>
         </div>
         {% if user.mfa_force_enabled %}
-            <div class="help-inline">{% trans 'MFA force enable, cannot disable' %}</div>
+            <div id="mfa-force-hint" class="help-inline">{% trans 'MFA force enable, cannot disable' %}</div>
         {% endif %}
     </section>
     <section id="mfa-setting" class="mfa-setting-card"{% if not user.mfa_enabled %} style="display: none"{% endif %}>
-        <h2>{% trans 'MFA setting' %}</h2>
+        <h2>{% trans 'Set up MFA methods' %}</h2>
         {% if unavailable_mfa_methods %}
             <div class="alert alert-warning" role="alert">
                 {% blocktrans with methods=unavailable_mfa_methods %}The following MFA methods are not enabled in system settings and cannot be used: {{ methods }}. Please contact your administrator.{% endblocktrans %}
@@ -39,11 +39,11 @@
                 </div>
                 <div class="action">
                     {% if b.is_active %}
-                        <span class="status-set"><i class="fa fa-check" aria-hidden="true"></i> {% trans 'Enable' %}</span>
+                        <span class="status-set"><i class="fa fa-check" aria-hidden="true"></i> {% trans 'Enabled' context 'MFA status' %}</span>
                         <button class="btn btn-sm mfa-reset" {% if not b.can_disable %}disabled{% endif %}
                                 onclick="goTo('{{ b.get_disable_url }}')">{% trans 'Reset' %}</button>
                     {% else %}
-                        <span class="status-warning"><i class="fa fa-exclamation-circle" aria-hidden="true"></i> {% trans 'Not enabled' %}</span>
+                        <span class="status-warning"><i class="fa fa-exclamation-circle" aria-hidden="true"></i> {% trans 'Not enabled' context 'MFA status' %}</span>
                         <button class="btn btn-sm mfa-enable" onclick="goTo('{{ b.get_enable_url }}')">{% trans 'Enable' %}</button>
                     {% endif %}
                 </div>

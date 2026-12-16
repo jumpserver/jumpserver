@@ -6947,7 +6947,7 @@ msgstr "Paramètres d'envoi de compte"
 
 #: assets/models/platform.py:355 assets/serializers/platform.py:59
 msgid "Verify account method"
-msgstr "Méthode de vérification de compte"
+msgstr "Méthode de vérification"
 
 #: assets/models/platform.py:357
 msgid "Verify account params"
@@ -7638,7 +7638,7 @@ msgstr "Jeton temporaire"
 #: settings/serializers/auth/passkey.py:8
 #: settings/serializers/auth/passkey.py:11
 msgid "Passkey"
-msgstr "Clé d'accès (Passkey)"
+msgstr "Passkey"
 
 #: audits/backends/db.py:18
 msgid "The text content is too long. Use Elasticsearch to store operation logs"
@@ -9062,7 +9062,7 @@ msgstr "Code de vérification MFA personnalisé"
 
 #: authentication/mfa/custom.py:57
 msgid "MFA custom global enabled, cannot disable"
-msgstr "MFA personnalisé activé globalement, désactivation impossible"
+msgstr "La MFA personnalisée est activée pour tout le système et ne peut pas être désactivée ici."
 
 #: authentication/mfa/email.py:11
 msgid "Email verify code invalid"
@@ -9090,11 +9090,11 @@ msgstr "Code de vérification OTP"
 
 #: authentication/mfa/otp.py:48
 msgid "Virtual OTP based MFA"
-msgstr "MFA virtuel basé sur OTP"
+msgstr "Générez des codes à usage unique avec une application d’authentification"
 
 #: authentication/mfa/passkey.py:44 authentication/mfa/passkey.py:48
 msgid "Using passkey as MFA"
-msgstr "Utiliser une clé d'accès comme MFA"
+msgstr "Utiliser Passkey pour la MFA"
 
 #: authentication/mfa/radius.py:8
 msgid "Radius verify code invalid"
@@ -9102,11 +9102,11 @@ msgstr "Code de vérification Radius invalide"
 
 #: authentication/mfa/radius.py:14
 msgid "Radius verification code"
-msgstr "Code de vérification Radius"
+msgstr "Code de vérification RADIUS"
 
 #: authentication/mfa/radius.py:45
 msgid "Radius global enabled, cannot disable"
-msgstr "Radius activé globalement, désactivation impossible"
+msgstr "RADIUS est activé pour tout le système et ne peut pas être désactivé ici."
 
 #: authentication/mfa/radius_push.py:24 authentication/views/mfa.py:85
 msgid "Use Send push to verify your sign-in."
@@ -9123,11 +9123,11 @@ msgstr "Code de vérification SMS"
 
 #: authentication/mfa/sms.py:64
 msgid "Set phone number to enable"
-msgstr "Définir le numéro de téléphone pour activer"
+msgstr "Ajoutez un numéro de mobile pour activer la vérification par SMS"
 
 #: authentication/mfa/sms.py:68
 msgid "Clear phone number to disable"
-msgstr "Effacer le numéro de téléphone pour désactiver"
+msgstr "Supprimez votre numéro de mobile pour désactiver la vérification par SMS"
 
 #: authentication/middleware.py:131 terminal/api/component/storage.py:158
 #: xpack/plugins/cloud/providers/fc.py:51
@@ -10585,15 +10585,19 @@ msgstr "Si vous avez une question, veuillez contacter l'administrateur"
 msgid "%s query user failed"
 msgstr "Échec de la requête utilisateur %s"
 
-#: authentication/views/base.py:160
+#: authentication/views/base.py:164
 #, python-format
-msgid "The %s is already bound to another user"
-msgstr "%s est déjà lié à un autre utilisateur"
+msgid "This %s identity is already linked to another user."
+msgstr "Cette identité %s est déjà associée à un autre utilisateur."
 
-#: authentication/views/base.py:167
+#: authentication/views/base.py:169
+msgid "User linked successfully"
+msgstr "Utilisateur associé"
+
+#: authentication/views/base.py:170
 #, python-format
-msgid "Binding %s successfully"
-msgstr "Liaison %s réussie"
+msgid "You can now sign in by selecting %(provider)s on the login page."
+msgstr "Pour vous connecter, sélectionnez désormais %(provider)s sur la page de connexion."
 
 #: authentication/views/dingtalk.py:39
 msgid "DingTalk Error, Please contact your system administrator"
@@ -10668,9 +10672,8 @@ msgid ""
 "Wait for <b>{}</b> confirm, You also can copy link to her/him <br/>\n"
 "                  Don't close this page"
 msgstr ""
-"En attente de confirmation de <b>{}</b>, vous pouvez aussi lui copier le "
-"lien <br/>\n"
-"                  Ne fermez pas cette page"
+"En attente de l’approbation de <b>{}</b><br/>"
+"Gardez cette page ouverte. Vous pouvez aussi copier le lien et l’envoyer à la personne chargée de la validation."
 
 #: authentication/views/login.py:399
 msgid "Login approval is required. You can provide a reason before submitting."
@@ -10690,13 +10693,13 @@ msgstr "Déconnexion réussie, retour à la page de connexion"
 msgid "Please verify an active MFA before binding OTP."
 msgstr "Veuillez vérifier un MFA actif avant de lier l'OTP."
 
-#: authentication/views/base.py:143
-msgid "Account linking failed"
-msgstr "Échec de la liaison du compte"
+#: authentication/views/base.py:143 authentication/views/base.py:156 authentication/views/base.py:163
+msgid "User linking failed"
+msgstr "Échec de l’association de l’utilisateur"
 
 #: authentication/views/base.py:144
-msgid "Return to the previous page and try linking your account again."
-msgstr "Revenez à la page précédente et réessayez de lier votre compte."
+msgid "Return to the previous page and try linking again."
+msgstr "Revenez à la page précédente et réessayez l’association."
 
 #: authentication/views/mixins.py:36
 msgid "Unable to sign in automatically"
@@ -10728,7 +10731,7 @@ msgstr "Erreur WeCom"
 
 #: authentication/views/wecom.py:106
 msgid "Wecom"
-msgstr "WeCom"
+msgstr "WeChat"
 
 #: authentication/views/wecom.py:143 authentication/views/wecom.py:178
 msgid "Failed to get user from WeCom"
@@ -21570,6 +21573,14 @@ msgstr "Types MFA autorisés"
 msgid "OTP secret key"
 msgstr "Clé secrète OTP"
 
+#: users/templates/users/user_otp_enable_bind.html:19
+msgid "Copy OTP key"
+msgstr "Copier la clé OTP"
+
+#: users/templates/users/user_otp_enable_bind.html:21
+msgid "Could not copy the key. Please copy it manually."
+msgstr "Impossible de copier la clé. Veuillez la copier manuellement."
+
 #: users/models/user/__init__.py:156 users/serializers/profile.py:98
 #: users/serializers/user.py:308
 msgid "Is first login"
@@ -22167,7 +22178,7 @@ msgstr "cliquez ici pour définir votre mot de passe"
 
 #: users/templates/users/forgot_password.html:46
 msgid "Input your email account, that will send a email to your"
-msgstr "Saisissez votre compte e-mail, un e-mail vous sera envoyé à"
+msgstr "Saisissez votre adresse e-mail pour recevoir un code de vérification."
 
 #: users/templates/users/forgot_password.html:49
 msgid ""
@@ -22198,11 +22209,25 @@ msgstr ""
 
 #: users/templates/users/mfa_setting.html:124
 msgid "MFA force enable, cannot disable"
-msgstr "MFA forcé activé, désactivation impossible"
+msgstr "La MFA est obligatoire et ne peut pas être désactivée."
 
-#: users/templates/users/mfa_setting.html:143
-msgid "MFA setting"
-msgstr "Paramètre MFA"
+#: users/templates/users/mfa_setting.html:22
+msgid "Set up MFA methods"
+msgstr "Configurer les méthodes MFA"
+
+#: users/templates/users/mfa_setting.html:9
+msgid "Enable MFA"
+msgstr "Activer la MFA"
+
+#: users/templates/users/mfa_setting.html:42
+msgctxt "MFA status"
+msgid "Enabled"
+msgstr "Activée"
+
+#: users/templates/users/mfa_setting.html:46
+msgctxt "MFA status"
+msgid "Not enabled"
+msgstr "Désactivée"
 
 #: users/templates/users/mfa_setting.html:148
 #, python-format
@@ -22408,6 +22433,14 @@ msgstr ""
 #: users/templates/users/reset_password.html:96
 msgid "Start with an English letter, a digit or a symbol such as !"
 msgstr "Commencez par une lettre de A à Z, un chiffre ou un symbole comme !"
+
+#: users/templates/users/reset_password.html:112
+msgid "Unable to reset password"
+msgstr "Impossible de réinitialiser le mot de passe"
+
+#: users/templates/users/reset_password.html:114
+msgid "This reset link is invalid or has expired. Return to the login page to request a new one."
+msgstr "Ce lien est invalide ou a expiré. Revenez à la page de connexion pour en demander un autre."
 
 #: users/templates/users/reset_password.html:46
 msgid "Password reset successful"

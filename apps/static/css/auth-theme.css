@@ -7,9 +7,12 @@
     --auth-surface-subtle: #f5f6f7;
     --auth-surface-hover: #eef0f2;
     --auth-input-bg: #ffffff;
+    --auth-input-border: #dedede;
     --auth-input-disabled-bg: #f7f7f7;
+    --auth-card-width: 480px;
     --login-form-width: 386px;
     --login-form-gap: 24px;
+    --login-submit-gap: 40px;
     --login-card-padding: max(16px, (100% - var(--login-form-width)) / 2);
     --login-control-radius: 5px;
     --login-control-height: 38px;
@@ -33,6 +36,7 @@ html[data-theme="dark"] {
     --auth-surface-subtle: #1f2833;
     --auth-surface-hover: #263240;
     --auth-input-bg: #121820;
+    --auth-input-border: var(--auth-border);
     --auth-input-disabled-bg: #1c242e;
     --auth-border: #2c3744;
     --auth-border-strong: #3b495a;
@@ -57,39 +61,25 @@ html[data-theme="dark"] {
     z-index: 1050;
 }
 
-.auth-theme-switcher--inline {
-    display: inline-flex;
-    align-items: center;
-}
-
 .auth-theme-toggle {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
     padding: 0;
     border-radius: 6px;
-    border: 1px solid var(--auth-border);
-    background-color: var(--auth-surface);
+    border: 1px solid var(--auth-input-border);
+    background-color: transparent;
     color: var(--auth-text-secondary);
     cursor: pointer;
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     line-height: 1;
 }
 
-.auth-theme-switcher--inline .auth-theme-toggle {
-    width: 28px;
-    height: 28px;
-    border-color: transparent;
-    background-color: transparent;
-}
-
 .auth-theme-toggle:hover,
 .auth-theme-switcher.is-open .auth-theme-toggle {
-    background-color: var(--auth-surface-hover);
     border-color: var(--auth-border-strong);
-    color: var(--auth-text);
 }
 
 .auth-theme-toggle:focus-visible {
@@ -97,16 +87,15 @@ html[data-theme="dark"] {
     outline-offset: 2px;
 }
 
-.auth-theme-icon {
+.auth-theme-toggle [data-theme-icon] {
     display: none;
-    align-items: center;
-    justify-content: center;
 }
 
-.auth-theme-switcher[data-active-preference="light"] .auth-theme-icon--sun,
-.auth-theme-switcher[data-active-preference="dark"] .auth-theme-icon--moon,
-.auth-theme-switcher[data-active-preference="auto"] .auth-theme-icon--system {
-    display: inline-flex;
+html:not([data-theme-preference]) .auth-theme-toggle [data-theme-icon="light"],
+html[data-theme-preference="light"] .auth-theme-toggle [data-theme-icon="light"],
+html[data-theme-preference="dark"] .auth-theme-toggle [data-theme-icon="dark"],
+html[data-theme-preference="auto"] .auth-theme-toggle [data-theme-icon="auto"] {
+    display: block;
 }
 
 .auth-theme-menu {
@@ -184,74 +173,163 @@ html[data-theme="dark"] {
     visibility: visible;
 }
 
+.auth-page-header .auth-home,
+.login-page-language {
+    align-items: center;
+    height: 28px;
+    max-width: 100%;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--auth-text-secondary);
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.login-page-language {
+    display: inline-flex !important; /* Keep Bootstrap's .show from shifting the icon. */
+    gap: 6px;
+}
+
+.login-page-language span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+:is(.auth-page-header .auth-home, .auth-theme-toggle, .login-page-language):is(:hover, :focus-visible, [aria-expanded="true"]) {
+    background: var(--auth-surface-hover);
+    color: var(--auth-text);
+}
+
+.auth-language-switcher .login-language-menu,
+.more-login-menu {
+    --bs-position: end;
+    min-width: 168px;
+    max-height: clamp(120px, 100vh - 200px, 60vh);
+    overflow-y: auto;
+    margin: 0;
+    padding: 4px;
+    border: 1px solid var(--auth-border);
+    border-radius: 8px;
+    background: var(--auth-surface);
+    box-shadow: var(--auth-menu-shadow);
+}
+
+:is(.login-language-menu, .more-login-menu) .dropdown-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 5px;
+    color: var(--auth-text);
+    white-space: nowrap;
+}
+
+:is(.login-language-menu, .more-login-menu) .dropdown-item:is(:hover, :focus) {
+    background: var(--auth-surface-hover);
+    color: var(--auth-text);
+    text-decoration: none;
+}
+
+.login-language-menu .dropdown-item[aria-current="true"] {
+    color: var(--primary-color, #1ab394);
+}
+
 /* Shared header for the steps after the login form. */
 .auth-page-header {
-    box-sizing: border-box;
     display: flex;
     align-items: center;
     align-self: start;
     justify-content: space-between;
     flex: none;
-    gap: 16px;
+    gap: 12px;
+    box-sizing: border-box;
     width: 100%;
-    padding: 12px clamp(16px, 6vw, 72px);
-    background: var(--auth-surface);
-    color: var(--auth-text);
-    border-bottom: 1px solid var(--auth-border);
+    padding: 20px 24px;
+    color: var(--auth-text-secondary);
+    font-size: 12px;
     line-height: 1.4;
 }
 
-.auth-page-header .logo {
+.auth-brand img {
+    display: block;
+    object-fit: contain;
+}
+
+.auth-page-actions,
+.auth-page-header .auth-language-switcher {
     display: flex;
     align-items: center;
     gap: 8px;
     min-width: 0;
 }
 
-.auth-page-header .logo img {
-    display: block;
-    object-fit: contain;
+.auth-page-actions :is(.auth-home, .login-page-language, .auth-theme-toggle) {
+    --auth-surface-hover: color-mix(in srgb, var(--auth-bg) 91%, var(--auth-text));
 }
 
-.auth-page-header .logo span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 21px;
-    font-weight: 400;
-}
-
-.without-nav-header-actions {
-    display: flex;
-    align-items: center;
-    flex: none;
-    gap: 12px;
-    font-size: 12px;
-}
-
-.auth-page-header a {
-    flex: none;
-    color: inherit;
+.auth-page-header .auth-home {
+    display: inline-flex;
     text-decoration: none;
 }
 
-html[data-theme="dark"] .auth-page-header a {
-    color: var(--auth-text-secondary);
+.auth-page-header .auth-language-switcher {
+    position: relative;
 }
 
-.auth-page-header a:hover,
-html[data-theme="dark"] .auth-page-header a:hover {
-    color: var(--primary-color, #1ab394);
+.auth-page-header .auth-language-switcher::before {
+    content: "";
+    height: 1em;
+    border-inline-start: 1px solid var(--auth-border-strong);
+}
+
+.auth-page-header .login-page-language {
+    min-width: 0;
+    font-family: inherit;
+}
+
+.auth-page-header .login-page-language svg {
+    flex: none;
+}
+
+.auth-page-header .login-language-menu {
+    display: none;
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 1060;
+    box-sizing: border-box;
+    width: max-content;
+    max-height: min(360px, 100dvh - 100px);
+    font-size: 13px;
+}
+
+.auth-page-header [aria-expanded="true"] + .login-language-menu {
+    display: block;
+}
+
+.auth-page-header .dropdown-item {
+    text-decoration: none;
 }
 
 @media (max-width: 540px), (max-height: 750px) {
-    .auth-page-header .logo img {
+    .auth-page-header {
+        padding: 12px 16px;
+    }
+
+    .auth-brand img {
         width: 32px;
         height: 32px;
     }
+}
 
-    .auth-page-header .logo span {
-        font-size: 16px;
+@media (max-width: 360px) {
+    .auth-page-header .login-page-language span {
+        display: none;
     }
 }
 
@@ -340,26 +418,37 @@ html[data-theme="dark"] .form-group.required .control-label:after {
     margin: 0;
 }
 
-.auth-page-layout {
+.auth-page-layout,
+body.otp-page {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 1fr auto 1fr;
+    /* Only distribute spare space. Tall cards can flow from header to footer. */
+    grid-template-rows: auto 1fr auto 3fr auto;
     height: auto;
     min-height: 100vh;
     min-height: 100dvh;
 }
 
+.auth-login-page {
+    grid-template-rows: 1fr auto 1fr;
+}
+
+.auth-page-shell,
+.otp-page > .wrapper {
+    grid-row: 3;
+}
+
 .auth-page-shell {
-    grid-row: 2;
     box-sizing: border-box;
     width: 100%;
-    max-width: var(--auth-card-width, 552px);
+    max-width: calc(var(--auth-card-width) + 32px);
     margin: 0 auto;
     padding: 24px 16px;
 }
 
 .auth-page-card {
-    min-height: min(312px, 70vh);
+    /* Give short notices breathing room and let forms and QR codes size the card. */
+    min-height: min(280px, 70vh);
     align-content: center;
 }
 
@@ -368,15 +457,21 @@ html[data-theme="dark"] .form-group.required .control-label:after {
     padding: 32px var(--login-card-padding);
     background: var(--auth-surface);
     border: 0;
-    border-radius: 12px;
+    border-radius: 14px;
+    box-shadow: 0 2px 4px rgb(15 23 42 / 2%), 0 8px 28px rgb(15 23 42 / 5%);
     color: var(--auth-text-secondary);
     overflow-wrap: anywhere;
 }
 
-.auth-page-card > h2 {
+.auth-page-card > h2,
+.auth-status-card > h2 {
     margin: 0 0 var(--login-form-gap);
-    font-size: 24px;
-    font-weight: 400;
+    color: var(--auth-text);
+    font-size: 22px;
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: center;
+    text-wrap: balance;
 }
 
 .auth-page-card > h2:empty {
@@ -384,7 +479,7 @@ html[data-theme="dark"] .form-group.required .control-label:after {
 }
 
 .auth-page-footer {
-    grid-row: 3;
+    grid-row: -2;
     align-self: end;
     flex: none;
     box-sizing: border-box;
@@ -422,22 +517,14 @@ html[data-theme="dark"] .form-group.required .control-label:after {
     text-decoration: underline;
 }
 
-.auth-actions {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    gap: 8px;
-}
-
-@media (max-width: 480px) {
-    .auth-actions {
-        grid-auto-flow: row;
-    }
-}
-
 .auth-page-card .form-group,
 .auth-page-card > p {
     margin-bottom: var(--login-form-gap);
+}
+
+/* Feedback and hidden alternate inputs can follow the final field. */
+.auth-page-card > form > :nth-last-child(1 of .form-group:not([hidden])) {
+    margin-bottom: var(--login-submit-gap);
 }
 
 .auth-page-card > .alert {
@@ -462,10 +549,6 @@ html[data-theme="dark"] .form-group.required .control-label:after {
     white-space: normal;
 }
 
-.auth-actions .btn {
-    padding-inline: 10px;
-}
-
 .auth-page-card .btn-primary,
 .btn-transparent {
     background-color: var(--primary-color);
@@ -479,6 +562,126 @@ html[data-theme="dark"] .form-group.required .control-label:after {
     border-color: transparent;
     color: #fff;
     text-decoration: none;
+}
+
+/* Leave flexible space either side of the form or review message. */
+.auth-help-card,
+.auth-page-card:has(> .auth-status-card:not([hidden])),
+.auth-status-card:not([hidden]),
+.auth-status-card > form {
+    display: flex;
+    flex-direction: column;
+}
+
+.auth-help-card > h2 {
+    margin-bottom: auto;
+    padding-bottom: var(--login-form-gap);
+}
+
+.auth-card-help {
+    display: block;
+    margin-top: auto;
+    padding-top: var(--login-form-gap);
+    color: var(--auth-text-secondary);
+    font-size: 12px;
+    line-height: 1.5;
+    text-align: center;
+    text-wrap: balance;
+}
+
+.auth-page-card > .auth-status-card,
+.auth-status-card > form {
+    flex: 1;
+}
+
+.auth-status-card > h2 {
+    margin: 0;
+}
+
+.auth-status-content {
+    margin: auto 0;
+    padding-block: 28px;
+    color: var(--auth-text-secondary);
+    text-align: center;
+    text-wrap: pretty;
+    font-size: 14px;
+    line-height: 1.7;
+}
+
+/* Center each action on its own row unless both fit around the same center. */
+.auth-status-actions {
+    display: grid;
+    justify-items: center;
+    align-items: center;
+    gap: 4px 16px;
+}
+
+.auth-status-actions.is-inline {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+.auth-status-actions.is-inline .btn-primary {
+    grid-column: 2;
+}
+
+.auth-status-actions.is-inline .auth-status-link {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: start;
+}
+
+.auth-status-actions .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 5px 0;
+    border-radius: var(--login-control-radius);
+    font-size: 13px;
+    line-height: 20px;
+    letter-spacing: normal;
+    text-transform: none;
+    white-space: normal;
+}
+
+.auth-status-actions .btn-primary {
+    grid-row: 1;
+    width: auto;
+    padding-inline: 16px;
+    text-wrap: balance;
+}
+
+.auth-status-actions .btn svg {
+    flex: none;
+}
+
+.auth-status-card .auth-status-link {
+    padding: 0;
+    text-underline-offset: 3px;
+    font-size: 12px;
+    line-height: 20px;
+    white-space: nowrap;
+    text-decoration: none;
+    color: var(--auth-text-secondary);
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+
+.auth-status-card .auth-status-link:is(:hover, :focus-visible) {
+    color: var(--auth-link);
+    text-decoration: underline;
+}
+
+@media (max-width: 440px) {
+    .auth-status-actions {
+        column-gap: 10px;
+    }
+
+    .auth-status-actions .btn-primary {
+        padding-inline: 10px;
+    }
 }
 
 html[data-theme="dark"] .ibox-content {
@@ -674,8 +877,13 @@ select.form-control:not([multiple]) {
 
 .challenge-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) min(35%, 76px);
+    grid-template-columns: minmax(0, 1fr) minmax(88px, max-content);
     gap: 8px;
+}
+
+.auth-send-icon {
+    flex: none;
+    vertical-align: -0.2em;
 }
 
 .challenge-row .btn-challenge {
@@ -684,7 +892,7 @@ select.form-control:not([multiple]) {
     align-items: center;
     justify-content: center;
     gap: 4px;
-    padding-inline: 4px;
+    padding-inline: 8px;
     font-size: 12px;
     font-weight: 400;
     color: color-mix(in srgb, var(--primary-color) 68%, var(--auth-text));
@@ -715,7 +923,7 @@ html[data-theme="dark"] .contact-form .form-control-1,
 html[data-theme="dark"] .login-input-control,
 html[data-theme="dark"] .form-input input {
     background-color: var(--auth-input-bg);
-    border: 1px solid var(--auth-border);
+    border: 1px solid var(--auth-input-border);
     color: var(--auth-text);
     box-shadow: none;
 }
@@ -947,12 +1155,6 @@ html[data-theme="dark"] .alert-info {
     background-color: rgba(56, 152, 236, 0.14);
     border-color: rgba(56, 152, 236, 0.38);
     color: #90ccf8;
-}
-
-.auth-page-card .alert.alert-msg {
-    background-color: var(--auth-surface-subtle);
-    border-color: var(--auth-border);
-    color: var(--auth-text);
 }
 
 html[data-theme="dark"] .alert a {

@@ -1,4 +1,5 @@
-{% load i18n %}
+{% load i18n common_tags %}
+{% auth_languages as current_lang %}
 {% load bootstrap3 %}
 {% load static %}
 <!DOCTYPE html>
@@ -12,7 +13,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     {% include '_head_css_js.html' %}
     <!-- Stylesheets -->
-    <link href="{% static 'css/login-style.css' %}?v=5" rel="stylesheet">
+    {% include '_auth_stylesheet.html' with stylesheet='css/login-style.css' %}
     <link href="{% static 'css/jumpserver.css' %}" rel="stylesheet">
     <script src="{% static 'js/jumpserver.js' %}?v=13"></script>
 
@@ -31,6 +32,21 @@
             display: flex;
             flex-direction: column;
             gap: var(--login-form-gap);
+        }
+
+        /* Extra challenges and errors consume the spare space before the card grows. */
+        .login-fields {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            align-content: space-between;
+            min-height: 304px;
+            gap: 12px 8px;
+            overflow-wrap: anywhere;
+        }
+
+        .login-fields > * {
+            grid-column: 1 / -1;
+            min-width: 0;
         }
 
         #login-form .form-group {
@@ -92,7 +108,6 @@
         }
 
         .form-mobile {
-            margin-bottom: var(--login-form-gap);
             text-align: left;
             display: flex;
             align-items: center;
@@ -107,90 +122,26 @@
             min-width: 0;
         }
 
-        .form-mobile .auth-theme-icon svg {
-            width: 16px;
-            height: 16px;
-        }
-
-        .login-page-language {
-            display: inline-flex !important; /* Keep Bootstrap's .show from shifting the icon. */
-            align-items: center;
-            gap: 6px;
-            height: 28px;
-            max-width: 100%;
-            padding: 0 8px;
-            border: 0;
-            border-radius: 6px;
-            background: transparent;
-            color: var(--auth-text-secondary);
-            font-size: 12px;
-            white-space: nowrap;
-        }
-
-        .login-page-language span {
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .form-mobile :is(.auth-theme-toggle, .login-page-language):is(:hover, :focus-visible, [aria-expanded="true"]) {
-            background: var(--auth-surface-hover);
-            color: var(--auth-text);
-        }
-
-        .login-language-menu,
-        .more-login-menu {
-            --bs-position: end;
-            min-width: 168px;
-            max-height: clamp(120px, 100vh - 200px, 60vh);
-            overflow-y: auto;
-            margin: 0;
-            padding: 4px;
-            border: 1px solid var(--auth-border);
-            border-radius: 8px;
-            background: var(--auth-surface);
-            box-shadow: var(--auth-menu-shadow);
-        }
-
-        :is(.login-language-menu, .more-login-menu) .dropdown-item {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            height: 32px;
-            padding: 0 12px;
-            border-radius: 5px;
-            color: var(--auth-text);
-            white-space: nowrap;
-        }
-
-        :is(.login-language-menu, .more-login-menu) .dropdown-item:is(:hover, :focus) {
-            background: var(--auth-surface-hover);
-            color: var(--auth-text);
-            text-decoration: none;
-        }
-
-        .login-language-menu .dropdown-item[aria-current="true"] {
-            color: var(--primary-color);
-        }
-
         .red-fonts {
-            color: red;
+            color: var(--auth-danger);
+        }
+
+        .login-error {
+            line-height: 20px;
+            text-align: left;
         }
 
         .more-login-items {
-            display: flex;
-            flex-wrap: wrap;
+            display: grid;
+            grid-auto-flow: column;
+            grid-auto-columns: minmax(0, 1fr);
             gap: 8px;
             margin-top: 12px;
         }
 
-        .more-login-items > * {
-            flex: 1 1 calc((100% - 16px) / 3);
-            min-width: 0;
-        }
-
         html:not([data-theme="dark"]) .more-login-items :is(.more-login-item, .dropdown-item) {
-            color: inherit;
+            --auth-surface-hover: #f2f2f2;
+            color: #121212;
         }
 
         .more-login-items .more-login-item {
@@ -200,16 +151,21 @@
             gap: 10px;
             min-height: var(--login-control-height);
             padding: 5px 8px;
-            border: 1px solid var(--auth-border);
+            border: 1px solid var(--auth-input-border);
             border-radius: 8px;
             background: transparent;
             color: var(--auth-text);
             font-size: 13px;
-            font-weight: 600;
+            font-weight: 400;
             line-height: 1.4;
             text-align: left;
-            overflow-wrap: anywhere;
             transition: background-color .15s, border-color .15s;
+        }
+
+        .more-login-item > span {
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
         }
 
         .more-login-items .more-login-item:is(:hover, :focus-visible, [aria-expanded="true"]) {
@@ -238,7 +194,9 @@
 
         .more-login-menu {
             width: max-content;
-            max-width: min(260px, 100vw - 32px);
+            /* Leave room to open to the left of the last column on narrow screens. */
+            min-width: min(168px, 60vw);
+            max-width: min(260px, 60vw);
             max-height: min(320px, 100vh - 32px);
         }
 
@@ -284,16 +242,15 @@
             border-top: 1px dashed var(--auth-border);
         }
 
-        .login-actions {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) auto;
-            align-items: center;
-            gap: var(--login-form-gap) 8px;
+        .login-fields > .auto-login {
+            grid-column: 1;
+            align-self: center;
             text-align: left;
         }
 
-        .login-actions #login {
-            grid-area: 2 / 1 / 3 / -1;
+        /* Keep the submit button before the recovery link in the tab order. */
+        #login {
+            order: 1;
         }
 
         .auto-login .checkbox {
@@ -358,7 +315,8 @@
         }
 
         #forgot_password {
-            grid-area: 1 / 2;
+            grid-column: 2;
+            align-self: center;
             text-align: right;
         }
 
@@ -409,16 +367,9 @@
                 font-size: 12px;
             }
 
-            .form-mobile .auth-theme-menu {
-                right: auto;
-                left: 50%;
-                width: max-content;
-                transform: translateX(-50%);
-            }
-
             .login-mfa {
                 grid-template-columns: minmax(0, 1fr);
-                row-gap: var(--login-form-gap);
+                row-gap: 12px;
             }
         }
 
@@ -474,86 +425,60 @@
             </div>
         </div>
         <div class="form-panel">
-            <div class="form-mobile">
-                <h2 style='font-weight: 400;'>
-                    {% trans 'Login' %}
-                </h2>
-                {% include '_theme_switcher.html' with switcher_class='auth-theme-switcher--inline' %}
-                <div class="dropdown">
-                    <button type="button" class="login-page-language" data-bs-toggle="dropdown" data-bs-offset="0,6"
-                            aria-expanded="false" aria-label="{% trans 'Language' %}: {{ current_lang.title }}">
-                        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor"
-                             stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <circle cx="10" cy="10" r="8"/>
-                            <ellipse cx="10" cy="10" rx="3.6" ry="8"/>
-                            <path d="M2 10h16"/>
-                        </svg>
-                        <span>{{ current_lang.title }}</span>
-                        <b class="caret"></b>
-                    </button>
-                    <div class="dropdown-menu login-language-menu">
-                        {% for lang in langs %}
-                            <a class="dropdown-item" href="{% url 'i18n-switch' lang=lang.code %}" lang="{{ lang.code }}"
-                               {% if lang.code == current_lang.code %}aria-current="true"{% endif %}>
-                                {{ lang.title }}
-                                {% if lang.code == current_lang.code %}
-                                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor"
-                                         stroke-linecap="round" aria-hidden="true">
-                                        <path d="M2.5 8l4 4 8-8"/>
-                                    </svg>
-                                {% endif %}
-                            </a>
-                        {% endfor %}
-                    </div>
-                </div>
-            </div>
             <div class="contact-form">
                 <form id="login-form" autocomplete="off" action="" method="post" role="form" novalidate="novalidate">
                     {% csrf_token %}
-                    {% if form.non_field_errors %}
-                        <p class="help-block red-fonts">{{ form.non_field_errors.as_text }}</p>
-                    {% endif %}
-
-                    {% bootstrap_field form.username autocomplete="off" show_label=False %}
-                    <div class="form-group {% if form.password.errors %} has-error {% endif %}">
-                        <label for="password" class="sr-only">{% trans 'Password' %}</label>
-                        <input type="password" autocomplete="off" class="form-control" id="password"
-                               placeholder="{% trans 'Password' %}" required>
-                        <input id="password-hidden" type="text" style="display:none"
-                               name="{{ form.password.html_name }}" autocomplete="off" aria-hidden="true" tabindex="-1">
-                        {% if form.password.errors %}
-                            <p class="help-block" style="text-align: left">
-                                {{ form.password.errors.as_text }}
-                            </p>
-                        {% endif %}
-                    </div>
-                    {% if form.challenge %}
-                        {% bootstrap_field form.challenge %}
-                    {% elif form.mfa_type %}
-                        <div class="form-group login-mfa">
-                            {% include '_mfa_login_field.html' %}
+                    <div class="login-fields">
+                        <div class="form-mobile">
+                            <h2 style="font-weight: 400;">{% trans 'Login' %}</h2>
+                            {% include '_language_switcher.html' %}
+                            {% include '_theme_switcher.html' %}
                         </div>
-                    {% elif form.captcha %}
-                        <div class="captcha-field">
-                            {% bootstrap_field form.captcha set_placeholder=False %}
-                        </div>
-                    {% endif %}
-                    <div class="login-actions">
-                        {% if form.auto_login %}
-                            <div class="form-group auto-login">
-                                {% bootstrap_field form.auto_login %}
+                        {% if form.non_field_errors or form.code.errors or form.mfa_type.errors %}
+                            <div class="login-error red-fonts" role="alert">
+                                {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+                                {% for error in form.code.errors %}<div>{{ error }}</div>{% endfor %}
+                                {% for error in form.mfa_type.errors %}<div>{{ error }}</div>{% endfor %}
                             </div>
                         {% endif %}
+                        <div id="login-submit-error" class="login-error red-fonts" role="alert" hidden>
+                            {% trans 'Please try again' %}
+                            <a class="m-l-sm" href="">{% trans 'Reload' %}</a>
+                        </div>
+                        {% bootstrap_field form.username autocomplete="off" show_label=False %}
+                        <div class="form-group{% if form.password.errors %} has-error{% endif %}">
+                            <label for="password" class="sr-only">{% trans 'Password' %}</label>
+                            <input type="password" autocomplete="off" class="form-control" id="password"
+                                   placeholder="{% trans 'Password' %}" required>
+                            <input id="password-hidden" type="text" style="display:none"
+                                   name="{{ form.password.html_name }}" autocomplete="off" aria-hidden="true" tabindex="-1">
+                            {% for error in form.password.errors %}
+                                <p class="help-block">{{ error }}</p>
+                            {% endfor %}
+                        </div>
+                        {% if form.challenge %}
+                            {% bootstrap_field form.challenge show_label=False %}
+                        {% elif form.mfa_type %}
+                            <div class="form-group login-mfa">
+                                {% include '_mfa_login_field.html' with compact=True %}
+                            </div>
+                        {% elif form.captcha %}
+                            <div class="captcha-field">
+                                <label class="sr-only" for="{{ form.captcha.auto_id }}_1">{{ form.captcha.label }}</label>
+                                {% bootstrap_field form.captcha label='' placeholder=form.captcha.label %}
+                            </div>
+                        {% endif %}
+                        <div class="auto-login">
+                            {% if form.auto_login %}
+                                {% bootstrap_field form.auto_login %}
+                            {% endif %}
+                        </div>
                         <button type="submit" id="login" class="btn btn-transparent" disabled>
                             {% trans 'Login' %}
                         </button>
                         <a id="forgot_password" href="{{ forgot_password_url }}">
                             <small>{% trans 'Forgot password' %}?</small>
                         </a>
-                    </div>
-                    <div id="login-submit-error" class="red-fonts" role="alert" hidden>
-                        {% trans 'Please try again' %}
-                        <a class="m-l-sm" href="">{% trans 'Reload' %}</a>
                     </div>
 
                     {% if demo_mode %}
@@ -575,14 +500,14 @@
                             </div>
                             <div class="more-login-items">
                                 {% for method in auth_methods %}
-                                    {% if auth_methods|length <= 6 or forloop.counter <= 5 %}
+                                    {% if auth_methods|length <= 3 or forloop.counter <= 2 %}
                                         <a href="{{ method.url }}" class="more-login-item">
                                             <img src="{{ method.logo }}" height="16" width="16" alt=""/>
-                                            <span>{{ method.name }}</span>
+                                            <span title="{{ method.name }}">{{ method.name }}</span>
                                         </a>
                                     {% endif %}
                                 {% endfor %}
-                                {% if auth_methods|length > 6 %}
+                                {% if auth_methods|length > 3 %}
                                     <div class="dropdown dropend">
                                         <button type="button" class="more-login-item" id="more-login-toggle"
                                                 data-bs-toggle="dropdown" data-bs-offset="0,8"
@@ -596,7 +521,7 @@
                                         </button>
                                         <div class="dropdown-menu more-login-menu" id="more-login-menu"
                                              aria-labelledby="more-login-toggle">
-                                            {% for method in auth_methods|slice:"5:" %}
+                                            {% for method in auth_methods|slice:"2:" %}
                                                 <a href="{{ method.url }}" class="dropdown-item">
                                                     <img src="{{ method.logo }}" height="16" width="16" alt=""/>
                                                     <span>{{ method.name }}</span>

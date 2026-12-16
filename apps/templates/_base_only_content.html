@@ -22,7 +22,7 @@
     {% include '_auth_header_with_theme_switcher.html' %}
 {% endblock %}
 <main class="passwordBox auth-page-shell">
-    <div class="ibox-content auth-page-card">
+    <div class="ibox-content auth-page-card{% block card_class %}{% endblock %}">
         <h2>{% block title %}{% endblock %}</h2>
         {% block content %}{% endblock %}
     </div>

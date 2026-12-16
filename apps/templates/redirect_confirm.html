@@ -5,68 +5,44 @@
 
 {% block custom_head_css_js %}
     <style>
-        .redirect-confirm {
-            text-align: center;
-        }
-
         .redirect-confirm .redirect-icon {
             display: block;
-            margin: 0 auto 16px;
+            margin: 0 auto 14px;
             color: var(--primary-color);
         }
 
-        .redirect-confirm h2 {
-            margin: 0 0 8px;
-            color: var(--auth-text);
-            font-size: 22px;
-            font-weight: 500;
-            line-height: 1.35;
-            text-wrap: balance;
-        }
-
-        .redirect-confirm p {
-            margin: 0;
-            color: var(--auth-text-secondary);
-            font-size: 14px;
-            line-height: 1.6;
-            text-wrap: balance;
-        }
-
         .redirect-confirm .target-url {
-            margin: 16px 0 var(--login-form-gap);
-            padding: 10px 14px;
-            border-radius: var(--login-control-radius);
-            background: var(--auth-surface-subtle);
-            color: var(--auth-text);
-            font-size: 14px;
-            line-height: 1.5;
+            margin-top: 10px;
+            color: var(--auth-link);
             overflow-wrap: anywhere;
             user-select: text;
         }
     </style>
 {% endblock %}
 
+{% block card_class %} auth-status-card redirect-confirm{% endblock %}
+{% block title %}
+    <svg class="redirect-icon" width="44" height="44" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M14 3h7v7m0-7L11 13M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"
+              stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    {% if target_url|slice:":7" == "jms2://" %}
+        {% trans 'Login redirection' %}
+    {% else %}
+        {% trans 'You are about to be redirected to an external website.' %}
+    {% endif %}
+{% endblock %}
+
 {% block content %}
-    <div class="redirect-confirm">
-        <svg class="redirect-icon" width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true">
-            <circle cx="28" cy="28" r="28" fill="currentColor" fill-opacity=".1"/>
-            <path d="M26 18h-7a3 3 0 0 0-3 3v16a3 3 0 0 0 3 3h16a3 3 0 0 0 3-3v-7M30 16h10v10M40 16 26 30"
-                  stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <h2>
-            {% if target_url|slice:":7" == "jms2://" %}
-                {% trans 'Login redirection' %}
-            {% else %}
-                {% trans 'You are about to be redirected to an external website.' %}
-            {% endif %}
-        </h2>
-        <p>{% trans 'Please confirm that you trust this link: ' %}</p>
+    <div class="auth-status-content">
+        {% trans 'Please confirm that you trust this link: ' %}
         <div class="target-url" dir="ltr">{{ target_url }}</div>
-        <div class="auth-actions">
-            <a id="backBtn" href="/" class="btn btn-default">{% trans 'Back' %}</a>
-            <button type="button" onclick="handleRedirect()" class="btn btn-primary">{% trans 'Confirm' %}</button>
-        </div>
     </div>
+    <div class="auth-status-actions">
+        <button type="button" onclick="handleRedirect()" class="btn btn-primary">{% trans 'Confirm' %}</button>
+        <a id="backBtn" href="/" class="btn auth-status-link">{% trans 'Back' %}</a>
+    </div>
+    {% include '_auth_status_actions_js.html' %}
 
     {% if target_url|slice:":7" == "jms2://" %}
         {% trans 'Opening the client' as client_title %}

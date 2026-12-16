@@ -2,6 +2,7 @@
 {% load i18n static %}
 
 {% block html_title %}{{ title }}{% endblock %}
+{% block card_class %}{% if not auto_redirect %} auth-status-card{% endif %}{% endblock %}
 {% block title %}{% if not auto_redirect %}{{ title }}{% endif %}{% endblock %}
 
 {% block content %}
@@ -16,17 +17,14 @@
             {% endif %}
         {% endblock %}
     {% else %}
-        <div class="alert {% block alert_class %}{% if error %}alert-danger{% else %}alert-info{% endif %}{% endblock %}" id="messages">
+        <div class="auth-status-content" id="messages">
             {% if error %}
                 {{ error }}
             {% else %}
                 {{ message|safe }}
             {% endif %}
         </div>
-        <div class="auth-actions">
-            {% if has_cancel %}
-                <a href="{{ cancel_url }}" class="btn btn-default">{% trans 'Cancel' %}</a>
-            {% endif %}
+        <div class="auth-status-actions">
             <a href="{{ redirect_url }}" class="btn btn-primary">
                 {% if confirm_button %}
                     {{ confirm_button }}
@@ -34,7 +32,11 @@
                     {% trans 'Confirm' %}
                 {% endif %}
             </a>
+            {% if has_cancel %}
+                <a href="{{ cancel_url }}" class="btn auth-status-link">{% trans 'Cancel' %}</a>
+            {% endif %}
         </div>
+        {% include '_auth_status_actions_js.html' %}
     {% endif %}
 {% endblock %}
 

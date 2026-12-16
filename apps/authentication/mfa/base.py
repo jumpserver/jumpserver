@@ -1,11 +1,14 @@
 import abc
+from typing import ClassVar
 
 from django.conf import settings
 from django.core.cache import cache
+from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
 
 
 class BaseMFA(abc.ABC):
+    display_name: ClassVar[str | Promise]
     placeholder = _('Please input security code')
     skip_cache_check = False
     has_code = True
@@ -51,11 +54,6 @@ class BaseMFA(abc.ABC):
     @property
     @abc.abstractmethod
     def name(self):
-        return ''
-
-    @property
-    @abc.abstractmethod
-    def display_name(self):
         return ''
 
     @staticmethod

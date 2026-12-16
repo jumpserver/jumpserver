@@ -119,7 +119,11 @@
 <button class="btn btn-primary" type="submit" form="agent-connection-form">{% trans 'Continue connection' %}</button>
 {% elif pending_step and pending_step != 'review' and pending_step != 'push_account' %}
 <button class="btn btn-primary" type="submit" form="agent-connection-form">{% trans 'Continue' %}</button>
-{% if pending_step == 'mfa' %}<button id="agent-mfa-send" class="btn btn-default" form="agent-connection-form" name="mfa_send" value="true" formnovalidate style="display:none">{% trans 'Send verification code' %}</button>{% endif %}
+{% if pending_step == 'mfa' %}
+<button id="agent-mfa-send" class="btn btn-default" form="agent-connection-form" name="mfa_send" value="true" formnovalidate style="display:none">
+    {% include '_send_icon.html' %} {% trans 'Send verification code' %}
+</button>
+{% endif %}
 {% endif %}
 {% if action %}
 <form method="post" class="agent-session-cancel">{% csrf_token %}<input type="hidden" name="action" value="{{ action.id }}"><button class="btn btn-danger" name="operation" value="cancel_terminal">{% trans 'Cancel this terminal connection' %}</button></form>

@@ -12,7 +12,68 @@
 {% block content %}
     <p>{% trans 'Use the MFA Authenticator application to scan the following qr code for a 6-bit verification code' %}</p>
     <div id="qr_code"></div>
-    <div class="otp-secret">{% trans 'OTP secret key' %} <kbd>{{ otp_secret_key }}</kbd></div>
+    <div class="otp-secret">
+        {% trans 'OTP secret key' %}
+        <div class="otp-key">
+            <kbd id="otp-key">{{ otp_secret_key }}</kbd>
+            <button type="button" class="otp-copy" aria-label="{% trans 'Copy OTP key' %}"
+                    data-success="{% trans 'Copy success' %}"
+                    data-error="{% trans 'Could not copy the key. Please copy it manually.' %}">
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <g class="copy-icon">
+                        <rect x="8" y="8" width="13" height="13" rx="2.5"/>
+                        <path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2"/>
+                    </g>
+                    <path class="check-icon" d="m4 12 5 5L20 6"/>
+                </svg>
+            </button>
+        </div>
+        <span id="otp-copy-status" class="sr-only" role="status"></span>
+    </div>
+    <script type="module">
+        const copyButton = document.querySelector('.otp-copy');
+        const copyStatus = document.getElementById('otp-copy-status');
+        let resetCopyTimer;
+
+        function copyKey(key) {
+            if (navigator.clipboard?.writeText) {
+                return navigator.clipboard.writeText(key.textContent);
+            }
+            // The Clipboard API is unavailable on HTTP deployments.
+            const selection = window.getSelection();
+            const range = document.createRange();
+            range.selectNodeContents(key);
+            selection.removeAllRanges();
+            selection.addRange(range);
+            try {
+                if (!document.execCommand('copy')) throw new Error('Copy failed');
+            } finally {
+                selection.removeAllRanges();
+            }
+        }
+
+        copyButton.addEventListener('click', async () => {
+            try {
+                await copyKey(document.getElementById('otp-key'));
+            } catch {
+                clearTimeout(resetCopyTimer);
+                copyButton.classList.remove('is-copied');
+                copyStatus.classList.remove('sr-only');
+                copyStatus.textContent = copyButton.dataset.error;
+                return;
+            }
+            copyStatus.classList.add('sr-only');
+            copyStatus.textContent = copyButton.dataset.success;
+            copyButton.classList.add('is-copied');
+            clearTimeout(resetCopyTimer);
+            resetCopyTimer = setTimeout(() => {
+                copyButton.classList.remove('is-copied');
+                copyStatus.textContent = '';
+            }, 2000);
+        });
+
+    </script>
     <script>
         $(function () {
             const target = document.getElementById('qr_code');

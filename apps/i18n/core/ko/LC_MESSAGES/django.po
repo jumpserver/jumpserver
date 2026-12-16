@@ -6696,7 +6696,7 @@ msgstr "계정 푸시 매개변수"
 
 #: assets/models/platform.py:355 assets/serializers/platform.py:59
 msgid "Verify account method"
-msgstr "계정 검증 방식"
+msgstr "인증 방법"
 
 #: assets/models/platform.py:357
 msgid "Verify account params"
@@ -8810,11 +8810,11 @@ msgstr "가상 MFA 인증 코드"
 
 #: authentication/mfa/otp.py:48
 msgid "Virtual OTP based MFA"
-msgstr "가상 MFA(일회용 패스워드)"
+msgstr "인증 앱에서 일회용 코드 생성"
 
 #: authentication/mfa/passkey.py:44 authentication/mfa/passkey.py:48
 msgid "Using passkey as MFA"
-msgstr "MFA로 Passkey 사용하기"
+msgstr "MFA에 Passkey 사용"
 
 #: authentication/mfa/radius.py:8
 msgid "Radius verify code invalid"
@@ -8822,11 +8822,11 @@ msgstr "Radius 검증 실패"
 
 #: authentication/mfa/radius.py:14
 msgid "Radius verification code"
-msgstr "Radius 동적 보안 코드"
+msgstr "RADIUS 인증 코드"
 
 #: authentication/mfa/radius.py:45
 msgid "Radius global enabled, cannot disable"
-msgstr "Radius MFA 전세계적으로 활성화되어 비활성화할 수 없습니다"
+msgstr "RADIUS 인증은 시스템 전체에서 활성화되어 있어 여기서 끌 수 없습니다."
 
 #: authentication/mfa/radius_push.py:24 authentication/views/mfa.py:85
 msgid "Use Send push to verify your sign-in."
@@ -8842,11 +8842,11 @@ msgstr "SMS 인증 코드"
 
 #: authentication/mfa/sms.py:64
 msgid "Set phone number to enable"
-msgstr "전화번호 설정으로 활성화"
+msgstr "휴대폰 번호를 등록하여 SMS 인증 활성화"
 
 #: authentication/mfa/sms.py:68
 msgid "Clear phone number to disable"
-msgstr "전화번호 삭제로 비활성화"
+msgstr "휴대폰 번호를 삭제하여 SMS 인증 비활성화"
 
 #: authentication/middleware.py:131 terminal/api/component/storage.py:158
 #: xpack/plugins/cloud/providers/fc.py:51
@@ -9404,7 +9404,7 @@ msgstr "동일 이름 계정의 사용자 이름은 서버에서 결정합니다
 #: authentication/serializers/password_mfa.py:29
 #: users/templates/users/forgot_password.html:153
 msgid "The {} cannot be empty"
-msgstr "{} 비어있을 수 없습니다"
+msgstr "{} 항목을 입력하세요."
 
 #: authentication/serializers/rdp_login.py:22
 #: authentication/serializers/rdp_login.py:27
@@ -9917,9 +9917,7 @@ msgstr "재신청"
 #: terminal/templates/terminal/_msg_session_sharing.html:12
 #: users/forms/profile.py:108 users/templates/users/forgot_password.html:98
 msgid "Verify code"
-msgstr ""
-"하여 인증 코드를 받아야 합니다. 인증 코드를 복사하여 비밀번호 재설정 페이지"
-"에 입력해 주세요."
+msgstr "인증 코드"
 
 #: authentication/templates/authentication/_msg_reset_password_code.html:15
 msgid ""
@@ -9992,7 +9990,7 @@ msgstr "푸시 보내기"
 #: authentication/templates/authentication/login_wait_confirm.html:83
 #: templates/flash_message_standalone.html:28
 msgid "Cancel"
-msgstr "재시도"
+msgstr "취소"
 
 #: authentication/templates/authentication/agent_authorize.html:7
 #: authentication/templates/authentication/agent_authorize.html:14
@@ -10011,9 +10009,7 @@ msgstr ""
 #: authentication/templates/authentication/face_capture.html:15
 #: ops/api/celery.py:234
 msgid "Retry"
-msgstr ""
-"프로파일에 문제가 발생하여 로그인할 수 없습니다. 관리자에게 문의하시거나 최"
-"신 문서를 확인해 주세요."
+msgstr "재시도"
 
 #: authentication/templates/authentication/face_capture.html:64
 msgid "Face recognition failed"
@@ -10253,15 +10249,19 @@ msgstr "질문이나 요구 사항이 있는 경우 시스템 관리자에게 �
 msgid "%s query user failed"
 msgstr "%s 사용자 조회 실패"
 
-#: authentication/views/base.py:160
+#: authentication/views/base.py:164
 #, python-format
-msgid "The %s is already bound to another user"
-msgstr "%s 다른 사용자에 이미 바인딩되었습니다."
+msgid "This %s identity is already linked to another user."
+msgstr "이 %s 로그인 정보는 이미 다른 사용자와 연결되어 있습니다."
 
-#: authentication/views/base.py:167
+#: authentication/views/base.py:169
+msgid "User linked successfully"
+msgstr "사용자 연결 완료"
+
+#: authentication/views/base.py:170
 #, python-format
-msgid "Binding %s successfully"
-msgstr "%s 바인딩 성공"
+msgid "You can now sign in by selecting %(provider)s on the login page."
+msgstr "이제 로그인 페이지에서 %(provider)s 항목을 선택하여 로그인할 수 있습니다."
 
 #: authentication/views/dingtalk.py:39
 msgid "DingTalk Error, Please contact your system administrator"
@@ -10335,9 +10335,8 @@ msgid ""
 "Wait for <b>{}</b> confirm, You also can copy link to her/him <br/>\n"
 "                  Don't close this page"
 msgstr ""
-"<b>{}</b> 확인을 기다리고 있습니다. 그는/그녀는 링크를 복사하여 전달할 수도 "
-"있습니다. <br/>\n"
-"이 페이지를 닫지 마세요."
+"<b>{}</b> 님의 승인을 기다리고 있습니다<br/>"
+"이 페이지를 닫지 마세요. 링크를 복사하여 승인자에게 보낼 수도 있습니다."
 
 #: authentication/views/login.py:399
 msgid "Login approval is required. You can provide a reason before submitting."
@@ -10355,13 +10354,13 @@ msgstr "로그아웃이 성공적으로 완료되었습니다. 로그인 페이�
 msgid "Please verify an active MFA before binding OTP."
 msgstr "OTP를 바인딩하기 전에 유효한 MFA 인증을 완료하세요."
 
-#: authentication/views/base.py:143
-msgid "Account linking failed"
-msgstr "계정 연결 실패"
+#: authentication/views/base.py:143 authentication/views/base.py:156 authentication/views/base.py:163
+msgid "User linking failed"
+msgstr "사용자 연결 실패"
 
 #: authentication/views/base.py:144
-msgid "Return to the previous page and try linking your account again."
-msgstr "이전 페이지로 돌아가 계정 연결을 다시 시도해 주세요."
+msgid "Return to the previous page and try linking again."
+msgstr "이전 페이지로 돌아가 다시 연결해 주세요."
 
 #: authentication/views/mixins.py:36
 msgid "Unable to sign in automatically"
@@ -10393,7 +10392,7 @@ msgstr "기업 WeChat 오류"
 
 #: authentication/views/wecom.py:106
 msgid "Wecom"
-msgstr "기업 WeChat"
+msgstr "WeChat"
 
 #: authentication/views/wecom.py:143 authentication/views/wecom.py:178
 msgid "Failed to get user from WeCom"
@@ -20743,6 +20742,14 @@ msgstr "허용된 MFA 유형"
 msgid "OTP secret key"
 msgstr "OTP 키"
 
+#: users/templates/users/user_otp_enable_bind.html:19
+msgid "Copy OTP key"
+msgstr "OTP 키 복사"
+
+#: users/templates/users/user_otp_enable_bind.html:21
+msgid "Could not copy the key. Please copy it manually."
+msgstr "키를 복사하지 못했습니다. 직접 복사해 주세요."
+
 #: users/models/user/__init__.py:156 users/serializers/profile.py:98
 #: users/serializers/user.py:308
 msgid "Is first login"
@@ -21301,7 +21308,7 @@ msgstr "여기를 클릭하여 비밀번호를 설정하십시오"
 
 #: users/templates/users/forgot_password.html:46
 msgid "Input your email account, that will send a email to your"
-msgstr "이메일을 입력하면 비밀번호 재설정 메일이 귀하의 이메일로 발송됩니다"
+msgstr "이메일 주소를 입력하면 인증 코드를 보내드립니다."
 
 #: users/templates/users/forgot_password.html:49
 msgid ""
@@ -21328,11 +21335,25 @@ msgstr "비밀번호를 찾으려는 사용자 이름을 입력하십시오"
 
 #: users/templates/users/mfa_setting.html:124
 msgid "MFA force enable, cannot disable"
-msgstr "MFA가 강제로 활성화되어 있어 비활성화할 수 없습니다"
+msgstr "MFA는 필수이므로 끌 수 없습니다."
 
-#: users/templates/users/mfa_setting.html:143
-msgid "MFA setting"
-msgstr "MFA 다중 인증 설정"
+#: users/templates/users/mfa_setting.html:22
+msgid "Set up MFA methods"
+msgstr "MFA 인증 방식 설정"
+
+#: users/templates/users/mfa_setting.html:9
+msgid "Enable MFA"
+msgstr "MFA 활성화"
+
+#: users/templates/users/mfa_setting.html:42
+msgctxt "MFA status"
+msgid "Enabled"
+msgstr "활성화됨"
+
+#: users/templates/users/mfa_setting.html:46
+msgctxt "MFA status"
+msgid "Not enabled"
+msgstr "비활성화됨"
 
 #: users/templates/users/mfa_setting.html:148
 #, python-format
@@ -21533,6 +21554,14 @@ msgstr "* 새 비밀번호는 최근 {} 번의 비밀번호 중 하나일 수 �
 #: users/templates/users/reset_password.html:96
 msgid "Start with an English letter, a digit or a symbol such as !"
 msgstr "영문자, 숫자 또는 ! 같은 기호로 시작하세요."
+
+#: users/templates/users/reset_password.html:112
+msgid "Unable to reset password"
+msgstr "비밀번호를 재설정할 수 없습니다"
+
+#: users/templates/users/reset_password.html:114
+msgid "This reset link is invalid or has expired. Return to the login page to request a new one."
+msgstr "재설정 링크가 유효하지 않거나 만료되었습니다. 로그인 페이지로 돌아가 새 링크를 요청하세요."
 
 #: users/templates/users/reset_password.html:46
 msgid "Password reset successful"
