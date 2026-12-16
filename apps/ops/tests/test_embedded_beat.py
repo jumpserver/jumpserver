@@ -36,6 +36,7 @@ class EmbeddedBeatTests(SimpleTestCase):
 
     def test_scheduler_publishes_as_root_and_closes_before_thread_reuse(self) -> None:
         wake = Event()
+        org = Organization(id=Organization.DEFAULT_ID, name=Organization.DEFAULT_NAME)
 
         def tick() -> float:
             self.assertEqual(get_current_org_id(), Organization.ROOT_ID)
@@ -46,7 +47,8 @@ class EmbeddedBeatTests(SimpleTestCase):
         with (
             patch('ops.celery.beat_leader.Service') as service,
             patch('ops.celery.beat_leader.signals.beat_init.send'),
-            tmp_to_org(Organization.default()), override('fr'),
+            patch.object(Organization, 'orgs_mapping', {org.id: org}),
+            tmp_to_org(org), override('fr'),
         ):
             previous = get_current_org_id()
             scheduler = service.return_value.scheduler

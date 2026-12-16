@@ -1,4 +1,7 @@
 import uuid
+from collections.abc import Iterable
+from itertools import batched
+from typing import TYPE_CHECKING
 
 from django.core.cache import cache
 from django.db import models
@@ -7,7 +10,12 @@ from django.utils.translation import gettext_lazy as _
 
 from common.utils import get_logger
 
+if TYPE_CHECKING:
+    from .terminal import Terminal
+
 logger = get_logger(__name__)
+
+STATUS_BATCH_SIZE = 500
 
 
 class Status(models.Model):
@@ -23,6 +31,7 @@ class Status(models.Model):
     date_created = models.DateTimeField(auto_now_add=True)
 
     CACHE_KEY = 'TERMINAL_STATUS_{}'
+    is_alive: bool
 
     class Meta:
         db_table = 'terminal_status'
@@ -30,17 +39,33 @@ class Status(models.Model):
         verbose_name = _("Status")
 
     @classmethod
-    def get_terminal_latest_stat(cls, terminal):
-        key = cls.CACHE_KEY.format(terminal.id)
-        data = cache.get(key)
-        if not data:
-            return None
-        data.pop('terminal', None)
-        stat = cls(**data)
-        stat.terminal = terminal
-        stat.is_alive = terminal.is_alive
+    def _from_cache(cls, terminal: 'Terminal', data: dict, is_alive: bool) -> 'Status':
+        stat = cls(**{**data, 'terminal': terminal})
+        stat.is_alive = is_alive
         stat.keep_one_decimal_place()
         return stat
+
+    @classmethod
+    def get_terminal_latest_stat(cls, terminal: 'Terminal') -> 'Status | None':
+        data = cache.get(cls.CACHE_KEY.format(terminal.id))
+        if not data:
+            return None
+        return cls._from_cache(terminal, data, terminal.is_alive)
+
+    @classmethod
+    def get_terminal_latest_stats(cls, terminals: Iterable['Terminal']) -> dict[uuid.UUID, 'Status']:
+        stats = {}
+        for batch in batched(terminals, STATUS_BATCH_SIZE):
+            keys = [
+                (term, cls.CACHE_KEY.format(term.id), term.ALIVE_KEY.format(term.id))
+                for term in batch
+            ]
+            snapshot = cache.get_many([key for _, status, alive in keys for key in (status, alive)])
+            for term, status_key, alive_key in keys:
+                data = snapshot.get(status_key)
+                if data:
+                    stats[term.pk] = cls._from_cache(term, data, snapshot.get(alive_key, False))
+        return stats
 
     def keep_one_decimal_place(self):
         keys = ['cpu_load', 'memory_used', 'disk_used']
