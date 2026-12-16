@@ -34,12 +34,12 @@
             gap: var(--login-form-gap);
         }
 
-        /* Extra challenges and errors consume the spare space before the card grows. */
+        /* Share spare space with the outer edges and tighten gaps for errors and challenges. */
         .login-fields {
             display: grid;
             grid-template-columns: minmax(0, 1fr) auto;
-            align-content: space-between;
-            min-height: 304px;
+            align-content: space-evenly;
+            min-height: 280px;
             gap: 12px 8px;
             overflow-wrap: anywhere;
         }
@@ -107,11 +107,17 @@
             border-right: 1px solid var(--auth-border-subtle);
         }
 
+        /* Leave more room between the password form and the alternate methods. */
+        .left-form-box:has(.more-login) {
+            padding-bottom: 12px;
+        }
+
         .form-mobile {
             text-align: left;
             display: flex;
             align-items: center;
             gap: 8px;
+            margin-bottom: 12px;
         }
 
         .form-mobile h2 {
@@ -131,12 +137,16 @@
             text-align: left;
         }
 
+        .more-login {
+            margin-top: var(--login-form-gap);
+        }
+
         .more-login-items {
             display: grid;
             grid-auto-flow: column;
             grid-auto-columns: minmax(0, 1fr);
             gap: 8px;
-            margin-top: 12px;
+            margin-top: 16px;
         }
 
         html:not([data-theme="dark"]) .more-login-items :is(.more-login-item, .dropdown-item) {
@@ -230,16 +240,16 @@
         .more-methods-title {
             display: flex;
             align-items: center;
-            gap: 2em;
+            gap: 16px;
             color: var(--auth-text-secondary);
-            font-size: 12px;
+            font-size: 13px;
             line-height: 18px;
         }
 
         .more-methods-title::before, .more-methods-title::after {
             content: '';
             flex: 1;
-            border-top: 1px dashed var(--auth-border);
+            border-top: 1px solid var(--auth-input-border);
         }
 
         .login-fields > .auto-login {
@@ -493,7 +503,7 @@
                         <div class="more-login">
                             <div class="more-methods-title">
                                 {% if current_lang.code == 'zh-hans' or current_lang.code == 'zh-hant' %}
-                                    {% trans "More login options" %}
+                                    {% trans "Or" %}
                                 {% else %}
                                     OR
                                 {% endif %}
@@ -503,7 +513,16 @@
                                     {% if auth_methods|length <= 3 or forloop.counter <= 2 %}
                                         <a href="{{ method.url }}" class="more-login-item">
                                             <img src="{{ method.logo }}" height="16" width="16" alt=""/>
-                                            <span title="{{ method.name }}">{{ method.name }}</span>
+                                            {% if auth_methods|length == 1 %}
+                                                {% if method.is_key %}
+                                                    {% blocktranslate with key=method.name asvar label %}Log in using {{ key }}{% endblocktranslate %}
+                                                {% else %}
+                                                    {% blocktranslate with provider=method.name asvar label %}Log in with {{ provider }}{% endblocktranslate %}
+                                                {% endif %}
+                                                <span title="{{ label }}">{{ label }}</span>
+                                            {% else %}
+                                                <span title="{{ method.name }}">{{ method.name }}</span>
+                                            {% endif %}
                                         </a>
                                     {% endif %}
                                 {% endfor %}

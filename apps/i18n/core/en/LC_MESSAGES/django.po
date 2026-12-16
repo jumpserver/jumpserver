@@ -10160,9 +10160,15 @@ msgstr ""
 "Please make sure cookies are enabled in your browser, clear the site cookies "
 "and try again"
 
-#: authentication/templates/authentication/login.html:431
-msgid "More login options"
-msgstr "Or"
+#: authentication/templates/authentication/login.html:518
+#, python-format
+msgid "Log in using %(key)s"
+msgstr "Log in with %(key)s"
+
+#: authentication/templates/authentication/login.html:520
+#, python-format
+msgid "Log in with %(provider)s"
+msgstr "Log in with %(provider)s"
 
 #: authentication/templates/authentication/login_mfa.html:6
 msgid "MFA Auth"
@@ -22067,6 +22073,7 @@ msgstr "Fail"
 msgid "And"
 msgstr "and"
 
+#: authentication/templates/authentication/login.html:506
 #: xpack/plugins/cloud/const.py:96
 msgid "Or"
 msgstr "or"

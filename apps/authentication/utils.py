@@ -142,6 +142,7 @@ class AuthMethod(TypedDict):
     url: str
     logo: str
     auto_redirect: NotRequired[bool]
+    is_key: NotRequired[bool]
 
 
 def get_auth_methods() -> list[AuthMethod]:
@@ -212,12 +213,14 @@ def get_auth_methods() -> list[AuthMethod]:
         },
         {
             'name': _('Passkey') if is_chinese else 'Passkey',
+            'is_key': True,
             'enabled': settings.AUTH_PASSKEY,
             'url': reverse('api-auth:passkey-login'),
             'logo': static('img/auth/passkey_logo.svg')
         },
         {
             'name': _('UKey'),
+            'is_key': True,
             'enabled': settings.AUTH_UKEY,
             'url': reverse('authentication:ukey:ukey-login'),
             'logo': static('img/auth/ukey_logo.svg')
