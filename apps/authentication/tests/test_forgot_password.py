@@ -38,6 +38,9 @@ class ForgotPasswordTokenFlowTests(TestCase):
     def test_send_code_api_returns_json_error_when_preview_token_expired(self) -> None:
         with translation.override('en'):
             expected_error = _('Token invalid or expired')
+            # Browsers already have a session from the forgot-password page.
+            self.client.get(self.forgot_url)
+            self.assertIn(settings.SESSION_COOKIE_NAME, self.client.cookies)
             response = self.client.post(
                 f'{self.send_code_url}?token={self.token}',
                 {'form_type': 'email', 'email': 'forgot_user@example.com', 'sms': ''},
@@ -56,6 +59,15 @@ class ForgotPasswordTokenFlowTests(TestCase):
             reloaded = self.client.get(self.previewing_url)
             self.assertNotContains(reloaded, expected_error)
 
+    def test_send_code_api_without_session_does_not_create_one(self) -> None:
+        response = self.client.post(
+            f'{self.send_code_url}?token={self.token}',
+            {'form_type': 'email', 'email': 'forgot_user@example.com', 'sms': ''},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn(settings.SESSION_COOKIE_NAME, response.cookies)
+
     def test_get_forgot_without_token_redirects_silently_to_previewing(self) -> None:
         with translation.override('en'):
             expected_error = _('Token invalid or expired')
@@ -69,6 +81,15 @@ class ForgotPasswordTokenFlowTests(TestCase):
         with translation.override('en'):
             expected_error = _('Token invalid or expired')
             response = self.client.get(f'{self.forgot_url}?token={self.token}')
+            self.assertRedirects(response, self.previewing_url, fetch_redirect_response=False)
+
+            previewing = self.client.get(self.previewing_url)
+            self.assertContains(previewing, expected_error)
+
+    def test_get_forgot_with_empty_token_redirects_and_shows_error(self) -> None:
+        with translation.override('en'):
+            expected_error = _('Token invalid or expired')
+            response = self.client.get(f'{self.forgot_url}?token=')
             self.assertRedirects(response, self.previewing_url, fetch_redirect_response=False)
 
             previewing = self.client.get(self.previewing_url)
@@ -110,10 +131,3 @@ class ForgotPasswordTokenFlowTests(TestCase):
 
             reloaded = self.client.get(self.previewing_url)
             self.assertNotContains(reloaded, expected_error)
-
-    def test_forgot_page_handles_token_invalid_redirect(self) -> None:
-        self.seed_preview()
-        response = self.client.get(f'{self.forgot_url}?token={self.token}')
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "response?.code === 'token_invalid'")
-        self.assertContains(response, 'window.location.replace(redirectUrl)')

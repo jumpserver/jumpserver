@@ -10,7 +10,6 @@ from django.core.cache import cache
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import redirect, reverse
 from django.urls import reverse_lazy
-from django.utils.functional import Promise
 from django.views.generic import FormView, RedirectView
 from django.utils.translation import gettext as _
 
@@ -96,16 +95,16 @@ class UserForgotPasswordView(FormView):
     template_name = 'users/forgot_password.html'
     form_class = forms.UserForgotPasswordForm
 
-    def _redirect_to_previewing(self, error: str | Promise | None = None) -> HttpResponseRedirect:
+    def _redirect_to_previewing(self, error: str | None = None) -> HttpResponseRedirect:
         if error:
-            self.request.session[FORGOT_PASSWORD_ERROR_SESSION_KEY] = str(error)
+            self.request.session[FORGOT_PASSWORD_ERROR_SESSION_KEY] = error
         return HttpResponseRedirect(self.get_redirect_url(return_previewing=True))
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         token = self.request.GET.get('token')
         userinfo = get_password_preview(token)
         if not userinfo:
-            error = _('Token invalid or expired') if token else None
+            error = _('Token invalid or expired') if 'token' in self.request.GET else None
             return self._redirect_to_previewing(error)
         context = self.get_context_data(has_phone=bool(userinfo['phone']))
         return self.render_to_response(context)

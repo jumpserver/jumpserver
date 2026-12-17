@@ -86,8 +86,10 @@ class UserResetPasswordSendCodeApi(CreateAPIView):
         user_info = get_password_preview(token)
         if not user_info:
             error = _('Token invalid or expired')
-            if hasattr(request, 'session'):
-                request.session[FORGOT_PASSWORD_ERROR_SESSION_KEY] = str(error)
+            # Do not create a session from this public API. A cross-site POST
+            # without the session cookie must not replace the visitor's cookie.
+            if request.session.session_key:
+                request.session[FORGOT_PASSWORD_ERROR_SESSION_KEY] = error
             return Response(
                 {
                     'error': error,
