@@ -4,11 +4,13 @@ from .session import DeviceInfo, Session
 from .ecc import ECCKeyPair
 from .cipher import *
 from .digest import *
-from .const import SGD_SM2_1, SGD_SM3, SM2_DEFAULT_ID
+from .const import HASH_ALG_ID, SGD_SM2_1, SM2_DEFAULT_ID
 from django.conf import settings
 
 
 class Device:
+    hash_algorithms = HASH_ALG_ID
+    sm2_sign_algorithm = SGD_SM2_1
     _driver = None
     __device = None
     name = None
@@ -51,7 +53,7 @@ class Device:
     def generate_ecc_key_pair(self) -> ECCKeyPair:
         session = self.new_session()
         try:
-            return session.generate_ecc_key_pair(alg_id=SGD_SM2_1)
+            return session.generate_ecc_key_pair(alg_id=self.sm2_sign_algorithm)
         finally:
             session.close()
 
@@ -66,7 +68,7 @@ class Device:
         session = self.new_session()
         try:
             return session.verify_sign_ecc(
-                SGD_SM2_1,
+                self.sm2_sign_algorithm,
                 base64.b64decode(public_key),
                 base64.b64decode(raw_data),
                 base64.b64decode(sign_data),
@@ -74,14 +76,16 @@ class Device:
         finally:
             session.close()
 
-    def verify_sm2_signature(self, public_key, message, signature, signer_id=SM2_DEFAULT_ID):
+    def verify_sm2_signature(
+        self, public_key: bytes, message: bytes, signature: bytes, signer_id: bytes = SM2_DEFAULT_ID,
+    ) -> bool:
         """Hash ZA and the original message on the device, then verify its DER signature."""
         session = self.new_session()
         try:
-            session.hash_init(SGD_SM3, public_key=public_key, signer_id=signer_id)
+            session.hash_init(self.hash_algorithms["sm3"], public_key=public_key, signer_id=signer_id)
             session.hash_update(message)
             digest = session.hash_final()
-            return session.verify_sign_ecc(SGD_SM2_1, public_key, digest, signature)
+            return session.verify_sign_ecc(self.sm2_sign_algorithm, public_key, digest, signature)
         finally:
             session.close()
 
@@ -107,7 +111,7 @@ class Device:
     def new_digest(self, mode: str = "sm3") -> Digest:
         session = self.new_session()
         try:
-            return Digest(session, mode)
+            return Digest(session, mode, self.hash_algorithms)
         except Exception:
             session.close()
             raise

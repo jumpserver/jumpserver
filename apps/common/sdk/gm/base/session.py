@@ -1,9 +1,8 @@
+from collections.abc import Callable
 from ctypes import *
 from typing import TypedDict
 
-from Cryptodome.Util.asn1 import DerSequence
-
-from .ecc import ECCrefPublicKey, ECCrefPrivateKey, ECCKeyPair, ECCSignature
+from .ecc import ECCrefPublicKey, ECCrefPrivateKey, ECCKeyPair, ECCSignature, sm2_signature_values
 from .exception import GMDeviceError
 from .session_mixin import SM3Mixin, SM4Mixin, SM2Mixin
 
@@ -43,14 +42,20 @@ class Session(SM2Mixin, SM3Mixin, SM4Mixin):
         self._driver = driver
 
     def get_device_info(self) -> DeviceInfo:
+        return self._read_device_info(self._driver.SDF_GetDeviceInfo)
+
+    def _read_device_info(self, get_info: Callable[..., int], *, binary_serial: bool = False) -> DeviceInfo:
         info = _DeviceInfo()
-        ret = self._driver.SDF_GetDeviceInfo(self._session, pointer(info))
+        ret = get_info(self._session, pointer(info))
         if ret != 0:
             raise GMDeviceError("get device info failed", ret)
+        serial = info.DeviceSerial.decode("ascii", errors="replace").rstrip()
+        if binary_serial:
+            serial = string_at(addressof(info) + _DeviceInfo.DeviceSerial.offset, 16).hex()
         return {
             "issuer_name": info.IssuerName.decode("gb18030", errors="replace").rstrip(),
             "device_name": info.DeviceName.decode("gb18030", errors="replace").rstrip(),
-            "device_serial": info.DeviceSerial.decode("ascii", errors="replace").rstrip(),
+            "device_serial": serial,
             "device_version": info.DeviceVersion,
             "standard_version": info.StandardVersion,
             "asym_alg_ability": (info.AsymAlgAbility[0], info.AsymAlgAbility[1]),
@@ -85,15 +90,10 @@ class Session(SM2Mixin, SM3Mixin, SM4Mixin):
         if len(raw_data) != 32:
             raise ValueError("SM2 verification requires a 32-byte digest")
 
-        seq_der = DerSequence()
-        decoded_sign = seq_der.decode(
-            sign_data, strict=True, nr_elements=2, only_ints_expected=True,
-        )
-        if any(not isinstance(value, int) or value <= 0 or value.bit_length() > 256 for value in decoded_sign):
-            raise ValueError("Invalid SM2 signature integers")
-        r = bytes([0] * 32) + int(decoded_sign[0]).to_bytes(32, byteorder="big")
-        s = bytes([0] * 32) + int(decoded_sign[1]).to_bytes(32, byteorder="big")
-        signature = ECCSignature((c_ubyte * len(r))(*r), (c_ubyte * len(s))(*s))
+        r, s = sm2_signature_values(sign_data)
+        signature = ECCSignature()
+        signature.r[32:] = r
+        signature.s[32:] = s
 
         plain_text = (c_ubyte * len(raw_data))(*raw_data)
         ret = self._driver.SDF_ExternalVerify_ECC(
