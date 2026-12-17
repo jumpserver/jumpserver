@@ -17,7 +17,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import gettext_lazy as _, gettext_noop
 from oauth2_provider.models import get_access_token_model, get_refresh_token_model
 from rest_framework.exceptions import PermissionDenied, ValidationError, APIException
 
@@ -539,7 +539,7 @@ def create_session(node, data):
         return session_data(session, include_capabilities=True)
 
 
-def refresh_connection_status(session):
+def refresh_connection_status(session: AgentSession) -> None:
     if not session.connection_token_id:
         return
     token = session.connection_token
@@ -556,7 +556,7 @@ def refresh_connection_status(session):
         ).update(
             status='rejected',
             date_finished=timezone.now(),
-            result={'error': 'Connection controls rejected or cancelled'},
+            result={'error': gettext_noop('Connection controls rejected or cancelled')},
         )
     elif token.acl_ready:
         token.is_valid(check_expiration=not session.credentials_released)

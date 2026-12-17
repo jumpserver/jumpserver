@@ -16690,6 +16690,10 @@ msgstr "前往 GitHub"
 msgid "Tools and applications"
 msgstr "工具和应用"
 
+#: terminal/agent_service.py:559
+msgid "Connection controls rejected or cancelled"
+msgstr "连接请求已被拒绝或取消。"
+
 #: terminal/agent_views.py:104
 msgid "This terminal connection was cancelled."
 msgstr "本次终端连接已取消。"

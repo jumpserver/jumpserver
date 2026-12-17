@@ -88,6 +88,19 @@ class AgentActionLockTests(TransactionTestCase):
 
 
 class AgentRequestContractTests(SimpleTestCase):
+    def test_stored_connection_errors_use_the_viewers_language(self) -> None:
+        from authentication.models import ConnectionToken
+        from terminal.agent_views import connection_error
+
+        message = 'Connection controls rejected or cancelled'
+        action = AgentAction(status='rejected', result={'error': message})
+        token = ConnectionToken(acl_context={'error': 'Connection review was rejected or closed'})
+        with override('zh'):
+            self.assertEqual(connection_error(None, action, False), '连接请求已被拒绝或取消。')
+            self.assertEqual(connection_error(token, None, False), '连接审批已拒绝或关闭。')
+        with override('en'):
+            self.assertEqual(connection_error(None, action, False), message)
+
     def test_connection_authorization_and_terminal_handoff_are_translated(self) -> None:
         from types import SimpleNamespace
         from django.template.loader import render_to_string
