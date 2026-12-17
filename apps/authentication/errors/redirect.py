@@ -1,3 +1,6 @@
+from typing import Any
+from uuid import UUID
+
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
@@ -69,15 +72,21 @@ class LoginConfirmWaitError(LoginConfirmBaseError):
 class LoginConfirmOtherError(LoginConfirmBaseError):
     error = 'login_confirm_error'
 
-    def __init__(self, ticket_id, status, username, rejection_reason=None, *, message=None):
+    def __init__(
+        self, ticket_id: UUID | str, status: str, username: str, rejection_reason: str | None = None,
+        *, message: str | None = None,
+    ) -> None:
         self.username = username
+        self.status_label = status if ticket_id and not message else None
         self.rejection_reason = rejection_reason
         msg = message or const.login_confirm_error_msg.format(status=status)
         super().__init__(ticket_id=ticket_id, msg=msg)
 
-    def as_data(self):
+    def as_data(self) -> dict[str, Any]:
         ret = super().as_data()
         ret['data']['username'] = self.username
+        if self.status_label:
+            ret['data']['status_label'] = self.status_label
         if self.rejection_reason:
             ret['data']['rejection_reason'] = self.rejection_reason
         return ret

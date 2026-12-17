@@ -3,6 +3,7 @@
 from uuid import UUID
 
 from django.conf import settings
+from private_storage.models import PrivateFile
 
 path_perms_map = {
     'xpack': 'none',
@@ -55,19 +56,19 @@ def allow_replay_access(private_file):
     return parts[2] in {str(session.id) + suffix for suffix in suffixes}
 
 
-def allow_access(private_file):
+def allow_access(private_file: PrivateFile) -> bool:
     request = private_file.request
-    request_path = private_file.request.path
-    path_list = str(request_path)[1:].split('/')
-    path_base = path_list[1] if len(path_list) > 1 else None
+    request_path = request.path_info
+    path_list = request_path[1:].split('/', 3)
+    if '..' in request_path or len(path_list) < 2:
+        return False
+    path_base = path_list[1]
     if path_base not in path_perms_map and len(path_list) > 2:
         vendor = path_list[1]
         if vendor == settings.VENDOR:
             path_base = path_list[2]
     path_perm = path_perms_map.get(path_base, None)
 
-    if ".." in request_path:
-        return False
     if not path_perm:
         return False
     if path_perm == 'none':

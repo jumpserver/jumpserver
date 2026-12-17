@@ -17,7 +17,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import gettext_lazy as _, gettext_noop
 from oauth2_provider.models import get_access_token_model, get_refresh_token_model
 from rest_framework.exceptions import PermissionDenied, ValidationError, APIException
 
@@ -38,6 +38,7 @@ from terminal.models import (
     AgentAction,
     AgentEvent,
 )
+from tickets.const import TICKET_DETAIL_URL, TicketType
 from users.models import User
 
 SCOPE = 'agent:access'
@@ -402,7 +403,24 @@ def session_capabilities(session):
     return result
 
 
-def session_data(session, *, include_capabilities=False):
+def connection_links(session: AgentSession) -> dict[str, str]:
+    if session.status != 'awaiting_approval' or session.date_closed or session.date_expires <= timezone.now():
+        return {}
+    token = session.connection_token
+    context = token.acl_context if token else {}
+    if context.get('cancelled') or context.get('error') or (token and token.is_expired):
+        return {}
+    requirements = context.get('requirements', {})
+    if not token or any(requirements.get(step) == 'pending' for step in ('reason', 'mfa')):
+        return {'authorization_url': f'/core/auth/agent/session/{session.id}/'}
+    if token.from_ticket_id and requirements.get('review') == 'pending':
+        return {'ticket_url': TICKET_DETAIL_URL.format(id=token.from_ticket_id, type=TicketType.login_asset_confirm)}
+    # The first session check creates the ticket. Account preparation also
+    # advances without any input from the owner or a reviewer.
+    return {}
+
+
+def session_data(session: AgentSession, *, include_capabilities: bool = False) -> dict:
     action = session.actions.filter(kind='connect_asset').first()
     result = {
         'id': str(session.id),
@@ -415,7 +433,7 @@ def session_data(session, *, include_capabilities=False):
         'terminal_session_id': (
             str(session.terminal_session_id) if session.terminal_session_id else None
         ),
-        'approval_url': f'/core/auth/agent/session/{session.id}/',
+        **connection_links(session),
         'expires_at': session.date_expires.isoformat(),
         'protocol': session.requested.get('protocol', ''),
         'requires_terminal': session.requested.get('requires_terminal', False),
@@ -521,7 +539,7 @@ def create_session(node, data):
         return session_data(session, include_capabilities=True)
 
 
-def refresh_connection_status(session):
+def refresh_connection_status(session: AgentSession) -> None:
     if not session.connection_token_id:
         return
     token = session.connection_token
@@ -538,7 +556,7 @@ def refresh_connection_status(session):
         ).update(
             status='rejected',
             date_finished=timezone.now(),
-            result={'error': 'Connection controls rejected or cancelled'},
+            result={'error': gettext_noop('Connection controls rejected or cancelled')},
         )
     elif token.acl_ready:
         token.is_valid(check_expiration=not session.credentials_released)
@@ -857,9 +875,9 @@ def notify_action_warning(action):
         transaction.on_commit(message.publish_async)
 
 
-def action_data(action):
+def action_data(action: AgentAction, *, include_connection_links: bool = False) -> dict:
     deadline = result_deadline(action)
-    return {
+    result = {
         'id': str(action.id), 'action_id': str(action.id), 'session_id': str(action.session_id),
         'kind': action.kind, 'status': action.status, 'request_hash': action.request_hash,
         'cancel_requested': action.cancel_requested, 'last_sequence': action.last_sequence,
@@ -872,8 +890,15 @@ def action_data(action):
         'date_started': action.date_started.isoformat() if action.date_started else None,
         'date_finished': action.date_finished.isoformat() if action.date_finished else None,
         'result_expires_at': deadline.isoformat() if deadline else None,
-        'approval_url': f'/ui/#/tickets/tickets/{action.ticket_id}?type=command_confirm' if action.ticket_id else None,
     }
+    if action.kind == 'connect_asset':
+        if include_connection_links and action.status == 'awaiting_approval':
+            result.update(connection_links(action.session))
+    else:
+        result['approval_url'] = TICKET_DETAIL_URL.format(
+            id=action.ticket_id, type=TicketType.command_confirm,
+        ) if action.ticket_id else None
+    return result
 
 
 def cancel_connection_controls(token):

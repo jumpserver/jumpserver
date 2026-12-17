@@ -994,7 +994,7 @@ class TicketPluginTests(TicketPluginFixture):
             TicketSecretAccess.objects.filter(pk=grant.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
             self.assertEqual(reveal(self.applicant).status_code, 403)
 
-    def test_account_workflow_options_localize_defaults_and_preserve_custom_names(self):
+    def test_account_workflow_options_localize_defaults_and_preserve_custom_names(self) -> None:
         account = self.create_account()
         workflow = self.workflow('view_secret')
         request = APIRequestFactory().get('/')
@@ -1002,7 +1002,7 @@ class TicketPluginTests(TicketPluginFixture):
         for creator, name, chinese_name in [
             ('System', 'View account password', '查看账号密码'),
             ('Legacy workflow import', 'View account password', '查看账号密码'),
-            ('Administrator', 'View account password', 'View account password'),
+            ('Administrator', 'View account password', '查看账号密码'),
             ('System', 'Custom password approval', 'Custom password approval'),
         ]:
             workflow.name, workflow.created_by = name, creator

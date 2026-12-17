@@ -1,18 +1,15 @@
 {% load i18n %}
 {% spaceless %}
-    <img src="{{ image }}" alt="captcha" class="captcha" />
-    <div class="row" style="padding-bottom: 10px">
-        <div class="col-sm-6">
-            <div class="input-group-prepend">
-                {% if audio %}
-                    <a title="{% trans "Play CAPTCHA as audio file" %}" href="{{ audio }}"></a>
-                {% endif %}
-                </div>
+    <div class="captcha-row">
+        <div class="captcha-input">
+            {% if audio %}
+                <a title="{% trans "Play CAPTCHA as audio file" %}" href="{{ audio }}"></a>
+            {% endif %}
             {% include "django/forms/widgets/multiwidget.html" %}
-         </div>
+        </div>
+        <img src="{{ image }}" alt="captcha" class="captcha" />
     </div>
     <script>
-        var placeholder = '{% trans "Captcha" %}'
         function refresh_captcha() {
             $.getJSON("{% url "captcha-refresh" %}",
                 function (result) {
@@ -22,7 +19,7 @@
         }
         $(document).ready(function () {
             $('.captcha').click(refresh_captcha)
-            $('#id_captcha_1').addClass('form-control').attr('placeholder', placeholder)
+            $('#id_captcha_1').addClass('form-control')
         })
     </script>
 

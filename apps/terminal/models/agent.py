@@ -1,6 +1,7 @@
 """Durable identity, ownership and evidence for external Agent operations."""
 import uuid
 from datetime import timedelta
+from typing import TYPE_CHECKING
 
 from django.conf import settings
 from django.db import models
@@ -69,6 +70,11 @@ class AgentOAuthBinding(models.Model):
 
 
 class AgentSession(OrgModelMixin):
+    if TYPE_CHECKING:
+        actions: models.Manager['AgentAction']
+        connection_token_id: uuid.UUID | None
+        terminal_session_id: uuid.UUID | None
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
     user_display = models.CharField(max_length=258, default='', blank=True, editable=False)
@@ -110,6 +116,10 @@ class AgentSession(OrgModelMixin):
 
 
 class AgentAction(OrgModelMixin):
+    if TYPE_CHECKING:
+        session_id: uuid.UUID
+        ticket_id: uuid.UUID | None
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     session = models.ForeignKey(AgentSession, on_delete=models.PROTECT, related_name='actions')
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)

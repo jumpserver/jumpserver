@@ -179,8 +179,8 @@ def create_or_update_registered_periodic_tasks():
 @shared_task(
     verbose_name=_("Periodic check service performance"),
     description=_(
-        """Check every hour whether each component is offline and whether the CPU, memory, 
-        and disk usage exceed the thresholds, and send an alert message to the administrator"""
+        "Check component availability, CPU load, memory and disk usage every 5 minutes. "
+        "Repeat offline alerts at the configured interval."
     )
 )
 @register_as_period_task(interval=300)

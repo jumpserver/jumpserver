@@ -9,7 +9,7 @@ otp_failed_msg = _("OTP code invalid, or server time error")
 
 class MFAOtp(BaseMFA):
     name = MFAType.OTP.value
-    display_name = MFAType.OTP.name
+    display_name = MFAType.OTP.label
     placeholder = _('OTP verification code')
 
     def _check_code(self, code):

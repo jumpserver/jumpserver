@@ -28,6 +28,9 @@ class TerminalSettingSerializer(serializers.Serializer):
             "Allow component register, after all component setup, you should disable this for security"
         )
     )
+    TERMINAL_OFFLINE_NOTICE_INTERVAL_MINUTES = serializers.IntegerField(
+        min_value=5, max_value=10080, required=False, label=_('Offline reminder interval (minutes)')
+    )
     TERMINAL_PASSWORD_AUTH = serializers.BooleanField(
         required=False, label=_("Password"),
         help_text=_(

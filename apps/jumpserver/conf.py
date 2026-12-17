@@ -488,7 +488,7 @@ class Config(dict):
 
         # OAuth2 认证
         'AUTH_OAUTH2': False,
-        'AUTH_OAUTH2_LOGO_PATH': 'img/login_oauth2_logo.png',
+        'AUTH_OAUTH2_LOGO_PATH': 'img/auth/oauth2_logo.svg',
         'AUTH_OAUTH2_PROVIDER': 'OAuth2',
         'AUTH_OAUTH2_USE_STATE': True,
         'AUTH_OAUTH2_ALWAYS_UPDATE_USER': True,
@@ -655,6 +655,7 @@ class Config(dict):
         'TERMINAL_PUBLIC_KEY_AUTH': True,
         'TERMINAL_SSH_KEY_LIMIT_COUNT': 10,
         'TERMINAL_HEARTBEAT_INTERVAL': 20,
+        'TERMINAL_OFFLINE_NOTICE_INTERVAL_MINUTES': 60,
         'TERMINAL_ASSET_LIST_SORT_BY': 'name',
         'TERMINAL_ASSET_LIST_PAGE_SIZE': 'auto',
         'TERMINAL_SESSION_KEEP_DURATION': 200,

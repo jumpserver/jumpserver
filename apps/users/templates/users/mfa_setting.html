@@ -1,197 +1,58 @@
 {% extends '_without_nav_base.html' %}
-{% load static %}
 {% load i18n %}
 
+{% block body_class %}otp-page{% endblock %}
+
 {% block body %}
-    <style>
-        .help-inline {
-            color: #7d8293;
-            font-size: 12px;
-            padding-right: 10px;
-        }
-
-        .btn-xs {
-            width: 54px;
-        }
-
-        .onoffswitch-switch {
-            height: 20px;
-        }
-
-        .container {
-            max-width: 72%;
-            margin: 20px auto;
-            background-color: #ffffff;
-            padding: 15px;
-            border-radius: 8px;
-            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
-        }
-
-        .header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        .header h2 {
-            margin-top: 0;
-            margin-bottom: -5px;
-        }
-
-        .section {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 15px 0;
-            border-bottom: 1px dashed #ddd;
-        }
-
-        .section:last-child {
-            border-bottom: none;
-        }
-
-        .section .title {
-            flex: 2;
-            font-size: 16px;
-            font-weight: bold;
-        }
-
-        .section .description {
-            flex: 10;
-            color: #666;
-        }
-
-        .section .summarize {
-            flex: 12;
-            color: #666;
-        }
-
-        .section .action {
-            flex: 3;
-            display: flex;
-            justify-content: flex-end;
-            align-items: center;
-        }
-
-        .section .status {
-            display: flex;
-            align-items: center;
-        }
-
-        .section .status .status-text {
-            margin-left: 5px;
-            font-weight: bold;
-        }
-
-        .section .action-buttons {
-            display: flex;
-            align-items: center;
-        }
-
-        .section .action-buttons .divider {
-            margin: 0 10px;
-            color: #ddd;
-        }
-
-        .section .action-buttons a {
-            color: #1e88e5;
-            text-decoration: none;
-            cursor: pointer;
-        }
-
-        .status-warning {
-            color: #ff9800;
-        }
-
-        .status-set {
-            color: #4caf50;
-        }
-
-        .status-icon {
-            font-size: 18px;
-        }
-    </style>
-    <div class="container mfa-setting-card">
-        <div class="header">
-            <h2>MFA</h2>
-        </div>
-        <hr>
-        <div class="row" style="padding-top: 10px">
-            <li class="col-sm-6" style="font-size: 14px">{% trans 'Enable' %} MFA</li>
-            <div class="switch col-sm-6">
-                    <span class="help-inline">
-                        {% if user.mfa_force_enabled %}
-                            {% trans 'MFA force enable, cannot disable' %}
-                        {% endif %}
-                    </span>
-                <div class="onoffswitch" style="float: right">
-                    <input type="checkbox" class="onoffswitch-checkbox"
-                           id="mfa-switch" onchange="switchMFA()"
-                            {% if user.mfa_force_enabled %} disabled {% endif %}
-                            {% if user.mfa_enabled %} checked {% endif %}
-                    >
-                    <label class="onoffswitch-label" for="mfa-switch">
-                        <span class="onoffswitch-inner"></span>
-                        <span class="onoffswitch-switch"></span>
-                    </label>
-                </div>
+    <main class="mfa-setting-card">
+        <h2>{% trans 'Set up MFA methods' %}</h2>
+        <div class="mfa-switch-row">
+            <label for="mfa-switch">{% trans 'Enable MFA' %}</label>
+            <div class="mfa-switch">
+                <input type="checkbox" role="switch" class="sr-only" id="mfa-switch" onchange="switchMFA()"
+                       {% if user.mfa_force_enabled %}disabled aria-describedby="mfa-force-hint"{% endif %}
+                       {% if user.mfa_enabled %}checked{% endif %}>
+                <label class="mfa-switch-control" for="mfa-switch"></label>
             </div>
         </div>
-    </div>
-    <div id="mfa-setting" class="container mfa-setting-card">
-        <div class="header">
-            <h2>{% trans 'MFA setting' %}</h2>
-        </div>
-        <hr>
-        {% if unavailable_mfa_methods %}
-            <div class="alert alert-warning" role="alert">
-                {% blocktrans with methods=unavailable_mfa_methods %}The following MFA methods are not enabled in system settings and cannot be used: {{ methods }}. Please contact your administrator.{% endblocktrans %}
-            </div>
-        {% elif not mfa_backends %}
-            <div class="alert alert-warning" role="alert">
-                {% trans 'No available MFA method. Please contact your administrator.' %}
-            </div>
+        {% if user.mfa_force_enabled %}
+            <div id="mfa-force-hint" class="help-inline">{% trans 'MFA force enable, cannot disable' %}</div>
         {% endif %}
-        {% for b in mfa_backends %}
-            <div class="section">
-                <div class="title">{{ b.display_name }}</div>
-                {% if b.is_active %}
-                    <div class="description">{{ b.help_text_of_disable }}</div>
-                {% else %}
-                    <div class="description">{{ b.help_text_of_enable }}</div>
-                {% endif %}
-                <div class="action">
-                    <div class="status {% if b.is_active %}status-set{% else %}status-warning{% endif %}">
-                        <span class="status-icon">{% if b.is_active %}✔{% else %}⚠️{% endif %}</span>
-                        <span class="status-text">
-                            {% if b.is_active %}{% trans 'Enable' %}
-                            {% else %}
-                                {% trans 'Not enabled' %}
-                            {% endif %}
-                        </span>
-                    </div>
-                    <div class="action-buttons">
-                        <span class="divider">|</span>
-                        {% if b.is_active %}
-                            <button class="btn btn-warning btn-xs"
-                                    {% if not b.can_disable %} disabled {% endif %}
-                                    onclick="goTo('{{ b.get_disable_url }}')"
-                            >
-                                {% trans 'Reset' %}
-                            </button>
-                        {% else %}
-                            <button class="btn btn-primary btn-xs"
-                                    onclick="goTo('{{ b.get_enable_url }}')"
-                            >
-                                {% trans 'Enable' %}
-                            </button>
-                        {% endif %}
-                    </div>
+        <section id="mfa-setting"{% if not user.mfa_enabled %} style="display: none"{% endif %}>
+            {% if unavailable_mfa_methods %}
+                <div class="alert alert-warning" role="alert">
+                    {% blocktrans with methods=unavailable_mfa_methods %}The following MFA methods are not enabled in system settings and cannot be used: {{ methods }}. Please contact your administrator.{% endblocktrans %}
                 </div>
-            </div>
-        {% endfor %}
-    </div>
-    <script src="{% static 'js/jumpserver.js' %}"></script>
+            {% elif not mfa_backends %}
+                <div class="alert alert-warning" role="alert">
+                    {% trans 'No available MFA method. Please contact your administrator.' %}
+                </div>
+            {% endif %}
+            {% for b in mfa_backends %}
+                <div class="section">
+                    <div class="method">
+                        <div class="method-title">
+                            <strong>{{ b.display_name }}</strong>
+                            {% if b.is_active %}
+                                <span class="status-set"><i class="fa fa-check" aria-hidden="true"></i> {% trans 'Enabled' context 'MFA status' %}</span>
+                            {% else %}
+                                <span class="status-warning">{% trans 'Not enabled' context 'MFA status' %}</span>
+                            {% endif %}
+                        </div>
+                        <div class="description">
+                            {% if b.is_active %}{{ b.help_text_of_disable }}{% else %}{{ b.help_text_of_enable }}{% endif %}
+                        </div>
+                    </div>
+                    {% if b.is_active %}
+                        <button class="btn btn-sm mfa-reset" {% if not b.can_disable %}disabled{% endif %}
+                                onclick="goTo('{{ b.get_disable_url }}')">{% trans 'Reset' %}</button>
+                    {% else %}
+                        <button class="btn btn-sm mfa-enable" onclick="goTo('{{ b.get_enable_url }}')">{% trans 'Enable' %}</button>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </section>
+    </main>
     <script>
         function goTo(url) {
             window.open(url, '_self')
@@ -199,21 +60,25 @@
 
         function switchMFA() {
             const switchRef = $('#mfa-switch')
+            if (switchRef.prop('disabled')) return
             const enabled = switchRef.is(":checked")
+            switchRef.prop('disabled', true)
             requestApi({
                 url: '/api/v1/users/profile/',
                 data: {
                     mfa_level: enabled ? 1 : 0
                 },
                 method: 'PATCH',
+                timeout: 30000,
                 success() {
+                    switchRef.prop('disabled', false)
                     showSettingOrNot()
                 },
                 error() {
-                    switchRef.prop('checked', !enabled)
+                    switchRef.prop({checked: !enabled, disabled: false})
+                    showSettingOrNot()
                 }
             })
-            showSettingOrNot()
         }
 
         function showSettingOrNot() {

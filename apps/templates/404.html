@@ -4,9 +4,12 @@
 <html lang="{{ LANGUAGE_CODE }}">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {% include '_auth_stylesheet.html' with stylesheet='css/auth-theme.css' %}
     <title>{% trans 'Not found' %}</title>
 </head>
-<body>
+<body class="auth-page-column">
 <h1>{% trans 'Not found' %}</h1>
+{% include '_auth_footer.html' %}
 </body>
 </html>

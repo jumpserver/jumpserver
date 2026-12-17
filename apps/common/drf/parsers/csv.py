@@ -1,6 +1,8 @@
 # ~*~ coding: utf-8 ~*~
 #
 
+from collections.abc import Iterator
+
 import chardet
 import unicodecsv
 
@@ -22,15 +24,11 @@ class CSVFileParser(BaseFileParser):
             chars.append(sg_char)
         return tuple(chars)
 
-
     @staticmethod
-    def _universal_newlines(stream):
-        """
-        保证在`通用换行模式`下打开文件
-        """
-        for line in stream.splitlines():
-            yield line
-    
+    def _universal_newlines(stream: bytes) -> Iterator[bytes]:
+        """保留行尾，让 CSV 读取器区分记录分隔符和引号内的换行。"""
+        yield from stream.splitlines(keepends=True)
+
     def __parse_row(self, row):
         row_escape = []
         for d in row:

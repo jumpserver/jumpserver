@@ -13,7 +13,7 @@ email_failed_msg = _("Email verify code invalid")
 
 class MFAEmail(BaseMFA):
     name = MFAType.Email.value
-    display_name = MFAType.Email.name
+    display_name = MFAType.Email.label
     placeholder = _('Email verification code')
 
     def _check_code(self, code):
