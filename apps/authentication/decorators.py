@@ -67,6 +67,7 @@ def pre_save_next_to_session(
     def decorator(view_func: Callable[..., Any]) -> Callable[..., Any]:
         @wraps(view_func)
         def wrapper(self: Any, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
+            request.session.pop(USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD, None)
             next_url = extract_next_url(request)
             if next_url:
                 request.session[AUTH_SESSION_NEXT_URL_KEY] = next_url
@@ -188,6 +189,8 @@ def post_save_next_to_session_if_guard_redirect(view_func: Callable[..., Any]) -
                 # 这里 'next' 是 UserLoginGuardView.redirect_field_name
                 request.session[USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD] = saved_next_url
                 logger.debug(f"[Auth] Moved {AUTH_SESSION_NEXT_URL_KEY} to 'next' in session: {saved_next_url}")
+            else:
+                request.session.pop(USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD, None)
         
         return response
     return wrapper

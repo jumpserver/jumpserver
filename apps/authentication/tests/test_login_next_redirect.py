@@ -14,6 +14,7 @@ from authentication.decorators import (
     redirect_to_pre_save_next_after_auth,
 )
 from authentication.mixins import AuthMixin
+from common.sdk.im.wecom import wecom_tool
 from users.models import User
 from users.utils import redirect_user_first_login_or_index
 
@@ -59,9 +60,11 @@ class RedirectNextCleanupUnitTests(SimpleTestCase):
         self.assertEqual(session[AUTH_SESSION_NEXT_URL_KEY], '/ui/#/users')
 
         request_without_next = self.factory.get('/core/auth/oauth2/login/')
+        session[USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD] = '/ui/'
         request_without_next.session = session
         view.get(request_without_next)
         self.assertNotIn(AUTH_SESSION_NEXT_URL_KEY, session)
+        self.assertNotIn(USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD, session)
 
     def test_post_save_next_moves_auth_next_url_to_guard_redirect_field(self) -> None:
         guard_url = reverse('authentication:login-guard')
@@ -78,6 +81,21 @@ class RedirectNextCleanupUnitTests(SimpleTestCase):
 
         self.assertNotIn(AUTH_SESSION_NEXT_URL_KEY, session)
         self.assertEqual(session[USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD], '/core/auth/profile/mfa/')
+
+    def test_post_save_next_clears_stale_guard_next_when_auth_next_url_is_absent(self) -> None:
+        guard_url = reverse('authentication:login-guard')
+
+        class DummyCallbackView:
+            @post_save_next_to_session_if_guard_redirect
+            def get(self, request: HttpRequest) -> HttpResponse:
+                return HttpResponseRedirect(guard_url)
+
+        request = self.factory.get('/core/auth/wecom/qr/login/callback/')
+        session = _attach_session(request, {USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD: '/ui/'})
+
+        DummyCallbackView().get(request)
+
+        self.assertNotIn(USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD, session)
 
     def test_redirect_to_pre_save_next_pops_root_next_after_auth(self) -> None:
         class DummyCallbackView:
@@ -166,3 +184,47 @@ class LoginNextRedirectFlowTests(TestCase):
         with patch.object(AuthMixin, 'send_auth_signal'):
             guard_response = self.client.get(self.guard_url)
         self.assertRedirects(guard_response, reverse('index'), fetch_redirect_response=False)
+
+    def test_switching_from_login_with_next_to_wecom_qr_login_respects_qr_next(self) -> None:
+        wecom_id = 'wecom_next_redirect_tester'
+        self.user.wecom_id = wecom_id
+        self.user.save(update_fields=['wecom_id'])
+        qr_login_url = reverse('authentication:wecom-qr-login')
+        qr_callback_url = reverse('authentication:wecom-qr-login-callback')
+        stale_next = '/ui/'
+
+        class _StubWeComClient:
+            def __init__(self, **kwargs: Any) -> None:
+                pass
+
+            def get_user_id_by_code(self, code: str | None) -> tuple[str, dict[str, Any]]:
+                return wecom_id, {}
+
+        for qr_params, expected_redirect in (
+            ({}, reverse('index')),
+            ({'next': self.target_url}, self.target_url),
+        ):
+            with self.subTest(qr_params=qr_params):
+                self.client.logout()
+                self.client.get(self.login_url, {'next': stale_next})
+                self.assertEqual(self.client.session.get('next'), stale_next)
+
+                qr_response = self.client.get(qr_login_url, qr_params)
+                self.assertEqual(qr_response.status_code, 302)
+                self.assertNotIn('next', self.client.session)
+                state = self.client.session[wecom_tool.WECOM_STATE_SESSION_KEY]
+
+                with (
+                    patch('common.sdk.im.wecom.WeCom', _StubWeComClient),
+                    patch.object(AuthMixin, 'send_auth_signal'),
+                ):
+                    callback_response = self.client.get(
+                        qr_callback_url, {'code': 'test-code', 'state': state},
+                    )
+                    self.assertEqual(callback_response.status_code, 302)
+                    self.assertTrue(callback_response['Location'].startswith(self.guard_url))
+                    guard_response = self.client.get(callback_response['Location'])
+
+                self.assertRedirects(guard_response, expected_redirect, fetch_redirect_response=False)
+                self.assertNotIn('next', self.client.session)
+                self.assertNotIn(AUTH_SESSION_NEXT_URL_KEY, self.client.session)
