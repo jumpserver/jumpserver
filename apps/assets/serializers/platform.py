@@ -116,7 +116,7 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
         # Port 0 only makes sense where the asset address supplies the port.
         # Custom protocols from platform packages and applets keep their own ports.
         port = attrs.get('port', getattr(self.instance, 'port', None))
-        builtin = Protocol.settings().get(name)
+        builtin = Protocol.settings().get(name) if name else None
         if port == 0 and builtin is not None and not builtin.get('port_from_addr'):
             raise serializers.ValidationError({'port': _('Port must be between 1 and 65535.')})
         if name == Protocol.clickhouse and 'setting' in attrs:
