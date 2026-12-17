@@ -58,6 +58,8 @@ class GMDeviceSM4Fallback(GMSM4EcbCrypto):
         return super()._encrypt(GMDeviceSM4EcbCrypto.to_16(data) or bytes(16))
 
     def _decrypt(self, data: bytes) -> bytes:
+        if not data or len(data) % 16 != 0:
+            raise ValueError("Invalid SM4 ciphertext length")
         return super()._decrypt(data).rstrip(b'\0')
 
 

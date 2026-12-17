@@ -1,6 +1,6 @@
-from .base.device import Device
 from enum import Enum
 
+from .base.device import Device
 from common.sdk.gm import piico, sctu
 
 

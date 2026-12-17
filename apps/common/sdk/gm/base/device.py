@@ -13,7 +13,7 @@ class Device:
     sm2_sign_algorithm = SGD_SM2_1
     _driver = None
     __device = None
-    name = None
+    name: str | None = None
 
     def open(self, driver_path):
         if self.__device is not None:
@@ -79,15 +79,21 @@ class Device:
     def verify_sm2_signature(
         self, public_key: bytes, message: bytes, signature: bytes, signer_id: bytes = SM2_DEFAULT_ID,
     ) -> bool:
-        """Hash ZA and the original message on the device, then verify its DER signature."""
         session = self.new_session()
         try:
-            session.hash_init(self.hash_algorithms["sm3"], public_key=public_key, signer_id=signer_id)
-            session.hash_update(message)
-            digest = session.hash_final()
-            return session.verify_sign_ecc(self.sm2_sign_algorithm, public_key, digest, signature)
+            return self.verify_sm2_in_session(session, public_key, message, signature, signer_id)
         finally:
             session.close()
+
+    def verify_sm2_in_session(
+        self, session: Session, public_key: bytes, message: bytes, signature: bytes,
+        signer_id: bytes = SM2_DEFAULT_ID,
+    ) -> bool:
+        """Hash ZA and the original message on the device, then verify its DER signature."""
+        session.hash_init(self.hash_algorithms["sm3"], public_key=public_key, signer_id=signer_id)
+        session.hash_update(message)
+        digest = session.hash_final()
+        return session.verify_sign_ecc(self.sm2_sign_algorithm, public_key, digest, signature)
 
     def sm3_hmac(self, key: bytes, data: bytes) -> bytes:
         session = self.new_session()

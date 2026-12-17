@@ -22,7 +22,7 @@ class SM2Mixin(BaseMixin):
     def ecc_decrypt(self, private_key: bytes, cipher_text: bytes, alg_id: int) -> bytes:
         if len(private_key) != 32:
             raise ValueError("SM2 private key must contain 32 bytes")
-        if len(cipher_text) < 97 or cipher_text[0] != ECC_POINT_UNCOMPRESSED:
+        if len(cipher_text) <= 97 or cipher_text[0] != ECC_POINT_UNCOMPRESSED:
             raise ValueError("Invalid SM2 ciphertext")
         vk = ECCrefPrivateKey(ECC_KEY_BITS_256, (c_ubyte * 64).from_buffer_copy(bytes(32) + private_key))
 
@@ -53,8 +53,10 @@ class SM2Mixin(BaseMixin):
                                                    pointer(ecc_data),
                                                    temp_data, pointer(temp_data_length))
         if ret != 0:
-            raise Exception("ecc decrypt failed", ret)
-        return bytes(temp_data[:temp_data_length.value])
+            raise GMDeviceError("ecc decrypt failed", ret)
+        if temp_data_length.value != l:
+            raise GMDeviceError("invalid SM2 plaintext length returned by device", -1)
+        return bytes(temp_data)
 
 
 class SM3Mixin(BaseMixin):
