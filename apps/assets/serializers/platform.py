@@ -99,7 +99,7 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
     port_from_addr = serializers.BooleanField(label=_("Port from addr"), read_only=True)
     port = serializers.IntegerField(label=_("Port"), required=False, min_value=0, max_value=65535)
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict) -> dict:
         attrs = super().validate(attrs)
         name = attrs.get('name', getattr(self.instance, 'name', None))
         if name == Protocol.svnc:
@@ -113,6 +113,12 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({'setting': {'vnc_port': _('Port must be between 1 and 65535.')}})
         if name == CLICKHOUSE_HTTP_PROTOCOL:
             raise serializers.ValidationError({'name': _('Configure the ClickHouse HTTP port on the asset.')})
+        # Port 0 only makes sense where the asset address supplies the port.
+        # Custom protocols from platform packages and applets keep their own ports.
+        port = attrs.get('port', getattr(self.instance, 'port', None))
+        builtin = Protocol.settings().get(name) if name else None
+        if port == 0 and builtin is not None and not builtin.get('port_from_addr'):
+            raise serializers.ValidationError({'port': _('Port must be between 1 and 65535.')})
         if name == Protocol.clickhouse and 'setting' in attrs:
             # Ignore obsolete input from older clients/imports; ports now belong to assets.
             attrs['setting'] = {key: value for key, value in attrs['setting'].items() if key != 'http_port'}
