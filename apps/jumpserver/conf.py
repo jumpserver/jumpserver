@@ -812,8 +812,8 @@ class Config(dict):
         'CSRF_COOKIE_SECURE': False,
         'REFERER_CHECK_ENABLED': False,
         'SESSION_ENGINE': 'cache',
-        'SESSION_SAVE_EVERY_REQUEST': False,
-        'SESSION_RENEW_ON_REQUEST': False,
+        'SESSION_SAVE_EVERY_REQUEST': True,
+        'SESSION_RENEW_ON_REQUEST': True,
         'SERVER_REPLAY_STORAGE': {},
         # S3 类对象存储（MinIO 等）的连接超时、读超时（秒）、单次请求最大尝试次数,
         # 以及连不上后多少秒内跳过该存储

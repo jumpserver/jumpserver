@@ -362,9 +362,9 @@ REDIS_PORT: 6379
 # 是否开启 Luna 水印
 # SECURITY_WATERMARK_ENABLED: False
 
-# 请求触发会话续期，同一个会话每分钟最多续期一次。关闭时，从登录成功开始固定计时。
+# 默认开启请求触发会话续期，同一个会话每分钟最多续期一次。关闭时，从登录成功开始固定计时。
 # 页面中的“系统设置 → 安全设置 → Web 端”可在线修改，新登录生效，无需重启。
-# SESSION_RENEW_ON_REQUEST: False
+# SESSION_RENEW_ON_REQUEST: True
 # 兼容旧配置 SESSION_SAVE_EVERY_REQUEST，新配置优先。
 
 # 仅允许用户从来源处登录
