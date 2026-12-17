@@ -1,5 +1,6 @@
 from contextlib import nullcontext
 from datetime import datetime
+from hashlib import sha256
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from uuid import uuid4
@@ -13,6 +14,8 @@ from django.test import SimpleTestCase, override_settings
 from django.utils.translation import override
 
 from accounts.const import AliasAccount
+from accounts.models import Account
+from assets.models import Asset
 from acls.api.login_asset_check import LoginAssetCheckAPI
 from acls.models import LoginAssetACL
 from acls.models.login_asset_acl import LoginAssetPolicy
@@ -24,6 +27,7 @@ from common.exceptions import JMSException
 from tickets.const import TicketState
 from tickets.models import Ticket, Workflow
 from tickets.serializers.ticket import TicketSerializer
+from users.models import User
 from rest_framework.exceptions import PermissionDenied
 
 
@@ -49,6 +53,7 @@ class ACLWorkflowDisplayTests(SimpleTestCase):
             with self.subTest(serializer=serializer_class.__name__), override('zh'):
                 self.assertEqual(self.serialize_workflow(serializer_class, workflow), {
                     'workflow': str(workflow.pk), 'workflow_name': 'Operations approval',
+                    'workflow_requires_reviewers': False,
                 })
 
     def test_default_workflow_name_uses_request_language(self):
@@ -63,7 +68,7 @@ class ACLWorkflowDisplayTests(SimpleTestCase):
         for serializer_class in self.serializers:
             with self.subTest(serializer=serializer_class.__name__):
                 self.assertEqual(self.serialize_workflow(serializer_class, None), {
-                    'workflow': None, 'workflow_name': '',
+                    'workflow': None, 'workflow_name': '', 'workflow_requires_reviewers': False,
                 })
 
 
@@ -75,15 +80,9 @@ class AssetReviewExemptionTests(SimpleTestCase):
         cache.clear()
         self.acl = LoginAssetACL(action='accept', review_enabled=True, review_duration=2, org_id=str(uuid4()))
         self.policy = LoginAssetPolicy((self.acl,))
-        self.user = SimpleNamespace(id=uuid4())
-        asset_id = uuid4()
-        self.asset = SimpleNamespace(
-            id=asset_id, pk=asset_id, org_id=self.acl.org_id,
-            name='asset', address='192.0.2.10',
-        )
+        self.user = User(id=uuid4(), username='user')
+        self.asset = Asset(id=uuid4(), org_id=self.acl.org_id, name='asset', address='192.0.2.10')
         self.key = self.acl.get_review_cache_key(self.user.id, self.asset.id, 'root')
-        self.user.pk = self.user.id
-        self.asset.pk = self.asset.id
         self.ticket = Ticket(
             state=TicketState.approved, org_id=self.acl.org_id,
             applicant_id=self.user.id,
@@ -97,8 +96,10 @@ class AssetReviewExemptionTests(SimpleTestCase):
         self.query.return_value.first.return_value = self.acl
         patch('acls.models.login_asset_acl.tmp_to_org', side_effect=lambda org: nullcontext()).start()
         patch.object(LoginAssetACL, 'get_review_assignees', return_value=[Mock()]).start()
-        patch('authentication.api.connection_token.get_request_os', return_value='linux').start()
-        patch('authentication.api.connection_token.ConnectMethodUtil.get_connect_method', return_value=None).start()
+        patch(
+            'authentication.services.connection_token.get_request_os', return_value='linux'
+        ).start()
+        patch('authentication.services.connection_token.ConnectMethodUtil.get_connect_method', return_value=None).start()
         self.addCleanup(patch.stopall)
 
     def test_commit_rollback_and_fixed_expiry(self):
@@ -135,8 +136,8 @@ class AssetReviewExemptionTests(SimpleTestCase):
         cache.set(self.key, str(self.ticket.id), 7200)
         self.assertTrue(self.acl.is_review_exempt(self.user, self.asset, 'root'))
         for user, asset, username in [
-            (SimpleNamespace(id=uuid4()), self.asset, 'root'),
-            (self.user, SimpleNamespace(id=uuid4()), 'root'),
+            (User(id=uuid4()), self.asset, 'root'),
+            (self.user, Asset(id=uuid4()), 'root'),
             (self.user, self.asset, 'admin'),
         ]:
             self.assertFalse(self.acl.is_review_exempt(user, asset, username))
@@ -144,6 +145,18 @@ class AssetReviewExemptionTests(SimpleTestCase):
         self.assertFalse(other_acl.is_review_exempt(self.user, self.asset, 'root'))
         self.acl.org_id = str(uuid4())
         self.assertFalse(self.acl.is_review_exempt(self.user, self.asset, 'root'))
+
+    def test_legacy_review_without_protocol_cannot_exempt_a_new_connection(self):
+        digest = sha256(b'root').hexdigest()
+        legacy_key = f'asset-review:v1:{self.acl.org_id}:{self.acl.pk}:{self.user.pk}:{self.asset.pk}:{digest}'
+        cache.set(legacy_key, str(self.ticket.pk), 7200)
+        self.ticket.meta['login_asset_reviews'][0]['cache_key'] = legacy_key
+        with patch('acls.models.login_asset_acl.transaction.on_commit') as on_commit:
+            LoginAssetACL.cache_approved_review(self.ticket, self.instance)
+            on_commit.assert_not_called()
+        for protocol in ('ssh', 'rdp', 'svnc'):
+            with self.subTest(protocol=protocol):
+                self.assertFalse(self.acl.is_review_exempt(self.user, self.asset, 'root', protocol))
 
     def test_unapproved_legacy_changed_and_disabled_reviews_do_not_grant_exemption(self):
         with patch('acls.models.login_asset_acl.transaction.on_commit') as on_commit:
@@ -190,7 +203,9 @@ class AssetReviewExemptionTests(SimpleTestCase):
                 }],
             })
             self.assertEqual(create.call_args.kwargs['request_data']['apply_login_account'], 'root')
-            ticket.open_by_system.assert_called_once_with(reviewers, workflow=workflow)
+        ticket.open_by_system.assert_called_once_with(
+            reviewers, workflow=workflow, acl_reviewers=None,
+        )
 
     def test_duration_validation_and_private_ticket_metadata(self):
         field = LoginAssetACLSerializer().fields['review_duration']
@@ -207,14 +222,15 @@ class AssetReviewExemptionTests(SimpleTestCase):
         view.request = SimpleNamespace(query_params={}, META={}, user=self.user)
         view.input_username = 'account-display-name'
         view._record_operate_log = Mock()
-        account = SimpleNamespace(username='root')
+        account = Account(username='root')
         with patch.object(LoginAssetACL, 'filter_queryset'), \
                 patch.object(LoginAssetACL, 'get_match_rule_acls', return_value=self.policy) as match, \
-                patch('authentication.api.connection_token.get_request_ip_or_data', return_value='127.0.0.1'):
+                patch('authentication.services.connection_token.get_request_ip_or_data', return_value='127.0.0.1'):
             context = view._validate_acl(self.user, self.asset, account, 'web_cli', 'ssh')
             self.assertEqual(context['requirements'], {'review': 'pending'})
             self.assertEqual(context['review_acls'], [str(self.acl.pk)])
-            cache.set(self.key, str(self.ticket.id), 7200)
+            key = self.acl.get_review_cache_key(self.user.id, self.asset.id, 'root', 'ssh')
+            cache.set(key, str(self.ticket.id), 7200)
             self.assertEqual(view._validate_acl(self.user, self.asset, account, 'web_cli', 'ssh')['requirements'], {})
             view._record_operate_log.assert_called_with(self.acl, self.asset)
             account.username = AliasAccount.INPUT
@@ -233,25 +249,28 @@ class AssetReviewExemptionTests(SimpleTestCase):
             'time_period': [{'id': i, 'value': '09:00~10:00'} for i in range(7)],
         }
         reject = LoginAssetACL(action='reject', priority=100)
-        cache.set(self.key, str(self.ticket.id), 7200)
+        key = self.acl.get_review_cache_key(self.user.id, self.asset.id, 'root', 'ssh')
+        cache.set(key, str(self.ticket.id), 7200)
         view = ConnectionTokenViewSet()
         view.request = SimpleNamespace(query_params={}, META={}, user=self.user)
         view._record_operate_log = Mock()
-        with patch.object(LoginAssetACL, 'filter_queryset', return_value=[self.acl, reject]), \
-                patch('authentication.api.connection_token.get_request_ip_or_data') as request_ip, \
-                patch('common.utils.timezone.local_now') as now:
+        with (
+            patch.object(LoginAssetACL, 'filter_queryset', return_value=[self.acl, reject]),
+            patch('authentication.services.connection_token.get_request_ip_or_data') as request_ip,
+            patch('common.utils.timezone.local_now') as now,
+        ):
             for ip, hour, allowed in [('192.0.2.10', 9, True), ('192.0.2.11', 9, False), ('192.0.2.10', 12, False)]:
                 request_ip.return_value = ip
                 now.return_value = datetime(2026, 9, 23, hour, 30)
                 with self.subTest(ip=ip, hour=hour):
                     if allowed:
                         self.assertEqual(view._validate_acl(
-                            self.user, self.asset, SimpleNamespace(username='root'), 'web_cli', 'ssh',
+                            self.user, self.asset, Account(username='root'), 'web_cli', 'ssh',
                         )['requirements'], {})
                     else:
                         with self.assertRaises(JMSException):
                             view._validate_acl(
-                                self.user, self.asset, SimpleNamespace(username='root'), 'web_cli', 'ssh',
+                                self.user, self.asset, Account(username='root'), 'web_cli', 'ssh',
                             )
 
     def test_jobs_do_not_use_interactive_review_exemption(self):

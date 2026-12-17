@@ -17,7 +17,7 @@ def parse_playbook_name(path):
 
 class PlaybookSerializer(ScopeSerializerMixin, CommonBulkModelSerializer, WritableNestedModelSerializer):
     name = serializers.CharField(max_length=128, label=_('Name'))
-    creator = ReadableHiddenField(default=serializers.CurrentUserDefault())
+    creator = ReadableHiddenField(default=serializers.CreateOnlyDefault(serializers.CurrentUserDefault()))
     path = serializers.FileField(required=False)
     variable = PlaybookVariableSerializer(many=True, required=False, allow_null=True, label=_('Variable'))
    
@@ -42,12 +42,20 @@ class PlaybookFileCreateSerializer(serializers.Serializer):
     name = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
     is_directory = serializers.BooleanField(required=False, write_only=True)
     content = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False, write_only=True)
+
+
+class PlaybookFileNodeSerializer(serializers.Serializer):
+    name = serializers.CharField(read_only=True)
     id = serializers.CharField(read_only=True)
     title = serializers.CharField(read_only=True)
     isParent = serializers.BooleanField(read_only=True)
     pId = serializers.CharField(read_only=True)
     open = serializers.BooleanField(read_only=True)
-    iconSkin = serializers.CharField(read_only=True)
+    iconSkin = serializers.CharField(required=False)
+
+
+class PlaybookFileDeleteResponseSerializer(serializers.Serializer):
+    msg = serializers.ChoiceField(choices=['ok'], read_only=True)
 
 
 class PlaybookFileUpdateSerializer(serializers.Serializer):
@@ -55,3 +63,13 @@ class PlaybookFileUpdateSerializer(serializers.Serializer):
     new_name = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False, write_only=True)
     is_directory = serializers.BooleanField(required=False, write_only=True)
     content = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False, write_only=True)
+
+    def validate_new_name(self, value: str) -> str:
+        if not value.strip():
+            raise serializers.ValidationError(self.fields['new_name'].error_messages['blank'])
+        return value
+
+    def validate(self, attrs: dict) -> dict:
+        if ('new_name' in attrs) == ('content' in attrs):
+            raise serializers.ValidationError({'new_name': _('Provide exactly one of new_name or content.')})
+        return attrs

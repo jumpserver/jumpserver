@@ -3,7 +3,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from common.serializers.fields import EncryptedField
-from .base import OrgListField
+from .base import AuthMaterialSummaryField, OrgListField
 from ..tls import CertificateVerifyMode, validate_ca_certificate
 
 __all__ = [
@@ -16,6 +16,10 @@ class SAML2SettingSerializer(serializers.Serializer):
 
     AUTH_SAML2 = serializers.BooleanField(
         default=False, required=False, label=_('SAML2')
+    )
+    SAML2_IDP_METADATA_SOURCE = serializers.ChoiceField(
+        choices=(('url', 'URL'), ('xml', 'XML')), required=False,
+        label=_('IdP metadata source')
     )
     SAML2_IDP_METADATA_URL = serializers.URLField(
         allow_blank=True, required=False, label=_('IDP Metadata URL')
@@ -38,8 +42,15 @@ class SAML2SettingSerializer(serializers.Serializer):
     SAML2_IDP_METADATA_CACERT_CONFIGURED = serializers.SerializerMethodField(
         method_name='get_ca_configured'
     )
+    SAML2_IDP_METADATA_CACERT_SUMMARY = AuthMaterialSummaryField('SAML2_IDP_METADATA_CACERT_CONTENT')
+    SAML2_SP_CERT_SUMMARY = AuthMaterialSummaryField('SAML2_SP_CERT_CONTENT')
+    SAML2_SP_KEY_SUMMARY = AuthMaterialSummaryField('SAML2_SP_KEY_CONTENT', private_key=True)
     SAML2_SP_ADVANCED_SETTINGS = serializers.JSONField(
-        required=False, label=_('SP advanced settings')
+        required=False, label=_('SP advanced settings'),
+        help_text=_(
+            "Configure the organization details in the service provider’s metadata "
+            "and the signing and validation rules for SAML sign-in."
+        )
     )
     SAML2_SP_KEY_CONTENT = serializers.CharField(
         allow_blank=True, required=False,
@@ -73,9 +84,15 @@ class SAML2SettingSerializer(serializers.Serializer):
         ca_cert = attrs.get(field_name)
         validate_ca_certificate(ca_cert, field_name)
 
-        metadata_url = attrs.get(
-            'SAML2_IDP_METADATA_URL', settings.SAML2_IDP_METADATA_URL
-        )
+        source = attrs.get('SAML2_IDP_METADATA_SOURCE', settings.SAML2_IDP_METADATA_SOURCE)
+        if source and attrs.get('AUTH_SAML2', settings.AUTH_SAML2):
+            selected = 'SAML2_IDP_METADATA_XML' if source == 'xml' else 'SAML2_IDP_METADATA_URL'
+            if not attrs.get(selected, getattr(settings, selected)).strip():
+                raise serializers.ValidationError({selected: _('This field is required.')})
+
+        if source == 'xml':
+            return attrs
+        metadata_url = attrs.get('SAML2_IDP_METADATA_URL', settings.SAML2_IDP_METADATA_URL)
         verify_mode = attrs.get(
             'SAML2_IDP_METADATA_CERT_VERIFY_MODE',
             settings.SAML2_IDP_METADATA_CERT_VERIFY_MODE,

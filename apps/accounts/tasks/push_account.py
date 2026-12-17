@@ -109,11 +109,13 @@ def _process_accounts(account_ids, automation_model, default_name, automation_ty
         "Whenever an account is created or modified and needs pushing to assets, run this task"
     )
 )
-def push_accounts_to_assets_task(account_ids, params=None):
+def push_accounts_to_assets_task(account_ids, params=None, *, accounts_just_created=False):
     from accounts.models import PushAccountAutomation
     snapshot = {
         'params': params or {},
     }
+    if accounts_just_created:
+        snapshot['accounts_just_created'] = True
     _process_accounts(
         account_ids,
         PushAccountAutomation,

@@ -1,0 +1,12 @@
+<svg data-theme-icon="{{ mode }}" viewBox="0 0 20 20" width="{{ size }}" height="{{ size }}"
+     fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    {% if mode == 'dark' %}
+        <path d="M17.6 10.7A7.65 7.65 0 1 1 9.3 2.4a6 6 0 0 0 8.3 8.3Z"/>
+    {% else %}
+        <circle cx="10" cy="10" r="4.9"/>
+        {% if mode == 'auto' %}
+            <path fill="currentColor" stroke="none" d="M10 5.1a4.9 4.9 0 0 1 0 9.8Z"/>
+        {% endif %}
+        <path d="M10 1.1v1.45M10 17.45v1.45M1.1 10h1.45M17.45 10h1.45M3.7 3.7l1.03 1.03M15.27 15.27l1.03 1.03M16.3 3.7l-1.03 1.03M4.73 15.27 3.7 16.3"/>
+    {% endif %}
+</svg>

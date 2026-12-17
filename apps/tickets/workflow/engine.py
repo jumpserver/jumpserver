@@ -17,7 +17,10 @@ from orgs.utils import current_org, tmp_to_org
 from tickets.models import (
     Ticket, Workflow, WorkflowInstance, WorkflowNodeInstance, ApprovalTask, WorkflowEvent,
 )
-from .approvers import available_users, resolve_approvers, user_snapshot, excluded_approver_ids
+from .approvers import (
+    available_users, resolve_approvers, user_snapshot, excluded_approver_ids, selected_users,
+    bind_acl_reviewers,
+)
 from .conditions import evaluate_condition
 from .const import InstanceState, NodeState, TaskState
 from .definition import json_snapshot
@@ -44,7 +47,7 @@ class WorkflowEngine:
         return event
 
     @transaction.atomic
-    def start(self, ticket, workflow, context):
+    def start(self, ticket, workflow, context, *, acl_reviewers=None):
         self._check_org(ticket.org_id, allow_root=get_ticket_plugin(ticket.type).allow_global)
         # Serialize duplicate submission independently of which definition was selected.
         ticket = Ticket.objects.select_for_update().get(pk=ticket.pk)
@@ -61,6 +64,12 @@ class WorkflowEngine:
         from orgs.utils import tmp_to_root_org
         with tmp_to_root_org():
             workflow = Workflow.objects.select_for_update().get(pk=workflow.pk)
+            sources = workflow.migration_notes.get('source_versions') if workflow.is_system else None
+            if sources:
+                # Serialize starting a combined review with archiving any of its source workflows.
+                archived = Workflow.objects.select_for_update().filter(versions__pk__in=sources).order_by('pk')
+                if any(archived.values_list('archived', flat=True)):
+                    raise WorkflowConflict(gettext('Archived workflows are read-only.'))
         if workflow.org_id not in (ticket.org_id, Organization.ROOT_ID):
             raise PermissionDenied(gettext('This workflow belongs to another organization.'))
         if (workflow.org_id == Organization.ROOT_ID and not workflow.is_system
@@ -79,6 +88,20 @@ class WorkflowEngine:
             raise WorkflowConfigurationError(gettext('A workflow requires an applicant.'))
         # Identity is authoritative; adapters may add department/manager metadata.
         applicant.update(user_snapshot(ticket.applicant))
+        selections = {}
+        for node in version.nodes.filter(type='approval', config__approvers__type='user_selector'):
+            users = selected_users(node.config['approvers']['value'], ticket.org_id)
+            ids = [str(pk) for pk in users.order_by('id').values_list('pk', flat=True)[:1001]]
+            if not 1 <= len(ids) <= 1000:
+                raise WorkflowConfigurationError(gettext(
+                    'An approval node must resolve between 1 and 1000 eligible approvers.'
+                ))
+            selections[node.key] = ids
+        snapshot.pop('approver_selections', None)
+        if selections:
+            snapshot['approver_selections'] = selections
+        bind_acl_reviewers(snapshot, version, acl_reviewers, ticket.org_id)
+        snapshot = json_snapshot(snapshot)
         with tmp_to_org(ticket.org_id):
             instance = WorkflowInstance.objects.create(
                 ticket=ticket, version=version, applicant=ticket.applicant,
@@ -301,10 +324,16 @@ class WorkflowEngine:
         return instance
 
     @transaction.atomic
-    def expire(self, instance):
+    def expire(self, instance, *, task_log=None):
         instance = self._lock_instance(instance.pk)
+        expired = False
         if instance.state == InstanceState.running:
             run = instance.node_instances.select_related('node').filter(state=NodeState.running).first()
             if run:
-                self._expire_if_due(instance, run)
+                expired = self._expire_if_due(instance, run)
+        if task_log:
+            if expired:
+                task_log.processed += 1
+            else:
+                task_log.skip(gettext('The workflow has changed or its approval deadline has not elapsed.'))
         return instance

@@ -88,11 +88,11 @@ class UserTokenResetPasswordForm(forms.Form):
         label=_("Confirm password")
     )
 
-    def clean_confirm_password(self):
-        new_password = self.cleaned_data['new_password']
+    def clean_confirm_password(self) -> str:
+        new_password = self.cleaned_data.get('new_password')
         confirm_password = self.cleaned_data['confirm_password']
 
-        if new_password != confirm_password:
+        if new_password is not None and new_password != confirm_password:
             raise forms.ValidationError(_('Password does not match'))
         return confirm_password
 

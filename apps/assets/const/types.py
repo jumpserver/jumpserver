@@ -247,6 +247,7 @@ class AllTypes(ChoicesMixin):
                 'type': 'platform',
                 'data': {
                     'platform_type': asset.platform.type,
+                    'icon_url': asset.icon_url,
                     'org_name': asset.org_name,
                     # 'sftp': asset.platform_id in sftp_enabled_platform,
                     'name': asset.name,

@@ -1,12 +1,40 @@
 # ~*~ coding: utf-8 ~*~
 
+from collections.abc import Mapping
+from typing import TypedDict
+
 from django import template
+from django.conf import settings
 from django.utils import timezone
-from django.utils.translation import gettext as _
+from django.utils.functional import Promise
+from django.utils.translation import get_language, gettext as _
 from django.utils.html import escape
 from django import forms
 
+from common.const import Language
+
 register = template.Library()
+
+
+class AuthLanguages(TypedDict):
+    choices: Mapping[str, str | Promise]
+    code: str
+    title: str | Promise
+    cookie_name: str
+
+
+@register.simple_tag
+def auth_languages() -> AuthLanguages:
+    choices = dict(Language.choices_supported())
+    code = Language.to_internal_code(get_language() or settings.LANGUAGE_CODE)
+    if code not in choices:
+        code = next(iter(choices))
+    return {
+        'choices': choices,
+        'code': code,
+        'title': choices[code],
+        'cookie_name': settings.LANGUAGE_COOKIE_NAME,
+    }
 
 
 @register.filter

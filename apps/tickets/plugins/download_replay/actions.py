@@ -9,6 +9,8 @@ from tickets.plugins.actions import TicketAction
 
 class DownloadReplay(TicketAction):
     method = 'GET'
+    # 下载要从外部存储拉取录像并打包, 不能放在事务里
+    atomic = False
     throttle_classes = (FileTransferThrottle,)
 
     def execute(self, ticket, request):

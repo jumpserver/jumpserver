@@ -5,7 +5,7 @@ import hmac
 import json
 
 from django.utils.dateparse import parse_datetime
-from django.utils.translation import gettext
+from django.utils.translation import gettext, gettext_lazy as _
 from rest_framework import serializers
 
 from .const import JOURNAL_RECORD_FIELDS, MAX_RECORD_BYTES, MAX_REVISION
@@ -23,10 +23,10 @@ class AuditMessageSerializer(serializers.ModelSerializer):
 
 
 class AuditConversationSerializer(serializers.ModelSerializer):
-    user = serializers.SerializerMethodField()
-    message_count = serializers.IntegerField(read_only=True)
-    question_count = serializers.IntegerField(read_only=True)
-    last_question_at = serializers.DateTimeField(read_only=True)
+    user = serializers.SerializerMethodField(label=_('User'))
+    message_count = serializers.IntegerField(read_only=True, label=_('Message count'))
+    question_count = serializers.IntegerField(read_only=True, label=_('Question count'))
+    last_question_at = serializers.DateTimeField(read_only=True, label=_('Last question time'))
 
     class Meta:
         model = AuditConversation
@@ -34,6 +34,14 @@ class AuditConversationSerializer(serializers.ModelSerializer):
             'id', 'title', 'assistant', 'profile', 'status', 'user', 'message_count',
             'question_count', 'last_question_at', 'date_created', 'date_updated',
         )
+        extra_kwargs = {
+            'title': {'label': _('Title')},
+            'assistant': {'label': _('Assistant')},
+            'profile': {'label': _('Assistant profile')},
+            'status': {'label': _('Status')},
+            'date_created': {'label': _('Date created')},
+            'date_updated': {'label': _('Date updated')},
+        }
 
     @staticmethod
     def get_user(obj):

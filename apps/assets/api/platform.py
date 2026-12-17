@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from rest_framework.serializers import ValidationError
 
 from assets.const import AllTypes
+from assets.icons import PLATFORM_ICONS, icon_url
 from assets.models import (
     Platform, PlatformPackage, Node, Asset, PlatformProtocol, PlatformAutomation,
 )
@@ -63,6 +64,7 @@ class AssetPlatformViewSet(JMSModelViewSet):
     search_fields = ['name']
     ordering = ['-internal', 'name']
     rbac_perms = {
+        'icons': 'assets.add_platform | assets.change_platform',
         'categories': 'assets.view_platform',
         'type_constraints': 'assets.view_platform',
         'ops_methods': 'assets.view_platform',
@@ -70,6 +72,19 @@ class AssetPlatformViewSet(JMSModelViewSet):
         'upload': 'assets.add_platform',
     }
     page_no_limit = True
+
+    @action(methods=['get'], detail=False)
+    def icons(self, request, *args, **kwargs):
+        default = Platform(
+            category=request.query_params.get('category', 'host'),
+            type=request.query_params.get('type', 'linux'),
+        )
+        return Response([{
+            'value': '', 'label': gettext('Default'), 'icon_url': default.default_icon_url,
+        }] + [
+            {'value': key, 'label': label, 'icon_url': icon_url(key)}
+            for key, (label, _) in PLATFORM_ICONS.items()
+        ])
 
     def get_queryset(self):
         # 因为没有走分页逻辑，所以需要这里 prefetch
@@ -108,7 +123,10 @@ class AssetPlatformViewSet(JMSModelViewSet):
                     'clone_from': _('The cloned platform category and type must match the source')
                 })
 
-        platform = serializer.save()
+        defaults = {'icon': source.resolved_icon} if source and 'icon' not in serializer.validated_data else {}
+        if source and 'icon' not in serializer.validated_data and 'icon_file' not in serializer.validated_data:
+            defaults['icon_file'] = source.icon_file.name
+        platform = serializer.save(**defaults)
         if source and source.package_id:
             platform.package = source.package
             platform.save(update_fields=['package'])

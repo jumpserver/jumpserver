@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 from django.db.models import Q
+from rest_framework_bulk.mixins import BulkCreateModelMixin, BulkDestroyModelMixin
 
-from common.api.generic import JMSBulkModelViewSet
+from common.api.generic import JMSModelViewSet
 from common.permissions import IsOwnerOrAdminWritable
 from common.utils.http import is_true
 from ops.filters import AdHocFilterSet
@@ -15,7 +16,7 @@ __all__ = [
 ]
 
 
-class AdHocViewSet(JMSBulkModelViewSet):
+class AdHocViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewSet):
     queryset = AdHoc.objects.all()
     serializer_class = AdHocSerializer
     permission_classes = (RBACPermission, IsOwnerOrAdminWritable)

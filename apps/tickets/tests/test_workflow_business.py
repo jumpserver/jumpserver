@@ -103,7 +103,7 @@ class WorkflowBusinessTests(TestCase):
             with override('en'):
                 english = str(workflow.get_type_display())
             workflows.append((workflow, label, english))
-        combined = compose_workflows(
+        combined, _ = compose_workflows(
             [workflows[1][0], self.workflow('login_asset_confirm')], self.org.id, 'login_asset_confirm',
         )
         workflows.append((combined, '组合审批流程', 'Combined approval workflow'))
@@ -132,7 +132,7 @@ class WorkflowBusinessTests(TestCase):
 
         generated = get_system_workflow(self.org.id, 'login_asset_confirm', [self.alice])
         custom = self.workflow('login_asset_confirm', definition=generated.active_version.as_definition())
-        combined = compose_workflows([custom, generated], self.org.id, 'login_asset_confirm')
+        combined, _ = compose_workflows([custom, generated], self.org.id, 'login_asset_confirm')
         version = combined.active_version
         original = version.as_definition()
         approvals = list(version.nodes.filter(type='approval').order_by('key'))
@@ -260,7 +260,7 @@ class WorkflowBusinessTests(TestCase):
         from django.conf import settings
         from django.contrib.auth import SESSION_KEY
         from django.urls import reverse
-        from authentication.views.login import UserLoginGuardView
+        from authentication.views.login import UserLoginWaitConfirmView
 
         with tmp_to_root_org():
             # Represent an invalid login workflow published before resolver validation.
@@ -281,8 +281,10 @@ class WorkflowBusinessTests(TestCase):
                                 'auth_backend': settings.AUTH_BACKEND_MODEL, 'auth_confirm_required': '1',
                                 'auth_acl_id': str(acl.pk)})
                 session.save()
-                with patch.object(UserLoginGuardView, 'send_auth_signal') as signal:
-                    response = self.client.get(reverse('authentication:login-guard'))
+                self.assertRedirects(self.client.get(reverse('authentication:login-guard')),
+                                     reverse('authentication:login-wait-confirm'), fetch_redirect_response=False)
+                with patch.object(UserLoginWaitConfirmView, 'send_auth_signal') as signal:
+                    response = self.client.post(reverse('authentication:login-wait-confirm'), {'reason': ''})
                 self.assertEqual(response.status_code, 302)
                 self.assertTrue(response.url.startswith(reverse('common:flash-message') + '?code='))
                 self.assertFalse(signal.call_args.kwargs['success'])
@@ -548,8 +550,7 @@ class WorkflowBusinessTests(TestCase):
                 with override('zh-hans'):
                     items = TicketSerializer.get_request_items(ticket)
                     accounts = next(item['value'] for item in items if item['name'] == 'apply_accounts')
-                    expected = (['匿名账号', '手动输入', '指定账号', '同名账号', '@custom', 'ops'] if imported
-                                else ['指定账号', 'ops', '全部', '手动输入', '同名账号', '匿名账号', '@custom'])
+                    expected = ['指定账号', 'ops', '全部', '手动输入', '同名账号', '匿名账号', '@custom']
                     self.assertEqual(accounts, expected)
                     self.assertIn('指定账号', TicketRequestItemsField().to_file_representation(items))
                 ticket.refresh_from_db()
@@ -806,6 +807,7 @@ class WorkflowBusinessTests(TestCase):
     def test_invalid_legacy_pending_ticket_is_closed_without_effects(self):
         ticket = self.ticket()
         ticket.request_data['apply_nodes'] = []
+        ticket.request_data['apply_assets'] = [str(uuid4())]
         ticket.save(update_fields=['request_data'])
         step = TicketStep.objects.create(ticket=ticket, state='pending', status='active')
         TicketAssignee.objects.create(step=step, assignee=self.alice)

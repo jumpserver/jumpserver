@@ -1,3 +1,5 @@
+{% load static %}
+<!doctype html>
 <html lang="zh-CN">
     <head>
         <meta charset="UTF-8" />
@@ -10,10 +12,13 @@
                     'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
                 line-height: 1.7;
                 color: #333;
+                margin: 0;
+                background: #fff;
+            }
+            main {
                 max-width: 960px;
                 margin: 0 auto;
-                padding: 24px;
-                background: #fff;
+                padding: 0 clamp(16px, 5vw, 24px) 24px;
             }
             h1,
             h2,
@@ -52,9 +57,12 @@
                 font-size: 13px;
             }
         </style>
+        <script src="{% static 'js/auth-theme.js' %}?v=2"></script>
+        {% include '_auth_stylesheet.html' with stylesheet='css/auth-theme.css' %}
     </head>
-    <body>
-        <div>
+    <body class="auth-legal-page auth-page-column">
+        {% include '_auth_header_with_theme_switcher.html' %}
+        <main>
             <h1>社区版用户协议</h1>
             <p><strong>版本号：</strong></p>
 
@@ -120,7 +128,8 @@
             <p><strong>7.1</strong> 如果您对本协议及GPLv3条款的理解存在疑问，或不确定您的使用方式是否符合本协议及GPLv3的要求，请务必在采取行动前联系我们。</p>
             <p><strong>7.2</strong> 如果您希望获得本软件的非开源版本（如专有商业许可），或需要定制开发、技术支持、商标授权等其他权益，也欢迎与我们联系。</p>
             <p><strong>7.3 联系方式：</strong>可发送电子邮件至 support@fit2cloud.com 或邮寄至: 北京市朝阳区东三环中路7号财富中心写字楼A座501市场部。</p>
-        </div>
+        </main>
+        {% include '_auth_footer.html' %}
     </body>
 </html>
 

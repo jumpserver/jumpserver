@@ -3,6 +3,7 @@ from functools import lru_cache
 from django.conf import settings
 from django.contrib.auth import logout as auth_logout
 from django.db.utils import IntegrityError
+from django.http import HttpResponseRedirect
 from django.utils.module_loading import import_string
 from django.utils.translation import gettext_lazy as _
 from django.views import View
@@ -134,12 +135,14 @@ class BaseBindCallbackView(FlashMessageMixin, IMClientMixin, View):
     def get_already_bound_response(self, redirect_uri):
         raise NotImplementedError
 
-    def get(self, request: Request):
+    def get(self, request: Request) -> HttpResponseRedirect:
         code = request.GET.get('code')
         redirect_url = request.GET.get('redirect_url')
 
         if not self.verify_state():
-            return self.get_verify_state_failed_response(redirect_url)
+            title = _('User linking failed')
+            msg = _('Return to the previous page and try linking again.')
+            return self.get_failed_response(redirect_url, title, msg)
 
         user = request.user
         source_id = getattr(user, f'{self.auth_type}_id', None)
@@ -150,21 +153,22 @@ class BaseBindCallbackView(FlashMessageMixin, IMClientMixin, View):
         auth_user_id, __ = self.client.get_user_id_by_code(code)
         if not auth_user_id:
             msg = _('%s query user failed') % self.auth_type_label
-            response = self.get_failed_response(redirect_url, msg, msg)
-            return response
+            return self.get_failed_response(redirect_url, _('User linking failed'), msg)
 
         try:
             setattr(user, f'{self.auth_type}_id', auth_user_id)
             user.save()
         except IntegrityError as e:
-            msg = _('The %s is already bound to another user') % self.auth_type_label
             logger.error(e, exc_info=True)
-            response = self.get_failed_response(redirect_url, msg, msg)
-            return response
+            title = _('User linking failed')
+            msg = _('This %s identity is already linked to another user.') % self.auth_type_label
+            return self.get_failed_response(redirect_url, title, msg)
 
         ip = get_request_ip(request)
         OAuthBindMessage(user, ip, self.auth_type_label, auth_user_id).publish_async()
-        msg = _('Binding %s successfully') % self.auth_type_label
+        title = _('User linked successfully')
+        msg = _('You can now sign in by selecting %(provider)s on the login page.') % {
+            'provider': self.auth_type_label,
+        }
         auth_logout(request)
-        response = self.get_success_response(redirect_url, msg, msg)
-        return response
+        return self.get_success_response(redirect_url, title, msg)

@@ -2,6 +2,7 @@ from unittest.mock import Mock, patch
 
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
 
 from users.filters import UserFilter
 from users.models import User
@@ -79,4 +80,51 @@ class UserLoginBlockedFilterTests(TestCase):
         self.assertEqual(self.filtered_usernames('true'), set())
         self.assertEqual(
             self.filtered_usernames('false'), {'regular', 'admin_test', 'test'},
+        )
+
+
+class UserNeverLoginFilterTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        now = timezone.now()
+        users = User.objects.bulk_create([
+            User(
+                username='never-logged-in', name='Never logged in',
+                email='never-logged-in@example.com', is_first_login=True,
+            ),
+            User(
+                username='pending-password-change', name='Pending password change',
+                email='pending-password-change@example.com', is_first_login=True,
+                last_login=now,
+            ),
+            User(
+                username='never-logged-in-after-reset', name='Never logged in after reset',
+                email='never-logged-in-after-reset@example.com', is_first_login=False,
+            ),
+            User(
+                username='logged-in-before', name='Logged in before',
+                email='logged-in-before@example.com', is_first_login=False,
+                last_login=now,
+            ),
+        ])
+        cls.user_ids = [user.id for user in users]
+
+    def filtered_usernames(self, value):
+        queryset = User.objects.filter(id__in=self.user_ids)
+        filtered = UserFilter(
+            data={'is_never_login': value}, queryset=queryset,
+        )
+        self.assertTrue(filtered.is_valid(), filtered.errors)
+        return set(filtered.qs.values_list('username', flat=True))
+
+    def test_true_returns_only_users_without_last_login(self):
+        self.assertEqual(
+            self.filtered_usernames('true'),
+            {'never-logged-in', 'never-logged-in-after-reset'},
+        )
+
+    def test_false_returns_only_users_with_last_login(self):
+        self.assertEqual(
+            self.filtered_usernames('false'),
+            {'pending-password-change', 'logged-in-before'},
         )

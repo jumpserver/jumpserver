@@ -17,10 +17,10 @@ from common.const.choices import Trigger
 
 def locked_rotation(rotation_id):
     rotation = CredentialRotationRecord.objects.get(pk=rotation_id)
-    credential = ApplicationCredential.objects.select_for_update(of=('self',)).get(
+    credential = ApplicationCredential.objects.select_for_update().get(
         pk=rotation.credential_id,
     )
-    rotation = CredentialRotationRecord.objects.select_for_update(of=('self',)).get(pk=rotation_id)
+    rotation = CredentialRotationRecord.objects.select_for_update().get(pk=rotation_id)
     if (
         not credential.is_active or credential.status == credential.Status.idle
         or rotation.date_finished or rotation.status != 'running'
@@ -48,6 +48,7 @@ def validate_parameters(credential, attrs, instance=None, rotation=None):
     if (
         {str(asset.pk) for asset in value('assets', [])} != {str(account.asset_id)}
         or list(value('nodes', []))
+        or value('account_match_mode', 'exact') != 'exact'
         or value('accounts', []) != [account.username]
         or value('secret_type') != account.secret_type
         or value('is_periodic', False)

@@ -64,7 +64,11 @@ def resource_availability(plugin, request, org_id, data=None):
         from accounts.const import SecretType
         accounts = accounts.filter(is_active=True, secret_type=SecretType.PASSWORD)
     empty = not assets.exists() or (bool(ids or nodes) and not accounts.exists())
-    return {'description_allowed': empty, 'has_assets': assets.exists()}
+    result = {'description_allowed': empty, 'has_assets': assets.exists()}
+    if plugin.type == 'apply_asset':
+        from tickets.plugins.apply_asset.resources import protocol_options
+        result.update(protocol_options(selected.values_list('pk', flat=True)))
+    return result
 
 
 def validate_description(plugin, attrs, context):
@@ -152,6 +156,8 @@ def adjust_resources(engine, instance, task, user, data, reason, revision):
         ticket.request_data = {**before, **json.loads(JSONRenderer().render(serializer.validated_data))}
         context = build_context(ticket)
         context['applicant'] = instance.context['applicant']
+        if 'approver_selections' in instance.context:
+            context['approver_selections'] = instance.context['approver_selections']
         context['resource_revision'] = instance.context.get('resource_revision', 0) + 1
         plugin.validate_submission(ticket, context)
         # An owner task only covers the assets and owners for which it was assigned.

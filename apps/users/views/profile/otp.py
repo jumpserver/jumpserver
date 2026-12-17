@@ -1,16 +1,16 @@
 # ~*~ coding: utf-8 ~*~
 import os
+from typing import Any
 
 from django.conf import settings
 from django.contrib.auth import logout as auth_logout
-from django.http.response import HttpResponseRedirect
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import redirect
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils._os import safe_join
 from django.utils.translation import gettext as _
 from django.views.generic.base import TemplateView
-from django.views.generic.edit import FormView
 
 from authentication.const import MFAType, OTP_BIND_AFTER_MFA_SESSION_KEY
 from authentication.errors import SessionEmptyError
@@ -19,6 +19,7 @@ from authentication.mixins import AuthMixin
 from common.permissions import IsValidUser
 from common.utils import get_logger, FlashMessageUtil
 from common.views.mixins import PermissionsMixin
+from .base import LoginRedirectFormView
 from ... import forms
 from ...utils import (
     generate_otp_uri, check_otp_code,
@@ -71,31 +72,14 @@ class OTPBindMFACheckMixin(AuthMixin):
         return HttpResponseRedirect(self._get_login_mfa_url())
 
 
-class UserOtpEnableStartView(OTPBindMFACheckMixin, TemplateView):
-    template_name = 'users/user_otp_check_password.html'
-
-    def get(self, request, *args, **kwargs):
-        try:
-            user = self.get_user_from_session()
-        except SessionEmptyError:
-            url = reverse('authentication:login') + '?_=otp_enable_start'
-            return redirect(url)
-
-        pre_response = self._pre_check_need_mfa_for_otp_bind(user)
-        if pre_response:
-            return pre_response
-        return super().get(request, *args, **kwargs)
-
-
 class UserOtpEnableInstallAppView(OTPBindMFACheckMixin, TemplateView):
     template_name = 'users/user_otp_enable_install_app.html'
 
-    def get(self, request, *args, **kwargs):
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         try:
             user = self.get_user_from_session()
-        except SessionEmptyError as e:
-            verify_url = reverse('authentication:user-otp-enable-start') + f'?e={e}'
-            return HttpResponseRedirect(verify_url)
+        except SessionEmptyError:
+            return redirect(reverse('authentication:login') + '?_=otp_enable_start')
 
         pre_response = self._pre_check_need_mfa_for_otp_bind(user)
         if pre_response:
@@ -126,7 +110,11 @@ class UserOtpEnableInstallAppView(OTPBindMFACheckMixin, TemplateView):
         return super().get_context_data(**kwargs)
 
 
-class UserOtpEnableBindView(OTPBindMFACheckMixin, TemplateView, FormView):
+# Existing setup links and the MFA continuation both use the start URL.
+UserOtpEnableStartView = UserOtpEnableInstallAppView
+
+
+class UserOtpEnableBindView(OTPBindMFACheckMixin, LoginRedirectFormView):
     template_name = 'users/user_otp_enable_bind.html'
     form_class = forms.UserCheckOtpCodeForm
 
@@ -167,7 +155,7 @@ class UserOtpEnableBindView(OTPBindMFACheckMixin, TemplateView, FormView):
         response = FlashMessageUtil.gen_and_redirect_to(message_data)
         return response
 
-    def form_valid(self, form):
+    def form_valid(self, form: forms.UserCheckOtpCodeForm) -> HttpResponse:
         otp_code = form.cleaned_data.get('otp_code')
         otp_secret_key = self.request.session.get('otp_secret_key', '')
 
@@ -185,16 +173,6 @@ class UserOtpEnableBindView(OTPBindMFACheckMixin, TemplateView, FormView):
         user.otp_secret_key = otp_secret_key
         user.save(update_fields=['otp_secret_key'])
 
-    def get_success_url(self):
-        message_data = {
-            'title': _('OTP enable success'),
-            'message': _('OTP enable success, return login page'),
-            'interval': 5,
-            'redirect_url': reverse('authentication:login'),
-        }
-        url = FlashMessageUtil.gen_message_url(message_data)
-        return url
-
     def get_context_data(self, **kwargs):
         user = get_user_or_pre_auth_user(self.request)
         otp_uri, otp_secret_key = generate_otp_uri(user.username)
@@ -208,12 +186,12 @@ class UserOtpEnableBindView(OTPBindMFACheckMixin, TemplateView, FormView):
         return super().get_context_data(**kwargs)
 
 
-class UserOtpDisableView(PermissionsMixin, FormView):
+class UserOtpDisableView(PermissionsMixin, LoginRedirectFormView):
     template_name = 'users/user_verify_mfa.html'
     form_class = forms.UserCheckOtpCodeForm
     permission_classes = [IsValidUser]
 
-    def form_valid(self, form):
+    def form_valid(self, form: forms.UserCheckOtpCodeForm) -> HttpResponse:
         user = self.request.user
         otp_code = form.cleaned_data.get('otp_code')
         otp = MFAOtp(user)
@@ -226,20 +204,3 @@ class UserOtpDisableView(PermissionsMixin, FormView):
         otp.disable()
         auth_logout(self.request)
         return super().form_valid(form)
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context.update({
-            'title': _("Disable OTP")
-        })
-        return context
-
-    def get_success_url(self):
-        message_data = {
-            'title': _('OTP disable success'),
-            'message': _('OTP disable success, return login page'),
-            'interval': 5,
-            'redirect_url': reverse('authentication:login'),
-        }
-        url = FlashMessageUtil.gen_message_url(message_data)
-        return url

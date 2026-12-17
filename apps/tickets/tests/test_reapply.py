@@ -2,7 +2,7 @@ from datetime import timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
-from django.test import TestCase, override_settings
+from django.test import override_settings
 from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -10,7 +10,7 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 from rest_framework.exceptions import PermissionDenied
 
 from accounts.models import Account
-from assets.models import Asset
+from assets.models import Asset, Protocol
 from orgs.utils import tmp_to_org
 from perms.models import AssetPermission
 from perms.notifications import AssetPermissionWillExpireSoonUserMsg, PermedAssetsWillExpireUserMsg
@@ -26,18 +26,16 @@ from tickets.workflow.publication import publish_workflow
 
 @override_settings(TICKET_APPLY_ASSET_SCOPE='all', TICKET_AUTHORIZE_DEFAULT_TIME=2,
                    TICKET_AUTHORIZE_DEFAULT_TIME_UNIT='hour')
-class AssetReapplyTests(TestCase):
-    setUpTestData = test_workflow.WorkflowTests.__dict__['setUpTestData']
-    setUp = test_plugins.TicketPluginTests.setUp
+class AssetReapplyTests(test_plugins.TicketPluginFixture):
     workflow = test_plugins.TicketPluginTests.workflow
     ticket = test_plugins.TicketPluginTests.ticket
     task = test_plugins.TicketPluginTests.task
     serializer = test_plugins.TicketPluginTests.serializer
 
-    def source(self, approved=True):
+    def source(self, approved=True, **parameters):
         Account.objects.create(asset=self.asset, name='root', username='root')
         ticket = self.ticket()
-        ticket.request_data.update(apply_assets=[], apply_nodes=[str(self.node.pk)])
+        ticket.request_data.update(apply_assets=[], apply_nodes=[str(self.node.pk)], **parameters)
         ticket.save(update_fields=['request_data'])
         instance = submit_ticket(ticket)
         if approved:
@@ -102,7 +100,8 @@ class AssetReapplyTests(TestCase):
             self.assertTrue(all(row['reapply_action'] is None for row in self.listing(self.applicant)))
 
     def test_renewal_freezes_approved_scope_and_requires_new_approval_on_latest_version(self):
-        source = self.source()
+        Protocol.objects.create(asset=self.asset, name='svnc', port=5922)
+        source = self.source(apply_protocols=['svnc'])
         grant = AssetPermission.objects.get(pk=source.pk)
         original_expiry = grant.date_expired
         extra = Asset.objects.create(name='Added later', address='192.0.2.11', platform=self.platform)
@@ -113,6 +112,9 @@ class AssetReapplyTests(TestCase):
         self.assertEqual(data['request_data']['apply_assets'], [str(self.asset.pk)])
         self.assertEqual(data['request_data']['apply_nodes'], [])
         self.assertEqual(data['request_data']['apply_accounts'], ['root'])
+        self.assertEqual(data['request_data']['apply_protocols'], ['svnc'])
+        # An older client may omit the new field when it submits the prefill.
+        del data['request_data']['apply_protocols']
         self.assertEqual(parse_datetime(data['request_data']['apply_date_start']), original_expiry)
         self.assertEqual(parse_datetime(data['request_data']['apply_date_expired']), original_expiry + timedelta(hours=2))
         workflow = source.workflow
@@ -127,8 +129,18 @@ class AssetReapplyTests(TestCase):
         self.assertEqual(new.meta['source_ticket']['id'], str(source.pk))
         self.engine.approve(self.task(instance, self.bob), self.bob)
         self.assertEqual(list(AssetPermission.objects.get(pk=new.pk).assets.all()), [self.asset])
+        self.assertEqual(AssetPermission.objects.get(pk=new.pk).protocols, ['svnc'])
         grant.refresh_from_db()
         self.assertEqual(grant.date_expired, original_expiry)
+
+        data['request_data']['apply_protocols'] = ['all']
+        wider = self.serializer(self.payload(data))
+        self.assertTrue(wider.is_valid(), wider.errors)
+        new_request = wider.save()
+        wider_instance = submit_ticket(new_request)
+        self.assertFalse(AssetPermission.objects.filter(pk=new_request.pk).exists())
+        self.engine.approve(self.task(wider_instance, self.bob), self.bob)
+        self.assertEqual(AssetPermission.objects.get(pk=new_request.pk).protocols, ['all'])
 
     def test_rejected_and_pending_requests_can_be_reapplied(self):
         source = self.source(approved=False)
@@ -139,6 +151,29 @@ class AssetReapplyTests(TestCase):
         source.save(update_fields=['state'])
         self.assertEqual(reapply_kind(source, self.applicant), 'reapply')
         self.assertEqual(self.prefill(source).status_code, 200)
+
+    def test_pending_wildcard_request_covers_svnc_added_before_approval(self):
+        Account.objects.create(asset=self.asset, name='root', username='root')
+        ticket = self.ticket()
+        instance = submit_ticket(ticket)
+        Protocol.objects.create(asset=self.asset, name='svnc', port=5922)
+        self.engine.approve(self.task(instance), self.alice)
+        instance.refresh_from_db()
+        self.assertEqual(instance.state, 'approved')
+        self.assertEqual(AssetPermission.objects.get(pk=ticket.pk).protocols, ['all'])
+
+    def test_wildcard_renewal_keeps_all_protocols_when_svnc_is_added(self):
+        Protocol.objects.create(asset=self.asset, name='ssh', port=22)
+        source = self.source(apply_protocols=['all'])
+        Protocol.objects.create(asset=self.asset, name='svnc', port=5922)
+        data = self.prefill(source).data
+        self.assertEqual(data['request_data'].pop('apply_protocols'), ['all'])
+        renewal = self.serializer(self.payload(data))
+        self.assertTrue(renewal.is_valid(), renewal.errors)
+        renewed = renewal.save()
+        instance = submit_ticket(renewed)
+        self.engine.approve(self.task(instance), self.alice)
+        self.assertEqual(AssetPermission.objects.get(pk=renewed.pk).protocols, ['all'])
 
     def test_actor_and_organization_checks_apply_to_prefill_and_submission(self):
         source = self.source()

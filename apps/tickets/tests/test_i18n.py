@@ -1,6 +1,7 @@
 from django.test import SimpleTestCase
 from django.utils.translation import gettext, override
 
+from orgs.models import Organization
 from ops.models import CeleryTask
 from ops.celery import app
 from tickets.models import Workflow, WorkflowVersion, WorkflowNode
@@ -12,6 +13,7 @@ from tickets.workflow.errors import WorkflowConfigurationError, WorkflowConflict
 class TicketTranslationTests(SimpleTestCase):
     def test_generated_workflow_name_is_localized_without_changing_its_identity(self):
         workflow = Workflow(name='Apply for asset', type='apply_asset', created_by='System')
+        workflow.org = Organization.root()
         with override('zh'):
             self.assertEqual(workflow.display_name, '申请资产')
             self.assertEqual(str(workflow), '申请资产')
@@ -22,10 +24,10 @@ class TicketTranslationTests(SimpleTestCase):
             self.assertEqual(workflow.display_name, gettext('Apply for asset'))
         self.assertEqual(workflow.name, 'Apply for asset')
 
-    def test_custom_names_are_preserved_even_when_they_match_an_english_default(self):
+    def test_only_matching_default_names_are_localized_regardless_of_creator(self) -> None:
         workflow = Workflow(name='Apply for asset', type='apply_asset', created_by='Administrator')
         with override('zh'):
-            self.assertEqual(workflow.display_name, 'Apply for asset')
+            self.assertEqual(workflow.display_name, '申请资产')
             workflow.created_by = 'System'
             workflow.name = 'Operations approval'
             self.assertEqual(workflow.display_name, 'Operations approval')
@@ -55,6 +57,21 @@ class TicketTranslationTests(SimpleTestCase):
             version.number = 1
             workflow.created_by = 'Administrator'
             self.assertEqual(workflow.node_display_name(node), 'Approval 2')
+
+    def test_default_end_node_name_in_user_created_workflows(self):
+        workflow = Workflow(type='apply_asset', created_by='Administrator')
+        with override('zh'):
+            for key, kind, name, expected in [
+                ('end', 'end', 'end', '结束'),
+                ('end', 'end', 'End', 'End'),
+                ('end', 'end', 'Archive request', 'Archive request'),
+                ('archive', 'end', 'end', 'end'),
+                ('review', 'approval', 'end', 'end'),
+            ]:
+                with self.subTest(key=key, kind=kind, name=name):
+                    node = WorkflowNode(key=key, type=kind, name=name)
+                    self.assertEqual(workflow.node_display_name(node), expected)
+                    self.assertEqual(node.name, name)
 
     def test_acl_review_label_preserves_custom_node_names(self):
         for kind in ['login_confirm', 'login_asset_confirm', 'command_confirm']:

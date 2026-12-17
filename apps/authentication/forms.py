@@ -3,6 +3,7 @@
 from captcha.fields import CaptchaField, CaptchaTextInput
 from django import forms
 from django.conf import settings
+from django.utils.text import normalize_newlines
 from django.utils.translation import gettext_lazy as _
 
 from common.utils import get_logger, decrypt_session_password
@@ -48,6 +49,19 @@ class UserLoginForm(forms.Form):
             )
 
 
+class LoginConfirmReasonField(forms.CharField):
+    def to_python(self, value):
+        # Browsers submit CRLF, but textarea length counts each newline once.
+        return normalize_newlines(super().to_python(value))
+
+
+class LoginConfirmReasonForm(forms.Form):
+    reason = LoginConfirmReasonField(
+        label=_('Application reason (optional)'), required=False, max_length=4096,
+        widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 4, 'maxlength': 4096}),
+    )
+
+
 class UserCheckOtpCodeForm(forms.Form):
     code = forms.CharField(label=_('MFA Code'), max_length=128, required=False)
     mfa_type = forms.CharField(label=_('MFA type'), max_length=128)
@@ -64,10 +78,7 @@ class CaptchaMixin(forms.Form):
 class ChallengeMixin(forms.Form):
     challenge = forms.CharField(
         label=_('MFA code'), max_length=128, required=False,
-        widget=forms.TextInput(attrs={
-            'placeholder': _("Dynamic code"),
-            'style': 'width: 50%'
-        })
+        widget=forms.TextInput(attrs={'placeholder': _("Dynamic code")})
     )
 
 

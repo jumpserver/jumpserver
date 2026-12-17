@@ -12,4 +12,9 @@ class StaticFileServer(object):
         if full_path.endswith('.mp4') and not settings.DEBUG_DEV:
             return NginxXAccelRedirectServer.serve(private_file)
         else:
-            return DjangoServer.serve(private_file)
+            response = DjangoServer.serve(private_file)
+            if getattr(private_file, 'relative_name', '').startswith('img/platform-icons/'):
+                response['Cache-Control'] = 'public, max-age=31536000, immutable'
+                response.headers.pop('Expires', None)
+                response['X-Content-Type-Options'] = 'nosniff'
+            return response

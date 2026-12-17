@@ -273,8 +273,8 @@ class AccountAssetSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Asset
-        fields = ['id', 'name', 'address', 'type', 'category', 'platform', 'auto_config']
-        exclude_backup_fields = ['platform', 'auto_config']
+        fields = ['id', 'name', 'address', 'type', 'category', 'platform', 'auto_config', 'icon_url']
+        exclude_backup_fields = ['platform', 'auto_config', 'icon_url']
 
     def to_internal_value(self, data):
         if isinstance(data, dict):

@@ -5,8 +5,10 @@ from collections import defaultdict
 from django.core.files.storage import default_storage
 from django.db import models
 from django.utils.translation import gettext_lazy as _
+from private_storage.fields import PrivateImageField
 
-from assets.const import AllTypes, Category, Protocol, SuMethodChoices
+from assets.const import AllTypes, Category, HostTypes, Protocol, SuMethodChoices
+from assets.icons import CATEGORY_ICONS, PLATFORM_ICONS, TYPE_ICONS, BUILTIN_ICONS, icon_url
 from common.db.fields import JsonDictTextField
 from common.db.models import JMSBaseModel
 
@@ -309,6 +311,10 @@ class PlatformProtocol(models.Model):
         return '{}/{}'.format(self.name, self.port)
 
     @property
+    def auto_assign_to_assets(self):
+        return self.name != Protocol.svnc or self.primary or self.required or self.default
+
+    @property
     def secret_types(self) -> list:
         return Protocol.settings().get(self.name, {}).get('secret_types', ['password'])
 
@@ -378,6 +384,12 @@ class Platform(LabeledMixin, JMSBaseModel):
     name = models.SlugField(verbose_name=_("Name"), unique=True, allow_unicode=True)
     category = models.CharField(default='host', max_length=32, verbose_name=_("Category"))
     type = models.CharField(max_length=32, default='linux', verbose_name=_("Type"))
+    icon = models.CharField(max_length=32, blank=True, default='', verbose_name=_("Icon"))
+    # ponytail: Clones share images; keep replaced files until an unreferenced-file cleanup is added.
+    icon_file = PrivateImageField(
+        upload_to='img/platform-icons', max_length=160, blank=True, default='',
+        verbose_name=_("Uploaded icon"),
+    )
     meta = JsonDictTextField(blank=True, null=True, verbose_name=_("Meta"))
     internal = models.BooleanField(default=False, verbose_name=_("Internal"))
     package = models.ForeignKey(
@@ -397,8 +409,40 @@ class Platform(LabeledMixin, JMSBaseModel):
     custom_fields = models.JSONField(null=True, default=list, verbose_name=_("Custom fields"))
 
     @property
+    def default_icon(self):
+        if self.internal:
+            icon = BUILTIN_ICONS.get((self.category, self.type, self.name))
+            if icon:
+                return icon
+        return TYPE_ICONS.get((self.category, self.type), CATEGORY_ICONS.get(self.category, 'custom'))
+
+    @property
+    def resolved_icon(self):
+        return self.icon if self.icon in PLATFORM_ICONS else self.default_icon
+
+    @property
+    def default_icon_url(self):
+        return icon_url(self.default_icon)
+
+    @property
+    def icon_url(self):
+        if self.icon_file:
+            return self.icon_file.url
+        return icon_url(self.resolved_icon)
+
+    @property
     def type_constraints(self):
         return AllTypes.get_constraints(self.category, self.type)
+
+    @staticmethod
+    def supports_svnc(category, platform_type):
+        return category == Category.HOST and platform_type in (HostTypes.LINUX, HostTypes.WINDOWS)
+
+    def allows_asset_svnc(self, protocol, *, already_configured=False):
+        # Built-in platforms have a seeded optional row for existing SVNC assets.
+        return bool(protocol and self.supports_svnc(self.category, self.type) and (
+            not self.internal or protocol.auto_assign_to_assets or already_configured
+        ))
 
     @lazyproperty
     def assets_amount(self):

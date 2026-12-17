@@ -52,9 +52,10 @@ class UserFaceEnableView(UserFaceCaptureView):
 
         return super().form_valid(form)
 
-    def get_success_url(self):
+    def get_success_url(self) -> str:
         message_data = {
             'title': _('Face binding successful'),
+            'success': True,
             'message': _('Face binding successful'),
             'interval': 2,
             'redirect_url': '/ui/#/profile/index'
@@ -77,9 +78,10 @@ class UserFaceDisableView(UserFaceCaptureView):
             return super().form_invalid(form)
         return super().form_valid(form)
 
-    def get_success_url(self):
+    def get_success_url(self) -> str:
         message_data = {
             'title': _('Face unbinding successful'),
+            'success': True,
             'message': _('Face unbinding successful'),
             'interval': 2,
             'redirect_url': '/ui/#/profile/index'

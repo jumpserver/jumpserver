@@ -5,6 +5,10 @@ from accounts.const import SecretType
 from accounts.models import Account
 from acls.const import ActionChoices as ACLActionChoices
 from acls.models import CommandGroup, CommandFilterACL, DataMaskingRule
+from assets.clickhouse import (
+    CLICKHOUSE_HTTP_DEFAULT_PORT, CLICKHOUSE_HTTP_PROTOCOL, parse_clickhouse_http_port,
+)
+from assets.const import Protocol
 from assets.models import Asset, Platform, Gateway, Zone
 from assets.serializers.asset import AssetProtocolsSerializer
 from assets.serializers.platform import PlatformSerializer
@@ -15,6 +19,7 @@ from perms.const import ActionChoices as PermActionChoices
 from perms.serializers.permission import ActionChoicesField
 from users.models import User
 from ..models import ConnectionToken
+from ..services.svnc import get_svnc_credentials
 from ..utils import get_effective_connect_options
 
 __all__ = [
@@ -51,6 +56,7 @@ class _SimpleAccountSerializer(serializers.ModelSerializer):
 
 
 class _ConnectionTokenAccountSerializer(serializers.ModelSerializer):
+    secret = serializers.SerializerMethodField()
     su_from = serializers.SerializerMethodField(label=_('Su from'))
     secret_type = LabeledChoiceField(choices=SecretType.choices, required=False, label=_('Secret type'))
     username = serializers.CharField(label=_('Username'), source='full_username', read_only=True)
@@ -61,6 +67,12 @@ class _ConnectionTokenAccountSerializer(serializers.ModelSerializer):
             'id', 'name', 'username', 'secret_type',
             'secret', 'su_from', 'privileged'
         ]
+
+    def get_secret(self, account: Account) -> str | None:
+        certificate = self.context.get('ssh_certificate')
+        if account.secret_type == SecretType.SSH_CERTIFICATE and certificate:
+            return certificate['signed_key']
+        return account.secret
 
     @staticmethod
     def get_su_from(account) -> dict:
@@ -184,9 +196,34 @@ class ConnectionTokenSecretSerializer(OrgResourceModelSerializerMixin):
             'value': {'read_only': True},
         }
 
-    @staticmethod
-    def get_ssh_certificate(token):
-        return getattr(token, 'ssh_certificate', None)
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if instance.protocol == Protocol.svnc:
+            data['svnc'] = get_svnc_credentials(instance, getattr(self.context.get('request'), 'user', None), data.get('account') or {})
+        asset = data.get('asset') or {}
+        protocols = asset.get('protocols', [])
+        http = next((p for p in protocols if p['name'] == CLICKHOUSE_HTTP_PROTOCOL), {})
+
+        # HTTP is a second backend port, not a protocol to authorize or audit.
+        # Keep the one-protocol token and the existing Wisp/Magnus settings contract.
+        if http:
+            asset['protocols'] = [p for p in protocols if p['name'] != CLICKHOUSE_HTTP_PROTOCOL]
+        if instance.protocol != Protocol.clickhouse:
+            return data
+        for protocol in (data.get('platform') or {}).get('protocols', []):
+            if protocol['name'] != Protocol.clickhouse:
+                continue
+            setting = protocol.get('setting') or {}
+            port = parse_clickhouse_http_port(http.get('port')) or CLICKHOUSE_HTTP_DEFAULT_PORT
+            protocol['setting'] = {**setting, 'http_port': port}
+            break
+        return data
+
+    def get_ssh_certificate(self, token: ConnectionToken) -> dict | None:
+        certificate = self.context.get('ssh_certificate')
+        if certificate is None:
+            return None
+        return {key: value for key, value in certificate.items() if key != 'signed_key'}
 
     @staticmethod
     def get_connect_options(token):

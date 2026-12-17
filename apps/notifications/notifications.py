@@ -3,20 +3,23 @@ import traceback
 from itertools import chain
 
 from celery import shared_task
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import gettext, gettext_lazy as _
 
-from common.utils import lazyproperty, convert_html_to_markdown, convert_html_to_text
-from common.utils.timezone import local_now
+from common.utils import get_logger, lazyproperty, convert_html_to_markdown, convert_html_to_text
+from common.utils.timezone import utc_now
 from notifications.backends import BACKEND
+from ops.celery.task_logging import TaskLog
 from settings.utils import get_login_title
 from users.models import User
 from users.utils import activate_user_language
 from .models import SystemMsgSubscription, UserMsgSubscription
+from .rendering import format_server_time
 
 __all__ = ('SystemMessage', 'UserMessage', 'system_msgs', 'Message')
 
 system_msgs = []
 user_msgs = []
+logger = get_logger(__name__)
 
 
 class MessageType(type):
@@ -50,7 +53,10 @@ class MessageType(type):
     )
 )
 def publish_task(receive_user_ids, backends_msg_mapper):
-    Message.send_msg(receive_user_ids, backends_msg_mapper)
+    with TaskLog(logger, gettext('Publish the station message')) as log:
+        if not backends_msg_mapper:
+            log.skip(gettext('No notification channels are configured.'), 0)
+        Message.send_msg(receive_user_ids, backends_msg_mapper, task_log=log)
 
 
 class CustomMsgTemplateBase:
@@ -66,6 +72,7 @@ class CustomMsgTemplateBase:
         return {
             "template_name": cls.template_name,
             "subject": cls.subject,
+            "label": getattr(cls, 'template_label', cls.subject),
             "contexts": cls.contexts,
         }
 
@@ -110,16 +117,35 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
         return backends_msg_mapper
 
     @staticmethod
-    def send_msg(receive_user_ids, backends_msg_mapper):
+    def send_msg(receive_user_ids, backends_msg_mapper, task_log=None):
         for backend, msg in backends_msg_mapper.items():
+            if task_log:
+                task_log.checked += 1
             try:
                 backend = BACKEND(backend)
                 client = backend.client()
                 users = User.objects.filter(id__in=receive_user_ids).all()
+                if task_log:
+                    accounts, unbound, __ = client.get_accounts(users)
+                    logger.info(gettext(
+                        'Channel %(channel)s: matched recipients %(matched)s; '
+                        'recipients with a channel account %(bound)s; unbound %(unbound)s.'
+                    ), {'channel': backend.label, 'matched': len(users),
+                        'bound': len(accounts), 'unbound': len(unbound)})
+                    if not accounts:
+                        task_log.skip(gettext('No recipients have an account for this notification channel.'))
+                        continue
                 client.send_msg(users, **msg)
+                if task_log:
+                    task_log.processed += 1
+                    task_log.metric(gettext('Notification channel calls completed'), 1)
             except NotImplementedError:
+                if task_log:
+                    task_log.skip(gettext('The notification channel does not support this message.'))
                 continue
             except:
+                if task_log:
+                    task_log.fail(gettext('The notification channel raised an error.'))
                 traceback.print_exc()
 
     @classmethod
@@ -210,7 +236,7 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
     def get_dingtalk_msg(self) -> dict:
         # 钉钉相同的消息一天只能发一次，所以给所有消息添加基于时间的序号，使他们不相同
         message = self.markdown_msg['message']
-        time = local_now().strftime('%Y-%m-%d %H:%M:%S')
+        time = format_server_time(utc_now())
         suffix = '\n{}: {}'.format(_('Time'), time)
 
         return {

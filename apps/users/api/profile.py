@@ -3,6 +3,7 @@ from django.db import transaction
 from django.utils.decorators import method_decorator
 from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.serializers import BaseSerializer
 
 from authentication.models import ConnectionToken
 from authentication.backends.drf import SessionAuthentication
@@ -12,12 +13,14 @@ from common.permissions import IsValidUser
 from authentication.permissions import IsValidUserOrConnectionToken
 from common.utils import get_object_or_none
 from orgs.utils import tmp_to_root_org
+from rbac.permissions import RBACPermission
 from users.notifications import (
     ResetPasswordMsg, ResetPasswordSuccessMsg, ResetSSHKeyMsg,
 )
 from .mixins import UserQuerysetMixin
 from .. import serializers
 from ..models import User
+from ..permissions import CanManageUser
 
 __all__ = [
     'UserResetPasswordApi', 'UserResetPKApi',
@@ -30,6 +33,7 @@ __all__ = [
 class UserResetPasswordApi(UserQuerysetMixin, generics.UpdateAPIView):
     queryset = User.objects.all()
     serializer_class = serializers.UserSerializer
+    permission_classes = [RBACPermission, CanManageUser]
 
     def perform_update(self, serializer):
         user = self.get_object()
@@ -38,6 +42,7 @@ class UserResetPasswordApi(UserQuerysetMixin, generics.UpdateAPIView):
 
 class UserResetPKApi(UserQuerysetMixin, generics.UpdateAPIView):
     serializer_class = serializers.UserSerializer
+    permission_classes = [RBACPermission, CanManageUser]
 
     def perform_update(self, serializer):
         user = self.get_object()
@@ -97,20 +102,20 @@ class BaseUserPasswordSettingsApi(generics.RetrieveUpdateAPIView):
     authentication_classes = (SessionAuthentication,)
     permission_classes = (IsValidUser,)
     http_method_names = ('get', 'patch', 'head', 'options')
+    confirmation_fields: tuple[str, ...] = ('clear',)
 
     def get_object(self):
         return {}
 
+    def perform_update(self, serializer: BaseSerializer) -> None:
+        if any(serializer.validated_data.get(field) for field in self.confirmation_fields):
+            UserConfirmation.require(ConfirmType.RELOGIN)().has_permission(self.request, self)
+        super().perform_update(serializer)
+
 
 class UserLockPasswordApi(BaseUserPasswordSettingsApi):
     serializer_class = serializers.UserLockPasswordSerializer
-
-    def perform_update(self, serializer):
-        # Check parsed changes, not raw input: e.g. clear="true" is a real mutation,
-        # while an empty PATCH and form metadata do not require confirmation.
-        if serializer.validated_data.get('password') or serializer.validated_data.get('clear'):
-            UserConfirmation.require(ConfirmType.RELOGIN)().has_permission(self.request, self)
-        super().perform_update(serializer)
+    confirmation_fields = ('password', 'clear')
 
 
 class UserFileEncryptionApi(BaseUserPasswordSettingsApi):

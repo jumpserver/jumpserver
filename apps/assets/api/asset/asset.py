@@ -1,9 +1,13 @@
 # -*- coding: utf-8 -*-
 #
+from celery.result import AsyncResult
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.translation import gettext, gettext_lazy as _
+from dateutil.relativedelta import relativedelta
 from django_filters import rest_framework as drf_filters
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -14,18 +18,24 @@ from rest_framework.status import HTTP_200_OK
 from accounts.serializers import AccountSerializer
 from accounts.tasks import push_accounts_to_assets_task, verify_accounts_connectivity_task
 from assets import serializers
+from assets.clickhouse import CLICKHOUSE_HTTP_PROTOCOL
 from assets.exceptions import NotSupportedTemporarilyError
 from assets.filters import IpInFilterBackend, NodeFilterBackend
-from assets.models import Asset, Gateway, Platform, Protocol
+from assets.models import Asset, Gateway, Node, Platform, Protocol
 from assets.tasks import test_assets_connectivity_manual, update_assets_hardware_info_manual
 from assets.utils.cidr import filter_assets_by_cidrs
 from assets.const import AllTypes, Category
+from assets.const import Protocol as ProtocolName
 from common.api import SuggestionMixin
 from common.drf.filters import BaseFilterSet, AttrRulesFilterBackend
+from common.permissions import IsValidUser
 from common.utils import get_logger, is_uuid
 from orgs.mixins import generics
 from orgs.mixins.api import OrgBulkModelViewSet
 from orgs.utils import tmp_to_root_org
+from perms.models import AssetPermission
+from perms.utils import AssetPermissionPermAssetUtil, AssetPermissionUtil
+from users.models import User
 from ...const import GATEWAY_NAME
 from ...notifications import BulkUpdatePlatformSkipAssetUserMsg
 
@@ -113,6 +123,13 @@ class AssetFilterSet(BaseFilterSet):
         field_name="platform__automation__gather_accounts_enabled",
         label=_("Gather accounts enabled")
     )
+    not_accessed_in_three_months = drf_filters.BooleanFilter(
+        method='filter_not_accessed_in_three_months',
+        label=_("Not accessed for over three months")
+    )
+    no_valid_permission = drf_filters.BooleanFilter(
+        method='filter_no_valid_permission', label=_("No valid permission")
+    )
 
     class Meta:
         model = Asset
@@ -125,7 +142,7 @@ class AssetFilterSet(BaseFilterSet):
             "is_gateway", "gateway_enabled", "ping_enabled",
             "gather_facts_enabled", "change_secret_enabled",
             "push_account_enabled", "verify_account_enabled",
-            "gather_accounts_enabled",
+            "gather_accounts_enabled", "not_accessed_in_three_months", "no_valid_permission",
         ]
         fields_operator = {
             'protocols': ('in',),
@@ -162,6 +179,30 @@ class AssetFilterSet(BaseFilterSet):
     def filter_protocols(queryset, name, value):
         value = value.split(',')
         return queryset.filter(protocols__name__in=value).distinct()
+
+    @staticmethod
+    def filter_not_accessed_in_three_months(queryset, name, value):
+        if not value:
+            return queryset
+        cutoff = timezone.now() - relativedelta(months=3)
+        return queryset.filter(
+            Q(date_last_login__lt=cutoff) |
+            Q(date_last_login__isnull=True, date_created__lt=cutoff)
+        )
+
+    @staticmethod
+    def filter_no_valid_permission(queryset, name, value):
+        if not value:
+            return queryset
+        permissions = AssetPermissionUtil.get_permissions(
+            AssetPermission.objects.values_list('id', flat=True)
+        )
+        resolver = AssetPermissionPermAssetUtil(permissions.values_list('id', flat=True))
+        granted_assets = resolver.get_all_assets().values('id')
+        # Root-node grants cover all assets in their org, including assets without
+        # an explicit node relation when querying across organizations.
+        granted_orgs = resolver.get_perm_nodes().filter(parent_key='').values('org_id')
+        return queryset.exclude(Q(id__in=granted_assets) | Q(org_id__in=granted_orgs))
 
 
 class BaseAssetViewSet(OrgBulkModelViewSet):
@@ -246,6 +287,24 @@ class AssetViewSet(SuggestionMixin, BaseAssetViewSet):
     # Core rejects direct creation on /assets/assets/; use a typed asset API.
     chat_ai_excluded_actions = ('create',)
 
+    @extend_schema(request=serializers.AssetProtocolOptionsSerializer, responses=serializers.ProtocolSerializer(many=True))
+    @action(methods=['post'], detail=False, url_path='protocol-options', permission_classes=[IsValidUser])
+    def protocol_options(self, request):
+        serializer = serializers.AssetProtocolOptionsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        scope = serializer.validated_data
+        options = ProtocolName.protocols()
+        user = request.user
+        if (not (scope['assets'] or scope['nodes'])
+                or not isinstance(user, User) or not user.has_perm('assets.view_asset')):
+            return Response([p for p in options if p['value'] != ProtocolName.svnc])
+        selected = Q(pk__in=scope['assets'])
+        if scope['nodes']:
+            nodes = Node.objects.filter(pk__in=scope['nodes'])
+            selected |= Q(pk__in=Node.get_nodes_all_assets(*nodes))
+        has_svnc = self.get_queryset().filter(selected, protocols__name=ProtocolName.svnc).exists()
+        return Response([p for p in options if p['value'] != ProtocolName.svnc or has_svnc])
+
     @action(methods=["GET"], detail=True, url_path="platform")
     def platform(self, *args, **kwargs):
         asset = super().get_object()
@@ -267,18 +326,31 @@ class AssetViewSet(SuggestionMixin, BaseAssetViewSet):
         serializer = serializers.SyncPlatformProtocolsSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         platform = get_object_or_404(Platform, pk=serializer.validated_data['platform_id'])
-        asset_ids = list(platform.assets.values_list('id', flat=True))
-        platform_protocols = list(platform.protocols.values('name', 'port'))
-
         with transaction.atomic():
-            if asset_ids:
-                Protocol.objects.filter(asset_id__in=asset_ids).delete()
-            if asset_ids and platform_protocols:
-                objs = []
-                for aid in asset_ids:
-                    for p in platform_protocols:
-                        objs.append(Protocol(name=p['name'], port=p['port'], asset_id=aid))
-                Protocol.objects.bulk_create(objs)
+            assets = platform.assets.all()
+            svnc = None
+            if Platform.supports_svnc(platform.category, platform.type):
+                svnc = platform.protocols.filter(name='svnc').first()
+            preserved = [CLICKHOUSE_HTTP_PROTOCOL]
+            if svnc:
+                assets = assets.select_for_update().order_by('pk')
+                preserved.append('svnc')
+            asset_ids = list(assets.values_list('pk', flat=True))
+            protocols = Protocol.objects.filter(asset_id__in=asset_ids)
+            protocols.exclude(name__in=preserved).delete()
+
+            platform_protocols = platform.protocols.exclude(name='svnc').values_list('name', 'port')
+            objs = [
+                Protocol(name=name, port=port, asset_id=aid)
+                for name, port in platform_protocols for aid in asset_ids
+            ]
+            if svnc and svnc.auto_assign_to_assets:
+                configured = protocols.filter(name='svnc').values_list('asset_id', flat=True)
+                objs.extend(
+                    Protocol(name='svnc', port=svnc.port, asset_id=aid)
+                    for aid in set(asset_ids).difference(configured)
+                )
+            Protocol.objects.bulk_create(objs)
         return Response(status=status.HTTP_200_OK)
 
     def filter_bulk_update_data(self):
@@ -309,7 +381,7 @@ class AssetViewSet(SuggestionMixin, BaseAssetViewSet):
 
 
 class AssetsTaskMixin:
-    def perform_assets_task(self, serializer):
+    def perform_assets_task(self, serializer: serializers.AssetsTaskSerializer) -> AsyncResult:
         data = serializer.validated_data
         assets = data.get("assets", [])
 
@@ -320,7 +392,7 @@ class AssetsTaskMixin:
             if not asset.auto_config['ansible_enabled'] or \
                     not asset.auto_config['ping_enabled']:
                 raise NotSupportedTemporarilyError()
-            task = test_assets_connectivity_manual(assets)
+            task = test_assets_connectivity_manual(assets, serializer.recipient_ids)
         return task
 
     def perform_create(self, serializer):

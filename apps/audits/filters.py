@@ -1,5 +1,5 @@
 from django.apps import apps
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.utils import translation
 from django.utils.translation import gettext_lazy as _
 
@@ -18,6 +18,7 @@ from .models import (
     FTPLog, JobLog, OperateLog,
     PasswordChangeLog, UserLoginLog, UserSession,
 )
+from .ftp import FTP_CATEGORY_CHOICES, filter_ftp_category
 
 __all__ = ['CurrentOrgMembersFilter']
 
@@ -105,6 +106,9 @@ class ClientUserSessionFilterSet(UserSessionFilterSet):
 
 
 class FTPLogFilterSet(BaseFilterSet):
+    category = drf_filters.ChoiceFilter(
+        choices=FTP_CATEGORY_CHOICES, method='filter_category', label=_('Operation type')
+    )
     user = drf_filters.CharFilter(
         lookup_expr='iexact', label=_('User name')
     )
@@ -121,11 +125,15 @@ class FTPLogFilterSet(BaseFilterSet):
         lookup_expr='exact', label=_('Session ID')
     )
 
+    @staticmethod
+    def filter_category(queryset, name, value):
+        return filter_ftp_category(queryset, value)
+
     class Meta:
         model = FTPLog
         fields = [
             'id', 'user', 'asset', 'account', 'filename', 'remote_addr',
-            'operate', 'is_success', 'session',
+            'operate', 'is_success', 'session', 'category',
         ]
         fields_operator = {
             'session': ('exact', 'in'),
@@ -226,12 +234,19 @@ class OperateLogFilterSet(BaseFilterSet):
 
 class JobLogFilterSet(BaseFilterSet):
     creator__name = drf_filters.CharFilter(
-        field_name="creator__name", label=_("Creator name")
+        method='filter_creator_name', label=_("Creator name")
     )
     status = drf_filters.ChoiceFilter(
         choices=JobStatus.choices, label=_("Status")
     )
     task_id = drf_filters.UUIDFilter(label=_("Task ID"))
+
+    @staticmethod
+    def filter_creator_name(queryset: QuerySet[JobLog], name: str, value: str) -> QuerySet[JobLog]:
+        return queryset.filter(
+            Q(creator_display=value) | Q(creator_display__startswith=f'{value}(') |
+            Q(creator_display__endswith=f'({value})') | Q(creator__name=value)
+        )
 
     class Meta:
         model = JobLog

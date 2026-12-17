@@ -6,11 +6,13 @@ from accounts import serializers
 from accounts.const import AutomationTypes
 from accounts.filters import AutomationExecutionFilterSet
 from accounts.models import VerifyAccountAutomation
+from accounts.serializers.automations.account_match import AccountPreviewSerializer
 from assets.const import AutomationTypes as AssetAutomationTypes
 from assets.models import AutomationExecution as AssetAutomationExecution, BaseAutomation, PingAutomation
 from assets.tasks import execute_asset_automation_task
 from orgs.mixins.api import OrgBulkModelViewSet, OrgGenericViewSet
 from .base import (
+    AccountPreviewMixin,
     AutomationExecutionViewSet, AutomationAssetsListApi, AutomationRemoveAssetApi,
     AutomationAddAssetApi, AutomationNodeAddRemoveApi,
 )
@@ -84,7 +86,8 @@ class ConnectivityExecutionViewSet(mixins.ListModelMixin, OrgGenericViewSet):
         return super().get_queryset().filter(type__in=allowed_types).select_related('automation')
 
 
-class VerifyAccountAutomationViewSet(OrgBulkModelViewSet):
+class VerifyAccountAutomationViewSet(AccountPreviewMixin, OrgBulkModelViewSet):
+    preview_serializer = AccountPreviewSerializer
     model = VerifyAccountAutomation
     filterset_fields = ('name', 'is_active', 'is_periodic')
     search_fields = ('name',)

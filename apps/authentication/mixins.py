@@ -320,25 +320,31 @@ class MFAMixin:
     get_user_from_session: Callable
     get_request_ip: Callable
 
-    def _get_mfa_bind_url(self, user):
+    def _get_mfa_bind_url(self, user: User) -> str:
         # Only OTP supports enrollment before login; profile pages require authentication.
         otp_backend = user.get_mfa_backend_by_type(MFAType.OTP.value)
         if otp_backend:
             return otp_backend.get_enable_url()
-        message_data = {
+        return FlashMessageUtil.gen_message_url(self._mfa_unavailable_context())
+
+    @staticmethod
+    def _mfa_unavailable_context() -> dict[str, str | bool]:
+        return {
             'title': _('MFA unavailable'),
             'error': _(
                 'No available MFA method. Please contact your administrator.'
             ),
             'redirect_url': reverse('authentication:login') + '?admin=1',
+            'confirm_button': _('Return'),
             'auto_redirect': False,
         }
-        return FlashMessageUtil.gen_message_url(message_data)
 
-    def _check_if_no_active_mfa(self, user):
-        active_mfa_mapper = user.active_mfa_backends_mapper
-        if not active_mfa_mapper:
-            raise errors.MFAUnsetError(self._get_mfa_bind_url(user), user, self.request)
+    @staticmethod
+    def _active_mfa_names(user, include_web_login_only):
+        return tuple(
+            name for name, backend in user.active_mfa_backends_mapper.items()
+            if include_web_login_only or not backend.web_login_only
+        )
 
     def _check_login_page_mfa_if_need(self, user):
         if not settings.SECURITY_MFA_IN_LOGIN_PAGE:
@@ -355,7 +361,7 @@ class MFAMixin:
             return
         self._do_check_user_mfa(code, mfa_type, user=user)
 
-    def check_user_mfa_if_need(self, user):
+    def check_user_mfa_if_need(self, user, *, include_web_login_only=True):
         # 扫码登录的认证方式会执行该函数检查 mfa，跳转登录认证方式则通过ThirdPartyLoginMiddleware中间件检验 mfa
         if not settings.SECURITY_MFA_AUTH_ENABLED_FOR_THIRD_PARTY and \
                 self.request.session.get('auth_backend') in AUTHENTICATION_BACKENDS_THIRD_PARTY:
@@ -366,8 +372,10 @@ class MFAMixin:
         if not user.mfa_enabled:
             return
 
-        active_mfa_names = user.active_mfa_backends_mapper.keys()
-        raise errors.MFARequiredError(mfa_types=tuple(active_mfa_names))
+        active_mfa_names = self._active_mfa_names(user, include_web_login_only)
+        if not include_web_login_only and not active_mfa_names:
+            raise errors.MFAUnsetError(self._get_mfa_bind_url(user), user, self.request)
+        raise errors.MFARequiredError(mfa_types=active_mfa_names)
 
     def mark_mfa_ok(self, mfa_type, user):
         self.request.session['auth_mfa'] = 1
@@ -512,7 +520,7 @@ class AuthACLMixin:
             return
         raise ValueError(error_message)
 
-    def check_user_login_confirm_if_need(self, user):
+    def check_user_login_confirm_if_need(self, user, *, create_ticket=True, reason=''):
         if not self.request.session.get("auth_confirm_required"):
             return
         acl_id = self.request.session.get('auth_acl_id')
@@ -529,14 +537,18 @@ class AuthACLMixin:
             # 如果用户在审核人列表中，则不需要审核，直接通过
             # 避免管理员admin创建一条针对所有用户的复核规则导致admin自己也无法登录了
             return
-        self.get_ticket_or_create(acl, user)
+        self.get_ticket_or_create(acl, user, create_ticket=create_ticket, reason=reason)
         self.check_user_login_confirm()
 
-    def get_ticket_or_create(self, acl, user):
+    def get_ticket_or_create(self, acl, user, *, create_ticket=True, reason=''):
         ticket = self.get_ticket()
         if not ticket or ticket.is_state(ticket.State.closed):
-            ticket = acl.create_confirm_ticket(self.request, user)
-            self.request.session['auth_ticket_id'] = str(ticket.id)
+            if ticket or not self.request.session.get('auth_ticket_id'):
+                self.request.session['auth_ticket_id'] = str(uuid.uuid4())
+            ticket_id = self.request.session['auth_ticket_id']
+            if not create_ticket:
+                raise errors.LoginConfirmWaitError(ticket_id)
+            ticket = acl.create_confirm_ticket(self.request, user, reason=reason, ticket_id=ticket_id)
         return ticket
 
     def check_user_login_confirm(self):
@@ -549,11 +561,24 @@ class AuthACLMixin:
         elif ticket.is_status(ticket.Status.open):
             raise errors.LoginConfirmWaitError(ticket.id)
         else:
-            # rejected, closed
+            from tickets.models import WorkflowEvent
+
             ticket_id = ticket.id
             status = ticket.get_state_display()
             username = ticket.applicant.username
-            raise errors.LoginConfirmOtherError(ticket_id, status, username)
+            if ticket.state in (ticket.State.rejected, ticket.State.expired) and WorkflowEvent.objects.filter(
+                instance__ticket_id=ticket_id, type='approval.timed_out',
+            ).exists():
+                if ticket.is_state(ticket.State.rejected):
+                    message = _('Login approval timed out and your request was rejected. Please contact your administrator.')
+                else:
+                    message = _('Login approval timed out and your request expired. Please contact your administrator.')
+                raise errors.LoginConfirmOtherError(ticket_id, status, username, message=message)
+            rejection_reason = None
+            if ticket.is_state(ticket.State.rejected):
+                rejected_tasks = ticket.approval_tasks.filter(state='rejected')
+                rejection_reason = rejected_tasks.values_list('comment', flat=True).first()
+            raise errors.LoginConfirmOtherError(ticket_id, status, username, rejection_reason)
 
     def get_ticket(self):
         from tickets.models import Ticket
@@ -676,10 +701,13 @@ class AuthMixin(CommonMixin, AuthPreCheckMixin, AuthACLMixin, AuthFaceMixin, MFA
         # pre check
         username, password, public_key, ip, auto_login = self.get_auth_data(valid_data)
         self._check_is_block(username)
-        self._check_only_allow_exists_user_auth(username)
 
         # check auth
-        user = self._check_auth_user_is_valid(username, password, public_key)
+        try:
+            user = self._check_auth_user_is_valid(username, password, public_key)
+        except errors.CredentialError as exc:
+            # The original failure has already recorded its audit reason and counters.
+            raise errors.AuthFailedError(error=exc.public_code, msg=exc.public_msg) from exc
 
         # 校验login-acl规则
         self._check_login_acl(user, ip)

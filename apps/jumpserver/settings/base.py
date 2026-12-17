@@ -16,6 +16,13 @@ def exist_or_default(path, default):
     return path
 
 
+def get_media_url() -> str:
+    # JumpServer overrides LazySettings.__getattr__, so Django won't prefix a relative MEDIA_URL.
+    script_name = CONFIG.FORCE_SCRIPT_NAME
+    prefix = script_name.strip('/') if isinstance(script_name, str) else ''
+    return f'/{prefix}/media/' if prefix else '/media/'
+
+
 def parse_sentinels_host(sentinels_host):
     service_name, sentinels = None, None
     try:
@@ -274,6 +281,10 @@ DB_OPTIONS = {}
 DB_ENGINE = CONFIG.DB_ENGINE.lower()
 if DB_ENGINE == 'vastbase':
     DB_BACKEND = 'django_vastbase_backend'
+elif DB_ENGINE == 'mysql' and CONFIG.DB_MYSQL57_COMPAT:
+    DB_BACKEND = 'jumpserver.db.backends.mysql57'
+elif DB_ENGINE == 'mysql':
+    DB_BACKEND = 'jumpserver.db.backends.mysql'
 else:
     DB_BACKEND = f'django.db.backends.{DB_ENGINE}'
 DATABASES = {
@@ -351,8 +362,7 @@ STATICFILES_DIRS = (
     os.path.join(BASE_DIR, "static"),
 )
 
-# Media files (File, ImageField) will be safe these
-MEDIA_URL = '/media/'
+MEDIA_URL = get_media_url()
 MEDIA_ROOT = os.path.join(PROJECT_DIR, 'data', 'media').replace('\\', '/') + '/'
 
 PRIVATE_STORAGE_ROOT = MEDIA_ROOT
@@ -381,6 +391,7 @@ EMAIL_USE_SSL = CONFIG.EMAIL_USE_SSL
 EMAIL_USE_TLS = CONFIG.EMAIL_USE_TLS
 EMAIL_CERT_VERIFY_MODE = CONFIG.EMAIL_CERT_VERIFY_MODE
 EMAIL_CACERT_CONTENT = CONFIG.EMAIL_CACERT_CONTENT
+EMAIL_CACERT_FILENAME = CONFIG.EMAIL_CACERT_FILENAME
 
 # Custom User Auth model
 AUTH_USER_MODEL = 'users.User'
@@ -486,13 +497,20 @@ REDIS_CACHE_BLOCKING['OPTIONS']['CONNECTION_FACTORY'] = (
     else 'common.redis.BlockingConnectionFactory'
 )
 
-# Long-lived subscriptions must not consume the connections needed for locks.
+# Keep subscription timeouts independent of cache and blocking lock settings.
 REDIS_CACHE_PUBSUB = deepcopy(REDIS_CACHE_DEFAULT)
-REDIS_CACHE_PUBSUB['OPTIONS']['CONNECTION_FACTORY'] = (
-    'common.redis.PubSubSentinelConnectionFactory'
-    if REDIS_SENTINEL_SERVICE_NAME and REDIS_SENTINELS
-    else 'common.redis.PubSubConnectionFactory'
-)
+pubsub_options = REDIS_CACHE_PUBSUB['OPTIONS']
+pubsub_options.update({
+    'SOCKET_TIMEOUT': 5.0,
+    'SOCKET_CONNECT_TIMEOUT': 5.0,
+    'CONNECTION_FACTORY': 'common.redis.PubSubConnectionFactory',
+})
+if REDIS_SENTINEL_SERVICE_NAME and REDIS_SENTINELS:
+    pubsub_options['CONNECTION_FACTORY'] = 'common.redis.PubSubSentinelConnectionFactory'
+    pubsub_options['SENTINEL_KWARGS'].update({
+        'socket_timeout': REDIS_SENTINEL_SOCKET_TIMEOUT or pubsub_options['SOCKET_TIMEOUT'],
+        'socket_connect_timeout': pubsub_options['SOCKET_CONNECT_TIMEOUT'],
+    })
 
 CACHES = {
     'default': REDIS_CACHE_DEFAULT,

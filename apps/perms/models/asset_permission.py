@@ -114,6 +114,9 @@ class AssetPermission(LabeledMixin, JMSOrgBaseModel):
             return True
         return False
 
+    def allows_protocol(self, protocol):
+        return 'all' in self.protocols or protocol in self.protocols
+
     @property
     def real_accounts(self):
         return [a for a in self.accounts if not a.startswith('@') or a == '@ALL']

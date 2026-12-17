@@ -6,7 +6,9 @@ import re
 import shutil
 import time
 from collections import defaultdict
+from contextlib import closing
 from socket import gethostname
+from typing import Any
 
 import yaml
 from celery import current_task
@@ -19,11 +21,12 @@ from premailer import transform
 
 from common.const import Status
 from common.db.utils import safe_atomic_db_connection
-from common.tasks import send_mail_async
+from common.tasks import deliver_mail, get_email_connection
 from common.utils import get_logger, lazyproperty, is_openssh_format_key, ssh_pubkey_gen
 from libs.ansible.modules_utils.ssh_tunnel import TimeoutSSHTunnelForwarder
 from ops.ansible import JMSInventory, DefaultCallback, SuperPlaybookRunner, escape_jinja2_syntax
 from ops.ansible.interface import interface
+from ops.celery.decorator import cancellable_task
 from users.utils import activate_user_language
 
 logger = get_logger(__name__)
@@ -299,9 +302,9 @@ class BaseManager:
         self.print_result_summary(success, failed, total=success + failed)
 
     def print_result_summary(
-            self, success=0, failed=0, unverified=0, total=None,
-            include_unverified=False,
-    ):
+            self, success: int = 0, failed: int = 0, unverified: int = 0, total: int | None = None,
+            include_unverified: bool = False, skipped: int = 0,
+    ) -> None:
         result = [_("Successful: %(count)s") % {'count': success}]
         if include_unverified or unverified:
             result.append(
@@ -310,6 +313,8 @@ class BaseManager:
                 }
             )
         result.append(_("Failed: %(count)s") % {'count': failed})
+        if skipped:
+            result.append(_("Skipped: %(count)s") % {'count': skipped})
         if total is not None:
             result.append(_("Total: %(count)s") % {'count': total})
         execution_failed = (
@@ -334,8 +339,9 @@ class BaseManager:
     def get_report_template(self):
         raise NotImplementedError
 
-    def get_report_subject(self):
-        return _("Task: {} finished").format(self.execution.automation.name)
+    def get_report_subject(self) -> str:
+        name = self.execution.snapshot.get("name") or getattr(self.execution.automation, "name", "")
+        return _("Task: {} finished").format(name)
 
     def get_report_context(self):
         return {
@@ -344,17 +350,21 @@ class BaseManager:
             "result": self.execution.result
         }
 
-    def send_report_if_need(self):
+    def send_report_if_need(self) -> None:
         recipients = self.execution.recipients
         if not recipients:
             return
-        for user in recipients:
-            with activate_user_language(user):
-                report = self.gen_report()
-                report = transform(report, cssutils_logging_level="CRITICAL")
-                subject = self.get_report_subject()
-                emails = [user.email]
-                send_mail_async(subject, report, emails, html_message=report)
+        with closing(get_email_connection()) as connection:
+            for user in recipients:
+                with activate_user_language(user):
+                    report = self.gen_report()
+                    report = transform(report, cssutils_logging_level="CRITICAL")
+                    subject = self.get_report_subject()
+                    sent = deliver_mail(
+                        subject, report, [user.email], html_message=report, connection=connection,
+                    )
+                result = _('Success') if sent else _('Failed')
+                self.print_log(f"{_('Send')} {user.email}: {result}", 'success' if sent else 'error')
 
     def gen_report(self):
         template_path = self.get_report_template()
@@ -1434,10 +1444,21 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
         assets = assets or []
         if self._is_nonfatal_runner_timeout(e):
             cb = getattr(runner, "cb", None)
-            if cb and cb.finished:
+            if cb:
+                summary = getattr(cb, "summary", None)
+                has_host_summary = any(
+                    bool((summary or {}).get(key))
+                    for key in ("ok", "failures", "dark", "skipped")
+                )
+                if not has_host_summary and hasattr(cb, "playbook_on_stats"):
+                    try:
+                        cb.playbook_on_stats({})
+                    except Exception as rebuild_err:
+                        print("summary rebuild failed: {}".format(rebuild_err))
                 with safe_atomic_db_connection():
                     self.on_runner_success(runner, cb)
-                return True
+                print("Runner timeout but playbook exited normally, ignore fail mark")
+            return True
 
         waiting = self.get_waiting_host_groups(runner)
         waiting_detail = self.format_waiting_host_groups(waiting)
@@ -1467,7 +1488,8 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
         if runtime_dir:
             shutil.rmtree(runtime_dir, ignore_errors=True)
 
-    def do_run(self, *args, **kwargs):
+    @cancellable_task()
+    def do_run(self, *args: Any, **kwargs: Any) -> None:
         self.print_log(
             _("Task: %(task)s") % {'task': self.get_task_display_name()},
             'info',

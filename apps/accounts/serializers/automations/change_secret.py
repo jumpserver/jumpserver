@@ -17,6 +17,7 @@ from common.serializers import SecretReadableCheckMixin
 from common.exceptions import JMSException
 from common.serializers.fields import LabeledChoiceField, ObjectRelatedField
 from common.utils import get_logger
+from .account_match import AccountPreviewSerializer, validate_account_rule
 from .base import BaseAutomationSerializer, AutomationListSerializerMixin
 from ...utils import account_secret_task_status
 
@@ -24,6 +25,7 @@ logger = get_logger(__file__)
 
 __all__ = [
     'ChangeSecretAutomationSerializer',
+    'SecretAccountPreviewSerializer',
     'ChangeSecretAutomationListSerializer',
     'ChangeSecretRecordSerializer',
     'ChangeSecretRecordViewSecretSerializer',
@@ -39,6 +41,10 @@ def get_secret_types():
         (SecretType.PASSWORD, _('Password')),
         (SecretType.SSH_KEY, _('SSH key')),
     ]
+
+
+class SecretAccountPreviewSerializer(AccountPreviewSerializer):
+    secret_type = LabeledChoiceField(choices=get_secret_types())
 
 
 class ChangeSecretAutomationSerializer(AuthValidateMixin, BaseAutomationSerializer):
@@ -124,14 +130,11 @@ class ChangeSecretAutomationSerializer(AuthValidateMixin, BaseAutomationSerializ
         read_only_fields = BaseAutomationSerializer.Meta.read_only_fields
         fields = BaseAutomationSerializer.Meta.fields + read_only_fields + [
             'secret_type', 'secret_strategy', 'secret', 'password_rules',
-            'ssh_key_change_strategy', 'passphrase', 'recipients', 'params', 'check_conn_after_change',
-            'rotation_id', 'rotation',
+            'ssh_key_change_strategy', 'passphrase', 'params', 'check_conn_after_change',
+            'rotation_id', 'rotation', 'account_match_mode',
         ]
         extra_kwargs = {**BaseAutomationSerializer.Meta.extra_kwargs, **{
             'accounts': {'required': True, 'help_text': _('Please enter your account username')},
-            'recipients': {'label': _('Recipient'), 'help_text': _(
-                "Currently only mail sending is supported"
-            )},
             'pre_recipients': {'help_text': _("Notification before execution")},
             'params': {'help_text': _(
                 "Secret parameter settings, currently only effective for assets of the host type."
@@ -169,6 +172,7 @@ class ChangeSecretAutomationSerializer(AuthValidateMixin, BaseAutomationSerializ
         return password_rules
 
     def validate(self, attrs):
+        validate_account_rule(self.Meta.model, attrs, self.instance)
         self.validate_rotation(attrs)
         secret_type = attrs.get(
             'secret_type',

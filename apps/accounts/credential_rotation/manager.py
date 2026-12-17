@@ -19,8 +19,9 @@ class CredentialRotationManager:
         self.credential_id = credential_id
 
     def _get_locked_credential(self):
-        return ApplicationCredential.objects.select_for_update(of=('self',)).select_related(
-            'account', 'alternate_account', 'active_account'
+        # Load nullable accounts separately so FOR UPDATE doesn't lock an outer join.
+        return ApplicationCredential.objects.select_for_update().prefetch_related(
+            'account', 'alternate_account', 'active_account',
         ).get(pk=self.credential_id)
 
 
@@ -50,7 +51,7 @@ class CredentialRotationManager:
             )
             CredentialClientStatus.objects.get_or_create(binding=binding, client=client)
         states = [
-            state for state in credential.rotation_statuses().select_for_update(of=('self',)).select_related('client')
+            state for state in credential.rotation_statuses().select_for_update().prefetch_related('client')
             if client_uses_credential(state.client, credential) or state.is_rotation_participant
         ]
         source = credential.active_account

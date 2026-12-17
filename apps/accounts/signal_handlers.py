@@ -15,9 +15,11 @@ from common.decorators import merge_delay_run
 from common.signals import django_ready
 from common.utils import get_logger, i18n_fmt
 from common.utils.connection import RedisPubSub
+from settings.const import SERVICE_SECRET_FIELDS
 from settings.signals import setting_changed
 from .exceptions import VaultException
 from .models import Account, AccountTemplate, PersonalAssetCredential
+from .models.mixins.vault import VAULT_CREDENTIAL_FIELDS, VAULT_METADATA_FIELDS
 from .tasks.push_account import push_accounts_to_assets_task
 
 logger = get_logger(__name__)
@@ -40,7 +42,9 @@ def push_accounts_if_need(accounts=()):
             continue
         logger.debug("Push accounts to source: %s", source_id)
         account_ids = [str(ac.id) for ac in accounts]
-        task = push_accounts_to_assets_task.delay(account_ids, params=template.push_params)
+        task = push_accounts_to_assets_task.delay(
+            account_ids, params=template.push_params, accounts_just_created=True,
+        )
         detail = i18n_fmt(
             gettext_noop('Push related accounts to assets: %s, by system'),
             len(account_ids)
@@ -98,11 +102,11 @@ class VaultSignalHandler(object):
                 vault_client.create(instance)
             else:
                 update_fields = kwargs.get('update_fields')
-                credential_fields = {'secret', '_secret', 'secret_type'}
-                if (isinstance(instance, (Account, PersonalAssetCredential)) and update_fields is not None
-                        and not credential_fields.intersection(update_fields)):
+                if (isinstance(instance, (Account, AccountTemplate, PersonalAssetCredential))
+                        and update_fields is not None
+                        and not VAULT_CREDENTIAL_FIELDS.intersection(update_fields)):
                     # Metadata edits must not rewrite a concurrently changed credential.
-                    if instance.is_sync_metadata:
+                    if instance.is_sync_metadata and VAULT_METADATA_FIELDS.intersection(update_fields):
                         vault_client.save_metadata(vault_client.build_entry(instance))
                 else:
                     vault_client.update(instance)
@@ -145,6 +149,6 @@ def subscribe_vault_change(sender, **kwargs):
 
 
 @receiver(setting_changed)
-def refresh_openbao_token(sender, name, **kwargs):
-    if name == 'VAULT_OPENBAO_TOKEN':
+def refresh_vault_credential(sender, name, **kwargs):
+    if name in SERVICE_SECRET_FIELDS['vault']:
         refresh_vault_client()

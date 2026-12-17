@@ -33,6 +33,11 @@ DEFAULT_ID = '00000000-0000-0000-0000-000000000002'
 logger = logging.getLogger('jumpserver.conf')
 
 
+def default_cert_path(filename):
+    path = os.path.join(PROJECT_DIR, 'data', 'certs', filename)
+    return path if os.path.isfile(path) else ''
+
+
 def import_string(dotted_path):
     try:
         module_path, class_name = dotted_path.rsplit('.', 1)
@@ -197,6 +202,7 @@ class Config(dict):
         'DB_USER': 'root',
         'DB_PASSWORD': '',
         'DB_USE_SSL': False,
+        'DB_MYSQL57_COMPAT': False,
         'REDIS_HOST': '127.0.0.1',
         'REDIS_PORT': 6379,
         'REDIS_PASSWORD': '',
@@ -310,6 +316,7 @@ class Config(dict):
         'SSH_CA_OPENBAO_TTL': 300,
         'SSH_CA_OPENBAO_TIMEOUT': 10,
         'SSH_CA_OPENBAO_VERIFY_TLS': True,
+        'SSH_CA_OPENBAO_CERT_VERIFY_MODE': '',  # Infer from the legacy flag and CA when unset.
         'SSH_CA_OPENBAO_CACERT_CONTENT': '',
         'SSH_CA_OPENBAO_CACERT_FILE': '',
         'SSH_CA_OPENBAO_SOURCE_ADDRESS': '',
@@ -387,12 +394,14 @@ class Config(dict):
         # OpenID 公有配置参数 (version <= 1.5.8 或 version >= 1.5.8)
         'AUTH_OPENID': False,
         'BASE_SITE_URL': None,
-        'AUTH_OPENID_CLIENT_ID': 'client-id',
-        'AUTH_OPENID_CLIENT_SECRET': 'client-secret',
+        'AUTH_OPENID_CLIENT_ID': '',
+        'AUTH_OPENID_CLIENT_SECRET': '',
         # https://openid.net/specs/openid-connect-core-1_0.html#ClientAuthentication
         'AUTH_OPENID_CLIENT_AUTH_METHOD': 'client_secret_basic',
         'AUTH_OPENID_SHARE_SESSION': True,
-        'AUTH_OPENID_IGNORE_SSL_VERIFICATION': True,
+        'AUTH_OPENID_IGNORE_SSL_VERIFICATION': False,
+        'AUTH_OPENID_CERT_VERIFY_MODE': '',  # Unset: honor legacy verification settings.
+        'AUTH_OPENID_CACERT_CONTENT': '',
         'AUTH_OPENID_USER_ATTR_MAP': {
             'name': 'name', 'username': 'preferred_username', 'email': 'email'
         },
@@ -406,7 +415,7 @@ class Config(dict):
         'AUTH_OPENID_PROVIDER_JWKS_ENDPOINT': 'https://oidc.example.com/jwks',
         'AUTH_OPENID_PROVIDER_USERINFO_ENDPOINT': 'https://oidc.example.com/userinfo',
         'AUTH_OPENID_PROVIDER_END_SESSION_ENDPOINT': 'https://oidc.example.com/logout',
-        'AUTH_OPENID_PROVIDER_SIGNATURE_ALG': 'HS256',
+        'AUTH_OPENID_PROVIDER_SIGNATURE_ALG': 'RS256',
         'AUTH_OPENID_PROVIDER_SIGNATURE_KEY': None,
         'AUTH_OPENID_SCOPES': 'openid profile email',
         'AUTH_OPENID_ID_TOKEN_MAX_AGE': 600,
@@ -429,6 +438,9 @@ class Config(dict):
         'RADIUS_ATTRIBUTES': {},
         'RADIUS_ENCRYPT_PASSWORD': True,
         'OTP_IN_RADIUS': False,
+        'RADIUS_PUSH_ENABLED': False,
+        'RADIUS_PUSH_TRIGGER': '',
+        'RADIUS_PUSH_TIMEOUT': 75,
         'RADIUS_ORG_IDS': [DEFAULT_ID],
 
         # Cas 认证
@@ -462,6 +474,8 @@ class Config(dict):
             "security": {
             }
         },
+        # An unset source preserves URL-first lookup with XML fallback for older settings.
+        'SAML2_IDP_METADATA_SOURCE': '',
         'SAML2_IDP_METADATA_URL': '',
         'SAML2_IDP_METADATA_XML': '',
         'SAML2_IDP_METADATA_CERT_VERIFY_MODE': 'system',
@@ -474,11 +488,11 @@ class Config(dict):
 
         # OAuth2 认证
         'AUTH_OAUTH2': False,
-        'AUTH_OAUTH2_LOGO_PATH': 'img/login_oauth2_logo.png',
+        'AUTH_OAUTH2_LOGO_PATH': 'img/auth/oauth2_logo.svg',
         'AUTH_OAUTH2_PROVIDER': 'OAuth2',
         'AUTH_OAUTH2_USE_STATE': True,
         'AUTH_OAUTH2_ALWAYS_UPDATE_USER': True,
-        'AUTH_OAUTH2_CLIENT_ID': 'client-id',
+        'AUTH_OAUTH2_CLIENT_ID': '',
         'AUTH_OAUTH2_SCOPE': '',
         'AUTH_OAUTH2_CLIENT_SECRET': '',
         'AUTH_OAUTH2_LOGOUT_COMPLETELY': True,
@@ -626,7 +640,8 @@ class Config(dict):
         'EMAIL_PROTOCOL': 'smtp',
         'EMAIL_CERT_VERIFY_MODE': 'system',
         'EMAIL_CACERT_CONTENT': '',
-        'EMAIL_CUSTOM_USER_CREATED_SUBJECT': _('Create account successfully'),
+        'EMAIL_CACERT_FILENAME': '',
+        'EMAIL_CUSTOM_USER_CREATED_SUBJECT': _('User created successfully'),
         'EMAIL_CUSTOM_USER_CREATED_HONORIFIC': _('Hello'),
         'EMAIL_CUSTOM_USER_CREATED_BODY': _('Your account has been created successfully'),
 
@@ -640,6 +655,7 @@ class Config(dict):
         'TERMINAL_PUBLIC_KEY_AUTH': True,
         'TERMINAL_SSH_KEY_LIMIT_COUNT': 10,
         'TERMINAL_HEARTBEAT_INTERVAL': 20,
+        'TERMINAL_OFFLINE_NOTICE_INTERVAL_MINUTES': 60,
         'TERMINAL_ASSET_LIST_SORT_BY': 'name',
         'TERMINAL_ASSET_LIST_PAGE_SIZE': 'auto',
         'TERMINAL_SESSION_KEEP_DURATION': 200,
@@ -752,9 +768,18 @@ class Config(dict):
         # for temporary troubleshooting only.
         'JMS_REMOTE_CLIENT_DEBUG': False,
 
+        'SYSLOG_ENABLE': False,
         'SYSLOG_ADDR': '',  # '192.168.0.1:514'
         'SYSLOG_FACILITY': 'user',
         'SYSLOG_SOCKTYPE': 2,
+        'SYSLOG_TIMEOUT': 3,
+        'SYSLOG_USE_SSL': False,
+        'SYSLOG_SSL_TIMEOUT': 3,
+        'SYSLOG_SSL_VERIFY': True,
+        'SYSLOG_SSL_CA': default_cert_path('syslog_ca.crt'),
+        'SYSLOG_SSL_CERT': default_cert_path('syslog_client.crt'),
+        'SYSLOG_SSL_KEY': default_cert_path('syslog_client.key'),
+        'SYSLOG_SSL_SERVER_HOSTNAME': '',
 
         'PERM_EXPIRED_CHECK_PERIODIC': 60 * 60,
         'PERM_EXPIRED_NOTICE_DAYS': 3,
@@ -790,6 +815,12 @@ class Config(dict):
         'SESSION_SAVE_EVERY_REQUEST': False,
         'SESSION_RENEW_ON_REQUEST': False,
         'SERVER_REPLAY_STORAGE': {},
+        # S3 类对象存储（MinIO 等）的连接超时、读超时（秒）、单次请求最大尝试次数,
+        # 以及连不上后多少秒内跳过该存储
+        'OBJECT_STORAGE_CONNECT_TIMEOUT': 5,
+        'OBJECT_STORAGE_READ_TIMEOUT': 60,
+        'OBJECT_STORAGE_MAX_ATTEMPTS': 2,
+        'OBJECT_STORAGE_UNAVAILABLE_TTL': 60,
         'SECURITY_DATA_CRYPTO_ALGO': None,
         'GMSSL_ENABLED': False,
         'GM_DEVICE_ENABLE': False,
@@ -828,6 +859,7 @@ class Config(dict):
 
         'PERM_SINGLE_ASSET_TO_UNGROUP_NODE': False,
         'TICKET_AUTHORIZE_DEFAULT_TIME': 7,
+        'TICKET_ATTACHMENT_RETENTION_DAYS': 30,
         'TICKET_AUTHORIZE_DEFAULT_TIME_UNIT': 'day',
         'PERIOD_TASK_ENABLED': True,
         'TERMINAL_TELNET_REGEX': '',
@@ -890,11 +922,14 @@ class Config(dict):
         # Suggestion api
         'SUGGESTION_LIMIT': 10,
 
+        'MCP_ENABLED': False,
+        'MCP_DCR_ENABLED': False,
+        'MCP_PUBLIC_URL': '',
+        'MCP_DCR_REGISTRATIONS_PER_MINUTE': 30,
         'VENDOR': 'JumpServer',
 
         # JDMC
         'JDMC_ENABLED': True,
-        'JDMC_SOCK_PATH': '',
         'SMALL_LOGO_MODE': os.environ.get('SMALL_LOGO_MODE', False),
 
 
@@ -919,6 +954,7 @@ class Config(dict):
         'CONNECTION_TOKEN_REUSABLE_EXPIRATION': 'CONNECTION_TOKEN_EXPIRATION_MAX',
         'PERM_EXPIRED_FIRST_NOTICE_DAYS': 'PERM_EXPIRED_NOTICE_DAYS',
         'PERM_EXPIRED_DAILY_NOTICE_DAYS': 'PERM_EXPIRED_NOTICE_DAYS',
+        'SYSLOG_TIMEOUT': 'SYSLOG_SSL_TIMEOUT',
     }
 
     def __init__(self, *args):

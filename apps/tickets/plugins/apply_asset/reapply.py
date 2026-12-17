@@ -17,6 +17,14 @@ from tickets.models import Ticket
 from tickets.plugins.actions import TicketAction
 from tickets.workflow.approvers import available_users
 from tickets.workflow.resources import application_assets, resource_availability
+from users.models import User
+from .resources import validate_protocols
+
+
+def source_protocols(ticket, approved):
+    if 'account_selectors' in approved:
+        return approved.get('protocols')
+    return ticket.request_data.get('apply_protocols')
 
 
 def reapply_kind(ticket, user, memberships=None):
@@ -59,12 +67,19 @@ def validate_reapplication(attrs, request, source_id):
         from assets.models import Node
         from tickets.plugins import get_ticket_plugin
         data = attrs['request_data']
-        resource_availability(get_ticket_plugin('apply_asset'), request, org_id, data)
         ids = set(data.get('apply_assets', []))
         for node in Node.objects.filter(pk__in=data.get('apply_nodes', []), org_id=org_id):
             ids.update(str(pk) for pk in node.get_all_assets().values_list('pk', flat=True))
         if assets.filter(pk__in=ids).count() != len(ids):
             raise ValidationError({'apply_assets': gettext('Select active assets currently available for application.')})
+        if 'apply_protocols' not in data:
+            instance = getattr(ticket, 'workflow_instance', None)
+            protocols = source_protocols(ticket, instance.context.get('request', {}) if instance else {})
+            if protocols:
+                data['apply_protocols'] = protocols
+        if 'apply_protocols' in data:
+            available = resource_availability(get_ticket_plugin('apply_asset'), request, org_id, data)
+            validate_protocols(data['apply_protocols'], available['available_protocols'])
         names = set(Account.objects.filter(asset_id__in=ids, is_active=True).values_list('username', flat=True))
         if any(name not in names and name not in ('@ALL', '@SPEC', '@USER', '@INPUT', '@ANON')
                for name in data.get('apply_accounts', [])):
@@ -82,8 +97,9 @@ class ReapplyAsset(TicketAction):
     method = 'GET'
 
     def execute(self, ticket, request, kind=None):
-        kind = kind or reapply_kind(ticket, request.user)
-        if not kind:
+        user = request.user
+        kind = kind or reapply_kind(ticket, user)
+        if not kind or not isinstance(user, User):
             raise PermissionDenied(gettext('This request cannot be reapplied for by this user.'))
         data = ticket.request_data
         instance = getattr(ticket, 'workflow_instance', None)
@@ -117,7 +133,7 @@ class ReapplyAsset(TicketAction):
             users = [str(request.user.pk)]
         valid_users = list(available_users(ticket.org_id).filter(pk__in=users).values('id', 'name', 'username'))
         if len(valid_users) != 1 or (users != [str(request.user.pk)] and
-                                    'tickets.apply_assetforothers' not in request.user.get_all_permissions()):
+                                    'tickets.apply_assetforothers' not in user.get_all_permissions()):
             warnings['beneficiary'] = True
             valid_users = []
         start = timezone.now()
@@ -134,6 +150,7 @@ class ReapplyAsset(TicketAction):
         if notice and start + duration - timedelta(minutes=notice) <= timezone.now():
             notice = None
         actions = approved.get('actions', data.get('apply_actions', 0))
+        protocols = source_protocols(ticket, approved)
         return Response({
             'source_ticket': {**source_info(ticket, request.user), 'kind': kind},
             'title': ticket.title, 'comment': ticket.comment, 'org_id': ticket.org_id,
@@ -142,6 +159,7 @@ class ReapplyAsset(TicketAction):
                 'apply_users': [str(user['id']) for user in valid_users],
                 'apply_assets': [str(asset.pk) for asset in assets], 'apply_nodes': [],
                 'apply_accounts': accounts,
+                **({'apply_protocols': protocols} if protocols else {}),
                 'apply_actions': [action['value'] for action in ActionChoicesField().to_representation(actions)],
                 'apply_date_start': start.isoformat(), 'apply_date_expired': (start + duration).isoformat(),
                 'apply_expire_soon_notice_minutes': notice,

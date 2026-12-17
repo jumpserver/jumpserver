@@ -31,7 +31,7 @@ class WebSessionControlAuthentication(SessionAuthentication):
 
 
 class WebUnlockSerializer(serializers.Serializer):
-    password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
+    password = serializers.CharField(trim_whitespace=False, write_only=True)
 
 
 @method_decorator(transaction.non_atomic_requests, name='dispatch')

@@ -90,10 +90,15 @@ class CredentialClientManager:
         base_key, separator, account_id = key.partition(':')
         queryset = ApplicationCredential.objects.all()
         if lock:
-            queryset = queryset.select_for_update(of=('self',))
-        credential = queryset.select_related(
-            'account__asset__platform', 'alternate_account', 'active_account',
-        ).filter(key=base_key, is_active=True).first()
+            # Nullable account joins cannot be locked on PostgreSQL.
+            queryset = queryset.select_for_update().prefetch_related(
+                'account__asset__platform', 'alternate_account', 'active_account',
+            )
+        else:
+            queryset = queryset.select_related(
+                'account__asset__platform', 'alternate_account', 'active_account',
+            )
+        credential = queryset.filter(key=base_key, is_active=True).first()
         if not credential:
             raise JMSException(_('Credential policy not found.'), code='credential_not_found')
 
@@ -126,7 +131,7 @@ class CredentialClientManager:
         if lock:
             credentials = ApplicationCredential.objects.filter(
                 id__in=credentials.values('id')
-            ).select_for_update(of=('self',)).order_by('key')
+            ).select_for_update().order_by('key')
         credentials = list(credentials)
         if not credentials:
             raise PermissionDenied(_(

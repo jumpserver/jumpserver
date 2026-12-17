@@ -8,24 +8,11 @@ body.resource-download {
     color: var(--download-text);
 }
 
-.resource-download > header {
-    padding: 16px max(24px, calc((100% - 960px) / 2));
-    border-bottom: 1px solid var(--download-border);
-}
-.resource-download > header .logo img {
-    width: 40px;
-    height: 40px;
-}
 .resource-download > .wrapper {
     width: calc(100% - 48px);
     max-width: 960px;
-    margin: 64px auto 0;
+    margin: 64px auto 32px;
     flex: 1;
-}
-.resource-download > footer > div {
-    margin: 40px 24px 24px;
-    color: var(--download-muted);
-    font-size: 12px;
 }
 
 .download-heading {
@@ -70,7 +57,7 @@ body.resource-download {
     min-width: 0;
     padding: 28px;
     border: 1px solid var(--download-border);
-    border-radius: 14px;
+    border-radius: var(--auth-card-radius);
     background: var(--download-surface);
     box-shadow: 0 3px 12px rgb(24 44 36 / 3%);
 }
@@ -142,7 +129,7 @@ body.resource-download {
     margin-top: 24px;
     padding: 24px;
     border: 1px solid var(--download-border);
-    border-radius: 12px;
+    border-radius: var(--auth-card-radius);
     background: var(--download-surface);
 }
 .download-github-icon {
@@ -186,9 +173,6 @@ body.resource-download {
 }
 
 @media (max-width: 680px) {
-    .resource-download > header {
-        padding: 12px 20px;
-    }
     .resource-download > .wrapper {
         width: calc(100% - 32px);
         margin-top: 36px;

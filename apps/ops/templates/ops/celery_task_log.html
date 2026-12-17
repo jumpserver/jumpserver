@@ -10,6 +10,7 @@
     <script src="{% static 'js/plugins/xterm/xterm.js' %}"></script>
     <script src="{% static 'js/plugins/xterm/addons/fit/fit.js' %}"></script>
     <link rel="stylesheet" href="{% static 'js/plugins/xterm/xterm.css' %}"/>
+    {% include '_auth_stylesheet.html' with stylesheet='css/auth-theme.css' %}
     <link rel="shortcut icon" href="{{ INTERFACE.favicon }}" type="image/x-icon">
     <script src="{% url 'javascript-catalog' %}"></script>
     <script src="{% static "js/jumpserver.js" %}?v=10"></script>
@@ -80,7 +81,7 @@
         }
 
         body {
-            padding: 10px 16px 14px;
+            padding: 10px 16px 0;
             background: #fff;
             color: #24292f;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
@@ -97,6 +98,11 @@
             display: flex;
             flex-direction: column;
             gap: 8px;
+        }
+
+        .auth-page-footer {
+            max-height: 25%;
+            overflow: auto;
         }
 
         .header {
@@ -362,7 +368,7 @@
 
         @media (max-width: 640px) {
             body {
-                padding: 12px;
+                padding: 12px 12px 0;
             }
 
             .header {
@@ -453,6 +459,7 @@
             </div>
         </div>
     </section>
+    {% include '_auth_footer.html' %}
 </div>
 <script>
 

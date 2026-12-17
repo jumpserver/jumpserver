@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from accounts.const import AliasAccount
 from accounts.models import Account, VirtualAccount
+from assets.clickhouse import CLICKHOUSE_HTTP_PROTOCOL
 from assets.models import Asset, MyAsset, Node, Protocol
 from common.utils import lazyproperty, get_logger
 from orgs.utils import tmp_to_org, tmp_to_root_org
@@ -32,11 +33,6 @@ class PermAssetAccountsBatchUtil:
     def __init__(self, user):
         """Initialize the resolver for a user."""
         self.user = user
-
-    @staticmethod
-    def permission_matches_protocol(permission, protocols):
-        permitted = set(permission.protocols or [])
-        return 'all' in permitted or bool(permitted.intersection(protocols))
 
     @staticmethod
     def get_node_ancestor_keys(key):
@@ -102,15 +98,13 @@ class PermAssetAccountsBatchUtil:
     @staticmethod
     def get_asset_protocols(asset_ids):
         asset_protocols = defaultdict(set)
-        relations = Protocol.objects.filter(
-            asset_id__in=asset_ids,
-        ).values_list('asset_id', 'name')
-        for asset_id, protocol in relations:
-            asset_protocols[asset_id].add(protocol)
+        protocols = Protocol.objects.filter(asset_id__in=asset_ids).values_list('asset_id', 'name')
+        for asset_id, name in protocols:
+            asset_protocols[asset_id].add(name)
         return asset_protocols
 
     @staticmethod
-    def get_asset_account_usernames(asset_ids):
+    def get_asset_account_usernames(asset_ids, query=None):
         source_asset_ids = set(asset_ids)
         source_targets = defaultdict(set)
         for asset_id in asset_ids:
@@ -129,7 +123,10 @@ class PermAssetAccountsBatchUtil:
         accounts = Account.objects.filter(
             asset_id__in=source_asset_ids,
             is_active=True,
-        ).values_list('asset_id', 'username')
+        )
+        if query:
+            accounts = accounts.filter(username__icontains=query)
+        accounts = accounts.values_list('asset_id', 'username')
         for source_asset_id, username in accounts:
             for target_asset_id in source_targets[source_asset_id]:
                 asset_usernames[target_asset_id].append(username)
@@ -180,24 +177,17 @@ class PermAssetAccountsBatchUtil:
     def get_asset_permitted_usernames(
         self, asset_id, permission_ids, context,
     ):
-        actual_protocols = context.asset_protocols.get(asset_id, set())
-        protocols = (
-            actual_protocols.intersection(context.required_protocols)
-            if context.required_protocols else actual_protocols
-        )
+        protocols = context.asset_protocols.get(asset_id, set())
+        if context.required_protocols:
+            protocols = protocols.intersection(context.required_protocols)
         if not protocols:
             return []
 
-        permissions = (
-            context.permissions_by_id[permission_id]
-            for permission_id in permission_ids
-            if self.permission_matches_protocol(
-                context.permissions_by_id[permission_id], protocols,
-            )
-        )
+        permissions = (context.permissions_by_id[pk] for pk in permission_ids)
+        matching = [p for p in permissions if any(p.allows_protocol(name) for name in protocols)]
         account_usernames = context.asset_usernames.get(asset_id, [])
         account_username_set = set(account_usernames)
-        alias_actions = self.get_alias_actions(permissions)
+        alias_actions = self.get_alias_actions(matching)
         self.expand_all_alias(alias_actions, account_username_set)
         self.apply_exclusions(alias_actions)
         resolved_actions = self.resolve_alias_actions(
@@ -213,7 +203,7 @@ class PermAssetAccountsBatchUtil:
         ]
 
     def get_permitted_account_usernames(
-        self, assets, action_required, protocols_required=None,
+        self, assets, action_required, protocols_required=None, query=None,
     ):
         asset_ids = [asset.id for asset in assets]
         if not asset_ids:
@@ -255,7 +245,9 @@ class PermAssetAccountsBatchUtil:
         context = PermAssetAccountsBatchContext(
             permissions_by_id=permissions_by_id,
             asset_protocols=self.get_asset_protocols(asset_ids),
-            asset_usernames=self.get_asset_account_usernames(asset_ids),
+            asset_usernames=self.get_asset_account_usernames(
+                asset_ids, query=query,
+            ),
             required_protocols=set(protocols_required or []),
             action_required=action_required,
         )
@@ -317,26 +309,18 @@ class PermAssetDetailUtil:
         return perms
 
     def get_permed_accounts_for_user(self, protocol=None):
-        """ 获取授权给用户某个资产的账号 """
         from tickets.plugins.file_transfer.permissions import add_transfer_actions
-        perms = list(self.user_asset_perms)
+        protocols = Protocol.objects.filter(asset=self.asset).values_list('name', flat=True)
         if protocol:
-            perms = [perm for perm in perms if 'all' in perm.protocols or protocol in perm.protocols]
+            protocols = protocols.filter(name=protocol)
+        perms = [p for p in self.user_asset_perms if any(p.allows_protocol(name) for name in protocols)]
         permed_accounts = self.get_permed_accounts_from_perms(perms, self.user, self.asset)
         return add_transfer_actions(self.user, self.asset, permed_accounts, perms, protocol)
 
     def get_permed_protocols_for_user(self, only_name=False):
-        """ 获取授权给用户某个资产的账号 """
-        perms = self.user_asset_perms
-        names = set()
-        for perm in perms:
-            names |= set(perm.protocols)
-        if only_name:
-            return names
-        protocols = self.asset.protocols.all()
-        if 'all' not in names:
-            protocols = protocols.filter(name__in=names)
-        return protocols
+        rows = Protocol.objects.filter(asset=self.asset).exclude(name=CLICKHOUSE_HTTP_PROTOCOL)
+        allowed = [row for row in rows if any(p.allows_protocol(row.name) for p in self.user_asset_perms)]
+        return {row.name for row in allowed} if only_name else allowed
 
     @staticmethod
     def parse_alias_action_date_expire(perms, asset):
@@ -448,14 +432,7 @@ class PermAssetDetailUtil:
         return accounts + virtual_accounts
 
     def check_perm_protocols(self, protocols):
-        """
-        检查用户是否有某些协议权限
-        :param protocols: set
-        """
-        perms_protocols = self.get_permed_protocols_for_user(only_name=True)
-        if "all" in perms_protocols:
-            return True
-        return protocols.intersection(perms_protocols)
+        return bool(protocols.intersection(self.get_permed_protocols_for_user(only_name=True)))
 
     def check_perm_actions(self, account_name, actions):
         """

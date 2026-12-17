@@ -13,9 +13,11 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext
 
+from assets.automations.base.manager import print_automation_log
 from common.db.utils import safe_db_connection
 from common.utils import get_logger
 from ops.ansible import JMSInventory, SuperPlaybookRunner, escape_jinja2_syntax
+from ops.ansible.execution import use_ansible_ssh_executor
 from terminal.const import PublishStatus
 from terminal.models import AppProvider, VirtualAppPublication
 from terminal.utils.virtualapp import stage_image_archives
@@ -52,7 +54,7 @@ def default_panda_image():
 
 
 def stage_resources(run_dir, image):
-    """Keep offline resources inside the directory already mounted into Ansible EE."""
+    """Keep offline resources inside the task directory sent to the executor."""
     root = (Path(settings.DATA_DIR) / 'virtualapp').resolve()
     manifest = load_manifest()
     resources = {}
@@ -168,16 +170,26 @@ class DeployAppProviderManager:
             access_key = terminal.user.create_access_key()
         return access_key.get_full_value()
 
-    def generate_playbook(self):
+    def generate_playbook(self) -> str:
+        project_dir = os.path.join(self.run_dir, 'project')
         template = 'publish.yml' if self.deployment.publication_id else 'playbook.yml'
         with open(os.path.join(CURRENT_DIR, template)) as f:
             plays = yaml.safe_load(f)
 
         if self.deployment.publication_id:
             app = self.deployment.publication.app
+            print_automation_log(gettext('Stage: %(stage)s') % {
+                'stage': gettext('Preparing image %(image)s') % {'image': app.image_name},
+            }, 'progress')
+            archives = stage_image_archives(app, project_dir)
+            size = sum(archive.get('size', 0) for archive in archives.values())
+            if size:
+                print_automation_log(gettext('Offline images ready (%(size).2f MiB)') % {
+                    'size': size / 1024 ** 2,
+                }, 'progress')
             variables = {
                 'APP_IMAGE': app.image_name,
-                'APP_IMAGE_RESOURCES': stage_image_archives(app, self.run_dir),
+                'APP_IMAGE_RESOURCES': archives,
             }
         else:
             options = self.provider.deploy_options
@@ -187,7 +199,7 @@ class DeployAppProviderManager:
                 'CORE_HOST': core_host.rstrip('/'),
                 'PANDA_IMAGE': options.get('PANDA_IMAGE') or default_panda_image(),
             }
-            resources = stage_resources(self.run_dir, variables['PANDA_IMAGE'])
+            resources = stage_resources(project_dir, variables['PANDA_IMAGE'])
             variables['PANDA_RESOURCE'] = resources['panda']
             variables['DOCKER_RESOURCE'] = resources['docker']
             variables['PANDA_ACCESS_KEY'] = self.get_access_key()
@@ -195,16 +207,22 @@ class DeployAppProviderManager:
         for play in plays:
             play['vars'].update(variables)
 
-        path = os.path.join(self.run_dir, 'playbook', 'main.yml')
+        path = os.path.join(project_dir, 'main.yml')
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, 'w') as f:
             os.chmod(path, 0o600)
             yaml.safe_dump(plays, f, default_flow_style=False, allow_unicode=True, sort_keys=False)
         return path
 
-    def run(self):
+    def run(self) -> None:
         try:
-            if not self.deployment.publication_id:
+            if self.deployment.publication_id:
+                app = self.deployment.publication.app
+                print_automation_log(gettext('Task: %(task)s') % {'task': gettext('Publish virtual app')})
+                print_automation_log(gettext('Target: %(app)s %(version)s → %(provider)s') % {
+                    'app': app.name, 'version': app.version, 'provider': self.provider.name,
+                })
+            else:
                 self.provider.deploy_options = self.provider.validate_deployment()
             runner = SuperPlaybookRunner(
                 inventory=self.generate_inventory(),
@@ -213,6 +231,10 @@ class DeployAppProviderManager:
                 safety_mode='playbook_unsafe',
                 inventory_safety='json_escape',
             )
+            if self.deployment.publication_id and use_ansible_ssh_executor():
+                print_automation_log(gettext('Stage: %(stage)s') % {
+                    'stage': gettext('Sending files to the Ansible executor. Large images may take a few minutes.'),
+                }, 'progress')
             # Provider deployments are user-triggered and their Celery task log
             # is the primary place to follow progress. Keep Ansible's normal
             # PLAY/TASK/RECAP output visible without enabling debug verbosity.
@@ -237,7 +259,10 @@ class DeployAppProviderManager:
                     status=PublishStatus.success, app_version=app.version,
                 ).update(**values)
         except Exception as exc:
-            logger.exception('Deploy app provider failed: %s', exc)
+            if self.deployment.publication_id:
+                logger.exception(gettext('Virtual app publication error: %(error)s'), {'error': exc})
+            else:
+                logger.exception('Deploy app provider failed: %s', exc)
             self.deployment.status = 'error'
             if self.deployment.publication_id:
                 publication = self.deployment.publication
@@ -253,3 +278,10 @@ class DeployAppProviderManager:
                 self.deployment.save(update_fields=['status', 'date_finished', 'date_updated'])
             if not settings.DEBUG_DEV:
                 shutil.rmtree(self.run_dir, ignore_errors=True)
+        if self.deployment.publication_id:
+            app = self.deployment.publication.app
+            values = {'app': app.name, 'version': app.version, 'provider': self.provider.name}
+            if self.deployment.status == 'success':
+                print_automation_log(gettext('✓ %(provider)s: published %(app)s %(version)s') % values, 'success')
+            else:
+                print_automation_log(gettext('✗ %(provider)s: failed to publish %(app)s %(version)s') % values, 'error')

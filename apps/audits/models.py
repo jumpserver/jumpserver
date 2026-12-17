@@ -5,7 +5,7 @@ from functools import lru_cache
 
 from django.apps import apps
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q, CharField, F, Value
 from django.db.models.functions import Cast, Coalesce, Concat
 from django.utils import timezone
@@ -61,8 +61,8 @@ def get_english_resource_type_names():
 
 class JobLog(JobExecution):
     @property
-    def creator_name(self) -> str:
-        return self.creator.name
+    def creator_name(self) -> str | None:
+        return self.creator_display or getattr(self.creator, 'name', None)
 
     class Meta:
         proxy = True
@@ -116,7 +116,10 @@ class FTPLog(OrgModelMixin):
 
         if settings.SERVER_REPLAY_STORAGE:
             from .tasks import upload_ftp_file_to_external_storage
-            upload_ftp_file_to_external_storage.delay(str(self.id), file.name)
+            transaction.on_commit(
+                lambda: upload_ftp_file_to_external_storage.delay(str(self.id), file.name),
+                robust=True,
+            )
         return name, None
 
 
@@ -399,7 +402,10 @@ class UserSession(models.Model):
     @classmethod
     def clear_expired_sessions(cls):
         keys = user_session_manager.get_keys()
-        cls.objects.exclude(key__in=keys).delete()
+        expired = cls.objects.exclude(key__in=keys)
+        matched = expired.count()
+        _, deleted = expired.delete()
+        return matched, deleted.get(cls._meta.label, 0)
 
     class Meta:
         ordering = ['-date_created']
@@ -427,3 +433,6 @@ class IntegrationApplicationLog(models.Model):
     result = models.CharField(max_length=16, default='success')
     revision = models.PositiveIntegerField(null=True, blank=True)
     summary = models.CharField(max_length=512, blank=True, default='')
+
+    class Meta:
+        verbose_name = _('Integration application log')

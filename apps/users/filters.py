@@ -1,5 +1,6 @@
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import Q, QuerySet
+from django.db.models.functions import Lower
 from django.utils import timezone
 from django.utils.translation import gettext, gettext_lazy as _
 from django_filters import rest_framework as filters
@@ -46,6 +47,9 @@ class UserFilter(BaseFilterSet):
     is_long_time_no_login = filters.BooleanFilter(
         method='filter_long_time', label=_('Long time no login')
     )
+    is_never_login = filters.BooleanFilter(
+        method='filter_is_never_login', label=_('Never login')
+    )
     is_login_blocked = filters.BooleanFilter(
         method='filter_is_blocked', label=_('Login blocked')
     )
@@ -58,7 +62,8 @@ class UserFilter(BaseFilterSet):
             'mfa_level',
             'is_active', 'is_valid', 'is_expired', 'is_login_blocked',
             'group_id', 'exclude_group_id',
-            'is_password_expired', 'is_long_time_no_login', 'is_first_login',
+            'is_password_expired', 'is_long_time_no_login', 'is_never_login',
+            'is_first_login',
             'ukey_sn',
         )
 
@@ -80,15 +85,17 @@ class UserFilter(BaseFilterSet):
             return queryset.exclude(id__in=admins)
         return queryset
 
-    def filter_is_blocked(self, queryset, name, value):
-        from users.utils import LoginBlockUtil
-        usernames = LoginBlockUtil.get_blocked_usernames()
+    def filter_is_blocked(self, queryset: QuerySet[User], name: str, value: bool) -> QuerySet[User]:
+        from users.utils import LoginBlockUtil, MFABlockUtils
+
+        usernames = set(LoginBlockUtil.get_blocked_usernames())
+        usernames.update(MFABlockUtils.get_blocked_usernames())
+        # Both lock types use lowercase cache keys, including for mixed-case LDAP usernames.
+        queryset = queryset.alias(login_username=Lower('username'))
         if value:
-            queryset = queryset.filter(username__in=usernames)
-        else:
-            queryset = queryset.exclude(username__in=usernames)
-        return queryset
-    
+            return queryset.filter(login_username__in=usernames)
+        return queryset.exclude(login_username__in=usernames)
+
     def filter_is_password_expired(self, queryset, name, value):
         now = timezone.now()
         key = 'date_password_last_updated'
@@ -123,6 +130,10 @@ class UserFilter(BaseFilterSet):
             Q(last_login__lt=cutoff_time) |
             Q(last_login__isnull=True)
         )
+
+    @staticmethod
+    def filter_is_never_login(queryset, name, value):
+        return queryset.filter(last_login__isnull=value)
 
     def filter_is_valid(self, queryset, name, value):
         if value:

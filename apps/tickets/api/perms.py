@@ -9,6 +9,7 @@ from orgs.mixins.api import OrgReadonlyModelViewSet
 from perms.utils import AssetPermissionPermAssetUtil
 from perms.utils.permission import AssetPermissionUtil
 from tickets.const import TicketApplyAssetScope
+from tickets.plugins.file_transfer.permissions import FILE_PROTOCOLS
 
 __all__ = ['ApplyAssetsViewSet', 'ApplyNodesViewSet']
 
@@ -31,8 +32,8 @@ class ApplyAssetsViewSet(OrgReadonlyModelViewSet, SuggestionMixin):
             queryset = super().get_queryset()
         if self.request.query_params.get('ticket_type') == 'file_transfer':
             queryset = queryset.filter(is_active=True, platform__category='host').filter(
-                Q(platform__type='linux', protocols__name__in=('ssh', 'sftp')) |
-                Q(platform__type='windows', protocols__name='winrm')
+                Q(platform__type='linux', protocols__name__in=FILE_PROTOCOLS['linux']) |
+                Q(platform__type='windows', protocols__name__in=FILE_PROTOCOLS['windows'])
             ).distinct()
         return queryset
 

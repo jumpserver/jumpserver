@@ -2,17 +2,22 @@
 #
 
 import datetime
+from collections.abc import Callable, Iterable
 from itertools import chain
+from uuid import UUID
 
-from celery import shared_task
+from celery import Task as CeleryTask, shared_task, signals
+from celery.exceptions import Ignore
 from celery.utils.log import get_task_logger
 from django.core.files.storage import default_storage
 from django.utils import timezone
+from django.utils.text import format_lazy
 from django.utils.translation import gettext, gettext_lazy as _
 
 from common.storage.replay import ReplayStorageHandler
 from ops.celery.decorator import (
-    register_as_period_task, after_app_ready_start)
+    register_as_period_task, after_app_ready_start, cancellable_task)
+from ops.celery.task_logging import TaskLog
 from orgs.utils import tmp_to_builtin_org
 from orgs.utils import tmp_to_root_org
 from .backends import server_replay_storage
@@ -39,8 +44,16 @@ class AppProviderDeploymentError(RuntimeError):
 @register_as_period_task(interval=3600)
 @after_app_ready_start
 def delete_terminal_status_period():
+    logger.info(gettext('Checking terminal status records older than %(days)s days.'), {'days': 7})
     yesterday = timezone.now() - datetime.timedelta(days=7)
-    Status.objects.filter(date_created__lt=yesterday).delete()
+    expired = Status.objects.filter(date_created__lt=yesterday)
+    checked = expired.count()
+    _, deleted = expired.delete()
+    logger.info(gettext('Expired records matched: %(checked)s; deleted: %(deleted)s.'), {
+        'checked': checked, 'deleted': deleted.get(Status._meta.label, 0),
+    })
+    if not checked:
+        logger.info(gettext('Nothing to clean: no records exceeded the retention period.'))
 
 
 @shared_task(
@@ -54,18 +67,33 @@ def delete_terminal_status_period():
 @after_app_ready_start
 @tmp_to_root_org()
 def clean_orphan_session():
+    logger.info(gettext('Checking unfinished sessions; active sessions will be kept.'))
+    first_heartbeat_cutoff = timezone.now() - datetime.timedelta(minutes=3)
     active_sessions = Session.objects.filter(is_finished=False)
+    checked = finished = active = finished_tasks = 0
     for session in active_sessions:
+        checked += 1
         # finished task
-        Task.objects.filter(args=str(session.id), is_finished=False).update(
+        finished_tasks += Task.objects.filter(args=str(session.id), is_finished=False).update(
             is_finished=True, date_finished=timezone.now()
         )
         # finished session
         if session.is_active():
+            active += 1
+            continue
+        if session.date_start > first_heartbeat_cutoff:
+            logger.debug('Skipping new session %s while waiting for its first heartbeat', session.id)
             continue
         session.is_finished = True
         session.date_end = timezone.now()
         session.save()
+        finished += 1
+    logger.info(gettext(
+        'Sessions checked: %(checked)s; marked finished: %(finished)s; '
+        'skipped because still active: %(active)s; related tasks marked finished: %(tasks)s.'
+    ), {'checked': checked, 'finished': finished, 'active': active, 'tasks': finished_tasks})
+    if not checked:
+        logger.info(gettext('Nothing to process: no unfinished sessions.'))
 
 
 @shared_task(
@@ -144,7 +172,23 @@ def run_applet_host_deployment(did, install_applets):
     soft_time_limit=1860, time_limit=1920,
     throws=(AppProviderDeploymentError,),
 )
-def run_app_provider_deployment(did):
+def run_app_provider_deployment(did: UUID | str) -> None:
+    _run_app_provider_deployment(did, gettext('Application provider deployment failed; see the Ansible task log'))
+
+
+@shared_task(
+    base=CeleryTask,
+    verbose_name=_('Publish virtual app'),
+    activity_callback=lambda self, did, *args, **kwargs: ([did],),
+    description=_('Publish a virtual app on an application provider'),
+    soft_time_limit=1860, time_limit=1920,
+    throws=(AppProviderDeploymentError,),
+)
+def publish_virtual_app(did: UUID | str) -> None:
+    _run_app_provider_deployment(did, gettext('Virtual app publication failed. Check the task log for details.'))
+
+
+def _run_app_provider_deployment(did: UUID | str, failure_message: str) -> None:
     with tmp_to_builtin_org(system=1):
         claimed = AppProviderDeployment.objects.filter(pk=did, status='pending').update(
             status='running', date_start=timezone.now(), date_updated=timezone.now(),
@@ -154,7 +198,7 @@ def run_app_provider_deployment(did):
         deployment = AppProviderDeployment.objects.get(id=did)
         deployment.start()
         if deployment.status != 'success':
-            raise AppProviderDeploymentError(gettext('Application provider deployment failed; see the Ansible task log'))
+            raise AppProviderDeploymentError(failure_message)
 
 
 @shared_task(
@@ -163,7 +207,7 @@ def run_app_provider_deployment(did):
     description=_('Publish all virtual applications on an application provider'),
     throws=(AppProviderDeploymentError,),
 )
-def run_app_provider_deployments(ids):
+def run_app_provider_deployments(ids: list[str]) -> None:
     with tmp_to_builtin_org(system=1):
         deployments = AppProviderDeployment.objects.filter(id__in=ids).select_related(
             'provider', 'publication', 'publication__app'
@@ -183,37 +227,64 @@ def run_app_provider_deployments(ids):
             if deployment.status != 'success':
                 failed.append(str(deployment.pk))
         if failed:
-            raise AppProviderDeploymentError('Virtual application publication failed: ' + ', '.join(failed))
+            raise AppProviderDeploymentError(
+                gettext('Virtual app publication failed for deployments: %(ids)s') % {'ids': ', '.join(failed)}
+            )
+
+
+def _run_applet_deployments(
+    task: CeleryTask, ids: Iterable[str | UUID], applet_id: str | UUID, operation: Callable[..., None],
+) -> None:
+    from celery.worker import state as worker_state
+
+    task_id = task.request.id
+
+    def stop_requested() -> bool:
+        return task_id in worker_state.revoked
+
+    with tmp_to_builtin_org(system=1), cancellable_task():
+        for did in ids:
+            if stop_requested():
+                break
+            deployment = AppletHostDeployment.objects.get(id=did)
+            operation(deployment, applet_id, cancel_callback=stop_requested)
+            if deployment.status == 'canceled' and stop_requested():
+                break
+        else:
+            return
+
+        if task_id is None:
+            return
+        AppletHostDeployment.objects.filter(task=task_id, status='pending').update(
+            status='canceled', date_finished=timezone.now(),
+        )
+    task.backend.mark_as_revoked(task_id, 'Task revoked', request=task.request)
+    signals.task_revoked.send(sender=task, request=task.request, terminated=False, signum=None, expired=False)
+    raise Ignore()
 
 
 @shared_task(
-    verbose_name=_('Install applet'),
+    bind=True, verbose_name=_('Install applet'),
     activity_callback=lambda self, ids, applet_id, *args, **kwargs: (ids,),
     description=_(
         """When the 'Deploy' button is clicked in the 'Remote Application' section of the remote 
         application publisher details page, this task will be executed"""
     )
 )
-def run_applet_host_deployment_install_applet(ids, applet_id):
-    with tmp_to_builtin_org(system=1):
-        for did in ids:
-            deployment = AppletHostDeployment.objects.get(id=did)
-            deployment.install_applet(applet_id)
+def run_applet_host_deployment_install_applet(self, ids, applet_id):
+    _run_applet_deployments(self, ids, applet_id, AppletHostDeployment.install_applet)
 
 
 @shared_task(
-    verbose_name=_('Uninstall applet'),
+    bind=True, verbose_name=_('Uninstall applet'),
     activity_callback=lambda self, ids, applet_id, *args, **kwargs: (ids,),
     description=_(
         """When the 'Uninstall' button is clicked in the 'Remote Application' section of the 
         remote application publisher details page, this task will be executed"""
     )
 )
-def run_applet_host_deployment_uninstall_applet(ids, applet_id):
-    with tmp_to_builtin_org(system=1):
-        for did in ids:
-            deployment = AppletHostDeployment.objects.get(id=did)
-            deployment.uninstall_applet(applet_id)
+def run_applet_host_deployment_uninstall_applet(self, ids, applet_id):
+    _run_applet_deployments(self, ids, applet_id, AppletHostDeployment.uninstall_applet)
 
 
 @shared_task(
@@ -227,30 +298,39 @@ def run_applet_host_deployment_uninstall_applet(ids, applet_id):
 @register_as_period_task(crontab='0 0 * * *')
 @tmp_to_root_org()
 def check_command_replay_storage_connectivity():
-    errors = []
-    replays = ReplayStorage.objects.exclude(
-        type__in=[ReplayStorageType.server, ReplayStorageType.null]
-    )
-    commands = CommandStorage.objects.exclude(
-        type__in=[CommandStorageType.server, CommandStorageType.null]
-    )
+    with TaskLog(logger, gettext('Check command replay storage connectivity')) as log:
+        errors = []
+        replays = ReplayStorage.objects.exclude(
+            type__in=[ReplayStorageType.server, ReplayStorageType.null]
+        )
+        commands = CommandStorage.objects.exclude(
+            type__in=[CommandStorageType.server, CommandStorageType.null]
+        )
 
-    for instance in chain(replays, commands):
-        msg = None
-        try:
-            is_valid = instance.is_valid()
-        except Exception as e:
-            is_valid = False
-            msg = _("Test failure: {}".format(str(e)))
-        if is_valid:
-            continue
-        errors.append({
-            'msg': msg or _("Test failure: Account invalid"),
-            'type': instance.get_type_display(),
-            'name': instance.name
-        })
+        for instance in chain(replays, commands):
+            log.checked += 1
+            msg = None
+            try:
+                is_valid = instance.is_valid()
+            except Exception as e:
+                is_valid = False
+                # Notification content is rendered in each recipient's language.
+                msg = format_lazy(_('Test failure: {error}'), error=str(e))
+            if is_valid:
+                log.processed += 1
+                continue
+            log.fail(gettext('Storage connectivity or credential validation failed.'))
+            logger.warning(gettext('Storage check failed: %(name)s (%(type)s).'), {
+                'name': instance.name, 'type': instance.get_type_display(),
+            })
+            errors.append({
+                'msg': msg or _("Test failure: Account invalid"),
+                'type': instance.get_type_display(),
+                'name': instance.name
+            })
 
-    if not errors:
-        return
+        if not errors:
+            return
 
-    StorageConnectivityMessage(errors).publish_async()
+        StorageConnectivityMessage(errors).publish_async()
+        log.metric(gettext('Alert notifications queued'), 1)

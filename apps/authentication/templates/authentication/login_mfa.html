@@ -2,29 +2,61 @@
 {% load static %}
 {% load i18n %}
 
+{% block html_title %}{% trans 'MFA Auth' %}{% endblock %}
+
+{% block card_class %} auth-help-card{% endblock %}
 {% block title %}
     {% trans 'MFA Auth' %}
 {% endblock %}
 
+{% block custom_head_css_js %}
+    <style>
+        #radius-push [hidden], #submit_button[hidden],
+        form:has(#mfa-select option[value="radius_push"]:checked) #submit_button {
+            display: none !important;
+        }
+
+        .mfa-div {
+            margin-top: var(--login-form-gap);
+        }
+
+        #radius-push-status {
+            display: block;
+            color: var(--auth-text-secondary);
+            line-height: 20px;
+            padding: 0;
+        }
+
+        #radius-push-status:not(:empty) {
+            margin-bottom: var(--login-form-gap);
+        }
+
+        #radius-push-status:empty + #radius-push-send {
+            margin-top: calc(var(--login-submit-gap) - var(--login-form-gap));
+        }
+
+        .form-group:has(+ #submit_button[hidden]) {
+            margin-bottom: 0;
+        }
+    </style>
+{% endblock %}
+
 {% block content %}
-    <form class="m-t" role="form" method="post" action="">
+    <form role="form" method="post" action="">
         {% csrf_token %}
         {% if 'code' in form.errors %}
             <p class="red-fonts">{{ form.code.errors.as_text }}</p>
         {% endif %}
         <div class="form-group">
-            {% include '_mfa_login_field.html' %}
+            {% include '_mfa_login_field.html' with radius_push_controls=True %}
         </div>
-        <button id='submit_button' type="submit" class="btn btn-primary block full-width m-b">
+        <button id="submit_button" type="submit" class="btn btn-transparent">
             {% trans 'Next' %}
         </button>
-        <div>
-            <small>{% trans "Can't provide security? Please contact the administrator!" %}</small>
-        </div>
     </form>
-    <style>
-        .mfa-div {
-            margin-top: 15px;
-        }
-    </style>
+    <small class="auth-card-help mfa-help">{% trans "Can't complete verification? Contact your administrator." %}</small>
+    {% if radius_push_available %}
+        <script src="{% static 'js/radius-push.js' %}?v=2" defer
+                onerror="document.getElementById('radius-push-reload')?.removeAttribute('hidden')"></script>
+    {% endif %}
 {% endblock %}

@@ -3,11 +3,10 @@ import json
 import re
 
 from django.conf import settings
-from django.utils import timezone
 from django.utils.translation import gettext as _
-from rest_framework import serializers, viewsets
+from rest_framework import viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
@@ -15,43 +14,11 @@ from common.permissions import IsValidLicense, IsValidUser
 from orgs.utils import get_current_org
 from rbac.permissions import RBACPermission
 from reports.audit_contract import CHAPTERS, THEMES, can_view_theme
+from reports.serializers.audit import ReportConfigSerializer
 from reports.services.audit_data import generate_report_data
 from settings.utils import get_interface_setting_or_default
 
 __all__ = ['AuditReportViewSet']
-
-
-class ReportConfigSerializer(serializers.Serializer):
-    theme = serializers.ChoiceField(choices=tuple(THEMES))
-    start = serializers.DateField()
-    end = serializers.DateField()
-    chapters = serializers.ListField(
-        child=serializers.ChoiceField(choices=(*CHAPTERS, 'scope', 'assessment')),
-        allow_empty=False, max_length=len(CHAPTERS) + 2, required=False,
-    )
-    title = serializers.CharField(max_length=128, required=False, allow_blank=True, default='')
-    header = serializers.CharField(max_length=128, required=False, allow_blank=True, default='')
-    conclusion = serializers.CharField(max_length=8000, required=False, allow_blank=True, default='')
-    show_logo = serializers.BooleanField(default=True)
-
-    def validate(self, attrs):
-        start, end = attrs['start'], attrs['end']
-        if start > end:
-            raise ValidationError({'end': _('The end date cannot be earlier than the start date.')})
-        if (end - start).days + 1 > 366:
-            raise ValidationError({'end': _('A report can cover at most 366 days. Select a shorter date range.')})
-        if end > timezone.localdate():
-            raise ValidationError({'end': _('The end date cannot be later than today. For the current period, report through today.')})
-        theme = THEMES[attrs['theme']]
-        chapters = attrs.setdefault('chapters', list(theme['chapters']))
-        if len(chapters) != len(set(chapters)) or set(chapters) - (set(theme['chapters']) | {'scope', 'assessment'}):
-            raise ValidationError({'chapters': _('Chapters are duplicated or do not belong to the selected report theme.')})
-        # Ignore retired chapters in drafts opened before the catalogue changed.
-        chapters = attrs['chapters'] = [chapter for chapter in chapters if chapter not in {'scope', 'assessment'}]
-        if not set(chapters) & {'overview', 'activity', 'security', 'inventory', 'account', 'account_health', 'remediation'}:
-            raise ValidationError({'chapters': _('Select at least one chapter containing statistical data.')})
-        attrs['title'] = attrs['title'].strip() or f"{start} — {end} {theme['title']}"
-        return attrs
 
 
 class AuditReportAccessMixin:

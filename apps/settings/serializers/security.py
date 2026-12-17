@@ -1,5 +1,9 @@
+import sqlite3
+
+from django.db import IntegrityError, transaction
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
+from rest_framework.validators import UniqueValidator
 
 from acls.serializers.rules import ip_group_help_text, ip_group_child_validator
 from authentication.const import MFAType
@@ -21,18 +25,14 @@ class SecurityPasswordRuleSerializer(serializers.Serializer):
         min_value=1, max_value=99999, required=True,
         label=_('Admin password expiration (day)'),
         help_text=_(
-            'If the admin does not update the password during the time, '
-            'the admin password will expire failure;The password expiration reminder mail will be '
-            'automatic sent to the admin by system within 5 days (daily) before the password expires'
+            'Set how long administrator passwords remain valid'
         )
     )
     SECURITY_PASSWORD_EXPIRATION_TIME = serializers.IntegerField(
         min_value=1, max_value=99999, required=True,
         label=_('User password expiration (day)'),
         help_text=_(
-            'If the user does not update the password during the time, '
-            'the user password will expire failure;The password expiration reminder mail will be '
-            'automatic sent to the user by system within 5 days (daily) before the password expires'
+            'Set how long user passwords remain valid'
         )
     )
     SECURITY_EXPIRED_TOKEN_RECORD_KEEP_DAYS = serializers.IntegerField(
@@ -70,31 +70,25 @@ class SecurityPasswordRuleSerializer(serializers.Serializer):
     )
 
 
-login_ip_limit_time_help_text = _(
-    'If the user has failed to log in for a limited number of times, '
-    'no login is allowed during this time interval.'
-)
-
-
 class SecurityLoginLimitSerializer(serializers.Serializer):
     SECURITY_LOGIN_LIMIT_COUNT = serializers.IntegerField(
         min_value=3, max_value=99999,
-        label=_('Login failures count')
+        label=_('User login failure limit')
     )
     SECURITY_LOGIN_LIMIT_TIME = serializers.IntegerField(
         min_value=5, max_value=99999, required=True,
-        label=_('Login failure period (minute)'),
-        help_text=login_ip_limit_time_help_text
+        label=_('Login lockout duration'),
+        help_text=_('How long the user is locked out after reaching the failure limit.')
     )
 
     SECURITY_LOGIN_IP_LIMIT_COUNT = serializers.IntegerField(
         min_value=3, max_value=99999,
-        label=_('Login failures count')
+        label=_('IP login failure limit')
     )
     SECURITY_LOGIN_IP_LIMIT_TIME = serializers.IntegerField(
         min_value=5, max_value=99999, required=True,
-        label=_('Login failure period (minute)'),
-        help_text=login_ip_limit_time_help_text
+        label=_('Login lockout duration'),
+        help_text=_('How long the IP address is blocked after reaching the failure limit.')
     )
     SECURITY_LOGIN_IP_WHITE_LIST = serializers.ListField(
         default=[], label=_('Login IP whitelist'), allow_empty=True,
@@ -113,18 +107,13 @@ class SecurityLoginLimitSerializer(serializers.Serializer):
     ONLY_ALLOW_EXIST_USER_AUTH = serializers.BooleanField(
         required=False, default=False, label=_("Only exist user login"),
         help_text=_(
-            "If enabled, non-existent users will not be allowed to log in; if disabled, "
-            "users of other authentication methods except local authentication methods are allowed "
-            "to log in and automatically create users (if the user does not exist)"
+            'Allow only users who already exist in JumpServer to sign in'
         )
     )
     ONLY_ALLOW_AUTH_FROM_SOURCE = serializers.BooleanField(
         required=False, default=False, label=_("Only from source login"),
         help_text=_(
-            "If it is enabled, the user will only authenticate to the source when logging in; "
-            "if it is disabled, the user will authenticate all the enabled authentication methods "
-            "in a certain order when logging in, and as long as one of the authentication methods is successful, "
-            "they can log in directly"
+            'Authenticate users only through the method associated with their source'
         )
     )
 
@@ -153,23 +142,26 @@ class SecurityAuthSerializer(serializers.Serializer):
         help_text=_('Email as a method for multi-factor authentication')
     )
     OTP_ISSUER_NAME = serializers.CharField(
-        required=False, max_length=16, label=_('OTP issuer name'),
+        required=False, max_length=32, label=_('OTP issuer name'),
     )
     OTP_VALID_WINDOW = serializers.IntegerField(
         min_value=0, max_value=10,
-        label=_("OTP valid window")
+        label=_("OTP valid window"),
+        help_text=_(
+            'Allow clock differences between the authenticator and server in 30-second steps'
+        )
     )
     SECURITY_MFA_VERIFY_TTL = serializers.IntegerField(
         min_value=5, max_value=60 * 60 * 10,
         label=_("MFA verify TTL"),
         help_text=_(
-            "Unit: second, The verification MFA takes effect only when you view the account password"
+            'Reuse successful MFA verification for sensitive operations in the same session until it expires'
         )
     )
     SECURITY_MFA_IN_LOGIN_PAGE = serializers.BooleanField(
         required=False, default=False,
         label=_("MFA in login page"),
-        help_text=_("Eu security regulations(GDPR) require MFA to be on the login page")
+        help_text=_("Show the MFA code field on the login page")
     )
     VERIFY_CODE_TTL = serializers.IntegerField(
         min_value=5, max_value=60 * 60 * 10,
@@ -195,12 +187,17 @@ class SecurityAuthSerializer(serializers.Serializer):
     )
     SECURITY_UNCOMMON_USERS_TTL = serializers.IntegerField(
         min_value=30, max_value=99999, required=False,
-        label=_('Auto Disable Threshold (day)'),
-        help_text=_("Detect infrequent users daily and disable them if they exceed the predetermined time limit")
+        label=_('Automatically disable inactive users'),
+        help_text=_(
+            'Disable inactive users based on their last login or API key use; 999 days or more disables this feature'
+        )
     )
 
     def validate(self, attrs):
-        if attrs.get('SECURITY_MFA_AUTH') != 1:
+        mfa_auth = attrs.get('SECURITY_MFA_AUTH')
+        if self.partial and mfa_auth is None:
+            mfa_auth = (self.instance or {}).get('SECURITY_MFA_AUTH')
+        if mfa_auth != 1:
             attrs['SECURITY_MFA_IN_LOGIN_PAGE'] = False
         methods = attrs.get('SECURITY_MFA_METHODS')
         if methods is not None and len(methods) == 0:
@@ -223,17 +220,13 @@ class SecuritySessionSerializer(serializers.Serializer):
     SESSION_COOKIE_AGE = serializers.IntegerField(
         min_value=300, max_value=31536000, required=False, label=_('Web session lifetime (second)'),
         help_text=_(
-            'When renewal is disabled, the login expires after this duration, even if the session is saved or identity is verified again. '
-            'When renewal is enabled, each renewal grants this duration again. '
-            'Changes apply to new logins without restarting Core.'
+            'Set how long a login or renewed session remains valid'
         ),
     )
     SESSION_RENEW_ON_REQUEST = serializers.BooleanField(
         required=False, label=_('Renew session on request'),
         help_text=_(
-            'Requests can extend the session at most once per minute. Background business requests also count; '
-            'profile, online-status and lock-status polling do not. '
-            'Disabled: the expiry time stays fixed. Changes apply to new logins without restarting Core.'
+            'Allow eligible requests to extend the login session'
         ),
     )
     SECURITY_CLIENT_REAUTH_ON_EXIT = serializers.BooleanField(
@@ -247,28 +240,21 @@ class SecuritySessionSerializer(serializers.Serializer):
         min_value=0, max_value=99999, required=False,
         label=_('Maximum client login lifetime (minute)'),
         help_text=_(
-            '0 means unlimited. Counted from login. Sign in again when it expires; activity does not extend '
-            'it. A login already overdue after a change gets up to 10 more minutes.'
+            'Require a new login after the maximum session duration; 0 means unlimited'
         ),
     )
     SECURITY_CLIENT_IDLE_LOCK_TIME = serializers.IntegerField(
         min_value=0, max_value=99999, required=False,
         label=_('Client idle screen lock (minute)'),
         help_text=_(
-            '0 disables automatic locking. Locks after the idle timeout. Switching accounts does not reset '
-            'the previous account’s idle time. Enter the lock password to unlock. '
-            'External application windows are not protected.'
+            'Lock the client after the idle timeout; 0 disables automatic locking'
         ),
     )
     SECURITY_WEB_IDLE_LOCK_TIME = serializers.IntegerField(
         min_value=0, max_value=99999, required=False,
         label=_('Web idle screen lock (minute)'),
         help_text=_(
-            '0 disables idle locking. Locks the console and Web terminal after the specified idle time. '
-            'Enter the lock password to unlock. With idle locking enabled, closing all pages also locks this login '
-            'after 10 seconds. Close-page sign-out takes priority. Refreshing or reopening within 10 seconds cancels this. '
-            'Administrator settings are defaults and limits. Users may choose stricter settings; otherwise they follow '
-            'the administrator.'
+            'Lock the console and Web terminal after the idle timeout; 0 disables automatic locking'
         ),
     )
     SECURITY_WATERMARK_ENABLED = serializers.BooleanField(
@@ -303,10 +289,7 @@ class SecuritySessionSerializer(serializers.Serializer):
     SESSION_EXPIRE_AT_BROWSER_CLOSE = serializers.BooleanField(
         required=False, default=False, label=_('Log in again when the browser closes'),
         help_text=_(
-            'End this login 10 seconds after all console and Web terminal pages for it close. '
-            'Refreshing or reopening a page within 10 seconds cancels sign-out. '
-            'A browser crash may prevent the close report; use Sign out to reliably end the login. '
-            'Changes apply to new logins.'
+            'Sign out 10 seconds after all console and Web terminal pages for this login close'
         )
     )
     VIEW_ASSET_ONLINE_SESSION_INFO = serializers.BooleanField(
@@ -390,18 +373,112 @@ class SecurityUnlockIPResultSerializer(serializers.Serializer):
     ips = serializers.ListField(child=serializers.IPAddressField())
 
 
-class LeakPasswordPSerializer(serializers.ModelSerializer):
+class LeakPasswordListSerializer(serializers.ListSerializer):
+    batch_size = 500
+
+    def _existing_password_ids(self, passwords):
+        passwords = list(dict.fromkeys(passwords))
+        existing = {}
+        queryset = LeakPasswords.objects.using('sqlite')
+        # Stay below SQLite's parameter limit even for direct large API batches.
+        for offset in range(0, len(passwords), self.batch_size):
+            existing.update(queryset.filter(
+                password__in=passwords[offset:offset + self.batch_size]
+            ).values_list('password', 'pk'))
+        return existing
+
+    def to_internal_value(self, data):
+        # Keep all field normalization and validation, but check database
+        # uniqueness once per chunk instead of making one query for every row.
+        password_field = self.child.fields['password']
+        validators = password_field.validators
+        password_field.validators = [
+            validator for validator in validators
+            if not isinstance(validator, UniqueValidator)
+        ]
+        try:
+            attrs = super().to_internal_value(data)
+        finally:
+            password_field.validators = validators
+
+        existing = self._existing_password_ids(item['password'] for item in attrs)
+        seen = set()
+        errors = []
+        for item in attrs:
+            password = item['password']
+            if password in existing or password in seen:
+                errors.append({'password': [UniqueValidator.message]})
+            else:
+                errors.append({})
+            seen.add(password)
+        if any(errors):
+            raise serializers.ValidationError(errors, code='unique')
+        return attrs
 
     def create(self, validated_data):
-        return LeakPasswords.objects.using('sqlite').create(**validated_data)
+        instances = [LeakPasswords(**item) for item in validated_data]
+        try:
+            # Roll back the complete request if any database batch conflicts.
+            with transaction.atomic(using='sqlite'):
+                instances = LeakPasswords.objects.using('sqlite').bulk_create(
+                    instances, batch_size=self.batch_size
+                )
+                # Older SQLite versions do not return IDs from bulk inserts.
+                if any(instance.pk is None for instance in instances):
+                    ids = self._existing_password_ids(item.password for item in instances)
+                    for instance in instances:
+                        instance.pk = ids[instance.password]
+                        instance._state.adding = False
+                        instance._state.db = 'sqlite'
+        except IntegrityError as error:
+            if getattr(error.__cause__, 'sqlite_errorcode', None) != sqlite3.SQLITE_CONSTRAINT_UNIQUE:
+                raise
+            existing = self._existing_password_ids(item['password'] for item in validated_data)
+            errors = [
+                {'password': [UniqueValidator.message]} if item['password'] in existing else {}
+                for item in validated_data
+            ]
+            if any(errors):
+                # Match validation's per-row errors so clients can retry the
+                # remaining rows, none of which were saved by this request.
+                raise serializers.ValidationError(errors, code='unique') from error
+            raise
+        return instances
+
+
+class LeakPasswordPSerializer(serializers.ModelSerializer):
+    def _save_instance(self, instance):
+        try:
+            with transaction.atomic(using='sqlite'):
+                instance.save(using='sqlite')
+        except IntegrityError:
+            # Validation can race with another writer. The unique SQLite index
+            # is authoritative; translate only a confirmed password conflict.
+            conflicts = LeakPasswords.objects.using('sqlite').filter(password=instance.password)
+            if instance.pk is not None:
+                conflicts = conflicts.exclude(pk=instance.pk)
+            if conflicts.exists():
+                raise serializers.ValidationError(
+                    {'password': [UniqueValidator.message]}, code='unique'
+                )
+            raise
+        return instance
+
+    def create(self, validated_data):
+        return self._save_instance(LeakPasswords(**validated_data))
 
     def update(self, instance, validated_data):
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
-        instance.save(using='sqlite')
-        return instance
+        return self._save_instance(instance)
 
     class Meta:
         read_only_fields = ['id']
         fields = read_only_fields + ['password']
         model = LeakPasswords
+        list_serializer_class = LeakPasswordListSerializer
+        extra_kwargs = {
+            'password': {
+                'validators': [UniqueValidator(queryset=LeakPasswords.objects.using('sqlite').all())],
+            },
+        }

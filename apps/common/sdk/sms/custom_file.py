@@ -19,12 +19,12 @@ logger = get_logger(__file__)
 custom_sms_method = None
 SMS_CUSTOM_FILE_MD5 = settings.SMS_CUSTOM_FILE_MD5
 SMS_CUSTOM_FILE_PATH = os.path.join(settings.PROJECT_DIR, 'data', 'sms', 'main.py')
-if SMS_CUSTOM_FILE_MD5 == get_file_md5(SMS_CUSTOM_FILE_PATH):
-    try:
+try:
+    if SMS_CUSTOM_FILE_MD5 and SMS_CUSTOM_FILE_MD5 == get_file_md5(SMS_CUSTOM_FILE_PATH):
         custom_sms_method_path = 'data.sms.main.send_sms'
         custom_sms_method = import_string(custom_sms_method_path)
-    except Exception as e:
-        logger.warning('Import custom sms method failed: {}, Maybe not enabled'.format(e))
+except Exception as e:
+    logger.warning('Import custom sms method failed: {}, Maybe not enabled'.format(e))
 
 
 class CustomFileSMS(BaseSMSClient):

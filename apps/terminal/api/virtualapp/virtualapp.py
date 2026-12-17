@@ -16,7 +16,7 @@ from common.api import JMSBulkModelViewSet
 from common.serializers import FileSerializer
 from terminal import serializers
 from terminal.models import VirtualAppPublication, VirtualApp, AppProviderDeployment
-from terminal.tasks import run_app_provider_deployment
+from terminal.tasks import publish_virtual_app
 from terminal.utils.virtualapp import (
     MAX_IMAGE_SIZE, delete_image_archive, get_image_archives, save_image_archive,
 )
@@ -127,7 +127,7 @@ class VirtualAppPublicationViewSet(viewsets.ModelViewSet):
     }
 
     @staticmethod
-    def start_publish(publication):
+    def start_publish(publication: VirtualAppPublication) -> AppProviderDeployment | None:
         if not publication.provider.host_id:
             return None
         deployment = AppProviderDeployment.objects.create(
@@ -136,7 +136,7 @@ class VirtualAppPublicationViewSet(viewsets.ModelViewSet):
         )
         deployment.save_task(deployment.id)
         transaction.on_commit(
-            lambda: run_app_provider_deployment.apply_async(
+            lambda: publish_virtual_app.apply_async(
                 (deployment.id,), task_id=str(deployment.id)
             )
         )

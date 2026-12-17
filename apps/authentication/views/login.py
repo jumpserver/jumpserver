@@ -3,28 +3,27 @@
 
 from __future__ import unicode_literals
 
-import datetime
 import os
-from typing import Callable
+from typing import Any, Callable
 from urllib.parse import urlparse, urlsplit, urlunsplit, urlencode
 
 from django.conf import settings
 from django.contrib.auth import BACKEND_SESSION_KEY
 from django.contrib.auth import login as auth_login, logout as auth_logout
 from django.db import IntegrityError
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponseRedirect
 from django.shortcuts import reverse, redirect
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
+from django.utils.functional import Promise
 from django.utils.html import format_html
-from django.utils.translation import gettext as _, get_language, get_language_from_request
+from django.utils.translation import gettext as _, get_language_from_request
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.generic.base import TemplateView, RedirectView
 from django.views.generic.edit import FormView
 
-from common.const import Language
 from common.utils import FlashMessageUtil, safe_next_url, get_logger
 from tickets.workflow.errors import WorkflowConfigurationError
 from users.utils import (
@@ -32,7 +31,7 @@ from users.utils import (
 )
 from .. import mixins, errors
 from ..const import RSA_PRIVATE_KEY, RSA_PUBLIC_KEY, USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD
-from ..forms import get_user_login_form_cls
+from ..forms import get_user_login_form_cls, LoginConfirmReasonForm
 from ..utils import get_auth_methods
 
 __all__ = [
@@ -65,23 +64,6 @@ class UserLoginContextMixin:
         return methods
 
     @staticmethod
-    def get_support_langs():
-        langs = [
-            {
-                'title': title,
-                'code': code
-            }
-            for code, title in Language.choices_supported()
-        ]
-        return langs
-
-    def get_current_lang(self):
-        langs = self.get_support_langs()
-        lang = get_language()
-        matched_lang = filter(lambda x: x['code'] == lang, langs)
-        return next(matched_lang, langs[0])
-
-    @staticmethod
     def get_forgot_password_url():
         forgot_password_url = reverse('authentication:forgot-previewing')
         forgot_password_url = settings.FORGOT_PASSWORD_URL or forgot_password_url
@@ -100,13 +82,17 @@ class UserLoginContextMixin:
             count += 1
         return count
 
-    def set_csrf_error_if_need(self, context):
+    def set_csrf_error_if_need(self, context: dict[str, Any]) -> dict[str, Any]:
         if not self.request.GET.get('csrf_failure'):
             return context
 
-        if self.request.GET.get('csrf_reason') == 'cookie':
+        reason = self.request.GET.get('csrf_reason')
+        if reason == 'cookie':
             context['csrf_cookie_error'] = True
             context['session_cookie_domain'] = settings.SESSION_COOKIE_DOMAIN
+            return context
+        if reason == 'token':
+            context['csrf_token_error'] = True
             return context
 
         http_origin = self.request.META.get('HTTP_ORIGIN')
@@ -123,14 +109,12 @@ class UserLoginContextMixin:
             pass
         return context
 
-    def get_context_data(self, **kwargs):
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
         self.set_csrf_error_if_need(context)
         context.update({
             'demo_mode': os.environ.get("DEMO_MODE"),
             'auth_methods': self.get_support_auth_methods(),
-            'langs': self.get_support_langs(),
-            'current_lang': self.get_current_lang(),
             'forgot_password_url': self.get_forgot_password_url(),
             'extra_fields_count': self.get_extra_fields_count(context),
             **self.get_user_mfa_context(self.request.user)
@@ -277,21 +261,21 @@ class UserLoginGuardView(mixins.AuthMixin, RedirectView):
     login_confirm_url = reverse_lazy('authentication:login-wait-confirm')
     query_string = True
 
-    def format_redirect_url(self, url):
+    def format_redirect_url(self, url: str | Promise) -> str:
         args = self.request.META.get('QUERY_STRING', '')
         if args and self.query_string:
-            url = "%s?%s" % (url, args)
-        return url
+            return f'{url}?{args}'
+        return str(url)
 
     def login_it(self, user):
         auth_login(self.request, user)
 
-    def get_redirect_url(self, *args, **kwargs):
+    def get_redirect_url(self, *args: Any, **kwargs: Any) -> str:
         try:
             user = self.get_user_from_session()
             self.check_user_mfa_if_need(user)
             review_required = self.request.session.get('auth_confirm_required')
-            self.check_user_login_confirm_if_need(user)
+            self.check_user_login_confirm_if_need(user, create_ticket=False)
         except (errors.CredentialError, errors.SessionEmptyError) as e:
             return self.format_redirect_url(self.login_url)
         except errors.MFARequiredError:
@@ -306,7 +290,7 @@ class UserLoginGuardView(mixins.AuthMixin, RedirectView):
             return FlashMessageUtil.gen_message_url({
                 'title': _('Login confirm'), 'error': message,
                 'redirect_url': reverse('authentication:login') + '?admin=1',
-                'confirm_button': _('Login'), 'auto_redirect': False,
+                'confirm_button': _('Return'), 'auto_redirect': False,
             })
         except errors.MFAUnsetError as e:
             return e.url
@@ -341,41 +325,75 @@ class UserLoginGuardView(mixins.AuthMixin, RedirectView):
         return response
 
 
-class UserLoginWaitConfirmView(TemplateView):
+@method_decorator(never_cache, name='dispatch')
+@method_decorator(csrf_protect, name='dispatch')
+class UserLoginWaitConfirmView(mixins.AuthMixin, FormView):
     template_name = 'authentication/login_wait_confirm.html'
+    form_class = LoginConfirmReasonForm
+
+    def get_success_url(self):
+        query = self.request.GET.urlencode()
+        url = reverse('authentication:login-guard')
+        return '{}?{}'.format(url, query) if query else url
+
+    def dispatch(self, request, *args, **kwargs):
+        try:
+            self.user = self.get_user_from_session()
+            self.check_user_mfa_if_need(self.user)
+            self.check_user_login_confirm_if_need(self.user, create_ticket=False)
+        except (errors.CredentialError, errors.SessionEmptyError):
+            return redirect('authentication:login')
+        except errors.MFARequiredError:
+            return redirect('authentication:login-mfa')
+        except errors.MFAUnsetError as exc:
+            return redirect(exc.url)
+        except errors.LoginConfirmBaseError:
+            return super().dispatch(request, *args, **kwargs)
+        return redirect(self.get_success_url())
+
+    def form_valid(self, form: LoginConfirmReasonForm) -> HttpResponseRedirect:
+        try:
+            self.check_user_login_confirm_if_need(self.user, reason=form.cleaned_data['reason'])
+        except errors.LoginConfirmBaseError:
+            pass
+        except WorkflowConfigurationError as exc:
+            logger.warning('Unable to start login approval for user %s: %s', self.user.pk, exc)
+            message = _('The login approval workflow is misconfigured. Unable to log in. Please contact your administrator.')
+            auth_logout(self.request)
+            self.send_auth_signal(success=False, username=self.user.username, reason=message)
+            return redirect(FlashMessageUtil.gen_message_url({
+                'title': _('Login confirm'), 'error': message,
+                'redirect_url': reverse('authentication:login') + '?admin=1',
+                'confirm_button': _('Return'), 'auto_redirect': False,
+            }))
+        return redirect(self.get_success_url())
 
     def get_context_data(self, **kwargs):
-        from tickets.models import Ticket
         from tickets.const import TICKET_DETAIL_URL
-        ticket_id = self.request.session.get("auth_ticket_id")
-        if not ticket_id:
-            ticket = None
-        else:
-            ticket = Ticket.all().filter(pk=ticket_id).first()
+        ticket = self.get_ticket()
         context = super().get_context_data(**kwargs)
         if ticket:
-            timestamp_created = datetime.datetime.timestamp(ticket.date_created)
-            ticket_detail_url = TICKET_DETAIL_URL.format(id=ticket_id, type=ticket.type)
+            ticket_detail_url = TICKET_DETAIL_URL.format(id=ticket.id, type=ticket.type)
             assignees_display = ', '.join([str(assignee) for assignee in ticket.current_assignees])
             msg = format_html(
                 _("""Wait for <b>{}</b> confirm, You also can copy link to her/him <br/>
                   Don't close this page"""), assignees_display
             )
         else:
-            timestamp_created = 0
             ticket_detail_url = ''
-            msg = _("No ticket found")
+            msg = _('Login approval is required. You can provide a reason before submitting.')
         context.update({
+            "title": _('Login confirm'),
             "msg": msg,
-            "timestamp": timestamp_created,
-            "ticket_detail_url": ticket_detail_url
+            "ticket_detail_url": ticket_detail_url,
+            "ticket": ticket,
         })
         return context
 
 
 @method_decorator(never_cache, name='dispatch')
 class UserLogoutView(TemplateView):
-    template_name = 'flash_message_standalone.html'
+    template_name = 'authentication/logout_success.html'
 
     def get_backend_logout_url(self):
         backend = self.request.session.get(BACKEND_SESSION_KEY, '')
@@ -400,14 +418,3 @@ class UserLogoutView(TemplateView):
         auth_logout(request)
         response = super().get(request, *args, **kwargs)
         return response
-
-    def get_context_data(self, **kwargs):
-        context = {
-            'title': _('Logout success'),
-            'message': _('Logout success, return login page'),
-            'interval': 3,
-            'redirect_url': reverse('authentication:login'),
-            'auto_redirect': True,
-        }
-        kwargs.update(context)
-        return super().get_context_data(**kwargs)

@@ -1,5 +1,6 @@
-#
-from django.http import HttpResponse
+from typing import Any
+
+from django.http import HttpRequest, HttpResponse
 from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.cache import never_cache
@@ -12,7 +13,7 @@ from common.utils import bulk_get, FlashMessageUtil, safe_next_url
 class FlashMessageMsgView(TemplateView):
     template_name = 'flash_message_standalone.html'
 
-    def get(self, request, *args, **kwargs):
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         code = request.GET.get('code')
         if not code:
             return HttpResponse(_('Not found the code'))
@@ -31,6 +32,7 @@ class FlashMessageMsgView(TemplateView):
         has_cancel = message_data.get('has_cancel', False)
         context = {
             'title': title,
+            'success': message_data.get('success', False),
             'message': msg,
             'error': error,
             'interval': interval,

@@ -1,59 +1,91 @@
 {% extends 'users/_base_otp.html' %}
-{% load static %}
 {% load i18n %}
 
-{% block small_title %}
-    {% trans 'Bind one-time password authenticator' %}
+{% block html_title %}{% trans 'Bind MFA - Scan with the authenticator app' %}{% endblock %}
+{% block small_title %}{% trans 'Bind MFA - Scan with the authenticator app' %}{% endblock %}
+
+{% block form_feedback %}
+    {% trans 'MFA bound successfully' as success_message %}
+    {% include 'users/_login_redirect.html' with interval=5 %}
 {% endblock %}
 
 {% block content %}
-    <div class="verify">
-        <p style="margin:20px auto;">
-            <strong style="color: #000000">
-            {% trans 'Use the MFA Authenticator application to scan the following qr code for a 6-bit verification code' %}
-            </strong>
-        </p>
-
-        <div id="qr_code"></div>
-        <div style="display: block; margin: 0">Secret: {{ otp_secret_key }}</div>
-        <form id="bind-form" class="" role="form" method="post" action="">
-            {% csrf_token %}
-            <div class="form-input">
-                <input type="text" class="" name="otp_code" placeholder="{% trans 'Six figures' %}" required="">
-            </div>
-            <a type="submit" class="next button" onclick="submitForm()">{% trans 'Next' %}</a>
-            {% if 'otp_code' in form.errors %}
-                <p style="color: #ed5565">{{ form.otp_code.errors.as_text }}</p>
-            {% endif %}
-        </form>
+    <p>{% trans 'Use the MFA Authenticator application to scan the following qr code for a 6-bit verification code' %}</p>
+    <div id="qr_code"></div>
+    <div class="otp-secret">
+        {% trans 'OTP secret key' %}
+        <div class="otp-key">
+            <kbd id="otp-key">{{ otp_secret_key }}</kbd>
+            <button type="button" class="otp-copy" aria-label="{% trans 'Copy OTP key' %}"
+                    data-success="{% trans 'Copy success' %}"
+                    data-error="{% trans 'Could not copy the key. Please copy it manually.' %}">
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <g class="copy-icon">
+                        <rect x="8" y="8" width="13" height="13" rx="2.5"/>
+                        <path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2"/>
+                    </g>
+                    <path class="check-icon" d="m4 12 5 5L20 6"/>
+                </svg>
+            </button>
+        </div>
+        <span id="otp-copy-status" class="sr-only" role="status"></span>
     </div>
+    <script type="module">
+        const copyButton = document.querySelector('.otp-copy');
+        const copyStatus = document.getElementById('otp-copy-status');
+        let resetCopyTimer;
 
-
-    <script>
-        $('.change-color li:eq(1) i').css('color', '{{ INTERFACE.primary_color }}');
-        $('.change-color li:eq(2) i').css('color', '{{ INTERFACE.primary_color }}');
-
-        function submitForm() {
-            $('#bind-form').submit()
+        function copyKey(key) {
+            if (navigator.clipboard?.writeText) {
+                return navigator.clipboard.writeText(key.textContent);
+            }
+            // The Clipboard API is unavailable on HTTP deployments.
+            const selection = window.getSelection();
+            const range = document.createRange();
+            range.selectNodeContents(key);
+            selection.removeAllRanges();
+            selection.addRange(range);
+            try {
+                if (!document.execCommand('copy')) throw new Error('Copy failed');
+            } finally {
+                selection.removeAllRanges();
+            }
         }
 
-        $(document).ready(function() {
-            // 生成用户绑定otp的二维码
-            var qrcode = new QRCode(document.getElementById('qr_code'), {
-                text: "{{ otp_uri|safe}}",
-                width: 190 ,
+        copyButton.addEventListener('click', async () => {
+            try {
+                await copyKey(document.getElementById('otp-key'));
+            } catch {
+                clearTimeout(resetCopyTimer);
+                copyButton.classList.remove('is-copied');
+                copyStatus.classList.remove('sr-only');
+                copyStatus.textContent = copyButton.dataset.error;
+                return;
+            }
+            copyStatus.classList.add('sr-only');
+            copyStatus.textContent = copyButton.dataset.success;
+            copyButton.classList.add('is-copied');
+            clearTimeout(resetCopyTimer);
+            resetCopyTimer = setTimeout(() => {
+                copyButton.classList.remove('is-copied');
+                copyStatus.textContent = '';
+            }, 2000);
+        });
+
+    </script>
+    <script>
+        $(function () {
+            const target = document.getElementById('qr_code');
+            new QRCode(target, {
+                text: "{{ otp_uri|escapejs }}",
+                width: 190,
                 height: 190,
                 colorDark: '#000000',
                 colorLight: '#ffffff',
-                correctlevel: QRCode.CorrectLevel.H
+                correctLevel: QRCode.CorrectLevel.H
             });
-
-            document.getElementById('qr_code').removeAttribute("title");
-        })
-
+            target.removeAttribute('title');
+        });
     </script>
-
-
-
 {% endblock %}
-
