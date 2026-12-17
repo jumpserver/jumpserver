@@ -10,6 +10,7 @@ from accounts.const import SecretType
 from accounts.exceptions import SSHCertificateSigningException
 from assets.const import Protocol
 from common.utils import get_logger, validate_ssh_public_key
+from settings.ssh_ca_settings import ssh_ca_trust
 
 logger = get_logger(__name__)
 
@@ -18,27 +19,19 @@ __all__ = ['sign_connection_token_ssh_certificate', 'get_ssh_ca_client']
 
 def get_ssh_ca_client(config=None):
     config = config or settings
-    addr = getattr(config, 'SSH_CA_OPENBAO_ADDR', '') or getattr(
-        config, 'VAULT_OPENBAO_ADDR', ''
-    ) or getattr(
-        settings, 'VAULT_OPENBAO_ADDR', ''
-    )
-    ca_cert_file = getattr(config, 'SSH_CA_OPENBAO_CACERT_FILE', '')
-    if not ca_cert_file and addr.rstrip('/') in (
-        'http://openbao:8200', 'https://openbao:8200',
-    ):
-        # The installer mounts the built-in OpenBao CA for Vault storage.
-        # External SSH CAs must use their own configured trust material.
-        ca_cert_file = getattr(settings, 'VAULT_OPENBAO_CACERT_FILE', '')
+    trust = ssh_ca_trust(config)
+    custom = trust.mode == 'custom_ca'
+    if custom and not (trust.content or trust.ca_file):
+        raise OpenBaoAPIError(_('A CA certificate is required'))
     return OpenBaoSSHCAClient(
-        addr=addr,
+        addr=trust.addr,
         token=getattr(config, 'SSH_CA_OPENBAO_TOKEN', ''),
         mount_point=getattr(config, 'SSH_CA_OPENBAO_MOUNT_POINT', 'ssh-client-signer'),
         role=getattr(config, 'SSH_CA_OPENBAO_ROLE', 'jumpserver'),
         timeout=getattr(config, 'SSH_CA_OPENBAO_TIMEOUT', 10),
-        verify_tls=getattr(config, 'SSH_CA_OPENBAO_VERIFY_TLS', True),
-        ca_cert=getattr(config, 'SSH_CA_OPENBAO_CACERT_CONTENT', ''),
-        ca_cert_file=ca_cert_file,
+        verify_tls=trust.mode != 'none',
+        ca_cert=trust.content if custom else '',
+        ca_cert_file=trust.ca_file if custom and not trust.content else '',
     )
 
 

@@ -53,8 +53,9 @@ def connect(asset, account, port):
     timeout = min(max(int(settings.SSH_GATEWAY_CONNECT_TIMEOUT), 1), 30)
     try:
         with connection_address(asset, port) as (host, port):
-            client.connect(host, port=port, username=account.username, password=account.password,
-                           pkey=account.private_key_obj, timeout=timeout, banner_timeout=timeout,
+            username, password, pkey = account.username, account.password, account.private_key_obj
+            client.connect(host, port=port, username=username, password=password,
+                           pkey=pkey, timeout=timeout, banner_timeout=timeout,
                            auth_timeout=timeout, allow_agent=False, look_for_keys=False)
             with client.open_sftp() as sftp:
                 sftp.get_channel().settimeout(30)
@@ -95,7 +96,7 @@ def check_path(sftp, root, path, *, directory=False):
     return info
 
 
-def upload(sftp, root, source, target, guard):
+def upload(sftp, root, source, target, guard, *, agent_creates_private_files=False):
     from .storage import size_limit
     parent = posixpath.dirname(target)
     check_path(sftp, root, parent, directory=True)
@@ -117,7 +118,9 @@ def upload(sftp, root, source, target, guard):
         guard()
         with sftp.open(temp, 'wx') as output, source.path.open('rb') as stream:
             created = True
-            sftp.chmod(temp, 0o600)
+            # JumpVNC creates private files at open and does not implement SETSTAT.
+            if not agent_creates_private_files:
+                sftp.chmod(temp, 0o600)
             digest, size = hashlib.sha256(), 0
             for chunk in iter(lambda: stream.read(65536), b''):
                 guard()

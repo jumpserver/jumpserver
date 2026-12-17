@@ -21,6 +21,7 @@ from common.utils import get_logger
 from libs.ansible.modules_utils.ssh_tunnel import (
     GatewayConnectTimeout, TimeoutSSHTunnelForwarder,
 )
+from ops.celery.decorator import cancellable_task
 
 logger = get_logger(__name__)
 _ssh_tunnel_logger = logging.Logger(
@@ -303,7 +304,8 @@ class PingGatewayManager:
             return False
         return bool(task_id and task_id in celery_worker_state.revoked)
 
-    def run(self):
+    @cancellable_task()
+    def run(self) -> None:
         time_start = time.monotonic()
         asset_ids = {
             str(asset_id)

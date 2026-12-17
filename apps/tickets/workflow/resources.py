@@ -64,7 +64,11 @@ def resource_availability(plugin, request, org_id, data=None):
         from accounts.const import SecretType
         accounts = accounts.filter(is_active=True, secret_type=SecretType.PASSWORD)
     empty = not assets.exists() or (bool(ids or nodes) and not accounts.exists())
-    return {'description_allowed': empty, 'has_assets': assets.exists()}
+    result = {'description_allowed': empty, 'has_assets': assets.exists()}
+    if plugin.type == 'apply_asset':
+        from tickets.plugins.apply_asset.resources import protocol_options
+        result.update(protocol_options(selected.values_list('pk', flat=True)))
+    return result
 
 
 def validate_description(plugin, attrs, context):

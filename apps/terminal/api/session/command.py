@@ -130,9 +130,11 @@ class CommandViewSet(JMSBulkModelViewSet):
             merged_commands.sort(key=lambda command: command.timestamp, reverse=True)
         page = self.paginate_queryset(merged_commands)
         if page is not None:
+            page = self.load_remote_addr(page)
             serializer = self.get_serializer(page, many=True)
             return self.get_paginated_response(serializer.data)
 
+        merged_commands = self.load_remote_addr(merged_commands)
         serializer = self.get_serializer(merged_commands, many=True)
         return Response(serializer.data)
 
@@ -230,9 +232,9 @@ class InsecureCommandAlertAPI(generics.CreateAPIView):
 
         for command in commands:
             command['_time'] = datetime.fromtimestamp(command['timestamp'])
-            cmd_acl = acl_mapper.get(command['cmd_filter_acl'])
+            cmd_acl = acl_mapper.get(command.get('cmd_filter_acl'))
             command['_cmd_filter_acl'] = cmd_acl
-            cmd_group = cmd_group_mapper.get(command['cmd_group'])
+            cmd_group = cmd_group_mapper.get(command.get('cmd_group'))
             command['_cmd_group'] = cmd_group
             session = session_mapper.get(command['session'])
             risk_level = command.get('risk_level')
@@ -249,6 +251,12 @@ class InsecureCommandAlertAPI(generics.CreateAPIView):
             if risk_level in [RiskLevelChoices.reject, RiskLevelChoices.review_reject]:
                 CommandAlertMessage(command).publish_async()
             elif risk_level in [RiskLevelChoices.warning]:
+                if cmd_acl is None:
+                    logger.warning(
+                        'Command filter ACL %s not found, skip command warning notification',
+                        command.get('cmd_filter_acl')
+                    )
+                    continue
                 for reviewer in cmd_acl.reviewers.all():
                     CommandWarningMessage(reviewer, command).publish_async()
             else:

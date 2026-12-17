@@ -214,13 +214,18 @@ class UserPermsSerializer(serializers.Serializer):
         pass
 
 
+def _profile_password_field(*, confirmation: bool = False) -> EncryptedField:
+    return EncryptedField(
+        required=False, allow_blank=True, trim_whitespace=False, min_length=4, max_length=128,
+        label=_('Confirm password') if confirmation else _('New password'),
+    )
+
+
 class UserLockPasswordSerializer(serializers.Serializer):
     clear = serializers.BooleanField(write_only=True, required=False, default=False)
     has_password = serializers.SerializerMethodField(label=_('Configured'))
-    password = EncryptedField(required=False, allow_blank=True, max_length=128,
-                              trim_whitespace=False, label=_('New password'))
-    password_again = EncryptedField(required=False, allow_blank=True, max_length=128,
-                                    trim_whitespace=False, label=_('Confirm password'))
+    password = _profile_password_field()
+    password_again = _profile_password_field(confirmation=True)
 
     def get_has_password(self, obj):
         return Preference.objects.filter(user=self.context['request'].user, category='security',
@@ -237,9 +242,6 @@ class UserLockPasswordSerializer(serializers.Serializer):
             raise serializers.ValidationError({'password_again': _('The newly set password is inconsistent')})
         if not password:
             return {}
-        from ..utils import check_password_rules
-        if not check_password_rules(password, is_org_admin=self.context['request'].user.is_org_admin):
-            raise serializers.ValidationError({'password': _('Password does not match security rules')})
         return {'password': password}
 
     def update(self, instance, validated_data):
@@ -255,15 +257,10 @@ class UserLockPasswordSerializer(serializers.Serializer):
 
 
 class UserFileEncryptionSerializer(serializers.Serializer):
+    clear = serializers.BooleanField(write_only=True, required=False, default=False)
     has_secret_key = serializers.SerializerMethodField(label=_('Configured'))
-    secret_key = EncryptedField(
-        required=False, max_length=1024, write_only=True, allow_blank=True,
-        label=_('New password'),
-    )
-    secret_key_again = EncryptedField(
-        required=False, max_length=1024, write_only=True, allow_blank=True,
-        label=_('Confirm password'),
-    )
+    secret_key = _profile_password_field()
+    secret_key_again = _profile_password_field(confirmation=True)
 
     def get_has_secret_key(self, obj):
         return Preference.objects.filter(
@@ -273,6 +270,12 @@ class UserFileEncryptionSerializer(serializers.Serializer):
     def validate(self, attrs):
         secret_key = attrs.pop('secret_key', None)
         confirmation = attrs.pop('secret_key_again', None)
+        if attrs.get('clear'):
+            if secret_key or confirmation:
+                raise serializers.ValidationError({
+                    'secret_key': _('Choose either setting or clearing the file encryption password.'),
+                })
+            return {'clear': True}
         if (secret_key or confirmation) and secret_key != confirmation:
             raise serializers.ValidationError({'secret_key_again': _('The newly set password is inconsistent')})
         if secret_key and confirmation:
@@ -280,9 +283,13 @@ class UserFileEncryptionSerializer(serializers.Serializer):
         return attrs
 
     def update(self, instance, validated_data):
+        user = self.context['request'].user
+        if validated_data.get('clear'):
+            Preference.objects.filter(user=user, category='lina', name='secret_key').delete()
+            return instance
         secret_key = validated_data.get('secret_key')
         if secret_key:
-            Preference.objects.update_or_create(user=self.context['request'].user, name='secret_key', defaults={
+            Preference.objects.update_or_create(user=user, name='secret_key', defaults={
                 'category': 'lina', 'value': Preference.encrypt(secret_key), 'encrypted': True,
             })
         return instance

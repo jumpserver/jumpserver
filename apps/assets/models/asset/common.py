@@ -172,7 +172,7 @@ class Protocol(models.Model):
 
 class JSONFilterMixin:
     @staticmethod
-    def get_json_filter_attr_q(name, value, match):
+    def get_json_filter_attr_q(name: str, value: object, match: str) -> Q | None:
         """
         :param name: 属性名称
         :param value: 定义的结果
@@ -188,7 +188,7 @@ class JSONFilterMixin:
                 assets = Asset.objects.all()
                 for n in nodes:
                     children_pattern = Node.get_node_all_children_key_pattern(n.key)
-                    assets = assets.filter(nodes__key__regex=children_pattern)
+                    assets = assets.filter(nodes__key__iregex=children_pattern)
                 q = Q(id__in=assets.values_list('id', flat=True))
                 return q
             else:
@@ -439,6 +439,10 @@ class Asset(NodesRelationMixin, LabeledMixin, AbsConnectivity, JSONFilterMixin, 
         fake_node.is_node = False
         return fake_node
 
+    @property
+    def icon_url(self):
+        return self.platform.icon_url
+
     def get_icon_skin(self):
         if self.category == 'device':
             return 'switch'
@@ -468,6 +472,7 @@ class Asset(NodesRelationMixin, LabeledMixin, AbsConnectivity, JSONFilterMixin, 
                     'name': self.name,
                     'address': self.address,
                     'protocols': self.protocols,
+                    'icon_url': self.icon_url,
                 }
             }
         }

@@ -220,7 +220,7 @@ class NodeTaskCreateApi(generics.CreateAPIView):
         task = Task(id="0")
         return task
 
-    def perform_create(self, serializer):
+    def perform_create(self, serializer: serializers.NodeTaskSerializer) -> None:
         action = serializer.validated_data["action"]
         node = self.get_object()
         if action == "refresh_cache" and node is None:
@@ -231,5 +231,5 @@ class NodeTaskCreateApi(generics.CreateAPIView):
         if action == "refresh":
             task = update_node_assets_hardware_info_manual(node)
         else:
-            task = test_node_assets_connectivity_manual(node)
+            task = test_node_assets_connectivity_manual(node, serializer.recipient_ids)
         self.set_serializer_data(serializer, task)

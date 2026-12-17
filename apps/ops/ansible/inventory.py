@@ -6,12 +6,19 @@ import shlex
 import sys
 import tempfile
 from collections import defaultdict
+from collections.abc import Iterable
+from typing import TYPE_CHECKING
 
 from django.utils.translation import gettext as _
 
 from assets import const
 from assets.clickhouse import CLICKHOUSE_HTTP_PROTOCOL
 from .utils import escape_jinja2_syntax
+
+if TYPE_CHECKING:
+    from accounts.automations.verify_account.manager import PersonalCredentialAccount
+    from accounts.models import Account
+    from assets.models import Asset, Platform, PlatformAutomation, Protocol
 
 __all__ = ['JMSInventory']
 
@@ -151,13 +158,17 @@ class JMSInventory:
 
     @staticmethod
     def make_protocol_setting_vars(host, protocols):
-        spec = host['jms_asset'].get('spec_info', {})
+        asset = host['jms_asset']
+        spec = asset.get('spec_info', {})
+        if asset.get('type') == 'clickhouse' and spec.get('use_ssl'):
+            # The native module needs PEM contents before the host callback converts them to paths.
+            spec = {**spec, **escape_jinja2_syntax(asset.get('secret_info', {}))}
         options = {key: spec.get(key) for key in (
             'use_ssl', 'allow_invalid_cert', 'ca_cert', 'client_cert', 'client_key',
         ) if spec.get(key) is not None}
-        options['server_name'] = host['jms_asset'].get('origin_address', host['jms_asset']['address'])
+        options['server_name'] = asset.get('origin_address', asset['address'])
         options['tenant_mode'] = 'mysql'
-        host['jms_asset']['database_options'] = options
+        asset['database_options'] = options
         # 针对协议的特殊处理
         for p in protocols:
             if p.name == 'mysql':
@@ -211,6 +222,20 @@ class JMSInventory:
                 host['jms_asset']['mongodb_connection_options'] = [
                     connection_options
                 ]
+            if p.name == 'ldap':
+                setting = getattr(p, 'setting', {}) or {}
+                host['jms_asset']['ldap_security'] = (
+                    setting.get('security') or 'ldaps'
+                )
+                host['jms_asset']['ldap_allow_invalid_cert'] = bool(
+                    setting.get('allow_invalid_cert', False)
+                )
+                host['jms_asset']['ldap_tls_server_name'] = escape_jinja2_syntax(
+                    str(setting.get('tls_server_name') or '').strip()
+                )
+                host['jms_asset']['ldap_ca_cert'] = escape_jinja2_syntax(
+                    str(setting.get('ca_cert') or '').strip()
+                )
 
     def make_account_vars(self, host, asset, account, automation, protocol, platform, gateway, path_dir,
                           ansible_config):
@@ -291,6 +316,9 @@ class JMSInventory:
     def fill_ansible_config(ansible_config, protocol):
         if protocol.name in ('ssh', 'winrm', 'rdp'):
             ansible_config['ansible_connection'] = protocol.name
+        if protocol.name == 'ldap':
+            # LDAP methods run local Python modules; gateways tunnel the port.
+            ansible_config['ansible_connection'] = 'local'
         if protocol.name == 'winrm':
             if protocol.setting.get('use_ssl', False):
                 ansible_config['ansible_winrm_scheme'] = 'https'
@@ -301,11 +329,22 @@ class JMSInventory:
             ansible_config['ansible_winrm_connection_timeout'] = 120
         return ansible_config
 
-    def asset_to_host(self, asset, account, automation, protocols, platform, path_dir):
+    def asset_to_host(
+        self, asset: 'Asset', account: 'Account | PersonalCredentialAccount | None',
+        automation: 'PlatformAutomation', protocols: 'Iterable[Protocol]', platform: 'Platform', path_dir: str,
+    ) -> dict:
+        from accounts.const import SecretType
+
         name = re.sub(r'[ \[\]/]', '_', asset.name)
-        host = {'name': name}
+        host: dict = {'name': name}
         if account is None:
             host['error'] = _('No account available')
+            return host
+        if self.task_type == const.AutomationTypes.ping and (
+            account.secret_type == SecretType.SSH_CERTIFICATE
+            or (platform.su_enabled and account.su_from and account.su_from.secret_type == SecretType.SSH_CERTIFICATE)
+        ):
+            host['error'] = _('Asset connectivity tests do not currently support SSH certificate authentication.')
             return host
 
         try:
@@ -341,8 +380,8 @@ class JMSInventory:
         })
 
         self.make_protocol_setting_vars(host, protocols)
-        protocols = host['jms_asset']['protocols']
-        host['jms_asset'].update({f"{p['name']}_port": p['port'] for p in protocols})
+        host_protocols = host['jms_asset']['protocols']
+        host['jms_asset'].update({f"{p['name']}_port": p['port'] for p in host_protocols})
         if host['jms_account'] and tp == 'oracle':
             use_sysdba = (
                 account.privileged and

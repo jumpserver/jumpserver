@@ -9,49 +9,17 @@
     <title>{{ INTERFACE.login_title }}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     {% include '_head_css_js.html' %}
-    <link href="{% static 'css/login-style.css' %}" rel="stylesheet">
+    <link href="{% static 'css/login-style.css' %}?v=5" rel="stylesheet">
     <link href="{% static 'css/jumpserver.css' %}" rel="stylesheet">
 
     <style>
-        body {
-            box-sizing: border-box;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            width: 100vw;
-            height: 100vh;
-            background-color: #f3f3f3;
-            flex-direction: column;
-        }
-
-        .ukey-login-box {
-            background-color: #fff;
-            border-radius: 6px;
-            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
-            padding: 40px 50px 32px;
-            max-width: 420px;
-            width: 100%;
-            margin-top: auto;
-            margin-bottom: auto;
-        }
-
-        .ukey-login-box .logo-row {
-            text-align: center;
-            margin-bottom: 16px;
-        }
-
-        .ukey-login-box .logo-row img {
-            height: 48px;
-            width: 48px;
-        }
-
         .ukey-login-box h3 {
             text-align: center;
             font-weight: 400;
             font-size: 20px;
             color: #151515;
             margin-top: 0;
-            margin-bottom: 24px;
+            margin-bottom: var(--login-form-gap);
         }
 
         /* UKey status bar */
@@ -62,7 +30,7 @@
             padding: 8px 12px;
             border-radius: 4px;
             font-size: 13px;
-            margin-bottom: 20px;
+            margin-bottom: var(--login-form-gap);
             border: 1px solid transparent;
         }
 
@@ -124,27 +92,12 @@
             text-align: left;
         }
 
-        form label {
-            color: #737373;
-            font-size: 13px;
-            font-weight: normal;
-        }
-
-        .form-group {
-            margin-bottom: 20px;
-            margin-top: 0;
-        }
-
         .red-fonts {
             color: red;
         }
 
-        .form-group.has-error {
-            margin-bottom: 0;
-        }
-
         .challenge-box {
-            margin-bottom: 20px;
+            margin-bottom: var(--login-form-gap);
             padding: 10px 12px;
             background-color: #f7f7f7;
             border: 1px solid #e3e3e3;
@@ -162,10 +115,6 @@
             font-size: 13px;
             color: #555;
             word-break: break-all;
-        }
-
-        .btn-transparent {
-            width: 100%;
         }
 
         .btn-transparent:disabled {
@@ -186,15 +135,25 @@
     </style>
 </head>
 
-<body>
-<div class="ukey-login-box">
-    <div class="logo-row">
-        <img src="{{ INTERFACE.logo_logout }}" alt="Logo"/>
-    </div>
+<body class="gray-bg auth-page-layout">
+{% include '_auth_header_with_theme_switcher.html' %}
+<main class="auth-page-shell">
+<div class="ukey-login-box auth-page-card">
     <h3>{% trans "UKey Authentication" %}</h3>
 
     <!-- UKey status indicator -->
-    <div id="ukey-status-bar" class="ukey-status-bar ukey-status-loading">
+    <div id="ukey-status-bar" class="ukey-status-bar ukey-status-loading"
+         data-loading="{% trans 'Loading UKey SDK...' %}"
+         data-inserted="{% trans 'UKey connected' %}"
+         data-not-inserted="{% trans 'Please insert UKey' %}"
+         data-sdk-error="{% trans 'SDK unavailable' %}"
+         data-init-error="{% trans 'UKey SDK initialization failed' %}"
+         data-method-missing="{% trans 'UKey method not found' %}"
+         data-url-missing="{% trans 'The UKey SDK script URL is not configured.' %}"
+         data-step-failed="{% trans 'Authentication failed' %}"
+         data-pin-checking="{% trans 'Verifying PIN...' %}"
+         data-pin-ok="{% trans 'PIN verified' %}"
+         data-pin-fail="{% trans 'PIN verification failed' %}">
         <span class="ukey-dot"></span>
         <span id="ukey-status-text">{% trans "Loading UKey SDK..." %}</span>
     </div>
@@ -210,28 +169,29 @@
 
         {# username is auto-filled from UKey cert, display input is readonly #}
         <div class="form-group">
-            <input type="text" id="username-display" class="form-control"
+            <label for="username-display">{% trans "Username" %}</label>
+            <input type="text" id="username-display" class="form-control ukey-username-input"
                    placeholder="{% trans 'Insert UKey to auto-fetch' %}"
-                   readonly tabindex="-1"
-                   style="background-color:#f7f7f7; cursor:default; color:#555;">
+                   readonly tabindex="-1">
         </div>
         {# PIN is only used for client-side UKey verification, not submitted to backend #}
         <div class="form-group">
-            <input type="password" id="id_pin" class="form-control"
-                   placeholder="PIN" autocomplete="off">
+            <label for="id_pin">PIN</label>
+            <input type="password" id="id_pin" class="form-control" autocomplete="off">
         </div>
 
-        <div class="form-group">
-            <button type="submit" id="ukey-login-btn" class="btn btn-transparent" disabled>
-                {% trans "Login" %}
-            </button>
-        </div>
+        <button type="submit" id="ukey-login-btn" class="btn btn-transparent" disabled>
+            {% trans "Login" %}
+        </button>
+        {% include '_password_toggle.html' %}
     </form>
 
     <div class="other-login">
         <a href="{% url 'authentication:login' %}">{% trans "More login methods" %}</a>
     </div>
 </div>
+</main>
+{% include '_auth_footer.html' %}
 </body>
 {% include '_foot_js.html' %}
 
@@ -239,28 +199,12 @@
 (function () {
     'use strict';
 
-    /* ── i18n strings (rendered server-side) ───────────────── */
-    var MSG = {
-        loading:      '{% trans "Loading UKey SDK..." %}',
-        detecting:    '{% trans "Detecting UKey..." %}',
-        inserted:     '{% trans "UKey connected" %}',
-        notInserted:  '{% trans "Please insert UKey" %}',
-        sdkError:     '{% trans "SDK unavailable" %}',
-        initError:    '{% trans "UKey SDK initialization failed" %}',
-        pinChecking:  '{% trans "Verifying PIN..." %}',
-        pinOk:        '{% trans "PIN verified" %}',
-        pinFail:      '{% trans "PIN verification failed" %}',
-        signing:      '{% trans "Signing challenge code..." %}',
-        signFail:     '{% trans "Signing failed" %}',
-        certFail:     '{% trans "Failed to retrieve UKey cert" %}',
-        noCN:         '{% trans "No UKey cert detected, please contact administrator" %}'
-    };
-
     /* ── API URLs ───────────────────────────────────────────── */
     var API_CONFIG = '/api/v1/authentication/ukey/ukey-sdk-config/';
 
     /* ── DOM refs ───────────────────────────────────────────── */
     var statusBar  = document.getElementById('ukey-status-bar');
+    var MSG        = statusBar.dataset;
     var statusText = document.getElementById('ukey-status-text');
     var loginBtn   = document.getElementById('ukey-login-btn');
 
@@ -435,7 +379,7 @@
         /* ukey: SDK method call */
         var methodName = step.call;
         if (!methodName || typeof api[methodName] !== 'function') {
-            var notFoundErr = new Error('Method not found: ' + methodName);
+            var notFoundErr = new Error(MSG.methodMissing + ': ' + methodName);
             notFoundErr.step = step;
             return Promise.reject(notFoundErr);
         }
@@ -459,7 +403,7 @@
                 if (!evalCheck(step.check, checkCtx)) {
                     var msg = (typeof step.check === 'object' && step.check.message)
                         ? resolve(step.check.message, checkCtx)
-                        : (step.label || step.name || step.call || 'Step failed');
+                        : (step.label || step.name || step.call || MSG.stepFailed);
                     var err = new Error(msg);
                     err.isCheckFailure = true;
                     err.step = step;
@@ -504,7 +448,7 @@
 
             // 2. Fetch vendor SDK JS from config.api.ukey_sdk_script_url
             var jsUrl = ((sdkConfig.config || {}).api || {}).ukey_sdk_script_url || '';
-            if (!jsUrl) throw new Error(MSG.initError + ': ukey_sdk_script_url not configured');
+            if (!jsUrl) throw new Error(MSG.urlMissing);
             return fetch(jsUrl).then(function (r) {
                 if (!r.ok) throw new Error('sdk js ' + r.status);
                 return r.text();

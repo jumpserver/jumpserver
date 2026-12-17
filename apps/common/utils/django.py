@@ -121,10 +121,20 @@ def safe_next_url(next_url, request=None):
     return next_url
 
 
+def format_email_subject(subject, prefix=None):
+    if prefix is None:
+        prefix = settings.EMAIL_SUBJECT_PREFIX
+    prefix = str(prefix or '').rstrip()
+    subject = str(subject or '')
+    if not prefix:
+        return subject
+    return prefix + (' ' + subject.lstrip() if subject.strip() else '')
+
+
 def send_mail(subject, message, recipient=None, **kwargs):
     from django.core.mail import send_mail as django_send_mail
 
-    subject = (settings.EMAIL_SUBJECT_PREFIX or '') + subject
+    subject = format_email_subject(subject)
     from_email = settings.EMAIL_FROM or settings.EMAIL_HOST_USER
     recipient_list = [recipient] if isinstance(recipient, str) else recipient
 

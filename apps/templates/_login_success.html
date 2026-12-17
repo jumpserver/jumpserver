@@ -1,0 +1,5 @@
+{% load i18n %}
+{% url 'authentication:login' as login_url %}
+{% trans 'Returning to the login page in {seconds}s' as countdown_text %}
+{% trans 'Sign in now' as login_label %}
+{% include '_auth_countdown.html' with success=True heading=success_message interval=interval redirect_url=login_url countdown_text=countdown_text confirm_button=login_label only %}

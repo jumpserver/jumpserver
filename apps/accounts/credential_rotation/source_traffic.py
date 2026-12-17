@@ -57,7 +57,7 @@ def info(credential, rotation=None, now=None):
 
 @transaction.atomic
 def start_if_ready(credential, rotation=None, now=None):
-    credential = ApplicationCredential.objects.select_for_update(of=('self',)).select_related(
+    credential = ApplicationCredential.objects.select_for_update().prefetch_related(
         'active_account',
     ).get(pk=credential.pk)
     if credential.status != credential.Status.waiting_switch:
@@ -133,9 +133,9 @@ def record_secret_access(account):
     # Every successful fetch, including unchanged-revision SDK pulls, resets
     # the source-account observation window. The policy lock serializes it
     # with readiness checks and execution dispatch.
-    policies = list(ApplicationCredential.objects.select_for_update(of=('self',)).filter(
+    policies = list(ApplicationCredential.objects.select_for_update().filter(
         Q(account=account) | Q(alternate_account=account), mode='alternating_rotation',
-    ).select_related('account', 'alternate_account', 'active_account').order_by('id'))
+    ).prefetch_related('account', 'alternate_account', 'active_account').order_by('id'))
     for credential in policies:
         if credential.active_account_id != account.id and credential.status in (
             credential.Status.changing_secret, credential.Status.recovery_required,

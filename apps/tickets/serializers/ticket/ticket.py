@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 #
 from django.utils.translation import gettext
-from django.db.models import Prefetch
+from django.db.models import F, Prefetch
 from django.utils.translation import gettext_lazy as _
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from common.serializers.fields import LabeledChoiceField, ObjectRelatedField
@@ -11,7 +12,7 @@ from orgs.mixins.serializers import OrgResourceModelSerializerMixin
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from tickets.const import TicketType, TicketStatus, TicketState, TicketOrigin, TicketLevel, StepState
-from tickets.models import Ticket, TicketAssignee, Workflow
+from tickets.models import Ticket, TicketAssignee, TicketAttachment, Workflow
 from users.models import User
 from tickets.plugins import get_ticket_plugin, ticket_type_choices
 from tickets.workflow.const import NodeState
@@ -87,7 +88,7 @@ class TicketRequestItemsField(serializers.SerializerMethodField):
 
 
 class TicketSerializer(OrgResourceModelSerializerMixin):
-    applicant = ObjectRelatedField(read_only=True, attrs=('id', 'name', 'username'))
+    applicant = ObjectRelatedField(read_only=True, attrs=('id', 'name', 'username'), label=_('Applicant'))
     type = LabeledChoiceField(choices=TicketType.choices, read_only=True, label=_('Type'))
     status = LabeledChoiceField(
         choices=TicketStatus.choices, read_only=True,
@@ -113,13 +114,24 @@ class TicketSerializer(OrgResourceModelSerializerMixin):
         read_only=True, attrs=('id', 'name'), label=_('Ticket flow')
     )
 
-    workflow_instance = serializers.SerializerMethodField()
-    my_tasks = serializers.SerializerMethodField()
+    workflow_instance = serializers.SerializerMethodField(label=_('Workflow instance'))
+    my_tasks = serializers.SerializerMethodField(label=_('My tasks'))
     request_items = TicketRequestItemsField(label=_('Request parameters'))
-    execution_mode = serializers.SerializerMethodField()
-    result = serializers.SerializerMethodField()
-    source_ticket = serializers.SerializerMethodField()
-    reapply_action = serializers.SerializerMethodField()
+    execution_mode = serializers.SerializerMethodField(label=_('Execution mode'))
+    result = serializers.SerializerMethodField(label=_('Result'))
+    source_ticket = serializers.SerializerMethodField(label=_('Source ticket'))
+    reapply_action = serializers.SerializerMethodField(label=_('Reapply action'))
+    attachments = serializers.SerializerMethodField(label=_('Attachments'))
+
+    def get_attachments(self, obj):
+        view = self.context.get('view')
+        if view and view.action not in ('list', 'retrieve', 'open'):
+            return []
+        return [{
+            'id': str(record.pk), 'name': record.name, 'size': record.size,
+            'content_type': record.content_type, 'expires_at': record.expires_at,
+            'expired': record.expired,
+        } for record in obj.attachments.all()]
 
     def get_reapply_action(self, obj):
         view = self.context.get('view')
@@ -189,9 +201,14 @@ class TicketSerializer(OrgResourceModelSerializerMixin):
             'serial_num', 'process_map', 'approval_step', 'type',
             'state', 'applicant', 'status', 'origin', 'date_created',
             'date_updated', 'org_name', 'rel_snapshot', 'workflow_instance', 'my_tasks',
-            'request_data', 'request_items', 'execution_mode', 'result', 'source_ticket', 'reapply_action', 'login_asset_connections'
+            'request_data', 'request_items', 'execution_mode', 'result', 'source_ticket', 'reapply_action', 'login_asset_connections',
+            'attachments',
         ]
         fields = fields_small + fields_m2m + read_only_fields
+        fields_unexport = [
+            'workflow_instance', 'my_tasks', 'request_data', 'execution_mode',
+            'result', 'source_ticket', 'reapply_action', 'attachments',
+        ]
         extra_kwargs = {}
 
     def __init__(self, *args, **kwargs):
@@ -208,6 +225,7 @@ class TicketSerializer(OrgResourceModelSerializerMixin):
         tp.choices = choices.items()
 
     @staticmethod
+    @extend_schema_field(serializers.ListField(child=serializers.DictField()))
     def get_login_asset_connections(instance):
         if instance.type != TicketType.login_asset_confirm:
             return []
@@ -232,14 +250,14 @@ class TicketSerializer(OrgResourceModelSerializerMixin):
                         },
                         'account': ticket.request_data.get('apply_login_account', ''), 'reason': ticket.comment or '',
                     }]
-                tokens = {str(token.pk): token for token in ticket.connection_tokens.select_related('asset')}
+                candidates = ticket.connection_tokens.filter(user_id=ticket.applicant_id).select_related('asset')
+                tokens = {str(token.pk): token for token in candidates}
         rows = []
         for entry in entries:
             token = tokens.get(entry.get('token_id'))
             if token and (
-                    str(token.asset_id) != entry.get('asset_id')
+                    str(token.asset.pk) != entry.get('asset_id')
                     or (token.acl_context or {}).get('username') != entry.get('account')
-                    or str(token.user_id) != str(ticket.applicant_id)
             ):
                 token = None
             if 'reason' not in entry and not token:
@@ -259,6 +277,7 @@ class TicketSerializer(OrgResourceModelSerializerMixin):
                 # An old shared ticket's comment contains every connection's reason.
                 # Only its exact token may provide a missing per-connection reason.
                 'reason': entry.get('reason', reason),
+                **{key: entry[key] for key in ('protocol', 'connect_method') if key in entry},
             })
         return rows
 
@@ -270,6 +289,8 @@ class TicketSerializer(OrgResourceModelSerializerMixin):
                 'ticket_steps__ticket_assignees',
                 queryset=ticket_assignees,
             ),
+            # Visible tickets can belong to different organizations on the same page.
+            Prefetch('attachments', queryset=TicketAttachment._base_manager.filter(org_id=F('ticket__org_id'))),
             'cc_users', 'beneficiaries',
         )
 
@@ -284,6 +305,14 @@ class TicketApplySerializer(TicketSerializer):
     workflow_id = serializers.UUIDField(required=True, write_only=True, label=_('Workflow'))
     org_id = serializers.CharField(required=True, max_length=36, label=_("Organization"))
     applicant = serializers.UUIDField(required=False, source='applicant_id')
+    attachments = serializers.ListField(
+        child=serializers.FileField(max_length=255), max_length=5,
+        required=False, write_only=True, label=_('Attachments'),
+    )
+
+    def validate_attachments(self, files):
+        from tickets.attachments import validate_attachments
+        return validate_attachments(files)
 
     class Meta(TicketSerializer.Meta):
         fields = TicketSerializer.Meta.fields + ['workflow_id']

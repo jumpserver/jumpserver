@@ -2,13 +2,13 @@ from contextlib import contextmanager
 
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
-from django.utils.functional import cached_property
+from django.utils.functional import Promise, cached_property
 from django.utils.translation import gettext_lazy as _, override
 
 from common.db.models import JMSBaseModel
 from orgs.mixins.models import JMSOrgBaseModel
 from tickets.plugins import ticket_type_choices
-from tickets.workflow.const import NodeType
+from tickets.workflow.const import NodeType, WorkflowStatus
 
 __all__ = ['Workflow', 'WorkflowVersion', 'WorkflowNode', 'WorkflowEdge']
 
@@ -17,6 +17,7 @@ class Workflow(JMSOrgBaseModel):
     name = models.CharField(max_length=128, verbose_name=_('Name'))
     type = models.CharField(max_length=64, choices=ticket_type_choices, verbose_name=_('Type'))
     enabled = models.BooleanField(default=False, verbose_name=_('Enabled'))
+    archived = models.BooleanField(default=False, db_default=False, editable=False, verbose_name=_('Archived'))
     is_system = models.BooleanField(default=False, editable=False)
     active_version = models.ForeignKey(
         'WorkflowVersion', null=True, blank=True, on_delete=models.PROTECT,
@@ -28,7 +29,7 @@ class Workflow(JMSOrgBaseModel):
 
     class Meta:
         verbose_name = _('Approval workflow')
-        default_permissions = ('add', 'change', 'view')
+        default_permissions = ('add', 'change', 'delete', 'view')
         permissions = [('apply_assetforothers', _('Apply for asset access on behalf of another user'))]
         ordering = ['name', 'id']
         constraints = [
@@ -39,11 +40,17 @@ class Workflow(JMSOrgBaseModel):
         return str(self.display_name)
 
     @property
+    def status(self):
+        if self.archived:
+            return WorkflowStatus.archived
+        return WorkflowStatus.enabled if self.enabled else WorkflowStatus.disabled
+
+    @property
     def requires_acl_reviewers(self):
         return bool(self.active_version_id and self.active_version.acl_reviewer_keys)
 
     @property
-    def display_name(self):
+    def display_name(self) -> str | Promise:
         if self.is_system and self.created_by == 'Legacy ticket import':
             return _('Legacy ticket approval')
         if self.is_system:
@@ -51,16 +58,17 @@ class Workflow(JMSOrgBaseModel):
                 return _('Combined approval workflow')
             if self.name.startswith(f'ACL {self.type} '):
                 return self.get_type_display()
-        if self.created_by in ('System', 'Legacy workflow import'):
-            with override(None):
-                source_name = str(self.get_type_display())
-            with override('en'):
-                default_name = str(self.get_type_display())
-            if self.name in (source_name, default_name):
-                return self.get_type_display()
+        with override(None):
+            source_name = str(self.get_type_display())
+        with override('en'):
+            default_name = str(self.get_type_display())
+        if self.name in (source_name, default_name):
+            return self.get_type_display()
         return self.name
 
     def node_display_name(self, node):
+        if node.type == 'end' and node.key == 'end' and node.name == 'end':
+            return _('End')
         if self.is_system and node.type == 'approval' and node.name == 'Review':
             if self.name.startswith(f'ACL {self.type} ') and node.key == 'review':
                 return _('Review')
@@ -99,7 +107,7 @@ class Workflow(JMSOrgBaseModel):
         with tmp_to_root_org():
             local = cls.objects.filter(org_id=org_id, is_system=False)
             inherited = cls.objects.filter(org_id=Organization.ROOT_ID)
-            for ticket_type, name in local.values_list('type', 'name'):
+            for ticket_type, name in local.filter(archived=False).values_list('type', 'name'):
                 inherited = inherited.exclude(type=ticket_type, name__iexact=name)
             return local | inherited
 
@@ -165,7 +173,7 @@ class DefinitionModel(JMSBaseModel):
 
 
 class WorkflowVersion(DefinitionModel):
-    workflow = models.ForeignKey(Workflow, on_delete=models.PROTECT, related_name='versions')
+    workflow = models.ForeignKey(Workflow, on_delete=models.CASCADE, related_name='versions')
     number = models.PositiveIntegerField()
     published_at = models.DateTimeField(null=True, editable=False)
 

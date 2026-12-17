@@ -27,6 +27,9 @@ class CredentialTestCase(TestCase):
             username='credential-admin', password='password',
             name='Credential admin', email='credential-admin@example.com',
         )
+        # MySQL checks FKs immediately, before create_superuser() saves the user.
+        # TestCase doesn't commit the callback that normally repairs the role binding.
+        self.admin.system_roles.add_role_system_admin()
         self.platform = Platform.objects.create(
             name='CredentialTestPostgreSQL',
             category=Category.DATABASE,

@@ -16,14 +16,10 @@ __all__ = ['CheckAccountAutomation', 'AccountRisk', 'RiskChoice', 'CheckAccountE
 
 class CheckAccountAutomation(AccountBaseAutomation):
     engines = models.JSONField(default=list, verbose_name=_('Engines'))
-    recipients = models.ManyToManyField('users.User', verbose_name=_("Recipient"), blank=True)
 
-    def to_attr_json(self):
+    def to_attr_json(self) -> dict[str, object]:
         attr_json = super().to_attr_json()
-        attr_json.update({
-            'engines': self.engines,
-            'recipients': [str(user.id) for user in self.recipients.all()]
-        })
+        attr_json['engines'] = self.engines
         return attr_json
 
     def save(self, *args, **kwargs):

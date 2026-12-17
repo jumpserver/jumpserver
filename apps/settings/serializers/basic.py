@@ -1,6 +1,10 @@
+from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
+from common.utils.mcp import get_mcp_authorization_server
+from jumpserver.conf import Config
 from orgs.models import Organization
 
 
@@ -24,18 +28,28 @@ class BasicSettingSerializer(serializers.Serializer):
     )
     HELP_DOCUMENT_URL = serializers.URLField(
         required=False, allow_blank=True, allow_null=True, label=_("Document URL"),
+        default=Config.defaults['HELP_DOCUMENT_URL'],
         help_text=_('Document URL refers to the address in the top navigation bar Help - Document')
     )
     HELP_SUPPORT_URL = serializers.URLField(
         required=False, allow_blank=True, allow_null=True, label=_("Support URL"),
+        default=Config.defaults['HELP_SUPPORT_URL'],
         help_text=_('Support URL refers to the address in the top navigation bar Help - Support')
     )
 
     @staticmethod
     def validate_SITE_URL(s):
         if not s:
-            return 'http://127.0.0.1'
-        return s.strip('/')
+            s = 'http://127.0.0.1'
+        s = s.strip('/')
+        if settings.MCP_ENABLED:
+            try:
+                get_mcp_authorization_server(s)
+            except ImproperlyConfigured as exc:
+                raise serializers.ValidationError(
+                    _('Agent MCP requires an HTTP or HTTPS Site URL.')
+                ) from exc
+        return s
 
     @staticmethod
     def validate_GLOBAL_ORG_DISPLAY_NAME(s):

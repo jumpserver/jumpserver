@@ -7,6 +7,7 @@ from orgs.utils import tmp_to_org
 from tickets.workflow.approvers import available_users, user_snapshot
 from tickets.workflow.context import snapshot_assets, snapshot_accounts
 from tickets.workflow.errors import WorkflowConfigurationError
+from .resources import protocol_options, validate_protocols
 
 
 def requested_users(ticket):
@@ -39,6 +40,9 @@ def build_context(ticket):
         raise WorkflowConfigurationError(gettext('Select existing assets and accounts before submitting the request.'))
     if not date_start or not date_expired or date_expired <= date_start:
         raise WorkflowConfigurationError(gettext('A valid access period is required.'))
+    if 'apply_protocols' in data:
+        validate_protocols(data['apply_protocols'], protocol_options(ids)['available_protocols'])
+        context['request']['protocols'] = data['apply_protocols']
     context['nodes'] = [{'id': str(n.pk), 'name': n.value} for n in nodes]
     users = requested_users(ticket)
     context['accounts'] = []
@@ -93,8 +97,8 @@ def on_approved(instance, ticket):
     ids = (legacy.get('apply_assets', []) if legacy is not None
            else [asset['id'] for asset in data['assets']])
     with tmp_to_org(instance.org_id):
-        assets = Asset.objects.filter(pk__in=ids, org_id=instance.org_id)
-        if assets.count() != len(ids):
+        assets = list(Asset.objects.select_for_update().filter(pk__in=ids, org_id=instance.org_id).order_by('pk'))
+        if len(assets) != len(ids):
             raise WorkflowConfigurationError(gettext('A requested asset was deleted or moved. Submit a new request.'))
         if legacy is not None:
             nodes = Node.objects.filter(
@@ -114,6 +118,9 @@ def on_approved(instance, ticket):
             'comment': f'Ticket {ticket.serial_num}: {ticket.title}',
             'created_by': requested['permission_name'],
         }
+        if 'protocols' in requested:
+            validate_protocols(requested['protocols'], protocol_options(ids)['available_protocols'])
+            attrs['protocols'] = requested['protocols']
         if attrs['date_expired'] <= timezone.now():
             raise WorkflowConfigurationError(gettext('The requested access period has already expired.'))
         sync_expire_soon_notice(None, attrs, allow_past=True, disable_if_past=True)

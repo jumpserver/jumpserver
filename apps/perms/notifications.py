@@ -1,9 +1,9 @@
 from django.template.loader import render_to_string
-from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from common.utils import reverse as js_reverse
 from notifications.notifications import UserMessage
+from notifications.rendering import notification_time
 
 
 class AssetPermissionWillExpireSoonUserMsg(UserMessage):
@@ -17,7 +17,7 @@ class AssetPermissionWillExpireSoonUserMsg(UserMessage):
             'name': self.user.name,
             'permission_name': self.permission.name,
             'org_name': self.permission.org.name,
-            'date_expired': timezone.localtime(self.permission.date_expired),
+            'date_expired': notification_time(self.permission.date_expired),
             'renewal_links': renewal_links(self.user, [self.permission]),
         }
         message = render_to_string('perms/_msg_asset_permission_expire_soon.html', context)

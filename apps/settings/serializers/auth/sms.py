@@ -1,6 +1,9 @@
+from string import Formatter
+
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
+from rest_framework.exceptions import MethodNotAllowed
 
 from common.sdk.sms import BACKENDS
 from common.serializers.fields import EncryptedField, PhoneField
@@ -10,6 +13,8 @@ __all__ = [
     'BaseSMSSettingSerializer',
     'SMSSettingSerializer', 'AlibabaSMSSettingSerializer', 'TencentSMSSettingSerializer',
     'HuaweiSMSSettingSerializer', 'CMPP2SMSSettingSerializer', 'CustomSMSSettingSerializer',
+    'SMS_PROVIDER_SERIALIZERS', 'SMS_FIELD_PROVIDERS', 'SMSServicesReadSerializer',
+    'sms_service_serializer',
 ]
 
 
@@ -77,7 +82,9 @@ class CMPP2SMSSettingSerializer(BaseSMSSettingSerializer):
     CMPP2_PORT = serializers.IntegerField(default=7890, label=_('Port'))
     CMPP2_SP_ID = serializers.CharField(max_length=128, required=True, label=_('Enterprise code'))
     CMPP2_SP_SECRET = EncryptedField(max_length=256, required=False, label=_('Shared secret'))
-    CMPP2_SRC_ID = serializers.CharField(max_length=256, required=False, label=_('Original number'))
+    CMPP2_SRC_ID = serializers.CharField(
+        max_length=256, required=False, allow_blank=True, label=_('Original number')
+    )
     CMPP2_SERVICE_ID = serializers.CharField(max_length=256, required=True, label=_('Business type'))
     CMPP2_VERIFY_SIGN_NAME = serializers.CharField(max_length=256, required=True, label=_('Signature'))
     CMPP2_VERIFY_TEMPLATE_CODE = serializers.CharField(
@@ -88,8 +95,14 @@ class CMPP2SMSSettingSerializer(BaseSMSSettingSerializer):
     )
 
     def validate(self, attrs):
-        sign_name = attrs.get('CMPP2_VERIFY_SIGN_NAME', '')
-        template_code = attrs.get('CMPP2_VERIFY_TEMPLATE_CODE', '')
+        template_fields = {'CMPP2_VERIFY_SIGN_NAME', 'CMPP2_VERIFY_TEMPLATE_CODE'}
+        if self.partial and template_fields.isdisjoint(attrs):
+            return attrs
+        previous = self.instance or {}
+        sign_name = attrs.get('CMPP2_VERIFY_SIGN_NAME', previous.get('CMPP2_VERIFY_SIGN_NAME')) or ''
+        template_code = attrs.get(
+            'CMPP2_VERIFY_TEMPLATE_CODE', previous.get('CMPP2_VERIFY_TEMPLATE_CODE')
+        ) or ''
         if template_code.find('{code}') == -1:
             raise serializers.ValidationError(_('The template needs to contain {code}'))
         if len(sign_name + template_code) > 65:
@@ -105,20 +118,75 @@ class CustomSMSSettingSerializer(BaseSMSSettingSerializer):
 
     CUSTOM_SMS_URL = serializers.URLField(required=True, label=_("URL"))
     CUSTOM_SMS_API_PARAMS = serializers.JSONField(
-        label=_('Parameters'), default={'phone_number': '{phone_number}', 'code': '{code}'}
+        label=_('Parameters'), default={'phone_numbers': '{phone_numbers}', 'code': '{code}'}
     )
     CUSTOM_SMS_REQUEST_METHOD = serializers.ChoiceField(
         default=RequestType.get, choices=RequestType.choices, label=_("Request method")
     )
 
-    def validate(self, attrs):
-        need_params = {'{phone_numbers}', '{code}'}
-        params = attrs.get('CUSTOM_SMS_API_PARAMS', {})
-        # 这里用逗号分隔是保证需要的参数必须是完整的，不能分开在不同的参数中首位相连
-        params_string = ','.join(params.values())
-        for param in need_params:
-            if param not in params_string:
-                raise serializers.ValidationError(
-                _('The value in the parameter must contain %s') % ','.join(need_params)
+    def validate_CUSTOM_SMS_API_PARAMS(self, params):
+        if not isinstance(params, dict):
+            raise serializers.ValidationError(_('A JSON object is required.'))
+        if not all(isinstance(value, str) for value in params.values()):
+            raise serializers.ValidationError(_('Invalid data type'))
+        try:
+            formatter = Formatter()
+            fields = {
+                field for value in params.values()
+                for _, field, _, _ in formatter.parse(value) if field is not None
+            }
+        except ValueError:
+            raise serializers.ValidationError(_('Invalid data'))
+        if fields != {'phone_numbers', 'code'}:
+            raise serializers.ValidationError(
+                _('The value in the parameter must contain %s') % '{phone_numbers}, {code}'
             )
-        return attrs
+        return params
+
+
+SMS_PROVIDER_SERIALIZERS = {
+    BACKENDS.ALIBABA: AlibabaSMSSettingSerializer,
+    BACKENDS.TENCENT: TencentSMSSettingSerializer,
+    BACKENDS.HUAWEI: HuaweiSMSSettingSerializer,
+    BACKENDS.CMPP2: CMPP2SMSSettingSerializer,
+    BACKENDS.CUSTOM: CustomSMSSettingSerializer,
+    BACKENDS.CUSTOM_FILE: BaseSMSSettingSerializer,
+}
+
+
+class SMSServicesReadSerializer(SMSSettingSerializer):
+    """Field metadata and readable settings for switching providers within one form."""
+
+    def get_fields(self):
+        fields = super().get_fields()
+        for provider_serializer in SMS_PROVIDER_SERIALIZERS.values():
+            fields.update(provider_serializer().get_fields())
+        return fields
+
+    def to_internal_value(self, data):
+        raise MethodNotAllowed(self.context['request'].method)
+
+
+# Compose the existing DRF field declarations and validation paths for the
+# selected provider only. Write-only fields retain their encryption semantics.
+class SMSGeneralFormSerializer(SMSSettingSerializer, BaseSMSSettingSerializer):
+    pass
+
+
+_SMS_FORM_SERIALIZERS = {
+    name: type(f'{provider.__name__}Form', (SMSSettingSerializer, provider), {})
+    for name, provider in SMS_PROVIDER_SERIALIZERS.items()
+}
+SMS_FIELD_PROVIDERS = {
+    field: name
+    for name, provider in SMS_PROVIDER_SERIALIZERS.items()
+    for field in provider().get_fields() if field != 'SMS_TEST_PHONE'
+}
+
+
+def sms_service_serializer(backend, data):
+    selected = _SMS_FORM_SERIALIZERS.get(backend, SMSGeneralFormSerializer)
+    unexpected = {key for key in data if key in SMS_FIELD_PROVIDERS and SMS_FIELD_PROVIDERS[key] != backend}
+    if unexpected:
+        raise serializers.ValidationError({field: _('Invalid SMS platform') for field in unexpected})
+    return selected

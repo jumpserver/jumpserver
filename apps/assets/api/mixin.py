@@ -173,6 +173,7 @@ class SerializeToTreeNodeMixin:
                     'type': 'asset',
                     'data': {
                         'platform_type': platform.type,
+                        'icon_url': asset.icon_url,
                         'org_name': asset.org_name,
                         'sftp': asset.id in sftp_asset_ids,
                         'name': asset.name,

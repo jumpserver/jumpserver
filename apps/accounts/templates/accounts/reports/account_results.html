@@ -3,34 +3,39 @@
     <div class="metric"><span class="metric-label">{% trans 'Success accounts' %}</span><strong class="metric-value success">{{ summary.ok_accounts|default:0 }}</strong></div>
     <div class="metric"><span class="metric-label">{% trans 'Failed accounts' %}</span><strong class="metric-value failed">{{ summary.fail_accounts|default:0 }}</strong></div>
     <div class="metric"><span class="metric-label">{% trans 'Unverified accounts' %}</span><strong class="metric-value unverified">{{ summary.unverified_accounts|default:0 }}</strong></div>
+    {% if summary.skipped_accounts %}
+    <div class="metric"><span class="metric-label">{% trans 'Skipped accounts' %}</span><strong class="metric-value unverified">{{ summary.skipped_accounts }}</strong></div>
+    {% endif %}
 </section>
 {% include 'accounts/reports/asset_summary.html' %}
 
 <section class="report-section">
     <h2>{% trans 'Execution results' %}</h2>
-    {% with failures=result.fail_accounts|length unverified=result.unverified_accounts|length %}
-    {% with has_errors=failures|add:unverified %}
+    {% with failures=result.fail_accounts|length unverified=result.unverified_accounts|length skipped=result.skipped_accounts|length assets=result.skipped_assets|length %}
+    {% with has_details=failures|add:unverified|add:skipped|add:assets %}
     <table>
         <colgroup>
-            <col{% if has_errors %} class="asset-column"{% endif %}>
-            <col{% if has_errors %} class="account-column"{% endif %}>
+            <col{% if has_details %} class="asset-column"{% endif %}>
+            <col{% if has_details %} class="account-column"{% endif %}>
             <col class="status-column">
-            {% if has_errors %}<col>{% endif %}
+            {% if has_details %}<col>{% endif %}
         </colgroup>
         <thead>
             <tr>
                 <th scope="col">{% trans 'Asset' %}</th>
                 <th scope="col">{% trans 'Username' %}</th>
                 <th scope="col">{% trans 'Status' %}</th>
-                {% if has_errors %}<th scope="col">{% trans 'Error' %}</th>{% endif %}
+                {% if has_details %}<th scope="col">{% if skipped or assets %}{% trans 'Reason' %}{% else %}{% trans 'Error' %}{% endif %}</th>{% endif %}
             </tr>
         </thead>
         <tbody>
             {% include 'accounts/reports/account_rows.html' with accounts=result.fail_accounts tone='failed' label=_('Failed') %}
             {% include 'accounts/reports/account_rows.html' with accounts=result.unverified_accounts tone='unverified' label=_('Unverified') %}
+            {% include 'accounts/reports/account_rows.html' with accounts=result.skipped_accounts tone='unverified' label=_('Skipped') %}
+            {% include 'accounts/reports/account_rows.html' with accounts=result.skipped_assets tone='unverified' label=_('Skipped') %}
             {% include 'accounts/reports/account_rows.html' with accounts=result.ok_accounts tone='success' label=_('Success') %}
-            {% if not result.fail_accounts and not result.unverified_accounts and not result.ok_accounts %}
-                <tr><td class="empty" colspan="{% if has_errors %}4{% else %}3{% endif %}">{% trans 'No execution details' %}</td></tr>
+            {% if not has_details and not result.ok_accounts %}
+                <tr><td class="empty" colspan="3">{% trans 'No execution details' %}</td></tr>
             {% endif %}
         </tbody>
     </table>

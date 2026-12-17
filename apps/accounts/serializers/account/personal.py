@@ -22,6 +22,10 @@ from common.serializers.fields import EncryptedField, LabeledChoiceField, Object
 from orgs.utils import current_org, tmp_to_org
 
 
+class PersonalCredentialSecretSerializer(serializers.Serializer):
+    secret = serializers.CharField(read_only=True, label=_('Secret'))
+
+
 class PersonalAssetCredentialSerializer(CommonModelSerializer):
     asset = ObjectRelatedField(
         queryset=Asset.objects, attrs=('id', 'name', 'address'),

@@ -2,8 +2,14 @@ from uuid import uuid4
 
 from django.conf import settings
 from django.core.cache import cache
+from django.http import HttpResponse
+from django.utils.translation import gettext as _
 from drf_spectacular.utils import extend_schema
+from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.generics import ListAPIView, CreateAPIView
+from rest_framework.parsers import JSONParser
+from rest_framework.renderers import JSONRenderer
 from rest_framework.views import Response
 from rest_framework_bulk.generics import BulkModelViewSet
 
@@ -15,6 +21,8 @@ from ..serializers import (
     SecurityBlockIPSerializer, SecurityUnlockIPSerializer,
     SecurityUnlockIPResultSerializer, LeakPasswordPSerializer,
 )
+from ..serializers.weak_passwords import WeakPasswordImportErrorReportSerializer
+from ..weak_passwords import render_import_errors
 
 
 class BlockIPSecurityAPI(ListAPIView):
@@ -84,6 +92,62 @@ class LeakPasswordViewSet(BulkModelViewSet, RenderToJsonMixin):
     }
     queryset = LeakPasswords.objects.none()
     search_fields = ['password']
+
+    def handle_exception(self, exc):
+        response = super().handle_exception(exc)
+        if isinstance(exc, ValidationError) and isinstance(exc.detail, list):
+            # Keep indexed field messages, but expose uniqueness independently
+            # of their translation so importers can count duplicates separately.
+            codes = exc.get_codes()
+            for item, item_codes in zip(response.data, codes):
+                if (
+                    isinstance(item, dict) and isinstance(item_codes, dict)
+                    and set(item_codes) == {'password'}
+                    and item_codes['password']
+                    and all(code == 'unique' for code in item_codes['password'])
+                ):
+                    item['code'] = 'unique'
+        return response
+
+    @action(methods=['post', 'put'], detail=False, url_path='render-to-json')
+    def render_to_json(self, request, *args, **kwargs):
+        rows = request.data
+        if (
+            not isinstance(rows, (list, tuple)) or not rows
+            or not all(isinstance(row, dict) and 'password' in row for row in rows)
+        ):
+            raise ValidationError(_('Request file format may be wrong'))
+        # Failed-import reports include row numbers and reasons. Only passwords
+        # are importable; auxiliary columns must not enter validation or writes.
+        pairs = getattr(request, 'jms_context', {}).get('column_title_field_pairs', ())
+        return Response({
+            'title': [(title, field) for title, field in pairs if field == 'password'],
+            'data': [{'password': row['password']} for row in rows],
+        })
+
+    @action(
+        methods=['post'], detail=False, url_path='import-errors',
+        serializer_class=WeakPasswordImportErrorReportSerializer,
+        parser_classes=[JSONParser], renderer_classes=[JSONRenderer],
+    )
+    def import_errors(self, request, *args, **kwargs):
+        serializer = WeakPasswordImportErrorReportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        # This report contains client-supplied failed input only. It does not
+        # query the dictionary or change its existing export limits.
+        file_format = serializer.validated_data['format']
+        content = render_import_errors(serializer.validated_data['rows'], file_format)
+        content_types = {
+            'csv': 'text/csv; charset=utf-8',
+            'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        }
+        response = HttpResponse(
+            content, content_type=content_types[file_format],
+        )
+        response['Content-Disposition'] = (
+            f'attachment; filename="weak-password-import-errors.{file_format}"'
+        )
+        return response
 
     def get_object(self):
         pk = self.kwargs.get('pk')

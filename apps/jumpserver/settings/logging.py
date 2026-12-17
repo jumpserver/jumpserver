@@ -3,6 +3,7 @@
 import os
 
 from ..const import PROJECT_DIR, CONFIG
+from ..rewriting.logging import build_syslog_handler_config
 
 LOG_DIR = os.path.join(PROJECT_DIR, 'data', 'logs')
 JUMPSERVER_LOG_FILE = os.path.join(LOG_DIR, 'jumpserver.log')
@@ -131,14 +132,6 @@ if CONFIG.DEBUG_DEV:
 
 SYSLOG_ENABLE = CONFIG.SYSLOG_ENABLE
 
-if CONFIG.SYSLOG_ADDR != '' and len(CONFIG.SYSLOG_ADDR.split(':')) == 2:
-    host, port = CONFIG.SYSLOG_ADDR.split(':')
-    LOGGING['handlers']['syslog'].update({
-        'class': 'logging.handlers.SysLogHandler',
-        'facility': CONFIG.SYSLOG_FACILITY,
-        'address': (host, int(port)),
-        'socktype': CONFIG.SYSLOG_SOCKTYPE,
-    })
+LOGGING['handlers']['syslog'].update(build_syslog_handler_config(CONFIG))
 
-if not os.path.isdir(LOG_DIR):
-    os.makedirs(LOG_DIR, mode=0o755)
+os.makedirs(LOG_DIR, mode=0o755, exist_ok=True)

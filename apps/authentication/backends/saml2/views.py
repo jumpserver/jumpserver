@@ -50,19 +50,13 @@ class PrepareRequestMixin:
 
     @staticmethod
     def get_idp_settings():
+        source = settings.SAML2_IDP_METADATA_SOURCE
         idp_metadata_xml = settings.SAML2_IDP_METADATA_XML
         idp_metadata_url = settings.SAML2_IDP_METADATA_URL
         logger.debug('Start getting IDP configuration')
 
-        xml_idp_settings = None
-        try:
-            if idp_metadata_xml.strip():
-                xml_idp_settings = IdPMetadataParse.parse(idp_metadata_xml)
-        except Exception as err:
-            logger.warning('Failed to get IDP Metadata XML settings, error: %s', str(err))
-
-        url_idp_settings = None
-        if idp_metadata_url.strip():
+        idp_settings = None
+        if source in ('', 'url') and idp_metadata_url.strip():
             try:
                 with create_http_session(
                     settings.SAML2_IDP_METADATA_CERT_VERIFY_MODE,
@@ -72,7 +66,7 @@ class PrepareRequestMixin:
                         idp_metadata_url, timeout=SAML2_METADATA_HTTP_TIMEOUT
                     )
                     response.raise_for_status()
-                    url_idp_settings = IdPMetadataParse.parse(response.content)
+                    idp_settings = IdPMetadataParse.parse(response.content)
             except TLSConfigurationError:
                 logger.error('SAML2 Metadata TLS configuration is invalid')
             except Exception as err:
@@ -81,9 +75,14 @@ class PrepareRequestMixin:
                     type(err).__name__
                 )
 
-        idp_settings = url_idp_settings or xml_idp_settings
+        # Legacy configurations may have both sources and use XML as a fallback.
+        if not idp_settings and source in ('', 'xml') and idp_metadata_xml.strip():
+            try:
+                idp_settings = IdPMetadataParse.parse(idp_metadata_xml)
+            except Exception as err:
+                logger.warning('Failed to get IDP Metadata XML settings, error: %s', str(err))
 
-        if idp_settings is None:
+        if not idp_settings:
             msg = 'Unable to resolve IDP settings. '
             tip = 'Please contact your administrator to check system settings,' \
                   'or login using other methods.'

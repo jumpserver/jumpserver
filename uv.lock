@@ -507,7 +507,7 @@ wheels = [
 
 [[package]]
 name = "azure-identity"
-version = "1.16.0"
+version = "1.16.1"
 source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
 dependencies = [
     { name = "azure-core" },
@@ -515,9 +515,9 @@ dependencies = [
     { name = "msal" },
     { name = "msal-extensions" },
 ]
-sdist = { url = "https://mirrors.aliyun.com/pypi/packages/cd/f1/25cba0d1f4ba1f9b9c799c4755400a3e577adcb1470cf5760fcd730b88e1/azure-identity-1.16.0.tar.gz", hash = "sha256:6ff1d667cdcd81da1ceab42f80a0be63ca846629f518a922f7317a7e3c844e1b" }
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/bb/1c/bd704075e555046e24b069157ca25c81aedb4199c3e0b35acba9243a6ca6/azure-identity-1.16.1.tar.gz", hash = "sha256:6d93f04468f240d59246d8afde3091494a5040d4f141cad0f49fc0c399d0d91e" }
 wheels = [
-    { url = "https://mirrors.aliyun.com/pypi/packages/0d/89/2ab156cfa44367e1449e87ff3be393732677b55ed35719cdc8c2f5dfc170/azure_identity-1.16.0-py3-none-any.whl", hash = "sha256:722fdb60b8fdd55fa44dc378b8072f4b419b56a5e54c0de391f644949f3a826f" },
+    { url = "https://mirrors.aliyun.com/pypi/packages/ef/c5/ca55106564d2044ab90614381368b3756690fb7e3ab04552e17f308e4e4f/azure_identity-1.16.1-py3-none-any.whl", hash = "sha256:8fb07c25642cd4ac422559a8b50d3e77f73dcc2bbfaba419d06d6c9d7cff6726" },
 ]
 
 [[package]]
@@ -1222,16 +1222,16 @@ wheels = [
 
 [[package]]
 name = "django"
-version = "5.2.17"
+version = "5.2.20"
 source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
 dependencies = [
     { name = "asgiref" },
     { name = "sqlparse" },
     { name = "tzdata", marker = "sys_platform == 'win32'" },
 ]
-sdist = { url = "https://mirrors.aliyun.com/pypi/packages/d5/d8/43e9d000519adceb189620b6869ff88031e046df91c2e9da72f8f6918399/django-5.2.17.tar.gz", hash = "sha256:9d4d93be539a18ab80d058eb515900e10951e04c537c5a6b394fc49528d3251f" }
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/f3/8d/6acf296dc3bbc421d0f6b763aea6921083ae531e1c9a2b6840c1c8f3ce21/django-5.2.20.tar.gz", hash = "sha256:37a2895b4039ad388ffc8fb62603aba497b0c2fe884eb40ead3e8ad7a3ccad57" }
 wheels = [
-    { url = "https://mirrors.aliyun.com/pypi/packages/df/f8/ce120525ca78f12b07daf65786679c5d0b54a75285a8958d3ae55e39da35/django-5.2.17-py3-none-any.whl", hash = "sha256:f04fb3b36ee119e1af4fa1d397d5fd6cf12700f49321e84d4f4c642c5b1973db" },
+    { url = "https://mirrors.aliyun.com/pypi/packages/57/23/f91e3911198229e639be6984c690dba7aef21c05f72390ebc5d517c01f8b/django-5.2.20-py3-none-any.whl", hash = "sha256:3b06f7a4843dea6bc14e33daf2044a40dc6df8c2105765ea03a29c64b61be0e0" },
 ]
 
 [[package]]
@@ -2134,12 +2134,6 @@ wheels = [
 ]
 
 [[package]]
-name = "ipip-ipdb"
-version = "1.6.1"
-source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
-sdist = { url = "https://mirrors.aliyun.com/pypi/packages/7a/11/ce5a155b2997ed3f622ad545e2c5c02a2b0bd886bbfdd98e63df33b50e22/ipip-ipdb-1.6.1.tar.gz", hash = "sha256:4f396f8f8b1a2fc7fe3c41e1b05b479aac9aa1bc310b5b0182dbaa5376dc0bb9" }
-
-[[package]]
 name = "ipy"
 version = "1.1"
 source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
@@ -2408,7 +2402,6 @@ dependencies = [
     { name = "gunicorn" },
     { name = "httpx" },
     { name = "hvac" },
-    { name = "ipip-ipdb" },
     { name = "ipy" },
     { name = "itsdangerous" },
     { name = "itypes" },
@@ -2436,6 +2429,7 @@ dependencies = [
     { name = "premailer" },
     { name = "psutil" },
     { name = "psycopg2-binary" },
+    { name = "py-ip2region" },
     { name = "pyasn1" },
     { name = "pycountry" },
     { name = "pycparser" },
@@ -2447,7 +2441,7 @@ dependencies = [
     { name = "pyfreerdp" },
     { name = "pyhcl" },
     { name = "pyhttpsig" },
-    { name = "pyjwkest" },
+    { name = "pyjwt", extra = ["crypto"] },
     { name = "pymongo" },
     { name = "pymssql" },
     { name = "pynacl" },
@@ -2524,7 +2518,6 @@ xpack = [
     { name = "python-keystoneclient" },
     { name = "python-novaclient" },
     { name = "qingcloud-sdk" },
-    { name = "requests-unixsocket" },
     { name = "sqlparse" },
     { name = "tencentcloud-sdk-python" },
     { name = "ucloud-sdk-python3" },
@@ -2542,7 +2535,7 @@ requires-dist = [
     { name = "ansible-core", url = "https://github.com/jumpserver-dev/ansible/archive/refs/tags/v2.16.18.6.zip" },
     { name = "ansible-runner", url = "https://github.com/jumpserver-dev/ansible-runner/archive/refs/tags/v2.4.0.2.zip" },
     { name = "asn1crypto", specifier = "==1.5.1" },
-    { name = "azure-identity", specifier = "==1.16.0" },
+    { name = "azure-identity", specifier = "==1.16.1" },
     { name = "azure-keyvault-secrets", specifier = "==4.9.0" },
     { name = "azure-storage-blob", specifier = "==12.17.0" },
     { name = "bcrypt", specifier = "==4.0.1" },
@@ -2559,7 +2552,7 @@ requires-dist = [
     { name = "decorator", specifier = "==5.1.1" },
     { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "distro", specifier = "==1.9.0" },
-    { name = "django", specifier = "==5.2.17" },
+    { name = "django", specifier = "==5.2.20" },
     { name = "django-auth-ldap", specifier = "==4.4.0" },
     { name = "django-bootstrap3", specifier = "==23.4" },
     { name = "django-cas-ng", url = "https://github.com/ibuler/django-cas-ng/releases/download/v4.3.2/django-cas-ng-4.3.2.zip" },
@@ -2598,7 +2591,6 @@ requires-dist = [
     { name = "gunicorn", specifier = "==23.0.0" },
     { name = "httpx", specifier = ">=0.27.0" },
     { name = "hvac", specifier = "==1.1.1" },
-    { name = "ipip-ipdb", specifier = "==1.6.1" },
     { name = "ipy", specifier = "==1.1" },
     { name = "itsdangerous", specifier = "==1.1.0" },
     { name = "itypes", specifier = "==1.2.0" },
@@ -2610,7 +2602,7 @@ requires-dist = [
     { name = "lxml", specifier = "==6.1.0" },
     { name = "markdownify", specifier = ">=1.2.3" },
     { name = "markupsafe", specifier = "==2.1.3" },
-    { name = "mistune", specifier = "==2.0.3" },
+    { name = "mistune", specifier = "==3.3.4" },
     { name = "msrestazure", specifier = "==0.6.4" },
     { name = "mysqlclient", specifier = "==2.2.4" },
     { name = "netifaces", specifier = ">=0.11.0" },
@@ -2626,6 +2618,7 @@ requires-dist = [
     { name = "premailer", specifier = "==3.10.0" },
     { name = "psutil", specifier = "==5.9.5" },
     { name = "psycopg2-binary", specifier = "==2.9.12" },
+    { name = "py-ip2region", specifier = "==3.0.6" },
     { name = "pyasn1", specifier = "==0.6.5" },
     { name = "pycountry", specifier = ">=24.6.1" },
     { name = "pycparser", specifier = "==2.21" },
@@ -2637,7 +2630,7 @@ requires-dist = [
     { name = "pyfreerdp", specifier = "==0.0.4" },
     { name = "pyhcl", specifier = "==0.4.4" },
     { name = "pyhttpsig", specifier = "==1.3.0" },
-    { name = "pyjwkest", specifier = "==1.4.2" },
+    { name = "pyjwt", extras = ["crypto"], specifier = "==2.15.0" },
     { name = "pymongo", specifier = "==4.6.3" },
     { name = "pymssql", specifier = "==2.3.10" },
     { name = "pynacl", specifier = "==1.6.2" },
@@ -2714,7 +2707,6 @@ xpack = [
     { name = "python-keystoneclient", specifier = "==5.1.0" },
     { name = "python-novaclient", specifier = "==18.3.0" },
     { name = "qingcloud-sdk", specifier = "==1.2.15" },
-    { name = "requests-unixsocket", specifier = "==0.4.1" },
     { name = "sqlparse", specifier = "==0.6.0" },
     { name = "tencentcloud-sdk-python", specifier = "==3.0.941" },
     { name = "ucloud-sdk-python3", specifier = "==0.11.50" },
@@ -2914,11 +2906,11 @@ wheels = [
 
 [[package]]
 name = "mistune"
-version = "2.0.3"
+version = "3.3.4"
 source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
-sdist = { url = "https://mirrors.aliyun.com/pypi/packages/26/83/2d67393cbb535b9ed7a7e42e944c255380f32835be6bcd86840f2c6f5b00/mistune-2.0.3.tar.gz", hash = "sha256:d7605b46b6156b53b7d52a465202b29a6f00f4ea4130ad5d25e9d5547d6b7e50" }
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/7b/92/328a294a6de83bacb95bed01f04e0eaff4e3616ee359fc821a5dfc539b02/mistune-3.3.4.tar.gz", hash = "sha256:58b5c96d6fcb61190dfe5fae498d2b2065f99cf61e9649418fd54cf1ada86dfe" }
 wheels = [
-    { url = "https://mirrors.aliyun.com/pypi/packages/37/7f/3cfa697f14943e7ffd9a1d864ac857ebe269813228dc00ebbf28ed6cea43/mistune-2.0.3-py2.py3-none-any.whl", hash = "sha256:e3964140c0775535fba50bd616fe180920044a64bc21850253267b07bff89924" },
+    { url = "https://mirrors.aliyun.com/pypi/packages/77/e4/288365afae98953bc01de09f686f40d8ee84578135aa7767d5d4e60b5278/mistune-3.3.4-py3-none-any.whl", hash = "sha256:ee015381e955e370962968befe1d729ab60fafb6a715ac6751763fbce38c8d4a" },
 ]
 
 [[package]]
@@ -3759,6 +3751,15 @@ wheels = [
 ]
 
 [[package]]
+name = "py-ip2region"
+version = "3.0.6"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/ff/f0/eb0391aa7412f74bccd39a8c206b46f0e21c0b556e5d073a75381ed70455/py_ip2region-3.0.6.tar.gz", hash = "sha256:d02e5731adb64aa640701ba8ca62273055b4f8ee4e19d8fe57d56865e2878d8c" }
+wheels = [
+    { url = "https://mirrors.aliyun.com/pypi/packages/35/bd/458c269892659b7ebdfe3b27b32bc7980d8aeb0ff759fc93873f805dc45b/py_ip2region-3.0.6-py3-none-any.whl", hash = "sha256:c39ecbe7a5a34a5fac902551c8e718dfe8256b79980ef91ec61d509178a0f03e" },
+]
+
+[[package]]
 name = "pyasn1"
 version = "0.6.5"
 source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
@@ -3971,18 +3972,6 @@ dependencies = [
     { name = "six" },
 ]
 sdist = { url = "https://mirrors.aliyun.com/pypi/packages/f6/7d/565584ee7ef71821e4773f6c105fd9a5f8cf179a595491b25fa986384ac0/pyhttpsig-1.3.0.tar.gz", hash = "sha256:a34626a6b623857b8de4b732be2efa37d8ef0fad48f732ec123b3ceffb5ef033" }
-
-[[package]]
-name = "pyjwkest"
-version = "1.4.2"
-source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
-dependencies = [
-    { name = "future" },
-    { name = "pycryptodomex" },
-    { name = "requests" },
-    { name = "six" },
-]
-sdist = { url = "https://mirrors.aliyun.com/pypi/packages/d2/41/37bda420543432c3da450fcfb1a1d0102a7dc92b69ed02306e299b5f65eb/pyjwkest-1.4.2.tar.gz", hash = "sha256:5560fd5ba08655f29ff6ad1df1e15dc05abc9d976fcbcec8d2b5167f49b70222" }
 
 [[package]]
 name = "pyjwt"
@@ -4403,18 +4392,6 @@ wheels = [
 ]
 
 [[package]]
-name = "requests-unixsocket"
-version = "0.4.1"
-source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
-dependencies = [
-    { name = "requests" },
-]
-sdist = { url = "https://mirrors.aliyun.com/pypi/packages/22/80/44636b363e75af7f5e6ac0571137466fec66e47016179139d0019a453ab7/requests_unixsocket-0.4.1.tar.gz", hash = "sha256:b2596158c356ecee68d27ba469a52211230ac6fb0cde8b66afb19f0ed47a1995" }
-wheels = [
-    { url = "https://mirrors.aliyun.com/pypi/packages/63/86/df4771915e64a564c577ea2573956861c9c9f6c79450b172c5f9277cc48a/requests_unixsocket-0.4.1-py3-none-any.whl", hash = "sha256:60c4942e9dbecc2f64d611039fb1dfc25da382083c6434ac0316dca3ff908f4d" },
-]
-
-[[package]]
 name = "resolvelib"
 version = "1.0.1"
 source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
@@ -4622,11 +4599,11 @@ wheels = [
 
 [[package]]
 name = "setuptools"
-version = "84.0.0"
+version = "84.1.0"
 source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
-sdist = { url = "https://mirrors.aliyun.com/pypi/packages/6d/44/f5da03a8ef95d369145c5bb53050e7877c9f3d312e128605fd9504829143/setuptools-84.0.0.tar.gz", hash = "sha256:f4695c21257f0d9b537ec2692c941d02ee143b7cc1276941349a546573b2ef73" }
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/73/eb/7e5f628ee2eb168fecbf8026de7856b2543d6d609cc85f086b9a91ac93d6/setuptools-84.1.0.tar.gz", hash = "sha256:23657205b63d4d31395ab917815247f694aafad28cd21316bf5fd45a51048ea0" }
 wheels = [
-    { url = "https://mirrors.aliyun.com/pypi/packages/95/9c/c510029fc6ef33a6275cd2c5d3cecd6613dfd6aa401d57c54f1c18852ccf/setuptools-84.0.0-py3-none-any.whl", hash = "sha256:51a52592b3b99e102b609654876bd65f19f999935166d1352678931132b0c670" },
+    { url = "https://mirrors.aliyun.com/pypi/packages/18/02/b4bbb90f8f29e334898ff45c6d9b1fffaa6f378017052b3023a06262b5f7/setuptools-84.1.0-py3-none-any.whl", hash = "sha256:5231689c6ac8156cd155cfb98c3fd6fb252c3e7e9bd3d78b64d3c55f132624c9" },
 ]
 
 [[package]]

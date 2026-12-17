@@ -12,6 +12,8 @@ class LoginAssetCheckSerializer(serializers.Serializer):
     asset_id = serializers.UUIDField(required=True, allow_null=False)
     account_username = serializers.CharField(max_length=128, default='')
 
+    protocol = serializers.CharField(max_length=32, required=False)
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.user = None

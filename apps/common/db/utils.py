@@ -56,6 +56,18 @@ def close_old_connections(**kwargs):
         conn.close_if_unusable_or_obsolete()
 
 
+def close_idle_db_connections():
+    """
+    关闭当前线程中空闲（不在事务中）的数据库连接，下次查询时 Django 会自动重新连接。
+    在耗时的非数据库操作（如从外部存储下载录像）之前调用，避免长时间占用数据库连接。
+    处于事务中或关闭了 autocommit 的连接不能关，否则会丢失未提交的数据，直接跳过。
+    """
+    for conn in connections.all(initialized_only=True):
+        if conn.connection is None or conn.in_atomic_block or not conn.autocommit:
+            continue
+        conn.close()
+
+
 # 这个要是在 Django 请求周期外使用的，不能影响 Django 的事务管理， 在 api 中使用会影响 api 事务
 @contextmanager
 def safe_db_connection():

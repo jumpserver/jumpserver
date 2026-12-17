@@ -4,6 +4,8 @@
   
 ## Plataforma PAM de código abierto (bastión)
 
+Totalmente autoalojado. Funciona sin conexión. [Sin telemetría en tiempo de ejecución](../SECURITY.md#self-hosting-and-installation-statistics).
+
 [![][license-shield]][license-link]
 [![][docs-shield]][docs-link]
 [![][deepwiki-shield]][deepwiki-link]
@@ -39,30 +41,37 @@ Abra `https://<jumpserver-host>/` en el navegador y sustituya `<jumpserver-host>
 
 ## Capturas de pantalla
 
-<p align="center">
-  <img src="assets/screenshot-01.png" alt="Panel de PAM de JumpServer" title="Panel de PAM de JumpServer" width="49%" />
-  <img src="assets/screenshot-02.png" alt="Gestión de activos de JumpServer" title="Gestión de activos de JumpServer" width="49%" />
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-01.png" alt="Panel" width="100%" /><br />Panel</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-02.png" alt="Gestión de activos" width="100%" /><br />Gestión de activos</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-05.png" alt="Asistente de IA" width="100%" /><br />Asistente de IA</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-06.png" alt="Escritorio remoto (RDP)" width="100%" /><br />Escritorio remoto (RDP)</td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="assets/screenshot-03.png" alt="Diálogo de conexión SSH de JumpServer" title="Diálogo de conexión SSH de JumpServer" width="49%" />
-  <img src="assets/screenshot-04.png" alt="Consulta a la IA desde el terminal de JumpServer" title="Consulta a la IA desde el terminal de JumpServer" width="49%" />
-</p>
+<details>
+<summary><b>Más capturas de pantalla</b></summary>
+<br />
 
-<p align="center">
-  <img src="assets/screenshot-05.png" alt="Asistente de IA de JumpServer" title="Asistente de IA de JumpServer" width="49%" />
-  <img src="assets/screenshot-06.png" alt="Sesión de escritorio remoto de JumpServer" title="Sesión de escritorio remoto de JumpServer" width="49%" />
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-03.png" alt="Conexión SSH" width="100%" /><br />Conexión SSH</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-04.png" alt="Consulta a la IA desde el terminal" width="100%" /><br />Consulta a la IA desde el terminal</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-07.png" alt="Explorador de activos de KoKo TUI" width="100%" /><br />Explorador de activos de KoKo TUI</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-08.png" alt="Gestor de sesiones de KoKo TUI" width="100%" /><br />Gestor de sesiones de KoKo TUI</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-09.png" alt="Pantalla de inicio clásica de KoKo" width="100%" /><br />Pantalla de inicio clásica de KoKo</td>
+    <td width="50%" align="center" valign="top"><img src="assets/screenshot-10.png" alt="Lista de activos clásica de KoKo" width="100%" /><br />Lista de activos clásica de KoKo</td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="assets/screenshot-07.png" alt="KoKo TUI asset browser with searchable authorized assets" title="KoKo TUI asset browser with searchable authorized assets" width="49%" />
-  <img src="assets/screenshot-08.png" alt="KoKo TUI multi-session manager for switching between active SSH sessions" title="KoKo TUI multi-session manager for switching between active SSH sessions" width="49%" />
-</p>
-
-<p align="center">
-  <img src="assets/screenshot-09.png" alt="KoKo classic text-mode home screen with connection shortcuts" title="KoKo classic text-mode home screen with connection shortcuts" width="49%" />
-  <img src="assets/screenshot-10.png" alt="KoKo classic text-mode asset list with authorized SSH targets" title="KoKo classic text-mode asset list with authorized SSH targets" width="49%" />
-</p>
+</details>
 
 ## Componentes
 

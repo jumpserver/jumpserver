@@ -5,13 +5,14 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 from drf_spectacular.utils import extend_schema, OpenApiParameter
 from rest_framework import status, mixins, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from accounts.filters import AutomationAssetFilterSet, AutomationExecutionFilterSet
 from accounts.models import AutomationExecution
 from accounts.tasks import execute_account_automation_task
 from assets import serializers
-from assets.models import Asset, BaseAutomation
+from assets.models import Asset, BaseAutomation, Node
 from common.const.choices import Trigger
 from orgs.mixins import generics
 
@@ -20,6 +21,27 @@ __all__ = [
     'AutomationAddAssetApi', 'AutomationNodeAddRemoveApi',
     'AutomationExecutionViewSet'
 ]
+
+
+class AccountPreviewMixin:
+    rbac_perms = {'preview': 'accounts.view_account'}
+
+    @action(methods=['post'], detail=False)
+    def preview(self, request):
+        name = self.model._meta.model_name
+        if not any(request.user.has_perm(f'accounts.{op}_{name}') for op in ('add', 'change')):
+            raise PermissionDenied()
+        serializer = self.preview_serializer(data=request.data, context={'model': self.model})
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        asset_ids = {asset.pk for asset in data.pop('assets', [])}
+        node_assets = Node.get_nodes_all_assets(*data.pop('nodes', []))
+        asset_ids.update(node_assets.values_list('pk', flat=True))
+        offset = data.pop('offset')
+        limit = data.pop('limit')
+        search = data.pop('search')
+        plan = self.model(**data)
+        return Response(plan.preview_accounts(Asset.objects.filter(pk__in=asset_ids), offset, limit, search))
 
 
 class AutomationAssetsListApi(generics.ListAPIView):

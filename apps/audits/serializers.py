@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 #
+from collections.abc import Mapping
+
 from django.utils.translation import gettext_lazy as _
 from django.utils.text import format_lazy
 from rest_framework import serializers
@@ -12,6 +14,7 @@ from ops.celery import app
 from ops.serializers.job import JobExecutionSerializer, JobSerializer
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 from terminal.models import Session
+from terminal.const import LoginFrom
 from users.models import User
 from . import models
 from .const import (
@@ -59,13 +62,15 @@ class ServiceAccessLogSerializer(serializers.ModelSerializer):
 
 
 class JobLogSerializer(JobExecutionSerializer):
+    creator_id = serializers.UUIDField(read_only=True, allow_null=True)
+
     class Meta:
         model = models.JobLog
         read_only_fields = [
             "id", "material", 'job_type', "time_cost", 'date_start',
             'date_finished', 'date_created',
             'is_finished', 'is_success',
-            'task_id', 'creator_name'
+            'task_id', 'creator_name', 'creator_id'
         ]
         fields = read_only_fields + []
         extra_kwargs = {
@@ -100,6 +105,18 @@ class JobsAuditSerializer(JobSerializer):
 
 class FTPLogSerializer(serializers.ModelSerializer):
     operate = LabeledChoiceField(choices=OperateChoices.choices, label=_("Operate"))
+    login_from = serializers.SerializerMethodField(label=_('Source'))
+
+    def to_internal_value(self, data: object) -> dict[str, object]:
+        if isinstance(data, Mapping):
+            errors = {field: _('Unknown field') for field in data if field not in self.fields}
+            if errors:
+                raise serializers.ValidationError(errors)
+        return super().to_internal_value(data)
+
+    def get_login_from(self, obj):
+        source = self.context.get('ftp_sources', {}).get(obj.pk)
+        return {'value': source or '', 'label': dict(LoginFrom.choices).get(source, _('Unknown'))}
 
     class Meta:
         model = models.FTPLog
@@ -107,7 +124,7 @@ class FTPLogSerializer(serializers.ModelSerializer):
         fields_small = fields_mini + [
             "user", "remote_addr", "asset", "account",
             "org_id", "operate", "filename", "date_start",
-            "is_success", "has_file", "session"
+            "is_success", "has_file", "session", "login_from"
         ]
         fields = fields_small
 
@@ -142,7 +159,8 @@ class OperateLogActionDetailSerializer(serializers.ModelSerializer):
         fields = ('diff',)
 
     def to_representation(self, instance):
-        return {'diff': OperateLogStore.convert_diff_friendly(instance)}
+        diff = OperateLogStore.get_display_diff(instance)
+        return {'diff': OperateLogStore.convert_diff_friendly(instance.resource_type, diff)}
 
 
 class OperateLogSerializer(BulkOrgResourceModelSerializer):
@@ -178,11 +196,11 @@ class OperateLogSerializer(BulkOrgResourceModelSerializer):
 
 
 class DiffFieldSerializer(serializers.JSONField):
+    def get_attribute(self, instance):
+        return OperateLogStore.get_display_diff(instance)
+
     def to_file_representation(self, value):
-        row = getattr(self, '_row') or {}
-        attrs = {'diff': value, 'resource_type': row.get('resource_type')}
-        instance = type('OperateLog', (), attrs)
-        return OperateLogStore.convert_diff_friendly(instance)
+        return OperateLogStore.convert_diff_friendly(self._row.get('resource_type'), value)
 
 
 class OperateLogFullSerializer(OperateLogSerializer):
@@ -200,7 +218,8 @@ class OperateLogSyslogSerializer(OperateLogSerializer):
 
     @staticmethod
     def get_diff(instance):
-        return OperateLogStore.convert_diff_friendly(instance)
+        diff = OperateLogStore.get_display_diff(instance)
+        return OperateLogStore.convert_diff_friendly(instance.resource_type, diff)
 
 
 class PasswordChangeLogSerializer(serializers.ModelSerializer):

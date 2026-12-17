@@ -1,18 +1,27 @@
 {% extends '_without_nav_base.html' %}
-{% load static %}
-{% load i18n %}
+{% load static i18n %}
+
+{% block body_class %}otp-page{% endblock %}
+{% block custom_head_css_js %}
+    <link href="{% static 'css/login-style.css' %}?v=8" rel="stylesheet">
+{% endblock %}
 
 {% block body %}
-    <article>
-        <div class="" style="text-align: center; margin-bottom: 50px">
-            <h2>
-                {% block small_title %}
-                {% endblock %}
-            </h2>
-        </div>
-        <div>
-            {% block content %}
-            {% endblock %}
-        </div>
-     </article>
+    <main class="otp-card auth-page-card">
+        <h2>{% block small_title %}{% endblock %}</h2>
+        {% block content %}{% endblock %}
+        {% block action %}
+            <form id="bind-form" class="contact-form" method="post">
+                {% csrf_token %}
+                <label for="id_otp_code">{% trans 'OTP verification code' %}</label>
+                <input type="text" id="id_otp_code" name="otp_code" class="form-control" inputmode="numeric"
+                       autocomplete="one-time-code" placeholder="{% trans 'Six figures' %}" required>
+                {% if form.otp_code.errors %}
+                    <div class="text-danger" role="alert">{{ form.otp_code.errors.as_text }}</div>
+                {% endif %}
+                {% block form_feedback %}{% endblock %}
+                <button type="submit" class="btn-transparent">{% trans 'Next' %}</button>
+            </form>
+        {% endblock %}
+    </main>
 {% endblock %}

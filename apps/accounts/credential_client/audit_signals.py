@@ -191,9 +191,7 @@ def notify_model_change(instance, event, changes):
 def notify_revoked_credentials(application):
     allowed_accounts = set(application.get_accounts().values_list('id', flat=True))
     with transaction.atomic():
-        credentials = application.application_credentials.select_for_update(
-            of=('self',)
-        ).order_by('key')
+        credentials = application.application_credentials.select_for_update().order_by('key')
         for credential in credentials:
             required_accounts = {credential.account_id, credential.alternate_account_id} - {None}
             if required_accounts.issubset(allowed_accounts):

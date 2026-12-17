@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 import abc
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from celery.schedules import crontab
 from django.db import models
@@ -119,9 +119,19 @@ class PeriodTaskModelMixin(models.Model):
         name = self.get_register_task()[0]
         return PeriodicTask.objects.filter(name=name).first()
 
-    def get_next_run_time(self):
+    def get_next_run_time(self, *, after: datetime | None = None) -> datetime | None:
         if not self.is_periodic:
             return None
+        # An explicit reference also works for unsaved schedules and avoids querying Beat per row.
+        if after is not None:
+            if self.crontab:
+                minute, hour, day, month, week = self.crontab.split()
+                schedule = crontab(minute, hour, week, day, month, nowfun=lambda: after)
+                return after.astimezone(UTC) + schedule.remaining_estimate(after)
+            if self.interval:
+                return after.astimezone(UTC) + timedelta(seconds=self.interval * self.interval_ratio[0])
+            return None
+
         task = self.schedule
         now = task.schedule.nowfun()
 

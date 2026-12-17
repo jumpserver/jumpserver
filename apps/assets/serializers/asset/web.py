@@ -5,7 +5,7 @@ from rest_framework import serializers
 from assets.models import Web
 from assets.const.web import WEB_ADVANCED_FIELDS
 from assets.validators import normalize_web_origin, validate_web_script
-from .common import AssetSerializer
+from .common import AssetBulkListSerializer, AssetSerializer
 
 __all__ = ['WebSerializer']
 
@@ -18,6 +18,7 @@ class WebSerializer(AssetSerializer):
 
     class Meta(AssetSerializer.Meta):
         model = Web
+        list_serializer_class = AssetBulkListSerializer
         fields = AssetSerializer.Meta.fields + [
             'autofill', 'username_selector',
             'password_selector', 'submit_selector',

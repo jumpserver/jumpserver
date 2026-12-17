@@ -5,7 +5,7 @@ from hashlib import md5
 
 import sshpubkeys
 from django.conf import settings
-from django.db import models, transaction
+from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from accounts.const import SecretType, SecretStrategy
@@ -22,16 +22,29 @@ logger = get_logger(__file__)
 
 
 class BaseAccountQuerySet(VaultQuerySetMixin, models.QuerySet):
-    @transaction.atomic
-    def update(self, **kwargs):
-        if self.model._meta.model_name == 'account':
-            from rest_framework.exceptions import ValidationError
-            if 'follow_template' in kwargs:
-                raise ValidationError(_('Update template following through account save to preserve credentials.'))
-            protected = {'secret', '_secret', 'secret_type', 'source', 'source_id'}
-            if protected.intersection(kwargs) and self.filter(source='template', follow_template=True).exists():
+    PROTECTED_TEMPLATE_FIELDS = frozenset({'_secret', 'secret_type', 'source', 'source_id'})
+
+    def _requires_locked_update(self, updated_fields):
+        return (
+            self.model._meta.model_name == 'account'
+            and bool(self.PROTECTED_TEMPLATE_FIELDS.intersection(updated_fields))
+        )
+
+    def _validate_locked_update(self, base, ids, updated_fields, chunk_size):
+        if not self._requires_locked_update(updated_fields):
+            return
+        for start in range(0, len(ids), chunk_size):
+            batch_ids = ids[start:start + chunk_size]
+            if base.filter(pk__in=batch_ids, source='template', follow_template=True).exists():
+                from rest_framework.exceptions import ValidationError
                 raise ValidationError(_('Disable template following before editing credentials or their source.'))
-        # VaultQuerySetMixin emits password history signals after the SQL update.
+
+    def update(self, **kwargs):
+        if self.model._meta.model_name == 'account' and 'follow_template' in kwargs:
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError(_('Update template following through account save to preserve credentials.'))
+        # VaultQuerySetMixin manages the transaction, row locks, locked-target
+        # validation, and password history / Vault post_save signals.
         return super().update(**kwargs)
 
     def active(self):

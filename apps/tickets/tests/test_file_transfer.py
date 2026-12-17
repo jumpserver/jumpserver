@@ -193,6 +193,8 @@ class FileTransferTests(TestCase):
             ('Linux SFTP', 'host', 'linux', ['ssh', 'sftp'], True, True),
             ('SFTP only', 'host', 'linux', ['sftp'], True, True),
             ('Windows WinRM', 'host', 'windows', ['rdp', 'winrm'], True, True),
+            ('Linux desktop', 'host', 'linux', ['svnc'], True, True),
+            ('Windows desktop', 'host', 'windows', ['svnc'], True, True),
             ('Windows RDP', 'host', 'windows', ['rdp'], True, False),
             ('Windows SSH', 'host', 'windows', ['ssh'], True, False),
             ('Linux WinRM', 'host', 'linux', ['winrm'], True, False),

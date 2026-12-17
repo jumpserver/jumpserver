@@ -1,5 +1,5 @@
 import os
-import time
+from tempfile import TemporaryDirectory
 
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
@@ -31,21 +31,50 @@ class ChangeSecretManager(BaseChangeSecretPushManager):
         record = self.get_or_create_record(asset, account, h['name'])
         new_secret, private_key_path = self.handle_ssh_secret(account.secret_type, record.new_secret, path_dir)
         h = self.gen_inventory(h, account, new_secret, private_key_path, asset, path_dir)
+        error = self.get_old_secret_required_error(asset, h)
+        if error:
+            if not record.old_secret:
+                raise ValueError(error)
+            h['account']['old_secret'] = escape_jinja2_syntax(
+                record.old_secret
+            )
+        if (
+                self.get_change_secret_method_id(asset) == 'change_secret_by_ldap'
+                and self.is_retried_record(asset, account)
+        ):
+            # Only a retried record's secret may already have been applied by an
+            # earlier attempt; a new record's secret has never been sent to AD.
+            h['account']['change_started_at'] = int(record.date_created.timestamp())
+        return h, record
+
+    def is_retried_record(self, asset, account):
+        return f'{asset.id}-{account.id}' in self.record_map
+
+    @staticmethod
+    def get_change_secret_method_id(asset):
+        return getattr(asset.platform.automation, 'change_secret_method', None)
+
+    @staticmethod
+    def get_old_secret_required_error(asset, h):
         if (
                 asset.platform.type == 'oracle'
                 and h['jms_asset'].get(
                     'oracle_change_secret_with_old_password', False
                 )
         ):
-            if not record.old_secret:
-                raise ValueError(_(
-                    'The currently managed password is required when Oracle '
-                    'password changes use the REPLACE clause'
-                ))
-            h['account']['old_secret'] = escape_jinja2_syntax(
-                record.old_secret
+            return _(
+                'The currently managed password is required when Oracle '
+                'password changes use the REPLACE clause'
             )
-        return h, record
+        if (
+                ChangeSecretManager.get_change_secret_method_id(asset) == 'change_secret_by_ldap'
+                and (h.get('params') or {}).get('use_current_password')
+        ):
+            return _(
+                'The currently managed password is required when AD '
+                'passwords are changed with the current password'
+            )
+        return None
 
     def get_or_create_record(self, asset, account, name):
         asset_account_id = f'{asset.id}-{account.id}'
@@ -110,17 +139,6 @@ class ChangeSecretManager(BaseChangeSecretPushManager):
         }
         return summary
 
-    def print_summary(self):
-        records = list(self.name_record_mapper.values())
-        success, failed, unverified = self.get_record_result_counts(records)
-        self.print_result_summary(
-            success,
-            failed,
-            unverified,
-            total=success + failed + unverified,
-            include_unverified=True,
-        )
-
     def send_report_if_need(self, *args, **kwargs):
         if self.secret_type and not self.check_secret():
             return
@@ -142,18 +160,25 @@ class ChangeSecretManager(BaseChangeSecretPushManager):
     def send_record_mail(self, recipients, records, summary):
         name = self.execution.snapshot['name']
         path = os.path.join(os.path.dirname(settings.BASE_DIR), 'tmp')
-        filename = os.path.join(path, f'{name}-{local_now_filename()}-{time.time()}.xlsx')
-        if not self.create_file(records, filename):
-            return
+        with TemporaryDirectory(dir=path) as directory:
+            basename = f'{name.replace("/", "-")}-{local_now_filename()}'
+            filename = os.path.join(directory, basename + '.xlsx')
+            attachment = os.path.join(directory, basename + '.zip')
+            if not self.create_file(records, filename):
+                return
 
-        for user in recipients:
-            attachments = []
-            if user.secret_key:
-                attachment = os.path.join(path, f'{name}-{local_now_filename()}-{time.time()}.zip')
-                encrypt_and_compress_zip_file(attachment, user.secret_key, [filename])
-                attachments = [attachment]
-            ChangeSecretExecutionTaskMsg(name, user, summary).publish(attachments)
-        os.remove(filename)
+            for user in recipients:
+                try:
+                    attachments = []
+                    if user.secret_key:
+                        encrypt_and_compress_zip_file(attachment, user.secret_key, [filename])
+                        attachments = [attachment]
+                    sent = ChangeSecretExecutionTaskMsg(name, user, summary).publish(attachments)
+                except Exception as exc:
+                    self.print_log(f"{_('Send')} {user.email}: {_('Failed')} ({type(exc).__name__})", 'error')
+                    continue
+                result = _('Success') if sent else _('Failed')
+                self.print_log(f"{_('Send')} {user.email}: {result}", 'success' if sent else 'error')
 
     @staticmethod
     def create_file(records, filename):

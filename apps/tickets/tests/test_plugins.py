@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from django.core.exceptions import ImproperlyConfigured
 from django.core.signals import request_finished
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import SimpleTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django.utils.translation import override
@@ -40,7 +40,7 @@ from tickets.serializers.plugin import PluginTicketApplySerializer
 from tickets.serializers.workflow import WorkflowEventSerializer
 from tickets.serializers.ticket.apply_asset import ApplyAssetSerializer
 from tickets.serializers.ticket.ticket import TicketSerializer
-from tickets.tests.test_workflow import WorkflowTests, approval_definition
+from tickets.tests.test_workflow import WorkflowFixture, WorkflowTests, approval_definition
 from tickets.workflow.business import submit_ticket
 from tickets.workflow.engine import WorkflowEngine
 from tickets.workflow.publication import publish_workflow
@@ -150,9 +150,7 @@ class PluginRegistryTests(SimpleTestCase):
         self.assertFalse(supports_delegated_request(version))
 
 
-class TicketPluginTests(TestCase):
-    setUpTestData = WorkflowTests.__dict__['setUpTestData']
-
+class TicketPluginFixture(WorkflowFixture):
     def setUp(self):
         scope = tmp_to_org(self.org)
         scope.__enter__()
@@ -164,6 +162,10 @@ class TicketPluginTests(TestCase):
                                           owner=self.alice)
         self.node = Node.objects.create(key='900', value='Requested node')
         self.asset.nodes.add(self.node)
+
+
+class TicketPluginTests(TicketPluginFixture):
+    setUpTestData = WorkflowTests.__dict__['setUpTestData']
 
     def workflow(self, ticket_type='apply_asset', definition=None, **config):
         flow = Workflow.objects.create(name=str(uuid4()), type=ticket_type)
@@ -318,9 +320,11 @@ class TicketPluginTests(TestCase):
         self.assertFalse(serializer.is_valid())
 
     def test_system_types_and_forged_applicant_cannot_use_self_service(self):
+        data = self.payload()
         for ticket_type in ('login_confirm', 'login_asset_confirm', 'command_confirm', 'general'):
-            serializer = self.serializer(self.payload(ticket_type))
+            serializer = self.serializer({**data, 'type': ticket_type})
             self.assertFalse(serializer.is_valid())
+            self.assertIn('type', serializer.errors)
         self.create_account()
         data = self.payload(asset=str(self.asset.pk), accounts=['root'])
         serializer = self.serializer({**data, 'applicant': str(self.bob.pk)})
@@ -990,7 +994,7 @@ class TicketPluginTests(TestCase):
             TicketSecretAccess.objects.filter(pk=grant.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
             self.assertEqual(reveal(self.applicant).status_code, 403)
 
-    def test_account_workflow_options_localize_defaults_and_preserve_custom_names(self):
+    def test_account_workflow_options_localize_defaults_and_preserve_custom_names(self) -> None:
         account = self.create_account()
         workflow = self.workflow('view_secret')
         request = APIRequestFactory().get('/')
@@ -998,7 +1002,7 @@ class TicketPluginTests(TestCase):
         for creator, name, chinese_name in [
             ('System', 'View account password', '查看账号密码'),
             ('Legacy workflow import', 'View account password', '查看账号密码'),
-            ('Administrator', 'View account password', 'View account password'),
+            ('Administrator', 'View account password', '查看账号密码'),
             ('System', 'Custom password approval', 'Custom password approval'),
         ]:
             workflow.name, workflow.created_by = name, creator

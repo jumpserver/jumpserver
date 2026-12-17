@@ -1,6 +1,33 @@
 # -*- coding: utf-8 -*-
 #
+from collections.abc import Iterator
+from contextlib import contextmanager
 from functools import wraps
+
+from celery import current_task
+
+
+# Thread workers share this set with the monitor control handler. Only expose
+# cancellation while the running code actually polls the worker's revoked set.
+_cancellable_tasks: set[str] = set()
+
+
+def supports_task_cancellation(task_id: str) -> bool:
+    return task_id in _cancellable_tasks
+
+
+@contextmanager
+def cancellable_task() -> Iterator[None]:
+    task_id = current_task.request.id if current_task else None
+    if not task_id or task_id in _cancellable_tasks:
+        yield
+        return
+    _cancellable_tasks.add(task_id)
+    try:
+        yield
+    finally:
+        _cancellable_tasks.discard(task_id)
+
 
 _need_registered_period_tasks = []
 _after_app_ready_start_tasks = []

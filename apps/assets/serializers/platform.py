@@ -1,3 +1,5 @@
+import ssl
+
 from django.conf import settings
 from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
@@ -5,6 +7,7 @@ from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
 
 from assets.clickhouse import CLICKHOUSE_HTTP_PROTOCOL
+from assets.icons import MAX_ICON_UPLOAD_BYTES, PLATFORM_ICONS, decode_icon_upload
 from assets.models import Asset
 from common.serializers import (
     WritableNestedModelSerializer, type_field_map, MethodSerializer,
@@ -13,12 +16,18 @@ from common.serializers import (
 )
 from common.serializers.fields import LabeledChoiceField, ObjectRelatedField
 from ..const import Category, AllTypes, Protocol, SuMethodChoices
+from ..const.protocol import (
+    RDS_LOAD_BALANCE_OPTION_PREFIX,
+    is_valid_rdp_load_balance_info,
+)
 from ..models import Platform, PlatformProtocol, PlatformAutomation
 
 __all__ = [
     "PlatformSerializer", "PlatformOpsMethodSerializer", "PlatformProtocolSerializer",
     "PlatformProtocolCreateSerializer", "PlatformListSerializer",
 ]
+
+SVNC_PLATFORM_ERROR = _('SVNC is only supported on Linux and Windows host platforms.')
 
 
 class PlatformAutomationSerializer(serializers.ModelSerializer):
@@ -90,18 +99,57 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
     port_from_addr = serializers.BooleanField(label=_("Port from addr"), read_only=True)
     port = serializers.IntegerField(label=_("Port"), required=False, min_value=0, max_value=65535)
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict) -> dict:
         attrs = super().validate(attrs)
         name = attrs.get('name', getattr(self.instance, 'name', None))
+        if name == Protocol.svnc:
+            platform = attrs.get('platform') or getattr(self.instance, 'platform', None)
+            if platform and not Platform.supports_svnc(platform.category, platform.type):
+                raise serializers.ValidationError({'name': SVNC_PLATFORM_ERROR})
+            if attrs.get('port', 5922) == 0:
+                raise serializers.ValidationError({'port': _('Port must be between 1 and 65535.')})
+            port = attrs.get('setting', {}).get('vnc_port', 5900)
+            if type(port) is not int or not 1 <= port <= 65535:
+                raise serializers.ValidationError({'setting': {'vnc_port': _('Port must be between 1 and 65535.')}})
         if name == CLICKHOUSE_HTTP_PROTOCOL:
             raise serializers.ValidationError({'name': _('Configure the ClickHouse HTTP port on the asset.')})
+        # Port 0 only makes sense where the asset address supplies the port.
+        # Custom protocols from platform packages and applets keep their own ports.
+        port = attrs.get('port', getattr(self.instance, 'port', None))
+        builtin = Protocol.settings().get(name) if name else None
+        if port == 0 and builtin is not None and not builtin.get('port_from_addr'):
+            raise serializers.ValidationError({'port': _('Port must be between 1 and 65535.')})
         if name == Protocol.clickhouse and 'setting' in attrs:
             # Ignore obsolete input from older clients/imports; ports now belong to assets.
             attrs['setting'] = {key: value for key, value in attrs['setting'].items() if key != 'http_port'}
+        if name == Protocol.ldap and 'setting' in attrs:
+            self.validate_ldap_ca_cert(attrs['setting'])
         if name == Protocol.mysql and 'tenant_mode' in attrs.get('setting', {}):
             if attrs['setting']['tenant_mode'] not in ('mysql', 'oracle'):
                 raise serializers.ValidationError({'setting': {'tenant_mode': _('Invalid choice.')}})
         return attrs
+
+    @staticmethod
+    def validate_ldap_ca_cert(setting):
+        # The LDAP automation modules load this value as ssl cadata; check it
+        # the same way so a bad certificate fails here, not at run time.
+        ca_cert = str(setting.get('ca_cert') or '').strip()
+        if not ca_cert:
+            return
+        if 'PRIVATE KEY-----' in ca_cert:
+            error = _('A CA certificate must not contain a private key')
+        else:
+            try:
+                # Same 1 MiB limit as database CA certificates; the setting is
+                # sent with every platform list and Ansible inventory.
+                if len(ca_cert) > 1048576:
+                    raise ValueError
+                ssl.create_default_context(cadata=ca_cert)
+                return
+            except (ssl.SSLError, ValueError, TypeError):
+                # TypeError: cadata only accepts ASCII, e.g. a PEM saved with a BOM.
+                error = _('Invalid PEM CA certificate')
+        raise serializers.ValidationError({'setting': {'ca_cert': error}})
 
     class Meta:
         model = PlatformProtocol
@@ -127,6 +175,37 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
                 "help_text": _("This protocol is public, asset will show this protocol to user")
             },
         }
+
+    def to_internal_value(self, data):
+        validated_data = super().to_internal_value(data)
+        protocol = validated_data.get('name', getattr(self.instance, 'name', None))
+        if protocol != Protocol.rdp:
+            return validated_data
+
+        # Validate raw input so nested writes and CharField coercion follow the same rules.
+        setting = self.fields['setting'].get_value(data)
+        if not isinstance(setting, dict) or 'load_balance_info' not in setting:
+            return validated_data
+
+        value = setting['load_balance_info']
+        try:
+            if not isinstance(value, str) or not value.isprintable():
+                raise serializers.ValidationError(_('Enter a single line of text.'))
+            value = value.strip()
+            if value.lower().startswith(RDS_LOAD_BALANCE_OPTION_PREFIX):
+                value = value[len(RDS_LOAD_BALANCE_OPTION_PREFIX):].strip()
+            value = serializers.CharField(allow_blank=True, max_length=4096).run_validation(value)
+            if value and not is_valid_rdp_load_balance_info(value):
+                raise serializers.ValidationError(
+                    _('Enter a valid RDS load balancing token, e.g. tsv://MS Terminal Services Plugin.1.RDS-Lab.')
+                )
+        except serializers.ValidationError as exc:
+            raise serializers.ValidationError({
+                'setting': {'load_balance_info': exc.detail}
+            }) from exc
+
+        validated_data['setting'] = {**(validated_data.get('setting') or {}), 'load_balance_info': value}
+        return validated_data
 
     def get_setting_serializer(self):
         request = self.context.get('request')
@@ -198,6 +277,28 @@ class PlatformCustomField(serializers.Serializer):
 
 
 class PlatformSerializer(ResourceLabelsMixin, CommonSerializerMixin, WritableNestedModelSerializer):
+    icon = serializers.ChoiceField(
+        choices=[('', _('Default'))] + [(key, label) for key, (label, _) in PLATFORM_ICONS.items()],
+        required=False, allow_blank=True, label=_("Icon"),
+    )
+    icon_url = serializers.ReadOnlyField()
+    default_icon_url = serializers.ReadOnlyField()
+    icon_file = serializers.SerializerMethodField()
+    icon_upload = serializers.CharField(
+        required=False, allow_null=True, write_only=True,
+        max_length=4 * ((MAX_ICON_UPLOAD_BYTES + 2) // 3) + 64,
+        label=_("Uploaded icon"),
+    )
+    resolved_icon = serializers.ReadOnlyField()
+
+    @staticmethod
+    def get_icon_file(obj):
+        return obj.icon_file.url if obj.icon_file else ''
+
+    @staticmethod
+    def validate_icon_upload(value):
+        return decode_icon_upload(value)
+
     id = serializers.IntegerField(
         label='ID', required=False,
         validators=[UniqueValidator(queryset=Platform.objects.all())]
@@ -218,11 +319,11 @@ class PlatformSerializer(ResourceLabelsMixin, CommonSerializerMixin, WritableNes
 
     class Meta:
         model = Platform
-        fields_mini = ["id", "name", "internal"]
+        fields_mini = ["id", "name", "internal", "icon", "icon_url", "resolved_icon", "default_icon_url", "icon_file"]
         fields_small = fields_mini + [
             "category", "type", "charset",
         ]
-        fields_unexport = ['automation']
+        fields_unexport = ['automation', 'icon_url', 'resolved_icon', 'default_icon_url', 'icon_file', 'icon_upload']
         read_only_fields = [
             'internal', 'date_created', 'date_updated',
             'created_by', 'updated_by'
@@ -230,7 +331,7 @@ class PlatformSerializer(ResourceLabelsMixin, CommonSerializerMixin, WritableNes
         fields_m2m = ['assets', 'assets_amount']
         fields = fields_small + fields_m2m + [
             "protocols", "gateway_enabled", "su_enabled", "su_method",
-            "ds_enabled", "automation", "comment", "custom_fields", "labels", "has_package"
+            "ds_enabled", "automation", "comment", "custom_fields", "labels", "has_package", "icon_upload"
         ] + read_only_fields
         extra_kwargs = {
             "su_enabled": {
@@ -281,6 +382,10 @@ class PlatformSerializer(ResourceLabelsMixin, CommonSerializerMixin, WritableNes
         primary = [p for p in protocols if p.get('primary')]
         if not primary:
             protocols[0]['primary'] = True
+        for p in protocols:
+            # LDAP is only an automation channel; users cannot connect with it.
+            if p.get('name') == Protocol.ldap:
+                p['public'] = False
         # 这里不设置不行，write_nested 不使用 validated 中的
         self.initial_data['protocols'] = protocols
         return protocols
@@ -290,7 +395,16 @@ class PlatformSerializer(ResourceLabelsMixin, CommonSerializerMixin, WritableNes
         # Cross-field constraints must run after required fields and choice
         # objects have been validated and converted to their scalar values.
         category = attrs.get('category', getattr(self.instance, 'category', None))
+        if 'icon_upload' in attrs:
+            attrs['icon_file'] = attrs.pop('icon_upload')
         tp = attrs.get('type', getattr(self.instance, 'type', None))
+        if not Platform.supports_svnc(category, tp):
+            has_svnc = any(p.get('name') == Protocol.svnc for p in attrs.get('protocols', ()))
+            if ('protocols' not in attrs and self.instance
+                    and (category, tp) != (self.instance.category, self.instance.type)):
+                has_svnc = self.instance.protocols.filter(name=Protocol.svnc).exists()
+            if has_svnc:
+                raise serializers.ValidationError({'protocols': SVNC_PLATFORM_ERROR})
         if tp == 'oceanbase' and self.instance is None:
             # Creating without opening the protocol dialog must agree with its
             # MySQL default. Do not rewrite an existing platform on PATCH.

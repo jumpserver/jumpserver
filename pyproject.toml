@@ -63,12 +63,12 @@ dependencies = [
     'pyzipper==0.3.6',
     'python3-saml==1.16.0',
     'websocket-client==1.6.1',
-    'pyjwkest==1.4.2',
+    'pyjwt[crypto]==2.15.0',
     'jsonfield2==4.0.0.post0',
     'geoip2==4.8.0',
-    'ipip-ipdb==1.6.1',
+    'py-ip2region==3.0.6',
     'pywinrm==0.4.3',
-    'django==5.2.17',
+    'django==5.2.20',
     'django-bootstrap3==23.4',
     'django-filter==24.3',
     'django-formtools==2.5.1',
@@ -118,7 +118,7 @@ dependencies = [
     'ua-parser>=00.18.0',
     'user-agents>=02.2.0',
     'django-cors-headers>=04.3.0',
-    'mistune==2.0.3',
+    'mistune==3.3.4',
     'openai>=01.29.0',
     'xlsxwriter>=03.1.9',
     'exchangelib>=05.1.0',
@@ -129,7 +129,7 @@ dependencies = [
     'distro==1.9.0',
     'elasticsearch7==7.17.13',
     'elasticsearch8==8.13.2',
-    'azure-identity==1.16.0',
+    'azure-identity==1.16.1',
     'azure-keyvault-secrets==4.9.0',
     "psycopg2-binary==2.9.12",
     'pycountry>=024.6.1',
@@ -155,6 +155,11 @@ dependencies = [
 Homepage = "https://www.jumpserver.com"
 Documentation = "https://www.jumpserver.com/docs"
 
+[tool.pyright]
+pythonVersion = "3.14"
+typeCheckingMode = "basic"
+extraPaths = ["apps"]
+
 [tool.uv]
 default-groups = ["xpack", "dev"]
 
@@ -170,7 +175,6 @@ dev = [
 ]
 
 xpack = [
-    "requests-unixsocket==0.4.1",
     'qingcloud-sdk==1.2.15',
     'azure-mgmt-subscription==3.1.1',
     'azure-mgmt-compute==30.0.0',
