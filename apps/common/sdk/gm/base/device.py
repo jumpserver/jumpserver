@@ -1,6 +1,7 @@
 import base64
 from ctypes import *
-from .session import Session
+from .session import DeviceInfo, Session
+from .ecc import ECCKeyPair
 from .cipher import *
 from .digest import *
 from .const import SGD_SM2_1, SGD_SM3, SM2_DEFAULT_ID
@@ -40,22 +41,38 @@ class Device:
             raise Exception("create session failed")
         return Session(self._driver, session)
 
-    def generate_ecc_key_pair(self):
+    def get_device_info(self) -> DeviceInfo:
         session = self.new_session()
-        return session.generate_ecc_key_pair(alg_id=SGD_SM2_1)
+        try:
+            return session.get_device_info()
+        finally:
+            session.close()
 
-    def generate_random(self, length=64):
+    def generate_ecc_key_pair(self) -> ECCKeyPair:
         session = self.new_session()
-        return session.generate_random(length)
+        try:
+            return session.generate_ecc_key_pair(alg_id=SGD_SM2_1)
+        finally:
+            session.close()
 
-    def verify_sign(self, public_key, raw_data, sign_data):
+    def generate_random(self, length: int = 64) -> bytes:
         session = self.new_session()
-        return session.verify_sign_ecc(
-            SGD_SM2_1,
-            base64.b64decode(public_key),
-            base64.b64decode(raw_data),
-            base64.b64decode(sign_data),
-        )
+        try:
+            return session.generate_random(length)
+        finally:
+            session.close()
+
+    def verify_sign(self, public_key: str | bytes, raw_data: str | bytes, sign_data: str | bytes) -> bool:
+        session = self.new_session()
+        try:
+            return session.verify_sign_ecc(
+                SGD_SM2_1,
+                base64.b64decode(public_key),
+                base64.b64decode(raw_data),
+                base64.b64decode(sign_data),
+            )
+        finally:
+            session.close()
 
     def verify_sm2_signature(self, public_key, message, signature, signer_id=SM2_DEFAULT_ID):
         """Hash ZA and the original message on the device, then verify its DER signature."""
@@ -68,9 +85,12 @@ class Device:
         finally:
             session.close()
 
-    def sm3_hmac(self, key, data):
+    def sm3_hmac(self, key: bytes, data: bytes) -> bytes:
         session = self.new_session()
-        return session.sm3_hmac(key, data)
+        try:
+            return session.sm3_hmac(key, data)
+        finally:
+            session.close()
 
     def new_sm2_ecc_cipher(self, public_key, private_key):
         session = self.new_session()
@@ -84,9 +104,13 @@ class Device:
         session = self.new_session()
         return CBCCipher(session, key_val, iv)
 
-    def new_digest(self, mode="sm3"):
+    def new_digest(self, mode: str = "sm3") -> Digest:
         session = self.new_session()
-        return Digest(session, mode)
+        try:
+            return Digest(session, mode)
+        except Exception:
+            session.close()
+            raise
 
     def __load_driver(self, path):
         # check driver status

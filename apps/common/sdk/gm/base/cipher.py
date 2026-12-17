@@ -13,6 +13,9 @@ class ECCCipher:
     def decrypt(self, cipher_text):
         return self._session.ecc_decrypt(self.private_key, cipher_text, SGD_SM2_3)
 
+    def destroy(self) -> None:
+        self._session.close()
+
 
 class EBCCipher:
 
