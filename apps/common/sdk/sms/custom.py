@@ -1,9 +1,11 @@
-from collections import OrderedDict
+from collections.abc import Mapping
+from typing import Any
 
 import requests
 from django.conf import settings
 
 from common.exceptions import JMSException
+from common.sdk.http import request_with_timeout
 from common.utils import get_logger
 from .base import BaseSMSClient
 
@@ -24,7 +26,7 @@ class CustomSMS(BaseSMSClient):
     def need_pre_check():
         return False
 
-    def send_sms(self, phone_numbers: list, template_param: OrderedDict, **kwargs):
+    def send_sms(self, phone_numbers: list[str], template_param: Mapping[str, Any], **kwargs: Any) -> None:
         phone_numbers_str = ','.join(phone_numbers)
         params = {}
         for k, v in self.params.items():
@@ -40,7 +42,9 @@ class CustomSMS(BaseSMSClient):
             action = requests.get
             kwargs = {'params': params}
         try:
-            response = action(url=self.url, verify=settings.VERIFY_EXTERNAL_SSL, **kwargs)
+            response = request_with_timeout(
+                action, self.url, verify=settings.VERIFY_EXTERNAL_SSL, **kwargs
+            )
             response.raise_for_status()
         except Exception as exc:
             logger.error('Custom SMS request failed: %s', type(exc).__name__)
