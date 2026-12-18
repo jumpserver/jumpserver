@@ -823,6 +823,9 @@ class Config(dict):
         'OBJECT_STORAGE_UNAVAILABLE_TTL': 60,
         'SECURITY_DATA_CRYPTO_ALGO': None,
         'GMSSL_ENABLED': False,
+        'GM_DEVICE_ENABLE': False,
+        'GM_VENDOR_NAME': 'piico',
+        'GM_DRIVER_PATH': '',
         # 操作日志变更字段的存储ES配置
         'OPERATE_LOG_ELASTICSEARCH_CONFIG': {},
         # 记录清理清理

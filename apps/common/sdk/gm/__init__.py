@@ -1,12 +1,11 @@
-from .base.device import Device
 from enum import Enum
 
-from common.sdk.gm import piico, ccupm, sctu
+from .base.device import Device
+from common.sdk.gm import piico, sctu
 
 
 class CryptoVendor(Enum):
     PIICO = "piico"
-    CCUPM = "ccupm"
     SCTU = "sctu"
 
     @classmethod
@@ -22,9 +21,8 @@ class CryptoVendor(Enum):
 
 
 def open_gm_device(vendor: CryptoVendor) -> Device:
-    if vendor is CryptoVendor.CCUPM:
-        return ccupm.CCUPMDevice()
-    elif vendor is CryptoVendor.SCTU:
-        return sctu.SCTUDevice()
-    else:
+    if vendor is CryptoVendor.PIICO:
         return piico.PiicoDevice()
+    if vendor is CryptoVendor.SCTU:
+        return sctu.SCTUDevice()
+    raise ValueError(f"Unknown GM vendor: {vendor}")

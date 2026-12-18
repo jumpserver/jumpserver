@@ -45,6 +45,24 @@ class GMDeviceSM4EcbCrypto(BaseCrypto):
         return bs.rstrip(b'\0')
 
 
+class GMDeviceSM4Fallback(GMSM4EcbCrypto):
+    """Keep the device's zero-padded storage format when the card is unavailable."""
+
+    def __init__(self, key: str | bytes) -> None:
+        super().__init__(key)
+        # gmssl 3.2.2 only pads in PKCS7 and ZERO modes. Use raw blocks here.
+        self.sm4_encryptor.padding_mode = self.sm4_decryptor.padding_mode = -1
+
+    def _encrypt(self, data: bytes) -> bytes:
+        # The device emits a single zero block for empty input.
+        return super()._encrypt(GMDeviceSM4EcbCrypto.to_16(data) or bytes(16))
+
+    def _decrypt(self, data: bytes) -> bytes:
+        if not data or len(data) % 16 != 0:
+            raise ValueError("Invalid SM4 ciphertext length")
+        return super()._decrypt(data).rstrip(b'\0')
+
+
 class Sm3Hasher:
     name = 'sm3'
     block_size = 64
