@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from html import escape
 from typing import Any
 
@@ -161,16 +162,18 @@ class Slack:
                     blocks.append({'type': 'section', 'text': {'type': 'mrkdwn', 'text': section}})
         return {'blocks': blocks}
 
-    def send_text(self, user_ids, msg_body):
+    def send_text(self, user_ids: Iterable[str], msg_body: str) -> list[str]:
         body = self.convert_to_markdown(msg_body)
         logger.info(f'Slack send text: user_ids={user_ids}')
+        failed = []
         for user_id in user_ids:
-            body['channel'] = user_id
             try:
-                self._client.request('post', URL().SEND_MESSAGE, json=body)
+                self._client.request('post', URL().SEND_MESSAGE, json={**body, 'channel': user_id})
             except APIException as e:
                 # 只处理可预知的错误
                 logger.exception(e)
+                failed.append(user_id)
+        return failed
 
     @staticmethod
     def default_user_detail(data, user_id):

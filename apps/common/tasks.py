@@ -4,6 +4,7 @@ from smtplib import SMTPServerDisconnected
 from typing import Any
 
 from celery import shared_task
+from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.core.mail import send_mail, EmailMultiAlternatives, get_connection
 from django.core.mail.backends.base import BaseEmailBackend
@@ -37,7 +38,8 @@ def task_activity_callback(self, subject, message, recipient_list, *args, **kwar
 
 
 def deliver_mail(
-        *mail_args: Any, safe_errors: bool = False, connection: BaseEmailBackend | None = None, **kwargs: Any,
+    *mail_args: Any, safe_errors: bool = False, connection: BaseEmailBackend | None = None,
+    raise_on_failure: bool = False, **kwargs: Any,
 ) -> int:
     from users.utils import activate_user_language
 
@@ -69,6 +71,7 @@ def deliver_mail(
         users_by_email.setdefault(user.email_lookup, user)
 
     sent = 0
+    failed = 0
     for recipient, email_lookup in zip(recipient_list, email_lookup_list):
         if len(args) > 3:
             args[3] = [recipient]
@@ -78,25 +81,33 @@ def deliver_mail(
         try:
             with activate_user_language(user) if user else nullcontext():
                 if connection is None:
-                    sent += send_mail(connection=get_email_connection(), *args, **kwargs)
-                    continue
-
-                # 显式打开后，Django 会保留连接供同一批次的下一位收件人使用。
-                for attempt in range(2):
-                    try:
-                        connection.open()
-                        sent += send_mail(connection=connection, *args, **kwargs)
-                        break
-                    except (SMTPServerDisconnected, ConnectionError):
-                        connection.close()
-                        if attempt:
-                            raise
-        except Exception as e:
+                    delivered = send_mail(connection=get_email_connection(), *args, **kwargs)
+                else:
+                    # 显式打开后，Django 会保留连接供同一批次的下一位收件人使用。
+                    delivered = 0
+                    for attempt in range(2):
+                        try:
+                            connection.open()
+                            delivered = send_mail(connection=connection, *args, **kwargs)
+                            break
+                        except (SMTPServerDisconnected, ConnectionError):
+                            connection.close()
+                            if attempt:
+                                raise
+                if not delivered:
+                    raise RuntimeError('Mail backend reported no delivery')
+                sent += delivered
+        except SoftTimeLimitExceeded:
+            raise
+        except Exception as exc:
+            failed += 1
             if safe_errors:
                 # SMTP 异常可能回显正文，必须在此处打印日志前去敏；
                 # 仅在外层验证码任务捕获异常，无法阻止这里的日志泄露。
                 raise RuntimeError('Verification email delivery failed') from None
-            logger.error(f"Sending mail to {recipient} error: {e}")
+            logger.error('Email delivery failed: %s', type(exc).__name__)
+    if failed and raise_on_failure:
+        raise RuntimeError(f'Email delivery failed, recipients affected: {failed}')
     return sent
 
 
@@ -107,7 +118,7 @@ def deliver_mail(
         "This task will be executed when sending email notifications"
     )
 )
-def send_mail_async(*args, **kwargs):
+def send_mail_async(*args: Any, **kwargs: Any) -> None:
     """ Using celery to send email async
 
     You can use it as django send_mail function
@@ -120,7 +131,7 @@ def send_mail_async(*args, **kwargs):
     Example:
     send_mail_sync.delay(subject, message, recipient_list, fail_silently=False, html_message=None)
     """
-    deliver_mail(*args, **kwargs)
+    deliver_mail(*args, raise_on_failure=not send_mail_async.request.called_directly, **kwargs)
 
 
 @shared_task(
@@ -131,7 +142,10 @@ def send_mail_async(*args, **kwargs):
         this task needs to be executed for sending emails and handling attachments"""
     )
 )
-def send_mail_attachment_async(subject, message, recipient_list, attachment_list=None):
+def send_mail_attachment_async(
+    subject: str, message: str, recipient_list: list[str],
+    attachment_list: list[str | os.PathLike[str]] | None = None,
+) -> int:
     if attachment_list is None:
         attachment_list = []
     from_email = settings.EMAIL_FROM or settings.EMAIL_HOST_USER
@@ -144,8 +158,10 @@ def send_mail_attachment_async(subject, message, recipient_list, attachment_list
         connection=get_email_connection(),
     )
     for attachment in attachment_list:
-        email.attach_file(attachment)
+        email.attach_file(os.fspath(attachment))
     sent = email.send()
+    if not sent:
+        raise RuntimeError('Attachment email delivery failed')
     for attachment in attachment_list:
         os.remove(attachment)
     return sent

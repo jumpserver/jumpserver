@@ -1,18 +1,22 @@
-"""Bounded, on-demand monitoring; no event consumer or task argument storage."""
+"""Worker snapshots and queue depth monitoring without storing task arguments."""
+import logging
 import math
 import socket
 import time
 from datetime import datetime, timezone
+from threading import Event
 from typing import Any
 from uuid import uuid4
 
+from django.conf import settings
 from django.core.cache import cache
 from kombu import Consumer, Producer, Queue
 
 from . import app
 
 
-CACHE_KEY = 'ops:celery-monitor:v3'
+logger = logging.getLogger(__name__)
+CACHE_KEY = 'ops:celery-monitor:v4'
 LOCK_KEY = 'ops:celery-monitor:refresh'
 REFRESH_SECONDS = 15
 SNAPSHOT_SECONDS = 300
@@ -162,7 +166,32 @@ def queue_depths(connection, names):
                 for index, name in enumerate(names)]
 
 
-def collect_snapshot(previous=None):
+def watch_queue_depths(stopping: Event) -> None:
+    """Poll from the Beat leader, independently of the queues being monitored."""
+    threshold = settings.CELERY_QUEUE_BACKLOG_THRESHOLD
+    options = dict(app.conf.broker_transport_options or {})
+    options.update(socket_timeout=1, socket_connect_timeout=1, retry_on_timeout=False)
+    backlogged = set()
+    while not stopping.wait(60):
+        try:
+            with app.connection_for_read(connect_timeout=1, transport_options=options) as connection:
+                connection.ensure_connection(max_retries=0)
+                queues = queue_depths(connection, sorted(app.amqp.queues)[:QUEUE_LIMIT])
+            for queue in queues:
+                name, pending = queue['name'], queue['pending']
+                if pending is None:
+                    continue
+                if pending >= threshold:
+                    logger.warning('Celery backlog: queue=%s pending=%d threshold=%d', name, pending, threshold)
+                    backlogged.add(name)
+                elif name in backlogged:
+                    logger.info('Celery backlog cleared: queue=%s pending=%d', name, pending)
+                    backlogged.remove(name)
+        except Exception as exc:
+            logger.warning('Celery queue depth unavailable: %s', type(exc).__name__)
+
+
+def collect_snapshot(previous: dict[str, Any] | None = None) -> dict[str, Any]:
     errors = []
     replies = {}
     queue_names = set(app.amqp.queues)
@@ -191,6 +220,9 @@ def collect_snapshot(previous=None):
         queues = [{'name': name, 'pending': None} for name in sorted(queue_names)[:QUEUE_LIMIT]]
     if len(queue_names) > QUEUE_LIMIT or any(q['pending'] is None for q in queues):
         errors.append('queue_depth_failed')
+    for queue in queues:
+        depth = queue['pending']
+        queue['backlogged'] = None if depth is None else depth >= settings.CELERY_QUEUE_BACKLOG_THRESHOLD
     online = set(replies)
     previous_workers = {worker['name']: worker for worker in (previous or {}).get('workers', [])}
     names = sorted(online)[:WORKER_LIMIT]

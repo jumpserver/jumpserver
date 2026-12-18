@@ -3,6 +3,7 @@ from ..hands import *
 
 
 class CeleryBaseService(BaseService):
+    pool = 'threads'
 
     def __init__(self, queue, **kwargs):
         super().__init__(**kwargs)
@@ -10,7 +11,7 @@ class CeleryBaseService(BaseService):
         self.num = CELERY_WORKER_COUNT
 
     @property
-    def cmd(self):
+    def cmd(self) -> list[str]:
         print('\n- Start Celery as Distributed Task Queue: {}'.format(self.queue.capitalize()))
         os.environ.setdefault('PYTHONPATH', settings.APPS_DIR)
         os.environ.setdefault('LC_ALL', 'C.UTF-8')
@@ -28,7 +29,7 @@ class CeleryBaseService(BaseService):
             'celery',
             '-A', 'ops',
             'worker',
-            '-P', 'threads',
+            '-P', self.pool,
             '-l', 'INFO',
             '-c', str(self.num),
             '-Q', self.queue,

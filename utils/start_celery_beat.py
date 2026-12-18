@@ -119,6 +119,10 @@ def run_beat_in_process():
             def init_loader(self):
                 super().init_loader()
                 self.scheduler_cls = leased_database_scheduler(lease)
+                from ops.celery.monitor import watch_queue_depths
+                threading.Thread(
+                    target=watch_queue_depths, args=(lease.stopping,), name='queue-depths', daemon=True
+                ).start()
 
         print('Get beat lock start to run it in process', flush=True)
         LeasedBeat(loglevel='INFO', scheduler=scheduler, max_interval=60).run()

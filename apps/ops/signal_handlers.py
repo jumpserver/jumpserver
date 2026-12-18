@@ -1,7 +1,9 @@
 import json
 import time
+from typing import Any
 
 from celery import signals
+from celery.exceptions import TimeLimitExceeded, WorkerLostError
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models.signals import pre_save
@@ -18,7 +20,7 @@ from common.utils.verify_code import VERIFY_CODE_TASKS
 from jumpserver.utils import get_current_request
 from orgs.utils import get_current_org_id, set_current_org
 from .ansible.runner import interface
-from .celery import app
+from .celery import NOTIFICATION_TASKS, app
 from .models import CeleryTaskExecution, CeleryTask, Job
 
 logger = get_logger(__name__)
@@ -123,6 +125,24 @@ def on_celery_task_post_run(task_id='', state='', **kwargs):
         state=state, date_finished=timezone.now(), is_finished=True
     )
     close_old_connections()
+
+
+@signals.task_failure.connect
+def on_notification_failure(
+    sender: Any = None, task_id: str | None = None, exception: BaseException | None = None, **kwargs: Any,
+) -> None:
+    name = getattr(sender, 'name', None)
+    if name not in NOTIFICATION_TASKS or not task_id:
+        return
+    logger.error('Notification task failed: task=%s id=%s error=%s', name, task_id, type(exception).__name__)
+    # A killed child cannot emit task_postrun. Celery reports these failures in the parent.
+    if isinstance(exception, (TimeLimitExceeded, WorkerLostError)):
+        try:
+            CeleryTaskExecution.objects.filter(id=task_id, is_finished=False).update(
+                state='FAILURE', date_finished=timezone.now(), is_finished=True
+            )
+        finally:
+            close_old_connections()
 
 
 @receiver(signals.task_revoked)
