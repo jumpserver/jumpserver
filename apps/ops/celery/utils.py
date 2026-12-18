@@ -3,7 +3,6 @@
 import json
 
 import redis
-import redis_lock
 from django.conf import settings
 from django.db.utils import ProgrammingError, OperationalError
 from django.utils.timezone import get_current_timezone
@@ -12,6 +11,7 @@ from django_celery_beat.models import (
     PeriodicTask, IntervalSchedule, CrontabSchedule, PeriodicTasks
 )
 
+from common.beat import new_beat_lock
 from common.utils import get_logger
 from common.utils.timezone import local_now
 
@@ -138,11 +138,10 @@ def get_celery_task_log_path(task_id):
 
 def get_celery_status() -> bool:
     from . import app
-    i = app.control.inspect()
-    replies = i.active_queues() or {}
+    replies = app.control.inspect().active_queues() or {}
     active = {
-        queue.get('name') for queues in replies.values() if isinstance(queues, list)
-        for queue in queues if isinstance(queue, dict)
+        queue['name'] for subscribed in replies.values() if isinstance(subscribed, list)
+        for queue in subscribed if isinstance(queue, dict) and isinstance(queue.get('name'), str)
     }
     missing = {'celery', 'ansible', 'notifications'} - active
     if missing:
@@ -150,12 +149,9 @@ def get_celery_status() -> bool:
     return not missing
 
 
-def get_beat_status():
-    CONFIG = settings.CONFIG
-    r = redis.Redis(host=CONFIG.REDIS_HOST, port=CONFIG.REDIS_PORT, password=CONFIG.REDIS_PASSWORD)
-    lock = redis_lock.Lock(r, name="beat-distribute-start-lock")
+def get_beat_status() -> bool:
+    # Check the same Redis database and Sentinel/TLS configuration as the scheduler.
     try:
-        locked = lock.locked()
-        return locked
-    except redis.ConnectionError:
+        return bool(new_beat_lock().get_owner_id())
+    except redis.RedisError:
         return False

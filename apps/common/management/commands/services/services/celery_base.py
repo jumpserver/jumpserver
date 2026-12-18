@@ -1,5 +1,10 @@
+import os
+import sys
+
+from django.conf import settings
+
 from .base import BaseService
-from ..hands import *
+from ..hands import APPS_DIR, CELERY_WORKER_COUNT, embedded_beat_enabled
 
 
 class CeleryBaseService(BaseService):
@@ -25,18 +30,30 @@ class CeleryBaseService(BaseService):
         if not server_hostname:
             server_hostname = '%h'
 
+        try:
+            concurrency = int(str(self.num))
+        except ValueError as exc:
+            raise ValueError('CELERY_WORKER_COUNT must be a positive integer') from exc
+        if concurrency < 1:
+            raise ValueError('CELERY_WORKER_COUNT must be a positive integer')
+
+        queues = self.queue.split(',')
+        if 'celery' in queues and 'notifications' in queues:
+            # One native thread pool, with no per-queue reservations.
+            concurrency += settings.NOTIFICATION_WORKER_COUNT
+
         cmd = [
-            'celery',
-            '-A', 'ops',
-            'worker',
+            sys.executable, '-m', 'celery_worker',
             '-P', self.pool,
             '-l', 'INFO',
-            '-c', str(self.num),
+            '-c', str(concurrency),
             '-Q', self.queue,
             '--heartbeat-interval', '10',
             '-n', f'{self.queue}@{server_hostname}',
             '--without-mingle',
         ]
+        if embedded_beat_enabled() and 'celery' in queues:
+            cmd.append('--jms-embed-beat')
         return cmd
 
     @property

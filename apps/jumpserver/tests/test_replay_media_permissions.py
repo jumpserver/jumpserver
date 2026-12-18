@@ -92,6 +92,13 @@ class ReplayMediaPermissionTests(SimpleTestCase):
         self.assertFalse(self.can_read())
         self.find_session.assert_called_once_with(id=self.session.id)
 
+    def test_locked_session_cannot_use_cached_replay_permission(self) -> None:
+        with tmp_to_org(self.target_org):
+            self.assertTrue(self.can_read())
+            self.find_session.reset_mock()
+            self.assertFalse(self.can_read(locked=True))
+            self.find_session.assert_not_called()
+
     def test_target_org_permission_works_without_switching_current_org(self):
         for current in (self.current_org, self.target_org, self.root_org):
             with self.subTest(current=current.name), tmp_to_org(current):

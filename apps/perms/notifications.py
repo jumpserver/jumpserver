@@ -3,7 +3,6 @@ from django.utils.translation import gettext as _
 
 from common.utils import reverse as js_reverse
 from notifications.notifications import UserMessage
-from notifications.rendering import notification_time
 
 
 class AssetPermissionWillExpireSoonUserMsg(UserMessage):
@@ -12,6 +11,8 @@ class AssetPermissionWillExpireSoonUserMsg(UserMessage):
         self.permission = permission
 
     def get_html_msg(self) -> dict:
+        from notifications.rendering import notification_time
+
         from tickets.plugins.apply_asset.reapply import renewal_links
         context = {
             'name': self.user.name,

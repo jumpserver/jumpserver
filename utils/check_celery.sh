@@ -2,26 +2,24 @@
 
 set -e
 
-function check_state() {
-    file=$1
-    test -e $1
-    if [[ $? -ne 0 ]]; then
-        return 1
-    fi
-    test $(($(date +%s) - $(stat -c %Y $1))) -lt 20
-    if [[ $? -ne 0 ]]; then
-	    v=$(($(date +%s) - $(stat -c %Y $1)))
-	    echo $v
-        return 1
-    fi
-    return 0
+now=$(date +%s)
+mtime=(-c %Y)
+if [[ $OSTYPE == darwin* ]]; then
+    mtime=(-f %m)
+fi
+
+check_workers() {
+    local queues file updated
+    for queues in "$@"; do
+        file="/tmp/worker_heartbeat_$queues"
+        [[ -f $file ]] || return 1
+        updated=$(stat "${mtime[@]}" "$file") || return 1
+        (( now - updated < 20 )) || return 1
+    done
 }
 
-combine='/tmp/worker_heartbeat_ansible,celery'
-if [[ -f $combine ]]; then
-    check_state $combine
-else
-    check_state /tmp/worker_heartbeat_ansible
-    check_state /tmp/worker_heartbeat_celery
-fi
-check_state /tmp/worker_heartbeat_notifications
+# A stale heartbeat from a previous layout must not mask the active workers.
+check_workers ansible,celery,notifications ||
+    check_workers celery,notifications ansible ||
+    check_workers ansible,celery notifications ||
+    check_workers ansible celery notifications

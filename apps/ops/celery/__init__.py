@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
 
+import logging
 import os
 
 from celery import Celery
-from celery.signals import worker_init
+from celery.signals import after_setup_logger, worker_init
 from kombu import Exchange, Queue
 
 # set the default Django settings module for the 'celery' program.
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'jumpserver.settings')
 from jumpserver import settings
-from .heatbeat import *
 
 # from django.conf import settings
 
@@ -51,7 +51,22 @@ app.conf.update(configs)
 app.autodiscover_tasks(lambda: [app_config.split('.')[0] for app_config in settings.INSTALLED_APPS])
 
 
+@after_setup_logger.connect
+def add_celery_logger_handler(
+    logger: logging.Logger | None = None, loglevel: int = logging.INFO,
+    format: str | None = None, **kwargs: object,
+) -> None:
+    if logger is None:
+        return
+    from ops.celery.logger import CeleryThreadTaskFileHandler
+
+    task_handler = CeleryThreadTaskFileHandler()
+    task_handler.setLevel(loglevel)
+    task_handler.setFormatter(logging.Formatter(format))
+    logger.addHandler(task_handler)
+
+
 @worker_init.connect(weak=False)
-def register_monitor_control(**kwargs):
+def register_monitor_control(**kwargs: object) -> None:
     # Register only in workers; web/beat need not import worker internals.
-    from . import monitor_control  # noqa: F401
+    from . import heatbeat, monitor_control, signal_handler  # noqa: F401

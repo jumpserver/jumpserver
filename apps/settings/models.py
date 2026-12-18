@@ -1,12 +1,12 @@
 import json
 
-import ldap
 from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import InMemoryUploadedFile
 from django.db import models, connections, transaction
 from django.db.utils import ProgrammingError, OperationalError
+from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
 from rest_framework.utils.encoders import JSONEncoder
 
@@ -103,12 +103,17 @@ class Setting(models.Model):
         self.refresh_ldap_timeout_if_need(value)
         self.refresh_keycloak_to_openid_if_need()
 
-    def refresh_ldap_timeout_if_need(self, value):
+    def refresh_ldap_timeout_if_need(self, value: int | None) -> None:
         if self.name not in ('AUTH_LDAP_CONNECT_TIMEOUT', 'AUTH_LDAP_HA_CONNECT_TIMEOUT'):
             return
         options = getattr(settings, self.name.replace('CONNECT_TIMEOUT', 'CONNECTION_OPTIONS'))
-        # Update in place: LDAP backends may already hold this dictionary.
-        options.update({ldap.OPT_TIMEOUT: value, ldap.OPT_NETWORK_TIMEOUT: value})
+        # The default lazy mapping reads the latest timeout without importing LDAP here.
+        if isinstance(options, Promise):
+            return
+        from .ldap_tls import build_connection_options
+
+        # Explicit dictionary overrides may already be held by a backend.
+        options.update(build_connection_options(value))
 
     def refresh_keycloak_to_openid_if_need(self):
         watch_config_names = [

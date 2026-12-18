@@ -1,8 +1,9 @@
 import json
 import re
 import secrets
+from collections.abc import Mapping
+from typing import TYPE_CHECKING
 
-import httpx
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 from rest_framework import status
@@ -10,6 +11,9 @@ from rest_framework.generics import GenericAPIView
 from rest_framework.response import Response
 
 from .. import serializers
+
+if TYPE_CHECKING:
+    import openai
 
 
 class ChatAIProviderMixin:
@@ -30,7 +34,7 @@ class ChatAIProviderMixin:
         }
 
     @staticmethod
-    def get_client(config):
+    def get_client(config: Mapping[str, str | None]) -> 'openai.OpenAI':
         import openai
 
         kwargs = {
@@ -38,8 +42,10 @@ class ChatAIProviderMixin:
             'api_key': config['api_key'] or 'not-required',
             'timeout': settings.CHAT_AI_MODEL_TIMEOUT,
         }
-        if config['proxy']:
-            kwargs['http_client'] = httpx.Client(proxy=config['proxy'])
+        if proxy := config['proxy']:
+            import httpx
+
+            kwargs['http_client'] = httpx.Client(proxy=proxy)
         return openai.OpenAI(**kwargs)
 
     @classmethod

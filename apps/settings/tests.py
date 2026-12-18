@@ -1,5 +1,6 @@
 import secrets
 import ssl
+import threading
 from types import SimpleNamespace
 from unittest.mock import PropertyMock, patch
 
@@ -22,6 +23,7 @@ from settings.models import Setting
 from settings.serializers.feature import ChatAISettingSerializer
 from settings.serializers.cleaning import CleaningSerializer
 from settings.serializers.msg import EmailSettingSerializer
+from settings.tools.telnet import telnet
 from settings.ws import LdapWebsocket
 from settings.utils.ldap import LDAPServerUtil
 from users.models import User
@@ -346,14 +348,14 @@ class LDAPWebsocketPermissionTest(SimpleTestCase):
                 finally:
                     await socket.disconnect()
 
-    async def test_auth_settings_editors_can_test_ldap(self):
+    async def test_auth_settings_editors_can_test_ldap(self) -> None:
         for category in ('ldap', 'ldap_ha'):
             with self.subTest(category=category):
                 socket = self.make_socket(
                     self.make_user('settings.change_auth'), category
                 )
                 prefix = f'AUTH_{category.upper()}'
-                with patch('settings.ws.LDAPTestUtil') as test_util:
+                with patch('settings.utils.ldap.LDAPTestUtil') as test_util:
                     test_util.return_value.test_config.return_value = (False, 'Test result')
                     try:
                         connected, _ = await socket.connect()
@@ -373,6 +375,20 @@ class LDAPWebsocketPermissionTest(SimpleTestCase):
                         self.assertEqual(test_util.call_args.kwargs['category'], category)
                     finally:
                         await socket.disconnect()
+
+
+class TelnetToolTest(SimpleTestCase):
+    async def test_prompt_read_runs_outside_the_websocket_thread(self) -> None:
+        caller = threading.get_ident()
+
+        def read_prompt(patterns: list[bytes], timeout: int) -> tuple[int, None, bytes]:
+            self.assertNotEqual(threading.get_ident(), caller)
+            return 0, None, b'[fixture]'
+
+        with patch('telnetlib3.Telnet') as connect:
+            connect.return_value.expect.side_effect = read_prompt
+            self.assertEqual(await telnet('fixture.invalid'), (True, '[fixture]'))
+            connect.return_value.__exit__.assert_called_once()
 
 
 class EncryptedLDAPBindPasswordUpdateTestCase(TestCase):

@@ -16,7 +16,6 @@ from settings.utils import get_login_title
 from users.models import User
 from users.utils import activate_user_language
 from .models import SystemMsgSubscription, UserMsgSubscription
-from .rendering import format_server_time
 
 __all__ = ('SystemMessage', 'UserMessage', 'system_msgs', 'Message')
 
@@ -248,6 +247,8 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
     # --------------------------------------------------------------
     # 支持不同发送消息的方式定义自己的消息内容，比如有些支持 html 标签
     def get_dingtalk_msg(self) -> dict:
+        from .rendering import format_server_time
+
         # 钉钉相同的消息一天只能发一次，所以给所有消息添加基于时间的序号，使他们不相同
         message = self.markdown_msg['message']
         time = format_server_time(utc_now())

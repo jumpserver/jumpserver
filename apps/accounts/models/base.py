@@ -2,8 +2,8 @@
 #
 import os
 from hashlib import md5
+from typing import TYPE_CHECKING
 
-import sshpubkeys
 from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
@@ -17,6 +17,9 @@ from common.utils import (
     random_string, lazyproperty, parse_ssh_public_key_str, is_openssh_format_key
 )
 from orgs.mixins.models import JMSOrgBaseModel, OrgManager
+
+if TYPE_CHECKING:
+    import sshpubkeys
 
 logger = get_logger(__file__)
 
@@ -152,6 +155,8 @@ class BaseAccount(VaultModelMixin, JMSOrgBaseModel):
         if not public_key:
             return ''
 
+        import sshpubkeys
+
         public_key_obj = sshpubkeys.SSHKey(public_key)
         fingerprint = public_key_obj.hash_md5()
         return fingerprint
@@ -201,9 +206,11 @@ class BaseAccount(VaultModelMixin, JMSOrgBaseModel):
         return self.private_key
 
     @property
-    def public_key_obj(self):
+    def public_key_obj(self) -> 'sshpubkeys.SSHKey | None':
         if self.public_key:
             try:
+                import sshpubkeys
+
                 return sshpubkeys.SSHKey(self.public_key)
             except TabError:
                 pass

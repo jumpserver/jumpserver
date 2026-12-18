@@ -67,8 +67,13 @@ for file in $to_files; do
   mkdir -p "$(dirname "$file_path")"
   if [[ "$1" == "static" && -f "$static_path" ]] && { [ -z "$checksum" ] || verify_checksum "$static_path" "$checksum"; }; then
     echo "File $file already exists in static path, copy it."
-    cp -f "$static_path" "$file_path"
-    chmod 0644 "$file_path"
+    # Never truncate an inode that may still be mapped by running workers.
+    temporary_path=$(mktemp "${file_path}.XXXXXX")
+    trap 'rm -f "$temporary_path"' EXIT
+    cp "$static_path" "$temporary_path"
+    chmod 0644 "$temporary_path"
+    mv -f "$temporary_path" "$file_path"
+    trap - EXIT
     continue
   fi
 

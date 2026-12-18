@@ -1,6 +1,5 @@
 import time
 
-import sshpubkeys
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import ValidationError
@@ -35,7 +34,7 @@ def get_ssh_ca_client(config=None):
     )
 
 
-def _validate_public_key(public_key):
+def _validate_public_key(public_key: str) -> str:
     if public_key and len(public_key) > 16384:
         raise ValidationError({'public_key': _('SSH public key is too long')})
     if not public_key or not validate_ssh_public_key(public_key):
@@ -44,6 +43,8 @@ def _validate_public_key(public_key):
     key_type = public_key.split(None, 1)[0]
     if '-cert-v01@openssh.com' in key_type:
         raise ValidationError({'public_key': _('An SSH certificate cannot be signed again')})
+
+    import sshpubkeys
 
     key = sshpubkeys.SSHKey(public_key)
     key.parse()

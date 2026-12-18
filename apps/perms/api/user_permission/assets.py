@@ -3,9 +3,12 @@ from collections import defaultdict
 from uuid import UUID
 
 from django.conf import settings
-from django.db.models import F, FilteredRelation, Q, Value
+from django.db.models import F, FilteredRelation, Q, QuerySet, Value
 from django.db.models.functions import Coalesce, NullIf
 from rest_framework.generics import ListAPIView, RetrieveAPIView
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.serializers import ListSerializer
 
 from assets.models import Asset, FavoriteAsset, FavoriteFolder, MyAsset, Node
 from common.api.mixin import ExtraFilterFieldsMixin
@@ -14,6 +17,7 @@ from orgs.utils import tmp_to_root_org
 from perms import serializers
 from perms.filters import PermedAssetFilterSet
 from perms.pagination import NodePermedAssetPagination, AllPermedAssetPagination
+from perms.serializers.asset_page import GrantedAssetPageSerializer
 from perms.utils import UserPermAssetUtil, PermAssetDetailUtil
 from .mixin import SelfOrPKUserMixin
 
@@ -49,23 +53,24 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
     )
     ordering_fields = ("name", "address", "connectivity", "date_updated")
     filterset_class = PermedAssetFilterSet
-    serializer_class = serializers.AssetPermedSerializer
+    serializer_class: type[serializers.AssetPermedSerializer] = serializers.AssetPermedSerializer
 
-    def get_queryset(self):
+    def get_queryset(self) -> QuerySet[Asset]:
         if getattr(self, 'swagger_fake_view', False):
             return Asset.objects.none()
+        assets = self.with_user_values(self.get_assets())
+        return self.serializer_class.setup_eager_loading(assets)
+
+    def with_user_values(self, assets: QuerySet[Asset]) -> QuerySet[Asset]:
         if settings.ASSET_SIZE == 'small':
             self.ordering = ['name']
-        assets = self.get_assets()
         custom_user_id = self.user.id if self.need_custom_value_user else None
-        assets = assets.alias(
+        return assets.alias(
             user_custom=FilteredRelation(
                 'my_assets',
                 condition=Q(my_assets__user_id=custom_user_id),
             )
         )
-        assets = self.serializer_class.setup_eager_loading(assets)
-        return assets
 
     def filter_queryset(self, queryset):
         queryset = super().filter_queryset(queryset)
@@ -103,6 +108,52 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
 
 class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
     pagination_class = AllPermedAssetPagination
+    _project_page = False
+    _page_params = frozenset({
+        'limit', 'offset', 'order', 'fields', 'fields!', 'fields_size', 'search',
+        'type', 'category', 'protocols', 'platform', 'zone', 'is_active',
+        'name', 'address', 'comment', 'user_name', 'user_comment',
+    })
+
+    def _can_project_page(self, request: Request) -> bool:
+        # Tree subclasses, arbitrary relation filters and node queries have different joins.
+        if type(self) is not UserAllPermedAssetsApi or not self.request_user_is_self():
+            return False
+        renderer = getattr(request, 'accepted_renderer', None)
+        if request.method != 'GET' or getattr(renderer, 'format', None) != 'json':
+            return False
+        params = request.query_params
+        if not params.get('limit') or not self._page_params.issuperset(params):
+            return False
+        order = params.get('order')
+        if order not in ('name', '-name') and not (order is None and settings.ASSET_SIZE == 'small'):
+            return False
+        paginator = self.paginator
+        return isinstance(paginator, AllPermedAssetPagination) and bool(paginator.get_limit(request))
+
+    def check_permissions(self, request: Request) -> None:
+        self._project_page = self._can_project_page(request)
+        if self._project_page:
+            # RBAC can check view_myassets without building the entire queryset first.
+            self.perm_model = Asset
+        super().check_permissions(request)
+
+    def get_queryset(self) -> QuerySet[Asset]:
+        # SearchFilter may rebuild the outer queryset for an EXISTS condition.
+        if self._project_page:
+            return self.with_user_values(self.query_asset_util.get_list_assets())
+        return super().get_queryset()
+
+    def list(self, request: Request, *args: object, **kwargs: object) -> Response:
+        if not self._project_page:
+            return super().list(request, *args, **kwargs)
+
+        queryset = self.filter_queryset(self.get_queryset())
+        context = self.get_serializer_context()
+        item = GrantedAssetPageSerializer(context=context)
+        page = self.paginate_queryset(item.project(queryset))
+        result = ListSerializer(page, child=item, context=context)
+        return self.get_paginated_response(result.data)
 
     def get_assets(self):
         if self.user.is_superuser and self.request.query_params.get('id'):

@@ -1,6 +1,5 @@
 from django.conf import settings
 
-from common.sdk.im.slack import Slack as Client
 from .base import BackendBase
 
 
@@ -8,7 +7,9 @@ class Slack(BackendBase):
     account_field = 'slack_id'
     is_enable_field_in_settings = 'AUTH_SLACK'
 
-    def __init__(self):
+    def __init__(self) -> None:
+        from common.sdk.im.slack import Slack as Client
+
         self.client = Client(
             bot_token=settings.SLACK_BOT_TOKEN,
         )

@@ -9,10 +9,14 @@ from django.utils.translation import gettext
 from django_auth_ldap.backend import _LDAPUser, LDAPBackend, valid_cache_key
 from django_auth_ldap.config import _LDAPConfig, LDAPSearch, LDAPSearchUnion
 
+from users.signal_handlers import connect_ldap_user_signal
 from users.utils import construct_user_email
 from common.const import LDAP_AD_ACCOUNT_DISABLE
 from common.utils.http import is_true
 from .base import JMSBaseAuthBackend
+
+# Register before either LDAP backend can populate a user, including after runtime enablement.
+connect_ldap_user_signal()
 
 logger = _LDAPConfig.get_logger()
 

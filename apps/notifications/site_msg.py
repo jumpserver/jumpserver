@@ -1,6 +1,8 @@
 from datetime import timedelta
+from uuid import UUID
 
 from django.db import transaction
+from django.db.models import Prefetch, QuerySet
 
 from common.utils import get_logger
 from common.utils.timezone import local_now
@@ -43,13 +45,15 @@ class SiteMessageUtil:
             site_msg.save()
         return site_msg
 
+    @staticmethod
+    def _messages_with_senders() -> QuerySet[SiteMessage]:
+        # Both the API and WebSocket render the sender via User.__str__.
+        senders = User.objects.only('id', 'name', 'username').order_by()
+        return SiteMessage.objects.prefetch_related(Prefetch('content__sender', queryset=senders))
+
     @classmethod
-    def get_user_all_msgs(cls, user_id):
-        site_msg_rels = SiteMessage.objects \
-            .filter(user=user_id) \
-            .prefetch_related('content') \
-            .order_by('-date_created')
-        return site_msg_rels
+    def get_user_all_msgs(cls, user_id: UUID | str | User) -> QuerySet[SiteMessage]:
+        return cls._messages_with_senders().filter(user=user_id).order_by('-date_created')
 
     @classmethod
     def get_user_all_msgs_count(cls, user_id):
@@ -71,13 +75,12 @@ class SiteMessageUtil:
         return site_msgs_count
     
     @classmethod
-    def get_user_display_msgs(cls, user_id):
+    def get_user_display_msgs(cls, user_id: UUID | str) -> QuerySet[SiteMessage]:
         # 获取用户未读的且需要展示的消息
-        msgs = SiteMessage.objects.filter(user_id=user_id, has_read=False).exclude(
+        return cls._messages_with_senders().filter(user_id=user_id, has_read=False).exclude(
             content__display_mode=MessageContent.DisplayMode.default
-        ).prefetch_related('content')
-        return msgs
-    
+        )
+
     @classmethod
     @transaction.atomic
     def create_site_msgs_for_user_if_need(cls, user_id):

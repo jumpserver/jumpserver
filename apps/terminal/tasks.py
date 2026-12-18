@@ -10,6 +10,7 @@ from celery import Task as CeleryTask, shared_task, signals
 from celery.exceptions import Ignore
 from celery.utils.log import get_task_logger
 from django.core.files.storage import default_storage
+from django.db import transaction
 from django.utils import timezone
 from django.utils.text import format_lazy
 from django.utils.translation import gettext, gettext_lazy as _
@@ -29,6 +30,7 @@ from .models import (
 from .notifications import StorageConnectivityMessage
 
 CACHE_REFRESH_INTERVAL = 10
+ORPHAN_SESSION_BATCH_SIZE = 500
 RUNNING = False
 logger = get_task_logger(__name__)
 
@@ -66,28 +68,41 @@ def delete_terminal_status_period():
 @register_as_period_task(interval=600)
 @after_app_ready_start
 @tmp_to_root_org()
-def clean_orphan_session():
+def clean_orphan_session() -> None:
     logger.info(gettext('Checking unfinished sessions; active sessions will be kept.'))
     first_heartbeat_cutoff = timezone.now() - datetime.timedelta(minutes=3)
-    active_sessions = Session.objects.filter(is_finished=False)
+    sessions = Session.get_active_sessions().order_by('pk').values_list('pk', 'date_start')
+    page = sessions
     checked = finished = active = finished_tasks = 0
-    for session in active_sessions:
-        checked += 1
-        # finished task
-        finished_tasks += Task.objects.filter(args=str(session.id), is_finished=False).update(
+    while batch := list(page[:ORPHAN_SESSION_BATCH_SIZE]):
+        page = sessions.filter(pk__gt=batch[-1][0])
+        checked += len(batch)
+        ids = [pk for pk, _ in batch]
+        finished_tasks += Task.objects.filter(args__in=[str(pk) for pk in ids], is_finished=False).update(
             is_finished=True, date_finished=timezone.now()
         )
-        # finished session
-        if session.is_active():
-            active += 1
-            continue
-        if session.date_start > first_heartbeat_cutoff:
-            logger.debug('Skipping new session %s while waiting for its first heartbeat', session.id)
-            continue
-        session.is_finished = True
-        session.date_end = timezone.now()
-        session.save()
-        finished += 1
+        live = Session.get_session_ids_with_heartbeat(ids)
+        active += len(live)
+        for pk, date_start in batch:
+            if pk in live:
+                continue
+            if date_start > first_heartbeat_cutoff:
+                logger.debug('Skipping new session %s while waiting for its first heartbeat', pk)
+                continue
+            # Another cleanup, terminal completion or heartbeat may have arrived since the batch read.
+            with transaction.atomic():
+                session = Session.objects.select_for_update().filter(
+                    pk=pk, is_finished=False, date_start__lte=first_heartbeat_cutoff,
+                ).first()
+                if session is None:
+                    continue
+                if session.is_active():
+                    active += 1
+                    continue
+                session.is_finished = True
+                session.date_end = timezone.now()
+                session.save()
+                finished += 1
     logger.info(gettext(
         'Sessions checked: %(checked)s; marked finished: %(finished)s; '
         'skipped because still active: %(active)s; related tasks marked finished: %(tasks)s.'

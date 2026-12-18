@@ -24,7 +24,7 @@ from rest_framework.serializers import ValidationError
 from rest_framework.filters import OrderingFilter
 
 from common import const
-from common.db.fields import RelatedManager
+from common.db.fields import CaseSensitiveCharField, RelatedManager
 
 logger = logging.getLogger("jumpserver.common")
 
@@ -572,7 +572,9 @@ class BaseFilterSet(drf_filters.FilterSet):
     )
 
     @classmethod
-    def filter_for_field(cls, field, field_name, lookup_expr=None):
+    def filter_for_field(
+        cls, field: models.Field, field_name: str, lookup_expr: str | None = None,
+    ) -> drf_filters.Filter | None:
         """Use case-insensitive equality for generated plain-text filters."""
         meta_fields = cls._meta.fields
         explicitly_configured = (
@@ -581,6 +583,7 @@ class BaseFilterSet(drf_filters.FilterSet):
         )
         is_plain_text_field = type(field) in (
             models.CharField,
+            CaseSensitiveCharField,
             models.TextField,
         )
         if (

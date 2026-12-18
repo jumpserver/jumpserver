@@ -1,23 +1,13 @@
 import json
 import os
 import tempfile
+from functools import cache
+from typing import Any, Callable, TextIO
 
 import yaml
-from ansible.utils.unsafe_proxy import wrap_var
 from django.conf import settings
 from jinja2 import StrictUndefined
 from jinja2.sandbox import SandboxedEnvironment
-
-
-class AnsibleUnsafeDumper(yaml.SafeDumper):
-    pass
-
-
-UnsafeTextType = type(wrap_var(''))
-AnsibleUnsafeDumper.add_representer(
-    UnsafeTextType,
-    lambda dumper, data: dumper.represent_scalar('!unsafe', str(data))
-)
 
 
 def translate(key, i18n, lang):
@@ -57,7 +47,7 @@ def yaml_load_with_i18n(stream, lang=None):
     return result
 
 
-def wrap_ansible_unsafe(value):
+def wrap_ansible_unsafe(value: Any) -> Any:
     if value is None:
         return value
     if isinstance(value, dict):
@@ -67,15 +57,32 @@ def wrap_ansible_unsafe(value):
     if isinstance(value, tuple):
         return tuple(wrap_ansible_unsafe(v) for v in value)
     if isinstance(value, str):
+        wrap_var, _ = _ansible_yaml()
         return wrap_var(value)
     return value
 
 
-def dump_ansible_yaml(data, stream):
+@cache
+def _ansible_yaml() -> tuple[Callable[[str], str], type[yaml.SafeDumper]]:
+    # Reading application manifests must not initialize Ansible.
+    from ansible.utils.unsafe_proxy import wrap_var
+
+    class AnsibleUnsafeDumper(yaml.SafeDumper):
+        pass
+
+    AnsibleUnsafeDumper.add_representer(
+        type(wrap_var('')),
+        lambda dumper, data: dumper.represent_scalar('!unsafe', str(data)),
+    )
+    return wrap_var, AnsibleUnsafeDumper
+
+
+def dump_ansible_yaml(data: Any, stream: TextIO) -> None:
+    _, dumper = _ansible_yaml()
     yaml.dump(
         data,
         stream,
-        Dumper=AnsibleUnsafeDumper,
+        Dumper=dumper,
         default_flow_style=False,
         allow_unicode=True,
         sort_keys=False,

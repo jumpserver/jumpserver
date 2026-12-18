@@ -1,25 +1,23 @@
 import copy
+from typing import Any, TYPE_CHECKING
 from urllib import parse
 
 from django.conf import settings
 from django.contrib import auth
 from django.db import IntegrityError
-from django.http import HttpResponseRedirect, HttpResponse, HttpResponseServerError
+from django.http import HttpRequest, HttpResponseRedirect, HttpResponse, HttpResponseServerError
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from django.views import View
 from django.views.decorators.csrf import csrf_exempt
-from onelogin.saml2.auth import OneLogin_Saml2_Auth
 from onelogin.saml2.errors import OneLogin_Saml2_Error
-from onelogin.saml2.idp_metadata_parser import (
-    OneLogin_Saml2_IdPMetadataParser as IdPMetadataParse,
-    dict_deep_merge
-)
 
 from authentication.backends.http import TLSConfigurationError, create_http_session
 from authentication.views.mixins import FlashMessageMixin
 from common.utils import get_logger, safe_next_url
-from .settings import JmsSaml2Settings
+
+if TYPE_CHECKING:
+    from onelogin.saml2.auth import OneLogin_Saml2_Auth
 
 logger = get_logger(__file__)
 SAML2_METADATA_HTTP_TIMEOUT = (5, 20)
@@ -49,7 +47,9 @@ class PrepareRequestMixin:
         return result
 
     @staticmethod
-    def get_idp_settings():
+    def get_idp_settings() -> dict[str, Any]:
+        from onelogin.saml2.idp_metadata_parser import OneLogin_Saml2_IdPMetadataParser as IdPMetadataParse
+
         source = settings.SAML2_IDP_METADATA_SOURCE
         idp_metadata_xml = settings.SAML2_IDP_METADATA_XML
         idp_metadata_url = settings.SAML2_IDP_METADATA_URL
@@ -176,17 +176,21 @@ class PrepareRequestMixin:
         sp_settings.update(advanced_settings)
         return sp_settings
 
-    def get_saml2_settings(self):
+    def get_saml2_settings(self) -> dict[str, Any]:
+        from onelogin.saml2.idp_metadata_parser import dict_deep_merge
+
         sp_settings = self.get_sp_settings()
         idp_settings = self.get_idp_settings()
         saml2_settings = dict_deep_merge(sp_settings, idp_settings)
         return saml2_settings
 
-    def init_saml_auth(self, request):
-        request = self.prepare_django_request(request)
+    def init_saml_auth(self, request: HttpRequest) -> 'OneLogin_Saml2_Auth':
+        from onelogin.saml2.auth import OneLogin_Saml2_Auth
+
+        request_data = self.prepare_django_request(request)
         _settings = self.get_saml2_settings()
         saml_instance = OneLogin_Saml2_Auth(
-            request, old_settings=_settings, custom_base_path=settings.SAML_FOLDER
+            request_data, old_settings=_settings, custom_base_path=settings.SAML_FOLDER
         )
         return saml_instance
 
@@ -321,7 +325,9 @@ class Saml2AuthCallbackView(View, PrepareRequestMixin, FlashMessageMixin):
 
 class Saml2AuthMetadataView(View, PrepareRequestMixin):
 
-    def get(self, request):
+    def get(self, request: HttpRequest) -> HttpResponse:
+        from .settings import JmsSaml2Settings
+
         saml_settings = self.get_sp_settings()
         saml_settings = JmsSaml2Settings(
             settings=saml_settings, sp_validation_only=True,

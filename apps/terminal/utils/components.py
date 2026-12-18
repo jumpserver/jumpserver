@@ -2,6 +2,8 @@
 #
 from itertools import groupby
 
+from django.db.models import Count
+
 from common.utils import get_logger
 from terminal.const import ComponentLoad, TerminalType
 
@@ -60,15 +62,26 @@ class TypedComponentsStatusMetricsUtil(object):
         self.grouped_components = []
         self.get_components()
 
-    def get_components(self):
-        from ..models import Terminal
-        components = Terminal.objects.filter(is_deleted=False).order_by('type')
-        grouped_components = groupby(components, lambda c: c.type)
-        grouped_components = [(i[0], list(i[1])) for i in grouped_components]
-        self.grouped_components = grouped_components
-        self.components = components
+    def get_components(self) -> None:
+        from ..models import Status, Terminal
 
-    def get_metrics(self):
+        self.components = Terminal.objects.filter(is_deleted=False).only('id', 'type', 'name').order_by('type')
+        self.grouped_components = [
+            (kind, list(group)) for kind, group in groupby(self.components, key=lambda c: c.type)
+        ]
+        self._stats = Status.get_terminal_latest_stats(self.components)
+
+    def get_metrics(self) -> list[dict]:
+        from orgs.utils import tmp_to_root_org
+        from ..models import Session
+
+        # Count unfinished sessions across organizations, independently of reported session_online.
+        with tmp_to_root_org():
+            session_counts = dict(
+                Session.objects.filter(terminal__in=self.components, is_finished=False)
+                .order_by().values('terminal_id').annotate(total=Count('*')).values_list('terminal_id', 'total')
+            ) if self.components else {}
+
         metrics = []
         for _tp, components in self.grouped_components:
             metric = {
@@ -81,9 +94,10 @@ class TypedComponentsStatusMetricsUtil(object):
                 ComponentLoad.critical: [],
             }
             for component in components:
-                metric[component.load].append(component.name)
+                load = ComputeLoadUtil.compute_load(self._stats.get(component.pk), component.type)
+                metric[load].append(component.name)
                 metric['total'] += 1
-                metric['session_active'] += component.get_online_session_count()
+                metric['session_active'] += session_counts.get(component.pk, 0)
             metrics.append(metric)
         return metrics
 
@@ -130,7 +144,7 @@ class ComponentsPrometheusMetricsUtil(TypedComponentsStatusMetricsUtil):
             prometheus_metrics.append(metric_text)
         return prometheus_metrics
 
-    def get_component_stat_metrics(self):
+    def get_component_stat_metrics(self) -> list[str]:
         prometheus_metrics = list()
         # 各组件节点指标
         prometheus_metrics.append('# 各组件一些指标')
@@ -147,10 +161,8 @@ class ComponentsPrometheusMetricsUtil(TypedComponentsStatusMetricsUtil):
         for stat_key in stats_key:
             prometheus_metrics.append(f'## 指标: {stat_key}')
             for component in self.components:
-                if not component.is_alive:
-                    continue
-                component_stat = component.last_stat
-                if not component_stat:
+                component_stat = self._stats.get(component.pk)
+                if not component_stat or not component_stat.is_alive:
                     continue
                 metric_text = state_metric_text % (
                     stat_key, component.type, component.name, getattr(component_stat, stat_key)
