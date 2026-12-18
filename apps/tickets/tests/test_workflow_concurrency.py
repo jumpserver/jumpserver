@@ -3,7 +3,7 @@ from threading import Barrier
 from unittest.mock import patch
 
 from django.db import close_old_connections, connection, connections
-from django.test import TransactionTestCase, skipUnlessDBFeature
+from django.test import TransactionTestCase, override_settings, skipUnlessDBFeature
 
 from orgs.utils import tmp_to_org, tmp_to_root_org
 from tickets.models import ApprovalTask, Workflow, WorkflowInstance
@@ -65,6 +65,33 @@ class WorkflowConcurrencyTests(TransactionTestCase):
         operation = lambda: WorkflowEngine().approve(task, task.assignee).state
         self.assertCountEqual(self.race([operation, operation]), ['running', 'conflict'])
         self.assertEqual(self.instance.events.filter(type='approval.approved').count(), 1)
+
+    @override_settings(XPACK_LICENSE_IS_VALID=True, AUTH_SLACK=True, SLACK_CLIENT_ID='client',
+                       SLACK_APP_TOKEN='app', SLACK_BOT_TOKEN='bot',
+                       SLACK_TICKET_APPROVAL=True)
+    def test_web_and_replayed_socket_click_commit_only_one_vote(self) -> None:
+        from tickets.chat import channels, delivery
+        from tickets.chat.protocol import Click
+        from tickets.models import TicketChatCard, WorkflowEvent
+
+        task = ApprovalTask.objects.filter(node_instance__instance=self.instance)[0]
+        actor = task.assignee
+        assert actor is not None
+        actor.slack_id = 'employee'
+        actor.save(update_fields=['slack_id'])
+        card = TicketChatCard.objects.create(task=task, channel='slack', recipient='employee', message_id='ts',
+                                            conversation='dm', application=channels.application('slack'))
+        click = Click(card.pk, 'employee', 'approve', 'ts', 'dm')
+        delivery.record_click('slack', click, channels.fingerprint('slack'))
+        with patch.object(channels, 'check_license', return_value=True), patch.object(delivery.sync_task_cards, 'delay'):
+            self.race([
+                lambda: delivery.process_click.run(str(card.pk)),
+                lambda: delivery.process_click.run(str(card.pk)),
+                lambda: WorkflowEngine().approve(task, actor),
+            ])
+        card.refresh_from_db()
+        self.assertIsNone(card.pending_click)
+        self.assertEqual(WorkflowEvent.objects.filter(instance=self.instance, type='approval.approved').count(), 1)
 
     def test_simultaneous_publish_rejects_stale_editor(self):
         operation = lambda: publish_workflow(

@@ -1,7 +1,12 @@
+from typing import TYPE_CHECKING
+
 from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 
 from ..base import TicketPlugin
+
+if TYPE_CHECKING:
+    from tickets.models import Ticket
 
 
 class Plugin(TicketPlugin):
@@ -28,18 +33,21 @@ class Plugin(TicketPlugin):
         from ..resources import validate_snapshot_assets
         validate_snapshot_assets(instance)
 
-    def request_items(self, ticket):
+    def request_items(self, ticket: 'Ticket') -> list[dict]:
         data = ticket.request_data
         instance = getattr(ticket, 'workflow_instance', None)
         context = instance.context if instance else {}
         requested = context.get('request', {})
         asset = (context.get('assets') or [None])[0]
         account = (context.get('accounts') or [{}])[0].get('username')
+        asset_name = (asset or {}).get('name') or data.get('apply_run_asset')
+        if asset and asset.get('address'):
+            asset_name = f"{asset_name} ({asset['address']})"
         return [
             {'name': 'apply_run_user', 'label': str(_('Run user')),
              'value': ticket.rel_snapshot.get('apply_run_user') or str(ticket.applicant)},
             {'name': 'apply_run_asset', 'label': str(_('Run asset')),
-             'value': asset['name'] if asset else data.get('apply_run_asset')},
+             'value': asset_name},
             {'name': 'apply_run_account', 'label': str(_('Account')),
              'value': account if account is not None else data.get('apply_run_account')},
             {'name': 'apply_run_command', 'label': str(_('Run command')),

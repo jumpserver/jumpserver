@@ -3,16 +3,19 @@ from rest_framework import serializers
 
 from common.serializers.fields import EncryptedField
 from .base import OrgListField
+from .ticket_connection import TicketConnectionSettings
 
 __all__ = ['LarkSettingSerializer']
 
 
-class LarkSettingSerializer(serializers.Serializer):
+class LarkSettingSerializer(TicketConnectionSettings):
+    connection_channel = 'lark'
     PREFIX_TITLE = 'Lark'
 
     AUTH_LARK = serializers.BooleanField(default=False, label=_('Lark'))
     LARK_APP_ID = serializers.CharField(max_length=256, required=True, label=_('App ID'))
     LARK_APP_SECRET = EncryptedField(max_length=256, required=False, label=_('App Secret'))
+    LARK_TICKET_APPROVAL = serializers.BooleanField(default=False, label=_('Enable card approval'))
     LARK_RENAME_ATTRIBUTES = serializers.JSONField(
         required=False, label=_('User attribute'),
         help_text=_(

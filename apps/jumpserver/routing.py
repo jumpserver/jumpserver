@@ -18,6 +18,7 @@ from authentication.backends.drf import (
 from notifications.urls.ws_urls import urlpatterns as notifications_urlpatterns
 from ops.urls.ws_urls import urlpatterns as ops_urlpatterns
 from settings.urls.ws_urls import urlpatterns as setting_urlpatterns
+from tickets.chat.lifespan import lifespan
 from terminal.urls.ws_urls import urlpatterns as terminal_urlpatterns
 from accounts.ws_urls import urlpatterns as accounts_urlpatterns
 from common.utils import get_logger
@@ -234,6 +235,7 @@ class SocketContextMiddleware:
 
 
 application = ProtocolTypeRouter({
+    "lifespan": lifespan,
     # Django's ASGI application to handle traditional HTTP requests
     "http": SocketContextMiddleware(
         get_asgi_application()
