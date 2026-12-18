@@ -901,6 +901,8 @@ class Config(dict):
         'CHAT_AI_EMBED_URL': '',
         'CHAT_AI_BASE_URL': '',
         'CHAT_AI_API_KEY': '',
+        'CHAT_AI_API_TYPE': 'auto',
+        'CHAT_AI_IGNORE_VERIFY_CERTS': False,
         'CHAT_AI_PROXY': '',
         'CHAT_AI_MODEL': '',
         'CHAT_AI_PROVIDER': 'openai_compatible',

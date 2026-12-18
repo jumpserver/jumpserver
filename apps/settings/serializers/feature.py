@@ -41,11 +41,30 @@ ANSIBLE_DOCKER_HELP_TEXT = lazy(
 )()
 
 
-def validate_chat_ai_base_url(value):
-    message = _('Enter a valid HTTP or HTTPS URL.')
-    if not value.isascii():
+def validate_chat_ai_url(value: str, *, proxy: bool = False) -> None:
+    message = (
+        _('Enter an HTTP or HTTPS proxy URL without credentials, a path, a query or a fragment.')
+        if proxy else _('Enter a valid HTTP or HTTPS URL.')
+    )
+    try:
+        url = urlsplit(value)
+        port = url.port
+    except ValueError:
+        raise ValidationError(message) from None
+    if (
+        url.scheme not in ('http', 'https') or not url.hostname or
+        url.username is not None or (proxy and url.path not in ('', '/')) or
+        port == 0 or url.netloc.endswith(':') or '?' in value or '#' in value or
+        '\\' in value or not re.fullmatch(r'[!-~]+', value)
+    ):
         raise ValidationError(message)
-    URLValidator(schemes=['http', 'https'], message=message)(value)
+    # Docker service names are valid hosts even without a domain suffix.
+    if not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?', url.hostname):
+        URLValidator(schemes=['http', 'https'], message=message)(value)
+
+
+def validate_chat_ai_proxy(value: str) -> None:
+    validate_chat_ai_url(value, proxy=True)
 
 
 def validate_secret_destination(attrs, secret_field, destination_fields):
@@ -431,22 +450,31 @@ class ChatAISettingSerializer(serializers.Serializer):
     )
     CHAT_AI_BASE_URL = serializers.CharField(
         allow_blank=True, required=False, label=_('Base URL'),
-        validators=[validate_chat_ai_base_url],
+        validators=[validate_chat_ai_url],
         help_text=_('OpenAI-compatible API base URL, usually ending in /v1.')
     )
     CHAT_AI_API_KEY = EncryptedField(
         allow_blank=True, required=False, label=_('API Key'),
     )
+    CHAT_AI_API_TYPE = serializers.ChoiceField(
+        choices=(('auto', _('Auto')), ('responses', 'Responses API'),
+                 ('chat_completions', 'Chat Completions')),
+        required=False, label=_('Model API type'),
+    )
+    CHAT_AI_IGNORE_VERIFY_CERTS = serializers.BooleanField(
+        required=False, label=_('Ignore certificate verification (insecure)'),
+    )
     CHAT_AI_PROXY = serializers.CharField(
         allow_blank=True, required=False, label=_('Proxy'),
-        help_text=_('HTTP proxy used to reach the model provider. For example: http://ip:port')
+        validators=[validate_chat_ai_proxy],
+        help_text=_('HTTP or HTTPS proxy used to reach the model provider.')
     )
     CHAT_AI_MODEL = serializers.CharField(
         max_length=256, allow_blank=True, required=False, label=_('Model'),
         help_text=_('Discover models from the provider or enter a model ID manually.')
     )
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict) -> dict:
         validate_secret_destination(
             attrs, 'CHAT_AI_API_KEY', ('CHAT_AI_BASE_URL', 'CHAT_AI_PROXY')
         )
