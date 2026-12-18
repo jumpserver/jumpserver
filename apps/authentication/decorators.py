@@ -4,29 +4,30 @@ This module provides decorators to handle redirect URLs during the authenticatio
 2. redirect_to_pre_save_next_after_auth: Redirects to the stored next URL after successful authentication
 3. post_save_next_to_session: Copies the stored next URL to session['next'] after view execution
 """
+from collections.abc import Callable
+from functools import wraps
+from typing import Any
 from urllib.parse import urlparse
 
-from django.http import HttpResponseRedirect
+from django.http import HttpRequest, HttpResponseRedirect
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
-from functools import wraps
 
 from common.utils import get_logger, safe_next_url
-from .const import USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD
+from .const import AUTH_SESSION_NEXT_URL_KEY, USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD
 
 logger = get_logger(__file__)
 
 
 __all__ = [
-    'pre_save_next_to_session', 'redirect_to_pre_save_next_after_auth', 
+    'pre_save_next_to_session', 'redirect_to_pre_save_next_after_auth',
     'post_save_next_to_session_if_guard_redirect'
 ]
 
-# Session key for storing the redirect URL after authentication
-AUTH_SESSION_NEXT_URL_KEY = 'auth_next_url'
 
-
-def pre_save_next_to_session(get_next_url=None):
+def pre_save_next_to_session(
+    get_next_url: Callable[[HttpRequest], str | None] | None = None,
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """
     Decorator to capture and store the 'next' parameter into session BEFORE view execution.
     
@@ -61,22 +62,24 @@ def pre_save_next_to_session(get_next_url=None):
         Redirected to OAuth2 provider for authentication
     """
     # Default function to extract next URL from request.GET
-    if get_next_url is None:
-        get_next_url = lambda req: req.GET.get('next')
-    
-    def decorator(view_func):
+    extract_next_url = get_next_url or (lambda req: req.GET.get('next'))
+
+    def decorator(view_func: Callable[..., Any]) -> Callable[..., Any]:
         @wraps(view_func)
-        def wrapper(self, request, *args, **kwargs):
-            next_url = get_next_url(request)
+        def wrapper(self: Any, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
+            request.session.pop(USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD, None)
+            next_url = extract_next_url(request)
             if next_url:
                 request.session[AUTH_SESSION_NEXT_URL_KEY] = next_url
                 logger.debug(f"[Auth] Saved next_url to session: {next_url}")
+            else:
+                request.session.pop(AUTH_SESSION_NEXT_URL_KEY, None)
             return view_func(self, request, *args, **kwargs)
         return wrapper
     return decorator
 
 
-def redirect_to_pre_save_next_after_auth(view_func):
+def redirect_to_pre_save_next_after_auth(view_func: Callable[..., Any]) -> Callable[..., Any]:
     """
     Decorator to redirect to the previously saved 'next' URL after successful authentication.
     
@@ -109,21 +112,19 @@ def redirect_to_pre_save_next_after_auth(view_func):
             ↓ (clears saved URL from session)
     """
     @wraps(view_func)
-    def wrapper(self, request, *args, **kwargs):
+    def wrapper(self: Any, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
         # Execute the original view method first
         response = view_func(self, request, *args, **kwargs)
         
         # Check if user has been authenticated
         if request.user and request.user.is_authenticated:
-            # Check if session contains a saved next URL
-            saved_next_url = request.session.get(AUTH_SESSION_NEXT_URL_KEY)
+            # Consume the saved next URL (one-time use)
+            saved_next_url = request.session.pop(AUTH_SESSION_NEXT_URL_KEY, None)
             
             if saved_next_url and saved_next_url != '/':
                 # Validate the URL for security
                 safe_url = safe_next_url(saved_next_url, request=request)
                 if safe_url:
-                    # Clear the saved URL from session (one-time use)
-                    request.session.pop(AUTH_SESSION_NEXT_URL_KEY, None)
                     logger.debug(f"[Auth] Redirecting authenticated user to saved next_url: {safe_url}")
                     return HttpResponseRedirect(safe_url)
         
@@ -132,7 +133,7 @@ def redirect_to_pre_save_next_after_auth(view_func):
     return wrapper
 
 
-def post_save_next_to_session_if_guard_redirect(view_func):
+def post_save_next_to_session_if_guard_redirect(view_func: Callable[..., Any]) -> Callable[..., Any]:
     """
     Decorator to copy AUTH_SESSION_NEXT_URL_KEY to session['next'] after view execution, 
     but only if redirecting to login-guard view.
@@ -160,7 +161,7 @@ def post_save_next_to_session_if_guard_redirect(view_func):
         User is redirected to guard-view with 'next' available in session
     """
     @wraps(view_func)
-    def wrapper(self, request, *args, **kwargs):
+    def wrapper(self: Any, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
         # Execute the original view method
         response = view_func(self, request, *args, **kwargs)
         
@@ -182,12 +183,14 @@ def post_save_next_to_session_if_guard_redirect(view_func):
         
         # Only set 'next' if response is a redirect to guard view
         if is_guard_redirect:
-            # Copy AUTH_SESSION_NEXT_URL_KEY to 'next' if it exists
-            saved_next_url = request.session.get(AUTH_SESSION_NEXT_URL_KEY)
+            # Move AUTH_SESSION_NEXT_URL_KEY to 'next' if it exists
+            saved_next_url = request.session.pop(AUTH_SESSION_NEXT_URL_KEY, None)
             if saved_next_url:
                 # 这里 'next' 是 UserLoginGuardView.redirect_field_name
                 request.session[USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD] = saved_next_url
-                logger.debug(f"[Auth] Copied {AUTH_SESSION_NEXT_URL_KEY} to 'next' in session: {saved_next_url}")
+                logger.debug(f"[Auth] Moved {AUTH_SESSION_NEXT_URL_KEY} to 'next' in session: {saved_next_url}")
+            else:
+                request.session.pop(USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD, None)
         
         return response
     return wrapper

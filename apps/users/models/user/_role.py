@@ -1,13 +1,16 @@
 from collections import defaultdict
+from collections.abc import Iterable
+from typing import Any
+from uuid import UUID
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db import models
+from django.db import models, transaction
+from django.db.models.signals import pre_save
 
 from common.utils import (
     get_logger,
     lazyproperty,
-    bulk_create_with_signal,
 )
 from orgs.utils import current_org
 from rbac.const import Scope
@@ -26,7 +29,7 @@ class RoleManager(models.Manager):
         self.user = user
 
     @lazyproperty
-    def role_binding_cls(self):
+    def role_binding_cls(self) -> type[RoleBinding]:
         from rbac.models import SystemRoleBinding, OrgRoleBinding
 
         if self.scope == Scope.org:
@@ -83,13 +86,15 @@ class RoleManager(models.Manager):
         roles = list([r for r in roles if r.scope == self.scope])
         return roles
 
-    def add(self, *roles):
+    def add(self, *roles: models.Model | str | UUID) -> list[RoleBinding] | None:
         if not roles:
             return
 
-        roles = self._clean_roles(roles)
+        cleaned_roles = self._clean_roles(roles)
+        if not cleaned_roles:
+            return []
         old_ids = self.role_bindings.values_list("role", flat=True)
-        need_adds = [r for r in roles if r.id not in old_ids]
+        need_adds = [r for r in cleaned_roles if getattr(r, 'id') not in old_ids]
 
         items = []
         for role in need_adds:
@@ -101,19 +106,29 @@ class RoleManager(models.Manager):
                     kwargs["org_id"] = current_org.id
             items.append(self.role_binding_cls(**kwargs))
 
+        if not items:
+            return []
+
         try:
-            result = bulk_create_with_signal(
-                self.role_binding_cls, items, ignore_conflicts=True
+            # RoleBindingManager.bulk_create sends the signals itself and
+            # expires the RBAC cache once per affected user.
+            for item in items:
+                pre_save.send(sender=item.__class__, instance=item)
+            result = self.role_binding_cls.objects.bulk_create(
+                items, ignore_conflicts=True
             )
-            self.user.expire_users_rbac_perms_cache()
             return result
         except Exception as e:
             logger.error("\tCreate role binding error: {}".format(e))
 
-    def set(self, roles, clear=False):
+    def set(self, roles: Iterable[Any], clear: bool = False) -> None:
+        from rbac.signal_handlers import defer_rbac_perms_cache_invalidation
+
         if clear:
-            self.clear()
-            self.add(*roles)
+            with defer_rbac_perms_cache_invalidation():
+                with transaction.atomic():
+                    self.clear()
+                    self.add(*roles)
             return
 
         role_ids = set([r.id for r in roles])
@@ -122,16 +137,17 @@ class RoleManager(models.Manager):
 
         del_ids = old_ids - role_ids
         add_ids = role_ids - old_ids
-        self.remove(*del_ids)
-        self.add(*add_ids)
+        with defer_rbac_perms_cache_invalidation():
+            with transaction.atomic():
+                self.remove(*del_ids)
+                self.add(*add_ids)
         self.user.save(update_fields=['date_updated'])
 
-    def remove(self, *roles):
+    def remove(self, *roles: models.Model | str | UUID) -> tuple[int, dict[str, int]] | None:
         if not roles:
             return
-        roles = self._clean_roles(roles)
-        deleted = self.role_bindings.filter(role__in=roles).delete()
-        self.user.expire_users_rbac_perms_cache()
+        cleaned_roles = self._clean_roles(roles) or []
+        deleted = self.role_bindings.filter(role__in=cleaned_roles).delete()
         return deleted
 
     def cache_set(self, roles):
@@ -286,11 +302,22 @@ class RoleMixin:
             orgs_roles[rb.org_name].add(str(rb.role.display_name))
         return orgs_roles
 
-    def expire_rbac_perms_cache(self):
-        key = self.PERM_CACHE_KEY.format(self.id, "*")
+    @classmethod
+    def expire_user_rbac_perms_cache(cls, user_id: str | UUID) -> None:
+        key = cls.PERM_CACHE_KEY.format(user_id, "*")
         cache.delete_pattern(key)
-        key = self.PERM_ORG_KEY.format(self.id)
+        key = cls.PERM_ORG_KEY.format(user_id)
         cache.delete(key)
+
+    def expire_rbac_perms_cache(self) -> None:
+        self.__class__.expire_user_rbac_perms_cache(self.id)
+
+    @classmethod
+    def expire_users_rbac_perms_cache_by_ids(
+        cls, user_ids: Iterable[str | UUID | None]
+    ) -> None:
+        for user_id in {uid for uid in user_ids if uid}:
+            cls.expire_user_rbac_perms_cache(user_id)
 
     @classmethod
     def expire_users_rbac_perms_cache(cls):
