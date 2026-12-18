@@ -15,7 +15,7 @@
     <!-- Stylesheets -->
     {% include '_auth_stylesheet.html' with stylesheet='css/login-style.css' %}
     <link href="{% static 'css/jumpserver.css' %}" rel="stylesheet">
-    <script src="{% static 'js/jumpserver.js' %}?v=13"></script>
+    <script src="{% static 'js/jumpserver.js' %}?v=14"></script>
 
     <style>
         .help-block {
@@ -28,25 +28,28 @@
             margin-inline: auto;
         }
 
+        /*
+         * The markup's groups set the rhythm: 32 between groups (heading, fields, actions, other
+         * methods), 20 between fields, 12 inside the actions. Nothing depends on which fields show.
+         */
         #login-form {
             display: flex;
             flex-direction: column;
-            gap: var(--login-form-gap);
+            gap: 32px;
         }
 
-        /* Extra challenges and errors consume the spare space before the card grows. */
         .login-fields {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) auto;
-            align-content: space-between;
-            min-height: 304px;
-            gap: 12px 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
             overflow-wrap: anywhere;
         }
 
-        .login-fields > * {
-            grid-column: 1 / -1;
-            min-width: 0;
+        .login-actions {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            align-items: center;
+            gap: 12px 8px;
         }
 
         #login-form .form-group {
@@ -59,10 +62,10 @@
             margin-block: 16px;
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
-            min-height: 500px;
+            min-height: 500px; /* Matches the 500px in the page rows below. */
             width: 1000px;
             max-width: 100%;
-            border-radius: 12px;
+            border-radius: var(--auth-card-radius, 8px);
             background-color: var(--auth-surface);
         }
 
@@ -98,13 +101,30 @@
         }
 
         .left-form-box {
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
             min-width: 0;
-            padding: 26px 0 32px;
+            padding: 48px 0;
             text-align: center;
             border-right: 1px solid var(--auth-border-subtle);
+        }
+
+        /* Center the default form in the 500px card, keeping its heading fixed as fields appear. */
+        @media (min-width: 769px) {
+            .left-form-box {
+                padding-top: 120px;
+            }
+
+            .left-form-box:has(.more-login) {
+                padding-top: 78px; /* Allow for the extra row of login methods and its gap. */
+            }
+        }
+
+        /*
+         * Center the card by its usual height (500px plus its 16px margins), so a card made taller
+         * by errors or MFA grows downward instead of pushing the heading up the screen.
+         */
+        .auth-login-page {
+            grid-template-rows: minmax(auto, max(0px, (100vh - 532px) / 2)) auto 1fr;
+            grid-template-rows: minmax(auto, max(0px, (100dvh - 532px) / 2)) auto 1fr;
         }
 
         .form-mobile {
@@ -127,50 +147,59 @@
         }
 
         .login-error {
+            font-size: 13px;
             line-height: 20px;
             text-align: left;
         }
 
         .more-login-items {
-            display: grid;
-            grid-auto-flow: column;
-            grid-auto-columns: minmax(0, 1fr);
-            gap: 8px;
-            margin-top: 12px;
-        }
-
-        html:not([data-theme="dark"]) .more-login-items :is(.more-login-item, .dropdown-item) {
-            --auth-surface-hover: #f2f2f2;
-            color: #121212;
-        }
-
-        .more-login-items .more-login-item {
             display: flex;
-            align-items: center;
             justify-content: center;
-            gap: 10px;
-            min-height: var(--login-control-height);
-            padding: 5px 8px;
-            border: 1px solid var(--auth-input-border);
-            border-radius: 8px;
+            align-items: center;
+            gap: 9px;
+            margin-top: 8px; /* 12 to the link text, which sits centered in the 28px hover box. */
+        }
+
+        /* Text links with dashed dividers in the gaps, so the rounded hover fill never bends them. */
+        .more-login-items > * {
+            position: relative;
+            flex: none;
+        }
+
+        .more-login-items > * + *::before {
+            content: '';
+            position: absolute;
+            top: 6px;
+            bottom: 6px;
+            left: -5px;
+            border-left: 1px dashed var(--auth-border);
+        }
+
+        /* Same treatment as the language switcher above: quiet text, soft fill on hover. */
+        .more-login-items .more-login-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+            height: 28px;
+            padding: 0 8px;
+            border-radius: 6px;
             background: transparent;
-            color: var(--auth-text);
+            color: var(--auth-text-secondary);
             font-size: 13px;
             font-weight: 400;
-            line-height: 1.4;
-            text-align: left;
-            transition: background-color .15s, border-color .15s;
+            line-height: 20px;
+            transition: color .15s, background-color .15s;
         }
 
-        .more-login-item > span {
-            overflow: hidden;
-            white-space: nowrap;
-            text-overflow: ellipsis;
+        .more-login-items.is-compact .more-login-item {
+            gap: 4px;
+            padding-inline: 2px;
         }
 
         .more-login-items .more-login-item:is(:hover, :focus-visible, [aria-expanded="true"]) {
-            border-color: var(--auth-border-strong);
             background: var(--auth-surface-hover);
+            color: var(--auth-text);
             text-decoration: none;
         }
 
@@ -186,15 +215,18 @@
             background: transparent;
         }
 
+        html:not([data-theme="dark"]) .more-login-menu .dropdown-item {
+            --auth-surface-hover: #f2f2f2;
+            color: #121212;
+        }
+
         #more-login-toggle {
-            display: flex !important; /* Override Bootstrap's .show while open. */
-            width: 100%;
-            height: 100%;
+            display: inline-flex !important; /* Override Bootstrap's .show while open. */
+            border: 0;
         }
 
         .more-login-menu {
             width: max-content;
-            /* Leave room to open to the left of the last column on narrow screens. */
             min-width: min(168px, 60vw);
             max-width: min(260px, 60vw);
             max-height: min(320px, 100vh - 32px);
@@ -242,15 +274,13 @@
             border-top: 1px dashed var(--auth-border);
         }
 
-        .login-fields > .auto-login {
-            grid-column: 1;
-            align-self: center;
+        .auto-login {
             text-align: left;
         }
 
-        /* Keep the submit button before the recovery link in the tab order. */
+        /* Shown below the remember-me row, but kept before the recovery link in the tab order. */
         #login {
-            order: 1;
+            grid-area: 2 / 1 / 3 / -1;
         }
 
         .auto-login .checkbox {
@@ -315,8 +345,6 @@
         }
 
         #forgot_password {
-            grid-column: 2;
-            align-self: center;
             text-align: right;
         }
 
@@ -361,12 +389,6 @@
         }
 
         @media (max-width: 480px) {
-            .more-login-items .more-login-item {
-                gap: 5px;
-                padding-inline: 3px;
-                font-size: 12px;
-            }
-
             .login-mfa {
                 grid-template-columns: minmax(0, 1fr);
                 row-gap: 12px;
@@ -387,7 +409,7 @@
 </head>
 
 <body class="auth-login-page auth-page-layout">
-{% if error_origin or csrf_cookie_error %}
+{% if error_origin or csrf_cookie_error or csrf_token_error %}
 <div class="login-alerts">
     {% if error_origin %}
         <div class='alert alert-danger error-info'>
@@ -402,6 +424,11 @@
             {% trans 'If you are administrator, check whether SESSION_COOKIE_DOMAIN is misconfigured: the domain you are accessing must be it or its subdomain, otherwise the browser will not save the cookie, fix or remove it' %} <br/>
             SESSION_COOKIE_DOMAIN={% if session_cookie_domain %}{{ session_cookie_domain }}{% else %}{% trans 'not set' %}{% endif %}<br/>
             {% trans 'Please make sure cookies are enabled in your browser, clear the site cookies and try again' %}
+        </div>
+    {% endif %}
+    {% if csrf_token_error %}
+        <div class='alert alert-danger error-info'>
+            {% trans 'The login form has expired. Refresh the page and try again.' %}
         </div>
     {% endif %}
 </div>
@@ -428,12 +455,12 @@
             <div class="contact-form">
                 <form id="login-form" autocomplete="off" action="" method="post" role="form" novalidate="novalidate">
                     {% csrf_token %}
+                    <div class="form-mobile">
+                        <h2 style="font-weight: 400;">{% trans 'Login' %}</h2>
+                        {% include '_language_switcher.html' %}
+                        {% include '_theme_switcher.html' %}
+                    </div>
                     <div class="login-fields">
-                        <div class="form-mobile">
-                            <h2 style="font-weight: 400;">{% trans 'Login' %}</h2>
-                            {% include '_language_switcher.html' %}
-                            {% include '_theme_switcher.html' %}
-                        </div>
                         {% if form.non_field_errors or form.code.errors or form.mfa_type.errors %}
                             <div class="login-error red-fonts" role="alert">
                                 {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
@@ -468,6 +495,8 @@
                                 {% bootstrap_field form.captcha label='' placeholder=form.captcha.label %}
                             </div>
                         {% endif %}
+                    </div>
+                    <div class="login-actions">
                         <div class="auto-login">
                             {% if form.auto_login %}
                                 {% bootstrap_field form.auto_login %}
@@ -500,36 +529,36 @@
                             </div>
                             <div class="more-login-items">
                                 {% for method in auth_methods %}
-                                    {% if auth_methods|length <= 3 or forloop.counter <= 2 %}
+                                    {% if auth_methods|length <= 4 or forloop.counter <= 3 %}
                                         <a href="{{ method.url }}" class="more-login-item">
                                             <img src="{{ method.logo }}" height="16" width="16" alt=""/>
                                             <span title="{{ method.name }}">{{ method.name }}</span>
                                         </a>
                                     {% endif %}
                                 {% endfor %}
-                                {% if auth_methods|length > 3 %}
-                                    <div class="dropdown dropend">
-                                        <button type="button" class="more-login-item" id="more-login-toggle"
-                                                data-bs-toggle="dropdown" data-bs-offset="0,8"
-                                                aria-label="{% trans 'More login methods' %}"
-                                                aria-expanded="false" aria-controls="more-login-menu">
-                                            <svg width="20" height="16" viewBox="0 0 20 16" fill="currentColor" aria-hidden="true">
-                                                <circle cx="4" cy="8" r="1.6"/>
-                                                <circle cx="10" cy="8" r="1.6"/>
-                                                <circle cx="16" cy="8" r="1.6"/>
-                                            </svg>
-                                        </button>
-                                        <div class="dropdown-menu more-login-menu" id="more-login-menu"
-                                             aria-labelledby="more-login-toggle">
-                                            {% for method in auth_methods|slice:"2:" %}
+                                <div class="dropdown dropend"{% if auth_methods|length <= 4 %} hidden{% endif %}>
+                                    <button type="button" class="more-login-item" id="more-login-toggle"
+                                            data-bs-toggle="dropdown" data-bs-offset="0,8"
+                                            aria-label="{% trans 'More login methods' %}"
+                                            aria-expanded="false" aria-controls="more-login-menu">
+                                        <svg width="20" height="16" viewBox="0 0 20 16" fill="currentColor" aria-hidden="true">
+                                            <circle cx="4" cy="8" r="1.6"/>
+                                            <circle cx="10" cy="8" r="1.6"/>
+                                            <circle cx="16" cy="8" r="1.6"/>
+                                        </svg>
+                                    </button>
+                                    <div class="dropdown-menu more-login-menu" id="more-login-menu"
+                                         aria-labelledby="more-login-toggle">
+                                        {% if auth_methods|length > 4 %}
+                                            {% for method in auth_methods|slice:"3:" %}
                                                 <a href="{{ method.url }}" class="dropdown-item">
                                                     <img src="{{ method.logo }}" height="16" width="16" alt=""/>
                                                     <span>{{ method.name }}</span>
                                                 </a>
                                             {% endfor %}
-                                        </div>
+                                        {% endif %}
                                     </div>
-                                {% endif %}
+                                </div>
                             </div>
                         </div>
                     {% endif %}
@@ -576,6 +605,45 @@
         });
     })();
 </script>
+{% if auth_methods %}
+<script>
+    (function () {
+        const row = document.querySelector('.more-login-items');
+        const toggle = document.getElementById('more-login-toggle');
+        const dropdown = toggle.parentElement;
+        const menu = document.getElementById('more-login-menu');
+        const methods = row.querySelectorAll(':scope > a');
+
+        // On phones a side menu may not fit on either side of the toggle.
+        toggle.addEventListener('show.bs.dropdown', function () {
+            dropdown.classList.toggle('dropend', window.innerWidth >= 576);
+        });
+
+        function fitMethods() {
+            // Restore only the server-rendered shortcuts before measuring the available space.
+            bootstrap.Dropdown.getInstance(toggle)?.hide();
+            for (const method of methods) {
+                if (method.parentElement === menu) {
+                    method.className = 'more-login-item';
+                    row.insertBefore(method, dropdown);
+                }
+            }
+            dropdown.hidden = !menu.childElementCount;
+            row.classList.remove('is-compact');
+            if (row.scrollWidth > row.clientWidth) row.classList.add('is-compact');
+            while (dropdown.previousElementSibling && row.scrollWidth > row.clientWidth) {
+                const method = dropdown.previousElementSibling;
+                method.className = 'dropdown-item';
+                menu.prepend(method);
+                dropdown.hidden = false;
+            }
+        }
+
+        new ResizeObserver(fitMethods).observe(row);
+        document.fonts.ready.then(fitMethods);
+    })();
+</script>
+{% endif %}
 {% include '_auth_footer.html' %}
 </body>
 {% include '_foot_js.html' with jumpserver_js_loaded=True %}

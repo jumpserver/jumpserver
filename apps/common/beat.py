@@ -74,6 +74,15 @@ class BeatLease:
     def start(self) -> None:
         self.thread.start()
 
+    def start_queue_depth_monitor(self) -> None:
+        def monitor() -> None:
+            # Import the worker app on this thread, keeping the scheduler's current app intact.
+            from ops.celery.monitor import watch_queue_depths
+
+            watch_queue_depths(self.stopping)
+
+        threading.Thread(target=monitor, name='queue-depths', daemon=True).start()
+
     def stop(self) -> None:
         self.stopping.set()
         # A broken Redis connection must not prevent shutdown forever.

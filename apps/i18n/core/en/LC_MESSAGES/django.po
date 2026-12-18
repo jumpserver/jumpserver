@@ -10138,6 +10138,10 @@ msgstr ""
 "The browser did not carry the CSRF cookie and cannot be logged in. Please "
 "contact the administrator"
 
+#: authentication/templates/authentication/login.html:409
+msgid "The login form has expired. Refresh the page and try again."
+msgstr "The login form has expired. Refresh the page and try again."
+
 #: authentication/templates/authentication/login.html:321
 msgid ""
 "If you are administrator, check whether SESSION_COOKIE_DOMAIN is "

@@ -78,6 +78,10 @@ DB_NAME: jumpserver
 # 从 5.6 升级后仍为 COMPACT/REDUNDANT 的旧表也需转换；仅修改默认值不会转换旧表。
 # MySQL 5.7 does not create/enforce CheckConstraint; only existing application validation applies.
 # CHECK 约束在 5.7 下不会落库，只能依赖已有应用校验；save()/update()/批量或直接 SQL 写入不会自动校验。
+# On MySQL 5.7, both regex and iregex use plain REGEXP for OceanBase compatibility.
+# Matching may ignore case. Review account access and approval rules that rely on case distinctions.
+# MySQL 5.7 兼容模式下，regex 和 iregex 均使用普通 REGEXP，以兼容 OceanBase。
+# 正则匹配可能忽略大小写，请复核依赖大小写区分的账号授权和审批规则。
 # DB_MYSQL57_COMPAT: false
 
 # When Django start it will bind this host and port
@@ -366,9 +370,9 @@ REDIS_PORT: 6379
 # 是否开启 Luna 水印
 # SECURITY_WATERMARK_ENABLED: False
 
-# 请求触发会话续期，同一个会话每分钟最多续期一次。关闭时，从登录成功开始固定计时。
+# 默认开启请求触发会话续期，同一个会话每分钟最多续期一次。关闭时，从登录成功开始固定计时。
 # 页面中的“系统设置 → 安全设置 → Web 端”可在线修改，新登录生效，无需重启。
-# SESSION_RENEW_ON_REQUEST: False
+# SESSION_RENEW_ON_REQUEST: True
 # 兼容旧配置 SESSION_SAVE_EVERY_REQUEST，新配置优先。
 
 # 仅允许用户从来源处登录

@@ -88,6 +88,19 @@ class AgentActionLockTests(TransactionTestCase):
 
 
 class AgentRequestContractTests(SimpleTestCase):
+    def test_stored_connection_errors_use_the_viewers_language(self) -> None:
+        from authentication.models import ConnectionToken
+        from terminal.agent_views import connection_error
+
+        message = 'Connection controls rejected or cancelled'
+        action = AgentAction(status='rejected', result={'error': message})
+        token = ConnectionToken(acl_context={'error': 'Connection review was rejected or closed'})
+        with override('zh'):
+            self.assertEqual(connection_error(None, action, False), '连接请求已被拒绝或取消。')
+            self.assertEqual(connection_error(token, None, False), '连接审批已拒绝或关闭。')
+        with override('en'):
+            self.assertEqual(connection_error(None, action, False), message)
+
     def test_connection_authorization_and_terminal_handoff_are_translated(self) -> None:
         from types import SimpleNamespace
         from django.template.loader import render_to_string
@@ -1638,7 +1651,7 @@ class AgentBoundaryTests(TestCase):
             self.user, asset, account, 'web_cli', 'ssh')
         self.assertEqual(state['requirements']['face'], 'pending')
 
-    def test_browser_connection_advances_reason_mfa_and_review(self):
+    def test_browser_connection_advances_reason_mfa_and_review(self) -> None:
         from acls.models import LoginAssetACL
         from terminal.agent_views import AgentSessionView
         asset, _, _ = self.handoff_asset()
@@ -1653,6 +1666,9 @@ class AgentBoundaryTests(TestCase):
         self.session.save(update_fields=['connection_token'])
         self.action.kind, self.action.status = 'connect_asset', 'awaiting_approval'
         self.action.save(update_fields=['kind', 'status'])
+        initial = service.session_data(self.session)
+        self.assertEqual(initial['authorization_url'], f'/core/auth/agent/session/{self.session.id}/')
+        self.assertFalse(initial.get('ticket_url'))
         view = AgentSessionView.as_view()
 
         def request(method='get', data=None):
@@ -1677,6 +1693,14 @@ class AgentBoundaryTests(TestCase):
         self.assertContains(response, 'This page refreshes automatically')
         request()
         self.session.refresh_from_db()
+        pending = service.session_data(self.session)
+        ticket_url = f'/ui/#/tickets/tickets/{self.session.connection_token.from_ticket_id}?type=login_asset_confirm'
+        self.assertEqual(pending['ticket_url'], ticket_url)
+        self.assertNotIn('authorization_url', pending)
+        other = RequestFactory().get(initial['authorization_url'])
+        other.user = reviewer
+        with self.assertRaises(Http404):
+            view(other, session_id=self.session.id)
         self.session.connection_token.from_ticket.approve(reviewer)
         response = request()
         self.assertContains(response, 'Authorization completed')
@@ -1688,6 +1712,60 @@ class AgentBoundaryTests(TestCase):
         self.action.status = 'succeeded'
         self.action.save(update_fields=['status'])
         self.assertContains(request(), 'Connected to the asset')
+
+    def test_connection_ticket_link_survives_multiple_approval_levels(self) -> None:
+        from acls.models import LoginAssetACL
+        from terminal import agent_queries
+        from terminal.api.agent import AgentComponentAPI
+        from tickets.models import Workflow
+        from tickets.tests.test_workflow import approval_definition
+        from tickets.workflow.publication import publish_workflow
+
+        asset, account, _ = self.handoff_asset()
+        reviewer = User.objects.create(username='agent-login-reviewer')
+        self.org.add_member(reviewer)
+        workflow = Workflow.objects.create(name='Agent login workflow', type='login_asset_confirm', enabled=True)
+        definition = approval_definition([reviewer], levels=2)
+        definition['nodes'][2]['config']['approvers']['value'] = [str(self.auditor.pk)]
+        publish_workflow(workflow, definition)
+        LoginAssetACL.objects.create(name='Agent login review', action='accept', review_enabled=True,
+            workflow=workflow, users={'type': 'ids', 'ids': [str(self.user.id)]},
+            assets={'type': 'ids', 'ids': [str(asset.id)]}, accounts=['root'])
+        principal = service.introspect(self.node, {
+            'access_token': self.token.token, 'resource': self.resource, 'capabilities': self.capabilities,
+        })
+        created = service.create_session(self.node, {
+            'context_token': principal['context_token'], 'asset_id': str(asset.id), 'account': str(account.id),
+            'protocol': 'ssh', 'idempotency_key': 'multilevel-review',
+        })
+        self.assertNotIn('ticket_url', created)
+        self.assertNotIn('authorization_url', created)
+        session = AgentSession.objects.get(pk=created['id'])
+        service.refresh_connection_status(session)
+        ticket = session.connection_token.from_ticket
+        ticket_url = f'/ui/#/tickets/tickets/{ticket.pk}?type=login_asset_confirm'
+        first_level = service.session_data(session)
+        ticket.approve(reviewer)
+        service.refresh_connection_status(session)
+        self.assertTrue(ticket.has_current_assignee(self.auditor))
+        query = {'context_token': principal['context_token'], 'session_id': created['id']}
+        page = agent_queries.query(self.node, 'sessions/list', {'context_token': principal['context_token']})
+        for result in (
+            first_level, service.session_data(session),
+            next(row for row in page['results'] if row['session_id'] == created['id']),
+            agent_queries.query(self.node, 'sessions/get', query),
+            agent_queries.query(self.node, 'actions/list', query)['results'][0],
+            AgentComponentAPI(operation='get').action_operation(
+                self.node, created['action_id'], {'context_token': principal['context_token']},
+            ),
+        ):
+            self.assertEqual(result['ticket_url'], ticket_url)
+            self.assertNotIn('authorization_url', result)
+        ticket.approve(self.auditor)
+        session.refresh_from_db()
+        service.refresh_connection_status(session)
+        self.assertEqual(session.status, 'ready')
+        self.assertNotIn('ticket_url', service.session_data(session))
 
     def test_browser_failed_connection_hides_pending_controls(self):
         from acls.models import LoginAssetACL

@@ -22,7 +22,29 @@ configs = {k: v for k, v in settings.__dict__.items() if k.startswith('CELERY')}
 configs["CELERY_QUEUES"] = [
     Queue("celery", Exchange("celery"), routing_key="celery"),
     Queue("ansible", Exchange("ansible"), routing_key="ansible"),
+    Queue("notifications", Exchange("notifications"), routing_key="notifications"),
 ]
+
+NOTIFICATION_TASKS = (
+    'notifications.notifications.publish_task',
+    'common.tasks.send_mail_async',
+    'common.tasks.send_mail_attachment_async',
+    'common.utils.verify_code.send_sms_async',
+    'common.utils.verify_code.send_verify_mail_async',
+)
+# Preserve explicit deployment routes, including routes for other queues.
+routes = settings.CELERY_TASK_ROUTES or {}
+if not isinstance(routes, (tuple, list)):
+    routes = [routes]
+configs['CELERY_TASK_ROUTES'] = [
+    *routes, {name: {'queue': 'notifications'} for name in NOTIFICATION_TASKS},
+]
+hard_limit = settings.NOTIFICATION_TASK_TIMEOUT
+soft_limit = hard_limit - min(30, max(1, hard_limit // 10))
+configs['CELERY_TASK_ANNOTATIONS'] = {
+    name: {'time_limit': hard_limit, 'soft_time_limit': soft_limit}
+    for name in NOTIFICATION_TASKS
+}
 
 app.namespace = 'CELERY'
 app.conf.update(configs)

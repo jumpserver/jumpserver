@@ -47,6 +47,7 @@ class EmbeddedBeatTests(SimpleTestCase):
         with (
             patch('ops.celery.beat_leader.Service') as service,
             patch('ops.celery.beat_leader.signals.beat_init.send'),
+            patch.object(self.lease, 'start_queue_depth_monitor') as start_monitor,
             patch.object(Organization, 'orgs_mapping', {org.id: org}),
             tmp_to_org(org), override('fr'),
         ):
@@ -54,6 +55,7 @@ class EmbeddedBeatTests(SimpleTestCase):
             scheduler = service.return_value.scheduler
             scheduler.tick.side_effect = tick
             run_scheduler(self.app, self.lease, wake)
+            start_monitor.assert_called_once_with()
             scheduler.tick.assert_called_once()
             scheduler.close.assert_called_once()
             scheduler._finalize.cancel.assert_called_once()

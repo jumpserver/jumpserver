@@ -10282,6 +10282,10 @@ msgstr ""
 "O navegador não enviou o cookie CSRF e não é possível fazer login. Entre em "
 "contato com o administrador"
 
+#: authentication/templates/authentication/login.html:409
+msgid "The login form has expired. Refresh the page and try again."
+msgstr "O formulário de login expirou. Atualize a página e tente novamente."
+
 #: authentication/templates/authentication/login.html:321
 msgid ""
 "If you are administrator, check whether SESSION_COOKIE_DOMAIN is "

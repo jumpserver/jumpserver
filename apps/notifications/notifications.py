@@ -1,8 +1,11 @@
 import textwrap
-import traceback
+from collections.abc import Sequence
 from itertools import chain
+from typing import Any
+from uuid import UUID
 
 from celery import shared_task
+from celery.exceptions import SoftTimeLimitExceeded
 from django.utils.translation import gettext, gettext_lazy as _
 
 from common.utils import get_logger, lazyproperty, convert_html_to_markdown, convert_html_to_text
@@ -51,11 +54,13 @@ class MessageType(type):
         work orders, and other notifications"""
     )
 )
-def publish_task(receive_user_ids, backends_msg_mapper):
+def publish_task(receive_user_ids: Sequence[UUID | str], backends_msg_mapper: dict[Any, dict[str, Any]]) -> None:
     with TaskLog(logger, gettext('Publish the station message')) as log:
         if not backends_msg_mapper:
             log.skip(gettext('No notification channels are configured.'), 0)
         Message.send_msg(receive_user_ids, backends_msg_mapper, task_log=log)
+    if log.failures:
+        raise RuntimeError('Notification delivery failed on one or more channels')
 
 
 class CustomMsgTemplateBase:
@@ -116,7 +121,10 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
         return backends_msg_mapper
 
     @staticmethod
-    def send_msg(receive_user_ids, backends_msg_mapper, task_log=None):
+    def send_msg(
+        receive_user_ids: Sequence[UUID | str], backends_msg_mapper: dict[Any, dict[str, Any]],
+        task_log: TaskLog | None = None,
+    ) -> None:
         for backend, msg in backends_msg_mapper.items():
             if task_log:
                 task_log.checked += 1
@@ -134,7 +142,11 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
                     if not accounts:
                         task_log.skip(gettext('No recipients have an account for this notification channel.'))
                         continue
-                client.send_msg(users, **msg)
+                result = client.send_msg(users, **msg)
+                if task_log and isinstance(result, (tuple, list)) and result:
+                    task_log.fail(gettext('Some recipients could not be reached.'))
+                    logger.warning('Notification delivery incomplete: channel=%s failed=%d', backend, len(result))
+                    continue
                 if task_log:
                     task_log.processed += 1
                     task_log.metric(gettext('Notification channel calls completed'), 1)
@@ -142,10 +154,12 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
                 if task_log:
                     task_log.skip(gettext('The notification channel does not support this message.'))
                 continue
-            except:
+            except SoftTimeLimitExceeded:
+                raise
+            except Exception as exc:
                 if task_log:
                     task_log.fail(gettext('The notification channel raised an error.'))
-                traceback.print_exc()
+                logger.error('Notification delivery failed: channel=%s error=%s', backend, type(exc).__name__)
 
     @classmethod
     def send_test_msg(cls, ding=True, wecom=False):

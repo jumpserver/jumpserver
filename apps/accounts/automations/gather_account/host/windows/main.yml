@@ -24,7 +24,7 @@
                 }
                 $groupMap[$memberName] += $groupName
               }
-          } catch [Microsoft.PowerShell.Commands.PrincipalNotFoundException] {
+          } catch [Microsoft.PowerShell.Commands.PrincipalNotFoundException], [System.InvalidOperationException] {
           }
         }
 

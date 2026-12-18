@@ -11,7 +11,7 @@ from django.conf import settings
 from django.contrib.auth import BACKEND_SESSION_KEY
 from django.contrib.auth import login as auth_login, logout as auth_logout
 from django.db import IntegrityError
-from django.http import HttpRequest, HttpResponseRedirect
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import reverse, redirect
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
@@ -82,13 +82,17 @@ class UserLoginContextMixin:
             count += 1
         return count
 
-    def set_csrf_error_if_need(self, context):
+    def set_csrf_error_if_need(self, context: dict[str, Any]) -> dict[str, Any]:
         if not self.request.GET.get('csrf_failure'):
             return context
 
-        if self.request.GET.get('csrf_reason') == 'cookie':
+        reason = self.request.GET.get('csrf_reason')
+        if reason == 'cookie':
             context['csrf_cookie_error'] = True
             context['session_cookie_domain'] = settings.SESSION_COOKIE_DOMAIN
+            return context
+        if reason == 'token':
+            context['csrf_token_error'] = True
             return context
 
         http_origin = self.request.META.get('HTTP_ORIGIN')
@@ -170,16 +174,20 @@ class UserLoginView(mixins.AuthMixin, UserLoginContextMixin, FormView):
             redirect_url = FlashMessageUtil.gen_message_url(message_data)
         return redirect_url
 
-    def get(self, request, *args, **kwargs):
-        next_page = request.GET.get(self.redirect_field_name)
-        if next_page:
-            request.session[self.redirect_field_name] = next_page
-
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         if request.user.is_staff:
+            request.session.pop(self.redirect_field_name, None)
             first_login_url = redirect_user_first_login_or_index(
                 request, self.redirect_field_name
             )
             return redirect(first_login_url)
+
+        next_page = request.GET.get(self.redirect_field_name)
+        if next_page:
+            request.session[self.redirect_field_name] = next_page
+        else:
+            request.session.pop(self.redirect_field_name, None)
+
         redirect_url = self.redirect_third_party_auth_if_need(request)
         if redirect_url:
             return redirect(redirect_url)

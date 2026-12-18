@@ -1,20 +1,16 @@
-from ctypes import *
+from ctypes import Array, c_ubyte, c_uint32, pointer
 
 from common.sdk.gm.base.exception import GMDeviceError
 from common.sdk.gm.base.session_mixin import BaseMixin
 
-
-SGD_SM4_ECB = 0x00002001
-SGD_SM4_CBC = 0x00002002
+from .const import SGD_SM4_CBC, SGD_SM4_ECB
 
 PADDING_PKCS7 = "pkcs7"
 PADDING_ZERO = "zero"
 PADDING_NONE = "none"
 
 
-def as_uchar_array(data: bytes):
-    if data is None:
-        return None
+def as_uchar_array(data: bytes | bytearray) -> Array[c_ubyte]:
     if not isinstance(data, (bytes, bytearray)):
         raise TypeError("data must be bytes or bytearray")
     return (c_ubyte * len(data)).from_buffer_copy(bytes(data))
@@ -50,29 +46,37 @@ def pkcs7_unpad(data: bytes, block_size: int = 16) -> bytes:
     return data[:-pad_len]
 
 
+def _key_index(index: int) -> c_uint32:
+    if isinstance(index, bool) or not 0 <= index <= 15:
+        raise ValueError("SCTU session key index must be between 0 and 15")
+    return c_uint32(index)
+
+
 class SM4Mixin(BaseMixin):
-    """
-    SM4 外部明文 key 加解密。
+    """SCTU accepts an external key or an explicitly selected session key slot."""
 
-    注意：
-    1. 按当前 SDK 实测，key 允许 16 字节的整数倍。
-    2. CBC 模式 iv 必须是 16 字节。
-    3. SDF 接口要求输入数据长度必须是 16 的整数倍。
-    4. 默认使用 zero padding，解决你现在解密后结尾多 0 的问题。
-    """
+    def import_key(self, key_val: bytes, *, key_index: int) -> int:
+        """Replace the specified volatile slot. No slot is selected implicitly."""
+        if len(key_val) != 16:
+            raise ValueError("SM4 session key must contain 16 bytes")
+        ret = self._driver.HS_SDF_ImportSessionKey(
+            self._session, _key_index(key_index), as_uchar_array(key_val), c_uint32(len(key_val)),
+        )
+        if ret != 0:
+            raise GMDeviceError("SCTU import session key", ret)
+        return key_index
 
-    def import_key(self, key_val):
-        pass
-
-    def destroy_cipher_key(self, key):
-        pass
+    def destroy_cipher_key(self, key: int) -> None:
+        ret = self._driver.HS_SDF_DestroySessionKey(self._session, _key_index(key))
+        if ret != 0:
+            raise GMDeviceError("SCTU destroy session key", ret)
 
     def encrypt(
         self,
         plain_text: bytes,
-        key: bytes,
+        key: bytes | int,
         alg: int,
-        iv: bytes = None,
+        iv: bytes | None = None,
         padding: str = PADDING_ZERO,
     ) -> bytes:
         return self.__do_cipher_action(
@@ -87,9 +91,9 @@ class SM4Mixin(BaseMixin):
     def decrypt(
         self,
         cipher_text: bytes,
-        key: bytes,
+        key: bytes | int,
         alg: int,
-        iv: bytes = None,
+        iv: bytes | None = None,
         padding: str = PADDING_ZERO,
     ) -> bytes:
         return self.__do_cipher_action(
@@ -104,23 +108,28 @@ class SM4Mixin(BaseMixin):
     def __do_cipher_action(
         self,
         text: bytes,
-        key: bytes,
+        key: bytes | int,
         alg: int,
-        iv: bytes = None,
+        iv: bytes | None = None,
         encrypt: bool = True,
         padding: str = PADDING_ZERO,
     ) -> bytes:
         if not isinstance(text, (bytes, bytearray)):
             raise TypeError("text must be bytes or bytearray")
 
-        if not isinstance(key, (bytes, bytearray)):
-            raise TypeError("key must be bytes or bytearray")
-
         text = bytes(text)
-        key = bytes(key)
-
-        if len(key) == 0 or len(key) % 16 != 0:
-            raise ValueError("SM4 external key length must be multiple of 16 bytes")
+        if isinstance(key, int):
+            key_index = _key_index(key)
+            key_arr = None
+            key_length = 0
+        else:
+            if not isinstance(key, (bytes, bytearray)):
+                raise TypeError("key must be bytes, bytearray or a session key index")
+            if not key or len(key) % 16:
+                raise ValueError("SM4 external key length must be a multiple of 16 bytes")
+            key_index = c_uint32(0)
+            key_arr = as_uchar_array(key)
+            key_length = len(key)
 
         if alg == SGD_SM4_CBC:
             if iv is None:
@@ -152,56 +161,25 @@ class SM4Mixin(BaseMixin):
             if len(text) == 0 or len(text) % 16 != 0:
                 raise ValueError("cipher text length must be multiple of 16 bytes")
 
-        text_arr = as_uchar_array(text)
-        key_arr = as_uchar_array(key)
-
-        temp_data = (c_ubyte * (len(text) + 16))()
-        temp_data_length = c_uint32(len(temp_data))
-
-        if encrypt:
-            ret = self._driver.HS_SDF_Encrypt(
-                self._session,
-                key_arr,
-                c_uint32(len(key)),
-                c_uint32(0),
-                c_uint32(alg),
-                iv_arr,
-                text_arr,
-                c_uint32(len(text)),
-                temp_data,
-                byref(temp_data_length),
-            )
-
-            if ret != 0:
-                raise GMDeviceError("encrypt failed", ret)
-
-            return bytes(temp_data[:temp_data_length.value])
-
-        ret = self._driver.HS_SDF_Decrypt(
-            self._session,
-            key_arr,
-            c_uint32(len(key)),
-            c_uint32(0),
-            c_uint32(alg),
-            iv_arr,
-            text_arr,
-            c_uint32(len(text)),
-            temp_data,
-            byref(temp_data_length),
+        if not text or len(text) > 0xFFFFFFFF:
+            raise ValueError("Invalid SCTU SM4 input length")
+        action = self._driver.HS_SDF_Encrypt if encrypt else self._driver.HS_SDF_Decrypt
+        output = (c_ubyte * len(text))()
+        size = c_uint32(len(output))
+        ret = action(
+            self._session, key_arr, c_uint32(key_length), key_index, c_uint32(alg),
+            iv_arr, as_uchar_array(text), c_uint32(len(text)), output, pointer(size),
         )
-
         if ret != 0:
-            raise GMDeviceError("decrypt failed", ret)
+            raise GMDeviceError("SCTU SM4 encrypt" if encrypt else "SCTU SM4 decrypt", ret)
+        if size.value != len(text):
+            raise GMDeviceError("Invalid SCTU SM4 output length", -1)
 
-        plain = bytes(temp_data[:temp_data_length.value])
-
+        result = bytes(output)
+        if encrypt or padding == PADDING_NONE:
+            return result
         if padding == PADDING_PKCS7:
-            return pkcs7_unpad(plain, 16)
-
+            return pkcs7_unpad(result)
         if padding == PADDING_ZERO:
-            return zero_unpad(plain)
-
-        if padding == PADDING_NONE:
-            return plain
-
+            return zero_unpad(result)
         raise ValueError(f"unsupported padding: {padding}")

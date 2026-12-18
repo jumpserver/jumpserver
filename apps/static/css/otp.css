@@ -30,10 +30,10 @@ body.otp-page {
 
 .otp-card,
 body.otp-page .mfa-setting-card {
-    padding: clamp(16px, 6vw, 32px) clamp(16px, 6vw, 40px);
+    padding: clamp(16px, 6vw, 32px) var(--auth-card-padding);
     background: var(--auth-surface);
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--auth-card-radius);
     box-shadow: var(--auth-shadow);
 }
 
@@ -45,8 +45,6 @@ body.otp-page .mfa-setting-card {
 }
 
 .otp-card {
-    padding-inline: var(--login-card-padding);
-    border-radius: 14px;
     text-align: center;
 }
 
@@ -173,14 +171,12 @@ body.otp-page .mfa-setting-card {
 }
 
 /* MFA settings */
-.mfa-setting-card + .mfa-setting-card,
 .mfa-setting-card .alert {
     margin: 16px 0 0;
 }
 
 .mfa-switch-row,
-.mfa-setting-card .section,
-.mfa-setting-card .action {
+.mfa-setting-card .section {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -188,16 +184,18 @@ body.otp-page .mfa-setting-card {
 }
 
 .mfa-setting-card > h2 {
+    margin-bottom: var(--login-form-gap);
+    font-size: 20px;
     text-align: center;
+    text-wrap: balance;
 }
 
-.mfa-setting-card .help-inline {
-    text-align: left;
-}
-
-.mfa-switch-row label {
+.mfa-switch-row label,
+.mfa-setting-card strong {
     margin: 0;
-    font-weight: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--auth-text);
 }
 
 .mfa-switch {
@@ -249,19 +247,24 @@ body.otp-page .mfa-setting-card {
     border-top: 1px solid var(--auth-border);
 }
 
+.mfa-setting-card .method-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    font-size: 12px;
+}
+
 .mfa-setting-card .description,
 .mfa-setting-card .help-inline {
     margin-top: 4px;
     color: var(--auth-text-secondary);
-}
-
-.mfa-setting-card .action {
-    flex: none;
-    gap: 12px;
+    font-size: 13px;
+    text-align: left;
 }
 
 .mfa-setting-card .status-set {
-    color: var(--primary-color);
+    color: color-mix(in srgb, var(--primary-color) 68%, var(--auth-text));
 }
 
 .mfa-setting-card .status-warning {
@@ -269,7 +272,9 @@ body.otp-page .mfa-setting-card {
 }
 
 .mfa-setting-card .btn {
+    flex: none;
     min-width: 56px;
+    max-width: 45%;
     padding: 4px 12px;
     line-height: 18px;
     font-size: 12px;
@@ -302,13 +307,5 @@ body.otp-page .mfa-setting-card {
 
     .otp-card {
         padding-block: 20px;
-    }
-}
-
-@media (max-width: 540px) {
-    .mfa-setting-card .section {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 8px;
     }
 }

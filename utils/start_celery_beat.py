@@ -116,6 +116,7 @@ def run_beat_in_process(publisher=None):
             def init_loader(self):
                 super().init_loader()
                 self.scheduler_cls = publishing_scheduler(lease, publisher)
+                lease.start_queue_depth_monitor()
 
         print('Get beat lock start to run it in process', flush=True)
         LeasedBeat(loglevel='INFO', scheduler=scheduler, max_interval=BEAT_MAX_INTERVAL).run()

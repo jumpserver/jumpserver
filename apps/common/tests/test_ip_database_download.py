@@ -5,12 +5,15 @@ from tempfile import TemporaryDirectory
 from threading import Barrier
 from unittest.mock import patch
 
+import requests
 from django.test import SimpleTestCase, override_settings
 
+from common.utils import file as file_utils
 from common.utils.ip import download
 from common.utils.ip.geoip.const import DB_FILENAME, DB_URL
 from common.utils.ip.ip2region.const import DB_BASE_URL, get_db_filename
 from .ip_database_fixtures import make_xdb
+from .test_file_download import start_blackhole_server
 
 
 class IPDatabaseDownloadTests(SimpleTestCase):
@@ -109,4 +112,18 @@ class IPDatabaseDownloadTests(SimpleTestCase):
                 future.result(timeout=10)
         self.assertEqual(len(set(paths)), 2)
         self.assertEqual(target.read_bytes(), self.files[DB_URL][2])
+        self.assertEqual(list(target.parent.glob(DB_FILENAME + '.*')), [])
+
+    def test_hung_download_times_out_preserves_previous_file_and_cleans_temp(self) -> None:
+        self.seed_bundled_files()
+        target = self.base / 'geoip' / DB_FILENAME
+        target.write_bytes(b'previous')
+        port = start_blackhole_server(self)
+
+        with patch.object(download, 'DB_URL', f'http://127.0.0.1:{port}/{DB_FILENAME}'), \
+                patch.object(file_utils, 'DEFAULT_DOWNLOAD_TIMEOUT', (0.5, 0.2)), \
+                self.assertRaises(requests.exceptions.ReadTimeout):
+            download.download_ip_databases(self.base)
+
+        self.assertEqual(target.read_bytes(), b'previous')
         self.assertEqual(list(target.parent.glob(DB_FILENAME + '.*')), [])

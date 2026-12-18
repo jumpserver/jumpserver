@@ -5,7 +5,7 @@ from unittest.mock import patch
 from django.test import SimpleTestCase
 
 from common.management.commands.services.services import (
-    CeleryAnsibleService, CeleryCombineService, CeleryDefaultService,
+    CeleryAnsibleService, CeleryCombineService, CeleryDefaultService, CeleryNotificationsService,
 )
 
 
@@ -54,7 +54,14 @@ test.assertFalse({
     'ldap', 'django_auth_ldap', 'bs4', 'markdownify', 'premailer',
 } & sys.modules.keys())
 
-from celery.concurrency.thread import TaskPool
+if queue == 'notifications':
+    from celery.concurrency.prefork import TaskPool
+    from ops.celery import NOTIFICATION_TASKS
+
+    test.assertFalse(set(NOTIFICATION_TASKS) - worker.app.tasks.keys())
+    test.assertEqual(worker.prefetch_multiplier, 1)
+else:
+    from celery.concurrency.thread import TaskPool
 test.assertIs(worker.pool_cls, TaskPool)
 test.assertNotIn('--jms-embed-beat', sys.argv)
 test.assertEqual('ops.celery.beat_leader' in sys.modules, embedded)
@@ -113,7 +120,7 @@ class WorkerStartupTests(SimpleTestCase):
     def test_worker_commands_and_deferred_dependencies(self) -> None:
         for service, embed in (
             (CeleryCombineService, True), (CeleryCombineService, False),
-            (CeleryDefaultService, True), (CeleryAnsibleService, True),
+            (CeleryDefaultService, True), (CeleryAnsibleService, True), (CeleryNotificationsService, True),
         ):
             with (
                 self.subTest(service=service.__name__, embed=embed),

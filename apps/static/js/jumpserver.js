@@ -280,12 +280,13 @@ function requestApi(props) {
     $.ajax({
         url: props.url,
         type: props.method || "PATCH",
+        timeout: props.timeout,
         headers: headers,
         data: dataBody,
         contentType: props.content_type || "application/json; charset=utf-8",
         dataType: props.data_type || "json"
     }).done(function (data, textStatue, jqXHR) {
-        if (flash_message) {
+        if (flash_message && window.toastr) {
             var msg = "";
             if (user_success_message) {
                 msg = user_success_message;
@@ -298,7 +299,7 @@ function requestApi(props) {
             return props.success(data);
         }
     }).fail(function (jqXHR, textStatus, errorThrown) {
-        if (flash_message) {
+        if (flash_message && window.toastr) {
             var msg = "";
             if (user_fail_message) {
                 msg = user_fail_message;

@@ -1115,6 +1115,38 @@ msgstr "邮箱"
 msgid "SFTP"
 msgstr "SFTP"
 
+#: tickets/models/ticket_form.py:14
+msgid "Draft"
+msgstr "草稿"
+
+#: tickets/models/ticket_form.py:32
+msgid "Ticket form"
+msgstr "工单表单"
+
+#: tickets/plugins/base.py:25
+msgid "This form requires a newer version of JumpServer."
+msgstr "此表单需要更新版本的 JumpServer 才能打开。"
+
+#: tickets/serializers/plugin.py:71
+msgid "This draft is no longer available."
+msgstr "此草稿已不可用。"
+
+#: tickets/serializers/plugin.py:75
+msgid "The source ticket does not match the draft."
+msgstr "来源工单与草稿不匹配。"
+
+#: tickets/serializers/ticket_form.py:56
+msgid "This saved form has changed. Reopen it before trying again."
+msgstr "表单已变更，请重新打开后再试。"
+
+#: tickets/serializers/ticket_form.py:93
+msgid "This field cannot be changed."
+msgstr "此字段不能修改。"
+
+#: tickets/serializers/ticket_form.py:97
+msgid "Enter a template name."
+msgstr "请输入模板名称。"
+
 #: accounts/const/automation.py:115
 #: accounts/models/automations/connectivity.py:19
 #: accounts/models/credential.py:334
@@ -9870,6 +9902,10 @@ msgid ""
 "contact the administrator"
 msgstr "浏览器未携带 CSRF Cookie，无法登录。请联系管理员"
 
+#: authentication/templates/authentication/login.html:409
+msgid "The login form has expired. Refresh the page and try again."
+msgstr "登录表单已过期，请刷新页面后重试。"
+
 #: authentication/templates/authentication/login.html:321
 msgid ""
 "If you are administrator, check whether SESSION_COOKIE_DOMAIN is "
@@ -16685,6 +16721,10 @@ msgstr "前往 GitHub"
 #: templates/resource_download.html:73
 msgid "Tools and applications"
 msgstr "工具和应用"
+
+#: terminal/agent_service.py:559
+msgid "Connection controls rejected or cancelled"
+msgstr "连接请求已被拒绝或取消。"
 
 #: terminal/agent_views.py:104
 msgid "This terminal connection was cancelled."

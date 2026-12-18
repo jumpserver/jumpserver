@@ -239,6 +239,9 @@ class AppProviderContainerSerializer(serializers.Serializer):
 
 
 class AppProviderDeploymentSerializer(serializers.ModelSerializer):
+    app_name = serializers.CharField(
+        source='publication.app.name', read_only=True, allow_null=True, label=_('Virtual app'),
+    )
     status = LabeledChoiceField(
         choices=Status.choices, read_only=True, label=_('Status')
     )
@@ -246,7 +249,7 @@ class AppProviderDeploymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = AppProviderDeployment
         fields = [
-            'id', 'provider', 'publication', 'status', 'task', 'comment',
+            'id', 'provider', 'publication', 'app_name', 'status', 'task', 'comment',
             'date_start', 'date_finished', 'date_created', 'date_updated',
         ]
         read_only_fields = [

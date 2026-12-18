@@ -213,7 +213,7 @@ def on_django_start_set_operate_log_monitor_models(sender, **kwargs):
         'BaseAutomation', 'CeleryTask', 'Command', 'JobLog',
         'ConnectionToken', 'SessionJoinRecord', 'SessionSharing',
         'PersonalAssetCredential',
-        'HistoricalJob', 'Status', 'TicketStep', 'Ticket',
+        'HistoricalJob', 'Status', 'TicketStep', 'Ticket', 'TicketForm',
         'TicketAssignee',
         'SuperTicket', 'SuperConnectionToken', 'AdminConnectionToken', 'PermNode',
         'PermedAsset', 'PermedAccount', 'MenuPermission',

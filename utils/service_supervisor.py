@@ -22,7 +22,7 @@ logger = logging.getLogger('jms.supervisor')
 BASE_DIR = Path(__file__).resolve().parents[1]
 CONTROL_PATH = BASE_DIR / 'tmp' / 'service-supervisor.sock'
 GROUPS = {
-    'celery': {'celery_default', 'celery_ansible', 'celery_combine', 'beat'},
+    'celery': {'celery_default', 'celery_ansible', 'celery_combine', 'celery_notifications', 'beat'},
     'gunicorn': {'gunicorn'},
 }
 ACTIONS = {'start', 'stop', 'restart', 'status'}
@@ -30,11 +30,12 @@ WORKER_QUEUES = {
     'celery_default': 'celery',
     'celery_ansible': 'ansible',
     'celery_combine': 'ansible,celery',
+    'celery_notifications': 'notifications',
 }
 
 
 def print_status(processes):
-    print(f"{'SERVICE':<18} {'STATE':<10} {'PID':<8} HEARTBEAT")
+    print(f"{'SERVICE':<21} {'STATE':<10} {'PID':<8} HEARTBEAT")
     for name, pid, started in processes:
         heartbeat = '-'
         if pid and name in WORKER_QUEUES:
@@ -50,7 +51,7 @@ def print_status(processes):
                 age = max(0, int(time.time() - updated))
                 heartbeat = f'{age}s ago' + (' (stale)' if age >= 20 else '')
         state = 'RUNNING' if pid else 'STOPPED'
-        print(f"{name:<18} {state:<10} {pid or '-':<8} {heartbeat}")
+        print(f"{name:<21} {state:<10} {pid or '-':<8} {heartbeat}")
     return 0 if all(pid for _, pid, _ in processes) else 3
 
 

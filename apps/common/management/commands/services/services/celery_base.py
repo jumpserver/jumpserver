@@ -8,6 +8,7 @@ from ..hands import APPS_DIR, CELERY_WORKER_COUNT, embedded_beat_enabled
 
 
 class CeleryBaseService(BaseService):
+    pool = 'threads'
 
     def __init__(self, queue, **kwargs):
         super().__init__(**kwargs)
@@ -38,7 +39,7 @@ class CeleryBaseService(BaseService):
 
         cmd = [
             sys.executable, '-m', 'celery_worker',
-            '-P', 'threads',
+            '-P', self.pool,
             '-l', 'INFO',
             '-c', str(concurrency),
             '-Q', self.queue,

@@ -83,10 +83,6 @@
             to { opacity: .42; }
         }
 
-        .info-messages {
-            text-wrap: balance;
-        }
-
         .info-messages .btn-refresh {
             text-decoration: underline;
             margin-inline-start: 4px;
@@ -178,6 +174,7 @@
         requestApi({
             url: url,
             method: "GET",
+            timeout: 15000,
             headers: {
                 "X-JMS-LOGIN-TYPE": "W"
             },
@@ -249,6 +246,7 @@
         requestApi({
             url: url,
             method: "DELETE",
+            timeout: 15000,
             success: success,
             error: error,
             flash_message: false

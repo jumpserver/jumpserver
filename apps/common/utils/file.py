@@ -48,12 +48,21 @@ def zip_files(output_file, file_list):
             zipf.write(file, arcname=os.path.basename(file))
 
 
-def download_file(src, path):
-    with requests.get(src, stream=True) as r:
+DEFAULT_DOWNLOAD_TIMEOUT: tuple[float, float] = (5, 30)
+
+
+def download_file(
+    src: str,
+    path: str | os.PathLike[str],
+    timeout: float | tuple[float, float] | None = None,
+) -> None:
+    request_timeout = DEFAULT_DOWNLOAD_TIMEOUT if timeout is None else timeout
+    with requests.get(src, stream=True, timeout=request_timeout) as r:
         r.raise_for_status()
         with open(path, 'wb') as f:
             for chunk in r.iter_content(chunk_size=8192):
-                f.write(chunk)
+                if chunk:
+                    f.write(chunk)
 
 
 def save_content_to_temp_path(content, file_mode=0o400):

@@ -45,6 +45,7 @@ urlpatterns = [
     path('security/unlock-ip/', api.UnlockIPSecurityAPI.as_view(), name='unlock-ip'),
 
     path('setting/', api.SettingsApi.as_view(), name='settings-setting'),
+    path('setting/search/', api.SettingsSearchAPI.as_view(), name='settings-search'),
     path('logo/', api.SettingsLogoApi.as_view(), name='settings-logo'),
     path('public/', api.PublicSettingApi.as_view(), name='public-setting'),
     # PublicSettingApi inherits the open view and must keep its request transaction.

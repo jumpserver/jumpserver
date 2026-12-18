@@ -7,6 +7,7 @@ from alibabacloud_tea_openapi import models as open_api_models
 from alibabacloud_dysmsapi20170525 import models as dysmsapi_20170525_models
 from Tea.exceptions import TeaException
 
+from common.sdk.http import DEFAULT_TIMEOUT
 from common.utils import get_logger
 from common.exceptions import JMSException
 from .base import BaseSMSClient
@@ -24,12 +25,14 @@ class AlibabaSMS(BaseSMSClient):
             access_key_secret=settings.ALIBABA_ACCESS_KEY_SECRET
         )
 
-    def __init__(self, access_key_id: str, access_key_secret: str):
+    def __init__(self, access_key_id: str, access_key_secret: str) -> None:
         config = open_api_models.Config(
             # 您的AccessKey ID,
             access_key_id=access_key_id,
             # 您的AccessKey Secret,
-            access_key_secret=access_key_secret
+            access_key_secret=access_key_secret,
+            connect_timeout=DEFAULT_TIMEOUT[0] * 1000,
+            read_timeout=DEFAULT_TIMEOUT[1] * 1000,
         )
         # 访问的域名
         config.endpoint = 'dysmsapi.aliyuncs.com'

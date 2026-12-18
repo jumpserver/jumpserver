@@ -47,10 +47,9 @@ class DatabaseFeatures(MySQLDatabaseFeatures):
 
 
 class DatabaseOperations(MySQLDatabaseOperations):
-    def regex_lookup(self, lookup_type):
+    def regex_lookup(self, lookup_type: str) -> str:
         if self.connection.is_mysql57:
-            if lookup_type == 'regex':
-                return '%s REGEXP BINARY %s'
+            # OceanBase rejects REGEXP BINARY. Let the database handle case sensitivity.
             return '%s REGEXP %s'
         return super().regex_lookup(lookup_type)
 

@@ -418,8 +418,13 @@ flow collects that confirmation. Cancelling or terminating a pending action also
 closes its pending approval. Shared connection review tickets remain open while
 another connection still needs them.
 
-The logged-in owner completes personal credentials, reason, MFA and review steps
-at `/core/auth/agent/session/<id>/`. Credentials stay in Core. MCP connections,
+Only the logged-in owner can use `authorization_url` at
+`/core/auth/agent/session/<id>/` to supply credentials, a reason or MFA.
+The first connection check can create the review ticket asynchronously.
+While review is pending, session and connection action queries return the
+same `ticket_url` for every approval level. Each reviewer opens the ticket
+when their task becomes active. Command reviews use `approval_url`.
+Credentials stay in Core. MCP connections,
 including Agent terminal handoff, reject face verification and online face
 monitoring with `mcp_face_not_supported`; use the ordinary Web Terminal instead.
 

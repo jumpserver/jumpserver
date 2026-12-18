@@ -24,3 +24,4 @@ else
     check_state /tmp/worker_heartbeat_ansible
     check_state /tmp/worker_heartbeat_celery
 fi
+check_state /tmp/worker_heartbeat_notifications

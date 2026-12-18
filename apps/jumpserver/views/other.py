@@ -5,7 +5,7 @@ import re
 from urllib.parse import urlparse
 
 from django.conf import settings
-from django.http import HttpResponse
+from django.http import HttpRequest, HttpResponse
 from django.http import HttpResponseBadRequest
 from django.http import HttpResponseRedirect, JsonResponse
 from django.shortcuts import redirect
@@ -131,9 +131,18 @@ class ResourceDownload(TemplateView):
         return context
 
 
-def csrf_failure(request, reason=""):
+def csrf_failure_reason(reason: str) -> str:
+    # A stale or missing form token still starts with "CSRF", but the cookie was sent.
+    if reason.startswith('CSRF cookie'):
+        return 'cookie'
+    if reason.startswith('CSRF token'):
+        return 'token'
+    return 'origin'
+
+
+def csrf_failure(request: HttpRequest, reason: str = '') -> HttpResponseRedirect:
     from django.shortcuts import reverse
-    reason_type = 'cookie' if reason.startswith('CSRF') else 'origin'
+    reason_type = csrf_failure_reason(reason)
     login_url = reverse('authentication:login') + f'?csrf_failure=1&admin=1&csrf_reason={reason_type}'
     return redirect(login_url)
 

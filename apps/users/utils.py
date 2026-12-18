@@ -12,6 +12,7 @@ import hashlib
 import pyotp
 from django.conf import settings
 from django.core.cache import cache
+from django.http import HttpRequest
 from django.utils import translation
 
 from common.tasks import send_mail_async
@@ -50,17 +51,16 @@ def get_user_or_pre_auth_user(request):
     return user
 
 
-def redirect_user_first_login_or_index(request, redirect_field_name):
-    sources = [request.session, request.POST, request.GET]
-
-    url = ''
-    for source in sources:
-        url = source.get(redirect_field_name)
-        if url:
-            break
+def redirect_user_first_login_or_index(request: HttpRequest, redirect_field_name: str) -> str:
+    session_url = request.session.pop(redirect_field_name, None)
+    url = (
+        request.POST.get(redirect_field_name)
+        or request.GET.get(redirect_field_name)
+        or (session_url if isinstance(session_url, str) else '')
+    )
 
     # 处理下载地址编码问题 '%2Fui%2F'
-    url = unquote(url or '')
+    url = unquote(url)
 
     # URL 解码后再进行安全校验，避免编码后的外部地址绕过校验
     url = safe_next_url(url, request=request)

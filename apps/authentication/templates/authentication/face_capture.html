@@ -26,12 +26,16 @@
 
 {% block content %}
 
+    <div id="capture_loading" class="auth-status-content" role="status" hidden>
+        <i class="fa fa-circle-o-notch fa-spin" aria-hidden="true"></i> {% trans 'Processing' %}…
+    </div>
     <div id="retry_container" class="auth-status-card" hidden
          data-failed="{% trans 'Face recognition failed' %}"
          data-guidance="{% trans 'Face the camera and make sure your face is clearly visible.' %}"
          data-expired="{% trans 'Face capture expired' %}"
          data-expired-hint="{% trans 'Start a new capture to complete verification.' %}"
          data-start-failed="{% trans 'Failed to start face recognition' %}"
+         data-unavailable="{% trans 'Face recognition service is unavailable' %}"
          data-start-hint="{% trans 'Try again later or contact your administrator.' %}"
          data-form-error="{{ form.code.errors|join:' ' }}">
         <h2 id="retry_title"></h2>
@@ -59,6 +63,9 @@
                 allow="camera"
                 sandbox="allow-scripts allow-same-origin">
         </iframe>
+        <div id="capture_restart" class="text-center" hidden>
+            <button class="btn btn-link" type="button">{% trans 'Retry' %}</button>
+        </div>
     </div>
 
 
@@ -71,12 +78,14 @@
             const faceCaptureUrl = `${sitePrefix}/luna/facelive/capture`;
             const faceFrame = document.getElementById('face_capture_iframe');
             const messages = document.getElementById('retry_container').dataset;
-            let token = '';
             let statusTimer = null;
+            let restartTimer = null;
             let statusRequestPending = false;
             let captureGeneration = 0;
 
             function stopCheckingStatus() {
+                clearTimeout(restartTimer);
+                $('#capture_restart').prop('hidden', true);
                 if (statusTimer) {
                     clearInterval(statusTimer);
                     statusTimer = null;
@@ -86,6 +95,7 @@
 
             function showRetry(title, message) {
                 stopCheckingStatus();
+                $('#capture_loading').prop('hidden', true);
                 $('#iframe_container').prop('hidden', true);
                 $('#face_capture_iframe').attr('src', 'about:blank');
                 $('#retry_title').text(title);
@@ -96,6 +106,9 @@
             function createFaceCaptureToken() {
                 stopCheckingStatus();
                 const generation = ++captureGeneration;
+                $('#iframe_container').prop('hidden', true);
+                faceFrame.src = 'about:blank';
+                $('#capture_loading').prop('hidden', false);
                 $('#retry_container').prop('hidden', true);
                 $('#retry_message').text('');
                 let prefix = getCookie('SESSION_COOKIE_NAME_PREFIX');
@@ -106,6 +119,8 @@
                 $.ajax({
                     url: apiUrl,
                     method: 'POST',
+                    dataType: 'json',
+                    timeout: 15000,
                     headers: {
                         'X-CSRFToken': csrf
                     },
@@ -113,7 +128,12 @@
                         if (generation !== captureGeneration) {
                             return;
                         }
-                        token = data.token;
+                        if (typeof data?.token !== 'string' || !data.token) {
+                            showRetry(messages.startFailed, messages.startHint);
+                            return;
+                        }
+                        const token = data.token;
+                        $('#capture_loading').prop('hidden', true);
                         $('#face_capture_iframe').attr('src', `${faceCaptureUrl}?token=${encodeURIComponent(token)}`);
                         $('#iframe_container').prop('hidden', false);
                         startCheckingStatus(generation, token);
@@ -129,6 +149,16 @@
 
             function startCheckingStatus(generation, captureToken) {
                 const interval = 1000;
+                // The camera frame can fail to load while the status API still reports "pending".
+                restartTimer = setTimeout(() => $('#capture_restart').prop('hidden', false), 15000);
+                let failures = 0;
+                function statusFailed(status) {
+                    if ([401, 403, 404].includes(status)) {
+                        showRetry(messages.expired, messages.expiredHint);
+                    } else if (++failures >= 3) {
+                        showRetry(messages.unavailable, messages.startHint);
+                    }
+                }
                 statusTimer = setInterval(function () {
                     if (generation !== captureGeneration) {
                         return;
@@ -140,10 +170,17 @@
                     $.ajax({
                         url: `${apiUrl}?token=${encodeURIComponent(captureToken)}`,
                         method: 'GET',
+                        dataType: 'json',
+                        timeout: 10000,
                         success: function (data) {
                             if (generation !== captureGeneration) {
                                 return;
                             }
+                            if (typeof data?.is_finished !== 'boolean' || (data.is_finished && typeof data.success !== 'boolean')) {
+                                statusFailed();
+                                return;
+                            }
+                            failures = 0;
                             if (data.is_finished) {
                                 stopCheckingStatus();
                                 if (data.success) {
@@ -157,9 +194,7 @@
                             if (generation !== captureGeneration) {
                                 return;
                             }
-                            if (error.status === 403 || error.status === 404) {
-                                showRetry(messages.expired, messages.expiredHint);
-                            }
+                            statusFailed(error.status);
                         },
                         complete: function () {
                             if (generation === captureGeneration) {
@@ -177,9 +212,7 @@
                 showRetry(messages.failed, messages.formError);
             }
 
-            $('#retry_button').on('click', function () {
-                createFaceCaptureToken();
-            });
+            $('#retry_button, #capture_restart button').on('click', createFaceCaptureToken);
 
             window.addEventListener('message', function (event) {
                 if (event.origin !== window.location.origin || event.source !== faceFrame.contentWindow) {

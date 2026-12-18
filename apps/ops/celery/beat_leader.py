@@ -34,6 +34,7 @@ def run_scheduler(app: Celery, lease: BeatLease, wake: threading.Event) -> None:
             # Persist each dispatch so a successor sees the latest last_run_at.
             scheduler.sync_every_tasks = 1
             signals.beat_init.send(sender=service)
+            lease.start_queue_depth_monitor()
             while not wake.is_set():
                 interval = scheduler.tick()
                 if interval > 0:

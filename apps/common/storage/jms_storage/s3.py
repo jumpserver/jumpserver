@@ -5,6 +5,7 @@ import os
 import socket
 
 import boto3
+from boto3.s3.transfer import TransferConfig
 from botocore.config import Config
 from botocore.exceptions import ConnectionError as BotoConnectionError
 from django.conf import settings
@@ -89,12 +90,13 @@ class S3Storage(ObjectStorage):
         except Exception as e:
             return False
 
-    def download(self, src, target):
+    def download(self, src: str, target: str | os.PathLike[str]) -> tuple[bool, Exception | str | None]:
         if not self.is_available():
             return False, 'storage {} is unavailable'.format(self.endpoint)
         try:
             os.makedirs(os.path.dirname(target), 0o755, exist_ok=True)
-            self.client.download_file(self.bucket, src, target)
+            # Let botocore own the retry budget instead of retrying the whole stream again.
+            self.client.download_file(self.bucket, src, target, Config=TransferConfig(num_download_attempts=1))
             return True, None
         except BotoConnectionError as e:
             self._mark_unavailable(e)

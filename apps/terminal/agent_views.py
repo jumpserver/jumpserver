@@ -14,11 +14,12 @@ from django.views import View
 from oauth2_provider.compat import login_not_required
 from rest_framework.exceptions import APIException, ValidationError
 
+from authentication.models import ConnectionToken
 from authentication.services.connection_acl import acl_state, advance_acl
 from common.utils.http import is_true
 from orgs.utils import tmp_to_org, tmp_to_root_org
 from terminal import agent_service as service
-from terminal.models import AgentSession
+from terminal.models import AgentAction, AgentSession
 
 
 def error_message(detail):
@@ -29,16 +30,17 @@ def error_message(detail):
     return str(detail)
 
 
-def connection_error(token, connection, consumed):
+def connection_error(token: ConnectionToken | None, connection: AgentAction | None, consumed: bool) -> str:
     if connection and (connection.cancel_requested or (
         connection.status in service.FINAL_STATES and connection.status != 'succeeded'
     )):
-        return str(connection.result.get('error') or _('Connection is no longer available'))
+        error = connection.result.get('error')
+        return _(str(error)) if error else _('Connection is no longer available')
     if token:
         service.check_agent_face_controls(token)
         context = token.acl_context or {}
         if context.get('error'):
-            return str(context['error'])
+            return _(str(context['error']))
         if context.get('cancelled') or (token.is_expired and not consumed):
             return _('Connection is no longer available')
     return ''

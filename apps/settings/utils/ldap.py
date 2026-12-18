@@ -2,14 +2,17 @@
 #
 
 import json
+import time
 from collections import defaultdict
 from copy import deepcopy
 from string import hexdigits
+from typing import Any
+from typing import Any
 
 from django.conf import settings
 from django.core.cache import cache
 from django.utils.translation import gettext_lazy as _
-from ldap3 import SIMPLE, Connection, Server, Tls
+from ldap3 import SIMPLE, Connection, Entry, Server, Tls
 from ldap3.core.exceptions import (
     LDAPAttributeError,
     LDAPBindError,
@@ -148,7 +151,7 @@ class LDAPConfig(object):
         else:
             self.load_from_settings()
 
-    def load_from_config(self, config):
+    def load_from_config(self, config: dict[str, Any]) -> None:
         self.server_uri = config.get('server_uri')
         self.bind_dn = config.get('bind_dn')
         self.password = config.get('password')
@@ -157,7 +160,11 @@ class LDAPConfig(object):
         self.search_filter = config.get('search_filter')
         self.attr_map = config.get('attr_map')
         self.auth_ldap = config.get('auth_ldap')
-        self.connect_timeout = config.get('connect_timeout', self.connect_timeout)
+        timeout = config.get('connect_timeout')
+        if timeout is not None:
+            self.connect_timeout = int(timeout)
+            if self.connect_timeout <= 0:
+                raise LDAPConfigurationError('LDAP connect timeout must be positive')
 
     def load_from_settings(self):
         prefix = 'AUTH_LDAP' if self.category == User.Source.ldap.value else 'AUTH_LDAP_HA'
@@ -297,20 +304,28 @@ class LDAPServerUtil(object):
         return distinct_user_entries
 
     @timeit
-    def search_user_entries(self, search_users=None, search_value=None):
+    def search_user_entries(
+        self, search_users: list[str] | None = None, search_value: str | None = None,
+    ) -> list[Entry]:
         logger.info("Search user entries")
         self.search_users = search_users
         self.search_value = search_value
         user_entries = list()
+        deadline = time.monotonic() + settings.AUTH_LDAP_SEARCH_TIMEOUT
         search_ous = str(self.config.search_ou).split('|')
         for search_ou in search_ous:
             search_ou = search_ou.strip()
             logger.info("Search user entries ou: {}".format(search_ou))
-            self.search_user_entries_ou(search_ou)
-            user_entries.extend(self.connection.entries)
-            while self.paged_cookie():
-                self.search_user_entries_ou(search_ou, self.paged_cookie())
+            cookie = None
+            while True:
+                # A partial directory snapshot must never be used for strict sync.
+                if time.monotonic() >= deadline:
+                    raise LDAPSocketReceiveError('LDAP paged search timed out')
+                self.search_user_entries_ou(search_ou, cookie)
                 user_entries.extend(self.connection.entries)
+                cookie = self.paged_cookie()
+                if not cookie:
+                    break
         user_entries = self.distinct_user_entries(user_entries)
         return user_entries
 
@@ -804,6 +819,8 @@ class LDAPTestUtil(object):
     def _test_attr_map(self):
         attr_map = self.config.attr_map
         if not isinstance(attr_map, dict):
+            if not isinstance(attr_map, (str, bytes, bytearray)):
+                raise self.LDAPInvalidAttributeMapError(_("LDAP User attr map is not dict"))
             attr_map = json.loads(attr_map)
             self.config.attr_map = attr_map
 

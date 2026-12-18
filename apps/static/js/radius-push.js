@@ -35,8 +35,20 @@ $(function () {
         } else {
             endpoint.searchParams.set('attempt', attempt)
         }
-        const response = await fetch(endpoint, options)
-        return response.json()
+        // Limit each HTTP call, not the time the user has to approve the push.
+        const controller = new AbortController()
+        const timeout = setTimeout(() => controller.abort(), 15000)
+        try {
+            const response = await fetch(endpoint, { ...options, signal: controller.signal })
+            if (response.status === 401) return { status: 'session_expired' }
+            const result = await response.json()
+            if (!response.ok || !result?.status) return { status: 'failed', message: result?.message }
+            if (['pending', 'approved'].includes(result.status) && !result.attempt) return { status: 'failed' }
+            if (result.status === 'complete' && !result.redirect) return { status: 'failed' }
+            return result
+        } finally {
+            clearTimeout(timeout)
+        }
     }
 
     function show(result) {

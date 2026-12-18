@@ -1,17 +1,19 @@
 import time
+from typing import Any
 
 from django.conf import settings
 from django.core.cache import cache
-from django.http import HttpResponseRedirect
 from django.shortcuts import reverse
 from django.template.loader import render_to_string
 from django.utils.translation import gettext as _
 from rest_framework import status
 from rest_framework.generics import CreateAPIView
 from rest_framework.permissions import AllowAny
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from authentication import errors
+from authentication.const import FORGOT_PASSWORD_ERROR_SESSION_KEY
 from authentication.errors import IntervalTooShort
 from authentication.mixins import AuthMixin
 from authentication.mixins import authenticate
@@ -79,11 +81,23 @@ class UserResetPasswordSendCodeApi(CreateAPIView):
         content = {'subject': subject, 'message': message}
         return code, target, form_type, content
 
-    def create(self, request, *args, **kwargs):
+    def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         token = request.GET.get('token')
         user_info = get_password_preview(token)
         if not user_info:
-            return HttpResponseRedirect(reverse('authentication:forgot-previewing'))
+            error = _('Token invalid or expired')
+            # Do not create a session from this public API. A cross-site POST
+            # without the session cookie must not replace the visitor's cookie.
+            if request.session.session_key:
+                request.session[FORGOT_PASSWORD_ERROR_SESSION_KEY] = error
+            return Response(
+                {
+                    'error': error,
+                    'code': 'token_invalid',
+                    'redirect_url': reverse('authentication:forgot-previewing'),
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)

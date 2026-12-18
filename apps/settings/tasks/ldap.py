@@ -68,7 +68,7 @@ def perform_import(category: str, util_server: 'LDAPServerUtil') -> None:
             'cost_time': end_time - start_time,
         }
         for user in recipient_list:
-            LDAPImportMessage(user, extra_kwargs).publish()
+            LDAPImportMessage(user, extra_kwargs).publish_async()
 
 
 @shared_task(

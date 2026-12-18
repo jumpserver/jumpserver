@@ -9,10 +9,11 @@ from django.utils.translation import override
 from assets.automations.base.manager import AUTOMATION_LOG_COLORS, AUTOMATION_LOG_COLOR_RESET
 from ops.serializers.celery import CeleryTaskExecutionSerializer
 from orgs.utils import tmp_to_builtin_org
+from terminal.api.virtualapp.provider import AppProviderDeploymentViewSet
 from terminal.api.virtualapp.virtualapp import VirtualAppPublicationViewSet
 from terminal.automations import deploy_app_provider
 from terminal.models import AppProviderDeployment, VirtualApp, VirtualAppPublication
-from terminal.serializers import AppProviderSerializer
+from terminal.serializers import AppProviderDeploymentSerializer, AppProviderSerializer
 from terminal.tasks import publish_virtual_app, run_app_provider_deployment
 
 
@@ -24,6 +25,19 @@ class VirtualAppPublicationLogTests(TestCase):
             self.provider = serializer.save()
         app = VirtualApp.objects.create(name='DBX', version='1.0', image_name='example/dbx:v1')
         self.publication = VirtualAppPublication.objects.get(provider=self.provider, app=app)
+
+    def test_deployment_history_identifies_app_and_keeps_host_status_separate(self) -> None:
+        host = AppProviderDeployment.objects.create(provider=self.provider, status='success')
+        publish = AppProviderDeployment.objects.create(
+            provider=self.provider, publication=self.publication, status='failed',
+        )
+        deployments = AppProviderDeploymentViewSet().get_queryset().filter(provider=self.provider)
+        with self.assertNumQueries(1):
+            history = AppProviderDeploymentSerializer(deployments, many=True).data
+        self.assertEqual({str(row['id']): row['app_name'] for row in history}, {
+            str(host.pk): None, str(publish.pk): 'DBX',
+        })
+        self.assertEqual(self.provider.latest_deployment, host)
 
     def test_publication_uses_its_own_task_title(self) -> None:
         with (

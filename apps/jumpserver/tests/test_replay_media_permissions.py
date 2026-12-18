@@ -1,13 +1,17 @@
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
-from django.test import SimpleTestCase, override_settings
 from django.contrib.auth.models import AnonymousUser
+from django.core.files.storage import FileSystemStorage, default_storage
+from django.test import RequestFactory, SimpleTestCase, override_settings
+from private_storage.models import PrivateFile
 
 from common.local import thread_local
+from jumpserver.const import CONFIG
 from jumpserver.rewriting.storage.permissions import allow_access
+from jumpserver.settings.base import get_media_url
 from orgs.models import Organization
 from orgs.utils import get_current_org, tmp_to_org
 from rbac.models import RoleBinding
@@ -48,9 +52,45 @@ class ReplayMediaPermissionTests(SimpleTestCase):
 
     def can_read(self, name: str | None = None, *, locked: bool = False) -> bool:
         name = name if name is not None else f'replay/2026-10-14/{self.session.id}.replay.mp4'
-        web_session = SimpleNamespace(session_key='viewer-session', login_policy={'locked': locked})
-        request = SimpleNamespace(user=self.user, path=f'/media/{name}', session=web_session)
-        return allow_access(SimpleNamespace(relative_name=name, request=request))
+        request = RequestFactory().get(f'/media/{name}')
+        request.user = self.user
+        request.session = Mock(session_key='viewer-session', login_policy={'locked': locked})
+        return allow_access(PrivateFile(request, default_storage, name))
+
+    def test_replay_media_urls_follow_the_script_prefix(self) -> None:
+        sid = self.session.id
+        for prefix, expected in (
+            ('', '/media/'),
+            ('/', '/media/'),
+            ('/site/test', '/site/test/media/'),
+            ('/site/test/', '/site/test/media/'),
+        ):
+            with (
+                self.subTest(prefix=prefix),
+                patch.dict(CONFIG, FORCE_SCRIPT_NAME=prefix),
+                self.settings(MEDIA_URL=get_media_url()),
+            ):
+                for suffix in ('.replay.json', '.0.part.cast.gz', '.0.part.gz'):
+                    name = f'replay/2026-10-14/{sid}/{sid}{suffix}'
+                    self.assertEqual(default_storage.url(name), expected + name)
+
+    @override_settings(MEDIA_URL='/site/test/media/')
+    def test_external_replay_url_keeps_its_own_base(self) -> None:
+        storage = FileSystemStorage(base_url='https://storage.example/recordings/')
+        self.assertEqual(storage.url('replay/part.gz'), 'https://storage.example/recordings/replay/part.gz')
+
+    @override_settings(FORCE_SCRIPT_NAME='/site/test')
+    def test_prefixed_replays_check_session_lock(self) -> None:
+        name = f'replay/2026-10-14/{self.session.id}/{self.session.id}.0.part.cast.gz'
+        self.assertFalse(self.can_read(name, locked=True))
+        self.find_session.assert_not_called()
+        self.assertTrue(self.can_read(name))
+
+    @override_settings(FORCE_SCRIPT_NAME='/site/test')
+    def test_prefixed_replays_require_access_to_the_recording_org(self) -> None:
+        self.grants = {self.current_org.id: ['terminal.view_sessionreplay']}
+        self.assertFalse(self.can_read())
+        self.find_session.assert_called_once_with(id=self.session.id)
 
     def test_locked_session_cannot_use_cached_replay_permission(self) -> None:
         with tmp_to_org(self.target_org):

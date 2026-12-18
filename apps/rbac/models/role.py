@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.db import models
 from django.utils.translation import gettext_lazy as _, gettext
 
@@ -10,14 +12,27 @@ from ..builtin import BuiltinRole
 __all__ = ['Role', 'SystemRole', 'OrgRole']
 
 
-class SystemRoleManager(models.Manager):
-    def get_queryset(self):
+class RoleQuerySet(models.QuerySet):
+    def delete(self) -> tuple[int, dict[str, int]]:
+        from rbac.signal_handlers import defer_rbac_perms_cache_invalidation
+
+        with defer_rbac_perms_cache_invalidation():
+            return super().delete()
+
+
+class RoleManager(models.Manager):
+    def get_queryset(self) -> RoleQuerySet:
+        return RoleQuerySet(self.model, using=self._db)
+
+
+class SystemRoleManager(RoleManager):
+    def get_queryset(self) -> RoleQuerySet:
         queryset = super().get_queryset()
         return queryset.filter(scope=const.Scope.system)
 
 
-class OrgRoleManager(models.Manager):
-    def get_queryset(self):
+class OrgRoleManager(RoleManager):
+    def get_queryset(self) -> RoleQuerySet:
         queryset = super().get_queryset()
         return queryset.filter(scope=const.Scope.org)
 
@@ -37,9 +52,17 @@ class Role(JMSBaseModel):
     comment = models.TextField(max_length=128, default='', blank=True, verbose_name=_('Comment'))
 
     BuiltinRole = BuiltinRole
-    objects = models.Manager()
+    objects = RoleManager()
     org_roles = OrgRoleManager()
     system_roles = SystemRoleManager()
+
+    def delete(
+        self, using: Any = None, keep_parents: bool = False
+    ) -> tuple[int, dict[str, int]]:
+        from rbac.signal_handlers import defer_rbac_perms_cache_invalidation
+
+        with defer_rbac_perms_cache_invalidation():
+            return super().delete(using=using, keep_parents=keep_parents)
 
     class Meta:
         unique_together = [('name', 'scope')]

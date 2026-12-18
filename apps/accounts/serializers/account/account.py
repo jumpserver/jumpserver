@@ -4,7 +4,7 @@ from copy import deepcopy
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.utils.translation import gettext, gettext_lazy as _
 from rest_framework import serializers
 from rest_framework.generics import get_object_or_404
@@ -334,10 +334,10 @@ class AccountSerializer(AccountCreateUpdateSerializerMixin, BaseAccountSerialize
         validators = []
 
     @classmethod
-    def setup_eager_loading(cls, queryset):
+    def setup_eager_loading(cls, queryset: QuerySet[Account]) -> QuerySet[Account]:
         """ Perform necessary eager loading of data. """
         queryset = queryset.prefetch_related(
-            'asset', 'asset__platform',
+            'asset', 'asset__platform', 'asset__ds',
             'asset__platform__automation',
             'su_from__asset__platform', 'su_from__asset__ds'
         )

@@ -56,7 +56,7 @@ class ServerPerformanceTests(TestCase):
         cache.delete(lock)
 
         with (
-            patch.object(ServerPerformanceMessage, 'publish', side_effect=RuntimeError('retry')),
+            patch.object(ServerPerformanceMessage, 'publish_async', side_effect=RuntimeError('retry')),
             self.assertRaises(RuntimeError),
         ):
             self.checker.check_and_publish()

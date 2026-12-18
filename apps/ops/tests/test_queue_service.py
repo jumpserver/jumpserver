@@ -3,6 +3,8 @@ import sys
 from unittest import TestCase
 from unittest.mock import patch
 
+from django.conf import settings
+
 from common.management.commands.services import command
 from common.management.commands.services.services.celery_base import CeleryBaseService
 from ops.celery import app as celery_app
@@ -15,9 +17,9 @@ class QueueServiceTests(TestCase):
 
     def test_native_worker_layout_and_beat_owner(self) -> None:
         for size, combine, queues in [
-            ('large', '0', {'ansible', 'celery'}),
-            ('small', '0', {'ansible,celery'}),
-            ('large', '1', {'ansible,celery'}),
+            ('large', '0', {'ansible', 'celery', 'notifications'}),
+            ('small', '0', {'ansible,celery', 'notifications'}),
+            ('large', '1', {'ansible,celery', 'notifications'}),
         ]:
             for embed in (None, '1', '0'):
                 with (
@@ -36,7 +38,11 @@ class QueueServiceTests(TestCase):
                     for worker in workers:
                         args = worker.cmd
                         self.assertEqual(args[:3], [sys.executable, '-m', 'celery_worker'])
-                        self.assertEqual(args[args.index('-P') + 1], 'threads')
+                        notifications = worker.queue == 'notifications'
+                        self.assertEqual(args[args.index('-P') + 1], 'prefork' if notifications else 'threads')
+                        self.assertEqual('--prefetch-multiplier=1' in args, notifications)
+                        if notifications:
+                            self.assertEqual(worker.num, settings.NOTIFICATION_WORKER_COUNT)
                         self.assertEqual(args[args.index('-c') + 1], str(worker.num))
                         self.assertEqual(args[args.index('-Q') + 1], worker.queue)
                         self.assertEqual(
@@ -49,15 +55,16 @@ class QueueServiceTests(TestCase):
             with self.subTest(count=count), patch(
                 'common.management.commands.services.services.celery_base.CELERY_WORKER_COUNT', count,
             ):
-                worker = command.Services.get_service_objects(['celery'])[0]
+                worker = command.Services.get_service_objects(['celery_default'])[0]
                 with self.assertRaisesRegex(ValueError, 'CELERY_WORKER_COUNT'):
                     _ = worker.cmd
 
     def test_health_checks_actual_subscriptions_with_one_inspect_call(self) -> None:
         for subscriptions, healthy in [
-            ({'ansible,celery@node': ['ansible', 'celery']}, True),
-            ({'first@node-a': ['celery'], 'second@node-b': ['ansible']}, True),
-            ({'ansible,celery@node': ['celery']}, False),
+            ({'ansible,celery@node': ['ansible', 'celery'], 'notifications@node': ['notifications']}, True),
+            ({'first@node-a': ['celery'], 'second@node-b': ['ansible'], 'third@node-c': ['notifications']}, True),
+            ({'ansible,celery@node': ['ansible', 'celery']}, False),
+            ({'ansible,celery@node': ['celery'], 'notifications@node': ['notifications']}, False),
             ({'celery@node-a': []}, False),
             ({}, False),
         ]:

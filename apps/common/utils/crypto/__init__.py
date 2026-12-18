@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-from common.sdk.gm import open_gm_device, CryptoVendor
+from common.sdk.gm import open_gm_device, CryptoVendor, Device
 
 from .common import *
 from .session import *
@@ -18,15 +18,13 @@ class Crypto:
     }
     cryptos = []
 
-    def __init__(self):
+    def __init__(self) -> None:
+        self.gm_device: Device | None = None
         crypt_algo = settings.SECURITY_DATA_CRYPTO_ALGO
-        if not crypt_algo:
-            if settings.GM_DEVICE_ENABLE:
-                crypto, crypt_algo = self.get_gm_device_crypto()
-                self.cryptor_map[crypt_algo] = crypto
-            else:
-                crypt_algo = 'aes'
-        cryptor = self.cryptor_map.get(crypt_algo, None)
+        if not crypt_algo and settings.GM_DEVICE_ENABLE:
+            cryptor, _ = self.get_gm_device_crypto()
+        else:
+            cryptor = self.cryptor_map.get(crypt_algo or 'aes')
         if cryptor is None:
             raise ImproperlyConfigured(
                 f'Crypto method not supported {settings.SECURITY_DATA_CRYPTO_ALGO}'
@@ -34,17 +32,20 @@ class Crypto:
         others = set(self.cryptor_map.values()) - {cryptor}
         self.cryptos = [cryptor, *others]
 
-    def get_gm_crypto(self):
-        if settings.GM_DEVICE_ENABLE:
-            crypto, crypt_algo = self.get_gm_device_crypto()
-            self.cryptor_map[crypt_algo] = crypto
-        else:
-            crypt_algo = 'gm'
-
-    def get_gm_device_crypto(self):
+    def get_gm_device_crypto(self) -> tuple[GMDeviceSM4EcbCrypto | GMDeviceSM4Fallback, str]:
         vendor = CryptoVendor.from_str(settings.GM_VENDOR_NAME)
-        device = open_gm_device(vendor)
-        crypto = get_gm_device_sm4_ecb_crypto(device)
+        device = None
+        try:
+            device = open_gm_device(vendor)
+            crypto = get_gm_device_sm4_ecb_crypto(device)
+            self.gm_device = device
+        except Exception:
+            if device is not None:
+                try:
+                    device.close()
+                except Exception:
+                    pass
+            crypto = GMDeviceSM4Fallback(settings.SECRET_KEY)
         return crypto, 'gm_device'
 
     @property

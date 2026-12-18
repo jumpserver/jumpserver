@@ -139,14 +139,14 @@ def get_celery_task_log_path(task_id):
 def get_celery_status() -> bool:
     from . import app
     replies = app.control.inspect().active_queues() or {}
-    queues = {
+    active = {
         queue['name'] for subscribed in replies.values() if isinstance(subscribed, list)
         for queue in subscribed if isinstance(queue, dict) and isinstance(queue.get('name'), str)
     }
-    if not {'celery', 'ansible'} <= queues:
-        print("Not all celery worker worked")
-        return False
-    return True
+    missing = {'celery', 'ansible', 'notifications'} - active
+    if missing:
+        logger.error('No active Celery consumers for queues: %s', sorted(missing))
+    return not missing
 
 
 def get_beat_status() -> bool:

@@ -20,6 +20,8 @@
 </style>
 
 <script>
+  // Keep the form usable if the JavaScript translation catalog fails to load.
+  if (!window.gettext) window.gettext = text => text;
   const themeInfo = {{ INTERFACE.theme_info | safe }};
   if (themeInfo && themeInfo.colors && themeInfo.colors['--color-primary']) {
       document.documentElement.style.setProperty('--primary-color', themeInfo.colors['--color-primary']);

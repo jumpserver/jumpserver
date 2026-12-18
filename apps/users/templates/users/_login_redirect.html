@@ -34,6 +34,8 @@
             submit.disabled = true;
             error.hidden = true;
 
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 30000);
             try {
                 const data = new FormData(form);
                 {% if encrypt_passwords %}
@@ -43,6 +45,7 @@
                 {% endif %}
                 const response = await fetch(form.action, {
                     method: 'POST',
+                    signal: controller.signal,
                     redirect: 'manual',
                     headers: {'X-Requested-With': 'XMLHttpRequest'},
                     body: new URLSearchParams(data)
@@ -74,6 +77,8 @@
                 if (field) form.elements.namedItem(field)?.focus();
             } catch {
                 error.textContent = retryMessage;
+            } finally {
+                clearTimeout(timeout);
             }
             error.hidden = false;
             submit.disabled = false;
