@@ -381,7 +381,7 @@ class RelatedManager:
         q = Q()
         if isinstance(val, str):
             val = [val]
-        if ['*'] in val:
+        if '*' in val:
             return Q()
         for ip in val:
             if not ip:
