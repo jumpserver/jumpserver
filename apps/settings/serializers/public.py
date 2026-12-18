@@ -94,6 +94,8 @@ class PrivateSettingSerializer(PublicSettingSerializer):
     CHANGE_SECRET_AFTER_SESSION_END = serializers.BooleanField()
 
     JDMC_ENABLED = serializers.BooleanField()
+    JUMPGATE_SSO_ENABLED = serializers.BooleanField()
+    JUMPWAF_SSO_ENABLED = serializers.BooleanField()
     REMOTE_APP_STORE_URL = serializers.CharField()
     VENDOR = serializers.CharField()
 
