@@ -1,5 +1,8 @@
+import io
+import json
 import os
 import signal
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -10,6 +13,55 @@ from utils import service_supervisor as supervisor
 
 
 class SupervisorCheckTests(TestCase):
+    def test_status_uses_the_running_worker_node_for_its_heartbeat(self) -> None:
+        for name, node in [
+            ('celery_default', 'celery'),
+            ('celery_default', 'celery,notifications'),
+            ('celery_combine', 'ansible,celery,notifications'),
+        ]:
+            with self.subTest(node=node), TemporaryDirectory() as tmp:
+                service = dict(name=name, cmd=['worker', '-n', node + '@test'], started_at=100)
+                instance = supervisor.Supervisor([service])
+                instance.children = [(service, SimpleNamespace(pid=101, returncode=None))]
+                with patch.object(instance, 'reap'):
+                    processes = json.loads(instance.control('status', 'celery'))
+                path = Path(tmp, 'worker_heartbeat_' + node)
+                path.touch()
+                with (
+                    patch.object(supervisor, 'Path', return_value=Path(tmp)),
+                    patch.object(supervisor.time, 'time', return_value=110),
+                    patch('sys.stdout', new_callable=io.StringIO) as output,
+                ):
+                    os.utime(path, (108, 108))
+                    self.assertEqual(supervisor.print_status(processes), 0)
+                    self.assertIn('2s ago', output.getvalue())
+                    os.utime(path, (99, 99))
+                    supervisor.print_status(processes)
+                    self.assertIn('unavailable', output.getvalue())
+
+    def test_probe_requires_a_fresh_heartbeat_for_each_worker_in_a_layout(self) -> None:
+        layouts = [
+            ('ansible', 'celery', 'notifications'),
+            ('ansible,celery', 'notifications'),
+            ('ansible', 'celery,notifications'),
+            ('ansible,celery,notifications',),
+        ]
+        script = Path(__file__).with_name('check_celery.sh').read_text()
+        script = script.replace('/tmp/worker_heartbeat_', './worker_heartbeat_')
+        for layout in layouts:
+            with self.subTest(layout=layout), TemporaryDirectory() as tmp:
+                paths = {q: Path(tmp, 'worker_heartbeat_' + q) for names in layouts for q in names}
+                for path in paths.values():
+                    path.touch()
+                    os.utime(path, (1, 1))
+                for node in layout:
+                    paths[node].touch()
+                subprocess.run(['bash', '-c', script], cwd=tmp, check=True)
+                for node in layout:
+                    os.utime(paths[node], (1, 1))
+                    self.assertEqual(subprocess.run(['bash', '-c', script], cwd=tmp).returncode, 1)
+                    paths[node].touch()
+
     def test_only_paired_scheduler_and_worker_inherit_a_private_channel(self) -> None:
         for names, paired in [
             (['beat', 'celery_combine', 'gunicorn'], {'beat', 'celery_combine'}),

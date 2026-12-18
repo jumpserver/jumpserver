@@ -1,4 +1,5 @@
 import psutil
+from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db.models import TextChoices
 
@@ -49,9 +50,12 @@ class Services(TextChoices):
     @classmethod
     def celery_services(cls) -> list['Services']:
         if SERVER_SIZE == 'small' or os.environ.get('CELERY_COMBINE_QUEUES', '0') == '1':
-            return [cls.celery_combine, cls.celery_notifications]
+            workers = [cls.celery_combine]
         else:
-            return [cls.celery_ansible, cls.celery_default, cls.celery_notifications]
+            workers = [cls.celery_ansible, cls.celery_default]
+        if settings.NOTIFICATION_WORKER_ISOLATED:
+            workers.append(cls.celery_notifications)
+        return workers
 
     @classmethod
     def task_services(cls) -> list['Services']:

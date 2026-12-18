@@ -4,6 +4,7 @@ from typing import Any
 
 from celery import Task, signals
 from celery.exceptions import TimeLimitExceeded, WorkerLostError
+from django.conf import settings
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models.signals import pre_save
@@ -14,6 +15,7 @@ from django.utils.functional import LazyObject
 from rest_framework.utils.encoders import JSONEncoder
 
 from common.db.utils import close_old_connections, get_logger
+from common.local import thread_local
 from common.signals import django_ready
 from common.utils.connection import RedisPubSub
 from common.utils.verify_code import VERIFY_CODE_TASKS
@@ -97,6 +99,12 @@ def before_task_publish(body=None, **kwargs):
 def on_celery_task_pre_run(
     task_id: str = '', kwargs: dict[str, Any] | None = None, task: Task | None = None, **others: Any,
 ) -> None:
+    if not settings.NOTIFICATION_WORKER_ISOLATED and task is not None and not task.request.is_eager:
+        # A shared thread can switch between notifications and ordinary tasks.
+        # Clear the previous request before applying this message's context.
+        thread_local.delete('current_org_id')
+        translation.deactivate()
+
     qs = CeleryTaskExecution.objects.filter(id=task_id)
     # The publisher may still be committing the execution. Give it five seconds.
     for delay in (0, 0.1, 0.4, 1, 1.5, 2):

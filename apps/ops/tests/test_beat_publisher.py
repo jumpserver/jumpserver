@@ -29,8 +29,10 @@ class BeatPublisherTests(TestCase):
         with app.connection_for_read() as connection, connection.SimpleQueue('ansible') as queue:
             with override('fr'), tmp_to_org(Organization.default()):
                 previous = get_current_org_id()
+                self.assertEqual(str(previous), str(Organization.DEFAULT_ID))
                 publish(app, 'leader', name, [job_id], {}, {'headers': {'periodic_task_name': 'test-job'}})
-                self.assertEqual(get_current_org_id(), previous)
+                # A newly created built-in org has a string ID until reloaded as a UUID.
+                self.assertEqual(str(get_current_org_id()), str(previous))
                 self.assertEqual(get_language(), 'fr')
             message = queue.get(block=False)
             message.ack()

@@ -36,10 +36,12 @@ WORKER_QUEUES = {
 
 def print_status(processes):
     print(f"{'SERVICE':<21} {'STATE':<10} {'PID':<8} HEARTBEAT")
-    for name, pid, started in processes:
+    for name, pid, started, *node in processes:
         heartbeat = '-'
         if pid and name in WORKER_QUEUES:
-            path = Path('/tmp') / f'worker_heartbeat_{WORKER_QUEUES[name]}'
+            # Older supervisors only report the three fixed fields.
+            worker = node[0] if node else WORKER_QUEUES[name]
+            path = Path('/tmp') / f'worker_heartbeat_{worker}'
             try:
                 updated = path.stat().st_mtime
             except OSError:
@@ -52,7 +54,7 @@ def print_status(processes):
                 heartbeat = f'{age}s ago' + (' (stale)' if age >= 20 else '')
         state = 'RUNNING' if pid else 'STOPPED'
         print(f"{name:<21} {state:<10} {pid or '-':<8} {heartbeat}")
-    return 0 if all(pid for _, pid, _ in processes) else 3
+    return 0 if all(row[1] for row in processes) else 3
 
 
 def request_control(action, target):
@@ -245,9 +247,18 @@ class Supervisor:
         if action == 'status':
             self.reap()
             pids = {s['name']: p.pid for s, p in self.children if p.returncode is None}
-            return json.dumps([
-                (s['name'], pids.get(s['name']), s.get('started_at')) for s in services
-            ])
+            processes = []
+            for service in services:
+                name = service['name']
+                row = [name, pids.get(name), service.get('started_at')]
+                cmd = service.get('cmd', [])
+                if name in WORKER_QUEUES and '-n' in cmd:
+                    # Heartbeat files use the node prefix, including shared queues.
+                    worker = cmd[cmd.index('-n') + 1].partition('@')[0]
+                    if worker != WORKER_QUEUES[name]:
+                        row.append(worker)
+                processes.append(row)
+            return json.dumps(processes)
 
         logger.info('Received %s %s', action, target)
         selected = [(s, p) for s, p in self.children if s['name'] in names]

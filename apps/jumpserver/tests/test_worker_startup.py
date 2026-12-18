@@ -1,5 +1,7 @@
 import os
 import subprocess
+import sys
+from pathlib import Path
 from unittest.mock import patch
 
 from django.test import SimpleTestCase
@@ -35,7 +37,7 @@ with patch.object(django_ready, 'send'), patch.object(Worker, 'start', autospec=
 
 test.assertEqual(set(worker.app.amqp.queues.consume_from), set(queue.split(',')))
 test.assertEqual(worker.hostname, queue + '@test-worker')
-test.assertEqual(worker.concurrency, 10)
+test.assertEqual(worker.concurrency, int(sys.argv[sys.argv.index('-c') + 1]))
 test.assertEqual(worker.options['heartbeat_interval'], 10)
 test.assertTrue(worker.options['without_mingle'])
 test.assertIn('ops.tasks.run_ops_job', worker.app.tasks)
@@ -54,11 +56,16 @@ test.assertFalse({
     'ldap', 'django_auth_ldap', 'bs4', 'markdownify', 'premailer',
 } & sys.modules.keys())
 
-if queue == 'notifications':
-    from celery.concurrency.prefork import TaskPool
+if 'notifications' in queue.split(','):
     from ops.celery import NOTIFICATION_TASKS
 
     test.assertFalse(set(NOTIFICATION_TASKS) - worker.app.tasks.keys())
+    for name in NOTIFICATION_TASKS:
+        test.assertEqual(worker.app.amqp.router.route({}, name)['queue'].name, 'notifications')
+
+if queue == 'notifications':
+    from celery.concurrency.prefork import TaskPool
+
     test.assertEqual(worker.prefetch_multiplier, 1)
 else:
     from celery.concurrency.thread import TaskPool
@@ -117,18 +124,49 @@ for prefix, backend, timeout in [
 
 
 class WorkerStartupTests(SimpleTestCase):
+    def test_notification_isolation_configuration(self) -> None:
+        probe = """
+from unittest.mock import patch
+from jumpserver.conf import Config, ConfigManager
+
+config = Config({'SECRET_KEY': 'test-key', 'BOOTSTRAP_TOKEN': 'test-token'})
+with patch.object(ConfigManager, 'load_user_config', return_value=config):
+    from jumpserver import settings
+print(settings.NOTIFICATION_WORKER_ISOLATED)
+"""
+        key = 'NOTIFICATION_WORKER_ISOLATED'
+        for value, expected in ((None, True), ('1', True), ('0', False), ('false', False), ('typo', None)):
+            with self.subTest(value=value):
+                env = os.environ.copy()
+                env.pop(key, None)
+                if value is not None:
+                    env[key] = value
+                result = subprocess.run(
+                    [sys.executable, '-c', probe], cwd=Path(__file__).resolve().parents[2],
+                    env=env, capture_output=True, text=True, timeout=30,
+                )
+                if expected is None:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(key, result.stderr)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), str(expected))
+
     def test_worker_commands_and_deferred_dependencies(self) -> None:
-        for service, embed in (
-            (CeleryCombineService, True), (CeleryCombineService, False),
-            (CeleryDefaultService, True), (CeleryAnsibleService, True), (CeleryNotificationsService, True),
+        for service, embed, isolated in (
+            (CeleryCombineService, True, True), (CeleryCombineService, False, True),
+            (CeleryDefaultService, True, True), (CeleryAnsibleService, True, True),
+            (CeleryNotificationsService, True, True),
+            (CeleryDefaultService, True, False), (CeleryCombineService, False, False),
         ):
             with (
-                self.subTest(service=service.__name__, embed=embed),
+                self.subTest(service=service.__name__, embed=embed, isolated=isolated),
+                self.settings(NOTIFICATION_WORKER_ISOLATED=isolated),
                 patch.dict(os.environ, SERVER_HOSTNAME='test-worker', CELERY_SKIP_CHECKS='1',
+                           NOTIFICATION_WORKER_ISOLATED=str(int(isolated)),
                            CELERY_EMBED_BEAT=str(int(embed)), XPACK_ENABLED='0'),
             ):
                 instance = service(name='test-worker')
-                instance.num = 10
                 cmd = instance.cmd
                 index = cmd.index('-m')
                 probe = WORKER_PROBE + (LDAP_PROBE if service is CeleryCombineService and embed else '')

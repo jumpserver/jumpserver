@@ -1,11 +1,13 @@
+from contextvars import copy_context
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
 from celery import Task
 from celery.app.task import Context
-from django.test import TestCase
-from django.utils import timezone
+from django.test import TestCase, override_settings
+from django.utils import timezone, translation
 
+from common.local import thread_local
 from ops.models import CeleryTask, CeleryTaskExecution
 from ops.signal_handlers import on_celery_task_post_run, on_celery_task_pre_run, task_sent_handler
 
@@ -36,6 +38,23 @@ class TaskExecutionSignalTests(TestCase):
             on_celery_task_pre_run(self.task_id, {})
         sleep.assert_called_once_with(0.1)
         self.assertEqual(CeleryTaskExecution.objects.get(pk=self.task_id).state, 'RUNNING')
+
+    @override_settings(NOTIFICATION_WORKER_ISOLATED=False, LANGUAGE_CODE='en')
+    def test_shared_thread_resets_context_only_for_worker_tasks(self) -> None:
+        self.publish()
+
+        def check_context(eager: bool) -> None:
+            thread_local.set('current_org_id', 'previous')
+            translation.activate('fr')
+            task = Mock(spec=Task, request=Context(is_eager=eager))
+            kwargs = {'__current_org_id': None, '__current_lang': None}
+            on_celery_task_pre_run(self.task_id, kwargs, task=task)
+            self.assertEqual(thread_local.get('current_org_id'), 'previous' if eager else None)
+            self.assertEqual(translation.get_language(), 'fr' if eager else 'en')
+
+        for eager in (False, True):
+            with self.subTest(eager=eager):
+                copy_context().run(check_context, eager)
 
     def test_retry_preserves_execution_and_previous_attempt_cannot_overwrite_it(self) -> None:
         self.publish()

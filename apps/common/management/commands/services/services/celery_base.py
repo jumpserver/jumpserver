@@ -37,6 +37,11 @@ class CeleryBaseService(BaseService):
         if concurrency < 1:
             raise ValueError('CELERY_WORKER_COUNT must be a positive integer')
 
+        queues = self.queue.split(',')
+        if 'celery' in queues and 'notifications' in queues:
+            # One native thread pool, with no per-queue reservations.
+            concurrency += settings.NOTIFICATION_WORKER_COUNT
+
         cmd = [
             sys.executable, '-m', 'celery_worker',
             '-P', self.pool,
@@ -47,7 +52,7 @@ class CeleryBaseService(BaseService):
             '-n', f'{self.queue}@{server_hostname}',
             '--without-mingle',
         ]
-        if embedded_beat_enabled() and 'celery' in self.queue.split(','):
+        if embedded_beat_enabled() and 'celery' in queues:
             cmd.append('--jms-embed-beat')
         return cmd
 
