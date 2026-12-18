@@ -33,7 +33,7 @@ class ConnectivityAutomationListSerializer(AutomationListSerializerMixin, BaseAu
         relation_count_fields = {'assets_amount': 'assets', 'nodes_amount': 'nodes'}
         fields = [
             field for field in BaseAutomationSerializer.Meta.fields
-            if field not in ('accounts', 'assets', 'nodes')
+            if field not in ('accounts', 'assets', 'nodes', 'recipients')
         ] + ['assets_amount', 'nodes_amount']
         read_only_fields = fields
 
@@ -66,7 +66,7 @@ class VerifyAccountAutomationListSerializer(
         relation_count_fields = {'assets_amount': 'assets', 'nodes_amount': 'nodes'}
         fields = [
             field for field in VerifyAccountAutomationSerializer.Meta.fields
-            if field not in ('assets', 'nodes')
+            if field not in ('assets', 'nodes', 'recipients')
         ] + ['assets_amount', 'nodes_amount']
 
 
@@ -88,7 +88,7 @@ class PingAutomationListSerializer(AutomationListSerializerMixin, PingAutomation
         relation_count_fields = {'assets_amount': 'assets', 'nodes_amount': 'nodes'}
         fields = [
             field for field in PingAutomationSerializer.Meta.fields
-            if field not in ('assets', 'nodes')
+            if field not in ('assets', 'nodes', 'recipients')
         ] + ['assets_amount', 'nodes_amount']
 
 

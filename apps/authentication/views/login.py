@@ -4,26 +4,26 @@
 from __future__ import unicode_literals
 
 import os
-from typing import Callable
+from typing import Any, Callable
 from urllib.parse import urlparse, urlsplit, urlunsplit, urlencode
 
 from django.conf import settings
 from django.contrib.auth import BACKEND_SESSION_KEY
 from django.contrib.auth import login as auth_login, logout as auth_logout
 from django.db import IntegrityError
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import reverse, redirect
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
+from django.utils.functional import Promise
 from django.utils.html import format_html
-from django.utils.translation import gettext as _, get_language, get_language_from_request
+from django.utils.translation import gettext as _, get_language_from_request
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.generic.base import TemplateView, RedirectView
 from django.views.generic.edit import FormView
 
-from common.const import Language
 from common.utils import FlashMessageUtil, safe_next_url, get_logger
 from tickets.workflow.errors import WorkflowConfigurationError
 from users.utils import (
@@ -64,23 +64,6 @@ class UserLoginContextMixin:
         return methods
 
     @staticmethod
-    def get_support_langs():
-        langs = [
-            {
-                'title': title,
-                'code': code
-            }
-            for code, title in Language.choices_supported()
-        ]
-        return langs
-
-    def get_current_lang(self):
-        langs = self.get_support_langs()
-        lang = get_language()
-        matched_lang = filter(lambda x: x['code'] == lang, langs)
-        return next(matched_lang, langs[0])
-
-    @staticmethod
     def get_forgot_password_url():
         forgot_password_url = reverse('authentication:forgot-previewing')
         forgot_password_url = settings.FORGOT_PASSWORD_URL or forgot_password_url
@@ -99,13 +82,17 @@ class UserLoginContextMixin:
             count += 1
         return count
 
-    def set_csrf_error_if_need(self, context):
+    def set_csrf_error_if_need(self, context: dict[str, Any]) -> dict[str, Any]:
         if not self.request.GET.get('csrf_failure'):
             return context
 
-        if self.request.GET.get('csrf_reason') == 'cookie':
+        reason = self.request.GET.get('csrf_reason')
+        if reason == 'cookie':
             context['csrf_cookie_error'] = True
             context['session_cookie_domain'] = settings.SESSION_COOKIE_DOMAIN
+            return context
+        if reason == 'token':
+            context['csrf_token_error'] = True
             return context
 
         http_origin = self.request.META.get('HTTP_ORIGIN')
@@ -122,14 +109,12 @@ class UserLoginContextMixin:
             pass
         return context
 
-    def get_context_data(self, **kwargs):
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
         self.set_csrf_error_if_need(context)
         context.update({
             'demo_mode': os.environ.get("DEMO_MODE"),
             'auth_methods': self.get_support_auth_methods(),
-            'langs': self.get_support_langs(),
-            'current_lang': self.get_current_lang(),
             'forgot_password_url': self.get_forgot_password_url(),
             'extra_fields_count': self.get_extra_fields_count(context),
             **self.get_user_mfa_context(self.request.user)
@@ -189,16 +174,20 @@ class UserLoginView(mixins.AuthMixin, UserLoginContextMixin, FormView):
             redirect_url = FlashMessageUtil.gen_message_url(message_data)
         return redirect_url
 
-    def get(self, request, *args, **kwargs):
-        next_page = request.GET.get(self.redirect_field_name)
-        if next_page:
-            request.session[self.redirect_field_name] = next_page
-
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         if request.user.is_staff:
+            request.session.pop(self.redirect_field_name, None)
             first_login_url = redirect_user_first_login_or_index(
                 request, self.redirect_field_name
             )
             return redirect(first_login_url)
+
+        next_page = request.GET.get(self.redirect_field_name)
+        if next_page:
+            request.session[self.redirect_field_name] = next_page
+        else:
+            request.session.pop(self.redirect_field_name, None)
+
         redirect_url = self.redirect_third_party_auth_if_need(request)
         if redirect_url:
             return redirect(redirect_url)
@@ -276,16 +265,16 @@ class UserLoginGuardView(mixins.AuthMixin, RedirectView):
     login_confirm_url = reverse_lazy('authentication:login-wait-confirm')
     query_string = True
 
-    def format_redirect_url(self, url):
+    def format_redirect_url(self, url: str | Promise) -> str:
         args = self.request.META.get('QUERY_STRING', '')
         if args and self.query_string:
-            url = "%s?%s" % (url, args)
-        return url
+            return f'{url}?{args}'
+        return str(url)
 
     def login_it(self, user):
         auth_login(self.request, user)
 
-    def get_redirect_url(self, *args, **kwargs):
+    def get_redirect_url(self, *args: Any, **kwargs: Any) -> str:
         try:
             user = self.get_user_from_session()
             self.check_user_mfa_if_need(user)
@@ -305,7 +294,7 @@ class UserLoginGuardView(mixins.AuthMixin, RedirectView):
             return FlashMessageUtil.gen_message_url({
                 'title': _('Login confirm'), 'error': message,
                 'redirect_url': reverse('authentication:login') + '?admin=1',
-                'confirm_button': _('Login'), 'auto_redirect': False,
+                'confirm_button': _('Return'), 'auto_redirect': False,
             })
         except errors.MFAUnsetError as e:
             return e.url
@@ -366,7 +355,7 @@ class UserLoginWaitConfirmView(mixins.AuthMixin, FormView):
             return super().dispatch(request, *args, **kwargs)
         return redirect(self.get_success_url())
 
-    def form_valid(self, form):
+    def form_valid(self, form: LoginConfirmReasonForm) -> HttpResponseRedirect:
         try:
             self.check_user_login_confirm_if_need(self.user, reason=form.cleaned_data['reason'])
         except errors.LoginConfirmBaseError:
@@ -379,7 +368,7 @@ class UserLoginWaitConfirmView(mixins.AuthMixin, FormView):
             return redirect(FlashMessageUtil.gen_message_url({
                 'title': _('Login confirm'), 'error': message,
                 'redirect_url': reverse('authentication:login') + '?admin=1',
-                'confirm_button': _('Login'), 'auto_redirect': False,
+                'confirm_button': _('Return'), 'auto_redirect': False,
             }))
         return redirect(self.get_success_url())
 
@@ -408,7 +397,7 @@ class UserLoginWaitConfirmView(mixins.AuthMixin, FormView):
 
 @method_decorator(never_cache, name='dispatch')
 class UserLogoutView(TemplateView):
-    template_name = 'flash_message_standalone.html'
+    template_name = 'authentication/logout_success.html'
 
     def get_backend_logout_url(self):
         backend = self.request.session.get(BACKEND_SESSION_KEY, '')
@@ -433,14 +422,3 @@ class UserLogoutView(TemplateView):
         auth_logout(request)
         response = super().get(request, *args, **kwargs)
         return response
-
-    def get_context_data(self, **kwargs):
-        context = {
-            'title': _('Logout success'),
-            'message': _('Logout success, return login page'),
-            'interval': 3,
-            'redirect_url': reverse('authentication:login'),
-            'auto_redirect': True,
-        }
-        kwargs.update(context)
-        return super().get_context_data(**kwargs)

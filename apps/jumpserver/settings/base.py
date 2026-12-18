@@ -16,6 +16,13 @@ def exist_or_default(path, default):
     return path
 
 
+def get_media_url() -> str:
+    # JumpServer overrides LazySettings.__getattr__, so Django won't prefix a relative MEDIA_URL.
+    script_name = CONFIG.FORCE_SCRIPT_NAME
+    prefix = script_name.strip('/') if isinstance(script_name, str) else ''
+    return f'/{prefix}/media/' if prefix else '/media/'
+
+
 def parse_sentinels_host(sentinels_host):
     service_name, sentinels = None, None
     try:
@@ -355,8 +362,7 @@ STATICFILES_DIRS = (
     os.path.join(BASE_DIR, "static"),
 )
 
-# Media files (File, ImageField) will be safe these
-MEDIA_URL = '/media/'
+MEDIA_URL = get_media_url()
 MEDIA_ROOT = os.path.join(PROJECT_DIR, 'data', 'media').replace('\\', '/') + '/'
 
 PRIVATE_STORAGE_ROOT = MEDIA_ROOT

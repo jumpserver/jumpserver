@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from django.test import TestCase
 
-from assets.models import Platform, PlatformPackage
+from assets.models import Platform, PlatformPackage, PlatformProtocol
 
 
 class PlatformPackageTestCase(TestCase):
@@ -83,3 +83,8 @@ class PlatformPackageTestCase(TestCase):
         data = PlatformPackage.validate(self.media_dir.name)
 
         self.assertEqual(data['name'], 'MySQLWorkbench')
+
+        # Applets and uploaded packages create the platform from this manifest.
+        PlatformPackage.sync_platform(self.media_dir.name)
+        protocols = PlatformProtocol.objects.filter(platform__name='MySQLWorkbench')
+        self.assertEqual(list(protocols.values_list('name', 'port')), [('mysqlworkbench', 0)])

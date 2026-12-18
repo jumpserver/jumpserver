@@ -1,5 +1,7 @@
+from uuid import UUID
+
 from django.db import transaction
-from django.db.models import CharField, F
+from django.db.models import CharField, F, QuerySet
 from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Cast
 from django.shortcuts import get_object_or_404
@@ -22,7 +24,7 @@ from terminal.filters import (
     AgentAuditFilterBackend,
     AgentSessionAuditFilterSet,
 )
-from terminal.models import AgentAction, AgentSession, Session
+from terminal.models import AgentAction, AgentSession, Session, Terminal
 from terminal.serializers.agent import AgentActionAuditSerializer, AgentSessionAuditSerializer
 
 
@@ -302,7 +304,7 @@ class AgentComponentAPI(APIView):
             return result
 
     @transaction.atomic
-    def action_operation(self, node, action_id, data):
+    def action_operation(self, node: Terminal, action_id: UUID | str, data: dict) -> dict:
         with tmp_to_root_org():
             # Node scoping must not widen the action lock to its parent session.
             action = get_object_or_404(
@@ -314,12 +316,8 @@ class AgentComponentAPI(APIView):
                 service.require_keys(data, ('context_token', 'offset', 'limit'), ('context_token',))
                 context, _ = service.context_identity(node, data['context_token'])
                 service.check_result_read(action, context)
-                if self.operation == 'cancel' and action.status not in service.FINAL_STATES:
-                    action.cancel_requested = True
-                    if action.status not in ('dispatching', 'running'):
-                        action.status, action.date_finished = 'cancelled', timezone.now()
-                    action.save(update_fields=['cancel_requested', 'status', 'date_finished'])
-                    service.finish_action_controls(action)
+                if self.operation == 'cancel':
+                    service.cancel_action(action)
             else:
                 session = service.owned_session(
                     node, action.session_id, data.get('session_token'), check=False,
@@ -339,7 +337,7 @@ class AgentComponentAPI(APIView):
                             action.save(update_fields=['status', 'date_started'])
                             service.notify_action_warning(action)
                         return {**service.action_data(action), 'claimed': claimed}
-            result = service.action_data(action)
+            result = service.action_data(action, include_connection_links=self.operation == 'get')
             if self.operation == 'get':
                 offset = service.integer(data.get('offset', 0), 'offset', 0, 1000000)
                 limit = service.integer(data.get('limit', 16), 'limit', 1, 32)
@@ -367,6 +365,7 @@ class AgentComponentAPI(APIView):
 class AgentAuditAPI(GenericAPIView):
     permission_classes = [IsValidUser, RBACPermission]
     kind = 'sessions'
+    session_display_fields = ('asset_name', 'asset_address', 'account_name')
     filter_backends = [
         AgentAuditFilterBackend,
         SearchFilter,
@@ -387,9 +386,9 @@ class AgentAuditAPI(GenericAPIView):
         return AgentSessionAuditFilterSet if self.kind == 'sessions' else AgentActionAuditFilterSet
 
     @property
-    def search_fields(self):
+    def search_fields(self) -> list[str]:
         fields = ['id', 'user_display', 'client_id', 'asset_id', 'account', 'protocol', 'status']
-        return fields if self.kind == 'sessions' else fields + ['kind']
+        return [*fields, *self.session_display_fields] if self.kind == 'sessions' else fields + ['kind']
 
     @property
     def ordering_fields(self):
@@ -414,12 +413,16 @@ class AgentAuditAPI(GenericAPIView):
             AgentSessionAuditSerializer if self.kind == 'sessions' else AgentActionAuditSerializer
         )
 
-    def get_queryset(self):
+    def get_queryset(self) -> QuerySet[AgentSession | AgentAction]:
         model = AgentSession if self.kind == 'sessions' else AgentAction
         path = 'requested' if self.kind == 'sessions' else 'session__requested'
         queryset = service.audit_queryset(self.request.user, model).select_related('application')
         if self.kind == 'actions':
             queryset = queryset.select_related('session')
+        else:
+            queryset = queryset.alias(**{
+                field: KeyTextTransform(field, path) for field in self.session_display_fields
+            })
         return queryset.annotate(
             client_id=F('application__client_id'),
             **{field: Cast(KeyTextTransform(field, path), CharField())

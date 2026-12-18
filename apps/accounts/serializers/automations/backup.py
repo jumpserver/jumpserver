@@ -23,7 +23,9 @@ class BackupAccountSerializer(BaseAutomationSerializer):
     class Meta:
         model = BackupAccountAutomation
         read_only_fields = BaseAutomationSerializer.Meta.read_only_fields
-        fields = BaseAutomationSerializer.Meta.fields + read_only_fields + [
+        fields = [
+            field for field in BaseAutomationSerializer.Meta.fields if field != 'recipients'
+        ] + read_only_fields + [
             'types', 'recipients_part_one', 'recipients_part_two', 'backup_type',
             'is_password_divided_by_email', 'is_password_divided_by_obj_storage',
             'obj_recipients_part_one', 'obj_recipients_part_two', 'zip_encrypt_password'

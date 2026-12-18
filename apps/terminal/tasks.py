@@ -2,9 +2,11 @@
 #
 
 import datetime
+from collections.abc import Callable, Iterable
 from itertools import chain
+from uuid import UUID
 
-from celery import shared_task, signals
+from celery import Task as CeleryTask, shared_task, signals
 from celery.exceptions import Ignore
 from celery.utils.log import get_task_logger
 from django.core.files.storage import default_storage
@@ -14,7 +16,7 @@ from django.utils.translation import gettext, gettext_lazy as _
 
 from common.storage.replay import ReplayStorageHandler
 from ops.celery.decorator import (
-    register_as_period_task, after_app_ready_start)
+    register_as_period_task, after_app_ready_start, cancellable_task)
 from ops.celery.task_logging import TaskLog
 from orgs.utils import tmp_to_builtin_org
 from orgs.utils import tmp_to_root_org
@@ -170,7 +172,23 @@ def run_applet_host_deployment(did, install_applets):
     soft_time_limit=1860, time_limit=1920,
     throws=(AppProviderDeploymentError,),
 )
-def run_app_provider_deployment(did):
+def run_app_provider_deployment(did: UUID | str) -> None:
+    _run_app_provider_deployment(did, gettext('Application provider deployment failed; see the Ansible task log'))
+
+
+@shared_task(
+    base=CeleryTask,
+    verbose_name=_('Publish virtual app'),
+    activity_callback=lambda self, did, *args, **kwargs: ([did],),
+    description=_('Publish a virtual app on an application provider'),
+    soft_time_limit=1860, time_limit=1920,
+    throws=(AppProviderDeploymentError,),
+)
+def publish_virtual_app(did: UUID | str) -> None:
+    _run_app_provider_deployment(did, gettext('Virtual app publication failed. Check the task log for details.'))
+
+
+def _run_app_provider_deployment(did: UUID | str, failure_message: str) -> None:
     with tmp_to_builtin_org(system=1):
         claimed = AppProviderDeployment.objects.filter(pk=did, status='pending').update(
             status='running', date_start=timezone.now(), date_updated=timezone.now(),
@@ -180,7 +198,7 @@ def run_app_provider_deployment(did):
         deployment = AppProviderDeployment.objects.get(id=did)
         deployment.start()
         if deployment.status != 'success':
-            raise AppProviderDeploymentError(gettext('Application provider deployment failed; see the Ansible task log'))
+            raise AppProviderDeploymentError(failure_message)
 
 
 @shared_task(
@@ -189,7 +207,7 @@ def run_app_provider_deployment(did):
     description=_('Publish all virtual applications on an application provider'),
     throws=(AppProviderDeploymentError,),
 )
-def run_app_provider_deployments(ids):
+def run_app_provider_deployments(ids: list[str]) -> None:
     with tmp_to_builtin_org(system=1):
         deployments = AppProviderDeployment.objects.filter(id__in=ids).select_related(
             'provider', 'publication', 'publication__app'
@@ -209,18 +227,22 @@ def run_app_provider_deployments(ids):
             if deployment.status != 'success':
                 failed.append(str(deployment.pk))
         if failed:
-            raise AppProviderDeploymentError('Virtual application publication failed: ' + ', '.join(failed))
+            raise AppProviderDeploymentError(
+                gettext('Virtual app publication failed for deployments: %(ids)s') % {'ids': ', '.join(failed)}
+            )
 
 
-def _run_applet_deployments(task, ids, applet_id, operation):
+def _run_applet_deployments(
+    task: CeleryTask, ids: Iterable[str | UUID], applet_id: str | UUID, operation: Callable[..., None],
+) -> None:
     from celery.worker import state as worker_state
 
     task_id = task.request.id
 
-    def stop_requested():
+    def stop_requested() -> bool:
         return task_id in worker_state.revoked
 
-    with tmp_to_builtin_org(system=1):
+    with tmp_to_builtin_org(system=1), cancellable_task():
         for did in ids:
             if stop_requested():
                 break
@@ -231,6 +253,8 @@ def _run_applet_deployments(task, ids, applet_id, operation):
         else:
             return
 
+        if task_id is None:
+            return
         AppletHostDeployment.objects.filter(task=task_id, status='pending').update(
             status='canceled', date_finished=timezone.now(),
         )

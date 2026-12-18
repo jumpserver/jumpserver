@@ -46,19 +46,14 @@ def connection_address(asset, port):
 
 
 @contextmanager
-def connect(asset, account, port, *, agent_key=None):
+def connect(asset, account, port):
     client = paramiko.SSHClient()
     # Match the existing asset automation SSH host-key policy.
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     timeout = min(max(int(settings.SSH_GATEWAY_CONNECT_TIMEOUT), 1), 30)
     try:
         with connection_address(asset, port) as (host, port):
-            if agent_key is not None:
-                from common.utils import ssh_key_string_to_obj
-                username, key = agent_key
-                password, pkey = None, ssh_key_string_to_obj(key)
-            else:
-                username, password, pkey = account.username, account.password, account.private_key_obj
+            username, password, pkey = account.username, account.password, account.private_key_obj
             client.connect(host, port=port, username=username, password=password,
                            pkey=pkey, timeout=timeout, banner_timeout=timeout,
                            auth_timeout=timeout, allow_agent=False, look_for_keys=False)

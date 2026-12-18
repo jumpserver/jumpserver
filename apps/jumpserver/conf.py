@@ -488,7 +488,7 @@ class Config(dict):
 
         # OAuth2 认证
         'AUTH_OAUTH2': False,
-        'AUTH_OAUTH2_LOGO_PATH': 'img/login_oauth2_logo.png',
+        'AUTH_OAUTH2_LOGO_PATH': 'img/auth/oauth2_logo.svg',
         'AUTH_OAUTH2_PROVIDER': 'OAuth2',
         'AUTH_OAUTH2_USE_STATE': True,
         'AUTH_OAUTH2_ALWAYS_UPDATE_USER': True,
@@ -655,6 +655,7 @@ class Config(dict):
         'TERMINAL_PUBLIC_KEY_AUTH': True,
         'TERMINAL_SSH_KEY_LIMIT_COUNT': 10,
         'TERMINAL_HEARTBEAT_INTERVAL': 20,
+        'TERMINAL_OFFLINE_NOTICE_INTERVAL_MINUTES': 60,
         'TERMINAL_ASSET_LIST_SORT_BY': 'name',
         'TERMINAL_ASSET_LIST_PAGE_SIZE': 'auto',
         'TERMINAL_SESSION_KEEP_DURATION': 200,
@@ -771,6 +772,7 @@ class Config(dict):
         'SYSLOG_ADDR': '',  # '192.168.0.1:514'
         'SYSLOG_FACILITY': 'user',
         'SYSLOG_SOCKTYPE': 2,
+        'SYSLOG_TIMEOUT': 3,
         'SYSLOG_USE_SSL': False,
         'SYSLOG_SSL_TIMEOUT': 3,
         'SYSLOG_SSL_VERIFY': True,
@@ -810,8 +812,8 @@ class Config(dict):
         'CSRF_COOKIE_SECURE': False,
         'REFERER_CHECK_ENABLED': False,
         'SESSION_ENGINE': 'cache',
-        'SESSION_SAVE_EVERY_REQUEST': False,
-        'SESSION_RENEW_ON_REQUEST': False,
+        'SESSION_SAVE_EVERY_REQUEST': True,
+        'SESSION_RENEW_ON_REQUEST': True,
         'SERVER_REPLAY_STORAGE': {},
         # S3 类对象存储（MinIO 等）的连接超时、读超时（秒）、单次请求最大尝试次数,
         # 以及连不上后多少秒内跳过该存储
@@ -925,7 +927,6 @@ class Config(dict):
 
         # JDMC
         'JDMC_ENABLED': True,
-        'JDMC_SOCK_PATH': '',
         'SMALL_LOGO_MODE': os.environ.get('SMALL_LOGO_MODE', False),
 
 
@@ -950,6 +951,7 @@ class Config(dict):
         'CONNECTION_TOKEN_REUSABLE_EXPIRATION': 'CONNECTION_TOKEN_EXPIRATION_MAX',
         'PERM_EXPIRED_FIRST_NOTICE_DAYS': 'PERM_EXPIRED_NOTICE_DAYS',
         'PERM_EXPIRED_DAILY_NOTICE_DAYS': 'PERM_EXPIRED_NOTICE_DAYS',
+        'SYSLOG_TIMEOUT': 'SYSLOG_SSL_TIMEOUT',
     }
 
     def __init__(self, *args):

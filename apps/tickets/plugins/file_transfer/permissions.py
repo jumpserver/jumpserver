@@ -37,6 +37,7 @@ def base_access(user, asset, permissions=None):
         accounts = PermAssetDetailUtil.get_permed_accounts_from_perms(matching, user, asset)
         for account in accounts:
             if (account.asset_id != asset.pk or not account.is_active or
+                    (protocol == 'svnc' and (account.username != 'vncuser' or account.secret_type != 'password')) or
                     not ActionChoices.contains(account.actions, ActionChoices.connect)):
                 continue
             item = result.setdefault(str(account.pk), {'username': account.username, 'protocols': [], 'transfer_protocol': None})

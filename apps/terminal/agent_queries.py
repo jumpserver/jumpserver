@@ -1,17 +1,21 @@
 """Read-only recovery, scoped to the component and current OAuth principal."""
 from django.shortcuts import get_object_or_404
-from django.db.models import Exists, OuterRef, Prefetch, Q
+from django.db.models import Exists, OuterRef, Prefetch, Q, QuerySet, prefetch_related_objects
 from django.utils import timezone
 from oauth2_provider.models import get_access_token_model
 from rest_framework.exceptions import ValidationError
 
+from authentication.models import ConnectionToken
 from authentication.services.agent_clients import active_agent_refresh_tokens
 from orgs.utils import tmp_to_root_org
 from terminal import agent_service as service
-from terminal.models import AgentAction, AgentSession
+from terminal.models import AgentAction, AgentSession, Terminal
+from users.models import User
 
 
-def scoped_queryset(node, context, user, model):
+def scoped_queryset(
+    node: Terminal, context: dict, user: User, model: type[AgentSession] | type[AgentAction],
+) -> QuerySet:
     with tmp_to_root_org():
         queryset = model.objects.filter(
             user=user, application_id=context['application_id'],
@@ -49,12 +53,22 @@ def scoped_queryset(node, context, user, model):
     return queryset
 
 
-def public_session(session, *, capabilities=False):
+def prefetch_pending_tokens(sessions: list[AgentSession]) -> None:
+    pending = [s for s in sessions if s.status == 'awaiting_approval' and s.connection_token_id]
+    if not pending:
+        return
+    with tmp_to_root_org():
+        tokens = ConnectionToken.objects.only('id', 'from_ticket_id', 'acl_context', 'date_expired')
+        prefetch_related_objects(pending, Prefetch('connection_token', queryset=tokens))
+
+
+def public_session(session: AgentSession, *, capabilities: bool = False) -> dict:
     deadline = service.result_deadline(session)
+    actions = getattr(session, 'connect_actions', [])
     result = {
         'session_id': str(session.id),
         'status': session.status,
-        'action_id': str(session.connect_actions[0].id) if session.connect_actions else None,
+        'action_id': str(actions[0].id) if actions else None,
         'asset_id': session.requested.get('asset_id'),
         'account': session.requested.get('account'),
         'org_id': session.org_id,
@@ -65,7 +79,7 @@ def public_session(session, *, capabilities=False):
         'terminal_session_id': (
             str(session.terminal_session_id) if session.terminal_session_id else None
         ),
-        'approval_url': f'/core/auth/agent/session/{session.id}/',
+        **service.connection_links(session),
         'result_expires_at': deadline.isoformat() if deadline else None,
     }
     if capabilities:
@@ -73,14 +87,14 @@ def public_session(session, *, capabilities=False):
     return result
 
 
-def public_action(action):
-    result = service.action_data(action)
+def public_action(action: AgentAction) -> dict:
+    result = service.action_data(action, include_connection_links=True)
     # Recovery locates IDs; large results and output have their own paged read.
     result.pop('result', None)
     return result
 
 
-def query(node, operation, data):
+def query(node: Terminal, operation: str, data: dict) -> dict:
     sessions = operation.startswith('sessions/')
     listing = operation.endswith('/list')
     allowed = ('context_token', 'session_id', 'idempotency_key')
@@ -118,9 +132,12 @@ def query(node, operation, data):
         if data.get('status'):
             queryset = queryset.filter(status=service.text_field(data['status'], 'status', 32))
         rows = list(queryset.order_by('-date_created', '-id')[offset:offset + limit + 1])
+        page = rows[:limit]
+        if sessions:
+            prefetch_pending_tokens(page)
         serialize = public_session if sessions else public_action
         return {
-            'results': [serialize(row) for row in rows[:limit]],
+            'results': [serialize(row) for row in page],
             'next_offset': offset + limit if len(rows) > limit else None,
             'has_more': len(rows) > limit,
         }

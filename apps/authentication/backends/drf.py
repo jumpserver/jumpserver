@@ -121,6 +121,7 @@ class PrivateTokenAuthentication(authentication.TokenAuthentication):
 
 class OAuth2Authentication(BaseOAuth2Authentication):
     allow_locked_client_session = False
+    record_user_activity = True
 
     def authenticate(self, request):
         from authentication.services.client_login_session import (
@@ -139,7 +140,7 @@ class OAuth2Authentication(BaseOAuth2Authentication):
                     request._request.expired_client_login_session_id = session.pk
                     raise ClientSessionExpired(session)
         if user_token:
-            _, token = user_token
+            user, token = user_token
             try:
                 request.client_login_session = validate_access_token(token)
             except ClientSessionExpired as error:
@@ -156,7 +157,16 @@ class OAuth2Authentication(BaseOAuth2Authentication):
             )
             if session and session.is_locked and not (self.allow_locked_client_session or bootstrap):
                 raise ClientSessionLocked(session)
-            update_token_last_used.delay(tokens=(token,))
+            should_record_user_activity = (
+                self.record_user_activity
+                and user is not None
+                and user.is_valid
+                and not (session and session.is_locked)
+            )
+            if should_record_user_activity:
+                after_authenticate_update_date(user, token)
+            else:
+                update_token_last_used.delay(tokens=(token,))
         return user_token
 
 

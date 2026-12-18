@@ -16,6 +16,10 @@ from common.serializers import (
 )
 from common.serializers.fields import LabeledChoiceField, ObjectRelatedField
 from ..const import Category, AllTypes, Protocol, SuMethodChoices
+from ..const.protocol import (
+    RDS_LOAD_BALANCE_OPTION_PREFIX,
+    is_valid_rdp_load_balance_info,
+)
 from ..models import Platform, PlatformProtocol, PlatformAutomation
 
 __all__ = [
@@ -95,7 +99,7 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
     port_from_addr = serializers.BooleanField(label=_("Port from addr"), read_only=True)
     port = serializers.IntegerField(label=_("Port"), required=False, min_value=0, max_value=65535)
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict) -> dict:
         attrs = super().validate(attrs)
         name = attrs.get('name', getattr(self.instance, 'name', None))
         if name == Protocol.svnc:
@@ -109,6 +113,12 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({'setting': {'vnc_port': _('Port must be between 1 and 65535.')}})
         if name == CLICKHOUSE_HTTP_PROTOCOL:
             raise serializers.ValidationError({'name': _('Configure the ClickHouse HTTP port on the asset.')})
+        # Port 0 only makes sense where the asset address supplies the port.
+        # Custom protocols from platform packages and applets keep their own ports.
+        port = attrs.get('port', getattr(self.instance, 'port', None))
+        builtin = Protocol.settings().get(name) if name else None
+        if port == 0 and builtin is not None and not builtin.get('port_from_addr'):
+            raise serializers.ValidationError({'port': _('Port must be between 1 and 65535.')})
         if name == Protocol.clickhouse and 'setting' in attrs:
             # Ignore obsolete input from older clients/imports; ports now belong to assets.
             attrs['setting'] = {key: value for key, value in attrs['setting'].items() if key != 'http_port'}
@@ -165,6 +175,37 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
                 "help_text": _("This protocol is public, asset will show this protocol to user")
             },
         }
+
+    def to_internal_value(self, data):
+        validated_data = super().to_internal_value(data)
+        protocol = validated_data.get('name', getattr(self.instance, 'name', None))
+        if protocol != Protocol.rdp:
+            return validated_data
+
+        # Validate raw input so nested writes and CharField coercion follow the same rules.
+        setting = self.fields['setting'].get_value(data)
+        if not isinstance(setting, dict) or 'load_balance_info' not in setting:
+            return validated_data
+
+        value = setting['load_balance_info']
+        try:
+            if not isinstance(value, str) or not value.isprintable():
+                raise serializers.ValidationError(_('Enter a single line of text.'))
+            value = value.strip()
+            if value.lower().startswith(RDS_LOAD_BALANCE_OPTION_PREFIX):
+                value = value[len(RDS_LOAD_BALANCE_OPTION_PREFIX):].strip()
+            value = serializers.CharField(allow_blank=True, max_length=4096).run_validation(value)
+            if value and not is_valid_rdp_load_balance_info(value):
+                raise serializers.ValidationError(
+                    _('Enter a valid RDS load balancing token, e.g. tsv://MS Terminal Services Plugin.1.RDS-Lab.')
+                )
+        except serializers.ValidationError as exc:
+            raise serializers.ValidationError({
+                'setting': {'load_balance_info': exc.detail}
+            }) from exc
+
+        validated_data['setting'] = {**(validated_data.get('setting') or {}), 'load_balance_info': value}
+        return validated_data
 
     def get_setting_serializer(self):
         request = self.context.get('request')

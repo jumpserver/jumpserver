@@ -3,14 +3,17 @@
 from __future__ import unicode_literals
 
 import time
+from typing import Any
 
 from django.conf import settings
 from django.core.cache import cache
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import redirect, reverse
 from django.urls import reverse_lazy
 from django.views.generic import FormView, RedirectView
 from django.utils.translation import gettext as _
 
+from authentication.const import FORGOT_PASSWORD_ERROR_SESSION_KEY
 from authentication.errors import IntervalTooShort
 from authentication.utils import check_user_property_is_correct
 from common.auth.cache import (
@@ -18,10 +21,11 @@ from common.auth.cache import (
     PASSWORD_PREVIEW_USER_SEND_AT_KEY, get_password_preview,
 )
 from common.const.choices import COUNTRY_CALLING_CODES
-from common.utils import FlashMessageUtil, get_object_or_none, random_string
+from common.utils import get_object_or_none, random_string
 from common.utils.verify_code import SendAndVerifyCodeUtil
 from users.notifications import ResetPasswordSuccessMsg
 from users.serializers import SmsUserSerializer
+from .base import LoginRedirectFormView
 from ... import forms
 from ...models import User
 from ...utils import check_password_rules, get_password_check_rules
@@ -42,6 +46,13 @@ class UserLoginView(RedirectView):
 class UserForgotPasswordPreviewingView(FormView):
     template_name = 'users/forgot_password_previewing.html'
     form_class = forms.UserForgotPasswordPreviewingForm
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        error = self.request.session.pop(FORGOT_PASSWORD_ERROR_SESSION_KEY, None)
+        if error:
+            context['errors'] = error
+        return context
 
     @staticmethod
     def get_redirect_url(token):
@@ -84,14 +95,25 @@ class UserForgotPasswordView(FormView):
     template_name = 'users/forgot_password.html'
     form_class = forms.UserForgotPasswordForm
 
-    def get(self, request, *args, **kwargs):
+    def _redirect_to_previewing(self, error: str | None = None) -> HttpResponseRedirect:
+        if error:
+            self.request.session[FORGOT_PASSWORD_ERROR_SESSION_KEY] = error
+        return HttpResponseRedirect(self.get_redirect_url(return_previewing=True))
+
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         token = self.request.GET.get('token')
         userinfo = get_password_preview(token)
         if not userinfo:
-            return redirect(self.get_redirect_url(return_previewing=True))
-        else:
-            context = self.get_context_data(has_phone=bool(userinfo['phone']))
-            return self.render_to_response(context)
+            error = _('Token invalid or expired') if 'token' in self.request.GET else None
+            return self._redirect_to_previewing(error)
+        context = self.get_context_data(has_phone=bool(userinfo['phone']))
+        return self.render_to_response(context)
+
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        token = self.request.GET.get('token')
+        if not get_password_preview(token):
+            return self._redirect_to_previewing(_('Token invalid or expired'))
+        return super().post(request, *args, **kwargs)
 
     @staticmethod
     def get_validate_backends_context(has_phone):
@@ -105,9 +127,13 @@ class UserForgotPasswordView(FormView):
             validate_backends.append(sms_backend)
         return {'validate_backends': validate_backends}
 
-    def get_context_data(self, has_phone=False, **kwargs):
+    def get_context_data(self, has_phone: bool | None = None, **kwargs: Any) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
         form = context['form']
+
+        if has_phone is None:
+            user_info = get_password_preview(self.request.GET.get('token'))
+            has_phone = bool(user_info and user_info['phone'])
 
         cleaned_data = getattr(form, 'cleaned_data', {})
         for k, v in cleaned_data.items():
@@ -140,11 +166,11 @@ class UserForgotPasswordView(FormView):
         sender_util = SendAndVerifyCodeUtil(target, backend=form_type)
         return sender_util.verify(code)
 
-    def form_valid(self, form):
+    def form_valid(self, form: forms.UserForgotPasswordForm) -> HttpResponse:
         token = self.request.GET.get('token')
         user_info = get_password_preview(token)
         if not user_info:
-            return redirect(self.get_redirect_url(return_previewing=True))
+            return self._redirect_to_previewing(_('Token invalid or expired'))
 
         username = user_info.get('username')
         form_type = form.cleaned_data['form_type']
@@ -160,7 +186,7 @@ class UserForgotPasswordView(FormView):
         try:
             self.safe_verify_code(token, target, form_type, code)
         except ValueError as e:
-            return redirect(self.get_redirect_url(return_previewing=True))
+            return self._redirect_to_previewing(str(e))
         except Exception as e:
             form.add_error('code', str(e))
             return super().form_invalid(form)
@@ -173,7 +199,7 @@ class UserForgotPasswordView(FormView):
         return redirect(self.get_redirect_url(user))
 
 
-class UserResetPasswordView(FormView):
+class UserResetPasswordView(LoginRedirectFormView):
     template_name = 'users/reset_password.html'
     form_class = forms.UserTokenResetPasswordForm
 
@@ -196,12 +222,14 @@ class UserResetPasswordView(FormView):
             context['password_check_rules'] = check_rules
         return context
 
-    def form_valid(self, form):
+    def form_valid(self, form: forms.UserTokenResetPasswordForm) -> HttpResponse:
         token = self.request.GET.get('token')
         user = User.validate_reset_password_token(token)
         if not user:
             error = _('Token invalid or expired')
             form.add_error('new_password', error)
+            if self.is_ajax:
+                return JsonResponse({'errors': form.errors, 'token_invalid': True}, status=400)
             return self.form_invalid(form)
 
         if not user.can_update_password():
@@ -236,15 +264,4 @@ class UserResetPasswordView(FormView):
         if lang:
             user.lang = lang
         ResetPasswordSuccessMsg(user, self.request).publish_async()
-        url = self.get_redirect_url()
-        return redirect(url)
-
-    @staticmethod
-    def get_redirect_url():
-        message_data = {
-            'title': _('Reset password success'),
-            'message': _('Reset password success, return to login page'),
-            'redirect_url': reverse('authentication:login'),
-            'auto_redirect': True,
-        }
-        return FlashMessageUtil.gen_message_url(message_data)
+        return super().form_valid(form)

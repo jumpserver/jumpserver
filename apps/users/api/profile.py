@@ -3,6 +3,7 @@ from django.db import transaction
 from django.utils.decorators import method_decorator
 from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.serializers import BaseSerializer
 
 from authentication.models import ConnectionToken
 from authentication.backends.drf import SessionAuthentication
@@ -101,20 +102,20 @@ class BaseUserPasswordSettingsApi(generics.RetrieveUpdateAPIView):
     authentication_classes = (SessionAuthentication,)
     permission_classes = (IsValidUser,)
     http_method_names = ('get', 'patch', 'head', 'options')
+    confirmation_fields: tuple[str, ...] = ('clear',)
 
     def get_object(self):
         return {}
 
+    def perform_update(self, serializer: BaseSerializer) -> None:
+        if any(serializer.validated_data.get(field) for field in self.confirmation_fields):
+            UserConfirmation.require(ConfirmType.RELOGIN)().has_permission(self.request, self)
+        super().perform_update(serializer)
+
 
 class UserLockPasswordApi(BaseUserPasswordSettingsApi):
     serializer_class = serializers.UserLockPasswordSerializer
-
-    def perform_update(self, serializer):
-        # Check parsed changes, not raw input: e.g. clear="true" is a real mutation,
-        # while an empty PATCH and form metadata do not require confirmation.
-        if serializer.validated_data.get('password') or serializer.validated_data.get('clear'):
-            UserConfirmation.require(ConfirmType.RELOGIN)().has_permission(self.request, self)
-        super().perform_update(serializer)
+    confirmation_fields = ('password', 'clear')
 
 
 class UserFileEncryptionApi(BaseUserPasswordSettingsApi):

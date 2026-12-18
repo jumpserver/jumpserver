@@ -78,10 +78,7 @@ class CaptchaMixin(forms.Form):
 class ChallengeMixin(forms.Form):
     challenge = forms.CharField(
         label=_('MFA code'), max_length=128, required=False,
-        widget=forms.TextInput(attrs={
-            'placeholder': _("Dynamic code"),
-            'style': 'width: 50%'
-        })
+        widget=forms.TextInput(attrs={'placeholder': _("Dynamic code")})
     )
 
 

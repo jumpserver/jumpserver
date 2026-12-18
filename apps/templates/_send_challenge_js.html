@@ -1,0 +1,56 @@
+{% load i18n %}
+{% trans 'Wait: ' as wait_label %}
+{% trans 'The verification code has been sent' as sent_message %}
+{% trans 'Please try again' as retry_message %}
+<script>
+    function requestChallengeCode(button, url, data, options) {
+        if (button.disabled) return
+        button.disabled = true
+        const row = button.closest('.challenge-row')
+        if (row.nextElementSibling?.matches('.challenge-feedback')) row.nextElementSibling.remove()
+        function notify(type, message) {
+            if (window.toastr) {
+                toastr[type](message, '', {escapeHtml: true})
+            } else {
+                const feedback = document.createElement('small')
+                feedback.className = 'challenge-feedback'
+                feedback.setAttribute('role', 'status')
+                feedback.textContent = message
+                row.after(feedback)
+            }
+        }
+        requestApi({
+            url,
+            method: 'POST',
+            data,
+            timeout: 30000,
+            flash_message: false,
+            success() {
+                const label = Array.from(button.childNodes)
+                const wait = document.createElement('span')
+                wait.textContent = '{{ wait_label|escapejs }}'
+                const seconds = document.createTextNode('')
+                button.replaceChildren(wait, seconds)
+                const expiresAt = Date.now() + 60000
+                function countdown() {
+                    const remaining = Math.ceil((expiresAt - Date.now()) / 1000)
+                    if (remaining > 0) {
+                        seconds.textContent = remaining
+                        setTimeout(countdown, 1000)
+                    } else {
+                        button.replaceChildren(...label)
+                        button.disabled = false
+                    }
+                }
+                countdown()
+                notify('success', '{{ sent_message|escapejs }}')
+            },
+            error(text, response) {
+                if (options?.onError?.(response, text) === true) return
+                button.disabled = false
+                const message = response?.detail || response?.error || response?.msg
+                notify('error', message || '{{ retry_message|escapejs }}')
+            }
+        })
+    }
+</script>

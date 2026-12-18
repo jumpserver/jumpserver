@@ -141,9 +141,9 @@ class FileTransferExecutionTests(helpers.TicketPluginFixture):
                             direction='download', paths=['/tmp/file'])
         self.assertFalse(self.serializer(data).is_valid())
 
-    def test_svnc_uses_desktop_account_and_shared_paths_on_linux_and_windows(self):
+    def test_svnc_uses_one_password_account_and_shared_paths_on_linux_and_windows(self):
         endpoint = Protocol.objects.create(asset=self.asset, name='svnc', port=15922)
-        Account.objects.create(asset=self.asset, name='Agent', username='vncuser', secret_type='ssh_key')
+        Account.objects.create(asset=self.asset, name='Agent', username='vncuser', secret_type='password', secret='test-access-password-A')
         self.base.protocols = ['svnc']
         self.base.accounts = ['root', 'vncuser']
         self.base.save()
@@ -151,11 +151,11 @@ class FileTransferExecutionTests(helpers.TicketPluginFixture):
             with self.subTest(kind=kind):
                 self.asset.platform.type = kind
                 self.asset.platform.save(update_fields=['type'])
-                ticket, instance = self.request_ticket(direction='download', paths=['/reports/notes.txt'])
+                ticket, instance = self.request_ticket(accounts=['vncuser'], direction='download', paths=['/reports/notes.txt'])
                 self.assertEqual(instance.context['transfer_protocol'], 'svnc')
                 self.assertEqual(instance.context['transfer_port'], endpoint.port)
                 self.assertEqual(self.plugin.get_result(ticket, self.applicant)['files'][0]['name'], 'notes.txt')
-                for account, path in [('vncuser', '/notes.txt'), ('root', r'C:\notes.txt'), ('root', '/file:stream')]:
+                for account, path in [('root', '/notes.txt'), ('vncuser', r'C:\notes.txt'), ('vncuser', '/file:stream')]:
                     data = self.payload('file_transfer', asset=str(self.asset.pk), accounts=[account],
                                         direction='download', paths=[path])
                     self.assertFalse(self.serializer(data).is_valid())

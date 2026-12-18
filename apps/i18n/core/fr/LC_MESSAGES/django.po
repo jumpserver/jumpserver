@@ -3015,14 +3015,12 @@ msgstr ""
 
 #: accounts/notifications.py:47
 msgid ""
-"{} - The account backup passage task has been completed: the encryption "
-"password has not been set - please go to personal information -> Basic file "
-"encryption password for preference settings"
+"{} - Account backup completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
 msgstr ""
-"{} - La tâche de sauvegarde de compte est terminée : le mot de passe de "
-"chiffrement n'a pas été défini - veuillez aller dans informations "
-"personnelles -> mot de passe de chiffrement de fichier de base pour les "
-"préférences"
+"{} - La sauvegarde des comptes est terminée. Aucun mot de passe de "
+"chiffrement des fichiers n’est défini. Définissez-en un dans Paramètres "
+"personnels → Paramètres de sécurité → Chiffrement des fichiers."
 
 #: accounts/notifications.py:79
 msgid "Notification of implementation result of encryption change plan"
@@ -3039,13 +3037,12 @@ msgstr ""
 
 #: accounts/notifications.py:94
 msgid ""
-"{} - The encryption change task has been completed: the encryption password "
-"has not been set - please go to personal information -> set encryption "
-"password in preferences"
+"{} - Password change completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
 msgstr ""
-"{} - La tâche de changement de chiffrement est terminée : le mot de passe de "
-"chiffrement n'a pas été défini - veuillez aller dans informations "
-"personnelles -> définir le mot de passe de chiffrement dans les préférences"
+"{} - Le changement de mot de passe est terminé. Aucun mot de passe de "
+"chiffrement des fichiers n’est défini. Définissez-en un dans Paramètres "
+"personnels → Paramètres de sécurité → Chiffrement des fichiers."
 
 #: accounts/notifications.py:107
 msgid "Gather account change information"
@@ -6950,7 +6947,7 @@ msgstr "Paramètres d'envoi de compte"
 
 #: assets/models/platform.py:355 assets/serializers/platform.py:59
 msgid "Verify account method"
-msgstr "Méthode de vérification de compte"
+msgstr "Méthode de vérification"
 
 #: assets/models/platform.py:357
 msgid "Verify account params"
@@ -7641,7 +7638,7 @@ msgstr "Jeton temporaire"
 #: settings/serializers/auth/passkey.py:8
 #: settings/serializers/auth/passkey.py:11
 msgid "Passkey"
-msgstr "Clé d'accès (Passkey)"
+msgstr "Passkey"
 
 #: audits/backends/db.py:18
 msgid "The text content is too long. Use Elasticsearch to store operation logs"
@@ -9065,7 +9062,7 @@ msgstr "Code de vérification MFA personnalisé"
 
 #: authentication/mfa/custom.py:57
 msgid "MFA custom global enabled, cannot disable"
-msgstr "MFA personnalisé activé globalement, désactivation impossible"
+msgstr "La MFA personnalisée est activée pour tout le système et ne peut pas être désactivée ici."
 
 #: authentication/mfa/email.py:11
 msgid "Email verify code invalid"
@@ -9093,11 +9090,11 @@ msgstr "Code de vérification OTP"
 
 #: authentication/mfa/otp.py:48
 msgid "Virtual OTP based MFA"
-msgstr "MFA virtuel basé sur OTP"
+msgstr "Générez des codes à usage unique avec une application d’authentification"
 
 #: authentication/mfa/passkey.py:44 authentication/mfa/passkey.py:48
 msgid "Using passkey as MFA"
-msgstr "Utiliser une clé d'accès comme MFA"
+msgstr "Utiliser Passkey pour la MFA"
 
 #: authentication/mfa/radius.py:8
 msgid "Radius verify code invalid"
@@ -9105,11 +9102,11 @@ msgstr "Code de vérification Radius invalide"
 
 #: authentication/mfa/radius.py:14
 msgid "Radius verification code"
-msgstr "Code de vérification Radius"
+msgstr "Code de vérification RADIUS"
 
 #: authentication/mfa/radius.py:45
 msgid "Radius global enabled, cannot disable"
-msgstr "Radius activé globalement, désactivation impossible"
+msgstr "RADIUS est activé pour tout le système et ne peut pas être désactivé ici."
 
 #: authentication/mfa/radius_push.py:24 authentication/views/mfa.py:85
 msgid "Use Send push to verify your sign-in."
@@ -9126,11 +9123,11 @@ msgstr "Code de vérification SMS"
 
 #: authentication/mfa/sms.py:64
 msgid "Set phone number to enable"
-msgstr "Définir le numéro de téléphone pour activer"
+msgstr "Ajoutez un numéro de mobile pour activer la vérification par SMS"
 
 #: authentication/mfa/sms.py:68
 msgid "Clear phone number to disable"
-msgstr "Effacer le numéro de téléphone pour désactiver"
+msgstr "Supprimez votre numéro de mobile pour désactiver la vérification par SMS"
 
 #: authentication/middleware.py:131 terminal/api/component/storage.py:158
 #: xpack/plugins/cloud/providers/fc.py:51
@@ -10341,18 +10338,29 @@ msgstr ""
 msgid "Retry"
 msgstr "Réessayer"
 
-#: authentication/templates/authentication/face_capture.html:60
-#: authentication/templates/authentication/face_capture.html:145
+#: authentication/templates/authentication/face_capture.html:64
 msgid "Face recognition failed"
 msgstr "Échec de la reconnaissance faciale"
 
-#: authentication/templates/authentication/face_capture.html:93
+#: authentication/templates/authentication/face_capture.html:68
 msgid "Failed to start face recognition"
 msgstr "Impossible de démarrer la reconnaissance faciale"
 
-#: authentication/templates/authentication/face_capture.html:129
-msgid "Face capture expired. Please retry."
-msgstr "La capture faciale a expiré. Réessayez."
+#: authentication/templates/authentication/face_capture.html:65
+msgid "Face the camera and make sure your face is clearly visible."
+msgstr "Placez-vous face à la caméra et assurez-vous que votre visage est bien visible."
+
+#: authentication/templates/authentication/face_capture.html:66
+msgid "Face capture expired"
+msgstr "La capture faciale a expiré"
+
+#: authentication/templates/authentication/face_capture.html:67
+msgid "Start a new capture to complete verification."
+msgstr "Relancez la capture pour terminer la vérification."
+
+#: authentication/templates/authentication/face_capture.html:69
+msgid "Try again later or contact your administrator."
+msgstr "Réessayez plus tard ou contactez votre administrateur."
 
 #: authentication/templates/authentication/login.html:313
 #: xpack/plugins/interface/templates/login_i18n.html:5
@@ -10378,6 +10386,10 @@ msgid ""
 msgstr ""
 "Le navigateur n’a pas envoyé le cookie CSRF et la connexion est impossible. "
 "Contactez l’administrateur"
+
+#: authentication/templates/authentication/login.html:409
+msgid "The login form has expired. Refresh the page and try again."
+msgstr "Le formulaire de connexion a expiré. Actualisez la page, puis réessayez."
 
 #: authentication/templates/authentication/login.html:321
 msgid ""
@@ -10418,10 +10430,9 @@ msgstr "Authentification MFA"
 msgid "Next"
 msgstr "Suivant"
 
-#: authentication/templates/authentication/login_mfa.html:22
-msgid "Can't provide security? Please contact the administrator!"
-msgstr ""
-"Impossible de garantir la sécurité ? Veuillez contacter l'administrateur !"
+#: authentication/templates/authentication/login_mfa.html:54
+msgid "Can't complete verification? Contact your administrator."
+msgstr "Vous ne parvenez pas à vous authentifier ? Contactez votre administrateur."
 
 #: authentication/templates/authentication/login_ukey.html:194
 msgid "UKey Authentication"
@@ -10578,15 +10589,19 @@ msgstr "Si vous avez une question, veuillez contacter l'administrateur"
 msgid "%s query user failed"
 msgstr "Échec de la requête utilisateur %s"
 
-#: authentication/views/base.py:160
+#: authentication/views/base.py:164
 #, python-format
-msgid "The %s is already bound to another user"
-msgstr "%s est déjà lié à un autre utilisateur"
+msgid "This %s identity is already linked to another user."
+msgstr "Cette identité %s est déjà associée à un autre utilisateur."
 
-#: authentication/views/base.py:167
+#: authentication/views/base.py:169
+msgid "User linked successfully"
+msgstr "Utilisateur associé"
+
+#: authentication/views/base.py:170
 #, python-format
-msgid "Binding %s successfully"
-msgstr "Liaison %s réussie"
+msgid "You can now sign in by selecting %(provider)s on the login page."
+msgstr "Pour vous connecter, sélectionnez désormais %(provider)s sur la page de connexion."
 
 #: authentication/views/dingtalk.py:39
 msgid "DingTalk Error, Please contact your system administrator"
@@ -10661,9 +10676,8 @@ msgid ""
 "Wait for <b>{}</b> confirm, You also can copy link to her/him <br/>\n"
 "                  Don't close this page"
 msgstr ""
-"En attente de confirmation de <b>{}</b>, vous pouvez aussi lui copier le "
-"lien <br/>\n"
-"                  Ne fermez pas cette page"
+"En attente de l’approbation de <b>{}</b><br/>"
+"Gardez cette page ouverte. Vous pouvez aussi copier le lien et l’envoyer à la personne chargée de la validation."
 
 #: authentication/views/login.py:399
 msgid "Login approval is required. You can provide a reason before submitting."
@@ -10683,14 +10697,21 @@ msgstr "Déconnexion réussie, retour à la page de connexion"
 msgid "Please verify an active MFA before binding OTP."
 msgstr "Veuillez vérifier un MFA actif avant de lier l'OTP."
 
-#: authentication/views/mixins.py:31
-msgid ""
-"For your safety, automatic redirection login is not supported on the client. "
-"If you need to open it in the client, please log in again"
-msgstr ""
-"Pour votre sécurité, la connexion par redirection automatique n'est pas "
-"prise en charge sur le client. Si vous devez l'ouvrir dans le client, "
-"veuillez vous reconnecter"
+#: authentication/views/base.py:143 authentication/views/base.py:156 authentication/views/base.py:163
+msgid "User linking failed"
+msgstr "Échec de l’association de l’utilisateur"
+
+#: authentication/views/base.py:144
+msgid "Return to the previous page and try linking again."
+msgstr "Revenez à la page précédente et réessayez l’association."
+
+#: authentication/views/mixins.py:36
+msgid "Unable to sign in automatically"
+msgstr "Connexion automatique impossible"
+
+#: authentication/views/mixins.py:37
+msgid "For your security, sign in to the client again."
+msgstr "Par mesure de sécurité, reconnectez-vous dans le client."
 
 #: authentication/views/slack.py:36 authentication/views/slack.py:124
 msgid "Slack Error"
@@ -10714,7 +10735,7 @@ msgstr "Erreur WeCom"
 
 #: authentication/views/wecom.py:106
 msgid "Wecom"
-msgstr "WeCom"
+msgstr "WeChat"
 
 #: authentication/views/wecom.py:143 authentication/views/wecom.py:178
 msgid "Failed to get user from WeCom"
@@ -10826,6 +10847,26 @@ msgstr "Audit des conversations IA"
 #: chat_ai/models.py:99
 msgid "Chat AI audit message"
 msgstr "Message d’audit de Chat AI"
+
+#: chat_ai/serializers.py:27
+msgid "Message count"
+msgstr "Nombre de messages"
+
+#: chat_ai/serializers.py:28
+msgid "Question count"
+msgstr "Nombre de questions"
+
+#: chat_ai/serializers.py:29
+msgid "Last question time"
+msgstr "Heure de la dernière question"
+
+#: chat_ai/serializers.py:39
+msgid "Assistant"
+msgstr "Assistant"
+
+#: chat_ai/serializers.py:40
+msgid "Assistant profile"
+msgstr "Profil de l’assistant"
 
 #: chat_ai/serializers.py:85 settings/serializers/auth/sms.py:129
 msgid "A JSON object is required."
@@ -11736,6 +11777,10 @@ msgstr ""
 "La plateforme utilise su, mais le compte directement connecté n'a pas "
 "d'identifiant root cible. Configurez su_from ou utilisez un compte root."
 
+#: ops/ansible/inventory.py:347
+msgid "Asset connectivity tests do not currently support SSH certificate authentication."
+msgstr "Les tests de connectivité des actifs ne prennent pas encore en charge l’authentification par certificat SSH."
+
 #: ops/ansible/inventory.py:460 ops/ansible/inventory.py:521
 msgid "Ansible disabled"
 msgstr "Ansible désactivé"
@@ -12475,15 +12520,9 @@ msgstr "Vérification périodique des performances du service"
 
 #: ops/tasks.py:182
 msgid ""
-"Check every hour whether each component is offline and whether the CPU, "
-"memory, \n"
-"        and disk usage exceed the thresholds, and send an alert message to "
-"the administrator"
-msgstr ""
-"Vérifier chaque heure si chaque composant est hors ligne et si l'utilisation "
-"du CPU, de la mémoire\n"
-"        et du disque dépasse les seuils, et envoyer un message d'alerte à "
-"l'administrateur"
+"Check component availability, CPU load, memory and disk usage every 5 minutes. "
+"Repeat offline alerts at the configured interval."
+msgstr "Vérifie la disponibilité des composants, la charge du processeur et l’utilisation de la mémoire et du disque toutes les 5 minutes. Répète les alertes de déconnexion à l’intervalle configuré."
 
 #: ops/tasks.py:190
 msgid "Service performance checks are disabled by configuration."
@@ -13410,6 +13449,22 @@ msgstr "Le modèle de rapport intégré ne peut pas être modifié"
 #: reports/api/report.py:240
 msgid "Builtin report template can not be deleted"
 msgstr "Le modèle de rapport intégré ne peut pas être supprimé"
+
+#: reports/api/delivery.py:165
+msgid "Invalid PDF file."
+msgstr "Fichier PDF non valide."
+
+#: reports/models.py:52
+msgid "Report subscription"
+msgstr "Abonnement aux rapports"
+
+#: reports/serializers/delivery.py:47
+msgid "Select a PDF file up to 10 MB."
+msgstr "Sélectionnez un fichier PDF de 10 Mo maximum."
+
+#: reports/services/delivery.py:35
+msgid "Select active users with email addresses in this organization."
+msgstr "Sélectionnez des utilisateurs actifs de cette organisation disposant d’une adresse e-mail."
 
 #: reports/audit_contract.py:5 reports/services/audit_data.py:1091
 msgid "Management Summary and Recommendations"
@@ -16347,6 +16402,45 @@ msgstr "Mode d’ouverture des connexions par défaut"
 msgid "Theme"
 msgstr "Thème"
 
+#: templates/_theme_switcher.html:2
+msgctxt "theme"
+msgid "Light"
+msgstr "Mode clair"
+
+#: templates/_theme_switcher.html:3
+msgctxt "theme"
+msgid "Dark"
+msgstr "Mode sombre"
+
+#: templates/_theme_switcher.html:4
+msgctxt "theme"
+msgid "System"
+msgstr "Suivre le système"
+
+#: authentication/templates/authentication/passkey.html:38
+msgid "This browser does not support passkeys."
+msgstr "Ce navigateur ne prend pas en charge les clés d’accès."
+
+#: authentication/templates/authentication/passkey.html:39
+msgid "Passkey autofill is unavailable. Select a passkey manually."
+msgstr "La saisie automatique est indisponible. Sélectionnez une clé d’accès manuellement."
+
+#: authentication/templates/authentication/passkey.html:40
+msgid "No passkey is available for sign-in."
+msgstr "Aucune clé d’accès n’est disponible pour la connexion."
+
+#: authentication/templates/authentication/passkey.html:41
+msgid "Unable to load the passkey form. Please reload the page."
+msgstr "Impossible de charger le formulaire de clé d’accès. Rechargez la page."
+
+#: authentication/templates/authentication/login_ukey.html:151
+msgid "UKey method not found"
+msgstr "Méthode UKey introuvable"
+
+#: authentication/templates/authentication/login_ukey.html:152
+msgid "The UKey SDK script URL is not configured."
+msgstr "L’URL du script du SDK UKey n’est pas configurée."
+
 #: settings/serializers/luna.py:34 users/serializers/preference/luna.py:41
 msgid "RDP resolution"
 msgstr "Résolution RDP"
@@ -17075,6 +17169,10 @@ msgstr ""
 "Autorise l’enregistrement des composants. Par sécurité, désactivez cette "
 "option une fois tous les composants enregistrés."
 
+#: settings/serializers/terminal.py:32
+msgid "Offline reminder interval (minutes)"
+msgstr "Intervalle de rappel hors ligne (minutes)"
+
 #: settings/serializers/terminal.py:34
 msgid ""
 "* Allow users to log in to the KoKo component via password authentication"
@@ -17577,9 +17675,9 @@ msgstr "Voir sur GitHub"
 msgid "Tools and applications"
 msgstr "Outils et applications"
 
-#: terminal/agent_views.py:92
-msgid "Agent authorization revoked; active operations are being stopped"
-msgstr "Autorisation de l’agent révoquée. Arrêt des opérations en cours"
+#: terminal/agent_views.py:104
+msgid "This terminal connection was cancelled."
+msgstr "Cette connexion au terminal a été annulée."
 
 #: terminal/agent_views.py:106
 msgid "This terminal handoff has finished"
@@ -19256,9 +19354,9 @@ msgstr "Ouvrir le ticket d’approbation"
 msgid "Refresh authorization"
 msgstr "Actualiser l’autorisation"
 
-#: terminal/templates/terminal/agent_session.html:77
-msgid "Revoke this Agent authorization"
-msgstr "Révoquer cette autorisation de l’agent"
+#: terminal/templates/terminal/agent_session.html:75
+msgid "Cancel this terminal connection"
+msgstr "Annuler cette connexion au terminal"
 
 #: terminal/utils/tinker.py:33
 #, python-format
@@ -19730,7 +19828,7 @@ msgstr "Début"
 #: tickets/templates/tickets/approve_check_password.html:43
 #: tickets/workflow/const.py:13
 msgid "Approval"
-msgstr "Approbation"
+msgstr "Approuver"
 
 #: tickets/models/workflow.py:87
 #, python-brace-format
@@ -21479,6 +21577,14 @@ msgstr "Types MFA autorisés"
 msgid "OTP secret key"
 msgstr "Clé secrète OTP"
 
+#: users/templates/users/user_otp_enable_bind.html:19
+msgid "Copy OTP key"
+msgstr "Copier la clé OTP"
+
+#: users/templates/users/user_otp_enable_bind.html:21
+msgid "Could not copy the key. Please copy it manually."
+msgstr "Impossible de copier la clé. Veuillez la copier manuellement."
+
 #: users/models/user/__init__.py:156 users/serializers/profile.py:98
 #: users/serializers/user.py:308
 msgid "Is first login"
@@ -21603,6 +21709,10 @@ msgstr "Réinitialiser le MFA"
 #: users/notifications.py:269
 msgid "Reset MFA url"
 msgstr "URL de réinitialisation du MFA"
+
+#: users/serializers/group.py:73
+msgid "The users field must be an array."
+msgstr "Le champ users doit être un tableau."
 
 #: users/serializers/preference/lina.py:25 users/serializers/profile.py:77
 msgid "Language"
@@ -22072,7 +22182,7 @@ msgstr "cliquez ici pour définir votre mot de passe"
 
 #: users/templates/users/forgot_password.html:46
 msgid "Input your email account, that will send a email to your"
-msgstr "Saisissez votre compte e-mail, un e-mail vous sera envoyé à"
+msgstr "Saisissez votre adresse e-mail pour recevoir un code de vérification."
 
 #: users/templates/users/forgot_password.html:49
 msgid ""
@@ -22103,11 +22213,25 @@ msgstr ""
 
 #: users/templates/users/mfa_setting.html:124
 msgid "MFA force enable, cannot disable"
-msgstr "MFA forcé activé, désactivation impossible"
+msgstr "La MFA est obligatoire et ne peut pas être désactivée."
 
-#: users/templates/users/mfa_setting.html:143
-msgid "MFA setting"
-msgstr "Paramètre MFA"
+#: users/templates/users/mfa_setting.html:22
+msgid "Set up MFA methods"
+msgstr "Configurer les méthodes MFA"
+
+#: users/templates/users/mfa_setting.html:9
+msgid "Enable MFA"
+msgstr "Activer la MFA"
+
+#: users/templates/users/mfa_setting.html:42
+msgctxt "MFA status"
+msgid "Enabled"
+msgstr "Activée"
+
+#: users/templates/users/mfa_setting.html:46
+msgctxt "MFA status"
+msgid "Not enabled"
+msgstr "Désactivée"
 
 #: users/templates/users/mfa_setting.html:148
 #, python-format
@@ -22147,9 +22271,10 @@ msgstr "Fort"
 msgid "Very strong"
 msgstr "Très fort"
 
-#: users/templates/users/user_otp_enable_bind.html:6
-msgid "Bind one-time password authenticator"
-msgstr "Lier l'authentificateur à mot de passe unique"
+#: users/templates/users/user_otp_enable_bind.html:4
+#: users/templates/users/user_otp_enable_bind.html:5
+msgid "Bind MFA - Scan with the authenticator app"
+msgstr "Configurer la MFA - Scanner avec l’application"
 
 #: users/templates/users/user_otp_enable_bind.html:13
 msgid ""
@@ -22164,9 +22289,10 @@ msgstr ""
 msgid "Six figures"
 msgstr "Six chiffres"
 
-#: users/templates/users/user_otp_enable_install_app.html:6
-msgid "Install app"
-msgstr "Installer l'application"
+#: users/templates/users/user_otp_enable_install_app.html:4
+#: users/templates/users/user_otp_enable_install_app.html:5
+msgid "Bind MFA - Install the app"
+msgstr "Configurer la MFA - Installer l'application"
 
 #: users/templates/users/user_otp_enable_install_app.html:13
 msgid ""
@@ -22229,25 +22355,49 @@ msgstr "Déjà lié"
 msgid "MFA already bound, disable first, then bound"
 msgstr "MFA déjà lié, désactivez-le d'abord puis relier"
 
-#: users/views/profile/otp.py:190
-msgid "OTP enable success"
-msgstr "Activation OTP réussie"
+#: users/templates/users/user_otp_enable_bind.html:8
+msgid "MFA bound successfully"
+msgstr "MFA configurée"
 
-#: users/views/profile/otp.py:191
-msgid "OTP enable success, return login page"
-msgstr "Activation OTP réussie, retour à la page de connexion"
+#: users/templates/users/_login_redirect.html:15
+#, python-brace-format
+msgid "Returning to the login page in {seconds}s"
+msgstr "Retour à la page de connexion dans {seconds} s"
 
-#: users/views/profile/otp.py:233
-msgid "Disable OTP"
-msgstr "Désactiver OTP"
+#: users/templates/users/user_verify_mfa.html:4
+#: users/templates/users/user_verify_mfa.html:5
+msgid "Unbind MFA"
+msgstr "Dissocier la MFA"
 
-#: users/views/profile/otp.py:239
-msgid "OTP disable success"
-msgstr "Désactivation OTP réussie"
+#: users/templates/users/user_verify_mfa.html:8
+msgid "MFA unbound successfully"
+msgstr "MFA dissociée"
 
-#: users/views/profile/otp.py:240
-msgid "OTP disable success, return login page"
-msgstr "Désactivation OTP réussie, retour à la page de connexion"
+#: templates/flash_message_standalone.html
+#, python-brace-format
+msgid "Redirecting in {seconds}s"
+msgstr "Redirection dans {seconds} s"
+
+#: templates/flash_message_standalone.html
+msgid "Continue now"
+msgstr "Continuer maintenant"
+
+#: templates/redirect_confirm.html
+msgid "Opening the client"
+msgstr "Ouverture du client"
+
+#: templates/redirect_confirm.html
+#, python-brace-format
+msgid "Returning to the home page in {seconds}s"
+msgstr "Retour à l’accueil dans {seconds} s"
+
+#: users/templates/users/reset_password.html:53
+msgid "Back to login"
+msgstr "Retour à la connexion"
+
+#: templates/_login_success.html:4
+msgid "Sign in now"
+msgstr "Se connecter maintenant"
 
 #: users/views/profile/password.py:33 users/views/profile/password.py:38
 msgid "Password invalid"
@@ -22284,10 +22434,21 @@ msgid "* The new password cannot be the last {} passwords"
 msgstr ""
 "* Le nouveau mot de passe ne peut pas être l'un des {} derniers mots de passe"
 
-#: users/views/profile/reset.py:246
-msgid "Reset password success, return to login page"
-msgstr ""
-"Réinitialisation du mot de passe réussie, retour à la page de connexion"
+#: users/templates/users/reset_password.html:96
+msgid "Start with an English letter, a digit or a symbol such as !"
+msgstr "Commencez par une lettre de A à Z, un chiffre ou un symbole comme !"
+
+#: users/templates/users/reset_password.html:112
+msgid "Unable to reset password"
+msgstr "Impossible de réinitialiser le mot de passe"
+
+#: users/templates/users/reset_password.html:114
+msgid "This reset link is invalid or has expired. Return to the login page to request a new one."
+msgstr "Ce lien est invalide ou a expiré. Revenez à la page de connexion pour en demander un autre."
+
+#: users/templates/users/reset_password.html:46
+msgid "Password reset successful"
+msgstr "Mot de passe réinitialisé"
 
 #: xpack/apps.py:12
 msgid "XPACK"

@@ -2864,12 +2864,9 @@ msgstr "{} - 账号备份任务已完成, 详情见附件"
 
 #: accounts/notifications.py:47
 msgid ""
-"{} - The account backup passage task has been completed: the encryption "
-"password has not been set - please go to personal information -> Basic file "
-"encryption password for preference settings"
-msgstr ""
-"{} - 账号备份任务已完成: 未设置加密密码 - 请前往个人信息 -> 偏好设置的基本中"
-"设置文件加密密码"
+"{} - Account backup completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
+msgstr "{} - 账号备份任务已完成。未设置文件加密密码，请在「个人设置 → 安全设置 → 文件加密」中设置密码。"
 
 #: accounts/notifications.py:79
 msgid "Notification of implementation result of encryption change plan"
@@ -2883,12 +2880,9 @@ msgstr "{} - 改密任务已完成, 详情见附件"
 
 #: accounts/notifications.py:94
 msgid ""
-"{} - The encryption change task has been completed: the encryption password "
-"has not been set - please go to personal information -> set encryption "
-"password in preferences"
-msgstr ""
-"{} - 改密任务已完成: 未设置加密密码 - 请前往个人信息 -> 偏好设置中设置加密密"
-"码"
+"{} - Password change completed. No file encryption password is set. Set one "
+"in Personal Settings → Security settings → File encryption."
+msgstr "{} - 改密任务已完成。未设置文件加密密码，请在「个人设置 → 安全设置 → 文件加密」中设置密码。"
 
 #: accounts/notifications.py:107
 msgid "Gather account change information"
@@ -5962,6 +5956,26 @@ msgstr ""
 msgid "AD domain"
 msgstr "AD 网域"
 
+#: assets/const/protocol.py
+msgid "RDS load balancing information"
+msgstr "RDS 负载均衡信息"
+
+#: assets/const/protocol.py
+msgid ""
+"*Enter the value after <code>loadbalanceinfo:s:</code> in the RDS collection RDP file.<br>"
+"Example <code>tsv://MS Terminal Services Plugin.1.RDS-Lab</code>"
+msgstr ""
+"*填写 RDS 集合的 RDP 文件中 <code>loadbalanceinfo:s:</code> 后面的值。<br>"
+"示例 <code>tsv://MS Terminal Services Plugin.1.RDS-Lab</code>"
+
+#: assets/serializers/platform.py
+msgid "Enter a single line of text."
+msgstr "请输入单行文本。"
+
+#: assets/serializers/platform.py
+msgid "Enter a valid RDS load balancing token, e.g. tsv://MS Terminal Services Plugin.1.RDS-Lab."
+msgstr "请输入有效的 RDS 负载均衡信息，例如 tsv://MS Terminal Services Plugin.1.RDS-Lab。"
+
 #: assets/const/protocol.py:125
 msgid "Local VNC port"
 msgstr "本机 VNC 端口"
@@ -6561,7 +6575,7 @@ msgstr "账号推送参数"
 
 #: assets/models/platform.py:355 assets/serializers/platform.py:59
 msgid "Verify account method"
-msgstr "账号验证方式"
+msgstr "验证方式"
 
 #: assets/models/platform.py:357
 msgid "Verify account params"
@@ -8445,7 +8459,7 @@ msgstr ""
 msgid ""
 "The account has been locked (please contact admin to unlock it or try again "
 "after {block_time} minutes)"
-msgstr "账号已被锁定 (请联系管理员解锁或{block_time}分钟后重试)"
+msgstr "用户已被锁定，请联系管理员解锁或在 {block_time} 分钟后重试。"
 
 #: authentication/errors/const.py:56
 #, python-brace-format
@@ -8515,7 +8529,7 @@ msgstr "企业微信已经绑定"
 #: authentication/errors/mfa.py:23 authentication/views/wecom.py:142
 #: authentication/views/wecom.py:184
 msgid "WeCom is not bound"
-msgstr "没有绑定企业微信"
+msgstr "尚未绑定企业微信"
 
 #: authentication/errors/mfa.py:28 authentication/views/dingtalk.py:162
 #: authentication/views/dingtalk.py:206
@@ -8635,11 +8649,11 @@ msgstr "虚拟 MFA 验证码"
 
 #: authentication/mfa/otp.py:48
 msgid "Virtual OTP based MFA"
-msgstr "虚拟 MFA(OTP)"
+msgstr "使用验证器应用生成动态验证码"
 
 #: authentication/mfa/passkey.py:44 authentication/mfa/passkey.py:48
 msgid "Using passkey as MFA"
-msgstr "使用 Passkey 作为 MFA"
+msgstr "使用通行密钥进行 MFA 验证"
 
 #: authentication/mfa/radius.py:8
 msgid "Radius verify code invalid"
@@ -8651,7 +8665,7 @@ msgstr "Radius 动态安全码"
 
 #: authentication/mfa/radius.py:45
 msgid "Radius global enabled, cannot disable"
-msgstr "Radius MFA 全局开启，无法被禁用"
+msgstr "系统已启用 RADIUS 验证，无法单独禁用"
 
 #: authentication/mfa/radius_push.py:24 authentication/views/mfa.py:85
 msgid "Use Send push to verify your sign-in."
@@ -8667,11 +8681,11 @@ msgstr "短信验证码"
 
 #: authentication/mfa/sms.py:64
 msgid "Set phone number to enable"
-msgstr "设置手机号码启用"
+msgstr "设置手机号码以启用短信验证"
 
 #: authentication/mfa/sms.py:68
 msgid "Clear phone number to disable"
-msgstr "清空手机号码禁用"
+msgstr "移除手机号码以停用短信验证"
 
 #: authentication/middleware.py:131 terminal/api/component/storage.py:158
 #: xpack/plugins/cloud/providers/fc.py:51
@@ -9496,6 +9510,10 @@ msgstr "此组件无权读取 SVNC Agent 凭据。"
 msgid "Select a password account for the SVNC desktop."
 msgstr "请选择密码账号用于 SVNC 桌面登录。"
 
+#: authentication/tasks.py:29
+msgid "Authenticate with RADIUS push"
+msgstr "执行 RADIUS 推送认证"
+
 #: authentication/tasks.py:120 authentication/tasks.py:126
 msgid "Send credential activity summary"
 msgstr "发送凭据活动摘要"
@@ -9550,6 +9568,10 @@ msgstr ""
 "障系统安全并控制数据存储量，系统会根据“安全设置 > 密码安全 > Token 保留时"
 "长”中的配置，每天凌晨 2 点自动清理所有已过期的 Token 记录"
 
+#: authentication/tasks.py:238
+msgid "Clean up expired OAuth tokens and client login sessions"
+msgstr "清理过期的 OAuth 令牌和客户端登录会话"
+
 #: authentication/tasks.py:243
 msgid "Client login session cleanup"
 msgstr "客户端登录会话清理"
@@ -9557,6 +9579,10 @@ msgstr "客户端登录会话清理"
 #: authentication/tasks.py:245
 msgid "OAuth credential cleanup categories"
 msgstr "OAuth 凭据分类清理"
+
+#: authentication/tasks.py:256
+msgid "Clean up unused Agent OAuth clients and stale bindings"
+msgstr "清理未使用的 Agent OAuth 客户端和失效绑定"
 
 #: authentication/templates/authentication/_access_key_modal.html:6
 msgid "API key list"
@@ -9802,18 +9828,29 @@ msgstr ""
 msgid "Retry"
 msgstr "重试"
 
-#: authentication/templates/authentication/face_capture.html:60
-#: authentication/templates/authentication/face_capture.html:145
+#: authentication/templates/authentication/face_capture.html:64
 msgid "Face recognition failed"
 msgstr "人脸识别失败"
 
-#: authentication/templates/authentication/face_capture.html:93
+#: authentication/templates/authentication/face_capture.html:68
 msgid "Failed to start face recognition"
 msgstr "启动人脸识别失败"
 
-#: authentication/templates/authentication/face_capture.html:129
-msgid "Face capture expired. Please retry."
-msgstr "人脸采集已过期，请重试。"
+#: authentication/templates/authentication/face_capture.html:65
+msgid "Face the camera and make sure your face is clearly visible."
+msgstr "请正对摄像头，确保面部清晰可见。"
+
+#: authentication/templates/authentication/face_capture.html:66
+msgid "Face capture expired"
+msgstr "人脸采集已过期"
+
+#: authentication/templates/authentication/face_capture.html:67
+msgid "Start a new capture to complete verification."
+msgstr "请重新采集人脸以完成验证。"
+
+#: authentication/templates/authentication/face_capture.html:69
+msgid "Try again later or contact your administrator."
+msgstr "请稍后重试，若仍无法启动，请联系管理员。"
 
 #: authentication/templates/authentication/login.html:313
 #: xpack/plugins/interface/templates/login_i18n.html:5
@@ -9832,6 +9869,10 @@ msgid ""
 "The browser did not carry the CSRF cookie and cannot be logged in. Please "
 "contact the administrator"
 msgstr "浏览器未携带 CSRF Cookie，无法登录。请联系管理员"
+
+#: authentication/templates/authentication/login.html:409
+msgid "The login form has expired. Refresh the page and try again."
+msgstr "登录表单已过期，请刷新页面后重试。"
 
 #: authentication/templates/authentication/login.html:321
 msgid ""
@@ -9868,9 +9909,9 @@ msgstr "MFA 多因子认证"
 msgid "Next"
 msgstr "下一步"
 
-#: authentication/templates/authentication/login_mfa.html:22
-msgid "Can't provide security? Please contact the administrator!"
-msgstr "如果不能提供 MFA 验证码，请联系管理员!"
+#: authentication/templates/authentication/login_mfa.html:54
+msgid "Can't complete verification? Contact your administrator."
+msgstr "无法完成验证？请联系管理员。"
 
 #: authentication/templates/authentication/login_ukey.html:194
 msgid "UKey Authentication"
@@ -10007,8 +10048,7 @@ msgid ""
 "A local account with the same username already exists. Please log in with "
 "another authentication method and bind this account before using it to log "
 "in."
-msgstr ""
-"已存在同名本地账号，请先使用其他认证方式登录并绑定此账号，再使用此方式登录。"
+msgstr "已存在同名本地用户，请先用其他方式登录并完成绑定。"
 
 #: authentication/views/base.py:80
 #: perms/templates/perms/_msg_asset_permission_expire_soon.html:19
@@ -10021,15 +10061,19 @@ msgstr "如果有疑问或需求，请联系系统管理员"
 msgid "%s query user failed"
 msgstr "%s 查询用户失败"
 
-#: authentication/views/base.py:160
+#: authentication/views/base.py:164
 #, python-format
-msgid "The %s is already bound to another user"
-msgstr "%s 已绑定到另一个用户"
+msgid "This %s identity is already linked to another user."
+msgstr "该%s已绑定其他用户，无法重复绑定。"
 
-#: authentication/views/base.py:167
+#: authentication/views/base.py:169
+msgid "User linked successfully"
+msgstr "用户绑定成功"
+
+#: authentication/views/base.py:170
 #, python-format
-msgid "Binding %s successfully"
-msgstr "绑定 %s 成功"
+msgid "You can now sign in by selecting %(provider)s on the login page."
+msgstr "当前用户已绑定%(provider)s。下次登录时，在「更多登录方式」中选择%(provider)s即可。"
 
 #: authentication/views/dingtalk.py:39
 msgid "DingTalk Error, Please contact your system administrator"
@@ -10102,8 +10146,8 @@ msgid ""
 "Wait for <b>{}</b> confirm, You also can copy link to her/him <br/>\n"
 "                  Don't close this page"
 msgstr ""
-"等待 <b>{}</b> 确认, 你也可以复制链接发给他/她 <br/>\n"
-"                  不要关闭本页面"
+"正在等待 <b>{}</b> 复核<br/>"
+"请保持页面打开。你也可以复制链接发给复核人。"
 
 #: authentication/views/login.py:399
 msgid "Login approval is required. You can provide a reason before submitting."
@@ -10111,7 +10155,7 @@ msgstr "本次登录需要复核，可填写申请原因后提交。"
 
 #: authentication/views/login.py:439
 msgid "Logout success"
-msgstr "退出登录成功"
+msgstr "退出成功"
 
 #: authentication/views/login.py:440
 msgid "Logout success, return login page"
@@ -10121,12 +10165,21 @@ msgstr "退出登录成功，返回到登录页面"
 msgid "Please verify an active MFA before binding OTP."
 msgstr "绑定 OTP 前，请先完成一次有效的 MFA 验证。"
 
-#: authentication/views/mixins.py:31
-msgid ""
-"For your safety, automatic redirection login is not supported on the client. "
-"If you need to open it in the client, please log in again"
-msgstr ""
-"为了您的安全，客户端不支持自动跳转登录。如果需要在客户端中打开，请重新登录"
+#: authentication/views/base.py:143 authentication/views/base.py:156 authentication/views/base.py:163
+msgid "User linking failed"
+msgstr "用户绑定失败"
+
+#: authentication/views/base.py:144
+msgid "Return to the previous page and try linking again."
+msgstr "请返回上一页，重新绑定。"
+
+#: authentication/views/mixins.py:36
+msgid "Unable to sign in automatically"
+msgstr "无法自动登录"
+
+#: authentication/views/mixins.py:37
+msgid "For your security, sign in to the client again."
+msgstr "为保障账号安全，请在客户端重新登录。"
 
 #: authentication/views/slack.py:36 authentication/views/slack.py:124
 msgid "Slack Error"
@@ -10257,6 +10310,26 @@ msgstr "AI 会话审计"
 #: chat_ai/models.py:99
 msgid "Chat AI audit message"
 msgstr "Chat AI 审计消息"
+
+#: chat_ai/serializers.py:27
+msgid "Message count"
+msgstr "消息数"
+
+#: chat_ai/serializers.py:28
+msgid "Question count"
+msgstr "提问数"
+
+#: chat_ai/serializers.py:29
+msgid "Last question time"
+msgstr "最近提问时间"
+
+#: chat_ai/serializers.py:39
+msgid "Assistant"
+msgstr "助手"
+
+#: chat_ai/serializers.py:40
+msgid "Assistant profile"
+msgstr "助手配置"
 
 #: chat_ai/serializers.py:85 settings/serializers/auth/sms.py:129
 msgid "A JSON object is required."
@@ -11130,6 +11203,10 @@ msgid ""
 msgstr ""
 "平台使用 su，但直连账号没有目标 root 凭据。请配置 su_from 或使用 root 账号。"
 
+#: ops/ansible/inventory.py:347
+msgid "Asset connectivity tests do not currently support SSH certificate authentication."
+msgstr "资产连通性测试暂不支持 SSH 证书认证。"
+
 #: ops/ansible/inventory.py:460 ops/ansible/inventory.py:521
 msgid "Ansible disabled"
 msgstr "Ansible 已禁用"
@@ -11205,6 +11282,10 @@ msgstr "文件已存在"
 #: ops/api/playbook.py:296
 msgid "This file can not be rename"
 msgstr "该文件不能重命名"
+
+#: ops/api/playbook.py:327
+msgid "Cannot edit the content of a directory."
+msgstr "不能编辑目录的内容。"
 
 #: ops/api/playbook.py:337
 msgid "File key is required"
@@ -11726,6 +11807,10 @@ msgstr "任务 ID"
 msgid "You do not have permission for the current job."
 msgstr "你没有当前作业的权限。"
 
+#: ops/serializers/playbook.py:74
+msgid "Provide exactly one of new_name or content."
+msgstr "new_name 和 content 必须且只能提供一个。"
+
 #: ops/serializers/variable.py:29
 msgid "Variable Type"
 msgstr "变量类型"
@@ -11834,13 +11919,9 @@ msgstr "周期检测服务性能"
 
 #: ops/tasks.py:182
 msgid ""
-"Check every hour whether each component is offline and whether the CPU, "
-"memory, \n"
-"        and disk usage exceed the thresholds, and send an alert message to "
-"the administrator"
-msgstr ""
-"每小时检测各组件是否离线，cpu，内存，硬盘使用率是否超过阈值，向管理员发送消息"
-"预警"
+"Check component availability, CPU load, memory and disk usage every 5 minutes. "
+"Repeat offline alerts at the configured interval."
+msgstr "每 5 分钟检查组件在线状态、CPU 负载、内存和磁盘使用率。组件持续离线时，按设置的间隔重复提醒。"
 
 #: ops/tasks.py:190
 msgid "Service performance checks are disabled by configuration."
@@ -12725,6 +12806,22 @@ msgstr "不能修改内置报表模板"
 #: reports/api/report.py:240
 msgid "Builtin report template can not be deleted"
 msgstr "不能删除内置报表模板"
+
+#: reports/api/delivery.py:165
+msgid "Invalid PDF file."
+msgstr "PDF 文件无效。"
+
+#: reports/models.py:52
+msgid "Report subscription"
+msgstr "报表订阅"
+
+#: reports/serializers/delivery.py:47
+msgid "Select a PDF file up to 10 MB."
+msgstr "请选择不超过 10 MB 的 PDF 文件。"
+
+#: reports/services/delivery.py:35
+msgid "Select active users with email addresses in this organization."
+msgstr "请选择当前组织中已激活且已设置邮箱的用户。"
 
 #: reports/audit_contract.py:5 reports/services/audit_data.py:1091
 msgid "Management Summary and Recommendations"
@@ -15432,6 +15529,45 @@ msgstr "默认连接打开方式"
 msgid "Theme"
 msgstr "主题"
 
+#: templates/_theme_switcher.html:2
+msgctxt "theme"
+msgid "Light"
+msgstr "明亮模式"
+
+#: templates/_theme_switcher.html:3
+msgctxt "theme"
+msgid "Dark"
+msgstr "暗黑模式"
+
+#: templates/_theme_switcher.html:4
+msgctxt "theme"
+msgid "System"
+msgstr "跟随系统"
+
+#: authentication/templates/authentication/passkey.html:38
+msgid "This browser does not support passkeys."
+msgstr "当前浏览器不支持通行密钥。"
+
+#: authentication/templates/authentication/passkey.html:39
+msgid "Passkey autofill is unavailable. Select a passkey manually."
+msgstr "无法自动填充通行密钥，请手动选择。"
+
+#: authentication/templates/authentication/passkey.html:40
+msgid "No passkey is available for sign-in."
+msgstr "没有可用于登录的通行密钥。"
+
+#: authentication/templates/authentication/passkey.html:41
+msgid "Unable to load the passkey form. Please reload the page."
+msgstr "无法加载通行密钥表单，请刷新页面。"
+
+#: authentication/templates/authentication/login_ukey.html:151
+msgid "UKey method not found"
+msgstr "未找到 UKey 方法"
+
+#: authentication/templates/authentication/login_ukey.html:152
+msgid "The UKey SDK script URL is not configured."
+msgstr "未配置 UKey SDK 脚本地址。"
+
 #: settings/serializers/luna.py:34 users/serializers/preference/luna.py:41
 msgid "RDP resolution"
 msgstr "RDP 分辨率"
@@ -16084,6 +16220,10 @@ msgid ""
 "for security"
 msgstr "允许组件注册。为保障安全，建议在所有组件完成注册后关闭此选项"
 
+#: settings/serializers/terminal.py:32
+msgid "Offline reminder interval (minutes)"
+msgstr "离线提醒间隔（分钟）"
+
 #: settings/serializers/terminal.py:34
 msgid ""
 "* Allow users to log in to the KoKo component via password authentication"
@@ -16519,11 +16659,11 @@ msgstr "首页"
 
 #: templates/redirect_confirm.html:30
 msgid "You are about to be redirected to an external website."
-msgstr "您即将跳转到一个外部网站"
+msgstr "即将跳转到外部网站"
 
 #: templates/redirect_confirm.html:33
 msgid "Please confirm that you trust this link: "
-msgstr "请确保你信任以下链接: "
+msgstr "继续前，请确认你信任以下链接。"
 
 #: templates/resource_download.html:4 templates/resource_download.html:14
 #, python-format
@@ -16550,9 +16690,13 @@ msgstr "前往 GitHub"
 msgid "Tools and applications"
 msgstr "工具和应用"
 
-#: terminal/agent_views.py:92
-msgid "Agent authorization revoked; active operations are being stopped"
-msgstr "Agent 授权已撤销，正在停止执行中的操作。"
+#: terminal/agent_service.py:559
+msgid "Connection controls rejected or cancelled"
+msgstr "连接请求已被拒绝或取消。"
+
+#: terminal/agent_views.py:104
+msgid "This terminal connection was cancelled."
+msgstr "本次终端连接已取消。"
 
 #: terminal/agent_views.py:106
 msgid "This terminal handoff has finished"
@@ -16744,6 +16888,46 @@ msgstr "部署应用提供者需要 SSH 协议"
 #: terminal/automations/deploy_app_provider/__init__.py:154
 msgid "Provider terminal must be Panda"
 msgstr "应用提供者的终端必须为 Panda"
+
+#: terminal/automations/deploy_app_provider/__init__.py:182
+#, python-format
+msgid "Preparing image %(image)s"
+msgstr "正在准备镜像 %(image)s"
+
+#: terminal/automations/deploy_app_provider/__init__.py:187
+#, python-format
+msgid "Offline images ready (%(size).2f MiB)"
+msgstr "离线镜像已就绪（%(size).2f MiB）"
+
+#: terminal/automations/deploy_app_provider/__init__.py:221
+#: terminal/tasks.py:181
+msgid "Publish virtual app"
+msgstr "发布虚拟应用"
+
+#: terminal/automations/deploy_app_provider/__init__.py:222
+#, python-format
+msgid "Target: %(app)s %(version)s → %(provider)s"
+msgstr "目标：%(app)s %(version)s → %(provider)s"
+
+#: terminal/automations/deploy_app_provider/__init__.py:236
+msgid ""
+"Sending files to the Ansible executor. Large images may take a few minutes."
+msgstr "正在向 Ansible 执行器传输文件，较大的镜像可能需要几分钟。"
+
+#: terminal/automations/deploy_app_provider/__init__.py:263
+#, python-format
+msgid "Virtual app publication error: %(error)s"
+msgstr "虚拟应用发布异常：%(error)s"
+
+#: terminal/automations/deploy_app_provider/__init__.py:285
+#, python-format
+msgid "✓ %(provider)s: published %(app)s %(version)s"
+msgstr "✓ %(provider)s：已发布 %(app)s %(version)s"
+
+#: terminal/automations/deploy_app_provider/__init__.py:287
+#, python-format
+msgid "✗ %(provider)s: failed to publish %(app)s %(version)s"
+msgstr "✗ %(provider)s：发布 %(app)s %(version)s 失败"
 
 #: terminal/automations/deploy_applet_host/__init__.py:111
 msgid "Applet host terminal must be Tinker"
@@ -18016,6 +18200,14 @@ msgstr "在应用发布机上部署 Panda 运行环境"
 msgid "Application provider deployment failed; see the Ansible task log"
 msgstr "应用提供者部署失败，请查看 Ansible 任务日志"
 
+#: terminal/tasks.py:183
+msgid "Publish a virtual app on an application provider"
+msgstr "在应用发布机上发布虚拟应用"
+
+#: terminal/tasks.py:188
+msgid "Virtual app publication failed. Check the task log for details."
+msgstr "虚拟应用发布失败，请查看任务日志。"
+
 #: terminal/tasks.py:187
 msgid "Publish all virtual apps"
 msgstr "发布所有虚拟应用"
@@ -18023,6 +18215,11 @@ msgstr "发布所有虚拟应用"
 #: terminal/tasks.py:189
 msgid "Publish all virtual applications on an application provider"
 msgstr "在应用发布机上发布所有虚拟应用"
+
+#: terminal/tasks.py:231
+#, python-format
+msgid "Virtual app publication failed for deployments: %(ids)s"
+msgstr "以下部署任务未能发布虚拟应用：%(ids)s"
 
 #: terminal/tasks.py:243
 msgid "Install applet"
@@ -18168,9 +18365,9 @@ msgstr "查看审批工单"
 msgid "Refresh authorization"
 msgstr "刷新授权"
 
-#: terminal/templates/terminal/agent_session.html:77
-msgid "Revoke this Agent authorization"
-msgstr "撤销此 Agent 授权"
+#: terminal/templates/terminal/agent_session.html:75
+msgid "Cancel this terminal connection"
+msgstr "取消本次终端连接"
 
 #: terminal/utils/tinker.py:33
 #, python-format
@@ -19302,6 +19499,22 @@ msgstr "流程图"
 msgid "Connection details"
 msgstr "连接明细"
 
+#: tickets/serializers/ticket/ticket.py:118
+msgid "My tasks"
+msgstr "我的待办"
+
+#: tickets/serializers/ticket/ticket.py:120
+msgid "Execution mode"
+msgstr "执行模式"
+
+#: tickets/serializers/ticket/ticket.py:122
+msgid "Source ticket"
+msgstr "来源工单"
+
+#: tickets/serializers/ticket/ticket.py:123
+msgid "Reapply action"
+msgstr "重新申请操作"
+
 #: tickets/serializers/ticket/ticket.py:123
 #: tickets/serializers/ticket/ticket.py:303
 msgid "Attachments"
@@ -20214,6 +20427,14 @@ msgstr "允许的 MFA 类型"
 msgid "OTP secret key"
 msgstr "OTP 密钥"
 
+#: users/templates/users/user_otp_enable_bind.html:19
+msgid "Copy OTP key"
+msgstr "复制 OTP 密钥"
+
+#: users/templates/users/user_otp_enable_bind.html:21
+msgid "Could not copy the key. Please copy it manually."
+msgstr "复制失败，请手动复制密钥。"
+
 #: users/models/user/__init__.py:156 users/serializers/profile.py:98
 #: users/serializers/user.py:308
 msgid "Is first login"
@@ -20338,6 +20559,10 @@ msgstr "重置 MFA"
 #: users/notifications.py:269
 msgid "Reset MFA url"
 msgstr "重置 MFA 网址"
+
+#: users/serializers/group.py:73
+msgid "The users field must be an array."
+msgstr "users 应为数组"
 
 #: users/serializers/preference/lina.py:25 users/serializers/profile.py:77
 msgid "Language"
@@ -20750,7 +20975,7 @@ msgstr "点击这里设置密码"
 
 #: users/templates/users/forgot_password.html:46
 msgid "Input your email account, that will send a email to your"
-msgstr "输入您的邮箱, 将会发一封重置邮件到您的邮箱中"
+msgstr "输入邮箱地址，我们会向该邮箱发送验证码。"
 
 #: users/templates/users/forgot_password.html:49
 msgid ""
@@ -20779,9 +21004,23 @@ msgstr "请输入您需要找回密码的用户名"
 msgid "MFA force enable, cannot disable"
 msgstr "MFA 已强制启用，无法禁用"
 
-#: users/templates/users/mfa_setting.html:143
-msgid "MFA setting"
-msgstr "设置 MFA 多因子认证"
+#: users/templates/users/mfa_setting.html:22
+msgid "Set up MFA methods"
+msgstr "设置 MFA 认证方式"
+
+#: users/templates/users/mfa_setting.html:9
+msgid "Enable MFA"
+msgstr "启用 MFA"
+
+#: users/templates/users/mfa_setting.html:42
+msgctxt "MFA status"
+msgid "Enabled"
+msgstr "已启用"
+
+#: users/templates/users/mfa_setting.html:46
+msgctxt "MFA status"
+msgid "Not enabled"
+msgstr "未启用"
 
 #: users/templates/users/mfa_setting.html:148
 #, python-format
@@ -20820,9 +21059,10 @@ msgstr "强"
 msgid "Very strong"
 msgstr "很强"
 
-#: users/templates/users/user_otp_enable_bind.html:6
-msgid "Bind one-time password authenticator"
-msgstr "绑定MFA验证器"
+#: users/templates/users/user_otp_enable_bind.html:4
+#: users/templates/users/user_otp_enable_bind.html:5
+msgid "Bind MFA - Scan with the authenticator app"
+msgstr "绑定 MFA - 验证器扫码"
 
 #: users/templates/users/user_otp_enable_bind.html:13
 msgid ""
@@ -20835,9 +21075,10 @@ msgstr "使用 MFA 验证器应用扫描以下二维码，获取6位验证码"
 msgid "Six figures"
 msgstr "6 位数字"
 
-#: users/templates/users/user_otp_enable_install_app.html:6
-msgid "Install app"
-msgstr "安装应用"
+#: users/templates/users/user_otp_enable_install_app.html:4
+#: users/templates/users/user_otp_enable_install_app.html:5
+msgid "Bind MFA - Install the app"
+msgstr "绑定 MFA - 安装应用"
 
 #: users/templates/users/user_otp_enable_install_app.html:13
 msgid ""
@@ -20894,25 +21135,49 @@ msgstr "已经绑定"
 msgid "MFA already bound, disable first, then bound"
 msgstr "MFA(OTP) 已经绑定，请先禁用，再绑定"
 
-#: users/views/profile/otp.py:190
-msgid "OTP enable success"
-msgstr "MFA(OTP) 启用成功"
+#: users/templates/users/user_otp_enable_bind.html:8
+msgid "MFA bound successfully"
+msgstr "MFA 绑定成功"
 
-#: users/views/profile/otp.py:191
-msgid "OTP enable success, return login page"
-msgstr "MFA(OTP) 启用成功，返回到登录页面"
+#: users/templates/users/_login_redirect.html:15
+#, python-brace-format
+msgid "Returning to the login page in {seconds}s"
+msgstr "{seconds} 秒后自动返回登录页"
 
-#: users/views/profile/otp.py:233
-msgid "Disable OTP"
-msgstr "禁用虚拟 MFA(OTP)"
+#: users/templates/users/user_verify_mfa.html:4
+#: users/templates/users/user_verify_mfa.html:5
+msgid "Unbind MFA"
+msgstr "解绑 MFA"
 
-#: users/views/profile/otp.py:239
-msgid "OTP disable success"
-msgstr "MFA(OTP) 禁用成功"
+#: users/templates/users/user_verify_mfa.html:8
+msgid "MFA unbound successfully"
+msgstr "MFA 解绑成功"
 
-#: users/views/profile/otp.py:240
-msgid "OTP disable success, return login page"
-msgstr "MFA(OTP) 禁用成功，返回登录页面"
+#: templates/flash_message_standalone.html
+#, python-brace-format
+msgid "Redirecting in {seconds}s"
+msgstr "{seconds} 秒后自动跳转"
+
+#: templates/flash_message_standalone.html
+msgid "Continue now"
+msgstr "立即跳转"
+
+#: templates/redirect_confirm.html
+msgid "Opening the client"
+msgstr "正在打开客户端"
+
+#: templates/redirect_confirm.html
+#, python-brace-format
+msgid "Returning to the home page in {seconds}s"
+msgstr "{seconds} 秒后自动返回首页"
+
+#: users/templates/users/reset_password.html:53
+msgid "Back to login"
+msgstr "返回登录"
+
+#: templates/_login_success.html:4
+msgid "Sign in now"
+msgstr "立即登录"
 
 #: users/views/profile/password.py:33 users/views/profile/password.py:38
 msgid "Password invalid"
@@ -20944,9 +21209,21 @@ msgstr "* 您的密码不符合要求"
 msgid "* The new password cannot be the last {} passwords"
 msgstr "* 新密码不能是最近 {} 次的密码"
 
-#: users/views/profile/reset.py:246
-msgid "Reset password success, return to login page"
-msgstr "重置密码成功，返回到登录页面"
+#: users/templates/users/reset_password.html:96
+msgid "Start with an English letter, a digit or a symbol such as !"
+msgstr "请以英文字母、数字或符号（如 !）开头"
+
+#: users/templates/users/reset_password.html:112
+msgid "Unable to reset password"
+msgstr "无法重置密码"
+
+#: users/templates/users/reset_password.html:114
+msgid "This reset link is invalid or has expired. Return to the login page to request a new one."
+msgstr "重置链接无效或已过期，请返回登录页重新申请。"
+
+#: users/templates/users/reset_password.html:46
+msgid "Password reset successful"
+msgstr "密码重置成功"
 
 #: xpack/apps.py:12
 msgid "XPACK"
@@ -22432,6 +22709,10 @@ msgstr "正在检测活体，请自然活动并保持画面清晰"
 #: xpack/plugins/facelive/sessions.py:485
 msgid "Finalizing face verification"
 msgstr "正在完成人脸验证"
+
+#: xpack/plugins/facelive/tasks.py:9
+msgid "Check for face monitoring timeout"
+msgstr "检查人脸监控是否超时"
 
 #: xpack/plugins/interface/api.py:61
 msgid "Restore default successfully."

@@ -32,7 +32,7 @@ from common.utils import (
 from users.models import User
 from users.utils import LoginBlockUtil, MFABlockUtils, LoginIpBlockUtil
 from . import errors
-from .const import MFAType, OTP_BIND_AFTER_MFA_SESSION_KEY
+from .const import AUTH_SESSION_NEXT_URL_KEY, MFAType, OTP_BIND_AFTER_MFA_SESSION_KEY
 from .signals import post_auth_success, post_auth_failed
 
 logger = get_logger(__name__)
@@ -320,20 +320,24 @@ class MFAMixin:
     get_user_from_session: Callable
     get_request_ip: Callable
 
-    def _get_mfa_bind_url(self, user):
+    def _get_mfa_bind_url(self, user: User) -> str:
         # Only OTP supports enrollment before login; profile pages require authentication.
         otp_backend = user.get_mfa_backend_by_type(MFAType.OTP.value)
         if otp_backend:
             return otp_backend.get_enable_url()
-        message_data = {
+        return FlashMessageUtil.gen_message_url(self._mfa_unavailable_context())
+
+    @staticmethod
+    def _mfa_unavailable_context() -> dict[str, str | bool]:
+        return {
             'title': _('MFA unavailable'),
             'error': _(
                 'No available MFA method. Please contact your administrator.'
             ),
             'redirect_url': reverse('authentication:login') + '?admin=1',
+            'confirm_button': _('Return'),
             'auto_redirect': False,
         }
-        return FlashMessageUtil.gen_message_url(message_data)
 
     @staticmethod
     def _active_mfa_names(user, include_web_login_only):
@@ -341,10 +345,6 @@ class MFAMixin:
             name for name, backend in user.active_mfa_backends_mapper.items()
             if include_web_login_only or not backend.web_login_only
         )
-
-    def _check_if_no_active_mfa(self, user, *, include_web_login_only=True):
-        if not self._active_mfa_names(user, include_web_login_only):
-            raise errors.MFAUnsetError(self._get_mfa_bind_url(user), user, self.request)
 
     def _check_login_page_mfa_if_need(self, user):
         if not settings.SECURITY_MFA_IN_LOGIN_PAGE:
@@ -772,12 +772,12 @@ class AuthMixin(CommonMixin, AuthPreCheckMixin, AuthACLMixin, AuthFaceMixin, MFA
         else:
             return self.check_user_auth(valid_data)
 
-    def clear_auth_mark(self):
+    def clear_auth_mark(self) -> None:
         keys = [
             'auth_password', 'user_id', 'auth_confirm_required',
             'auth_notice_required', 'auth_ticket_id', 'auth_acl_id',
             'user_session_id', 'user_log_id', 'can_send_notifications',
-            'auth_ukey', OTP_BIND_AFTER_MFA_SESSION_KEY
+            'auth_ukey', OTP_BIND_AFTER_MFA_SESSION_KEY, AUTH_SESSION_NEXT_URL_KEY,
         ]
         for k in keys:
             self.request.session.pop(k, '')

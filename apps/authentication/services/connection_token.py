@@ -1,5 +1,6 @@
 import json
 import secrets
+from collections.abc import Callable
 from ipaddress import ip_address
 from datetime import timedelta
 
@@ -8,6 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.serializers import BaseSerializer
 
 from accounts.const import AliasAccount, SecretType
 from accounts.personal_credentials import (
@@ -31,6 +33,7 @@ from authentication.mixins import AuthFaceMixin
 from authentication.models import AdminConnectionToken, ConnectionToken
 from authentication.utils import get_effective_connect_options
 from .ssh_certificate import sign_connection_token_ssh_certificate
+from .svnc import SVNC_FILE_PREFIX, svnc_file_digest
 
 logger = get_logger(__name__)
 
@@ -65,16 +68,24 @@ def record_connection_token_credential_audit(token, *, result, error=None, reque
 
 
 @transaction.atomic
-def get_connection_token_secret(token, serializer_factory, *, expire_now=True, public_key='', svnc_ticket=None):
+def get_connection_token_secret(
+    token: ConnectionToken, serializer_factory: Callable[..., BaseSerializer], *,
+    expire_now: bool | str = True, public_key: str = '', svnc_ticket: str | None = None,
+) -> dict:
     """Return credentials using the shared token validation and consumption rules."""
     # Serialize credential release with cancellation and competing consumers;
     # discard properties cached on the model before the lock was acquired.
     token = type(token).objects.select_for_update().get(pk=token.pk)
     native_svnc = token.protocol == 'svnc' and token.connect_method == NativeClient.svnc_client
+    file_ticket = native_svnc and token.value.startswith(SVNC_FILE_PREFIX)
     if native_svnc or svnc_ticket is not None:
-        if not (native_svnc and isinstance(svnc_ticket, str) and svnc_ticket
-                and secrets.compare_digest(token.value.encode(), svnc_ticket.encode())):
+        if not native_svnc or not isinstance(svnc_ticket, str) or not svnc_ticket:
             raise PermissionDenied(_('Invalid JumpVNC connection ticket.'))
+        supplied = svnc_file_digest(svnc_ticket) if file_ticket else svnc_ticket
+        if not secrets.compare_digest(token.value.encode(), supplied.encode()):
+            raise PermissionDenied(_('Invalid JumpVNC connection ticket.'))
+        if file_ticket and token.is_reusable and not settings.CONNECTION_TOKEN_REUSABLE:
+            raise PermissionDenied(_('Connection token reuse is disabled.'))
         expire_now = True
     requested_expire_now = expire_now
     try:
@@ -85,18 +96,10 @@ def get_connection_token_secret(token, serializer_factory, *, expire_now=True, p
     except Exception as error:
         record_connection_token_credential_audit(token, result='failed', error=error)
         raise
-    if account and account.secret_type == SecretType.SSH_CERTIFICATE:
-        certificate = sign_connection_token_ssh_certificate(token, public_key)
-        # The certificate is public material, but returning it through the
-        # existing account credential field keeps the component contract
-        # compact. Koko pairs it with the private key generated in memory.
-        account.secret = certificate['signed_key']
-        token.ssh_certificate = {
-            key: value for key, value in certificate.items()
-            if key != 'signed_key'
-        }
-
     serializer = serializer_factory(instance=token)
+    if getattr(account, 'secret_type', None) == SecretType.SSH_CERTIFICATE:
+        # Keep the per-connection certificate separate from template-managed credentials.
+        serializer.context['ssh_certificate'] = sign_connection_token_ssh_certificate(token, public_key)
 
     expire_now = requested_expire_now
     asset_type = token.asset.type
@@ -104,7 +107,7 @@ def get_connection_token_secret(token, serializer_factory, *, expire_now=True, p
     if asset_type in ['k8s', 'kubernetes']:
         expire_now = False
 
-    if native_svnc:
+    if native_svnc and not (file_ticket and token.is_reusable):
         token.expire()
     elif token.is_reusable and settings.CONNECTION_TOKEN_REUSABLE:
         logger.debug('Token is reusable, not expire now')

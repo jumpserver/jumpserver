@@ -1,4 +1,6 @@
-<html>
+{% load static %}
+<!doctype html>
+<html lang="en">
     <head>
         <title>Privacy Policy</title>
         <meta charset="UTF-8" />
@@ -10,10 +12,13 @@
                     sans-serif;
                 line-height: 1.7;
                 color: #333;
+                margin: 0;
+                background: #fff;
+            }
+            main {
                 max-width: 960px;
                 margin: 0 auto;
-                padding: 24px;
-                background: #fff;
+                padding: 0 clamp(16px, 5vw, 24px) 24px;
             }
             h2,
             h3 {
@@ -48,8 +53,12 @@
                 font-size: 13px;
             }
         </style>
+        <script src="{% static 'js/auth-theme.js' %}?v=2"></script>
+        {% include '_auth_stylesheet.html' with stylesheet='css/auth-theme.css' %}
     </head>
-    <body>
+    <body class="auth-legal-page auth-page-column">
+        {% include '_auth_header_with_theme_switcher.html' %}
+        <main>
         <h2>Privacy Policy</h2>
         <p><strong>Version:</strong></p>
         <h2 id="introduction">Introduction</h2>
@@ -141,5 +150,7 @@
         </ul>
         <p><strong>Release Date:</strong></p>
         <p><strong>Effective Date:</strong></p>
+        </main>
+        {% include '_auth_footer.html' %}
     </body>
 </html>

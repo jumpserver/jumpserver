@@ -17,7 +17,7 @@ from functools import wraps, cached_property
 from itertools import chain
 
 from bs4 import BeautifulSoup
-from markdownify import markdownify
+from markdownify import MarkdownConverter
 import psutil
 from django.conf import settings
 from django.templatetags.static import static
@@ -472,10 +472,9 @@ def is_macos():
     return platform.system() == 'Darwin'
 
 
-def convert_html_to_markdown(html_str, **options):
-    markdown = markdownify(html_str, **options)
-    markdown = markdown.replace('\n ', '\n')
-    return markdown
+def convert_html_to_markdown(html_str, *, converter_class=MarkdownConverter, **options):
+    markdown = converter_class(**options).convert(html_str)
+    return markdown.replace('\n ', '\n')
 
 
 def convert_html_to_text(html_str, body_width=90):

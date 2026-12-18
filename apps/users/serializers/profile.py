@@ -214,13 +214,18 @@ class UserPermsSerializer(serializers.Serializer):
         pass
 
 
+def _profile_password_field(*, confirmation: bool = False) -> EncryptedField:
+    return EncryptedField(
+        required=False, allow_blank=True, trim_whitespace=False, min_length=4, max_length=128,
+        label=_('Confirm password') if confirmation else _('New password'),
+    )
+
+
 class UserLockPasswordSerializer(serializers.Serializer):
     clear = serializers.BooleanField(write_only=True, required=False, default=False)
     has_password = serializers.SerializerMethodField(label=_('Configured'))
-    password = EncryptedField(required=False, allow_blank=True, min_length=4,
-                              trim_whitespace=False, label=_('New password'))
-    password_again = EncryptedField(required=False, allow_blank=True,
-                                    trim_whitespace=False, label=_('Confirm password'))
+    password = _profile_password_field()
+    password_again = _profile_password_field(confirmation=True)
 
     def get_has_password(self, obj):
         return Preference.objects.filter(user=self.context['request'].user, category='security',
@@ -254,14 +259,8 @@ class UserLockPasswordSerializer(serializers.Serializer):
 class UserFileEncryptionSerializer(serializers.Serializer):
     clear = serializers.BooleanField(write_only=True, required=False, default=False)
     has_secret_key = serializers.SerializerMethodField(label=_('Configured'))
-    secret_key = EncryptedField(
-        required=False, max_length=1024, write_only=True, allow_blank=True,
-        label=_('New password'),
-    )
-    secret_key_again = EncryptedField(
-        required=False, max_length=1024, write_only=True, allow_blank=True,
-        label=_('Confirm password'),
-    )
+    secret_key = _profile_password_field()
+    secret_key_again = _profile_password_field(confirmation=True)
 
     def get_has_secret_key(self, obj):
         return Preference.objects.filter(
