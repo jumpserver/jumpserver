@@ -168,7 +168,7 @@ class ServerPerformanceCheckUtil(object):
         if not self.terms_with_errors:
             return
         try:
-            ServerPerformanceMessage(self.terms_with_errors).publish()
+            ServerPerformanceMessage(self.terms_with_errors).publish_async()
         except Exception:
             if self._offline_notice_keys:
                 cache.delete_many(self._offline_notice_keys)

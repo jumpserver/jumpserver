@@ -27,7 +27,7 @@ def sync_ldap_user(category=User.Source.ldap.value):
     LDAPSyncUtil(category=category).perform_sync()
 
 
-def perform_import(category, util_server):
+def perform_import(category: str, util_server: LDAPServerUtil) -> None:
     start_time = time.time()
     time_start_display = local_now_display()
     logger.info(f"Start import {category} ldap user task")
@@ -60,7 +60,7 @@ def perform_import(category, util_server):
             'cost_time': end_time - start_time,
         }
         for user in recipient_list:
-            LDAPImportMessage(user, extra_kwargs).publish()
+            LDAPImportMessage(user, extra_kwargs).publish_async()
 
 
 @shared_task(
