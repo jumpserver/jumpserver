@@ -49,6 +49,14 @@ class AccessKeyCreateApiTests(APITestCase):
         key = AccessKey.objects.get(pk=response.data['id'])
         self.assertFalse(key.is_active)
 
+    def test_create_form_request_with_format_query_uses_create_serializer(self) -> None:
+        response = self.client.post(f'{self.url}?format=json', {}, format='multipart')
+
+        self.assertEqual(response.status_code, 201, response.data)
+        key = AccessKey.objects.get(pk=response.data['id'])
+        self.assertTrue(key.is_active)
+        self.assertEqual(response.data['secret'], key.secret)
+
     def test_create_generates_secret_server_side(self) -> None:
         response = self.client.post(self.url, {'secret': 'client-chosen'}, format='json')
 

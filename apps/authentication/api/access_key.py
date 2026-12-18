@@ -34,6 +34,11 @@ class AccessKeyViewSet(JMSModelViewSet):
             ]
         return super().get_permissions()
 
+    def get_serializer_class(self) -> type[serializers.BaseSerializer]:
+        if self.action == 'create':
+            return AccessKeyCreateSerializer
+        return super().get_serializer_class()
+
     def perform_create(self, serializer: serializers.BaseSerializer) -> AccessKey:
         user = self.request.user
         if user.access_keys.count() >= 10:
