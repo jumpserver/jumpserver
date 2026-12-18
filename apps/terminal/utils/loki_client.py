@@ -1,8 +1,12 @@
 import urllib.parse
 
+from typing import Any
+
 import requests
 from django.conf import settings
 from websockets.sync.client import connect as ws_connect
+
+from common.sdk.http import request_with_timeout
 
 
 def get_loki_client():
@@ -19,7 +23,7 @@ class LokiClient(object):
     def __init__(self, base_url: str):
         self.base_url = base_url.rstrip('/')
 
-    def query_range(self, query, start, end, limit=100):
+    def query_range(self, query: str, start: int | str, end: int | str, limit: int = 100) -> dict[str, Any]:
         params = {
             'query': query,
             'start': start,
@@ -27,7 +31,7 @@ class LokiClient(object):
             'limit': limit,
         }
         url = f"{self.base_url}{self.query_range_url}"
-        response = requests.get(url, params=params)
+        response = request_with_timeout(requests.get, url, params=params, timeout=(5, 30))
         if response.status_code != 200:
             raise Exception(response.text)
         return response.json()

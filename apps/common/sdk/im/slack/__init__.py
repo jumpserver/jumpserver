@@ -1,11 +1,13 @@
 from html import escape
+from typing import Any
 
 import mistune
-import requests
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import APIException
 
+from common.sdk.http import HTTPTimeout
+from common.sdk.im.mixin import RequestMixin
 from common.utils.common import get_logger
 from jumpserver.utils import get_current_request
 from users.utils import construct_user_email, flatten_dict, map_attributes
@@ -57,8 +59,12 @@ class SlackRenderer(mistune.HTMLRenderer):
         return '\n'
 
 
-class SlackRequests:
-    def __init__(self, client_id=None, client_secret=None, bot_token=None):
+class SlackRequests(RequestMixin):
+    def __init__(
+        self, client_id: str | None = None, client_secret: str | None = None,
+        bot_token: str | None = None, timeout: HTTPTimeout | None = None,
+    ) -> None:
+        self.timeout = timeout
         self._client_id = client_id
         self._client_secret = client_secret
         self._bot_token = bot_token
@@ -71,12 +77,14 @@ class SlackRequests:
         if with_bot_token:
             headers.update({'Authorization': f'Bearer {self._bot_token}'})
 
-    def request(self, method, url, with_bot_token=True, with_access_token=False, **kwargs):
+    def request(
+        self, method: str, url: str, with_bot_token: bool = True, with_access_token: bool = False,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
         headers = kwargs.pop('headers', {})
         self.add_token(headers, with_bot_token=with_bot_token, with_access_token=with_access_token)
 
-        func_handler = getattr(requests, method, requests.get)
-        data = func_handler(url, headers=headers, **kwargs).json()
+        data = self.http_request(method, url, headers=headers, **kwargs).json()
         if not data.get('ok'):
             raise APIException(
                 detail=data.get('error', _('Unknown error occur'))
@@ -99,9 +107,12 @@ class SlackRequests:
 
 class Slack:
 
-    def __init__(self, client_id=None, client_secret=None, bot_token=None, **kwargs):
+    def __init__(
+        self, client_id: str | None = None, client_secret: str | None = None,
+        bot_token: str | None = None, timeout: HTTPTimeout | None = None, **kwargs: Any,
+    ) -> None:
         self._client = SlackRequests(
-            client_id=client_id, client_secret=client_secret, bot_token=bot_token
+            client_id=client_id, client_secret=client_secret, bot_token=bot_token, timeout=timeout
         )
         self.markdown = mistune.Markdown(renderer=SlackRenderer())
 
