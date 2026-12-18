@@ -3,7 +3,7 @@ import time
 from collections import defaultdict
 
 from django.conf import settings
-from django.db.models import F
+from django.db.models import F, QuerySet
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
@@ -150,14 +150,15 @@ class AccountBackupHandler:
         self.execution = execution
         self.name = self.execution.snapshot.get('name', '-')
 
-    def get_accounts(self):
+    def get_accounts(self) -> QuerySet[Account]:
         # TODO 可以优化一下查询 在账号上做 category 的缓存 避免数据量大时连表操作
         types = self.execution.snapshot.get('types', [])
         self.manager.summary['total_types'] = len(types)
         qs = Account.objects.filter(
             asset__platform__type__in=types
         ).annotate(type=F('asset__platform__type'))
-        return qs
+        qs = AccountSecretSerializer.setup_eager_loading(qs)
+        return AccountSecretSerializer.setup_eager_labels(qs)
 
     def create_excel(self, section='complete'):
         from xlsxwriter import Workbook
