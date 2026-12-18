@@ -16,6 +16,14 @@ class TicketPlugin:
     custom_form = False
     actions = {}
     resource_serializer = None
+    schema_version = 1
+
+    def upgrade_form_data(self, data, version):
+        """Plugins can migrate older saved parameters before current fields are read."""
+        if version > self.schema_version:
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({'request_data': gettext('This form requires a newer version of JumpServer.')})
+        return data
 
     def resources_pending(self, data):
         return False

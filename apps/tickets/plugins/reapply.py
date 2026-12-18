@@ -47,44 +47,47 @@ class Reapply(TicketAction):
         if ticket.type == 'apply_asset':
             from .apply_asset.reapply import ReapplyAsset
             return ReapplyAsset().execute(ticket, request, kind='reapply')
-        plugin = get_ticket_plugin(ticket.type)
-        serializer = plugin.get_request_serializer(context={'request': request, 'org_id': ticket.org_id})
         instance = getattr(ticket, 'workflow_instance', None)
         original = instance.context.get('request', ticket.request_data) if instance else ticket.request_data
-        data = {name: deepcopy(original[name]) for name, field in serializer.fields.items()
-                if name in original and not field.read_only and name != 'files'}
-        resources, warnings = {}, []
-        for name, field in serializer.fields.items():
-            if name not in data or field.style.get('resource') not in ('asset', 'session'):
-                continue
-            try:
-                value = field.run_validation(data[name])
-                getattr(serializer, f'validate_{name}')(value)
-                if field.style['resource'] == 'asset':
-                    from assets.models import Asset
-                    obj = Asset.objects.get(pk=value, org_id=ticket.org_id)
-                    if not obj.is_active:
-                        raise ValidationError(gettext('Inactive asset.'))
-                    option = {'id': str(value), 'name': obj.name, 'address': obj.address}
-                else:
-                    obj = serializer.get_sessions().filter(pk=value, has_replay=True).first()
-                    if not obj:
-                        raise ValidationError(gettext('Recording unavailable.'))
-                    option = {'id': str(value), 'asset': obj.asset, 'account': obj.account,
-                              'user': obj.user, 'date_start': obj.date_start.isoformat()}
-                resources[name] = [option]
-            except ValidationError:
-                data.pop(name)
-                warnings.append(name)
-        if 'accounts' in data:
-            names = serializer.account_options(data['asset']) if data.get('asset') else []
-            selected = [name for name in data['accounts'] if name in names]
-            if selected != data['accounts']:
-                warnings.append('accounts')
-            data['accounts'] = selected
         return Response({
             'source_ticket': source_info(ticket), 'type': ticket.type,
             'title': ticket.title, 'comment': ticket.comment, 'org_id': ticket.org_id,
             'workflow_id': str(ticket.workflow_id) if ticket.workflow_id else '',
-            'request_data': data, 'resources': resources, 'warnings': warnings,
+            **prefill_request(get_ticket_plugin(ticket.type), original, request, ticket.org_id),
         })
+
+
+def prefill_request(plugin, original, request, org_id):
+    serializer = plugin.get_request_serializer(context={'request': request, 'org_id': org_id})
+    data = {name: deepcopy(original[name]) for name, field in serializer.fields.items()
+            if name in original and not field.read_only and name != 'files'}
+    resources, warnings = {}, []
+    for name, field in serializer.fields.items():
+        if name not in data or field.style.get('resource') not in ('asset', 'session'):
+            continue
+        try:
+            value = field.run_validation(data[name])
+            getattr(serializer, f'validate_{name}')(value)
+            if field.style['resource'] == 'asset':
+                from assets.models import Asset
+                obj = Asset.objects.filter(pk=value, org_id=org_id, is_active=True).first()
+                if not obj:
+                    raise ValidationError(gettext('Inactive asset.'))
+                option = {'id': str(value), 'name': obj.name, 'address': obj.address}
+            else:
+                obj = serializer.get_sessions().filter(pk=value, has_replay=True).first()
+                if not obj:
+                    raise ValidationError(gettext('Recording unavailable.'))
+                option = {'id': str(value), 'asset': obj.asset, 'account': obj.account,
+                          'user': obj.user, 'date_start': obj.date_start.isoformat()}
+            resources[name] = [option]
+        except ValidationError:
+            data.pop(name)
+            warnings.append(name)
+    if 'accounts' in data:
+        names = serializer.account_options(data['asset']) if data.get('asset') else []
+        selected = [name for name in data['accounts'] if name in names]
+        if selected != data['accounts']:
+            warnings.append('accounts')
+        data['accounts'] = selected
+    return {'request_data': data, 'resources': resources, 'warnings': warnings}

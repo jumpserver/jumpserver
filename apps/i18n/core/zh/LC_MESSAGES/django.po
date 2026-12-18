@@ -1115,6 +1115,38 @@ msgstr "邮箱"
 msgid "SFTP"
 msgstr "SFTP"
 
+#: tickets/models/ticket_form.py:14
+msgid "Draft"
+msgstr "草稿"
+
+#: tickets/models/ticket_form.py:32
+msgid "Ticket form"
+msgstr "工单表单"
+
+#: tickets/plugins/base.py:25
+msgid "This form requires a newer version of JumpServer."
+msgstr "此表单需要更新版本的 JumpServer 才能打开。"
+
+#: tickets/serializers/plugin.py:71
+msgid "This draft is no longer available."
+msgstr "此草稿已不可用。"
+
+#: tickets/serializers/plugin.py:75
+msgid "The source ticket does not match the draft."
+msgstr "来源工单与草稿不匹配。"
+
+#: tickets/serializers/ticket_form.py:56
+msgid "This saved form has changed. Reopen it before trying again."
+msgstr "表单已变更，请重新打开后再试。"
+
+#: tickets/serializers/ticket_form.py:93
+msgid "This field cannot be changed."
+msgstr "此字段不能修改。"
+
+#: tickets/serializers/ticket_form.py:97
+msgid "Enter a template name."
+msgstr "请输入模板名称。"
+
 #: accounts/const/automation.py:115
 #: accounts/models/automations/connectivity.py:19
 #: accounts/models/credential.py:334

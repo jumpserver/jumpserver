@@ -149,6 +149,7 @@ class TicketViewSet(ReportExportMixin, CommonApiMixin, viewsets.ModelViewSet):
         records = []
         try:
             with transaction.atomic():
+                draft = serializer.lock_draft()
                 instance = serializer.save()
                 instance.save(update_fields=['applicant'])
                 instance.open()
@@ -158,6 +159,8 @@ class TicketViewSet(ReportExportMixin, CommonApiMixin, viewsets.ModelViewSet):
                                                   org_id=instance.org_id)
                         records.append(record)
                         save_attachment(record, upload)
+                if draft:
+                    draft.delete()
         except BaseException:
             # Database rollback does not remove files written to shared storage.
             for record in records:
