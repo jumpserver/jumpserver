@@ -24020,6 +24020,16 @@ msgstr "Importación de licencia exitosa"
 msgid "Invalid license"
 msgstr "Licencia no válida"
 
+#: tickets/chat/cards.py:30
+msgctxt "Ticket approval status"
+msgid "Rejected"
+msgstr "Rechazado"
+
+#: tickets/chat/cards.py:32
+msgctxt "Ticket approval status"
+msgid "Expired"
+msgstr "Caducado"
+
 #, python-format
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""

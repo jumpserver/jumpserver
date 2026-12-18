@@ -23423,6 +23423,16 @@ msgstr "ライセンスのインポートに成功"
 msgid "Invalid license"
 msgstr "ライセンスが無効です"
 
+#: tickets/chat/cards.py:30
+msgctxt "Ticket approval status"
+msgid "Rejected"
+msgstr "却下済み"
+
+#: tickets/chat/cards.py:32
+msgctxt "Ticket approval status"
+msgid "Expired"
+msgstr "期限切れ"
+
 #, python-format
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""

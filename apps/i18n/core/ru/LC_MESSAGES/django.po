@@ -23772,6 +23772,16 @@ msgstr "Лицензия успешно импортирована"
 msgid "Invalid license"
 msgstr "Лицензия недействительна"
 
+#: tickets/chat/cards.py:30
+msgctxt "Ticket approval status"
+msgid "Rejected"
+msgstr "Отклонено"
+
+#: tickets/chat/cards.py:32
+msgctxt "Ticket approval status"
+msgid "Expired"
+msgstr "Срок действия истёк"
+
 #, python-format
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""

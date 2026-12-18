@@ -6,11 +6,11 @@ from django.db.models import TextChoices
 AUTH_SECRET_FIELDS = {
     'oidc': ('AUTH_OPENID_CLIENT_SECRET', 'AUTH_OPENID_PROVIDER_SIGNATURE_KEY'),
     'oauth2': ('AUTH_OAUTH2_CLIENT_SECRET',),
-    'wecom': ('WECOM_SECRET',),
+    'wecom': ('WECOM_SECRET', 'WECOM_BOT_SECRET'),
     'dingtalk': ('DINGTALK_APPSECRET',),
     'feishu': ('FEISHU_APP_SECRET',),
     'lark': ('LARK_APP_SECRET',),
-    'slack': ('SLACK_CLIENT_SECRET', 'SLACK_BOT_TOKEN'),
+    'slack': ('SLACK_CLIENT_SECRET', 'SLACK_BOT_TOKEN', 'SLACK_APP_TOKEN'),
     'radius': ('RADIUS_SECRET',),
     'ukey': ('AUTH_UKEY_DEFAULT_PIN', 'AUTH_UKEY_CA_KEY_PASS'),
 }

@@ -135,6 +135,15 @@ class TicketAppliedToAssigneeMessage(BaseTicketMessage):
         )
         return title
 
+    def get_backend_msg_mapper(self, backends: list) -> dict:
+        from .chat.channels import APP_FIELDS, fingerprint
+        messages = super().get_backend_msg_mapper(backends)
+        if self.task_id:
+            for channel, payload in messages.items():
+                if channel in APP_FIELDS and fingerprint(channel):
+                    messages[channel] = {**payload, 'approval_task_id': self.task_id}
+        return messages
+
     def get_ticket_approval_url(self, external=True):
         from tickets.plugins import get_ticket_plugin
         if not get_ticket_plugin(self.ticket.type).allow_direct_approval(self.ticket):

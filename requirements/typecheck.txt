@@ -1,5 +1,6 @@
 celery==5.6.0
 celery-types==0.26.0
+channels==4.3.2
 django==5.2.20
 django-filter==24.3
 django-private-storage==3.1.3
@@ -9,6 +10,8 @@ djangorestframework-bulk==0.2.1
 djangorestframework-stubs==3.16.9
 drf-spectacular==0.29.0
 geoip2==4.8.0
+protobuf>=5.29.6
 py-ip2region==3.0.6
 pyright==1.1.414
 requests==2.32.4
+websockets==11.0.3
