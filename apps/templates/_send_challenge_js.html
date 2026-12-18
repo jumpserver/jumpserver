@@ -3,7 +3,7 @@
 {% trans 'The verification code has been sent' as sent_message %}
 {% trans 'Please try again' as retry_message %}
 <script>
-    function requestChallengeCode(button, url, data) {
+    function requestChallengeCode(button, url, data, options) {
         if (button.disabled) return
         button.disabled = true
         const row = button.closest('.challenge-row')
@@ -46,6 +46,7 @@
                 notify('success', '{{ sent_message|escapejs }}')
             },
             error(text, response) {
+                if (options?.onError?.(response, text) === true) return
                 button.disabled = false
                 const message = response?.detail || response?.error || response?.msg
                 notify('error', message || '{{ retry_message|escapejs }}')
