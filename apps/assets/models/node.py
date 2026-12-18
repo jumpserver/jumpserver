@@ -6,6 +6,9 @@ import threading
 import time
 import uuid
 from collections import defaultdict, OrderedDict
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Any, ClassVar
 from weakref import WeakValueDictionary
 
 from django.core.cache import cache
@@ -84,6 +87,13 @@ class FamilyMixin:
     __all_children = None
     is_node = True
     child_mark: int
+    if TYPE_CHECKING:
+        key: str
+        pk: Any
+        _state: Any
+        _base_manager: ClassVar[Manager["Node"]]
+
+        def save(self, *args: Any, **kwargs: Any) -> None: ...
 
     @staticmethod
     def clean_children_keys(nodes_keys):
@@ -206,11 +216,22 @@ class FamilyMixin:
         max_key_last = max(children_keys_last) if children_keys_last else 1
         return max_key_last + 1
 
-    def get_next_child_key(self):
+    def get_next_child_key(self) -> str:
+        # child_mark only reserves the next key. Saving the whole node from
+        # here also rewrote every descendant path, which is quadratic in the
+        # number of siblings.
         child_mark = self.get_valid_child_mark()
-        key = "{}:{}".format(self.key, child_mark)
+        key = f'{self.key}:{child_mark}'
         self.child_mark = child_mark + 1
-        self.save()
+        updated = 0
+        if self.pk is not None:
+            updated = (
+                type(self)._base_manager.using(self._state.db)
+                .filter(pk=self.pk)
+                .update(child_mark=self.child_mark)
+            )
+        if not updated:
+            self.save()
         return key
 
     def get_next_child_preset_name(self):
@@ -755,8 +776,76 @@ class Node(JMSOrgBaseModel, SomeNodesMixin, FamilyMixin, NodeAssetsMixin):
             node.full_value = parent.full_value + '/' + node.value
         self.__class__.objects.bulk_update(nodes, ['full_value'])
 
-    def save(self, *args, **kwargs):
-        self.full_value = self.computed_full_value()
-        instance = super().save(*args, **kwargs)
-        self.update_child_full_value()
-        return instance
+    def _saved_path_components(
+        self,
+        update_fields: list[str] | None,
+        stored: tuple[Any, ...] | None,
+    ) -> tuple[str, str]:
+        # Partial saves must not rebuild full_value from unsaved path edits.
+        # A dirty `value` or `key` that is absent from update_fields stays in
+        # memory only; the stored row is what descendants will inherit.
+        value = self.value
+        key = self.key
+        if update_fields is not None and stored is not None:
+            if 'value' not in update_fields:
+                value = stored[1]
+            if 'key' not in update_fields:
+                key = stored[2]
+        return value, key
+
+    @contextmanager
+    def _using_path_fields(self, value: str, key: str) -> Iterator[None]:
+        saved = (self.value, self.key, self.parent_key)
+        self.value = value
+        self.key = key
+        self.parent_key = compute_parent_key(key)
+        try:
+            yield
+        finally:
+            self.value, self.key, self.parent_key = saved
+
+    def save(
+        self,
+        force_insert: bool | tuple[Any, ...] = False,
+        force_update: bool = False,
+        using: str | None = None,
+        update_fields: Iterable[str] | None = None,
+    ) -> None:
+        normalized_update_fields = (
+            list(update_fields) if update_fields is not None else None
+        )
+        path_fields = {'full_value', 'value', 'key'}
+        rebuild_path = normalized_update_fields is None or bool(
+            path_fields.intersection(normalized_update_fields)
+        )
+        is_insert = bool(force_insert) or (self._state.adding and not force_update)
+        stored_path: tuple[Any, ...] | None = None
+        if rebuild_path and not is_insert and self.pk is not None:
+            db = using or self._state.db
+            stored_path = (
+                type(self)._base_manager.using(db)
+                .filter(pk=self.pk)
+                .values_list('full_value', 'value', 'key')
+                .first()
+            )
+        previous_full_value = stored_path[0] if stored_path is not None else None
+        path_value, path_key = self._saved_path_components(
+            normalized_update_fields, stored_path,
+        )
+        if rebuild_path:
+            with self._using_path_fields(path_value, path_key):
+                self.full_value = self.computed_full_value()
+        if normalized_update_fields is not None:
+            if rebuild_path and 'full_value' not in normalized_update_fields:
+                normalized_update_fields.append('full_value')
+            if 'key' in normalized_update_fields and 'parent_key' not in normalized_update_fields:
+                normalized_update_fields.append('parent_key')
+        super().save(
+            force_insert=force_insert,
+            force_update=force_update,
+            using=using,
+            update_fields=normalized_update_fields,
+        )
+        if rebuild_path and not is_insert and previous_full_value != self.full_value:
+            with self._using_path_fields(path_value, path_key):
+                self.update_child_full_value()
