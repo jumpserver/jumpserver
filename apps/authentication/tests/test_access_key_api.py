@@ -35,6 +35,20 @@ class AccessKeyCreateApiTests(APITestCase):
         self.assertEqual(key.ip_group, ['*'])
         self.assertTrue(key.is_active)
 
+    def test_create_form_request_defaults_to_active(self) -> None:
+        response = self.client.post(self.url, {}, format='multipart')
+
+        self.assertEqual(response.status_code, 201, response.data)
+        key = AccessKey.objects.get(pk=response.data['id'])
+        self.assertTrue(key.is_active)
+
+    def test_create_form_request_honors_explicit_inactive(self) -> None:
+        response = self.client.post(self.url, {'is_active': 'false'}, format='multipart')
+
+        self.assertEqual(response.status_code, 201, response.data)
+        key = AccessKey.objects.get(pk=response.data['id'])
+        self.assertFalse(key.is_active)
+
     def test_create_generates_secret_server_side(self) -> None:
         response = self.client.post(self.url, {'secret': 'client-chosen'}, format='json')
 
