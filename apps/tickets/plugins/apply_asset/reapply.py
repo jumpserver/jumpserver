@@ -59,8 +59,7 @@ def source_info(ticket, user):
             'org_id': ticket.org_id, 'kind': reapply_kind(ticket, user)}
 
 
-def validate_reapplication(attrs, request, source_id):
-    ticket = source_ticket(source_id, request.user)
+def validate_saved_request(attrs, request, *, ticket=None):
     org_id = attrs['org_id']
     with tmp_to_org(org_id):
         assets = application_assets(request, org_id).filter(is_active=True)
@@ -72,25 +71,64 @@ def validate_reapplication(attrs, request, source_id):
             ids.update(str(pk) for pk in node.get_all_assets().values_list('pk', flat=True))
         if assets.filter(pk__in=ids).count() != len(ids):
             raise ValidationError({'apply_assets': gettext('Select active assets currently available for application.')})
-        if 'apply_protocols' not in data:
+        if ticket is not None and 'apply_protocols' not in data:
             instance = getattr(ticket, 'workflow_instance', None)
             protocols = source_protocols(ticket, instance.context.get('request', {}) if instance else {})
             if protocols:
                 data['apply_protocols'] = protocols
-        if 'apply_protocols' in data:
+        if 'apply_protocols' in data or data.get('apply_nodes'):
             available = resource_availability(get_ticket_plugin('apply_asset'), request, org_id, data)
-            validate_protocols(data['apply_protocols'], available['available_protocols'])
+            if 'apply_protocols' in data:
+                validate_protocols(data['apply_protocols'], available['available_protocols'])
         names = set(Account.objects.filter(asset_id__in=ids, is_active=True).values_list('username', flat=True))
         if any(name not in names and name not in ('@ALL', '@SPEC', '@USER', '@INPUT', '@ANON')
                for name in data.get('apply_accounts', [])):
             raise ValidationError({'apply_accounts': gettext('Select existing active accounts on the requested assets.')})
-        if request.user.pk != ticket.applicant_id and attrs['request_data']['apply_users'] != [str(request.user.pk)]:
-            raise PermissionDenied(gettext('A beneficiary can only renew access for themselves.'))
     if parse_datetime(attrs['request_data']['apply_date_expired']) <= timezone.now():
         raise ValidationError({'apply_date_expired': gettext('Select a future expiration time.')})
+
+
+def validate_reapplication(attrs, request, source_id):
+    ticket = source_ticket(source_id, request.user)
+    org_id = attrs['org_id']
+    validate_saved_request(attrs, request, ticket=ticket)
+    if request.user.pk != ticket.applicant_id and attrs['request_data']['apply_users'] != [str(request.user.pk)]:
+        raise PermissionDenied(gettext('A beneficiary can only renew access for themselves.'))
     attrs['meta'] = {'source_ticket': source_info(ticket, request.user)}
     if ticket.applicant_id == request.user.pk or org_id != ticket.org_id:
         attrs['meta']['source_ticket']['kind'] = 'reapply'
+
+
+def prefill_asset_resources(request, org_id, ids, selectors, users, warnings, *, saved_form=False):
+    assets = list(application_assets(request, org_id).filter(pk__in=ids, is_active=True).order_by('name', 'id'))
+    valid_ids = {str(asset.pk) for asset in assets}
+    if len(valid_ids) != len(set(ids)):
+        warnings['assets'] = len(set(ids) - valid_ids)
+    names = set(Account.objects.filter(
+        asset__in=assets, is_active=True, username__in=selectors,
+    ).values_list('username', flat=True))
+    names.update(('@USER', '@INPUT', '@ANON'))
+    if saved_form:
+        # A form stores the user's selection mode. Reapplication only reuses the approved snapshot.
+        names.update(('@ALL', '@SPEC'))
+    accounts = [name for name in selectors if name in names]
+    removed = set(selectors) - set(accounts) - {'@SPEC'}
+    if removed:
+        warnings['accounts'] = sorted(removed)
+    valid_users = []
+    if users and (users == [str(request.user.pk)] or
+                  'tickets.apply_assetforothers' in request.user.get_all_permissions()):
+        valid_users = list(available_users(org_id).filter(pk__in=users).values('id', 'name', 'username'))
+    if users and len(valid_users) != 1:
+        warnings['beneficiary'] = True
+        valid_users = []
+    resources = {
+        'apply_users': [str(user['id']) for user in valid_users],
+        'apply_assets': [str(asset.pk) for asset in assets], 'apply_nodes': [],
+        'apply_accounts': accounts,
+    }
+    options = [{'id': str(asset.pk), 'name': asset.name, 'address': asset.address} for asset in assets]
+    return resources, options, valid_users
 
 
 class ReapplyAsset(TicketAction):
@@ -118,24 +156,13 @@ class ReapplyAsset(TicketAction):
             ids = data.get('apply_assets', [])
             if data.get('apply_nodes'):
                 warnings['nodes'] = True
-        assets = list(application_assets(request, ticket.org_id).filter(pk__in=ids, is_active=True).order_by('name', 'id'))
-        valid_ids = {str(asset.pk) for asset in assets}
-        if len(valid_ids) != len(set(ids)):
-            warnings['assets'] = len(set(ids) - valid_ids)
         selectors = approved.get('account_selectors', data.get('apply_accounts', []))
-        names = set(Account.objects.filter(asset__in=assets, is_active=True).values_list('username', flat=True))
-        accounts = [name for name in selectors if name in names or name in ('@USER', '@INPUT', '@ANON')]
-        removed = set(selectors) - set(accounts) - {'@SPEC'}
-        if removed:
-            warnings['accounts'] = sorted(removed)
         users = data.get('apply_users') or [str(ticket.applicant_id)]
         if request.user.pk != ticket.applicant_id:
             users = [str(request.user.pk)]
-        valid_users = list(available_users(ticket.org_id).filter(pk__in=users).values('id', 'name', 'username'))
-        if len(valid_users) != 1 or (users != [str(request.user.pk)] and
-                                    'tickets.apply_assetforothers' not in user.get_all_permissions()):
-            warnings['beneficiary'] = True
-            valid_users = []
+        resources, assets, valid_users = prefill_asset_resources(
+            request, ticket.org_id, ids, selectors, users, warnings,
+        )
         start = timezone.now()
         if kind == 'renew':
             old_expiry = permission.date_expired if permission else parse_datetime(
@@ -156,9 +183,7 @@ class ReapplyAsset(TicketAction):
             'title': ticket.title, 'comment': ticket.comment, 'org_id': ticket.org_id,
             'workflow_id': str(ticket.workflow_id) if ticket.workflow_id else '',
             'request_data': {
-                'apply_users': [str(user['id']) for user in valid_users],
-                'apply_assets': [str(asset.pk) for asset in assets], 'apply_nodes': [],
-                'apply_accounts': accounts,
+                **resources,
                 **({'apply_protocols': protocols} if protocols else {}),
                 'apply_actions': [action['value'] for action in ActionChoicesField().to_representation(actions)],
                 'apply_date_start': start.isoformat(), 'apply_date_expired': (start + duration).isoformat(),
@@ -166,7 +191,7 @@ class ReapplyAsset(TicketAction):
                 **({'resource_description': data['resource_description']} if data.get('resource_description') else {}),
             },
             'warnings': warnings,
-            'assets': [{'id': str(asset.pk), 'name': asset.name, 'address': asset.address} for asset in assets],
+            'assets': assets,
             'users': valid_users,
         })
 
