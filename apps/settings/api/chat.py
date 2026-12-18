@@ -1,10 +1,11 @@
+import codecs
 import json
 import secrets
 from collections.abc import Iterable, Iterator, Mapping
 from itertools import chain
 from typing import TYPE_CHECKING, Any
 
-import httpx
+import httpx2
 from django.conf import settings
 from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
@@ -54,17 +55,16 @@ class ChatAIProviderMixin:
     def get_client(config: ChatAIConfig) -> 'OpenAI':
         import openai
 
-        tls = httpx.create_ssl_context(verify=not config['ignore_verify_certs'], trust_env=False)
+        tls = httpx2.create_ssl_context(verify=not config['ignore_verify_certs'], trust_env=False)
         proxy = config['proxy'] or None
         if proxy and proxy.lower().startswith('https://'):
-            proxy = httpx.Proxy(proxy, ssl_context=tls)
-        kwargs = {
-            'base_url': config['base_url'],
-            'api_key': config['api_key'].strip(),
-            'timeout': settings.CHAT_AI_MODEL_TIMEOUT,
-            'http_client': httpx.Client(proxy=proxy, verify=tls, trust_env=False),
-        }
-        return openai.OpenAI(**kwargs)
+            proxy = httpx2.Proxy(proxy, ssl_context=tls)
+        return openai.OpenAI(
+            base_url=config['base_url'],
+            api_key=config['api_key'].strip(),
+            timeout=settings.CHAT_AI_MODEL_TIMEOUT,
+            http_client=httpx2.Client(proxy=proxy, verify=tls, trust_env=False),
+        )
 
     @classmethod
     def get_error_response(cls, error: Exception) -> Response:
@@ -83,7 +83,7 @@ class ChatAIProviderMixin:
         if isinstance(error, openai.APIConnectionError):
             cause = str(error.__cause__ or error).lower()
             if any(word in cause for word in (
-                'certificate verify', 'certificate_verify', 'ssl',
+                'certificate verify', 'certificate_verify', 'certificate is not trusted', 'ssl',
             )):
                 return _(
                     'The model provider certificate verification failed. '
@@ -222,54 +222,40 @@ class ChatAITestingAPI(ChatAIProviderMixin, GenericAPIView):
 
     @staticmethod
     def events(stream: 'APIResponse') -> Iterator[dict]:
-        content_type = stream.headers.get('content-type', '').partition(';')[0]
-        if content_type.strip().lower() != 'text/event-stream':
-            raise ProbeError(_('The model provider did not return an event stream.'))
+        limit = 4 * 1024 * 1024
 
-        def lines() -> Iterator[bytes]:
-            # Bound the response before buffering even a single unterminated line.
+        def bounded_chunks() -> Iterator[bytes]:
+            # EventSource limits individual events and replaces invalid UTF-8.
+            # The probe also requires a bounded total and strictly valid UTF-8.
             size = 0
-            pending = bytearray()
-            after_cr = False
+            utf8 = codecs.getincrementaldecoder('utf-8')()
             for chunk in stream.iter_bytes():
-                if not chunk:
-                    continue
                 size += len(chunk)
-                if size > 4 * 1024 * 1024:
+                if size > limit:
                     raise ProbeError(_('The model test response was too large.'))
-                # A CRLF pair can straddle two network chunks.
-                if after_cr:
-                    chunk = chunk.removeprefix(b'\n')
-                after_cr = chunk.endswith(b'\r')
-                for part in chunk.splitlines(keepends=True):
-                    pending.extend(part)
-                    if part.endswith((b'\r', b'\n')):
-                        yield bytes(pending).rstrip(b'\r\n')
-                        pending.clear()
+                utf8.decode(chunk)
+                yield chunk
+            utf8.decode(b'', final=True)
 
-        # Only SSE data fields contribute to a model event. The SDK's high-level
-        # iterator hides [DONE], which we need to distinguish Chat completion from EOF.
-        fields = []
-        for line in lines():
-            if line:
-                if line.startswith(b'data:') or line == b'data':
-                    fields.append(line[5:].removeprefix(b' '))
-                continue
-            if not fields:
-                continue
-            payload = b'\n'.join(fields)
-            fields.clear()
-            if not payload:
-                continue
-            if payload.strip() == b'[DONE]':
-                return
-            try:
-                data = json.loads(payload.decode('utf-8'))
-            except (UnicodeDecodeError, json.JSONDecodeError) as error:
-                raise ProbeError(_('Invalid model stream event.')) from error
-            if not isinstance(data, dict) or data.get('error'):
-                raise ProbeError(_('Invalid model stream event.'))
-            yield data
+        # The SDK already decompresses iter_bytes(). Forward only the media type.
+        response = httpx2.Response(
+            stream.status_code, request=stream.http_request, content=bounded_chunks(),
+            headers={'content-type': stream.headers.get('content-type', '').partition(';')[0]},
+        )
+        try:
+            for event in httpx2.EventSource(response, max_event_size=limit):
+                if not event.data:
+                    continue
+                if event.data.strip() == '[DONE]':
+                    return
+                data = event.json()
+                if not isinstance(data, dict) or data.get('error'):
+                    raise ProbeError(_('Invalid model stream event.'))
+                yield data
+        except httpx2.SSEError as error:
+            raise ProbeError(_('The model provider did not return an event stream.')) from error
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            raise ProbeError(_('Invalid model stream event.')) from error
         raise ProbeError(_('The model stream ended unexpectedly.'))
 
     @classmethod
