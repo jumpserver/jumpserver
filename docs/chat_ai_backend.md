@@ -89,7 +89,8 @@ Core 保留以下设置：
 Lina 使用当前表单调用 Core 的 `POST /api/v1/settings/chatai/models/` 发现模型，
 调用 `POST /api/v1/settings/chatai/testing/` 测试连接。Core 独立访问模型服务。
 保存后，Kael 在下一次运行时通过 TerminalConfig 读取相同的设置，自行处理模型请求。
-两个组件都只使用显式配置的代理。更换服务地址或代理时，如有已保存的 API Key，需重新填写。
+两个组件都只使用显式配置的代理。启用内置 API、发现模型和测试连接时，API Key 必须非空。
+留空时沿用已保存的 API Key，更换服务地址或代理时需重新填写。iframe 模式和停用助手无需填写。
 跳过证书校验会失去对服务端身份的验证。
 
 自动模式优先使用 Responses API。地址以 `/chat/completions` 结尾或 Provider 明确为

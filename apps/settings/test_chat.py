@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import httpx
 from django.test import SimpleTestCase, override_settings
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
 
@@ -12,7 +13,7 @@ from settings.api.chat import ChatAIModelsAPI, ChatAITestingAPI
 
 @override_settings(
     CHAT_AI_ENABLED=True, CHAT_AI_METHOD='api', CHAT_AI_MODEL='m',
-    CHAT_AI_BASE_URL='https://provider.example/v1', CHAT_AI_API_KEY='',
+    CHAT_AI_BASE_URL='https://provider.example/v1', CHAT_AI_API_KEY='saved',
     CHAT_AI_PROVIDER='openai_compatible', CHAT_AI_API_TYPE='auto',
     CHAT_AI_PROXY='', CHAT_AI_IGNORE_VERIFY_CERTS=False,
 )
@@ -21,16 +22,27 @@ class ChatAIConnectionTests(SimpleTestCase):
         request = APIRequestFactory().post('/', draft, format='json')
         return view.post(view.initialize_request(request))
 
+    @override_settings(CHAT_AI_ENABLED=False, CHAT_AI_API_KEY=' ')
+    def test_missing_key_rejected_before_contacting_provider(self) -> None:
+        for view in (ChatAIModelsAPI(), ChatAITestingAPI()):
+            with self.subTest(view=type(view)), patch.object(view, 'get_client') as client:
+                with self.assertRaises(ValidationError) as error:
+                    self.request(view, CHAT_AI_API_KEY='')
+                self.assertIn('CHAT_AI_API_KEY', error.exception.detail)
+                client.assert_not_called()
+
     def test_model_discovery_uses_draft_tls_and_proxy(self) -> None:
+        models = httpx.Response(200, json={'data': []})
         with (
             patch.object(httpx.Client, '__init__', autospec=True, side_effect=httpx.Client.__init__) as init,
-            patch.object(httpx.HTTPTransport, 'handle_request', return_value=httpx.Response(200, json={'data': []})),
+            patch.object(httpx.HTTPTransport, 'handle_request', return_value=models) as send,
         ):
             response = self.request(
                 ChatAIModelsAPI(), CHAT_AI_PROXY='https://proxy.example:8443',
-                CHAT_AI_IGNORE_VERIFY_CERTS=True,
+                CHAT_AI_IGNORE_VERIFY_CERTS=True, CHAT_AI_API_KEY='new',
             )
         self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(send.call_args.args[0].headers['Authorization'], 'Bearer new')
         options = init.call_args.kwargs
         self.assertFalse(options['trust_env'])
         self.assertEqual(options['verify'].verify_mode, ssl.CERT_NONE)
@@ -39,6 +51,7 @@ class ChatAIConnectionTests(SimpleTestCase):
     def test_auto_prefers_responses(self) -> None:
         def reply(request: httpx.Request) -> httpx.Response:
             self.assertEqual(request.url.path, '/v1/responses')
+            self.assertEqual(request.headers['Authorization'], 'Bearer saved')
             body = json.loads(request.content)
             events = []
             if len(body['input']) == 1:
@@ -62,7 +75,7 @@ class ChatAIConnectionTests(SimpleTestCase):
             return httpx.Response(200, headers={'Content-Type': 'text/event-stream'}, text=stream)
 
         with patch.object(httpx.HTTPTransport, 'handle_request', side_effect=reply) as send:
-            response = self.request(ChatAITestingAPI())
+            response = self.request(ChatAITestingAPI(), CHAT_AI_API_KEY='')
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['api_type'], 'responses')
         self.assertEqual(send.call_count, 2)
@@ -92,6 +105,8 @@ class ChatAIConnectionTests(SimpleTestCase):
                 nonce = json.loads(messages[-1]['content'])['result']['nonce']
                 choices = [{'delta': {'content': nonce}, 'finish_reason': 'stop'}]
             events = [json.dumps({'choices': [choice]}) for choice in choices]
+            if mixed and len(messages) == 1:
+                events.insert(0, json.dumps({'type': 'response.created'}))
             stream = ': ping\n\n' + ''.join(f'data: {event}\n\n' for event in [*events, '[DONE]'])
             return httpx.Response(200, headers={'Content-Type': 'text/event-stream'}, text=stream)
 
@@ -111,11 +126,23 @@ class ChatAIConnectionTests(SimpleTestCase):
                 self.assertEqual(response.data['api_type'], 'responses' if mixed else 'chat_completions')
                 self.assertEqual(paths, expected)
 
+    def test_chat_requires_done_even_after_finish_reason(self) -> None:
+        chunk = {'choices': [{'delta': {'tool_calls': [{'id': 'c', 'function': {
+            'name': 'get_jumpserver_health_check_nonce', 'arguments': '{}',
+        }}]}, 'finish_reason': 'tool_calls'}]}
+        truncated = httpx.Response(200, headers={'Content-Type': 'text/event-stream'},
+                                   text=f'data: {json.dumps(chunk)}\n\n')
+        with patch.object(httpx.HTTPTransport, 'handle_request', return_value=truncated) as send:
+            response = self.request(ChatAITestingAPI(), CHAT_AI_API_TYPE='chat_completions')
+        self.assertEqual(response.status_code, 400)
+        send.assert_called_once()
+
     def test_no_fallback_for_forced_responses_or_model_errors(self) -> None:
         for mode, status, code in (
             ('responses', 404, 'unsupported_endpoint'),
             ('auto', 404, 'model_not_found'),
             ('auto', 400, 'invalid_request'),
+            ('auto', 401, 'invalid_api_key'),
         ):
             error = httpx.Response(status, json={'error': {'code': code, 'message': 'private key'}})
             with (

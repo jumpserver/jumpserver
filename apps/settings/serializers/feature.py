@@ -475,12 +475,18 @@ class ChatAISettingSerializer(serializers.Serializer):
     )
 
     def validate(self, attrs: dict) -> dict:
+        if 'CHAT_AI_API_KEY' in attrs:
+            attrs['CHAT_AI_API_KEY'] = attrs['CHAT_AI_API_KEY'].strip()
         validate_secret_destination(
             attrs, 'CHAT_AI_API_KEY', ('CHAT_AI_BASE_URL', 'CHAT_AI_PROXY')
         )
         enabled = attrs.get('CHAT_AI_ENABLED', settings.CHAT_AI_ENABLED)
         method = attrs.get('CHAT_AI_METHOD', settings.CHAT_AI_METHOD)
-        if not enabled:
+        # Discovery and connection tests always use the built-in provider, even
+        # when the saved assistant is disabled or uses an iframe.
+        if self.context.get('check_provider'):
+            method = 'api'
+        elif not enabled:
             return attrs
 
         field_name = (
@@ -498,6 +504,12 @@ class ChatAISettingSerializer(serializers.Serializer):
                 raise serializers.ValidationError({
                     field_name: exc.detail
                 }) from exc
+        if method == 'api':
+            saved_key = (self.instance or {}).get('CHAT_AI_API_KEY', settings.CHAT_AI_API_KEY)
+            if not (attrs.get('CHAT_AI_API_KEY') or saved_key or '').strip():
+                raise serializers.ValidationError({
+                    'CHAT_AI_API_KEY': self.fields['CHAT_AI_API_KEY'].error_messages['required']
+                })
         return attrs
 
 

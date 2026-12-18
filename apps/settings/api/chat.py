@@ -1,7 +1,6 @@
 import json
-import re
 import secrets
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from itertools import chain
 from typing import TYPE_CHECKING, Any
 
@@ -10,7 +9,6 @@ from django.conf import settings
 from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
 from rest_framework.generics import GenericAPIView
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -20,8 +18,8 @@ from ..models import ChatAIConfig, get_chat_ai_config
 
 if TYPE_CHECKING:
     from openai import APIResponse, APIStatusError, OpenAI
-    from openai.types.chat import ChatCompletionMessageParam, ChatCompletionToolParam
-    from openai.types.responses import ResponseInputParam, ToolParam
+    from openai.types.chat import ChatCompletionMessageFunctionToolCallParam, ChatCompletionMessageParam
+    from openai.types.responses import ResponseInputParam
     from openai.types.shared_params import FunctionDefinition
 
 
@@ -36,12 +34,10 @@ class ChatAIProviderMixin:
     }
 
     def get_config(self, request: Request) -> ChatAIConfig:
-        serializer = self.serializer_class(data=request.data, partial=True)
+        serializer = self.serializer_class(data=request.data, partial=True, context={'check_provider': True})
         serializer.is_valid(raise_exception=True)
         config = get_chat_ai_config(serializer.validated_data)
         base_url = config['base_url'].rstrip('/')
-        if not base_url:
-            raise ValidationError({'CHAT_AI_BASE_URL': _('Enter a valid HTTP or HTTPS URL.')})
         if config['api_type'] == 'auto' and (
             base_url.endswith('/chat/completions') or
             settings.CHAT_AI_PROVIDER.lower() == 'chat_completions'
@@ -64,19 +60,15 @@ class ChatAIProviderMixin:
             proxy = httpx.Proxy(proxy, ssl_context=tls)
         kwargs = {
             'base_url': config['base_url'],
-            'api_key': config['api_key'] or 'not-required',
+            'api_key': config['api_key'].strip(),
             'timeout': settings.CHAT_AI_MODEL_TIMEOUT,
             'http_client': httpx.Client(proxy=proxy, verify=tls, trust_env=False),
         }
         return openai.OpenAI(**kwargs)
 
     @classmethod
-    def get_error_response(cls, error):
-        detail = cls.get_error_detail(error)
-        return Response(
-            status=status.HTTP_400_BAD_REQUEST,
-            data={'detail': detail},
-        )
+    def get_error_response(cls, error: Exception) -> Response:
+        return Response({'detail': cls.get_error_detail(error)}, status=status.HTTP_400_BAD_REQUEST)
 
     @classmethod
     def get_error_detail(cls, error: Exception) -> str | Promise:
@@ -116,14 +108,8 @@ class ChatAIProviderMixin:
             )
 
         if isinstance(error, openai.APIStatusError):
-            provider_detail, error_code, error_type = cls.get_provider_error(error)
-            fingerprint = ' '.join(filter(None, (
-                error_code,
-                error_type,
-                provider_detail,
-            ))).lower()
-            status_code = getattr(error, 'status_code', None)
-
+            status_code = error.status_code
+            fingerprint = f'{error.code} {error.type} {cls.provider_message(error)}'.lower()
             if status_code == 402 or any(word in fingerprint for word in (
                 'insufficient balance', 'insufficient_balance',
                 'insufficient quota', 'insufficient_quota',
@@ -162,14 +148,12 @@ class ChatAIProviderMixin:
                     'The model provider request limit was exceeded. Please try '
                     'again later.'
                 )
-            if status_code and status_code >= 500:
+            if status_code >= 500:
                 return _(
                     'The model provider service is temporarily unavailable. '
                     'Please try again later.'
                 )
-            return _('Model provider request failed (HTTP {status_code}).').format(
-                status_code=status_code or '-',
-            )
+            return _('Model provider request failed (HTTP {status_code}).').format(status_code=status_code)
 
         # Provider bodies and transport exceptions can echo credentials.
         if isinstance(error, ProbeError):
@@ -177,48 +161,41 @@ class ChatAIProviderMixin:
         return _('Unable to connect to the model provider')
 
     @staticmethod
-    def get_provider_error(error):
-        body = getattr(error, 'body', None)
-        if isinstance(body, dict):
-            body = body.get('error', body)
-            if isinstance(body, dict):
-                detail = str(body.get('message') or '').strip()
-                code = str(body.get('code') or '').strip()
-                error_type = str(body.get('type') or '').strip()
-                return detail, code, error_type
-            if body:
-                return str(body).strip(), '', ''
-
-        message = str(getattr(error, 'message', '') or '').strip()
-        message = re.sub(r'^Error code:\s*\d+\s*-\s*', '', message)
-        if message.startswith(('{', '[')):
-            message = ''
-        return message, '', ''
+    def provider_message(error: 'APIStatusError') -> str:
+        # The SDK unwraps error.message. Some providers return plain text or detail.
+        message = error.body
+        if isinstance(message, dict):
+            message = message.get('message') or message.get('detail')
+        return str(message or '')[:32768]
 
 
 class ChatAIModelsAPI(ChatAIProviderMixin, GenericAPIView):
-    def post(self, request):
+    def post(self, request: Request) -> Response:
         config = self.get_config(request)
-        client = None
         try:
-            client = self.get_client(config)
-            response = client.models.list()
-            model_ids = sorted({
-                str(item.id) for item in response.data
-                if getattr(item, 'id', None)
-            })
+            with self.get_client(config) as client:
+                model_ids = sorted({
+                    str(item.id) for item in client.models.list().data if getattr(item, 'id', None)
+                })
         except Exception as error:
             return self.get_error_response(error)
-        finally:
-            if client is not None:
-                client.close()
 
         models = [{'id': model_id, 'label': model_id} for model_id in model_ids]
         return Response({'count': len(models), 'models': models})
 
 
 class ChatAITestingAPI(ChatAIProviderMixin, GenericAPIView):
-    tool_name = 'get_jumpserver_health_check_nonce'
+    prompt = (
+        'Call get_jumpserver_health_check_nonce exactly once with no arguments to obtain the '
+        'JumpServer health-check nonce. Do not answer without calling it. After receiving the '
+        'tool result, reply with only the exact value of result.nonce, without any other text, '
+        'quotes, or formatting.'
+    )
+    function: 'FunctionDefinition' = {
+        'name': 'get_jumpserver_health_check_nonce',
+        'description': 'Return the private nonce required to complete the JumpServer model capability test.',
+        'parameters': {'type': 'object', 'properties': {}, 'required': [], 'additionalProperties': False},
+    }
 
     @classmethod
     def unsupported_endpoint(cls, error: 'APIStatusError') -> bool:
@@ -227,9 +204,8 @@ class ChatAITestingAPI(ChatAIProviderMixin, GenericAPIView):
             return True
         if error.status_code not in (400, 404, 422):
             return False
-        message, code, _type = cls.get_provider_error(error)
-        code = code.lower()
-        message = (message or error.response.text[:32768]).lower()
+        code = str(error.code or '').lower()
+        message = cls.provider_message(error).lower()
         if code in ('model_not_found', 'response_not_found', 'previous_response_not_found', 'context_length_exceeded'):
             return False
         if code in ('unsupported_endpoint', 'unsupported_api', 'endpoint_not_supported'):
@@ -245,55 +221,71 @@ class ChatAITestingAPI(ChatAIProviderMixin, GenericAPIView):
         return error.status_code == 404 and 'model' not in code + message and 'previous_response' not in message
 
     @staticmethod
-    def events(stream: 'APIResponse') -> Iterator[dict | None]:
-        # Decode SSE before picking a schema. Some Responses routes return Chat
-        # chunks with HTTP 200. Preserve [DONE] to detect truncated Chat streams.
-        content_type = stream.headers.get('content-type', '').split(';', 1)[0]
+    def events(stream: 'APIResponse') -> Iterator[dict]:
+        # The SDK's high-level iterator hides [DONE], making a truncated Chat
+        # stream indistinguishable from a successful one. Use its SSE decoder.
+        from openai._streaming import SSEDecoder
+
+        content_type = stream.headers.get('content-type', '').partition(';')[0]
         if content_type.strip().lower() != 'text/event-stream':
             raise ProbeError(_('The model provider did not return an event stream.'))
-        data = []
-        size = 0
-        for line in stream.iter_lines():
-            size += len(line) + 1
-            if size > 4 * 1024 * 1024:
-                raise ProbeError(_('The model test response was too large.'))
-            if line.startswith('data:'):
-                data.append(line[5:].lstrip(' '))
-            elif not line and data:
-                payload = '\n'.join(data).strip()
-                data.clear()
-                if payload == '[DONE]':
-                    yield None
-                    return
-                if payload:
-                    event = json.loads(payload)
-                    if not isinstance(event, dict):
-                        raise ProbeError(_('Invalid model stream event.'))
-                    yield event
+
+        def chunks() -> Iterator[bytes]:
+            size = 0
+            for chunk in stream.iter_bytes():
+                size += len(chunk)
+                if size > 4 * 1024 * 1024:
+                    raise ProbeError(_('The model test response was too large.'))
+                yield chunk
+
+        for event in SSEDecoder().iter_bytes(chunks()):
+            if not event.data:
+                continue
+            if event.data.strip() == '[DONE]':
+                return
+            try:
+                data = event.json()
+            except json.JSONDecodeError as error:
+                raise ProbeError(_('Invalid model stream event.')) from error
+            if not isinstance(data, dict) or data.get('error'):
+                raise ProbeError(_('Invalid model stream event.'))
+            yield data
+        raise ProbeError(_('The model stream ended unexpectedly.'))
 
     @classmethod
     def stream_response(
-        cls, client: 'OpenAI', model: str, inputs: 'ResponseInputParam',
-        tools: list['ToolParam'], detect_chat: bool,
+        cls, client: 'OpenAI', model: str, inputs: 'ResponseInputParam', detect_chat: bool,
     ) -> tuple[list[dict], str]:
         output = {}
         text_deltas = {}
         argument_deltas = {}
         completed = None
         with client.responses.with_streaming_response.create(
-            model=model, input=inputs, tools=tools, stream=True, store=False,
+            model=model, input=inputs, stream=True, store=False,
+            tools=[{
+                'type': 'function', 'strict': False, 'name': cls.function['name'],
+                'description': cls.function.get('description'), 'parameters': cls.function.get('parameters'),
+            }],
             include=['reasoning.encrypted_content'],
         ) as stream:
             events = cls.events(stream)
-            for index, event in enumerate(events):
-                if event is None:
-                    break
-                if detect_chat and index == 0 and (
-                    'choices' in event or event.get('object') == 'chat.completion.chunk'
-                ):
-                    return cls.chat_output(chain([event], events))
+            for event in events:
                 kind = event.get('type')
-                if kind in ('error', 'response.failed', 'response.incomplete') or event.get('error'):
+                if kind in ('response.created', 'response.in_progress'):
+                    continue
+                if detect_chat and ('choices' in event or event.get('object') == 'chat.completion.chunk'):
+                    # Only mixed endpoints need a Chat result in Responses input format.
+                    text, call = cls.chat_output(chain([event], events))
+                    items = []
+                    if text:
+                        items.append({'type': 'message', 'role': 'assistant', 'content': [
+                            {'type': 'output_text', 'text': text},
+                        ]})
+                    if call:
+                        items.append({'type': 'function_call', 'call_id': call['id'], **call['function']})
+                    return items, text
+                detect_chat = False
+                if kind in ('error', 'response.failed', 'response.incomplete'):
                     raise ProbeError(_('The Responses API stream failed.'))
                 if kind == 'response.output_item.done':
                     output[event['output_index']] = event['item']
@@ -340,38 +332,25 @@ class ChatAITestingAPI(ChatAIProviderMixin, GenericAPIView):
     @classmethod
     def stream_chat(
         cls, client: 'OpenAI', model: str, messages: list['ChatCompletionMessageParam'],
-        tools: list['ChatCompletionToolParam'],
-    ) -> tuple[list[dict], str]:
+    ) -> tuple[str, 'ChatCompletionMessageFunctionToolCallParam | None']:
         with client.chat.completions.with_streaming_response.create(
-            model=model, messages=messages, tools=tools, stream=True,
-            stream_options={'include_usage': True},
+            model=model, messages=messages, tools=[{'type': 'function', 'function': cls.function}],
+            stream=True, stream_options={'include_usage': True},
         ) as stream:
             return cls.chat_output(cls.events(stream))
 
     @staticmethod
-    def chat_output(events: Iterable[dict | None]) -> tuple[list[dict], str]:
+    def chat_output(events: Iterable[dict]) -> tuple[str, 'ChatCompletionMessageFunctionToolCallParam | None']:
+        # The probe expects a single choice and at most one function call.
         invalid = _('The Chat Completions stream was invalid or incomplete.')
-        text = ''
-        call = {}
+        text = name = arguments = ''
+        call_id = None
         finish = None
         for chunk in events:
-            if chunk is None:
-                if finish == 'stop' or (finish == 'tool_calls' and call):
-                    output = []
-                    if text:
-                        output.append({'type': 'message', 'role': 'assistant', 'content': [
-                            {'type': 'output_text', 'text': text},
-                        ]})
-                    if call:
-                        output.append(call)
-                    return output, text
-                break
             choices = chunk.get('choices')
-            if chunk.get('error') or (choices is None and not chunk.get('usage')):
-                raise ProbeError(invalid)
-            if not choices:
+            if choices == [] or (choices is None and chunk.get('usage')):
                 continue
-            if finish or len(choices) != 1 or choices[0].get('index', 0) != 0:
+            if finish or not choices or len(choices) != 1 or choices[0].get('index', 0) != 0:
                 raise ProbeError(invalid)
             delta = choices[0].get('delta') or {}
             text += delta.get('content') or ''
@@ -379,133 +358,92 @@ class ChatAITestingAPI(ChatAIProviderMixin, GenericAPIView):
             for index, part in enumerate(delta.get('tool_calls') or []):
                 if part.get('index', index) != 0 or part.get('type', 'function') != 'function':
                     raise ProbeError(invalid)
-                if not call:
-                    call = {'type': 'function_call', 'call_id': '', 'name': '', 'arguments': ''}
-                if part.get('id'):
-                    if call['call_id'] and call['call_id'] != part['id']:
-                        raise ProbeError(invalid)
-                    call['call_id'] = part['id']
+                if call_id and part.get('id') and part['id'] != call_id:
+                    raise ProbeError(invalid)
+                call_id = part.get('id') or call_id or ''
                 function = part.get('function') or {}
-                call['name'] += function.get('name') or ''
-                call['arguments'] += function.get('arguments') or ''
-            if len(text) + len(call.get('arguments', '')) + len(call.get('name', '')) > 65536:
+                name += function.get('name') or ''
+                arguments += function.get('arguments') or ''
+            if len(text) + len(arguments) + len(name) > 65536:
                 raise ProbeError(invalid)
-        raise ProbeError(invalid)
+        if finish != 'stop' and not (finish == 'tool_calls' and call_id):
+            raise ProbeError(invalid)
+        if call_id is None:
+            return text, None
+        return text, {'type': 'function', 'id': call_id, 'function': {'name': name, 'arguments': arguments}}
 
     @classmethod
-    def validate_tool_call(cls, output: list[dict]) -> dict:
-        tool_calls = [item for item in output if item['type'] == 'function_call']
-        if not tool_calls:
+    def validate_call(cls, call_id: str, function: Mapping[str, Any]) -> None:
+        try:
+            arguments = json.loads(function.get('arguments', ''))
+        except (TypeError, ValueError):
+            arguments = None
+        if (
+            function.get('name') != cls.function['name'] or arguments != {} or
+            not isinstance(call_id, str) or not call_id.strip()
+        ):
             raise ProbeError(_(
-                'The provider is reachable, but the selected model '
-                'does not support the required tool calls'
+                'The model returned an invalid health-check tool call (name, call ID, or arguments).'
             ))
-        if len(tool_calls) == 1:
-            call = tool_calls[0]
-            try:
-                arguments = json.loads(call.get('arguments', ''))
-            except (TypeError, ValueError):
-                arguments = None
-            call_id = call.get('call_id')
-            if (
-                call.get('name') == cls.tool_name and
-                isinstance(call_id, str) and call_id.strip() and arguments == {}
-            ):
-                return call
-        raise ProbeError(_(
-            'The model returned an invalid health-check tool call '
-            '(name, call ID, or arguments).'
-        ))
 
-    def post(self, request: Request) -> Response:
+    @classmethod
+    def probe(cls, client: 'OpenAI', model: str, api_type: str) -> str:
         import openai
 
+        # Only the first request can switch endpoints. Never replay a tool result.
+        auto = api_type == 'auto'
+        output = None
+        inputs: list[Any] = [{'role': 'user', 'content': cls.prompt}]
+        if api_type != 'chat_completions':
+            try:
+                output, _text = cls.stream_response(client, model, inputs, auto)
+            except openai.APIStatusError as error:
+                if not auto or not cls.unsupported_endpoint(error):
+                    raise
+
+        nonce = secrets.token_hex(16)
+        result = json.dumps({'status': 'success', 'result': {'nonce': nonce}})
+        if output is None:
+            api_type = 'chat_completions'
+            messages: list[ChatCompletionMessageParam] = [{'role': 'user', 'content': cls.prompt}]
+            text, call = cls.stream_chat(client, model, messages)
+            if not call:
+                raise ProbeError(_('The selected model did not return the required tool call.'))
+            cls.validate_call(call['id'], call['function'])
+            messages.extend([
+                {'role': 'assistant', 'content': text or None, 'tool_calls': [call]},
+                {'role': 'tool', 'tool_call_id': call['id'], 'content': result},
+            ])
+            text, extra_call = cls.stream_chat(client, model, messages)
+        else:
+            api_type = 'responses'
+            calls = [item for item in output if item.get('type') == 'function_call']
+            if len(calls) != 1:
+                raise ProbeError(_('The selected model did not return the required tool call.'))
+            call_id = calls[0].get('call_id', '')
+            cls.validate_call(call_id, calls[0])
+            inputs.extend(output)
+            inputs.append({'type': 'function_call_output', 'call_id': call_id, 'output': result})
+            output, text = cls.stream_response(client, model, inputs, auto)
+            extra_call = any(item.get('type') == 'function_call' for item in output)
+        if extra_call or text.strip() != nonce:
+            raise ProbeError(_(
+                'The model did not correctly return the health-check nonce after receiving the tool result.'
+            ))
+        return api_type
+
+    def post(self, request: Request) -> Response:
         config = self.get_config(request)
         if not config['model']:
             return Response(
                 status=status.HTTP_400_BAD_REQUEST,
                 data={'detail': _('Please select or enter a model first')},
             )
-
-        client = None
         try:
-            client = self.get_client(config).with_options(max_retries=0)
-            prompt = (
-                'Call get_jumpserver_health_check_nonce exactly once with '
-                'no arguments to obtain the JumpServer health-check nonce. '
-                'Do not answer without calling it. After receiving the tool '
-                'result, reply with only the exact value of result.nonce, '
-                'without any other text, quotes, or formatting.'
-            )
-            function: FunctionDefinition = {
-                'name': self.tool_name,
-                'description': (
-                    'Return the private nonce required to complete '
-                    'the JumpServer model capability test.'
-                ),
-                'parameters': {
-                    'type': 'object',
-                    'properties': {},
-                    'required': [],
-                    'additionalProperties': False,
-                },
-            }
-            model = config['model']
-            api_type = config['api_type']
-            detect_chat = api_type == 'auto'
-            inputs: list[Any] = [{'role': 'user', 'content': prompt}]
-            tools: list[ToolParam] = [{
-                'type': 'function', 'name': self.tool_name, 'strict': False,
-                'description': function.get('description'), 'parameters': function.get('parameters'),
-            }]
-            output: list[dict] = []
-            # Only an HTTP rejection of the first Responses request can switch
-            # protocols. Never replay a stream or a tool result.
-            if api_type != 'chat_completions':
-                try:
-                    output, text = self.stream_response(client, model, inputs, tools, detect_chat)
-                    api_type = 'responses'
-                except openai.APIStatusError as error:
-                    if api_type != 'auto' or not self.unsupported_endpoint(error):
-                        raise
-                    api_type = 'chat_completions'
-
-            # Only the tool result contains the nonce, so an echo proves receipt.
-            nonce = secrets.token_hex(16)
-            result = json.dumps({'status': 'success', 'result': {'nonce': nonce}})
-            if api_type == 'chat_completions':
-                messages: list[ChatCompletionMessageParam] = [{'role': 'user', 'content': prompt}]
-                chat_tools: list[ChatCompletionToolParam] = [{'type': 'function', 'function': function}]
-                output, text = self.stream_chat(client, model, messages, chat_tools)
-                call = self.validate_tool_call(output)
-                messages.extend([{
-                    'role': 'assistant', 'content': text or None,
-                    'tool_calls': [{
-                        'type': 'function', 'id': call['call_id'],
-                        'function': {'name': call['name'], 'arguments': call['arguments']},
-                    }],
-                }, {
-                    'role': 'tool', 'tool_call_id': call['call_id'], 'content': result,
-                }])
-                output, text = self.stream_chat(client, model, messages, chat_tools)
-            else:
-                call = self.validate_tool_call(output)
-                # Replay the complete output including reasoning, as Kael/Codex does.
-                inputs.extend(output)
-                inputs.append({
-                    'type': 'function_call_output', 'call_id': call['call_id'], 'output': result,
-                })
-                output, text = self.stream_response(client, model, inputs, tools, detect_chat)
-            if any(item['type'] == 'function_call' for item in output) or text.strip() != nonce:
-                raise ProbeError(_(
-                    'The model did not correctly return the health-check nonce '
-                    'after receiving the tool result.'
-                ))
+            with self.get_client(config).with_options(max_retries=0) as client:
+                api_type = self.probe(client, config['model'], config['api_type'])
         except Exception as error:
             return self.get_error_response(error)
-        finally:
-            if client is not None:
-                client.close()
 
         return Response({
             'msg': _('Test success'),
