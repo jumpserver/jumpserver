@@ -1,6 +1,6 @@
 import json
 import ssl
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import httpx
 from django.test import SimpleTestCase, override_settings
@@ -8,7 +8,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
 
-from settings.api.chat import ChatAIModelsAPI, ChatAITestingAPI
+from settings.api.chat import ChatAIModelsAPI, ChatAITestingAPI, ProbeError
 
 
 @override_settings(
@@ -125,6 +125,21 @@ class ChatAIConnectionTests(SimpleTestCase):
                 self.assertEqual(response.status_code, 200, response.data)
                 self.assertEqual(response.data['api_type'], 'responses' if mixed else 'chat_completions')
                 self.assertEqual(paths, expected)
+
+    def test_sse_events_across_byte_boundaries(self) -> None:
+        stream = Mock(headers={'content-type': 'text/event-stream; charset=utf-8'})
+        body = (
+            ': ping\r\nevent: message\r\ndata: {"text":\r\ndata: "你好"}\r\n\r\n'
+            'data: [DONE]\r\n\r\n'
+        ).encode()
+        stream.iter_bytes.return_value = (body[i:i + 1] for i in range(len(body)))
+        self.assertEqual(list(ChatAITestingAPI.events(stream)), [{'text': '你好'}])
+
+    def test_sse_size_limit_applies_across_chunks(self) -> None:
+        stream = Mock(headers={'content-type': 'text/event-stream'})
+        stream.iter_bytes.return_value = [b':' + b'x' * 65535] * 64 + [b'\n\ndata: [DONE]\n\n']
+        with self.assertRaises(ProbeError):
+            list(ChatAITestingAPI.events(stream))
 
     def test_chat_requires_done_even_after_finish_reason(self) -> None:
         chunk = {'choices': [{'delta': {'tool_calls': [{'id': 'c', 'function': {

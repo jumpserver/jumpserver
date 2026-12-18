@@ -222,30 +222,50 @@ class ChatAITestingAPI(ChatAIProviderMixin, GenericAPIView):
 
     @staticmethod
     def events(stream: 'APIResponse') -> Iterator[dict]:
-        # The SDK's high-level iterator hides [DONE], making a truncated Chat
-        # stream indistinguishable from a successful one. Use its SSE decoder.
-        from openai._streaming import SSEDecoder
-
         content_type = stream.headers.get('content-type', '').partition(';')[0]
         if content_type.strip().lower() != 'text/event-stream':
             raise ProbeError(_('The model provider did not return an event stream.'))
 
-        def chunks() -> Iterator[bytes]:
+        def lines() -> Iterator[bytes]:
+            # Bound the response before buffering even a single unterminated line.
             size = 0
+            pending = bytearray()
+            after_cr = False
             for chunk in stream.iter_bytes():
+                if not chunk:
+                    continue
                 size += len(chunk)
                 if size > 4 * 1024 * 1024:
                     raise ProbeError(_('The model test response was too large.'))
-                yield chunk
+                # A CRLF pair can straddle two network chunks.
+                if after_cr:
+                    chunk = chunk.removeprefix(b'\n')
+                after_cr = chunk.endswith(b'\r')
+                for part in chunk.splitlines(keepends=True):
+                    pending.extend(part)
+                    if part.endswith((b'\r', b'\n')):
+                        yield bytes(pending).rstrip(b'\r\n')
+                        pending.clear()
 
-        for event in SSEDecoder().iter_bytes(chunks()):
-            if not event.data:
+        # Only SSE data fields contribute to a model event. The SDK's high-level
+        # iterator hides [DONE], which we need to distinguish Chat completion from EOF.
+        fields = []
+        for line in lines():
+            if line:
+                if line.startswith(b'data:') or line == b'data':
+                    fields.append(line[5:].removeprefix(b' '))
                 continue
-            if event.data.strip() == '[DONE]':
+            if not fields:
+                continue
+            payload = b'\n'.join(fields)
+            fields.clear()
+            if not payload:
+                continue
+            if payload.strip() == b'[DONE]':
                 return
             try:
-                data = event.json()
-            except json.JSONDecodeError as error:
+                data = json.loads(payload.decode('utf-8'))
+            except (UnicodeDecodeError, json.JSONDecodeError) as error:
                 raise ProbeError(_('Invalid model stream event.')) from error
             if not isinstance(data, dict) or data.get('error'):
                 raise ProbeError(_('Invalid model stream event.'))
