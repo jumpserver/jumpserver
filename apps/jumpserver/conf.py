@@ -753,8 +753,8 @@ class Config(dict):
         'HTTP_LISTEN_PORT': 8080,
         'WS_LISTEN_PORT': 8070,
         'CELERY_WORKER_COUNT': 10,
-        # Preserve the raw environment value for strict validation before disabling isolation.
-        'NOTIFICATION_WORKER_ISOLATED': 'true',
+        # Keep the raw environment value so invalid settings fail validation.
+        'NOTIFICATION_WORKER_ISOLATED': 'false',
         'NOTIFICATION_WORKER_COUNT': 2,
         'NOTIFICATION_TASK_TIMEOUT': 300,
         'CELERY_QUEUE_BACKLOG_THRESHOLD': 50,

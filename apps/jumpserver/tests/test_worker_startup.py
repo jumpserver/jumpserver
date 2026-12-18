@@ -135,7 +135,9 @@ with patch.object(ConfigManager, 'load_user_config', return_value=config):
 print(settings.NOTIFICATION_WORKER_ISOLATED)
 """
         key = 'NOTIFICATION_WORKER_ISOLATED'
-        for value, expected in ((None, True), ('1', True), ('0', False), ('false', False), ('typo', None)):
+        for value, expected in (
+            (None, False), ('false', False), ('0', False), ('true', True), ('1', True), ('typo', None),
+        ):
             with self.subTest(value=value):
                 env = os.environ.copy()
                 env.pop(key, None)
