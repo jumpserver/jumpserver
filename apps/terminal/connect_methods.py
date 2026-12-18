@@ -2,6 +2,7 @@
 #
 import itertools
 from collections import defaultdict
+from typing import Any
 
 from django.conf import settings
 from django.db.models import TextChoices
@@ -156,7 +157,7 @@ class ConnectMethodUtil:
     _all_methods = {}
 
     @classmethod
-    def components(cls):
+    def components(cls) -> dict[TerminalType, dict[str, Any]]:
         protocols = {
             TerminalType.koko: {
                 'web_methods': [WebMethod.web_cli],
@@ -186,7 +187,7 @@ class ConnectMethodUtil:
                     Protocol.mysql, Protocol.postgresql,
                     Protocol.oracle, Protocol.sqlserver,
                     Protocol.mariadb, Protocol.db2,
-                    Protocol.dameng, Protocol.clickhouse
+                    Protocol.dameng, Protocol.clickhouse, Protocol.mongodb,
                 ],
                 'match': 'm2m'
             },
