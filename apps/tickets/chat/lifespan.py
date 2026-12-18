@@ -18,6 +18,8 @@ from .streams import InvalidCredentials, Session
 
 logger = get_logger(__name__)
 LEASE_SECONDS = 30
+RENEW_INTERVAL = 4
+REFRESH_INTERVAL = 60
 FIELDS = {key for ch, fields in channels.APP_FIELDS.items() for key in (
     'AUTH_' + ch.upper(), ch.upper() + '_TICKET_APPROVAL', *fields, *channels.CONNECTION_FIELDS[ch],
 )}
@@ -40,7 +42,7 @@ class Listener:
         self.connected_at = 0.0
 
     def owned(self) -> bool:
-        return time.monotonic() < self.expires
+        return time.monotonic() < self.expires and channels.enabled(self.channel)
 
     def ready(self) -> None:
         self.status = 'connected'
@@ -74,7 +76,9 @@ class Listener:
         try:
             while not session.done():
                 await asyncio.to_thread(cache.set, self.status_key, self.status, 12)
-                await asyncio.sleep(4)
+                await asyncio.sleep(RENEW_INTERVAL)
+                if not self.owned():
+                    break
                 started = time.monotonic()
                 async with asyncio.timeout(5):
                     if not await asyncio.to_thread(lock.reacquire):
@@ -108,8 +112,11 @@ async def supervise(changed: asyncio.Event) -> None:
     try:
         while True:
             changed.clear()
+            signatures = {channel: channels.fingerprint(channel) for channel in channels.APP_FIELDS}
+            if any(signatures.values()) and not await database_sync_to_async(channels.check_license)():
+                signatures.clear()
             for channel in channels.APP_FIELDS:
-                signature = channels.fingerprint(channel)
+                signature = signatures.get(channel, '')
                 previous = active.get(channel)
                 if previous:
                     old, task = previous
@@ -122,7 +129,7 @@ async def supervise(changed: asyncio.Event) -> None:
                     listener = Listener(channel, signature)
                     active[channel] = signature, asyncio.create_task(listener.run())
             try:
-                await asyncio.wait_for(changed.wait(), timeout=60)
+                await asyncio.wait_for(changed.wait(), timeout=REFRESH_INTERVAL)
                 await asyncio.sleep(0.2)  # Coalesce fields from a single settings transaction.
             except TimeoutError:
                 try:

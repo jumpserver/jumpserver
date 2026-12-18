@@ -66,7 +66,8 @@ class WorkflowConcurrencyTests(TransactionTestCase):
         self.assertCountEqual(self.race([operation, operation]), ['running', 'conflict'])
         self.assertEqual(self.instance.events.filter(type='approval.approved').count(), 1)
 
-    @override_settings(AUTH_SLACK=True, SLACK_CLIENT_ID='client', SLACK_APP_TOKEN='app', SLACK_BOT_TOKEN='bot',
+    @override_settings(XPACK_LICENSE_IS_VALID=True, AUTH_SLACK=True, SLACK_CLIENT_ID='client',
+                       SLACK_APP_TOKEN='app', SLACK_BOT_TOKEN='bot',
                        SLACK_TICKET_APPROVAL=True)
     def test_web_and_replayed_socket_click_commit_only_one_vote(self) -> None:
         from tickets.chat import channels, delivery
@@ -82,7 +83,7 @@ class WorkflowConcurrencyTests(TransactionTestCase):
                                             conversation='dm', application=channels.application('slack'))
         click = Click(card.pk, 'employee', 'approve', 'ts', 'dm')
         delivery.record_click('slack', click, channels.fingerprint('slack'))
-        with patch.object(delivery.sync_task_cards, 'delay'):
+        with patch.object(channels, 'check_license', return_value=True), patch.object(delivery.sync_task_cards, 'delay'):
             self.race([
                 lambda: delivery.process_click.run(str(card.pk)),
                 lambda: delivery.process_click.run(str(card.pk)),

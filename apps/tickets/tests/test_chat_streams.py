@@ -2,6 +2,7 @@ import asyncio
 import base64
 import json
 import time
+from collections.abc import Callable
 from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
 
@@ -13,7 +14,8 @@ from tickets.chat.lark_frames import Frame, ping
 from tickets.chat.protocol import Click
 
 
-@override_settings(AUTH_FEISHU=True, FEISHU_APP_ID='app', FEISHU_APP_SECRET='secret', FEISHU_TICKET_APPROVAL=True)
+@override_settings(XPACK_LICENSE_IS_VALID=True, AUTH_FEISHU=True, FEISHU_APP_ID='app',
+                   FEISHU_APP_SECRET='secret', FEISHU_TICKET_APPROVAL=True)
 class StreamTests(SimpleTestCase):
     async def test_fragmented_feishu_and_lark_commit_before_ack_then_enqueue(self) -> None:
         for channel in ('feishu', 'lark'):
@@ -143,9 +145,69 @@ class StreamTests(SimpleTestCase):
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
 
+    async def test_revocation_closes_idle_session_and_releases_lease(self) -> None:
+        listener = lifespan.Listener('feishu', channels.fingerprint('feishu'))
+        listener.expires = time.monotonic() + 30
+        connected, closed = asyncio.Event(), asyncio.Event()
+
+        async def idle(ready: Callable[[], None]) -> None:
+            ready()
+            connected.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                closed.set()
+
+        lock = Mock()
+        with patch.object(lifespan, 'RENEW_INTERVAL', 0.02), patch.object(lifespan, 'cache') as cache, \
+             patch.object(streams.Session, 'run', new=AsyncMock(side_effect=idle)) as run:
+            async with asyncio.TaskGroup() as group:
+                lead = group.create_task(listener.lead(lock))
+                await asyncio.wait_for(connected.wait(), 2)
+                with override_settings(XPACK_LICENSE_IS_VALID=False):
+                    await asyncio.wait_for(lead, 2)
+                    await listener.maintain()
+                    self.assertTrue(closed.is_set())
+            run.assert_awaited_once()
+            cache.delete.assert_called_once_with(listener.status_key)
+            lock.release.assert_called_once_with()
+
+    async def test_periodic_check_stops_and_restarts_without_settings_events(self) -> None:
+        started, stopped = asyncio.Event(), asyncio.Event()
+
+        async def listen(instance: lifespan.Listener) -> None:
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+
+        validate = Mock(return_value=True)
+        with patch.object(lifespan, 'REFRESH_INTERVAL', 0.02), patch.object(lifespan, 'refresh_settings'), \
+             patch.object(lifespan.Listener, 'run', listen), patch.object(channels, 'import_string', return_value=validate):
+            with override_settings(XPACK_LICENSE_IS_VALID=False):
+                supervisor = asyncio.create_task(lifespan.supervise(asyncio.Event()))
+                try:
+                    async with asyncio.timeout(3):
+                        await asyncio.sleep(0)
+                        validate.assert_not_called()
+                        self.assertFalse(started.is_set())
+                        with override_settings(XPACK_LICENSE_IS_VALID=True):
+                            await started.wait()
+                            started.clear()
+                            validate.return_value = False
+                            await stopped.wait()
+                            self.assertFalse(started.is_set())
+                            validate.return_value = True
+                            await started.wait()
+                finally:
+                    supervisor.cancel()
+                    await asyncio.gather(supervisor, return_exceptions=True)
+
     @override_settings(FEISHU_TICKET_APPROVAL=False)
     async def test_lifespan_start_disabled_then_enable_rotate_disable_and_shutdown(self) -> None:
         setting_changed = Signal()
+        self.enterContext(patch.object(channels, 'check_license', return_value=True))
         self.enterContext(patch.object(lifespan, 'setting_changed', setting_changed))
         incoming = asyncio.Queue()
         sent = asyncio.Queue()

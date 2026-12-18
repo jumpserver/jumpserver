@@ -182,8 +182,8 @@ def apply_decision(card_id: str, actor_id: str, action: str, credentials: str) -
         if (card.updated_state in ('review_required', 'needs_review') or not actor or not actor.is_valid or str(actor.pk) != actor_id
                 or getattr(actor, card.channel + '_id') != card.recipient
                 or not unique_recipient(card.channel, card.recipient, actor.pk)
-                or credentials != channels.fingerprint(card.channel)
-                or card.application != channels.application(card.channel)):
+                or not credentials or credentials != channels.fingerprint(card.channel)
+                or card.application != channels.application(card.channel) or not channels.check_license()):
             return
         with tmp_to_org(ticket.org_id), activate_user_language(actor), transaction.atomic():
             # Resource edits and web decisions lock the same instance before checking eligibility.

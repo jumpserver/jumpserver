@@ -26,6 +26,7 @@ CHANNELS = ('wecom', 'feishu', 'lark', 'dingtalk', 'slack')
 
 
 @override_settings(
+    XPACK_LICENSE_IS_VALID=True,
     AUTH_WECOM=True, WECOM_CORPID='corp', WECOM_BOT_ID='bot', WECOM_BOT_SECRET='bot-key',
     AUTH_FEISHU=True, FEISHU_APP_ID='feishu', FEISHU_APP_SECRET='feishu-key',
     AUTH_LARK=True, LARK_APP_ID='lark', LARK_APP_SECRET='lark-key',
@@ -35,6 +36,7 @@ CHANNELS = ('wecom', 'feishu', 'lark', 'dingtalk', 'slack')
 )
 class ChatApprovalTests(wf.WorkflowFixture):
     def setUp(self) -> None:
+        self.license_check = self.enterContext(patch.object(channels, 'check_license', return_value=True))
         for channel in CHANNELS:
             key = 'ticket-chat:status:' + channels.fingerprint(channel)
             channels.cache.set(key, 'connected', 120)
@@ -133,6 +135,32 @@ class ChatApprovalTests(wf.WorkflowFixture):
         with override_settings(WECOM_BOT_SECRET=''):
             self.assertEqual(channels.status('wecom'), 'unconfigured')
         self.assertEqual(self.client.get('/api/v1/tickets/callbacks/feishu/').status_code, 404)
+
+    def test_invalid_license_disables_all_cards_even_with_cached_connections(self) -> None:
+        signatures = {channel: channels.fingerprint(channel) for channel in CHANNELS}
+        with override_settings(XPACK_LICENSE_IS_VALID=False):
+            for channel, signature in signatures.items():
+                with self.subTest(channel=channel):
+                    self.assertTrue(signature)
+                    self.assertFalse(channels.fingerprint(channel))
+                    self.assertEqual(channels.status(channel), 'disabled')
+                    self.assertFalse(delivery.deliver(str(uuid4()), channel, [self.alice.pk]))
+                    with self.assertRaises(ValueError):
+                        delivery.record_click(channel, protocol.Click(uuid4(), 'employee', 'approve'), signature)
+
+    def test_queued_vote_is_discarded_on_expiry_even_with_a_stale_license_flag(self) -> None:
+        task = self.task()
+        card = TicketChatCard.objects.create(task=task, channel='slack', application=channels.application('slack'),
+                                            recipient='employee', message_id='ts', conversation='dm')
+        delivery.record_click('slack', self.click(card, 'approve'), channels.fingerprint('slack'))
+        self.license_check.return_value = False
+        delivery.process_click.run(str(card.pk))
+        card.refresh_from_db()
+        self.assertIsNone(card.pending_click)
+        self.license_check.return_value = True
+        delivery.process_click.run(str(card.pk))
+        task.refresh_from_db()
+        self.assertEqual(task.state, 'pending')
 
     def test_pending_click_survives_broker_failure_and_rechecks_credentials(self) -> None:
         task = self.task()
