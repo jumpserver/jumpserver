@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('accounts', '0023_alter_personalassetcredential_protocol'),
+        ('accounts', '0024_move_automation_recipients'),
         ('assets', '0039_add_builtin_svnc'),
     ]
 
