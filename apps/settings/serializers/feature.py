@@ -41,11 +41,30 @@ ANSIBLE_DOCKER_HELP_TEXT = lazy(
 )()
 
 
-def validate_chat_ai_base_url(value):
-    message = _('Enter a valid HTTP or HTTPS URL.')
-    if not value.isascii():
+def validate_chat_ai_url(value: str, *, proxy: bool = False) -> None:
+    message = (
+        _('Enter an HTTP or HTTPS proxy URL without credentials, a path, a query or a fragment.')
+        if proxy else _('Enter a valid HTTP or HTTPS URL.')
+    )
+    try:
+        url = urlsplit(value)
+        port = url.port
+    except ValueError:
+        raise ValidationError(message) from None
+    if (
+        url.scheme not in ('http', 'https') or not url.hostname or
+        url.username is not None or (proxy and url.path not in ('', '/')) or
+        port == 0 or url.netloc.endswith(':') or '?' in value or '#' in value or
+        '\\' in value or not re.fullmatch(r'[!-~]+', value)
+    ):
         raise ValidationError(message)
-    URLValidator(schemes=['http', 'https'], message=message)(value)
+    # Docker service names are valid hosts even without a domain suffix.
+    if not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?', url.hostname):
+        URLValidator(schemes=['http', 'https'], message=message)(value)
+
+
+def validate_chat_ai_proxy(value: str) -> None:
+    validate_chat_ai_url(value, proxy=True)
 
 
 def validate_secret_destination(attrs, secret_field, destination_fields):
@@ -431,28 +450,43 @@ class ChatAISettingSerializer(serializers.Serializer):
     )
     CHAT_AI_BASE_URL = serializers.CharField(
         allow_blank=True, required=False, label=_('Base URL'),
-        validators=[validate_chat_ai_base_url],
+        validators=[validate_chat_ai_url],
         help_text=_('OpenAI-compatible API base URL, usually ending in /v1.')
     )
     CHAT_AI_API_KEY = EncryptedField(
         allow_blank=True, required=False, label=_('API Key'),
     )
+    CHAT_AI_API_TYPE = serializers.ChoiceField(
+        choices=(('auto', _('Auto')), ('responses', 'Responses API'),
+                 ('chat_completions', 'Chat Completions')),
+        required=False, label=_('Model API type'),
+    )
+    CHAT_AI_IGNORE_VERIFY_CERTS = serializers.BooleanField(
+        required=False, label=_('Ignore certificate verification (insecure)'),
+    )
     CHAT_AI_PROXY = serializers.CharField(
         allow_blank=True, required=False, label=_('Proxy'),
-        help_text=_('HTTP proxy used to reach the model provider. For example: http://ip:port')
+        validators=[validate_chat_ai_proxy],
+        help_text=_('HTTP or HTTPS proxy used to reach the model provider.')
     )
     CHAT_AI_MODEL = serializers.CharField(
         max_length=256, allow_blank=True, required=False, label=_('Model'),
         help_text=_('Discover models from the provider or enter a model ID manually.')
     )
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict) -> dict:
+        if 'CHAT_AI_API_KEY' in attrs:
+            attrs['CHAT_AI_API_KEY'] = attrs['CHAT_AI_API_KEY'].strip()
         validate_secret_destination(
             attrs, 'CHAT_AI_API_KEY', ('CHAT_AI_BASE_URL', 'CHAT_AI_PROXY')
         )
         enabled = attrs.get('CHAT_AI_ENABLED', settings.CHAT_AI_ENABLED)
         method = attrs.get('CHAT_AI_METHOD', settings.CHAT_AI_METHOD)
-        if not enabled:
+        # Discovery and connection tests always use the built-in provider, even
+        # when the saved assistant is disabled or uses an iframe.
+        if self.context.get('check_provider'):
+            method = 'api'
+        elif not enabled:
             return attrs
 
         field_name = (
@@ -470,6 +504,12 @@ class ChatAISettingSerializer(serializers.Serializer):
                 raise serializers.ValidationError({
                     field_name: exc.detail
                 }) from exc
+        if method == 'api':
+            saved_key = (self.instance or {}).get('CHAT_AI_API_KEY', settings.CHAT_AI_API_KEY)
+            if not (attrs.get('CHAT_AI_API_KEY') or saved_key or '').strip():
+                raise serializers.ValidationError({
+                    'CHAT_AI_API_KEY': self.fields['CHAT_AI_API_KEY'].error_messages['required']
+                })
         return attrs
 
 

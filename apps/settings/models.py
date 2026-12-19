@@ -1,4 +1,6 @@
 import json
+from collections.abc import Mapping
+from typing import Any, TypedDict
 
 from django.conf import settings
 from django.core.files.base import ContentFile
@@ -205,12 +207,26 @@ class Setting(models.Model):
         ]
 
 
-def get_chat_ai_config():
+class ChatAIConfig(TypedDict):
+    base_url: str
+    api_key: str
+    api_type: str
+    ignore_verify_certs: bool
+    proxy: str
+    model: str
+
+
+def get_chat_ai_config(overrides: Mapping[str, Any] | None = None) -> ChatAIConfig:
+    # A draft may explicitly clear the proxy or restore certificate checks.
+    # Only the write-only API key uses a blank value to keep its saved value.
+    data = overrides or {}
     return {
-        'base_url': settings.CHAT_AI_BASE_URL or '',
-        'api_key': settings.CHAT_AI_API_KEY or '',
-        'proxy': settings.CHAT_AI_PROXY or '',
-        'model': settings.CHAT_AI_MODEL or '',
+        'base_url': data.get('CHAT_AI_BASE_URL', settings.CHAT_AI_BASE_URL) or '',
+        'api_key': data.get('CHAT_AI_API_KEY') or settings.CHAT_AI_API_KEY or '',
+        'api_type': data.get('CHAT_AI_API_TYPE', settings.CHAT_AI_API_TYPE) or 'auto',
+        'ignore_verify_certs': data.get('CHAT_AI_IGNORE_VERIFY_CERTS', settings.CHAT_AI_IGNORE_VERIFY_CERTS),
+        'proxy': data.get('CHAT_AI_PROXY', settings.CHAT_AI_PROXY) or '',
+        'model': data.get('CHAT_AI_MODEL', settings.CHAT_AI_MODEL) or '',
     }
 
 

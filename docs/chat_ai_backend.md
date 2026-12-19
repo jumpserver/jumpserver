@@ -75,7 +75,9 @@ Core 保留以下设置：
 | `CHAT_AI_PROVIDER` | Kael 使用的 Provider 类型 |
 | `CHAT_AI_BASE_URL` | OpenAI-compatible Provider 地址 |
 | `CHAT_AI_API_KEY` | Provider 凭据 |
-| `CHAT_AI_PROXY` | Provider HTTP 代理 |
+| `CHAT_AI_API_TYPE` | 默认 `auto`，也可指定 `responses` 或 `chat_completions` |
+| `CHAT_AI_IGNORE_VERIFY_CERTS` | 默认关闭，开启后跳过模型服务和 HTTPS 代理的证书校验 |
+| `CHAT_AI_PROXY` | 可选 HTTP(S) 代理，只允许主机和端口，不允许携带凭据、非根路径、查询参数或片段 |
 | `CHAT_AI_MODEL` | 默认模型 ID |
 | `CHAT_AI_MODEL_TIMEOUT` | Core 管理页发现和测试模型时的超时 |
 | `CHAT_AI_DELEGATION_ISSUER` | 用户委托票据签发者 |
@@ -84,20 +86,26 @@ Core 保留以下设置：
 | `CHAT_AI_DELEGATION_SECRET` | 当前委托签名密钥；为空时从 `SECRET_KEY` 派生 |
 | `CHAT_AI_DELEGATION_VERIFY_KEYS` | 密钥轮换期间仍可验证的旧密钥映射 |
 
-Terminal 配置会把启用状态和 Provider 配置提供给 Kael。管理页面仍通过
-`POST /api/v1/settings/chatai/models/` 发现模型，通过
-`POST /api/v1/settings/chatai/testing/` 验证所选模型与 Kael 的 Responses API 兼容性。
-测试不使用 Chat Completions，也不自动重试，按两轮流式请求验证：
+Lina 使用当前表单调用 Core 的 `POST /api/v1/settings/chatai/models/` 发现模型，
+调用 `POST /api/v1/settings/chatai/testing/` 测试连接。Core 独立访问模型服务。
+保存后，Kael 在下一次运行时通过 TerminalConfig 读取相同的设置，自行处理模型请求。
+两个组件都只使用显式配置的代理。启用内置 API、发现模型和测试连接时，API Key 必须非空。
+留空时沿用已保存的 API Key，更换服务地址或代理时需重新填写。iframe 模式和停用助手无需填写。
+Core 默认通过操作系统的证书库验证模型服务和 HTTPS 代理的证书。
+跳过证书校验会失去对服务端身份的验证。
 
-1. 模型通过 `response.output_item.done` 返回指定的 `function_call`，名称、`call_id`
-   和 JSON 参数有效；流必须以成功的 `response.completed` 事件完成。
-2. 保留第一轮的完整输出（包括 reasoning），以匹配的 `call_id` 回传
-   `function_call_output`，其中包含临时生成的随机 nonce。模型必须通过文本增量返回
-   该 nonce，且增量与最终内容一致，以确认模型实际接收并使用了工具结果。
+自动模式优先使用 Responses API。地址以 `/chat/completions` 结尾或 Provider 明确为
+`chat_completions` 时直接使用 Chat。首轮请求遇到接口缺失或明确不支持 Responses 时，
+允许切换一次 Chat。鉴权、模型不存在、限流、超时以及已开始的流均不触发切换。
+若 `/responses` 直接返回 Chat 流，自动模式按其实际格式解析，保持原请求路径。
+
+连接测试执行两轮流式请求，先验证指定函数的名称、调用 ID 和 JSON 参数，再以相同的调用 ID
+回传随机 nonce，要求模型准确返回该值。Responses 流需收到 `response.completed` 且文本增量与
+最终输出一致。Chat 流需返回有效的 `finish_reason` 和 `[DONE]`。
 
 普通 JSON 响应、截断或失败的流、无效工具调用、错误的工具结果回传均不能通过测试。
-测试成功保留 `msg`、`model`、`tool_calls` 字段，并返回 `responses`、`streaming`、
-`tool_result` 为 `true`。这些检查验证模型端点的协议能力，不替代 Kael 运行环境的端到端检查。
+测试成功时返回 `msg`、`model` 和实际请求协议 `api_type`，`responses` 表示是否使用了
+Responses 请求，`tool_calls`、`streaming`、`tool_result` 均为 `true`。
 
 ## 用户委托与 Core RBAC
 

@@ -106,8 +106,46 @@ class EmailSettingSerializerTestCase(SimpleTestCase):
     CHAT_AI_METHOD='api',
     CHAT_AI_EMBED_URL='',
     CHAT_AI_BASE_URL='',
+    CHAT_AI_API_KEY='',
 )
 class ChatAISettingSerializerTestCase(SimpleTestCase):
+    def test_model_gateway_settings(self) -> None:
+        from terminal.models import Terminal
+
+        self.assertEqual(Config.defaults['CHAT_AI_API_TYPE'], 'auto')
+        self.assertIs(Config.defaults['CHAT_AI_IGNORE_VERIFY_CERTS'], False)
+        values = {
+            'CHAT_AI_PROXY': 'http://proxy:3128',
+            'CHAT_AI_API_TYPE': 'chat_completions',
+            'CHAT_AI_IGNORE_VERIFY_CERTS': True,
+        }
+        serializer = ChatAISettingSerializer(data=values, partial=True)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        with override_settings(**serializer.validated_data):
+            config = Terminal.get_chat_ai_setting()
+        for field, value in values.items():
+            self.assertEqual(config[field], value)
+
+    def test_reject_invalid_proxy_and_protocol(self) -> None:
+        for proxy in (
+            'socks5://proxy:1080', 'http://', 'https://proxy:65536',
+            'http://user:pass@proxy', 'https://proxy/path', 'http://proxy/?key=x',
+            'https://proxy#fragment',
+        ):
+            with self.subTest(proxy=proxy):
+                serializer = ChatAISettingSerializer(data={'CHAT_AI_PROXY': proxy})
+                self.assertFalse(serializer.is_valid())
+                self.assertIn('CHAT_AI_PROXY', serializer.errors)
+        serializer = ChatAISettingSerializer(data={'CHAT_AI_API_TYPE': 'other'})
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('CHAT_AI_API_TYPE', serializer.errors)
+
+    @override_settings(CHAT_AI_API_KEY='saved')
+    def test_proxy_change_requires_new_key(self) -> None:
+        serializer = ChatAISettingSerializer(data={'CHAT_AI_PROXY': 'https://proxy.example.test'})
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('CHAT_AI_API_KEY', serializer.errors)
+
     def test_enabled_api_requires_base_url(self):
         serializer = ChatAISettingSerializer(data={
             'CHAT_AI_ENABLED': True,
@@ -118,11 +156,22 @@ class ChatAISettingSerializerTestCase(SimpleTestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn('CHAT_AI_BASE_URL', serializer.errors)
 
-    def test_enabled_api_accepts_http_url_without_embed_url(self):
+    @override_settings(CHAT_AI_BASE_URL='https://models.example.test/v1')
+    def test_enabled_api_requires_new_or_saved_key(self) -> None:
+        data = {'CHAT_AI_ENABLED': True, 'CHAT_AI_API_KEY': '   '}
+        serializer = ChatAISettingSerializer(data=data, partial=True)
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('CHAT_AI_API_KEY', serializer.errors)
+        with override_settings(CHAT_AI_API_KEY='saved'):
+            serializer = ChatAISettingSerializer(data=data, partial=True)
+            self.assertTrue(serializer.is_valid(), serializer.errors)
+
+    def test_enabled_api_accepts_http_url_without_embed_url(self) -> None:
         serializer = ChatAISettingSerializer(data={
             'CHAT_AI_ENABLED': True,
             'CHAT_AI_METHOD': 'api',
             'CHAT_AI_BASE_URL': 'http://models.example.test/v1',
+            'CHAT_AI_API_KEY': 'new',
             'CHAT_AI_EMBED_URL': '',
         })
 

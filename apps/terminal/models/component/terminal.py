@@ -131,13 +131,15 @@ class Terminal(StorageMixin, TerminalStatusMixin, JMSBaseModel):
         }
 
     @staticmethod
-    def get_chat_ai_setting():
+    def get_chat_ai_setting() -> dict[str, str | bool]:
         data = get_chat_ai_config()
         return {
             'CHAT_AI_ENABLED': settings.CHAT_AI_ENABLED,
             'CHAT_AI_PROVIDER': settings.CHAT_AI_PROVIDER,
             'CHAT_AI_BASE_URL': data['base_url'],
             'CHAT_AI_API_KEY': data['api_key'],
+            'CHAT_AI_API_TYPE': data['api_type'],
+            'CHAT_AI_IGNORE_VERIFY_CERTS': data['ignore_verify_certs'],
             'CHAT_AI_PROXY': data['proxy'],
             'CHAT_AI_MODEL': data['model'],
         }
