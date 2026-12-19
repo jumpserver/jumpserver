@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from common.api import JMSModelViewSet
 from rbac.permissions import RBACPermission
 from ..const import ConfirmType
+from ..models import AccessKey
 from ..permissions import UserConfirmation
 from ..serializers import AccessKeySerializer, AccessKeyCreateSerializer
 
@@ -33,12 +34,16 @@ class AccessKeyViewSet(JMSModelViewSet):
             ]
         return super().get_permissions()
 
-    def perform_create(self, serializer):
+    def get_serializer_class(self) -> type[serializers.BaseSerializer]:
+        if self.action == 'create':
+            return AccessKeyCreateSerializer
+        return super().get_serializer_class()
+
+    def perform_create(self, serializer: serializers.BaseSerializer) -> AccessKey:
         user = self.request.user
         if user.access_keys.count() >= 10:
             raise serializers.ValidationError(_('Access keys can be created at most 10'))
-        key = user.create_access_key()
-        return key
+        return serializer.save(user=user)
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
