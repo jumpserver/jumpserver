@@ -21654,7 +21654,7 @@ msgstr " Endereço de Email "
 
 #: users/serializers/user.py:298
 msgid "User groups to join"
-msgstr " Quantidade de Grupos de Usuários "
+msgstr "Grupos de usuários aos quais ingressar"
 
 #: users/serializers/user.py:302
 msgid ""

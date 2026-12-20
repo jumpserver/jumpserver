@@ -21427,7 +21427,7 @@ msgstr "Địa chỉ email"
 
 #: users/serializers/user.py:298
 msgid "User groups to join"
-msgstr "Số lượng nhóm người dùng"
+msgstr "Các nhóm người dùng để tham gia"
 
 #: users/serializers/user.py:302
 msgid ""

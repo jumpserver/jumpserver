@@ -21827,7 +21827,7 @@ msgstr "Dirección de correo electrónico"
 
 #: users/serializers/user.py:298
 msgid "User groups to join"
-msgstr "Cantidad de grupos de usuarios"
+msgstr "Grupos de usuarios a los que unirse"
 
 #: users/serializers/user.py:302
 msgid ""

@@ -20643,7 +20643,7 @@ msgstr "電子郵件地址"
 
 #: users/serializers/user.py:298
 msgid "User groups to join"
-msgstr "使用者群組數量"
+msgstr "要加入的使用者群組"
 
 #: users/serializers/user.py:302
 msgid ""

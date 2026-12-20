@@ -21289,7 +21289,7 @@ msgstr "Email Address"
 
 #: users/serializers/user.py:298
 msgid "User groups to join"
-msgstr "User Group Count"
+msgstr "User groups to join"
 
 #: users/serializers/user.py:302
 msgid ""
