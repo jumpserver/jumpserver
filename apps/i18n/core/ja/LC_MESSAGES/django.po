@@ -21285,7 +21285,7 @@ msgstr "無効なアドレス。"
 
 #: users/serializers/user.py:298
 msgid "User groups to join"
-msgstr "ユーザーグループの数"
+msgstr "参加するユーザーグループ"
 
 #: users/serializers/user.py:302
 msgid ""

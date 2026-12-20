@@ -21050,7 +21050,7 @@ msgstr "이메일 주소"
 
 #: users/serializers/user.py:298
 msgid "User groups to join"
-msgstr "사용자 그룹 수"
+msgstr "가입할 사용자 그룹"
 
 #: users/serializers/user.py:302
 msgid ""
