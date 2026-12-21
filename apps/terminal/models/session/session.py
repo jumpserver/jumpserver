@@ -240,7 +240,12 @@ class Session(OrgModelMixin):
 
     @property
     def need_update_cmd_amount(self):
-        return self.is_finished and self.need_compute_cmd_amount
+        if not self.is_finished or not self.need_compute_cmd_amount:
+            return False
+
+        # Commands may not be searchable immediately after a session ends.
+        # Keep the count live during the grace period instead of caching it.
+        return not self.date_end or timezone.now() >= self.date_end + timedelta(seconds=30)
 
     @property
     def need_compute_cmd_amount(self):
