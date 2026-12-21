@@ -3,8 +3,6 @@ import time
 from typing import Any
 
 from celery import Task, signals
-from celery.exceptions import TimeLimitExceeded, WorkerLostError
-from django.conf import settings
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models.signals import pre_save
@@ -99,9 +97,9 @@ def before_task_publish(body=None, **kwargs):
 def on_celery_task_pre_run(
     task_id: str = '', kwargs: dict[str, Any] | None = None, task: Task | None = None, **others: Any,
 ) -> None:
-    if not settings.NOTIFICATION_WORKER_ISOLATED and task is not None and not task.request.is_eager:
-        # A shared thread can switch between notifications and ordinary tasks.
-        # Clear the previous request before applying this message's context.
+    if task is not None and not task.request.is_eager:
+        # A pool thread runs many tasks. Clear the previous request's context
+        # before applying this message's context.
         thread_local.delete('current_org_id')
         translation.deactivate()
 
@@ -156,14 +154,6 @@ def on_notification_failure(
     if name not in NOTIFICATION_TASKS or not task_id:
         return
     logger.error('Notification task failed: task=%s id=%s error=%s', name, task_id, type(exception).__name__)
-    # A killed child cannot emit task_postrun. Celery reports these failures in the parent.
-    if isinstance(exception, (TimeLimitExceeded, WorkerLostError)):
-        try:
-            CeleryTaskExecution.objects.filter(id=task_id, is_finished=False).update(
-                state='FAILURE', date_finished=timezone.now(), is_finished=True
-            )
-        finally:
-            close_old_connections()
 
 
 @receiver(signals.task_revoked)

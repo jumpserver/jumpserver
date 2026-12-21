@@ -41,8 +41,6 @@ class SupervisorCheckTests(TestCase):
 
     def test_probe_requires_a_fresh_heartbeat_for_each_worker_in_a_layout(self) -> None:
         layouts = [
-            ('ansible', 'celery', 'notifications'),
-            ('ansible,celery', 'notifications'),
             ('ansible', 'celery,notifications'),
             ('ansible,celery,notifications',),
         ]

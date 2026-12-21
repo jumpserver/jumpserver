@@ -20,6 +20,4 @@ check_workers() {
 
 # A stale heartbeat from a previous layout must not mask the active workers.
 check_workers ansible,celery,notifications ||
-    check_workers celery,notifications ansible ||
-    check_workers ansible,celery notifications ||
-    check_workers ansible celery notifications
+    check_workers celery,notifications ansible

@@ -39,8 +39,8 @@ class TaskExecutionSignalTests(TestCase):
         sleep.assert_called_once_with(0.1)
         self.assertEqual(CeleryTaskExecution.objects.get(pk=self.task_id).state, 'RUNNING')
 
-    @override_settings(NOTIFICATION_WORKER_ISOLATED=False, LANGUAGE_CODE='en')
-    def test_shared_thread_resets_context_only_for_worker_tasks(self) -> None:
+    @override_settings(LANGUAGE_CODE='en')
+    def test_pool_thread_resets_context_only_for_worker_tasks(self) -> None:
         self.publish()
 
         def check_context(eager: bool) -> None:
