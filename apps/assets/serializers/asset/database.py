@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
 from cryptography import x509
@@ -75,16 +77,16 @@ class DatabaseSerializer(AssetSerializer):
         db_field.allow_blank = optional
         db_field.allow_null = optional
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         attrs = super().validate(attrs)
         platform = self.get_platform()
-        if not platform or platform.type not in ('mysql', 'mariadb', 'postgresql', 'clickhouse'):
+        if not platform or platform.type not in ('mysql', 'mariadb', 'postgresql', 'clickhouse', 'mongodb'):
             return attrs
         fields = ('use_ssl', 'ca_cert', 'client_cert', 'client_key', 'allow_invalid_cert', 'pg_ssl_mode')
         if self.instance and not any(field in attrs for field in fields):
             return attrs
 
-        def value(key, default=''):
+        def value(key: str, default: str | bool = '') -> Any:
             return attrs.get(key, getattr(self.instance, key, default))
 
         if not value('use_ssl', False):
@@ -102,7 +104,12 @@ class DatabaseSerializer(AssetSerializer):
             raise serializers.ValidationError({
                 'client_key': _('Upload the private key that matches the client certificate.')
             })
-        if key and not cert:
+        # Legacy MongoDB assets store a combined certificate and private key in client_key.
+        combined = (
+            platform.type == 'mongodb' and not cert and '-----BEGIN CERTIFICATE-----' in (key or '')
+            and 'PRIVATE KEY-----' in key
+        )
+        if key and not cert and not combined:
             raise serializers.ValidationError({
                 'client_cert': _('Upload the client certificate that matches the private key.')
             })
@@ -119,10 +126,18 @@ class DatabaseSerializer(AssetSerializer):
                     raise ValueError
             except (ValueError, TypeError, UnsupportedAlgorithm):
                 raise serializers.ValidationError({field: _('Upload a valid PEM certificate bundle (maximum 1 MiB).')})
+        # An unchanged legacy key may be encrypted with a password supplied by the platform.
+        if (
+            combined and isinstance(self.instance, Database) and self.instance.type == 'mongodb'
+            and not self.instance.client_cert and self.instance.client_key == key
+        ):
+            return attrs
         if key:
             try:
                 if len(key) > 65536:
                     raise ValueError
+                if combined:
+                    certificates['client_cert'] = x509.load_pem_x509_certificates(key.encode())
                 private_key = serialization.load_pem_private_key(key.encode(), password=None)
                 encoding, format = serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
                 key_public = private_key.public_key().public_bytes(encoding, format)

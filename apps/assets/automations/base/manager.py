@@ -515,7 +515,7 @@ class PlaybookPrepareMixin:
         os.chmod(filename, 0o600)
         return filename
 
-    def convert_cert_to_file(self, host, path_dir):
+    def convert_cert_to_file(self, host: dict[str, Any], path_dir: str | None) -> dict[str, Any]:
         if not path_dir:
             return host
 
@@ -529,12 +529,12 @@ class PlaybookPrepareMixin:
         if not os.path.exists(cert_dir):
             os.makedirs(cert_dir, 0o700, True)
 
+        client_cert = specific.get("client_cert")
+        client_key = specific.get("client_key")
         for f in filtered:
             result = self.write_cert_to_file(os.path.join(cert_dir, f), specific.get(f))
             host["jms_asset"]["secret_info"][f] = result
 
-        client_cert = specific.get("client_cert")
-        client_key = specific.get("client_key")
         if client_cert and client_key:
             combined = "{}\n{}".format(
                 client_cert.rstrip("\n"),
