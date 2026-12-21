@@ -15,6 +15,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
 "X-Generator: Poedit 2.4.3\n"
 "X-ZhConverter: 繁化姬 dict-74c8d060-r1048 @ 2024/04/07 18:19:20 | https://"
 "zhconvert.org\n"
@@ -22708,21 +22709,502 @@ msgstr "審計管理員"
 msgid "SecAdmin"
 msgstr "安全管理員"
 
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Configuration files"
+msgstr "設定檔"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "System logs"
+msgstr "系統日誌"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Session recordings"
+msgstr "操作錄影"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Database"
+msgstr "資料庫"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Unknown"
+msgstr "未知"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Successful"
+msgstr "成功"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Partially successful"
+msgstr "部分成功"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Skipped"
+msgstr "已略過"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Failed"
+msgstr "失敗"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Cancelled"
+msgstr "已取消"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Running"
+msgstr "進行中"
+
+#: xpack/plugins/jdmc/backup_mail.py
+#, python-format
+msgctxt "JDMC backup"
+msgid "JDMC - %(backup_type)s backup - %(status)s"
+msgstr "JDMC - %(backup_type)s備份 - %(status)s"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "No session recordings were available to back up. No archive was created."
+msgstr "目前沒有可備份的工作階段錄影，因此未建立封存檔。"
+
+#: xpack/plugins/jdmc/backup_mail.py
+#, python-format
+msgctxt "JDMC backup"
+msgid ""
+"Backup type: %(backup_type)s\n"
+"Status: %(status)s\n"
+"Start time: %(start_time)s\n"
+"End time: %(end_time)s"
+msgstr ""
+"備份類型：%(backup_type)s\n"
+"狀態：%(status)s\n"
+"開始時間：%(start_time)s\n"
+"結束時間：%(end_time)s"
+
+#: xpack/plugins/jdmc/backup_mail.py
+#, python-format
+msgctxt "JDMC backup"
+msgid "File path: %(file_path)s"
+msgstr "檔案路徑：%(file_path)s"
+
+#: xpack/plugins/jdmc/backup_mail.py
+#, python-format
+msgctxt "JDMC backup"
+msgid "Error details: %(error)s"
+msgstr "錯誤詳情：%(error)s"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "JDMC - Automatic backup skipped (disk usage limit reached)"
+msgstr "JDMC - 已略過自動備份（磁碟使用率達到上限）"
+
+#: xpack/plugins/jdmc/backup_mail.py
+#, python-format
+msgctxt "JDMC backup"
+msgid ""
+"At %(time)s, JDMC skipped automatic backups for %(backup_types)s.\n"
+"Local disk usage for the application data directory is %(disk_usage).2f%%. The configured limit is %(threshold).2f%%.\n"
+"Please free up space on the local disk."
+msgstr ""
+"%(time)s，JDMC 已略過%(backup_types)s的自動備份。\n"
+"應用程式資料目錄所在的本機磁碟使用率為 %(disk_usage).2f%%，已達到或超過設定的上限 %(threshold).2f%%。\n"
+"請釋出本機磁碟空間。"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "context canceled"
+msgstr "操作已取消"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "context deadline exceeded"
+msgstr "內容截止時間已逾時"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "database backup task timeout"
+msgstr "資料庫備份工作逾時"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "database export file is empty"
+msgstr "資料庫匯出檔案為空"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "enabled log directories are empty"
+msgstr "已啟用的日誌目錄為空"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "no existing enabled log directories to backup"
+msgstr "沒有已存在且已啓用的日誌目錄可供備份"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "replay directory does not exist"
+msgstr "錄像目錄不存在"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "no replay date folders found for incremental backup"
+msgstr "未找到可用於增量備份的錄像日期目錄"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "backup sources contain no regular files"
+msgstr "備份源中沒有普通文件"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "config archive contains no regular files"
+msgstr "配置歸檔中沒有普通文件"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "backup staging archive is empty"
+msgstr "備份暫存封存檔為空"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "unsupported backup type"
+msgstr "不支援的備份類型"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "Connection timeout"
+msgstr "連線逾時"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "Account or password error"
+msgstr "帳號或密碼錯誤"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "Connection refused"
+msgstr "連線被拒絕"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "No route to host"
+msgstr "無法到達主機"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "Connection closed"
+msgstr "連線已關閉"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "SFTP host address is not configured"
+msgstr "未設定 SFTP 主機位址"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "SFTP user is not configured"
+msgstr "未設定 SFTP 使用者"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "sftp password is required for password auth"
+msgstr "密碼認證方式必須提供 SFTP 密碼"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "sftp private key is required for key auth"
+msgstr "金鑰認證方式必須提供 SFTP 私鑰"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "no enabled SFTP hosts configured"
+msgstr "未設定已啟用的 SFTP 主機"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "SFTP host key is not trusted; discover the fingerprint and explicitly save it after verification"
+msgstr "SFTP 主機密鑰尚未受信任，請讀取指紋，核對後保存"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "invalid SFTP host key fingerprint; expected SHA256 fingerprint"
+msgstr "SFTP 主機密鑰指紋無效，需要 SHA256 指紋"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "Duplicate enabled SFTP destination; keep only one enabled target for this destination"
+msgstr "啟用的 SFTP 存放目標重複，請僅保留一個啟用目標"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "Duplicate SFTP target ID; remove the duplicate target"
+msgstr "SFTP 目標 ID 重複，請刪除重複目標"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP targets failed: %(detail)s"
+msgstr "部分 SFTP 目標上傳失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "all SFTP hosts failed: %(detail)s"
+msgstr "上傳至所有 SFTP 主機均失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "all SFTP targets failed connectivity and write preflight: %(detail)s"
+msgstr "所有 SFTP 目標均未通過連線和寫入預檢：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "Network error: %(detail)s"
+msgstr "網路錯誤：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SSH connect failed: %(detail)s"
+msgstr "SSH 連線失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP client failed: %(detail)s"
+msgstr "建立 SFTP 用戶端失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "mkdir remote dir failed: %(detail)s"
+msgstr "建立遠端目錄失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "open staging archive failed: %(detail)s"
+msgstr "無法開啟暫存的封存檔：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "create remote file failed: %(detail)s"
+msgstr "建立遠端檔案失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "upload failed: %(detail)s"
+msgstr "上傳失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "close remote file failed: %(detail)s"
+msgstr "關閉遠端檔案失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "stat uploaded temporary file failed: %(detail)s"
+msgstr "無法取得已上傳的暫存檔資訊：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "finalize remote file failed: %(detail)s"
+msgstr "無法重新命名遠端暫存檔：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP transfer failed: %(detail)s"
+msgstr "SFTP 傳輸失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP creation failed: %(detail)s"
+msgstr "SFTP 建立失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP remote path creation failed: %(detail)s"
+msgstr "SFTP 遠端路徑建立失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP remote directory is not writable: %(detail)s"
+msgstr "SFTP 遠端目錄無法寫入：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP write validation failed: %(detail)s"
+msgstr "SFTP 寫入驗證失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP write validation file close failed: %(detail)s"
+msgstr "SFTP 寫入驗證檔案關閉失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP file validation failed: %(detail)s"
+msgstr "SFTP 檔案驗證失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP file commit validation failed: %(detail)s"
+msgstr "SFTP 檔案提交驗證失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP probe cleanup failed: %(detail)s"
+msgstr "清理 SFTP 測試檔案失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "credential decryption failed: %(detail)s"
+msgstr "認證資料解密失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to get database backup file path: %(detail)s"
+msgstr "無法取得資料庫備份檔案路徑：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "database export file is unavailable: %(detail)s"
+msgstr "數據庫導出文件不可用：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to inspect backup staging disk: %(detail)s"
+msgstr "檢查備份暫存磁盤失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to create backup staging directory: %(detail)s"
+msgstr "創建備份暫存目錄失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to secure backup staging directory: %(detail)s"
+msgstr "設置備份暫存目錄權限失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to create backup staging file: %(detail)s"
+msgstr "創建備份暫存文件失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to secure backup staging file: %(detail)s"
+msgstr "設置備份暫存文件權限失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to sync backup staging file: %(detail)s"
+msgstr "同步備份暫存文件失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to close backup staging file: %(detail)s"
+msgstr "關閉備份暫存文件失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to stat backup staging file: %(detail)s"
+msgstr "讀取備份暫存文件狀態失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "local archive validation failed: %(detail)s"
+msgstr "本機封存檔驗證失敗：%(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "insufficient disk space for backup staging: need at least %(required)s bytes, have %(available)s bytes"
+msgstr "備份暫存磁盤空間不足：至少需要 %(required)s 字節，當前僅有 %(available)s 字節"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "config backup source contains %(count)s unsupported special files; first path: %(path)s"
+msgstr "配置備份源包含 %(count)s 個不支持的特殊文件；首個路徑：%(path)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "uploaded temporary file size mismatch: expected %(expected)s bytes, got %(actual)s bytes"
+msgstr "上傳的臨時文件大小不一致：預期 %(expected)s 字節，實際 %(actual)s 字節"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP write verification incomplete: expected %(expected)s bytes, got %(actual)s bytes"
+msgstr "SFTP 寫入校驗不完整：預期 %(expected)s 字節，實際 %(actual)s 字節"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP file size verification failed: expected %(expected)s bytes, got %(actual)s bytes"
+msgstr "SFTP 文件大小校驗失敗：預期 %(expected)s 字節，實際 %(actual)s 字節"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP host key changed: expected %(expected)s, received %(actual)s; verify the server identity before updating trust"
+msgstr "SFTP 主機密鑰已變更：原指紋為 %(expected)s，新指紋為 %(actual)s；更新信任前請先覈實服務器身份"
+
 #: xpack/plugins/jdmc/meta.py:9
 msgid "JDMC"
 msgstr "JDMC"
 
-#: xpack/plugins/jdmc/serializers.py:9
+#: xpack/plugins/jdmc/serializers.py:44
 msgid "Email addresses of the recipients"
 msgstr "收件人的電子郵箱地址"
 
-#: xpack/plugins/jdmc/serializers.py:11
-msgid "Subject of the mail"
-msgstr "郵件主題"
+#: xpack/plugins/jdmc/site_messages.py:28
+msgid "Upgrade installation reminder"
+msgstr "安裝升級提醒"
 
-#: xpack/plugins/jdmc/serializers.py:12
-msgid "Message of the email"
-msgstr "郵件正文"
+#: xpack/plugins/jdmc/site_messages.py:29
+#, python-format
+msgid "The system upgrade will start in %(minutes)d minute. Please save your work to avoid losing data."
+msgid_plural "The system upgrade will start in %(minutes)d minutes. Please save your work to avoid losing data."
+msgstr[0] "系統將在 %(minutes)d 分鐘後開始安裝升級，請儘快儲存目前的工作，避免資料遺失。"
 
 #: xpack/plugins/license/api.py:55
 msgid "License import successfully"
