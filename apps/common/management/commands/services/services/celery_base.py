@@ -38,7 +38,7 @@ class CeleryBaseService(BaseService):
             raise ValueError('CELERY_WORKER_COUNT must be a positive integer')
 
         queues = self.queue.split(',')
-        if 'celery' in queues and 'notifications' in queues:
+        if 'notifications' in queues:
             # One native thread pool, with no per-queue reservations.
             concurrency += settings.NOTIFICATION_WORKER_COUNT
 

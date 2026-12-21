@@ -4,7 +4,7 @@ import logging
 import os
 
 from celery import Celery
-from celery.signals import after_setup_logger, worker_init
+from celery.signals import after_setup_logger, before_task_publish, worker_init
 from kombu import Exchange, Queue
 
 # set the default Django settings module for the 'celery' program.
@@ -39,12 +39,28 @@ if not isinstance(routes, (tuple, list)):
 configs['CELERY_TASK_ROUTES'] = [
     *routes, {name: {'queue': 'notifications'} for name in NOTIFICATION_TASKS},
 ]
-hard_limit = settings.NOTIFICATION_TASK_TIMEOUT
-soft_limit = hard_limit - min(30, max(1, hard_limit // 10))
-configs['CELERY_TASK_ANNOTATIONS'] = {
-    name: {'time_limit': hard_limit, 'soft_time_limit': soft_limit}
-    for name in NOTIFICATION_TASKS
+
+# Redis serves lower numbers first across every queue a worker consumes. With
+# prefetch disabled, a worker fetches only when a thread is free, so a login
+# code takes the next free thread instead of waiting behind ordinary tasks.
+TASK_DEFAULT_PRIORITY = 6
+TASK_PRIORITIES = {
+    **dict.fromkeys(NOTIFICATION_TASKS, 3),
+    'common.utils.verify_code.send_sms_async': 0,
+    'common.utils.verify_code.send_verify_mail_async': 0,
+    'authentication.tasks.authenticate_radius_push': 0,
 }
+
+
+@before_task_publish.connect(weak=False)
+def set_task_priority(
+    sender: str | None = None, properties: dict[str, object] | None = None, **kwargs: object,
+) -> None:
+    # Unlike task_default_priority, this also covers app.send_task(). A caller's
+    # explicit priority, including the one kept on retry, still wins.
+    if properties is not None and properties.get('priority') is None:
+        properties['priority'] = TASK_PRIORITIES.get(sender or '', TASK_DEFAULT_PRIORITY)
+
 
 app.namespace = 'CELERY'
 app.conf.update(configs)
