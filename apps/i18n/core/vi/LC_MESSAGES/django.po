@@ -15799,22 +15799,32 @@ msgstr "Số ngày lưu lịch sử phiên kết nối đến tài sản"
 
 #: settings/serializers/cleaning.py:47
 msgid ""
-"Session, record, command will be delete if more than duration, only in "
-"database, OSS will not be affected."
+"Cleanup removes expired asset session records, commands and local "
+"recordings. Recordings in external object storage are kept. The first "
+"scheduled cleanup after upgrade applies the current retention period to "
+"existing AI conversation audit logs in Core. Core deletes the entire audit"
+" record and all messages, including recent replies, only if the "
+"conversation was created before the retention cutoff. Kael keeps the chat "
+"history."
 msgstr ""
-"Khi hết thời hạn lưu giữ, hệ thống xóa nhật ký phiên truy cập tài sản, lịch "
-"sử lệnh và bản ghi hình cục bộ. Các bản ghi hình trong kho lưu trữ đối tượng"
-" bên ngoài vẫn được giữ lại."
+"Khi hết thời hạn lưu giữ, hệ thống xóa nhật ký phiên truy cập tài sản, "
+"lịch sử lệnh và bản ghi hình cục bộ. Các bản ghi hình trong kho lưu trữ "
+"đối tượng bên ngoài vẫn được giữ lại. Lần dọn dẹp theo lịch đầu tiên sau "
+"khi nâng cấp sẽ áp dụng thời hạn lưu trữ hiện tại cho các nhật ký kiểm tra"
+" cuộc trò chuyện AI đã lưu trong Core. Core chỉ xóa toàn bộ nhật ký kiểm "
+"tra và tất cả tin nhắn, kể cả các câu trả lời gần đây, nếu cuộc trò chuyện"
+" được tạo trước thời điểm bắt đầu khoảng thời gian lưu trữ. Kael vẫn giữ "
+"lịch sử trò chuyện."
 
-#: settings/serializers/cleaning.py:52
+#: settings/serializers/cleaning.py:58
 msgid "Change secret and push record retention days"
 msgstr "Số ngày lưu lịch sử đổi mật khẩu và đẩy tài khoản"
 
-#: settings/serializers/cleaning.py:56
+#: settings/serializers/cleaning.py:62
 msgid "Application record retention days"
 msgstr "Số ngày lưu bản ghi ứng dụng"
 
-#: settings/serializers/cleaning.py:58
+#: settings/serializers/cleaning.py:64
 msgid ""
 "Completed policy cycles are retained from their end time. Active cycles, "
 "cycles requiring attention, and their dependent audit and confirmation "
@@ -15824,7 +15834,7 @@ msgstr ""
 "thống giữ lại các chu kỳ đang hoạt động, chu kỳ cần chú ý và các bản ghi "
 "kiểm toán, xác nhận liên quan."
 
-#: settings/serializers/cleaning.py:64
+#: settings/serializers/cleaning.py:70
 msgid "Audit report send record retention days"
 msgstr "Ngày lưu giữ nhật ký thông báo thay đổi mật khẩu tài khoản."
 

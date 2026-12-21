@@ -71,7 +71,10 @@ class AuditConversation(OrgModelMixin):
     class Meta:
         default_permissions = ('view',)
         ordering = ('-date_updated', '-id')
-        indexes = [models.Index(fields=('org_id', '-date_updated'), name='chat_ai_audit_org_updated_idx')]
+        indexes = [
+            models.Index(fields=('org_id', '-date_updated'), name='chat_ai_audit_org_updated_idx'),
+            models.Index(fields=('date_created', 'id'), name='chat_ai_audit_created_idx'),
+        ]
         verbose_name = _('Chat AI conversation audit')
 
 

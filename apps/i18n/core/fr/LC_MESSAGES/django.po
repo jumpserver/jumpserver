@@ -16085,24 +16085,34 @@ msgstr "Conservation des journaux de session sur les actifs (jours)"
 
 #: settings/serializers/cleaning.py:47
 msgid ""
-"Session, record, command will be delete if more than duration, only in "
-"database, OSS will not be affected."
+"Cleanup removes expired asset session records, commands and local "
+"recordings. Recordings in external object storage are kept. The first "
+"scheduled cleanup after upgrade applies the current retention period to "
+"existing AI conversation audit logs in Core. Core deletes the entire audit"
+" record and all messages, including recent replies, only if the "
+"conversation was created before the retention cutoff. Kael keeps the chat "
+"history."
 msgstr ""
-"À l’expiration du délai, le système supprime les journaux des sessions sur "
-"les actifs, l’historique des commandes et les enregistrements locaux. Les "
-"enregistrements du stockage objet externe sont conservés."
+"À l’expiration du délai, le système supprime les journaux des sessions sur"
+" les actifs, l’historique des commandes et les enregistrements locaux. Les"
+" enregistrements du stockage objet externe sont conservés. Le premier "
+"nettoyage planifié après la mise à niveau applique la durée actuelle aux "
+"journaux d’audit des conversations IA déjà stockés dans Core. Core "
+"supprime le journal d’audit complet et tous les messages, y compris les "
+"réponses récentes, uniquement si la conversation a été créée avant la date"
+" limite de conservation. Kael conserve l’historique des conversations."
 
-#: settings/serializers/cleaning.py:52
+#: settings/serializers/cleaning.py:58
 msgid "Change secret and push record retention days"
 msgstr ""
 "Conservation de l’historique des modifications et de la distribution des "
 "identifiants (jours)"
 
-#: settings/serializers/cleaning.py:56
+#: settings/serializers/cleaning.py:62
 msgid "Application record retention days"
 msgstr "Durée de conservation des enregistrements de l’application (jours)"
 
-#: settings/serializers/cleaning.py:58
+#: settings/serializers/cleaning.py:64
 msgid ""
 "Completed policy cycles are retained from their end time. Active cycles, "
 "cycles requiring attention, and their dependent audit and confirmation "
@@ -16112,7 +16122,7 @@ msgstr ""
 "leur date de fin. Les cycles actifs ou nécessitant une intervention sont "
 "conservés, ainsi que leurs enregistrements d’audit et de confirmation."
 
-#: settings/serializers/cleaning.py:64
+#: settings/serializers/cleaning.py:70
 msgid "Audit report send record retention days"
 msgstr "Jours de conservation de l'historique d'envoi des rapports d'audit"
 

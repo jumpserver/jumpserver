@@ -18,7 +18,7 @@ from common.permissions import IsServiceAccount
 from terminal.const import TerminalType
 
 from chat_ai.audit import apply_audit_projection
-from chat_ai.const import MAX_RECORD_BYTES
+from chat_ai.const import MAX_RECORD_BYTES, RUNTIME_STORE_KEY
 from chat_ai.models import RuntimeStore, RuntimeStoreRecord
 from chat_ai.serializers import (
     RuntimeStoreAppendSerializer, RuntimeStoreQuerySerializer, RuntimeStoreRecordSerializer,
@@ -26,7 +26,6 @@ from chat_ai.serializers import (
 from chat_ai.utils import object_without_duplicate_keys
 
 
-RUNTIME_STORE_KEY = 'default'
 MAX_REQUEST_BYTES = MAX_RECORD_BYTES + 8192
 MAX_PAGE_RECORD_BYTES = 64 * 1024 * 1024
 COMMIT_INTEGRITY_PURPOSE = 'kael-runtime-store-commit-v1'
