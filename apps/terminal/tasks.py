@@ -6,6 +6,7 @@ from itertools import chain
 
 from celery import shared_task
 from celery.utils.log import get_task_logger
+from django.core.cache import cache
 from django.core.files.storage import default_storage
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -26,6 +27,55 @@ from .notifications import StorageConnectivityMessage
 CACHE_REFRESH_INTERVAL = 10
 RUNNING = False
 logger = get_task_logger(__name__)
+_DELAYED_CMD_AMOUNT_CACHE_KEY = 'TERMINAL_USE_DELAYED_SESSION_CMD_AMOUNT'
+_SESSION_CMD_AMOUNT_DELAY = 5
+
+
+def use_delayed_session_command_amount():
+    """External storages (e.g. ES) may lag; keep sync path for server/null only."""
+    cached = cache.get(_DELAYED_CMD_AMOUNT_CACHE_KEY)
+    if cached is not None:
+        return cached
+    enabled = CommandStorage.objects.exclude(
+        type__in=[CommandStorageType.server, CommandStorageType.null]
+    ).exists()
+    cache.set(_DELAYED_CMD_AMOUNT_CACHE_KEY, enabled, 60)
+    return enabled
+
+
+def schedule_update_session_command_amount(session_id):
+    """Schedule a one-shot delayed recount; ignore duplicates within the delay window."""
+    cache_key = f'TERMINAL_SCHEDULE_SESSION_CMD_AMOUNT_{session_id}'
+    if not cache.add(cache_key, 1, timeout=_SESSION_CMD_AMOUNT_DELAY + 5):
+        return
+    update_session_command_amount.apply_async(
+        args=(str(session_id),),
+        countdown=_SESSION_CMD_AMOUNT_DELAY,
+    )
+
+
+@shared_task(
+    verbose_name=_('Update session command amount'),
+    description=_(
+        """Recount command amount for a finished session after a short delay, so external 
+        command storages such as Elasticsearch have time to become searchable"""
+    )
+)
+@tmp_to_root_org()
+def update_session_command_amount(session_id):
+    session = Session.objects.filter(id=session_id, is_finished=True).first()
+    if not session or session.cmd_amount > 0:
+        return
+
+    amount = session.compute_command_amount()
+    Session.objects.filter(id=session.id).update(
+        cmd_amount=amount,
+        has_command=bool(amount > 0) or session.has_command,
+    )
+    logger.info(
+        'Updated session command amount: session=%s amount=%s',
+        session_id, amount
+    )
 
 
 @shared_task(

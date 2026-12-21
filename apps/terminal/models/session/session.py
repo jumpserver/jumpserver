@@ -228,15 +228,19 @@ class Session(OrgModelMixin):
     @property
     def command_amount(self) -> int:
         if self.need_update_cmd_amount:
+            from terminal.tasks import use_delayed_session_command_amount
+            # External storage: read-only count, avoid freezing premature 0.
+            # Delayed task on session finish will persist the amount.
+            if use_delayed_session_command_amount():
+                return self.compute_command_amount()
             cmd_amount = self.compute_command_amount()
             self.cmd_amount = cmd_amount
             setattr(self, OP_LOG_SKIP_SIGNAL, True)
             self.save()
-        elif self.need_compute_cmd_amount:
-            cmd_amount = self.compute_command_amount()
-        else:
-            cmd_amount = self.cmd_amount
-        return cmd_amount
+            return cmd_amount
+        if self.need_compute_cmd_amount:
+            return self.compute_command_amount()
+        return self.cmd_amount
 
     @property
     def need_update_cmd_amount(self):
