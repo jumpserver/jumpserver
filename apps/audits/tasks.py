@@ -12,6 +12,8 @@ from django.utils._os import safe_join
 from django.utils.translation import gettext_lazy as _
 from django.db.models import Min, Q
 
+from chat_ai.const import RUNTIME_STORE_KEY
+from chat_ai.models import AuditConversation, AuditMessage, RuntimeStore
 from common.const.crontab import CRONTAB_AT_AM_TWO
 from common.storage.ftp_file import FTPFileStorageHandler
 from common.utils import get_log_keep_day, get_logger
@@ -225,12 +227,27 @@ def clean_expired_agent_sessions(expire_date, batch_size=100):
         last_pk = pks[-1]
 
 
-def clean_expired_session_period():
+@tmp_to_root_org()
+def clean_expired_ai_conversations(expire_date: datetime.datetime, batch_size: int = 100) -> None:
+    expired = AuditConversation.objects.filter(date_created__lt=expire_date).order_by('date_created', 'pk')
+    while True:
+        with transaction.atomic():
+            # Serialize each batch with Kael commits without modifying the runtime journal.
+            RuntimeStore.objects.select_for_update().filter(key=RUNTIME_STORE_KEY).first()
+            ids = list(expired.select_for_update().values_list('pk', flat=True)[:batch_size])
+            if not ids:
+                return
+            delete_audit_records_in_batches(AuditMessage.objects.filter(conversation_id__in=ids))
+            AuditConversation.objects.filter(pk__in=ids).delete()
+
+
+def clean_expired_session_period() -> None:
     logger.info("Start clean expired session record, commands and replay")
     days = get_log_keep_day('TERMINAL_SESSION_KEEP_DURATION')
 
     expire_date = timezone.now() - timezone.timedelta(days=days)
     clean_expired_agent_sessions(expire_date)
+    clean_expired_ai_conversations(expire_date)
     expired_sessions = Session.objects.filter(date_start__lt=expire_date)
 
     logger.info("Start clean session item")
