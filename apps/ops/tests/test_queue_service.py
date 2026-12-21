@@ -3,7 +3,6 @@ import sys
 from unittest import TestCase
 from unittest.mock import patch
 
-from django.conf import settings
 from django.test import TestCase as DjangoTestCase
 
 from common.management.commands.services import command
@@ -27,7 +26,6 @@ class QueueServiceTests(TestCase):
                 with (
                     self.subTest(size=size, combine=combine, embed=embed),
                     patch.object(command, 'SERVER_SIZE', size),
-                    patch.object(settings, 'NOTIFICATION_WORKER_COUNT', 3),
                     patch('common.management.commands.services.services.celery_base.CELERY_WORKER_COUNT', '7'),
                     patch.dict(os.environ, CELERY_COMBINE_QUEUES=combine),
                 ):
@@ -44,8 +42,8 @@ class QueueServiceTests(TestCase):
                         args = worker.cmd
                         self.assertEqual(args[:3], [sys.executable, '-m', 'celery_worker'])
                         self.assertEqual(args[args.index('-P') + 1], 'threads')
-                        shared = 'notifications' in worker.queue.split(',')
-                        self.assertEqual(args[args.index('-c') + 1], '10' if shared else '7')
+                        # One native thread pool per worker, with no per-queue reservations.
+                        self.assertEqual(args[args.index('-c') + 1], '7')
                         self.assertEqual(args[args.index('-Q') + 1], worker.queue)
                         self.assertEqual(args[args.index('-n') + 1].split('@')[0], worker.queue)
                         self.assertEqual(
