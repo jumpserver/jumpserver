@@ -1,6 +1,5 @@
 import ssl
 
-from asn1crypto import x509 as asn1_x509
 from cryptography import x509
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
@@ -11,10 +10,12 @@ from rest_framework import serializers
 from common.serializers.fields import EncryptedField
 
 
-def _public_key_algorithm(certificate):
+def _public_key_algorithm(certificate: x509.Certificate) -> str:
     try:
         key = certificate.public_key()
     except UnsupportedAlgorithm:
+        from asn1crypto import x509 as asn1_x509
+
         # cryptography can read SM2 certificates but cannot construct their
         # public keys. Read the named curve from SubjectPublicKeyInfo only.
         der = certificate.public_bytes(serialization.Encoding.DER)

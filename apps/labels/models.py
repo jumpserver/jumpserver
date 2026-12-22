@@ -48,5 +48,15 @@ class LabeledResource(JMSOrgBaseModel):
         unique_together = [("label", "res_type", "res_id", "org_id")]
         verbose_name = _("Tagged resource")
 
+    @staticmethod
+    def get_resource_queryset(content_type: ContentType) -> models.QuerySet:
+        model = content_type.model_class()
+        if model is None:
+            raise ContentType.DoesNotExist
+        get_queryset = getattr(model, 'get_queryset', None)
+        if get_queryset is not None:
+            return get_queryset()
+        return model._default_manager.all()
+
     def __str__(self):
         return "{} => {}".format(self.label, self.resource)

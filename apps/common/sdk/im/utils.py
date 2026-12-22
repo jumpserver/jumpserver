@@ -16,12 +16,6 @@ def digest(corp_id, corp_secret):
     return dist
 
 
-def set_default(data: dict, default: dict):
-    for key in default.keys():
-        if key not in data:
-            data[key] = default[key]
-
-
 class DictWrapper:
     def __init__(self, data: dict):
         self.raw_data = data

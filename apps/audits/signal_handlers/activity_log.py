@@ -1,12 +1,16 @@
 # -*- coding: utf-8 -*-
 #
 
+from collections.abc import Iterable
+from itertools import batched
+from uuid import UUID
+
 from celery import signals
 from django.db.models.signals import post_save
 from django.utils.translation import gettext_lazy as _, gettext_noop
 
 from audits.models import ActivityLog
-from common.decorators import bulk_create_decorator
+from common.db.utils import safe_atomic_db_connection
 from common.utils import i18n_fmt, get_logger
 from jumpserver.utils import current_request
 from ops.celery import app
@@ -68,28 +72,24 @@ class ActivityLogHandler:
         return resource_ids, detail, org_id
 
 
-@bulk_create_decorator(ActivityLog)
-def create_activity(data):
-    return ActivityLog(**data)
-
-
-def create_activities(resource_ids, detail, detail_id, action, org_id):
+def create_activities(
+    resource_ids: Iterable[object] | None, detail: str, detail_id: str | UUID | None,
+    action: str, org_id: str | UUID | None,
+) -> None:
     if not resource_ids:
         return
-    if not org_id:
-        org_id = Organization.ROOT_ID
-    activities = [
-        dict(
-            resource_id=getattr(resource_id, 'pk', resource_id),
-            type=action, detail=detail, detail_id=detail_id, org_id=org_id
-        )
-        for resource_id in resource_ids
-    ]
+    org_id = org_id or Organization.ROOT_ID
     with tmp_to_org(org_id):
-        for activity in activities:
-            create_activity(activity)
-
-    create_activity.finish()
+        for batch in batched(resource_ids, 50):
+            activities = [
+                ActivityLog(
+                    resource_id=getattr(resource, 'pk', resource),
+                    type=action, detail=detail, detail_id=detail_id, org_id=org_id,
+                )
+                for resource in batch
+            ]
+            with safe_atomic_db_connection():
+                ActivityLog.objects.bulk_create(activities, ignore_conflicts=True)
 
 
 @signals.after_task_publish.connect

@@ -221,7 +221,9 @@ class CacheValueDesc:
 
 
 class RedisChannelLayer(_RedisChannelLayer):
-    async def _brpop_with_clean(self, index, channel, timeout):
+    async def _brpop_with_clean(
+        self, index: int, channel: str, timeout: float,
+    ) -> bytes | None:
         cleanup_script = """
             local backed_up = redis.call('ZRANGE', ARGV[2], 0, -1, 'WITHSCORES')
             for i = #backed_up, 1, -2 do
@@ -234,7 +236,9 @@ class RedisChannelLayer(_RedisChannelLayer):
             # 部分云厂商的 Redis 此操作会报错(不支持，比如阿里云有限制)
             try:
                 await connection.eval(cleanup_script, 0, channel, backup_queue)
-            except:
+            except Exception:
+                # Redis may disallow EVAL. ASGI cancellation must still
+                # propagate instead of starting another blocking read.
                 pass
             result = await connection.bzpopmin(channel, timeout=timeout)
 

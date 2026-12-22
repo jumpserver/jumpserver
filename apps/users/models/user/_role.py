@@ -1,6 +1,6 @@
 from collections import defaultdict
 from collections.abc import Iterable
-from typing import Any
+from typing import TYPE_CHECKING, Any, TypedDict
 from uuid import UUID
 
 from django.conf import settings
@@ -16,6 +16,9 @@ from orgs.utils import current_org
 from rbac.const import Scope
 from rbac.models import RoleBinding
 from users.signals import post_user_leave_org, pre_user_leave_org
+
+if TYPE_CHECKING:
+    from django.db.models.base import ModelState
 
 logger = get_logger(__file__)
 
@@ -194,6 +197,12 @@ class SystemRoleManager(RoleManager):
         self.add(role)
 
 
+class RoleAndPermissions(TypedDict):
+    org_roles: models.QuerySet
+    system_roles: models.QuerySet
+    perms: list[str]
+
+
 class RoleMixin:
     objects: models.Manager
     is_authenticated: bool
@@ -205,7 +214,13 @@ class RoleMixin:
     PERM_CACHE_KEY = "USER_PERMS_ROLES_V3_{}_{}"
     PERM_ORG_KEY = "USER_PERMS_ORG_{}"
     _is_superuser = None
-    _update_superuser = False
+    _add_admin_on_create = False
+
+    if TYPE_CHECKING:
+        _state: ModelState
+        orgs: models.Manager
+
+        def has_perm(self, perm: str, obj: models.Model | None = None) -> bool: ...
 
     @lazyproperty
     def roles(self):
@@ -273,24 +288,12 @@ class RoleMixin:
         return {}
 
     @property
-    def cached_role_and_perms(self):
-        key = self.PERM_CACHE_KEY.format(self.id, current_org.id)
-        # A user instance can be reused inside tmp_to_org during one request.
-        if key in self._role_and_perms_by_org:
-            return self._role_and_perms_by_org[key]
-        data = cache.get(key)
-        if data:
-            self._role_and_perms_by_org[key] = data
-            return data
-
-        data = {
+    def cached_role_and_perms(self) -> RoleAndPermissions:
+        return {
             "org_roles": self.org_roles.all(),
             "system_roles": self.system_roles.all(),
-            "perms": self.get_all_permissions(),
+            "perms": self.perms,
         }
-        cache.set(key, data, 60 * 60)
-        self._role_and_perms_by_org[key] = data
-        return data
 
     @lazyproperty
     def orgs_roles(self):
@@ -310,6 +313,7 @@ class RoleMixin:
         cache.delete(key)
 
     def expire_rbac_perms_cache(self) -> None:
+        self._role_and_perms_by_org.clear()
         self.__class__.expire_user_rbac_perms_cache(self.id)
 
     @classmethod
@@ -327,8 +331,19 @@ class RoleMixin:
         cache.delete_pattern(key)
 
     @property
-    def perms(self):
-        return self.cached_role_and_perms["perms"]
+    def perms(self) -> list[str]:
+        # Keep the user/org key and the 'perms' field compatible during rolling upgrades.
+        key = self.PERM_CACHE_KEY.format(self.id, current_org.id)
+        if key in self._role_and_perms_by_org:
+            return self._role_and_perms_by_org[key]["perms"]
+
+        data = cache.get(key)
+        if not data:
+            # Pickling role QuerySets would issue two extra queries on a cache miss.
+            data = {"perms": self.get_all_permissions()}
+            cache.set(key, data, 60 * 60)
+        self._role_and_perms_by_org[key] = data
+        return data["perms"]
 
     @property
     def is_superuser(self):
@@ -346,9 +361,12 @@ class RoleMixin:
         return yes
 
     @is_superuser.setter
-    def is_superuser(self, value):
+    def is_superuser(self, value: bool) -> None:
         self._is_superuser = value
-        self._update_superuser = True
+        if self._state.adding:
+            # UUIDs exist before INSERT, but MySQL checks the role binding FK immediately.
+            self._add_admin_on_create = value
+            return
         if value:
             self.system_roles.add_role_system_admin()
         else:

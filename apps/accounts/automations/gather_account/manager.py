@@ -1,4 +1,6 @@
 from collections import defaultdict
+from itertools import batched
+from typing import Any
 
 from django.db import transaction
 from django.utils import timezone
@@ -6,8 +8,9 @@ from django.utils import timezone
 from accounts.const import AutomationTypes
 from accounts.models import GatheredAccount, Account, AccountRisk, RiskChoice
 from accounts.utils import is_account_username_valid
+from assets.models import Asset
 from common.const import ConfirmOrIgnore
-from common.decorators import bulk_create_decorator, bulk_update_decorator
+from common.db.utils import safe_atomic_db_connection
 from common.utils import get_logger
 from common.utils.strings import get_text_diff
 from orgs.utils import tmp_to_org
@@ -497,16 +500,14 @@ class GatherAccountsManager(AccountBasePlaybookManager):
             .update(present=True)
         )
 
-    @bulk_create_decorator(GatheredAccount)
-    def create_gathered_account(self, d):
+    def create_gathered_account(self, d: dict) -> GatheredAccount:
         ga = GatheredAccount()
         for k, v in d.items():
             setattr(ga, k, v)
 
         return ga
 
-    @bulk_update_decorator(GatheredAccount, update_fields=common_risk_items)
-    def update_gathered_account(self, ori_account, d):
+    def update_gathered_account(self, ori_account: GatheredAccount, d: dict) -> GatheredAccount | None:
         diff = get_items_diff(ori_account, d)
         if not diff:
             return
@@ -517,7 +518,40 @@ class GatherAccountsManager(AccountBasePlaybookManager):
             setattr(ori_account, k, v)
         return ori_account
 
-    def do_run(self, *args, **kwargs):
+    def _save_account_batch(self, asset: Asset, batch: tuple[dict, ...]) -> list[GatheredAccount]:
+        accounts = []
+        to_create = []
+        to_update = []
+        for data in batch:
+            account = self.ori_gathered_accounts_mapper.get(f"{asset.id}_{data['username']}")
+            if account is None:
+                account = self.create_gathered_account(data)
+                to_create.append(account)
+            elif self.update_gathered_account(account, data) is not None:
+                to_update.append(account)
+            accounts.append(account)
+
+        if to_create:
+            with safe_atomic_db_connection():
+                GatheredAccount.objects.bulk_create(to_create, ignore_conflicts=True)
+                if self.check_risk:
+                    # A concurrent gather can win the unique (asset, username)
+                    # insert. Risks must refer to the persisted row's UUID.
+                    persisted = GatheredAccount.objects.filter(asset=asset).order_by()
+                    ids = dict(persisted.filter(
+                        username__in=[a.username for a in to_create],
+                    ).values_list('username', 'pk'))
+                    for account in to_create:
+                        if account.username not in ids:
+                            # A case-insensitive database may store a different spelling.
+                            ids[account.username] = persisted.values_list('pk', flat=True).get(username=account.username)
+                        account.pk = ids[account.username]
+        if to_update:
+            with safe_atomic_db_connection():
+                GatheredAccount.objects.bulk_update(to_update, common_risk_items)
+        return accounts
+
+    def do_run(self, *args: Any, **kwargs: Any) -> None:
         super().do_run(*args, **kwargs)
         self.prefetch_origin_account_usernames()
         self.risk_analyser = AnalyseAccountRisk(
@@ -527,25 +561,11 @@ class GatherAccountsManager(AccountBasePlaybookManager):
 
         for asset, accounts_data in self.asset_account_info.items():
             ori_users = self.ori_asset_usernames[str(asset.id)]
-            need_analyser_gather_account = []
             with tmp_to_org(asset.org_id):
-                for d in accounts_data:
-                    username = d["username"]
-                    ori_account = self.ori_gathered_accounts_mapper.get(
-                        "{}_{}".format(asset.id, username)
-                    )
-                    if not ori_account:
-                        ga = self.create_gathered_account(d)
-                    else:
-                        ga = ori_account
-                        self.update_gathered_account(ori_account, d)
-                    ori_found = username in ori_users
-                    need_analyser_gather_account.append((asset, ga, d, ori_found))
-                # 这里顺序不能调整，risk 外键关联了 gathered_account 主键 id，所以在创建 risk 需要保证 gathered_account 已经创建完成
-                self.create_gathered_account.finish()
-                self.update_gathered_account.finish()
-                for analysis_data in need_analyser_gather_account:
-                    self.risk_analyser.analyse_risk(*analysis_data)
+                for batch in batched(accounts_data, 50):
+                    accounts = self._save_account_batch(asset, batch)
+                    for account, data in zip(accounts, batch):
+                        self.risk_analyser.analyse_risk(asset, account, data, data['username'] in ori_users)
                 self.update_gather_accounts_status(asset)
                 if self.is_sync_account:
                     gathered_accounts = GatheredAccount.objects.filter(asset=asset)

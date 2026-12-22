@@ -1,3 +1,4 @@
+import os
 from types import SimpleNamespace
 from datetime import timedelta
 from importlib import import_module
@@ -73,6 +74,18 @@ class ExtensionAction(TicketAction):
 
 
 class PluginRegistryTests(SimpleTestCase):
+    def test_only_prechecked_workers_skip_full_plugin_validation(self) -> None:
+        config = django_apps.get_app_config('tickets')
+        with patch.dict(os.environ), patch.object(
+            ticket_plugins, 'validate', side_effect=ImproperlyConfigured('bad serializer'),
+        ) as validate:
+            os.environ['CELERY_SKIP_CHECKS'] = '1'
+            config.ready()
+            validate.assert_not_called()
+            os.environ.pop('CELERY_SKIP_CHECKS')
+            with self.assertRaisesMessage(ImproperlyConfigured, 'bad serializer'):
+                config.ready()
+
     def test_invalid_definitions_fail_at_registration_or_startup(self):
         for attrs in ({'execution_mode': 'typo'}, {'self_service': True},
                       {'actions': {'../secret': 'invalid'}}, {'creation_modes': ['unknown']}):

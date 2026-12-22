@@ -44,7 +44,13 @@ class CleaningSerializer(serializers.Serializer):
     TERMINAL_SESSION_KEEP_DURATION = serializers.IntegerField(
         min_value=MIN_VALUE, max_value=99999, required=True, label=_('Session log retention days'),
         help_text=_(
-            'Session, record, command will be delete if more than duration, only in database, OSS will not be affected.')
+            'Cleanup removes expired asset session records, commands and local recordings. '
+            'Recordings in external object storage are kept. The first scheduled cleanup after upgrade '
+            'applies the current retention period to existing AI conversation audit logs in Core. '
+            'Core deletes the entire audit record and all messages, including recent replies, '
+            'only if the conversation was created before the retention cutoff. '
+            'Kael keeps the chat history.'
+        ),
     )
 
     ACCOUNT_CHANGE_SECRET_RECORD_KEEP_DAYS = serializers.IntegerField(

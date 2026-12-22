@@ -25,13 +25,13 @@ def set_default_if_need(data, i):
     return data
 
 
-def set_default_by_type(tp, data, field_info):
+def set_default_by_type(tp: str, data: dict, field_info: dict) -> dict:
     if tp == 'str':
         data['max_length'] = 4096
     elif tp == 'password':
         data['write_only'] = True
     elif tp == 'choice':
-        choices = field_info.pop('choices', [])
+        choices = field_info.get('choices', [])
         if isinstance(choices, str):
             choices = choices.split(',')
         choices = [

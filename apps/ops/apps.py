@@ -8,11 +8,10 @@ class OpsConfig(AppConfig):
     name = 'ops'
     verbose_name = _('App Ops')
 
-    def ready(self):
+    def ready(self) -> None:
         from orgs.models import Organization
         from orgs.utils import set_current_org
         set_current_org(Organization.root())
-        from .celery import signal_handler  # noqa
         from . import signal_handlers  # noqa
         from . import notifications  # noqa
         from . import tasks  # noqa

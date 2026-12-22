@@ -1,8 +1,10 @@
 import ipaddress
 import logging
+import mmap
+import os
 from functools import lru_cache
 from pathlib import Path
-from typing import TypedDict
+from typing import BinaryIO, TypedDict, cast
 
 from django.conf import settings
 from ip2region import searcher, util
@@ -18,6 +20,24 @@ class IpCityInfo(TypedDict):
     country: str
 
 
+class _MappedSearcher(Searcher):
+    """Keep the read-only mapping alive for as long as a lookup can use it."""
+
+    def __init__(self, version: util.Version, stream: BinaryIO) -> None:
+        content = mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ, trackfd=False)
+        try:
+            # py-ip2region 3.0.6 annotates c_buffer as bytes. It only indexes it
+            # for integers and slices it for bytes, both provided by mmap.
+            super().__init__(version, None, None, cast(bytes, content))
+        except Exception:
+            content.close()
+            raise
+        self._mapping = content
+
+    def close(self) -> None:
+        self._mapping.close()
+
+
 def load_ip2region_database(path: Path, version: int) -> Searcher:
     ip_version = util.IPv4 if version == 4 else util.IPv6
     with path.open('rb') as stream:
@@ -26,14 +46,20 @@ def load_ip2region_database(path: Path, version: int) -> Searcher:
         header = util.load_header(stream)
         if util.version_from_header(header) is not ip_version:
             raise ValueError(f'Expected IPv{version} database: {path}')
+        index_start = util.HeaderInfoLength + util.VectorIndexRows * util.VectorIndexCols * util.VectorIndexSize
+        if (header.startIndexPtr < index_start or header.endIndexPtr < header.startIndexPtr
+                or header.endIndexPtr + ip_version.index_size > os.fstat(stream.fileno()).st_size):
+            raise ValueError(f'Truncated IP2Region database: {path}')
+
+        # Bundled files are replaced atomically. A custom database might be
+        # truncated in place, which would make a live mapping unsafe to read.
+        if path == Path(__file__).with_name(get_db_filename(version)) and not path.is_symlink():
+            try:
+                return _MappedSearcher(ip_version, stream)
+            except (OSError, ValueError, OverflowError, TypeError) as exc:
+                logger.warning('Cannot map IP2Region database %s, using a private copy: %s', path, exc)
         stream.seek(0)
-        content = stream.read()
-    index_start = util.HeaderInfoLength + util.VectorIndexRows * util.VectorIndexCols * util.VectorIndexSize
-    if (header.startIndexPtr < index_start or header.endIndexPtr < header.startIndexPtr
-            or header.endIndexPtr + ip_version.index_size > len(content)):
-        raise ValueError(f'Truncated IP2Region database: {path}')
-    # The full-buffer searcher can be shared across threads without file seeks.
-    return searcher.new_with_buffer(ip_version, content)
+        return searcher.new_with_buffer(ip_version, stream.read())
 
 
 @lru_cache(maxsize=2)

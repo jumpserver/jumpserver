@@ -6,9 +6,10 @@ import re
 import shutil
 import time
 from collections import defaultdict
+from collections.abc import Callable
 from contextlib import closing
 from socket import gethostname
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 import yaml
 from celery import current_task
@@ -17,17 +18,20 @@ from django.conf import settings
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.translation import gettext as _, gettext_noop
-from premailer import transform
 
+from assets.automations.methods import automation_params_serializer
 from common.const import Status
 from common.db.utils import safe_atomic_db_connection
 from common.tasks import deliver_mail, get_email_connection
 from common.utils import get_logger, lazyproperty, is_openssh_format_key, ssh_pubkey_gen
-from libs.ansible.modules_utils.ssh_tunnel import TimeoutSSHTunnelForwarder
 from ops.ansible import JMSInventory, DefaultCallback, SuperPlaybookRunner, escape_jinja2_syntax
 from ops.ansible.interface import interface
 from ops.celery.decorator import cancellable_task
 from users.utils import activate_user_language
+
+if TYPE_CHECKING:
+    from assets.models import PlatformAutomation
+    from ops.ansible.runner import AdHocRunner, PlaybookRunner, UploadFileRunner
 
 logger = get_logger(__name__)
 
@@ -69,7 +73,10 @@ class SSHTunnelManager:
         with open(path, "w") as f:
             json.dump(data, f, indent=4, sort_keys=True)
 
-    def local_gateway_prepare(self, runner, cancel_callback=None):
+    def local_gateway_prepare(
+        self, runner: 'AdHocRunner | PlaybookRunner | UploadFileRunner',
+        cancel_callback: Callable[[], bool] | None = None,
+    ) -> bool:
         info = self.file_to_json(runner.inventory)
         servers, not_valid = [], []
         servers_by_target = {}
@@ -105,6 +112,8 @@ class SSHTunnelManager:
             try:
                 server = servers_by_target.get(target_key)
                 if server is None:
+                    from libs.ansible.modules_utils.ssh_tunnel import TimeoutSSHTunnelForwarder
+
                     server = TimeoutSSHTunnelForwarder(
                         (jms_gateway["address"], jms_gateway["port"]),
                         ssh_username=jms_gateway["username"],
@@ -354,6 +363,9 @@ class BaseManager:
         recipients = self.execution.recipients
         if not recipients:
             return
+
+        from premailer import transform
+
         with closing(get_email_connection()) as connection:
             for user in recipients:
                 with activate_user_language(user):
@@ -437,12 +449,12 @@ class PlaybookPrepareMixin:
     def method_type(cls):
         raise NotImplementedError
 
-    def get_params(self, automation, method_type):
+    def get_params(self, automation: 'PlatformAutomation | None', method_type: str) -> dict:
         method_attr = "{}_method".format(method_type)
         method_params = "{}_params".format(method_type)
         method_id = getattr(automation, method_attr)
         automation_params = getattr(automation, method_params)
-        serializer = self.method_id_meta_mapper[method_id]["params_serializer"]
+        serializer = automation_params_serializer(self.method_id_meta_mapper[method_id])
 
         if serializer is None:
             return {}
@@ -454,7 +466,7 @@ class PlaybookPrepareMixin:
 
         # JSON inventory cannot preserve Ansible unsafe wrappers. Escape after
         # serialization so task parameters and platform defaults stay literal.
-        return escape_jinja2_syntax(params)
+        return {key: escape_jinja2_syntax(value) for key, value in params.items()}
 
     @property
     def platform_automation_methods(self):
@@ -503,7 +515,7 @@ class PlaybookPrepareMixin:
         os.chmod(filename, 0o600)
         return filename
 
-    def convert_cert_to_file(self, host, path_dir):
+    def convert_cert_to_file(self, host: dict[str, Any], path_dir: str | None) -> dict[str, Any]:
         if not path_dir:
             return host
 
@@ -517,12 +529,12 @@ class PlaybookPrepareMixin:
         if not os.path.exists(cert_dir):
             os.makedirs(cert_dir, 0o700, True)
 
+        client_cert = specific.get("client_cert")
+        client_key = specific.get("client_key")
         for f in filtered:
             result = self.write_cert_to_file(os.path.join(cert_dir, f), specific.get(f))
             host["jms_asset"]["secret_info"][f] = result
 
-        client_cert = specific.get("client_cert")
-        client_key = specific.get("client_key")
         if client_cert and client_key:
             combined = "{}\n{}".format(
                 client_cert.rstrip("\n"),
@@ -1038,10 +1050,11 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
         finally:
             self.delete_runtime_dir()
 
-    def on_runner_success(self, runner, cb):
+    def on_runner_success(self, runner: SuperPlaybookRunner, cb: DefaultCallback) -> None:
         if str(self.method_type()) in ('change_secret', 'push_account'):
             self.print_log(_("Stage: Saving execution results"), 'progress')
         summary = cb.summary
+        host_results = cb.host_results
         for state, hosts in summary.items():
             # 错误行为为，host 是 dict， ok 时是 list
 
@@ -1053,7 +1066,7 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
                 handler = self._on_host_error
 
             for host in hosts:
-                result = cb.host_results.get(host) or {}
+                result = host_results.get(host) or {}
                 handler(host, result, hosts)
 
     @staticmethod
@@ -1603,6 +1616,9 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
             except Exception as e:
                 self.on_runner_failed(runner, e, **info)
             finally:
+                # All outcomes have consumed the events. The prepared runners
+                # stay in the batch list, so drop their raw module responses.
+                runner.cb.result.clear()
                 ssh_tunnel.local_gateway_clean(runner)
 
             next_batch = i + 1 if i < total_runners else None

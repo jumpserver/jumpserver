@@ -1,37 +1,30 @@
-from .const import ECC_KEY_BITS_64
+from .const import ECC_KEY_BITS_256, ECC_POINT_UNCOMPRESSED, HASH_DIGEST_SIZES
 from .ecc import *
 from .exception import GMDeviceError
 
 
 class BaseMixin:
-
-    def __init__(self):
-        self._driver = None
-        self._session = None
+    _driver: CDLL
+    _session: c_void_p
 
 
 class SM2Mixin(BaseMixin):
-    def ecc_encrypt(self, public_key, plain_text, alg_id):
-
-        pos = 0
-        k1 = bytes([0] * 32) + bytes(public_key[pos:pos + 32])
-        pos += 32
-        k2 = bytes([0] * 32) + bytes(public_key[pos:pos + 32])
-
-        pk = ECCrefPublicKey(c_uint(ECC_KEY_BITS_64), (c_ubyte * len(k1))(*k1), (c_ubyte * len(k2))(*k2))
-
-        plain_text = (c_ubyte * len(plain_text))(*plain_text)
+    def ecc_encrypt(self, public_key: bytes, plain_text: bytes, alg_id: int) -> bytes:
+        pk = ECCrefPublicKey.from_bytes(public_key)
+        data = (c_ubyte * len(plain_text))(*plain_text)
         ecc_data = new_ecc_cipher_cla(len(plain_text))()
-        ret = self._driver.SDF_ExternalEncrypt_ECC(self._session, c_int(alg_id), pointer(pk), plain_text,
-                                                   c_int(len(plain_text)), pointer(ecc_data))
+        ret = self._driver.SDF_ExternalEncrypt_ECC(self._session, c_uint(alg_id), pointer(pk), data,
+                                                   c_uint(len(plain_text)), pointer(ecc_data))
         if ret != 0:
             raise Exception("ecc encrypt failed", ret)
         return ecc_data.encode()
 
-    def ecc_decrypt(self, private_key, cipher_text, alg_id):
-
-        k = bytes([0] * 32) + bytes(private_key[:32])
-        vk = ECCrefPrivateKey(c_uint(ECC_KEY_BITS_64), (c_ubyte * len(k))(*k))
+    def ecc_decrypt(self, private_key: bytes, cipher_text: bytes, alg_id: int) -> bytes:
+        if len(private_key) != 32:
+            raise ValueError("SM2 private key must contain 32 bytes")
+        if len(cipher_text) <= 97 or cipher_text[0] != ECC_POINT_UNCOMPRESSED:
+            raise ValueError("Invalid SM2 ciphertext")
+        vk = ECCrefPrivateKey(ECC_KEY_BITS_256, (c_ubyte * 64).from_buffer_copy(bytes(32) + private_key))
 
         pos = 1
         # c1
@@ -55,40 +48,63 @@ class SM2Mixin(BaseMixin):
             (c_ubyte * l)(*c),
         )
         temp_data = (c_ubyte * l)()
-        temp_data_length = c_int()
-        ret = self._driver.SDF_ExternalDecrypt_ECC(self._session, c_int(alg_id), pointer(vk),
+        temp_data_length = c_uint(l)
+        ret = self._driver.SDF_ExternalDecrypt_ECC(self._session, c_uint(alg_id), pointer(vk),
                                                    pointer(ecc_data),
                                                    temp_data, pointer(temp_data_length))
         if ret != 0:
-            raise Exception("ecc decrypt failed", ret)
-        return bytes(temp_data[:temp_data_length.value])
+            raise GMDeviceError("ecc decrypt failed", ret)
+        if temp_data_length.value != l:
+            raise GMDeviceError("invalid SM2 plaintext length returned by device", -1)
+        return bytes(temp_data)
 
 
 class SM3Mixin(BaseMixin):
-    def hash_init(self, alg_id):
-        ret = self._driver.SDF_HashInit(self._session, c_int(alg_id), None, None, c_int(0))
+    _digest_size: int | None = None
+
+    def hash_init(self, alg_id: int, public_key: bytes | None = None, signer_id: bytes = b'') -> None:
+        self._digest_size = None
+        if alg_id not in HASH_DIGEST_SIZES:
+            raise ValueError(f"Unsupported hash algorithm: {alg_id}")
+        pk = ECCrefPublicKey.from_bytes(public_key) if public_key is not None else None
+        signer = (c_ubyte * len(signer_id))(*signer_id) if signer_id else None
+        # Supplying the SM2 public key and ID makes SDF include ZA in the hash.
+        ret = self._driver.SDF_HashInit(
+            self._session, c_uint(alg_id), pointer(pk) if pk is not None else None,
+            signer, c_uint(len(signer_id)),
+        )
         if ret != 0:
             raise GMDeviceError("hash init failed,alg id is {}".format(alg_id), ret)
+        self._digest_size = HASH_DIGEST_SIZES[alg_id]
 
     def hash_update(self, data):
         data = (c_ubyte * len(data))(*data)
-        ret = self._driver.SDF_HashUpdate(self._session, data, c_int(len(data)))
+        ret = self._driver.SDF_HashUpdate(self._session, data, c_uint(len(data)))
         if ret != 0:
             raise GMDeviceError("hash update failed", ret)
 
-    def hash_final(self):
-        result_data = (c_ubyte * 32)()
-        result_length = c_int()
+    def hash_final(self) -> bytes:
+        expected = self._digest_size
+        if expected is None:
+            raise ValueError("Hash is not initialized")
+        self._digest_size = None
+        # SDF treats the length as output only. Reserve space before entering native code.
+        result_data = (c_ubyte * max(HASH_DIGEST_SIZES.values()))()
+        result_length = c_uint(len(result_data))
         ret = self._driver.SDF_HashFinal(self._session, result_data, pointer(result_length))
         if ret != 0:
             raise GMDeviceError("hash final failed", ret)
-        return bytes(result_data[:result_length.value])
+        if not 0 < result_length.value <= expected:
+            raise GMDeviceError("invalid hash length returned by device", -1)
+        if result_length.value != expected:
+            raise ValueError("Incomplete hash returned by device")
+        return bytes(result_data[:expected])
 
-    def sm3_hmac(self, key, data):
+    def sm3_hmac(self, key: bytes, data: bytes) -> bytes:
         key_buf = (c_ubyte * len(key))(*key)
         data_buf = (c_ubyte * len(data))(*data)
         hash_buf = (c_ubyte * 32)()
-        hash_length = c_uint()
+        hash_length = c_uint(len(hash_buf))
         ret = self._driver.SPII_SM3Hmac(
             self._session,
             key_buf, c_uint(len(key)),
@@ -97,7 +113,9 @@ class SM3Mixin(BaseMixin):
         )
         if ret != 0:
             raise GMDeviceError("sm3 hmac failed", ret)
-        return bytes(hash_buf[:hash_length.value])
+        if hash_length.value != len(hash_buf):
+            raise GMDeviceError("invalid SM3 HMAC length returned by device", -1)
+        return bytes(hash_buf)
 
 
 class SM4Mixin(BaseMixin):

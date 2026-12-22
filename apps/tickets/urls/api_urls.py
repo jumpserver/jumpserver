@@ -9,6 +9,7 @@ app_name = 'tickets'
 router = BulkRouter()
 
 router.register('tickets', api.TicketViewSet, 'ticket')
+router.register('ticket-forms', api.TicketFormViewSet, 'ticket-form')
 router.register('ticket-types', api.TicketTypeViewSet, 'ticket-type')
 router.register('workflows', api.WorkflowViewSet, 'workflow')
 router.register('workflow-instances', api.WorkflowInstanceViewSet, 'workflow-instance')

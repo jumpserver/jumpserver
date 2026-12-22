@@ -1,9 +1,12 @@
 import json
 import time
+from typing import Any
 
-from celery import signals
+from celery import Task, signals
+from celery.exceptions import TimeLimitExceeded, WorkerLostError
+from django.conf import settings
 from django.core.cache import cache
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models.signals import pre_save
 from django.db.utils import ProgrammingError
 from django.dispatch import receiver
@@ -12,16 +15,19 @@ from django.utils.functional import LazyObject
 from rest_framework.utils.encoders import JSONEncoder
 
 from common.db.utils import close_old_connections, get_logger
+from common.local import thread_local
 from common.signals import django_ready
 from common.utils.connection import RedisPubSub
 from common.utils.verify_code import VERIFY_CODE_TASKS
 from jumpserver.utils import get_current_request
 from orgs.utils import get_current_org_id, set_current_org
-from .ansible.runner import interface
-from .celery import app
+from .celery import NOTIFICATION_TASKS, app
 from .models import CeleryTaskExecution, CeleryTask, Job
 
 logger = get_logger(__name__)
+
+# RUNNING is Core's equivalent of Celery's STARTED.
+RUNNABLE_STATES = ('PENDING', 'RECEIVED', 'STARTED', 'RUNNING', 'RETRY')
 
 
 @receiver(pre_save, sender=Job)
@@ -90,23 +96,36 @@ def before_task_publish(body=None, **kwargs):
 
 
 @signals.task_prerun.connect
-def on_celery_task_pre_run(task_id='', kwargs=None, **others):
-    count = 0
-    qs = CeleryTaskExecution.objects.filter(id=task_id)
-    while not qs.exists() and count < 5:
-        count += 1
-        time.sleep(1)
-        qs = CeleryTaskExecution.objects.filter(id=task_id)
+def on_celery_task_pre_run(
+    task_id: str = '', kwargs: dict[str, Any] | None = None, task: Task | None = None, **others: Any,
+) -> None:
+    if not settings.NOTIFICATION_WORKER_ISOLATED and task is not None and not task.request.is_eager:
+        # A shared thread can switch between notifications and ordinary tasks.
+        # Clear the previous request before applying this message's context.
+        thread_local.delete('current_org_id')
+        translation.deactivate()
 
-    # 更新状态
-    qs.update(state='RUNNING', date_start=timezone.now())
+    qs = CeleryTaskExecution.objects.filter(id=task_id)
+    # The publisher may still be committing the execution. Give it five seconds.
+    for delay in (0, 0.1, 0.4, 1, 1.5, 2):
+        if delay:
+            time.sleep(delay)
+        started_at = timezone.now()
+        if qs.filter(state__in=RUNNABLE_STATES).update(
+            state='RUNNING', date_start=started_at, date_finished=None, is_finished=False,
+        ):
+            if task is not None:
+                task.request.update(jms_execution_started_at=started_at)
+            break
+        if not delay and qs.exclude(state__in=RUNNABLE_STATES).exists():
+            break
 
     # 关闭之前的数据库连接
     close_old_connections()
 
     # 设置语言的一些上下文
-    lang = kwargs.pop('__current_lang', None)
-    org_id = kwargs.pop('__current_org_id', None)
+    lang = kwargs.pop('__current_lang', None) if kwargs else None
+    org_id = kwargs.pop('__current_org_id', None) if kwargs else None
     if lang:
         print('>> Set language to {}'.format(lang))
         translation.activate(lang)
@@ -116,13 +135,35 @@ def on_celery_task_pre_run(task_id='', kwargs=None, **others):
 
 
 @signals.task_postrun.connect
-def on_celery_task_post_run(task_id='', state='', **kwargs):
-    CeleryTaskExecution.objects.filter(id=task_id).exclude(
-        state='REVOKED'
-    ).update(
-        state=state, date_finished=timezone.now(), is_finished=True
-    )
+def on_celery_task_post_run(
+    task_id: str = '', state: str = '', task: Task | None = None, **kwargs: Any,
+) -> None:
+    qs = CeleryTaskExecution.objects.filter(id=task_id, state__in=RUNNABLE_STATES)
+    # A retry can start on a different worker before this attempt's postrun.
+    started_at = task.request.get('jms_execution_started_at') if task is not None else None
+    if started_at is not None:
+        qs = qs.filter(date_start=started_at)
+    retrying = state == 'RETRY'
+    qs.update(state=state, date_finished=None if retrying else timezone.now(), is_finished=not retrying)
     close_old_connections()
+
+
+@signals.task_failure.connect
+def on_notification_failure(
+    sender: Any = None, task_id: str | None = None, exception: BaseException | None = None, **kwargs: Any,
+) -> None:
+    name = getattr(sender, 'name', None)
+    if name not in NOTIFICATION_TASKS or not task_id:
+        return
+    logger.error('Notification task failed: task=%s id=%s error=%s', name, task_id, type(exception).__name__)
+    # A killed child cannot emit task_postrun. Celery reports these failures in the parent.
+    if isinstance(exception, (TimeLimitExceeded, WorkerLostError)):
+        try:
+            CeleryTaskExecution.objects.filter(id=task_id, is_finished=False).update(
+                state='FAILURE', date_finished=timezone.now(), is_finished=True
+            )
+        finally:
+            close_old_connections()
 
 
 @receiver(signals.task_revoked)
@@ -158,8 +199,8 @@ def on_celery_task_revoked(request=None, **kwargs):
 
 
 @signals.after_task_publish.connect
-def task_sent_handler(headers=None, body=None, **kwargs):
-    info = headers if 'task' in headers else body
+def task_sent_handler(headers: dict[str, Any] | None = None, body: Any = None, **kwargs: Any) -> None:
+    info = headers if headers and 'task' in headers else body
     task = info.get('task')
     i = info.get('id')
     if not i or not task:
@@ -196,20 +237,26 @@ def task_sent_handler(headers=None, body=None, **kwargs):
     if request and request.user.is_authenticated:
         data['creator'] = request.user
 
-    with transaction.atomic():
-        try:
+    task_definition = CeleryTask.objects.filter(name=task)
+    try:
+        with transaction.atomic():
             task_execution = CeleryTaskExecution.objects.create(**data)
             task_execution.set_creator_if_need()
-        except Exception as e:
-            logger.error('Create celery task execution error: {}'.format(e))
-        CeleryTask.objects.filter(name=task).update(date_last_publish=timezone.now())
+            task_definition.update(date_last_publish=timezone.now())
+    except IntegrityError:
+        # Retries use the original task ID. Preserve its state and replay arguments.
+        if not CeleryTaskExecution.objects.filter(pk=i).exists():
+            raise
+        task_definition.update(date_last_publish=timezone.now())
 
 
 @receiver(django_ready)
-def subscribe_stop_job_execution(sender, **kwargs):
+def subscribe_stop_job_execution(sender: object, **kwargs: Any) -> None:
     logger.info("Start subscribe for stop job execution")
 
-    def on_stop(pid):
+    def on_stop(pid: int | dict) -> None:
+        from .ansible.interface import interface
+
         logger.info(f"Stop job execution {pid} start")
         interface.kill_process(pid)
 

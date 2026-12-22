@@ -7,9 +7,8 @@ import os
 import re
 import time
 from io import StringIO
+from typing import TYPE_CHECKING as _TYPE_CHECKING
 
-import paramiko
-import sshpubkeys
 from cryptography.hazmat.primitives import serialization
 from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
@@ -20,6 +19,9 @@ from itsdangerous import (
 from six import string_types
 
 from .http import http_date
+
+if _TYPE_CHECKING:
+    import paramiko
 
 UUID_PATTERN = re.compile(r'[0-9a-zA-Z\-]{36}')
 
@@ -68,16 +70,22 @@ class Signer(metaclass=Singleton):
             return None
 
 
-_supported_paramiko_ssh_key_types = (
-    paramiko.RSAKey,
-    paramiko.DSSKey,
-    paramiko.Ed25519Key,
-    paramiko.ECDSAKey,)
+def _supported_paramiko_ssh_key_types() -> 'tuple[type[paramiko.PKey], ...]':
+    import paramiko
+
+    return (
+        paramiko.RSAKey,
+        paramiko.DSSKey,
+        paramiko.Ed25519Key,
+        paramiko.ECDSAKey,
+    )
 
 
-def ssh_key_string_to_obj(text, password=None):
+def ssh_key_string_to_obj(text: str, password: str | None = None) -> 'paramiko.PKey':
+    import paramiko
+
     key = None
-    for ssh_key_type in _supported_paramiko_ssh_key_types:
+    for ssh_key_type in _supported_paramiko_ssh_key_types():
         try:
             key = ssh_key_type.from_private_key(StringIO(text), password=password)
             return key
@@ -96,9 +104,12 @@ def ssh_private_key_gen(private_key, password=None):
     return private_key
 
 
-def ssh_pubkey_gen(private_key=None, username='jumpserver', hostname='localhost', password=None):
+def ssh_pubkey_gen(
+    private_key: 'paramiko.PKey | str | bytes | None' = None, username: str = 'jumpserver',
+    hostname: str = 'localhost', password: str | None = None,
+) -> str:
     private_key = ssh_private_key_gen(private_key, password=password)
-    if not isinstance(private_key, _supported_paramiko_ssh_key_types):
+    if not isinstance(private_key, _supported_paramiko_ssh_key_types()):
         raise IOError('Invalid private key')
 
     public_key = "%(key_type)s %(key_content)s %(username)s@%(hostname)s" % {
@@ -110,12 +121,17 @@ def ssh_pubkey_gen(private_key=None, username='jumpserver', hostname='localhost'
     return public_key
 
 
-def ssh_key_gen(length=2048, type='rsa', password=None, username='jumpserver', hostname=None):
+def ssh_key_gen(
+    length: int = 2048, type: str = 'rsa', password: str | None = None,
+    username: str = 'jumpserver', hostname: str | None = None,
+) -> tuple[str, str]:
     """Generate user ssh private and public key
 
     Use paramiko RSAKey generate it.
     :return private key str and public key str
     """
+
+    import paramiko
 
     if hostname is None:
         hostname = os.uname()[1]
@@ -200,7 +216,9 @@ def is_openssh_format_key(text: bytes):
     return text.startswith(b"-----BEGIN OPENSSH PRIVATE KEY-----")
 
 
-def validate_ssh_public_key(text):
+def validate_ssh_public_key(text: str | bytes) -> bool:
+    import sshpubkeys
+
     ssh = sshpubkeys.SSHKey(text)
     try:
         ssh.parse()

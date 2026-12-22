@@ -6,7 +6,6 @@ from django.utils.translation import gettext_lazy as _
 from common.utils import reverse, get_request_ip_or_data, get_request_user_agent
 from common.views.template import custom_render_to_string
 from notifications.notifications import UserMessage
-from notifications.rendering import notification_time
 from users.utils import activate_user_language
 
 
@@ -180,6 +179,8 @@ class PasswordExpirationReminderMsg(UserMessage):
     ]
 
     def get_html_msg(self) -> dict:
+        from notifications.rendering import notification_time
+
         user = self.user
 
         update_password_url = urljoin(settings.SITE_URL, '/ui/#/profile/index')
@@ -213,6 +214,8 @@ class UserExpirationReminderMsg(UserMessage):
     ]
 
     def get_html_msg(self) -> dict:
+        from notifications.rendering import notification_time
+
         context = {
             'name': self.user.name,
             'date_expired': notification_time(self.user.date_expired),

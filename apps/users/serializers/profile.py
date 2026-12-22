@@ -1,3 +1,6 @@
+from copy import copy
+from typing import Any
+
 from django.contrib.auth.hashers import make_password
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
@@ -127,6 +130,22 @@ class UserProfileSerializer(UserSerializer):
                     'feishu_id', 'slack_id', 'lark_id'
             ):
                 self.fields.pop(field, None)
+
+    def to_representation(self, instance: User) -> dict[str, Any]:
+        request = self.context.get('request')
+        if (getattr(request, 'method', None) == 'GET' and 'system_roles' in self.fields
+                and any(field in self.fields for field in ('avatar_url', 'is_superuser', 'is_org_admin'))):
+            # Avatar and admin flags read the same roles as the relationship field.
+            # Keep the prefetched roles on this representation only, even for a reused request user.
+            roles = instance.system_roles  # Resolve a lazy request user before copying it.
+            profile = copy(instance)
+            profile.system_roles = copy(roles)
+            profile.system_roles.cache_set(list(roles.all()))
+            if 'avatar_url' in self.fields:
+                # Django binds the file to the model instance when the descriptor is read.
+                profile.avatar = copy(instance.avatar)
+            instance = profile
+        return super().to_representation(instance)
 
     @staticmethod
     def get_guide_url(obj) -> str:

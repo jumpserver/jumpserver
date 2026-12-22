@@ -24,7 +24,7 @@ from .docker import (
 from .exception import CommandInBlackListException
 from .interface import interface
 from .execution import use_ansible_ssh_executor
-from .utils import escape_jinja2_syntax, neutralize_jinja2_syntax
+from .utils import escape_jinja2_syntax, neutralize_jinja2_syntax, quote_ansible_module_arg
 
 __all__ = [
     'AdHocRunner', 'PlaybookRunner', 'SuperPlaybookRunner', 'UploadFileRunner',
@@ -40,13 +40,6 @@ UNSAFE_PLAYBOOK_PATTERNS = (
     'strategy_plugins', 'become_plugins', 'terminal_plugins', 'cliconf_plugins',
     'netconf_plugins', 'httpapi_plugins', 'shell_plugins', 'doc_fragments',
 )
-
-
-def quote_ansible_module_arg(value):
-    """Keep user text inside one double-quoted Ansible module arg."""
-    if not isinstance(value, str):
-        return value
-    return value.replace('\\', '\\\\').replace('"', '\\"')
 
 
 class AdHocRunner:

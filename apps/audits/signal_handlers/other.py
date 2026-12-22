@@ -6,17 +6,12 @@ from django.db import transaction
 from audits.models import (
     PasswordChangeLog, UserLoginLog, FTPLog, OperateLog
 )
-from audits.serializers import (
-    UserLoginLogSerializer, FTPLogSerializer, OperateLogSyslogSerializer,
-    PasswordChangeLogSerializer
-)
 from common.utils import get_request_ip, get_syslogger
 from common.utils.encode import data_to_json
 from jumpserver.utils import current_request
 from users.models import User
 from users.signals import post_user_change_password
 from terminal.models import Session, Command
-from terminal.serializers import SessionSerializer, SessionCommandSerializer
 
 
 sys_logger = get_syslogger(__name__)
@@ -40,25 +35,25 @@ def on_user_change_password(sender, user=None, **kwargs):
         )
 
 
-def on_audits_log_create(sender, instance=None, **kwargs):
+def on_audits_log_create(sender: type, instance: object | None = None, **kwargs: object) -> None:
     if sender == UserLoginLog:
         category = "login_log"
-        serializer_cls = UserLoginLogSerializer
+        from audits.serializers import UserLoginLogSerializer as serializer_cls
     elif sender == FTPLog:
         category = "ftp_log"
-        serializer_cls = FTPLogSerializer
+        from audits.serializers import FTPLogSerializer as serializer_cls
     elif sender == OperateLog:
         category = "operation_log"
-        serializer_cls = OperateLogSyslogSerializer
+        from audits.serializers import OperateLogSyslogSerializer as serializer_cls
     elif sender == PasswordChangeLog:
         category = "password_change_log"
-        serializer_cls = PasswordChangeLogSerializer
+        from audits.serializers import PasswordChangeLogSerializer as serializer_cls
     elif sender == Session:
         category = "host_session_log"
-        serializer_cls = SessionSerializer
+        from terminal.serializers import SessionSerializer as serializer_cls
     elif sender == Command:
         category = "session_command_log"
-        serializer_cls = SessionCommandSerializer
+        from terminal.serializers import SessionCommandSerializer as serializer_cls
     else:
         return
 

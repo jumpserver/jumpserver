@@ -353,6 +353,7 @@ class Config(dict):
         'AUTH_LDAP_KEY_CONTENT': '',
         'AUTH_LDAP_USER_ATTR_MAP': {"username": "cn", "name": "sn", "email": "mail"},
         'AUTH_LDAP_CONNECT_TIMEOUT': 10,
+        'AUTH_LDAP_SEARCH_TIMEOUT': 1800,
         'AUTH_LDAP_STRICT_SYNC': False,
         'AUTH_LDAP_CACHE_TIMEOUT': 0,
         'AUTH_LDAP_ALWAYS_UPDATE_USER': True,
@@ -647,6 +648,7 @@ class Config(dict):
 
         # Email
         'EMAIL_PROTOCOL': 'smtp',
+        'EMAIL_TIMEOUT': 30,
         'EMAIL_CERT_VERIFY_MODE': 'system',
         'EMAIL_CACERT_CONTENT': '',
         'EMAIL_CACERT_FILENAME': '',
@@ -760,6 +762,11 @@ class Config(dict):
         'HTTP_LISTEN_PORT': 8080,
         'WS_LISTEN_PORT': 8070,
         'CELERY_WORKER_COUNT': 10,
+        # Keep the raw environment value so invalid settings fail validation.
+        'NOTIFICATION_WORKER_ISOLATED': 'false',
+        'NOTIFICATION_WORKER_COUNT': 2,
+        'NOTIFICATION_TASK_TIMEOUT': 300,
+        'CELERY_QUEUE_BACKLOG_THRESHOLD': 50,
         # Per Ansible batch. Prevent a blocked remote operation from occupying
         # a Celery thread forever. Set to 0 to disable.
         'ANSIBLE_RUNNER_JOB_TIMEOUT': 1800,
@@ -828,10 +835,14 @@ class Config(dict):
         # 以及连不上后多少秒内跳过该存储
         'OBJECT_STORAGE_CONNECT_TIMEOUT': 5,
         'OBJECT_STORAGE_READ_TIMEOUT': 60,
+        'OBJECT_STORAGE_RESTORE_TIMEOUT': 300,
         'OBJECT_STORAGE_MAX_ATTEMPTS': 2,
         'OBJECT_STORAGE_UNAVAILABLE_TTL': 60,
         'SECURITY_DATA_CRYPTO_ALGO': None,
         'GMSSL_ENABLED': False,
+        'GM_DEVICE_ENABLE': False,
+        'GM_VENDOR_NAME': 'piico',
+        'GM_DRIVER_PATH': '',
         # 操作日志变更字段的存储ES配置
         'OPERATE_LOG_ELASTICSEARCH_CONFIG': {},
         # 记录清理清理
@@ -899,6 +910,8 @@ class Config(dict):
         'CHAT_AI_EMBED_URL': '',
         'CHAT_AI_BASE_URL': '',
         'CHAT_AI_API_KEY': '',
+        'CHAT_AI_API_TYPE': 'auto',
+        'CHAT_AI_IGNORE_VERIFY_CERTS': False,
         'CHAT_AI_PROXY': '',
         'CHAT_AI_MODEL': '',
         'CHAT_AI_PROVIDER': 'openai_compatible',

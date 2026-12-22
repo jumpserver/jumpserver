@@ -1,10 +1,10 @@
 # coding: utf-8
 import datetime
 import os
+from typing import Any
+from uuid import UUID
 
 from celery import shared_task
-from celery.exceptions import SoftTimeLimitExceeded
-from django.conf import settings
 from django.utils import timezone
 from django.utils.translation import gettext, gettext_lazy as _
 from django_celery_beat.models import PeriodicTask
@@ -12,9 +12,7 @@ from django_celery_beat.models import PeriodicTask
 from common.const.crontab import CRONTAB_AT_AM_TWO
 from common.utils import get_logger, get_object_or_none, get_log_keep_day
 from ops.celery import app
-from ops.const import Types
-from ops.serializers.job import JobExecutionSerializer
-from orgs.utils import tmp_to_org, tmp_to_root_org
+from orgs.utils import tmp_to_root_org
 from .celery.decorator import (
     register_as_period_task, after_app_ready_start
 )
@@ -38,18 +36,6 @@ def job_task_activity_callback(self, job_id, *args, **kwargs):
     return resource_ids, org_id
 
 
-def _run_ops_job_execution(execution):
-    try:
-        with tmp_to_org(execution.org):
-            execution.start()
-    except SoftTimeLimitExceeded:
-        execution.set_error('Run timeout')
-        logger.error("Run adhoc timeout")
-    except Exception as e:
-        execution.set_error(e)
-        logger.error("Start adhoc execution error: {}".format(e))
-
-
 @shared_task(
     soft_time_limit=60,
     queue="ansible",
@@ -59,28 +45,10 @@ def _run_ops_job_execution(execution):
         "Execute scheduled adhoc and playbooks, periodically invoking the task for execution"
     )
 )
-def run_ops_job(job_id):
-    with tmp_to_root_org():
-        job = get_object_or_none(Job, id=job_id)
-    if not job:
-        logger.error("Did not get the execution: {}".format(job_id))
-        return
-    if not settings.SECURITY_COMMAND_EXECUTION and job.type != Types.upload_file:
-        return
-    with tmp_to_org(job.org):
-        execution = job.create_execution()
-        execution.creator = job.creator
-        if job.periodic_variable:
-            execution.parameters = JobExecutionSerializer().validate_parameters(job.periodic_variable)
-        try:
-            execution.set_celery_id()
-            execution.save()
-            execution.check_login_asset_acls()
-        except Exception as e:
-            execution.set_error(e)
-            logger.error("Start adhoc execution error: {}".format(e))
-            return
-        _run_ops_job_execution(execution)
+def run_ops_job(job_id: str | UUID) -> None:
+    from .job_execution import run_scheduled_job
+
+    run_scheduled_job(job_id)
 
 
 def job_execution_task_activity_callback(self, execution_id, *args, **kwargs):
@@ -101,15 +69,10 @@ def job_execution_task_activity_callback(self, execution_id, *args, **kwargs):
         "Execute the task when manually adhoc or playbooks"
     )
 )
-def run_ops_job_execution(execution_id, **kwargs):
-    with tmp_to_root_org():
-        execution = get_object_or_none(JobExecution, id=execution_id)
-    if not execution:
-        logger.error("Did not get the execution: {}".format(execution_id))
-        return
-    if not settings.SECURITY_COMMAND_EXECUTION and execution.job.type != Types.upload_file:
-        return
-    _run_ops_job_execution(execution)
+def run_ops_job_execution(execution_id: str | UUID, **kwargs: Any) -> None:
+    from .job_execution import run_existing_execution
+
+    run_existing_execution(execution_id)
 
 
 @shared_task(

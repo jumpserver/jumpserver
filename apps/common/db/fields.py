@@ -11,7 +11,9 @@ from django.apps import apps
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
-from django.db.models import Q, Manager, QuerySet
+from django.db.backends.base.base import BaseDatabaseWrapper
+from django.db.models import Q, Manager, QuerySet, lookups
+from django.db.models.fields.json import CaseInsensitiveMixin
 from django.utils.translation import gettext, gettext_lazy as _
 from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.utils.encoders import JSONEncoder
@@ -21,6 +23,7 @@ from .utils import Encryptor
 from .validators import PortRangeValidator
 
 __all__ = [
+    "CaseSensitiveCharField",
     "UnicodeCharField",
     "UnicodeTextField",
     "JsonMixin",
@@ -62,6 +65,38 @@ class UnicodeCharField(_UnicodeFieldMixin, models.CharField):
 
 
 class UnicodeTextField(_UnicodeFieldMixin, models.TextField):
+    pass
+
+
+class CaseSensitiveCharField(models.CharField):
+    """Keep exact identity lookups and unique indexes case-sensitive on MySQL."""
+
+    def db_parameters(self, connection: BaseDatabaseWrapper) -> dict[str, str | None]:
+        params = super().db_parameters(connection)
+        if connection.vendor == 'mysql' and params.get('collation') is None:
+            params['collation'] = 'utf8mb4_bin'
+        return params
+
+
+# MySQL LIKE follows the column collation. Django handles the same binary
+# collation for JSON strings by lowering both sides of explicit i-lookups.
+@CaseSensitiveCharField.register_lookup
+class _IExact(CaseInsensitiveMixin, lookups.IExact):
+    pass
+
+
+@CaseSensitiveCharField.register_lookup
+class _IContains(CaseInsensitiveMixin, lookups.IContains):
+    pass
+
+
+@CaseSensitiveCharField.register_lookup
+class _IStartsWith(CaseInsensitiveMixin, lookups.IStartsWith):
+    pass
+
+
+@CaseSensitiveCharField.register_lookup
+class _IEndsWith(CaseInsensitiveMixin, lookups.IEndsWith):
     pass
 
 
@@ -381,7 +416,7 @@ class RelatedManager:
         q = Q()
         if isinstance(val, str):
             val = [val]
-        if ['*'] in val:
+        if '*' in val:
             return Q()
         for ip in val:
             if not ip:

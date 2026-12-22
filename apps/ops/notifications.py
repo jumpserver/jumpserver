@@ -168,22 +168,29 @@ class ServerPerformanceCheckUtil(object):
         if not self.terms_with_errors:
             return
         try:
-            ServerPerformanceMessage(self.terms_with_errors).publish()
+            ServerPerformanceMessage(self.terms_with_errors).publish_async()
         except Exception:
             if self._offline_notice_keys:
                 cache.delete_many(self._offline_notice_keys)
             raise
 
-    def initial_terminals(self):
+    def initial_terminals(self) -> None:
         terminals = []
         self.inactive_count = 0
         exclude_types = [TerminalType.core, TerminalType.celery, TerminalType.kael]
         if not settings.XPACK_LICENSE_IS_VALID:
             exclude_types.append(TerminalType.magnus)
-        for terminal in Terminal.objects.filter(is_deleted=False).exclude(type__in=exclude_types):
+        candidates = (
+            Terminal.objects.filter(is_deleted=False).exclude(type__in=exclude_types)
+            .select_related('user').only('id', 'name', 'type', 'user__is_active')
+        )
+        for terminal in candidates:
             if not terminal.is_active:
                 self.inactive_count += 1
                 continue
-            terminal.stat = Status.get_terminal_latest_stat(terminal)
             terminals.append(terminal)
+
+        stats = Status.get_terminal_latest_stats(terminals)
+        for terminal in terminals:
+            terminal.stat = stats.get(terminal.pk)
         self._terminals = terminals

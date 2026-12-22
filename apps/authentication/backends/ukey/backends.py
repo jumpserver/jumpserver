@@ -7,10 +7,13 @@ import tempfile
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
+from django.http import HttpRequest
 from django.utils.translation import gettext_lazy as _
 
 from users.models import User
+from common.sdk import gm
 from common.utils import get_logger
+from common.utils.crypto import crypto
 from ..base import JMSBaseAuthBackend
 from .sdk import ukey_sdk_config
 from .exceptions import (
@@ -42,7 +45,10 @@ class UKeyBackend(JMSBaseAuthBackend):
 
     # ── 主入口 ────────────────────────────────────────────────────────────────
 
-    def authenticate(self, request, username, cert, signature, challenge, ukey_sn=None):
+    def authenticate(
+        self, request: HttpRequest | None, username: str, cert: str | bytes, signature: str | bytes,
+        challenge: str | bytes, ukey_sn: str | None = None,
+    ) -> User:
         try:
             user = self._check_user_and_ukey_sn(username, ukey_sn)
             cert_pem = self._load_cert_pem(cert)
@@ -52,13 +58,15 @@ class UKeyBackend(JMSBaseAuthBackend):
                 user = self._authenticate_other(cert_pem, username, signature, challenge, user)
             if self.user_can_authenticate(user):
                 return user
-            else:
-                error = reason_choices[reason_user_inactive]
-                raise PermissionDenied(error)
-        except Exception as e:
-            if request:
-                request.error_message = str(e)
-            raise PermissionDenied(str(e))
+            message = str(reason_choices[reason_user_inactive])
+        except UKeyAuthError as e:
+            message = str(e)
+        except Exception:
+            logger.exception('UKeyBackend: unexpected authentication error')
+            message = str(UKeyAuthError())
+        if request is not None:
+            setattr(request, 'error_message', message)
+        raise PermissionDenied(message)
 
     # ── Part 1: 用户与 UKey SN 预校验 ────────────────────────────────────────
 
@@ -77,13 +85,95 @@ class UKeyBackend(JMSBaseAuthBackend):
 
     # ── Part 2: SM2 证书校验流程 ──────────────────────────────────────────────
 
-    def _authenticate_sm2(self, cert_pem, username, signature, challenge, user):
+    def _authenticate_sm2(
+        self, cert_pem: str, username: str, signature: str | bytes, challenge: str | bytes, user: User,
+    ) -> User:
         """SM2 证书校验：加载 → 链校验 → 有效期 → CN 比对 → 签名验证。"""
+        if settings.GMSSL_ENABLED and settings.GM_DEVICE_ENABLE:
+            device = self._open_sm2_device()
+            if device is not None:
+                try:
+                    return self._authenticate_sm2_with_device(
+                        device, cert_pem, username, signature, challenge, user,
+                    )
+                finally:
+                    if device is not crypto.gm_device:
+                        try:
+                            device.close()
+                        except Exception:
+                            logger.exception('UKeyBackend: failed to close GM device')
         sm2_cert = self._load_sm2_cert(cert_pem)
         self._verify_sm2_cert_chain(sm2_cert)
         self._verify_sm2_cert_validity(sm2_cert)
         self._verify_cert_cn(sm2_cert.get_subject().get('commonName'), username)
         self._verify_sm2_signature(sm2_cert.get_subject_public_key(), signature, challenge)
+        return user
+
+    @staticmethod
+    def _open_sm2_device() -> gm.Device | None:
+        try:
+            vendor = gm.CryptoVendor.from_str(settings.GM_VENDOR_NAME)
+        except ValueError as e:
+            logger.error('UKeyBackend: invalid GM vendor: %s', e)
+            raise UKeyCertChainError() from e
+
+        device = crypto.gm_device
+        if device is not None and device.name == vendor.value:
+            return device
+        try:
+            return gm.open_gm_device(vendor)
+        except Exception as e:
+            logger.warning('UKeyBackend: GM device unavailable, using software verification: %s', e)
+            return None
+
+    def _authenticate_sm2_with_device(
+        self, device: gm.Device, cert_pem: str, username: str, signature: str | bytes,
+        challenge: str | bytes, user: User,
+    ) -> User:
+        from .certificate import DeviceSM2Certificate
+
+        try:
+            cert = DeviceSM2Certificate(cert_pem)
+        except Exception as e:
+            logger.error('UKeyBackend: failed to load device SM2 cert: %s', e)
+            raise UKeyCertNormalizationError() from e
+
+        session = None
+        try:
+            ca_cert = DeviceSM2Certificate(ukey_sdk_config.ca_cert_content)
+            if cert.issuer != ca_cert.subject:
+                raise UKeyCertChainError()
+            session = device.new_session()
+            if not device.verify_sm2_in_session(
+                session, ca_cert.public_key, cert.signed_data, cert.signature,
+            ):
+                raise UKeyCertChainError()
+        except UKeyAuthError:
+            raise
+        except Exception as e:
+            logger.exception('UKeyBackend: device SM2 certificate chain verification failed')
+            raise UKeyCertChainError() from e
+        else:
+            self._check_validity_period(cert.not_before, cert.not_after, 'SM2')
+            self._verify_cert_cn(cert.common_name, username)
+
+            try:
+                if not device.verify_sm2_in_session(
+                    session, cert.public_key, self._challenge_as_bytes(challenge),
+                    self._decode_signature(signature),
+                ):
+                    raise UKeySignatureError()
+            except UKeyAuthError:
+                raise
+            except Exception as e:
+                logger.exception('UKeyBackend: device SM2 challenge verification failed')
+                raise UKeySignatureError() from e
+        finally:
+            if session is not None:
+                try:
+                    session.close()
+                except Exception:
+                    logger.exception('UKeyBackend: failed to close GM session')
         return user
 
     @staticmethod

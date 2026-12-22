@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 #
-import phonenumbers
 from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Model
 from django.utils.translation import gettext_lazy as _
@@ -429,16 +428,17 @@ class PhoneField(serializers.CharField):
                 data = phone
         return normalize_phone_number(super().to_internal_value(data))
 
-    def to_representation(self, value):
+    def to_representation(self, value: str) -> dict[str, str]:
+        import phonenumbers
+
         try:
             phone = phonenumbers.parse(value, 'CN')
-            value = {
+            return {
                 'code': '+%s' % phone.country_code,
                 'phone': phonenumbers.national_significant_number(phone),
             }
         except phonenumbers.NumberParseException:
-            value = {'code': '+86', 'phone': value}
-        return value
+            return {'code': '+86', 'phone': value}
 
 
 class JSONManyToManyField(serializers.JSONField):

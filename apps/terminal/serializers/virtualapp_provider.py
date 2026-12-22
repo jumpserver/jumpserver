@@ -11,7 +11,7 @@ from common.const.choices import Status
 from assets.models import Platform
 from assets.serializers import HostSerializer
 from terminal import const
-from terminal.automations.deploy_app_provider import default_panda_image
+from terminal.utils.virtualapp import default_panda_image
 from ..models import AppProvider, AppProviderDeployment
 
 __all__ = [

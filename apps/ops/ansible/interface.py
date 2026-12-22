@@ -1,10 +1,12 @@
+from typing import TYPE_CHECKING
+
 from django.conf import settings
 from django.utils.functional import LazyObject
 
-from ops.ansible import AnsibleNativeRunner
-from ops.ansible.runners.base import BaseRunner
 from ops.ansible.execution import use_ansible_ssh_executor
-from ops.ansible.runners.ssh import AnsibleSSHRunner, cancel_ssh_job
+
+if TYPE_CHECKING:
+    from ops.ansible.runners.base import BaseRunner
 
 __all__ = ['interface']
 
@@ -15,16 +17,19 @@ class _LazyRunnerInterface(LazyObject):
         self._wrapped = self.make_interface()
 
     @staticmethod
-    def make_interface():
-        runner_type = AnsibleNativeRunner
-        return RunnerInterface(runner_type=runner_type, gateway_proxy_host='127.0.0.1')
+    def make_interface() -> 'RunnerInterface':
+        from .runners.native import AnsibleNativeRunner
+
+        return RunnerInterface(runner_type=AnsibleNativeRunner, gateway_proxy_host='127.0.0.1')
 
 
 interface = _LazyRunnerInterface()
 
 
 class RunnerInterface:
-    def __init__(self, runner_type, gateway_proxy_host='127.0.0.1'):
+    def __init__(self, runner_type: 'type[BaseRunner]', gateway_proxy_host: str = '127.0.0.1') -> None:
+        from .runners.base import BaseRunner
+
         if not issubclass(runner_type, BaseRunner):
             raise TypeError(f'{runner_type} can not cast to {BaseRunner}')
         self._runner_type = runner_type
@@ -38,13 +43,17 @@ class RunnerInterface:
             return host
         return self._gateway_proxy_host
 
-    def get_runner_type(self):
+    def get_runner_type(self) -> 'type[BaseRunner]':
         if use_ansible_ssh_executor():
+            from .runners.ssh import AnsibleSSHRunner
+
             return AnsibleSSHRunner
         return self._runner_type
 
-    def kill_process(self, pid):
+    def kill_process(self, pid: int | dict) -> None:
         if isinstance(pid, dict) and pid.get('backend') == 'ssh':
+            from .runners.ssh import cancel_ssh_job
+
             return cancel_ssh_job(pid.get('job_id'))
         return self._runner_type.kill_precess(pid)
 

@@ -15,14 +15,16 @@ import hashlib
 from collections import OrderedDict
 from functools import wraps, cached_property
 from itertools import chain
+from typing import Any, TYPE_CHECKING
 
-from bs4 import BeautifulSoup
-from markdownify import MarkdownConverter
 import psutil
 from django.conf import settings
 from django.templatetags.static import static
 
 from common.permissions import ServiceAccountSignaturePermission
+
+if TYPE_CHECKING:
+    from markdownify import MarkdownConverter
 
 UUID_PATTERN = re.compile(r'\w{8}(-\w{4}){3}-\w{12}')
 ipip_db = None
@@ -472,12 +474,29 @@ def is_macos():
     return platform.system() == 'Darwin'
 
 
-def convert_html_to_markdown(html_str, *, converter_class=MarkdownConverter, **options):
-    markdown = converter_class(**options).convert(html_str)
+def convert_html_to_markdown(
+    html_str: str | bytes, *, converter_class: 'type[MarkdownConverter] | None' = None, **options: Any,
+) -> str:
+    if converter_class is None:
+        from markdownify import MarkdownConverter
+
+        converter_class = MarkdownConverter
+    converter = converter_class(**options)
+    if isinstance(html_str, bytes):
+        # Let BeautifulSoup detect the original encoding just as markdownify does.
+        from bs4 import BeautifulSoup
+
+        parser = options.get('bs4_options', 'html.parser')
+        parser_options = parser if isinstance(parser, dict) else {'features': parser}
+        markdown = converter.convert_soup(BeautifulSoup(html_str, **parser_options))
+    else:
+        markdown = converter.convert(html_str)
     return markdown.replace('\n ', '\n')
 
 
-def convert_html_to_text(html_str, body_width=90):
+def convert_html_to_text(html_str: str | bytes | None, body_width: int | None = 90) -> str:
+    from bs4 import BeautifulSoup
+
     soup = BeautifulSoup(html_str or '', 'html.parser')
 
     for tag in soup(['script', 'style']):

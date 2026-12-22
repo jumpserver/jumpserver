@@ -6,7 +6,11 @@ from django.utils._os import safe_join
 
 from jumpserver.const import CONFIG, PROJECT_DIR
 
-__all__ = ['LDAPTLSUtil']
+__all__ = ['LDAPTLSUtil', 'build_connection_options']
+
+
+def build_connection_options(timeout: int | None) -> dict[int, int | None]:
+    return {ldap.OPT_TIMEOUT: timeout, ldap.OPT_NETWORK_TIMEOUT: timeout}
 
 
 class LDAPTLSUtil:

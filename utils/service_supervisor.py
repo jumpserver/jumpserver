@@ -19,9 +19,10 @@ import time
 logger = logging.getLogger('jms.supervisor')
 
 
-CONTROL_PATH = Path(__file__).resolve().parents[1] / 'tmp' / 'service-supervisor.sock'
+BASE_DIR = Path(__file__).resolve().parents[1]
+CONTROL_PATH = BASE_DIR / 'tmp' / 'service-supervisor.sock'
 GROUPS = {
-    'celery': {'celery_default', 'celery_ansible', 'celery_combine', 'beat'},
+    'celery': {'celery_default', 'celery_ansible', 'celery_combine', 'celery_notifications', 'beat'},
     'gunicorn': {'gunicorn'},
 }
 ACTIONS = {'start', 'stop', 'restart', 'status'}
@@ -29,15 +30,18 @@ WORKER_QUEUES = {
     'celery_default': 'celery',
     'celery_ansible': 'ansible',
     'celery_combine': 'ansible,celery',
+    'celery_notifications': 'notifications',
 }
 
 
 def print_status(processes):
-    print(f"{'SERVICE':<18} {'STATE':<10} {'PID':<8} HEARTBEAT")
-    for name, pid, started in processes:
+    print(f"{'SERVICE':<21} {'STATE':<10} {'PID':<8} HEARTBEAT")
+    for name, pid, started, *node in processes:
         heartbeat = '-'
         if pid and name in WORKER_QUEUES:
-            path = Path('/tmp') / f'worker_heartbeat_{WORKER_QUEUES[name]}'
+            # Older supervisors only report the three fixed fields.
+            worker = node[0] if node else WORKER_QUEUES[name]
+            path = Path('/tmp') / f'worker_heartbeat_{worker}'
             try:
                 updated = path.stat().st_mtime
             except OSError:
@@ -49,8 +53,8 @@ def print_status(processes):
                 age = max(0, int(time.time() - updated))
                 heartbeat = f'{age}s ago' + (' (stale)' if age >= 20 else '')
         state = 'RUNNING' if pid else 'STOPPED'
-        print(f"{name:<18} {state:<10} {pid or '-':<8} {heartbeat}")
-    return 0 if all(pid for _, pid, _ in processes) else 3
+        print(f"{name:<21} {state:<10} {pid or '-':<8} {heartbeat}")
+    return 0 if all(row[1] for row in processes) else 3
 
 
 def request_control(action, target):
@@ -62,6 +66,12 @@ def request_control(action, target):
             except BlockingIOError:
                 logger.error('Another service operation is already in progress')
                 return 1
+            if target == 'celery' and action in ('start', 'restart'):
+                # In-place service control bypasses jms. Check in a short-lived
+                # process before asking the supervisor to stop any workers.
+                check = subprocess.run([sys.executable, 'manage.py', 'check'], cwd=BASE_DIR / 'apps')
+                if check.returncode:
+                    return 1
             client.settimeout(130)
             client.connect(str(CONTROL_PATH))
             client.sendall(f'{action} {target}\n'.encode())
@@ -98,6 +108,19 @@ class Supervisor:
                 raise OSError(ctypes.get_errno(), 'Cannot become child subreaper')
 
     def start(self, services):
+        # Only siblings can share the publisher. Never give its descriptor
+        # to Gunicorn or the second (Ansible-only) worker.
+        names = {s['name'] for s in services}
+        worker = 'celery_combine' if 'celery_combine' in names else 'celery_default'
+        default_settings = os.getenv('DJANGO_SETTINGS_MODULE', 'jumpserver.settings') == 'jumpserver.settings'
+        if {'beat', worker} <= names and default_settings:
+            scheduler, publisher = socket.socketpair()
+            with scheduler, publisher:
+                self._launch(services, {'beat': scheduler.fileno(), worker: publisher.fileno()})
+        else:
+            self._launch(services, {})
+
+    def _launch(self, services, descriptors):
         for service in services:
             if self.stopping:
                 break
@@ -105,11 +128,22 @@ class Supervisor:
             pid_path = Path(service['pid_path'])
             log_path.parent.mkdir(parents=True, exist_ok=True)
             pid_path.parent.mkdir(parents=True, exist_ok=True)
+            # The launcher has already checked Django. Loading the URL tree
+            # again would retain the Web API modules in every worker and Beat.
+            env = None
+            pass_fds = ()
+            if service['name'] in GROUPS['celery']:
+                env = dict(os.environ, CELERY_SKIP_CHECKS='1')
+                env.pop('JMS_BEAT_PUBLISH_FD', None)
+                if service['name'] in descriptors:
+                    fd = descriptors[service['name']]
+                    env['JMS_BEAT_PUBLISH_FD'] = str(fd)
+                    pass_fds = (fd,)
             with log_path.open('ab', buffering=0) as output:
                 service['started_at'] = time.time()
                 process = subprocess.Popen(
                     service['cmd'], cwd=service['cwd'], stdout=output,
-                    stderr=subprocess.STDOUT, start_new_session=True,
+                    stderr=subprocess.STDOUT, start_new_session=True, env=env, pass_fds=pass_fds,
                 )
             self.children.append((service, process))
             pid_path.write_text(str(process.pid))
@@ -151,6 +185,18 @@ class Supervisor:
         except ProcessLookupError:
             pass
 
+    @staticmethod
+    def _process_group_exists(pgid: int) -> bool:
+        # Signal 0 probes the whole group, including children that outlive the leader.
+        try:
+            os.killpg(pgid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            # The group exists, but we cannot signal it.
+            return True
+        return True
+
     def stop(self, children, *, in_place=False):
         # Stop scheduling first. Signal leaders so workers can finish in-flight tasks.
         children = sorted(children, key=lambda item: item[0]['name'] != 'beat')
@@ -166,14 +212,17 @@ class Supervisor:
                 return
             self.reap()
             time.sleep(0.1)
-        for service, process in children:
-            # Clear any descendants left after their leader has stopped.
+        # Give remaining descendants up to two seconds, tracking only live groups.
+        pending = [process for _, process in children]
+        for process in pending:
             self.signal_group(process, signal.SIGTERM)
         deadline = time.monotonic() + 2
-        while time.monotonic() < deadline:
+        while pending and time.monotonic() < deadline:
             self.reap()
-            time.sleep(0.1)
-        for service, process in children:
+            pending = [p for p in pending if self._process_group_exists(p.pid)]
+            if pending:
+                time.sleep(0.1)
+        for process in pending:
             self.signal_group(process, signal.SIGKILL)
         for service, process in children:
             if process.returncode is None:
@@ -198,9 +247,18 @@ class Supervisor:
         if action == 'status':
             self.reap()
             pids = {s['name']: p.pid for s, p in self.children if p.returncode is None}
-            return json.dumps([
-                (s['name'], pids.get(s['name']), s.get('started_at')) for s in services
-            ])
+            processes = []
+            for service in services:
+                name = service['name']
+                row = [name, pids.get(name), service.get('started_at')]
+                cmd = service.get('cmd', [])
+                if name in WORKER_QUEUES and '-n' in cmd:
+                    # Heartbeat files use the node prefix, including shared queues.
+                    worker = cmd[cmd.index('-n') + 1].partition('@')[0]
+                    if worker != WORKER_QUEUES[name]:
+                        row.append(worker)
+                processes.append(row)
+            return json.dumps(processes)
 
         logger.info('Received %s %s', action, target)
         selected = [(s, p) for s, p in self.children if s['name'] in names]
@@ -243,7 +301,7 @@ class Supervisor:
             # Only the merged Core owns the control socket. Standalone web and
             # task supervisors may share the same runtime directory.
             names = {service['name'] for service in self.services}
-            if 'gunicorn' in names and 'beat' in names:
+            if 'gunicorn' in names and not names.isdisjoint(GROUPS['celery']):
                 listener = socket.socket(socket.AF_UNIX)
                 CONTROL_PATH.parent.mkdir(parents=True, exist_ok=True)
                 CONTROL_PATH.unlink(missing_ok=True)

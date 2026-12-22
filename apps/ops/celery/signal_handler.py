@@ -1,20 +1,37 @@
 # -*- coding: utf-8 -*-
 #
-import logging
+import os
 
 from celery import subtask
-from celery.signals import (
-    worker_ready, worker_shutdown, after_setup_logger
-)
+from celery.signals import worker_ready, worker_shutdown
 from django.core.cache import cache
 from django_celery_beat.models import PeriodicTask
 
 from common.utils import get_logger
 from .decorator import get_after_app_ready_tasks, get_after_app_shutdown_clean_tasks
-from .logger import CeleryThreadTaskFileHandler
 
 logger = get_logger(__file__)
 safe_str = lambda x: x
+
+
+@worker_ready.connect
+def start_beat_publisher(**kwargs: object) -> None:
+    fd = os.environ.pop('JMS_BEAT_PUBLISH_FD', None)
+    if fd is None:
+        return
+    import socket
+    from threading import Thread
+
+    from . import app
+    from .beat_publisher import serve
+
+    channel = socket.socket(fileno=int(fd))
+    try:
+        channel.set_inheritable(False)
+        Thread(target=serve, args=(channel, app), name='beat-publisher', daemon=True).start()
+    except BaseException:
+        channel.close()
+        raise
 
 
 @worker_ready.connect
@@ -41,14 +58,3 @@ def after_app_shutdown_periodic_tasks(sender=None, **kwargs):
     logger.debug("Worker shutdown signal recv")
     logger.debug("Clean period tasks: [{}]".format(', '.join(tasks)))
     PeriodicTask.objects.filter(name__in=tasks).delete()
-
-
-@after_setup_logger.connect
-def add_celery_logger_handler(sender=None, logger=None, loglevel=None, format=None, **kwargs):
-    if not logger:
-        return
-    task_handler = CeleryThreadTaskFileHandler()
-    task_handler.setLevel(loglevel)
-    formatter = logging.Formatter(format)
-    task_handler.setFormatter(formatter)
-    logger.addHandler(task_handler)

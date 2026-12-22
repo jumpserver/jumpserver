@@ -1,6 +1,9 @@
 import json
 from collections import defaultdict
+from copy import deepcopy
+from threading import Lock as _Lock
 
+from django.apps import apps
 from django.conf import settings
 from django.utils.functional import lazy
 from django.utils.translation import gettext as _
@@ -17,6 +20,12 @@ from .host import HostTypes
 from .web import WebTypes
 
 
+class _AutomationMethodsEntry:
+    def __init__(self) -> None:
+        self.lock = _Lock()
+        self.methods: list[dict] | None = None
+
+
 class AllTypes(ChoicesMixin):
     choices: list
     includes = [
@@ -26,7 +35,8 @@ class AllTypes(ChoicesMixin):
         DirectoryTypes
     ]
     _category_constrains = {}
-    _automation_methods_by_language = {}
+    _automation_methods_by_language: dict[str, _AutomationMethodsEntry] = {}
+    _automation_cache_lock = _Lock()
 
     @classmethod
     def choices(cls):
@@ -67,38 +77,54 @@ class AllTypes(ChoicesMixin):
         return constraints.get('protocols')[0]['name']
 
     @classmethod
-    def get_automation_methods_language(cls, language=None):
+    def get_automation_methods_language(cls, language: str | None = None) -> str:
         if language:
             return language
 
         request = get_current_request()
         if request is not None:
-            return request.LANGUAGE_CODE
+            return request.LANGUAGE_CODE or settings.LANGUAGE_CODE
         return settings.LANGUAGE_CODE
 
     @classmethod
-    def load_automation_methods(cls, language=None):
+    def load_automation_methods(cls, language: str | None = None) -> list[dict]:
         from assets.automations import methods as asset
         from assets.models import PlatformPackage
         from accounts.automations import methods as account
 
         language = cls.get_automation_methods_language(language)
-        return \
-            asset.get_platform_automation_methods(asset.BASE_DIR, language) + \
-            account.get_platform_automation_methods(account.BASE_DIR, language) + \
-            PlatformPackage.get_all_automation_methods(lang=language)
+        if not apps.ready and language == settings.LANGUAGE_CODE:
+            # Both modules have already parsed and validated their default
+            # manifests. Keep the public lists independent of the runtime cache.
+            methods = deepcopy(asset.platform_automation_methods + account.platform_automation_methods)
+        else:
+            methods = (
+                asset.get_platform_automation_methods(asset.BASE_DIR, language)
+                + account.get_platform_automation_methods(account.BASE_DIR, language)
+            )
+        return methods + PlatformPackage.get_all_automation_methods(lang=language)
 
     @classmethod
-    def get_automation_methods(cls, language=None, reload=False):
+    def get_automation_methods(cls, language: str | None = None, reload: bool = False) -> list[dict]:
         language = cls.get_automation_methods_language(language)
-        if reload or language not in cls._automation_methods_by_language:
-            cls._automation_methods_by_language[language] = cls.load_automation_methods(language)
-        return cls._automation_methods_by_language[language]
+        with cls._automation_cache_lock:
+            entry = cls._automation_methods_by_language.get(language)
+            if entry is None:
+                entry = _AutomationMethodsEntry()
+                cls._automation_methods_by_language[language] = entry
+
+        # Parsing manifests and querying platform packages only block this language.
+        with entry.lock:
+            if reload or entry.methods is None:
+                entry.methods = cls.load_automation_methods(language)
+            return entry.methods
 
     @classmethod
-    def reload_automation_methods(cls, language=None):
-        cls._automation_methods_by_language = {}
-        return cls.get_automation_methods(language=language, reload=True)
+    def reload_automation_methods(cls, language: str | None = None) -> list[dict]:
+        with cls._automation_cache_lock:
+            # In-flight loaders can only update their old, detached entries.
+            cls._automation_methods_by_language.clear()
+        return cls.get_automation_methods(language=language)
 
     @classmethod
     def set_automation_methods(cls, category, tp_name, constraints):

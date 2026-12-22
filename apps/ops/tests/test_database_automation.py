@@ -46,12 +46,13 @@ class DatabaseAutomationIntegrationTests(SimpleTestCase):
                 with self.subTest(kind=kind, action=action):
                     self.assertEqual(bool(found), enabled)
 
-    def test_existing_database_automation_is_unchanged(self):
+    def test_existing_database_automation_is_unchanged(self) -> None:
         constraints = self.constraints()
         for kind in ('mysql', 'mariadb', 'postgresql', 'oracle', 'sqlserver', 'mongodb'):
             self.assertTrue(constraints[kind]['automation']['change_secret_enabled'])
         self.assertFalse(constraints['redis']['automation']['ansible_enabled'])
-        self.assertFalse(set(self.types).intersection(DatabaseTypes.get_community_types()))
+        community = set(self.types).intersection(DatabaseTypes.get_community_types())
+        self.assertEqual(community, {DatabaseTypes.CLICKHOUSE})
 
     def test_account_verification_checks_target_not_privileged_credential(self):
         from django.conf import settings

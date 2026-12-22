@@ -71,11 +71,9 @@ class PlatformPackage(JMSBaseModel):
             })
 
     @classmethod
-    def load_automation_methods(cls, source_dir, lang=None):
+    def load_automation_methods(cls, source_dir: str | os.PathLike[str], lang: str | None = None) -> list[dict]:
         from rest_framework.serializers import ValidationError
-        from assets.automations.methods import (
-            check_platform_method, check_platform_methods, generate_serializer,
-        )
+        from assets.automations.methods import check_platform_method, check_platform_methods
         from assets.utils.platform_package import is_ignored_pkg_path
         from common.utils.yml import yaml_load_with_i18n
 
@@ -115,7 +113,7 @@ class PlatformPackage(JMSBaseModel):
                     ).format(action)
                 })
             manifest['dir'] = action_dir
-            manifest['params_serializer'] = generate_serializer(manifest)
+            manifest.pop('params_serializer', None)
             methods.append(manifest)
         check_platform_methods(methods)
         return methods
@@ -183,10 +181,16 @@ class PlatformPackage(JMSBaseModel):
         return defaults
 
     @classmethod
-    def validate_automation_methods(cls, source_dir, platform_data=None):
+    def validate_automation_methods(
+        cls, source_dir: str | os.PathLike[str], platform_data: dict | None = None,
+    ) -> list[dict]:
         from rest_framework.serializers import ValidationError
+        from assets.automations.methods import automation_params_serializer
 
         methods = cls.load_automation_methods(source_dir)
+        # Validate uploaded parameter definitions before persisting the package.
+        for method in methods:
+            automation_params_serializer(method)
         if not platform_data:
             return methods
         category = platform_data.get('category')

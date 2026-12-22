@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 
 from functools import cached_property
+from typing import Any
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import QuerySet
 from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.utils import extend_schema
@@ -21,10 +23,6 @@ from ..ldap_settings import LDAP_TLS_FILES, ldap_settings_lock
 from ..ldap_tls import LDAPTLSUtil
 from ..models import Setting
 from ..serializers import LDAPCertificateClearSerializer, LDAPUserQuerySerializer, LDAPUserSerializer
-from ..utils import (
-    LDAPServerUtil, LDAPCacheUtil,
-    LDAP_USE_CACHE_FLAGS
-)
 
 logger = get_logger(__file__)
 
@@ -84,7 +82,7 @@ class LDAPUserListApi(generics.ListAPIView):
         query.is_valid(raise_exception=True)
         return query.validated_data
 
-    def get_queryset(self):
+    def get_queryset(self) -> QuerySet[User] | list[dict[str, Any]]:
         if hasattr(self, 'swagger_fake_view'):
             return User.objects.none()
 
@@ -95,6 +93,8 @@ class LDAPUserListApi(generics.ListAPIView):
                 code='ldap_not_configured',
                 detail=_('LDAP server is not configured. Please configure it in Authentication settings.'),
             )
+
+        from ..utils.ldap import LDAPCacheUtil, LDAPServerUtil, LDAP_USE_CACHE_FLAGS
 
         cache_police = self.request.query_params.get('cache_police', True)
         util_class = LDAPCacheUtil if cache_police in LDAP_USE_CACHE_FLAGS else LDAPServerUtil

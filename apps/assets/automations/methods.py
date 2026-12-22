@@ -1,8 +1,15 @@
 import json
 import os
 from functools import partial
+from threading import Lock
+from typing import TYPE_CHECKING
 
 from common.utils.yml import yaml_load_with_i18n
+
+if TYPE_CHECKING:
+    from rest_framework.serializers import Serializer
+
+_serializer_lock = Lock()
 
 
 def is_ignored_pkg_path(path):
@@ -32,16 +39,24 @@ def check_platform_methods(methods):
             raise ValueError("Duplicate id: {}".format(_id))
 
 
-def generate_serializer(data):
-    from common.serializers import create_serializer_class
-    params = data.pop('params', None)
+def automation_params_serializer(method: dict) -> 'type[Serializer] | None':
+    """Build once per localized manifest. A package reload replaces the manifest."""
+    if 'params_serializer' in method:
+        return method['params_serializer']
+    params = method.get('params')
     if not params:
         return None
-    serializer_name = data['id'].title().replace('_', '') + 'Serializer'
-    return create_serializer_class(serializer_name, params)
+
+    from common.serializers.dynamic import create_serializer_class
+
+    with _serializer_lock:
+        if 'params_serializer' not in method:
+            name = method['id'].title().replace('_', '') + 'Serializer'
+            method['params_serializer'] = create_serializer_class(name, params)
+        return method['params_serializer']
 
 
-def get_platform_automation_methods(path, lang=None):
+def get_platform_automation_methods(path: str | os.PathLike[str], lang: str | None = None) -> list[dict]:
     methods = []
     if not os.path.isdir(path):
         return methods
@@ -58,7 +73,7 @@ def get_platform_automation_methods(path, lang=None):
                 manifest = yaml_load_with_i18n(f, lang=lang)
                 check_platform_method(manifest, path)
                 manifest['dir'] = os.path.dirname(path)
-                manifest['params_serializer'] = generate_serializer(manifest)
+                manifest.pop('params_serializer', None)
             methods.append(manifest)
 
     check_platform_methods(methods)

@@ -1,7 +1,10 @@
+import asyncio
 import datetime
-from threading import Thread
+from typing import TYPE_CHECKING
 
-from channels.generic.websocket import JsonWebsocketConsumer
+from asgiref.typing import ASGIReceiveCallable, ASGISendCallable
+from channels.db import database_sync_to_async
+from channels.generic.websocket import AsyncJsonWebsocketConsumer, JsonWebsocketConsumer
 from django.utils import timezone
 from rest_framework.renderers import JSONRenderer
 
@@ -13,6 +16,9 @@ from terminal.models import Session, Terminal
 from terminal.serializers import TaskSerializer, StatSerializer
 from .mixin import LokiMixin
 from .signal_handlers import component_event_chan
+
+if TYPE_CHECKING:
+    from channels.consumer import _ChannelScope
 
 logger = get_logger(__name__)
 
@@ -75,38 +81,64 @@ class TerminalTaskWebsocket(SubscriptionWebsocketMixin, JsonWebsocketConsumer):
         return component_event_chan.subscribe(handle_task_msg_recv)
 
 
-class LokiTailWebsocket(JsonWebsocketConsumer, LokiMixin):
-    loki_tail_ws = None
+class LokiTailWebsocket(AsyncJsonWebsocketConsumer, LokiMixin):
+    _tail_task: asyncio.Task[None] | None = None
 
-    def connect(self):
-        user = self.scope["user"]
-        if user.is_authenticated and user.is_superuser:
-            self.accept()
+    async def __call__(self, scope: '_ChannelScope', receive: ASGIReceiveCallable, send: ASGISendCallable) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            # ASGI cancellation can bypass websocket.disconnect.
+            await self._stop_tail()
+
+    def _can_connect(self) -> bool:
+        user = self.scope.get('user')
+        return user is not None and user.is_authenticated and user.is_superuser
+
+    async def connect(self) -> None:
+        if await database_sync_to_async(self._can_connect)():
+            await self.accept()
             logger.info('Loki tail websocket connected')
         else:
-            self.close()
+            await self.close()
 
-    def receive_json(self, content, **kwargs):
+    async def receive_json(self, content: dict[str, object], **kwargs: object) -> None:
         if not content:
             return
-        components = content.get('components')
-        search = content.get('search', '')
-        query = self.create_loki_query(components, search)
-        self.handle_query(query)
+        query = self.create_loki_query(content.get('components'), content.get('search', ''))
+        await self._stop_tail()
+        self._tail_task = asyncio.create_task(self._relay_tail(query))
 
-    def send_tail_msg(self, tail_ws):
-        for message in tail_ws.messages():
-            self.send(text_data=message)
-        logger.info('Loki tail thread finished')
+    async def _relay_tail(self, query: str) -> None:
+        task = asyncio.current_task()
+        try:
+            from websockets.legacy.client import connect
 
-    def handle_query(self, query):
-        loki_client = self.get_loki_client()
-        self.loki_tail_ws = loki_client.create_tail_ws(query)
-        threader = Thread(target=self.send_tail_msg, args=(self.loki_tail_ws,))
-        threader.start()
-        logger.debug('Start loki tail thread')
+            url = self.get_loki_client().tail_ws_url(query)
+            async with connect(url, close_timeout=1) as upstream:
+                async for message in upstream:
+                    if task is not None and task.cancelling():
+                        return
+                    if isinstance(message, str):
+                        await self.send(text_data=message)
+                    else:
+                        await self.send(bytes_data=bytes(message))
+        except Exception as exc:
+            # A failed upstream must not prevent a new query on this socket.
+            logger.warning('Loki tail stream stopped (%s)', type(exc).__name__)
+        finally:
+            if self._tail_task is task:
+                self._tail_task = None
 
-    def disconnect(self, close_code):
-        if self.loki_tail_ws:
-            self.loki_tail_ws.close()
-            logger.info('Loki tail websocket client closed')
+    async def _stop_tail(self) -> None:
+        task = self._tail_task
+        if task is None:
+            return
+        if not task.cancelling():
+            task.cancel()
+        # Don't interrupt the closing handshake if ASGI cancels a query switch.
+        await asyncio.shield(asyncio.gather(task, return_exceptions=True))
+        self._tail_task = None
+
+    async def disconnect(self, code: int) -> None:
+        await self._stop_tail()

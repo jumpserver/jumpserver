@@ -1,8 +1,11 @@
 import textwrap
-import traceback
+from collections.abc import Sequence
 from itertools import chain
+from typing import Any
+from uuid import UUID
 
 from celery import shared_task
+from celery.exceptions import SoftTimeLimitExceeded
 from django.utils.translation import gettext, gettext_lazy as _
 
 from common.utils import get_logger, lazyproperty, convert_html_to_markdown, convert_html_to_text
@@ -13,7 +16,6 @@ from settings.utils import get_login_title
 from users.models import User
 from users.utils import activate_user_language
 from .models import SystemMsgSubscription, UserMsgSubscription
-from .rendering import format_server_time
 
 __all__ = ('SystemMessage', 'UserMessage', 'system_msgs', 'Message')
 
@@ -52,11 +54,13 @@ class MessageType(type):
         work orders, and other notifications"""
     )
 )
-def publish_task(receive_user_ids, backends_msg_mapper):
+def publish_task(receive_user_ids: Sequence[UUID | str], backends_msg_mapper: dict[Any, dict[str, Any]]) -> None:
     with TaskLog(logger, gettext('Publish the station message')) as log:
         if not backends_msg_mapper:
             log.skip(gettext('No notification channels are configured.'), 0)
         Message.send_msg(receive_user_ids, backends_msg_mapper, task_log=log)
+    if log.failures:
+        raise RuntimeError('Notification delivery failed on one or more channels')
 
 
 class CustomMsgTemplateBase:
@@ -117,7 +121,10 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
         return backends_msg_mapper
 
     @staticmethod
-    def send_msg(receive_user_ids: list, backends_msg_mapper: dict, task_log: TaskLog | None = None) -> None:
+    def send_msg(
+        receive_user_ids: Sequence[UUID | str], backends_msg_mapper: dict[Any, dict[str, Any]],
+        task_log: TaskLog | None = None,
+    ) -> None:
         for backend, msg in backends_msg_mapper.items():
             if task_log:
                 task_log.checked += 1
@@ -141,7 +148,7 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
                     from tickets.chat.channels import fingerprint
                     from tickets.chat.delivery import RetryDelivery, deliver, retry_delivery
                     try:
-                        delivered = deliver(task_id, backend.value, receive_user_ids)
+                        delivered = deliver(task_id, backend.value, list(receive_user_ids))
                     except RetryDelivery:
                         retry_delivery.apply_async(
                             args=(task_id, backend.value, receive_user_ids, fingerprint(backend.value)), countdown=5,
@@ -152,7 +159,11 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
                         if backend in (BACKEND.FEISHU, BACKEND.LARK, BACKEND.SLACK):
                             continue
                 if not delivered:
-                    backend.client().send_msg(users, **payload)
+                    result = backend.client().send_msg(users, **payload)
+                    if task_log and isinstance(result, (tuple, list)) and result:
+                        task_log.fail(gettext('Some recipients could not be reached.'))
+                        logger.warning('Notification delivery incomplete: channel=%s failed=%d', backend, len(result))
+                        continue
                 if task_log:
                     task_log.processed += 1
                     task_log.metric(gettext('Notification channel calls completed'), 1)
@@ -160,10 +171,12 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
                 if task_log:
                     task_log.skip(gettext('The notification channel does not support this message.'))
                 continue
-            except:
+            except SoftTimeLimitExceeded:
+                raise
+            except Exception as exc:
                 if task_log:
                     task_log.fail(gettext('The notification channel raised an error.'))
-                traceback.print_exc()
+                logger.error('Notification delivery failed: channel=%s error=%s', backend, type(exc).__name__)
 
     @classmethod
     def send_test_msg(cls, ding=True, wecom=False):
@@ -251,6 +264,8 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
     # --------------------------------------------------------------
     # 支持不同发送消息的方式定义自己的消息内容，比如有些支持 html 标签
     def get_dingtalk_msg(self) -> dict:
+        from .rendering import format_server_time
+
         # 钉钉相同的消息一天只能发一次，所以给所有消息添加基于时间的序号，使他们不相同
         message = self.markdown_msg['message']
         time = format_server_time(utc_now())

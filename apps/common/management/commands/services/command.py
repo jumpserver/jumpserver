@@ -1,4 +1,5 @@
 import psutil
+from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db.models import TextChoices
 
@@ -7,7 +8,7 @@ from .utils import ServicesUtil
 
 SERVER_SIZE = os.environ.get('SERVER_SIZE', 'auto')
 if SERVER_SIZE == 'auto':
-    cpu_count = psutil.cpu_count()
+    cpu_count = psutil.cpu_count() or 1
     mem_total = psutil.virtual_memory().total / 1024 / 1024 / 1024
 
     if cpu_count < 4 or mem_total < 7:
@@ -20,6 +21,7 @@ class Services(TextChoices):
     gunicorn = 'gunicorn', 'gunicorn'
     celery_ansible = 'celery_ansible', 'celery_ansible'
     celery_default = 'celery_default', 'celery_default'
+    celery_notifications = 'celery_notifications', 'celery_notifications'
     celery_combine = 'celery_combine', 'celery_combine'
     beat = 'beat', 'beat'
     ws = 'ws', 'ws'
@@ -34,6 +36,7 @@ class Services(TextChoices):
         services_map = {
             cls.gunicorn.value: services.GunicornService,
             cls.celery_default: services.CeleryDefaultService,
+            cls.celery_notifications: services.CeleryNotificationsService,
             cls.celery_ansible: services.CeleryAnsibleService,
             cls.celery_combine: services.CeleryCombineService,
             cls.beat: services.BeatService,
@@ -45,15 +48,19 @@ class Services(TextChoices):
         return [cls.gunicorn]
 
     @classmethod
-    def celery_services(cls):
+    def celery_services(cls) -> list['Services']:
         if SERVER_SIZE == 'small' or os.environ.get('CELERY_COMBINE_QUEUES', '0') == '1':
-            return [cls.celery_combine]
+            workers = [cls.celery_combine]
         else:
-            return [cls.celery_ansible, cls.celery_default]
+            workers = [cls.celery_ansible, cls.celery_default]
+        if settings.NOTIFICATION_WORKER_ISOLATED:
+            workers.append(cls.celery_notifications)
+        return workers
 
     @classmethod
-    def task_services(cls):
-        return cls.celery_services() + [cls.beat]
+    def task_services(cls) -> list['Services']:
+        workers = cls.celery_services()
+        return workers if embedded_beat_enabled() else [*workers, cls.beat]
 
     @classmethod
     def all_services(cls):

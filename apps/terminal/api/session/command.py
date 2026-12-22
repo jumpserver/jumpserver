@@ -2,8 +2,12 @@
 #
 from datetime import datetime
 
+from django import forms
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 from rest_framework import generics
+from rest_framework.exceptions import ValidationError
 from rest_framework.fields import DateTimeField
 from rest_framework.response import Response
 from rest_framework.status import HTTP_400_BAD_REQUEST, HTTP_201_CREATED
@@ -109,8 +113,10 @@ class CommandViewSet(JMSBulkModelViewSet):
     serializer_class = SessionCommandSerializer
     filterset_class = CommandFilter
     model = Command
+    perm_model = Command
     search_fields = ('input',)
     ordering_fields = ('timestamp', 'risk_level')
+    _command_storage_uuid_field = forms.UUIDField(required=False)
 
     def merge_all_storage_list(self, request, *args, **kwargs):
         merged_commands = []
@@ -138,8 +144,25 @@ class CommandViewSet(JMSBulkModelViewSet):
         serializer = self.get_serializer(merged_commands, many=True)
         return Response(serializer.data)
 
+    def get_command_storage_id(self):
+        raw_ids = self.request.query_params.getlist('command_storage_id')
+        cleaned_ids = []
+        for raw_id in raw_ids:
+            try:
+                cleaned = self._command_storage_uuid_field.clean(raw_id)
+            except DjangoValidationError as exc:
+                raise ValidationError({'command_storage_id': exc.messages}) from None
+            if cleaned is not None:
+                cleaned_ids.append(cleaned)
+        unique_ids = list(dict.fromkeys(cleaned_ids))
+        if len(unique_ids) > 1:
+            raise ValidationError({
+                'command_storage_id': [_('Multiple command_storage_id values are not supported.')]
+            })
+        return unique_ids[0] if unique_ids else None
+
     def list(self, request, *args, **kwargs):
-        command_storage_id = self.request.query_params.get('command_storage_id')
+        command_storage_id = self.get_command_storage_id()
         session_id = self.request.query_params.get('session_id')
 
         if session_id and not command_storage_id:
@@ -174,7 +197,7 @@ class CommandViewSet(JMSBulkModelViewSet):
         if getattr(self, 'swagger_fake_view', False):
             return Command.objects.none()
 
-        command_storage_id = self.request.query_params.get('command_storage_id')
+        command_storage_id = self.get_command_storage_id()
         if not command_storage_id:
             storage = CommandStorage.default()
             if not storage:

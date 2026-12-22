@@ -2,8 +2,8 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
-from PIL import Image, UnidentifiedImageError
 from django.conf import settings
+from django.core.files.uploadedfile import UploadedFile
 from django.http import FileResponse
 from django.utils import timezone
 from django.utils.translation import gettext as _
@@ -19,16 +19,19 @@ EXTENSIONS = {'.jpg', '.jpeg', '.png', '.pdf', '.doc', '.docx', '.xls', '.xlsx'}
 IMAGE_TYPES = {'.jpg': ('JPEG', 'image/jpeg'), '.jpeg': ('JPEG', 'image/jpeg'), '.png': ('PNG', 'image/png')}
 
 
-def validate_attachments(files):
+def validate_attachments(files: list[UploadedFile]) -> list[UploadedFile]:
     for upload in files:
-        suffix = Path(upload.name).suffix.lower()
-        if (not upload.name or len(upload.name) > 255 or any(c in upload.name for c in '/\\')
-                or any(ord(c) < 32 or ord(c) == 127 for c in upload.name) or suffix not in EXTENSIONS):
+        name = upload.name or ''
+        suffix = Path(name).suffix.lower()
+        if (not name or len(name) > 255 or any(c in name for c in '/\\')
+                or any(ord(c) < 32 or ord(c) == 127 for c in name) or suffix not in EXTENSIONS):
             raise ValidationError(_('Supported attachments: JPG, PNG, PDF, Word and Excel.'))
-        if not 0 < upload.size <= MAX_FILE_SIZE:
+        if upload.size is None or not 0 < upload.size <= MAX_FILE_SIZE:
             raise ValidationError(_('Each attachment must be non-empty and no larger than 10 MB.'))
         upload.content_type = 'application/octet-stream'
         if suffix in IMAGE_TYPES:
+            from PIL import Image, UnidentifiedImageError
+
             expected, content_type = IMAGE_TYPES[suffix]
             try:
                 image = Image.open(upload)

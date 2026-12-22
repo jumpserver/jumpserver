@@ -1,5 +1,6 @@
 import secrets
 import ssl
+import threading
 from types import SimpleNamespace
 from unittest.mock import PropertyMock, patch
 
@@ -22,6 +23,7 @@ from settings.models import Setting
 from settings.serializers.feature import ChatAISettingSerializer
 from settings.serializers.cleaning import CleaningSerializer
 from settings.serializers.msg import EmailSettingSerializer
+from settings.tools.telnet import telnet
 from settings.ws import LdapWebsocket
 from settings.utils.ldap import LDAPServerUtil
 from users.models import User
@@ -104,8 +106,46 @@ class EmailSettingSerializerTestCase(SimpleTestCase):
     CHAT_AI_METHOD='api',
     CHAT_AI_EMBED_URL='',
     CHAT_AI_BASE_URL='',
+    CHAT_AI_API_KEY='',
 )
 class ChatAISettingSerializerTestCase(SimpleTestCase):
+    def test_model_gateway_settings(self) -> None:
+        from terminal.models import Terminal
+
+        self.assertEqual(Config.defaults['CHAT_AI_API_TYPE'], 'auto')
+        self.assertIs(Config.defaults['CHAT_AI_IGNORE_VERIFY_CERTS'], False)
+        values = {
+            'CHAT_AI_PROXY': 'http://proxy:3128',
+            'CHAT_AI_API_TYPE': 'chat_completions',
+            'CHAT_AI_IGNORE_VERIFY_CERTS': True,
+        }
+        serializer = ChatAISettingSerializer(data=values, partial=True)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        with override_settings(**serializer.validated_data):
+            config = Terminal.get_chat_ai_setting()
+        for field, value in values.items():
+            self.assertEqual(config[field], value)
+
+    def test_reject_invalid_proxy_and_protocol(self) -> None:
+        for proxy in (
+            'socks5://proxy:1080', 'http://', 'https://proxy:65536',
+            'http://user:pass@proxy', 'https://proxy/path', 'http://proxy/?key=x',
+            'https://proxy#fragment',
+        ):
+            with self.subTest(proxy=proxy):
+                serializer = ChatAISettingSerializer(data={'CHAT_AI_PROXY': proxy})
+                self.assertFalse(serializer.is_valid())
+                self.assertIn('CHAT_AI_PROXY', serializer.errors)
+        serializer = ChatAISettingSerializer(data={'CHAT_AI_API_TYPE': 'other'})
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('CHAT_AI_API_TYPE', serializer.errors)
+
+    @override_settings(CHAT_AI_API_KEY='saved')
+    def test_proxy_change_requires_new_key(self) -> None:
+        serializer = ChatAISettingSerializer(data={'CHAT_AI_PROXY': 'https://proxy.example.test'})
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('CHAT_AI_API_KEY', serializer.errors)
+
     def test_enabled_api_requires_base_url(self):
         serializer = ChatAISettingSerializer(data={
             'CHAT_AI_ENABLED': True,
@@ -116,11 +156,22 @@ class ChatAISettingSerializerTestCase(SimpleTestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn('CHAT_AI_BASE_URL', serializer.errors)
 
-    def test_enabled_api_accepts_http_url_without_embed_url(self):
+    @override_settings(CHAT_AI_BASE_URL='https://models.example.test/v1')
+    def test_enabled_api_requires_new_or_saved_key(self) -> None:
+        data = {'CHAT_AI_ENABLED': True, 'CHAT_AI_API_KEY': '   '}
+        serializer = ChatAISettingSerializer(data=data, partial=True)
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('CHAT_AI_API_KEY', serializer.errors)
+        with override_settings(CHAT_AI_API_KEY='saved'):
+            serializer = ChatAISettingSerializer(data=data, partial=True)
+            self.assertTrue(serializer.is_valid(), serializer.errors)
+
+    def test_enabled_api_accepts_http_url_without_embed_url(self) -> None:
         serializer = ChatAISettingSerializer(data={
             'CHAT_AI_ENABLED': True,
             'CHAT_AI_METHOD': 'api',
             'CHAT_AI_BASE_URL': 'http://models.example.test/v1',
+            'CHAT_AI_API_KEY': 'new',
             'CHAT_AI_EMBED_URL': '',
         })
 
@@ -346,14 +397,14 @@ class LDAPWebsocketPermissionTest(SimpleTestCase):
                 finally:
                     await socket.disconnect()
 
-    async def test_auth_settings_editors_can_test_ldap(self):
+    async def test_auth_settings_editors_can_test_ldap(self) -> None:
         for category in ('ldap', 'ldap_ha'):
             with self.subTest(category=category):
                 socket = self.make_socket(
                     self.make_user('settings.change_auth'), category
                 )
                 prefix = f'AUTH_{category.upper()}'
-                with patch('settings.ws.LDAPTestUtil') as test_util:
+                with patch('settings.utils.ldap.LDAPTestUtil') as test_util:
                     test_util.return_value.test_config.return_value = (False, 'Test result')
                     try:
                         connected, _ = await socket.connect()
@@ -373,6 +424,20 @@ class LDAPWebsocketPermissionTest(SimpleTestCase):
                         self.assertEqual(test_util.call_args.kwargs['category'], category)
                     finally:
                         await socket.disconnect()
+
+
+class TelnetToolTest(SimpleTestCase):
+    async def test_prompt_read_runs_outside_the_websocket_thread(self) -> None:
+        caller = threading.get_ident()
+
+        def read_prompt(patterns: list[bytes], timeout: int) -> tuple[int, None, bytes]:
+            self.assertNotEqual(threading.get_ident(), caller)
+            return 0, None, b'[fixture]'
+
+        with patch('telnetlib3.Telnet') as connect:
+            connect.return_value.expect.side_effect = read_prompt
+            self.assertEqual(await telnet('fixture.invalid'), (True, '[fixture]'))
+            connect.return_value.__exit__.assert_called_once()
 
 
 class EncryptedLDAPBindPasswordUpdateTestCase(TestCase):

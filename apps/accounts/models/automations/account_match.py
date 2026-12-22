@@ -1,8 +1,12 @@
+from typing import TYPE_CHECKING
+
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
-from pydantic_core import SchemaError, SchemaValidator, core_schema
+
+if TYPE_CHECKING:
+    from pydantic_core import SchemaValidator
 
 
 class AccountMatchMixin(models.Model):
@@ -24,7 +28,7 @@ class AccountMatchMixin(models.Model):
     )
 
     @classmethod
-    def validate_account_rule(cls, mode, usernames):
+    def validate_account_rule(cls, mode: str, usernames: object) -> 'list[SchemaValidator] | None':
         if mode == cls.MatchMode.EXACT and cls.allow_all_accounts and usernames == []:
             return
         # Older change-secret plans can contain asset-specific selections.
@@ -41,6 +45,8 @@ class AccountMatchMixin(models.Model):
         ):
             raise ValidationError(_('Please enter your account username'))
         if mode in (cls.MatchMode.REGEX, cls.MatchMode.REGEX_EXCLUDE):
+            from pydantic_core import SchemaError, SchemaValidator, core_schema
+
             if any(len(pattern) > 256 for pattern in usernames):
                 raise ValidationError(_('Each regular expression must be at most 256 characters.'))
             if any(pattern.strip() == '*' for pattern in usernames):

@@ -2,6 +2,7 @@ import os.path
 import random
 import shutil
 from collections import defaultdict
+from typing import TYPE_CHECKING
 
 import yaml
 from django.conf import settings
@@ -20,6 +21,9 @@ from common.utils import lazyproperty, get_logger
 from common.utils.yml import yaml_load_with_i18n
 from terminal.const import PublishStatus
 from terminal.utils.tinker import get_tinker_version_status
+
+if TYPE_CHECKING:
+    from terminal.serializers import AppletSerializer
 
 logger = get_logger(__name__)
 
@@ -150,7 +154,9 @@ class Applet(JMSBaseModel):
         return platform
 
     @classmethod
-    def install_from_dir(cls, path, builtin=True):
+    def install_from_dir(
+        cls, path: str | os.PathLike[str], builtin: bool = True,
+    ) -> tuple['Applet', 'AppletSerializer']:
         from assets.const import AllTypes
         from terminal.serializers import AppletSerializer
 
@@ -160,13 +166,15 @@ class Applet(JMSBaseModel):
         serializer = AppletSerializer(instance=instance, data=manifest)
         serializer.is_valid(raise_exception=True)
         instance = serializer.save(builtin=builtin)
-        instance.load_platform_if_need(path)
+        platform = instance.load_platform_if_need(path)
 
         pkg_path = default_storage.path('applets/{}'.format(name))
         if os.path.exists(pkg_path):
             shutil.rmtree(pkg_path)
         shutil.copytree(path, pkg_path)
-        AllTypes.reload_automation_methods()
+        # Builtin applets without a platform leave the automation catalog unchanged.
+        if not builtin or platform is not None:
+            AllTypes.reload_automation_methods()
         return instance, serializer
 
     host_prefer_key_tpl = 'applet_host_prefer_{}'

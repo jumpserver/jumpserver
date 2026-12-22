@@ -1,12 +1,11 @@
-import os
 import csv
-
-import pyzipper
-import requests
+import os
 import zipfile
-
+from collections.abc import Iterable
 from hashlib import md5
+from typing import BinaryIO
 
+import requests
 from django.conf import settings
 
 
@@ -17,7 +16,13 @@ def create_csv_file(filename, headers, rows, ):
         w.writerows(rows)
 
 
-def encrypt_and_compress_zip_file(filename, secret_password, encrypted_filenames):
+def encrypt_and_compress_zip_file(
+    filename: str | os.PathLike | BinaryIO,
+    secret_password: str | bytes,
+    encrypted_filenames: Iterable[str | os.PathLike],
+) -> None:
+    import pyzipper
+
     with pyzipper.AESZipFile(
             filename, 'w', compression=pyzipper.ZIP_LZMA, encryption=pyzipper.WZ_AES
     ) as zf:

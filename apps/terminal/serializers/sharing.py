@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
@@ -13,7 +15,7 @@ __all__ = ['SessionSharingSerializer', 'SessionJoinRecordSerializer']
 
 class SessionSharingSerializer(OrgResourceModelSerializerMixin):
     users = serializers.ListSerializer(
-        child=serializers.CharField(max_length=36), allow_null=True, write_only=True
+        child=serializers.CharField(max_length=36), write_only=True
     )
     action_permission = LabeledChoiceField(
         default=ActionPermission.writable, choices=ActionPermission.choices,
@@ -32,9 +34,9 @@ class SessionSharingSerializer(OrgResourceModelSerializerMixin):
         fields = fields_small + fields_fk
         read_only_fields = ['verify_code']
 
-    def save(self, **kwargs):
-        users = self.validated_data.get('users', [])
-        self.validated_data['users'] = ','.join(users)
+    def save(self, **kwargs: Any) -> SessionSharing:
+        if 'users' in self.validated_data:
+            self.validated_data['users'] = ','.join(self.validated_data['users'])
         return super().save(**kwargs)
 
     def create(self, validated_data):

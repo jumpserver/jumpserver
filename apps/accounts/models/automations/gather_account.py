@@ -1,4 +1,5 @@
 from collections import defaultdict
+from collections.abc import Iterable
 
 from django.db import models
 from django.utils.translation import gettext_lazy as _
@@ -35,12 +36,15 @@ class GatheredAccount(JMSOrgBaseModel):
         return self.asset.address
 
     @classmethod
-    def update_exists_accounts(cls, ga_accounts_set):  # gathered_account, accounts):
+    def update_exists_accounts(
+        cls,
+        ga_accounts_set: Iterable[tuple['GatheredAccount', Iterable[Account]]],
+    ) -> None:
         to_updates = []
 
         for gathered_account, accounts in ga_accounts_set:
             if not gathered_account.date_last_login:
-                return
+                continue
 
             for account in accounts:
                 # 这里是否可以考虑，标记成未从堡垒机登录风险 ？
@@ -50,7 +54,8 @@ class GatheredAccount(JMSOrgBaseModel):
                 account.login_by = '{}({})'.format('unknown', gathered_account.address_last_login)
                 to_updates.append(account)
 
-        Account.objects.bulk_update(to_updates, fields=['date_last_login', 'login_by'])
+        if to_updates:
+            Account.objects.bulk_update(to_updates, fields=['date_last_login', 'login_by'])
 
     @classmethod
     def bulk_create_accounts(cls, gathered_accounts):
