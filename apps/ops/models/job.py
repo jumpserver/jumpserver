@@ -252,7 +252,7 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
                                     verbose_name=_('Run as policy'))
     comment = models.CharField(max_length=1024, default='', verbose_name=_('Comment'), null=True, blank=True)
     workspace = models.ForeignKey(
-        'ops.Workspace', null=True, blank=True, on_delete=models.SET_NULL, related_name='jobs',
+        'ops.Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='jobs',
         verbose_name=_('Workspace'),
     )
     version = models.IntegerField(default=0)
@@ -342,7 +342,7 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
 
     class Meta:
         verbose_name = _("Job")
-        unique_together = [('name', 'org_id', 'creator', 'type')]
+        unique_together = [('name', 'org_id', 'workspace', 'type')]
         ordering = ['date_created']
 
 

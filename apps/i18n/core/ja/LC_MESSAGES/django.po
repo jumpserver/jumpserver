@@ -24263,3 +24263,27 @@ msgstr "資産申請が却下されました: %(workspace)s"
 #: ops/workspace_inventory.py
 msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
 msgstr "資産がワークスペースのアセットプールにないか、プールでこの操作が許可されていません"
+
+#: ops/workspace.py
+msgid "You do not have permission to run quick jobs in this workspace"
+msgstr "このワークスペースでクイック実行する権限がありません"
+
+#: ops/workspace_scope.py
+msgid "The workspace belongs to another organization"
+msgstr "このワークスペースは別の組織に属しています"
+
+#: ops/workspace_scope.py
+msgid "This name already exists in the workspace"
+msgstr "この名前はワークスペース内に既に存在します"
+
+#: ops/serializers/job.py
+msgid "The playbook is not in this workspace"
+msgstr "この Playbook はこのワークスペースにありません"
+
+#: ops/serializers/workspace.py
+msgid "Operators can run quick jobs"
+msgstr "オペレーターにクイック実行を許可"
+
+#: ops/serializers/workspace.py
+msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
+msgstr "保存済みジョブだけでなく、オペレーターにアドホックコマンドの実行とファイルのアップロードを許可します"

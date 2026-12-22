@@ -20,6 +20,7 @@ bulk_router.register(r'job-executions', api.JobExecutionViewSet, 'job-execution'
 router.register(r'workspaces', api.WorkspaceViewSet, 'workspace')
 router.register(r'my-workspaces', api.MyWorkspaceViewSet, 'my-workspace')
 router.register(r'workspace-members', api.WorkspaceMemberViewSet, 'workspace-member')
+router.register(r'workspace-pool-assets', api.WorkspacePoolAssetViewSet, 'workspace-pool-asset')
 router.register(r'workspace-asset-grants', api.WorkspaceAssetGrantViewSet, 'workspace-asset-grant')
 router.register(r'workspace-asset-requests', api.WorkspaceAssetRequestViewSet, 'workspace-asset-request')
 bulk_router.register(

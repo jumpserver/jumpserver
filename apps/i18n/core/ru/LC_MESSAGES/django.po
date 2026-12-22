@@ -24614,3 +24614,27 @@ msgstr "Заявка на активы отклонена: %(workspace)s"
 #: ops/workspace_inventory.py
 msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
 msgstr "Актив отсутствует в пуле активов рабочего пространства, или пул не разрешает это действие"
+
+#: ops/workspace.py
+msgid "You do not have permission to run quick jobs in this workspace"
+msgstr "У вас нет прав на быстрый запуск заданий в этом рабочем пространстве"
+
+#: ops/workspace_scope.py
+msgid "The workspace belongs to another organization"
+msgstr "Рабочее пространство принадлежит другой организации"
+
+#: ops/workspace_scope.py
+msgid "This name already exists in the workspace"
+msgstr "Это имя уже существует в рабочем пространстве"
+
+#: ops/serializers/job.py
+msgid "The playbook is not in this workspace"
+msgstr "Playbook отсутствует в этом рабочем пространстве"
+
+#: ops/serializers/workspace.py
+msgid "Operators can run quick jobs"
+msgstr "Операторы могут выполнять быстрый запуск"
+
+#: ops/serializers/workspace.py
+msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
+msgstr "Разрешить операторам выполнять разовые команды и загружать файлы, а не только сохранённые задания"

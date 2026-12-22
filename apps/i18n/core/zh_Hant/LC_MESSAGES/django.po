@@ -23570,3 +23570,27 @@ msgstr "工作空間資產申請已拒絕：%(workspace)s"
 #: ops/workspace_inventory.py
 msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
 msgstr "資產不在工作空間資產池中，或資產池未允許此操作"
+
+#: ops/workspace.py
+msgid "You do not have permission to run quick jobs in this workspace"
+msgstr "你沒有在此工作空間中快速執行的權限"
+
+#: ops/workspace_scope.py
+msgid "The workspace belongs to another organization"
+msgstr "該工作空間屬於其他組織"
+
+#: ops/workspace_scope.py
+msgid "This name already exists in the workspace"
+msgstr "工作空間中已存在該名稱"
+
+#: ops/serializers/job.py
+msgid "The playbook is not in this workspace"
+msgstr "該 Playbook 不在此工作空間中"
+
+#: ops/serializers/workspace.py
+msgid "Operators can run quick jobs"
+msgstr "允許操作員快速執行"
+
+#: ops/serializers/workspace.py
+msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
+msgstr "允許操作員執行臨時命令和上傳檔案，而不僅是執行已儲存的作業"

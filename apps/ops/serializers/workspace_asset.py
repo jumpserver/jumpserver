@@ -194,3 +194,17 @@ class WorkspaceAssetAutoApprovalRuleSerializer(CommonModelSerializer):
                 'These objects do not belong to the workspace organization: {objs}'
             ).format(objs=', '.join(foreign)))
         return workspaces
+
+
+class WorkspacePoolAssetSerializer(serializers.ModelSerializer):
+    """An asset of the current workspace pool with its usable accounts."""
+    platform = serializers.CharField(source='platform.name', read_only=True, label=_('Platform'))
+    accounts = serializers.SerializerMethodField(label=_('Accounts'))
+
+    class Meta:
+        model = Asset
+        fields = read_only_fields = ['id', 'name', 'address', 'platform', 'accounts']
+
+    def get_accounts(self, obj: Asset) -> list[str]:
+        granted: dict = self.context.get('granted_accounts', {})
+        return sorted(granted.get(obj.id, ()))

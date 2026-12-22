@@ -26,6 +26,13 @@ def check_users_in_org(users: list[User], org_id: str) -> None:
         )
 
 
+class WorkspaceSettingsSerializer(serializers.Serializer):
+    allow_operator_quick_run = serializers.BooleanField(
+        default=False, label=_('Operators can run quick jobs'),
+        help_text=_('Let operators run ad hoc commands and upload files, not only saved jobs'),
+    )
+
+
 class WorkspaceSerializer(CommonModelSerializer):
     type = LabeledChoiceField(choices=WorkspaceType.choices, read_only=True, label=_('Type'))
     my_role = serializers.SerializerMethodField(label=_('My role'))
@@ -40,6 +47,7 @@ class WorkspaceSerializer(CommonModelSerializer):
         help_text=_('Approve asset requests of this workspace. '
                     'Leave empty to let organization administrators approve them.'),
     )
+    settings = WorkspaceSettingsSerializer(required=False, label=_('Settings'))
 
     class Meta:
         model = Workspace
@@ -48,7 +56,7 @@ class WorkspaceSerializer(CommonModelSerializer):
             'org_id', 'org_name', 'is_active', 'my_role', 'members_amount', 'comment',
             'date_created', 'date_updated', 'created_by',
         ]
-        fields = fields_small + ['asset_approvers', 'owners']
+        fields = fields_small + ['asset_approvers', 'owners', 'settings']
         read_only_fields = [
             'type', 'org_id', 'org_name', 'my_role', 'members_amount',
             'date_created', 'date_updated', 'created_by',
@@ -104,6 +112,9 @@ class WorkspaceSerializer(CommonModelSerializer):
     def update(self, instance: Workspace, validated_data: dict[str, Any]) -> Workspace:
         # Members are managed through the member API.
         validated_data.pop('owners', None)
+        if 'settings' in validated_data:
+            # Keep keys this version does not know about.
+            validated_data['settings'] = {**(instance.settings or {}), **validated_data['settings']}
         return super().update(instance, validated_data)
 
 

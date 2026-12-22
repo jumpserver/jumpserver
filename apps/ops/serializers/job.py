@@ -7,13 +7,19 @@ from assets.models import Asset, Node
 from common.serializers import WritableNestedModelSerializer
 from common.serializers.fields import ReadableHiddenField, ObjectRelatedField
 from ops.mixin import PeriodTaskSerializerMixin
-from ops.models import Job, JobExecution
+from ops.const import Types
+from ops.models import Job, JobExecution, Playbook, Workspace
 from ops.serializers import JobVariableSerializer
+from ops.workspace_scope import WorkspaceResourceSerializerMixin, workspace_scope_q
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 
 
-class JobSerializer(BulkOrgResourceModelSerializer, PeriodTaskSerializerMixin, WritableNestedModelSerializer):
-    creator = ReadableHiddenField(default=serializers.CurrentUserDefault())
+class JobSerializer(
+    WorkspaceResourceSerializerMixin, BulkOrgResourceModelSerializer, PeriodTaskSerializerMixin,
+    WritableNestedModelSerializer,
+):
+    # Create only: other workspace members may edit the job without taking it over.
+    creator = ReadableHiddenField(default=serializers.CreateOnlyDefault(serializers.CurrentUserDefault()))
     run_after_save = serializers.BooleanField(label=_("Run on save"), default=False, required=False)
     nodes = serializers.ListField(required=False, child=serializers.CharField())
     date_last_run = serializers.DateTimeField(label=_('Date last run'), read_only=True)
@@ -45,8 +51,26 @@ class JobSerializer(BulkOrgResourceModelSerializer, PeriodTaskSerializerMixin, W
             periodic_variable[variable['var_name']] = variable['default_value']
         return periodic_variable
 
+    workspace_unique_fields = ('name', 'type')
+
+    def is_quick_run(self, attrs: dict) -> bool:
+        return bool(attrs.get('instant')) or attrs.get('type') == Types.upload_file
+
+    def validate_workspace_playbook(self, attrs: dict) -> None:
+        playbook = attrs.get('playbook')
+        if playbook is None or 'request' not in self.context:
+            return
+        instance = self.instance if isinstance(self.instance, Job) else None
+        workspace = attrs.get('workspace') or (instance.workspace if instance and instance.workspace_id else None)
+        if not isinstance(workspace, Workspace):
+            return
+        visible = workspace_scope_q(workspace, self.get_workspace_user(), legacy_public=True)
+        if not Playbook.objects.filter(visible, id=playbook.id).exists():
+            raise serializers.ValidationError({'playbook': _('The playbook is not in this workspace')})
+
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        self.validate_workspace_playbook(attrs)
         if attrs.get('is_periodic') is True:
             attrs['periodic_variable'] = self.get_periodic_variable(attrs.get('variable', []))
         return attrs
@@ -65,7 +89,8 @@ class JobSerializer(BulkOrgResourceModelSerializer, PeriodTaskSerializerMixin, W
             "use_parameter_define", "parameters_define",
             "timeout", "chdir", "comment", "summary",
             "is_periodic", "interval", "crontab", "nodes",
-            "run_after_save", "parameters", "periodic_variable"
+            "run_after_save", "parameters", "periodic_variable",
+            "workspace_id",
         ] + fields_m2m
         extra_kwargs = {
             'average_time_cost': {'label': _('Duration')},
@@ -126,7 +151,8 @@ class JobExecutionSerializer(BulkOrgResourceModelSerializer):
         }
 
     def validate_job(self, job_obj):
-        if job_obj.creator != self.context['request'].user:
+        # Team workspace jobs are shared: the view checks the workspace run role.
+        if job_obj.team_workspace is None and job_obj.creator != self.context['request'].user:
             raise serializers.ValidationError(_("You do not have permission for the current job."))
         return job_obj
 

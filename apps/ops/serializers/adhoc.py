@@ -9,9 +9,10 @@ from common.serializers.mixin import CommonBulkModelSerializer
 from .mixin import ScopeSerializerMixin
 from ..models import AdHoc
 from ops.serializers import AdhocVariableSerializer
+from ops.workspace_scope import WorkspaceResourceSerializerMixin
 
 
-class AdHocSerializer(ScopeSerializerMixin, CommonBulkModelSerializer, WritableNestedModelSerializer):
+class AdHocSerializer(WorkspaceResourceSerializerMixin, ScopeSerializerMixin, CommonBulkModelSerializer, WritableNestedModelSerializer):
     creator = ReadableHiddenField(default=serializers.CreateOnlyDefault(serializers.CurrentUserDefault()))
     variable = AdhocVariableSerializer(many=True, required=False, allow_null=True, label=_('Variable'))
 
@@ -19,4 +20,6 @@ class AdHocSerializer(ScopeSerializerMixin, CommonBulkModelSerializer, WritableN
         model = AdHoc
         read_only_field = ["id", "creator", "date_created", "date_updated", "created_by"]
         fields_m2m = ['variable']
-        fields = read_only_field + fields_m2m + ["id", "name", "scope", "module", "args", "comment"]
+        fields = read_only_field + fields_m2m + [
+            "id", "name", "scope", "module", "args", "comment", "workspace_id",
+        ]

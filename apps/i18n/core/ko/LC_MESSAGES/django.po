@@ -24017,3 +24017,27 @@ msgstr "자산 신청이 거절되었습니다: %(workspace)s"
 #: ops/workspace_inventory.py
 msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
 msgstr "자산이 워크스페이스 자산 풀에 없거나 풀에서 이 작업을 허용하지 않습니다"
+
+#: ops/workspace.py
+msgid "You do not have permission to run quick jobs in this workspace"
+msgstr "이 워크스페이스에서 빠른 실행을 할 권한이 없습니다"
+
+#: ops/workspace_scope.py
+msgid "The workspace belongs to another organization"
+msgstr "이 워크스페이스는 다른 조직에 속해 있습니다"
+
+#: ops/workspace_scope.py
+msgid "This name already exists in the workspace"
+msgstr "이 이름은 워크스페이스에 이미 있습니다"
+
+#: ops/serializers/job.py
+msgid "The playbook is not in this workspace"
+msgstr "이 Playbook은 이 워크스페이스에 없습니다"
+
+#: ops/serializers/workspace.py
+msgid "Operators can run quick jobs"
+msgstr "운영자의 빠른 실행 허용"
+
+#: ops/serializers/workspace.py
+msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
+msgstr "운영자가 저장된 작업뿐 아니라 임시 명령 실행과 파일 업로드도 할 수 있게 합니다"

@@ -1,11 +1,11 @@
 import os
 import shutil
 import stat
-from typing import Any, TextIO
+from typing import Any, TextIO, cast
 
 from django.conf import settings
 from django.core.exceptions import SuspiciousFileOperation
-from django.db.models import Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiExample, extend_schema
 from rest_framework import status
@@ -16,16 +16,19 @@ from rest_framework_bulk.mixins import BulkCreateModelMixin, BulkDestroyModelMix
 
 from common.api.generic import JMSGenericViewSet, JMSModelViewSet
 from common.exceptions import JMSException
-from common.permissions import IsOwnerOrAdminWritable
 from common.serializers import EmptySerializer
+from common.utils import is_uuid
 from common.utils.http import is_true
 from common.utils.yml import atomic_dump_text
 from common.utils.zip import safe_extract_zip
 from ops.filters import PlaybookFilterSet
 from rbac.permissions import RBACPermission
-from ..const import Scope
+from users.models import User
+from ..const import WorkspaceAction
 from ..exception import PlaybookNoValidEntry
 from ..models import Playbook
+from ..workspace import get_request_workspace
+from ..workspace_scope import WorkspaceResourcePermission, has_resource_perm, workspace_scope_q
 from ..serializers.playbook import (
     PlaybookFileCreateSerializer, PlaybookFileDeleteResponseSerializer, PlaybookFileNodeSerializer,
     PlaybookFileUpdateSerializer, PlaybookSerializer,
@@ -44,7 +47,7 @@ def unzip_playbook(src, dest):
 
 class PlaybookViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewSet):
     serializer_class = PlaybookSerializer
-    permission_classes = (RBACPermission, IsOwnerOrAdminWritable)
+    permission_classes = (RBACPermission, WorkspaceResourcePermission)
     queryset = Playbook.objects.all()
     search_fields = ('name', 'comment')
     filterset_class = PlaybookFilterSet
@@ -73,11 +76,13 @@ class PlaybookViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewS
 
     def get_queryset(self):
         queryset = super().get_queryset()
-        user = self.request.user
+        if getattr(self, 'swagger_fake_view', False):
+            return queryset.none()
+        user = cast(User, self.request.user)
+        workspace = get_request_workspace(self.request)
+        queryset = queryset.filter(workspace_scope_q(workspace, user, legacy_public=True))
         if is_true(self.request.query_params.get('only_mine')):
             queryset = queryset.filter(creator=user)
-        else:
-            queryset = queryset.filter(Q(creator=user) | Q(scope=Scope.public))
         return queryset
 
     def perform_create(self, serializer):
@@ -85,8 +90,10 @@ class PlaybookViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewS
         clone_id = self.request.query_params.get('clone_from')
 
         if clone_id:
-            queryset = self.get_queryset()
-            clone_from = queryset.filter(id=clone_id).first()
+            # Any playbook the user can read may be cloned into the current workspace.
+            clone_from = Playbook.objects.filter(id=clone_id).first() if is_uuid(clone_id) else None
+            if clone_from and not has_resource_perm(clone_from, cast(User, self.request.user), WorkspaceAction.view):
+                clone_from = None
             if not clone_from:
                 raise JMSException(code='invalid_clone_id', detail={"msg": gettext("Invalid clone_from id")})
             src_path = safe_join(base_path, str(clone_from.id))
@@ -206,13 +213,17 @@ class PlaybookFileViewSet(JMSGenericViewSet):
         return self.get_serializer()
 
     def get_playbook(self, playbook_id):
-        playbook = get_object_or_404(Playbook, id=playbook_id, creator=self.request.user)
+        playbook = get_object_or_404(Playbook, id=playbook_id)
+        if not has_resource_perm(playbook, cast(User, self.request.user), WorkspaceAction.edit):
+            raise Http404
         return playbook
 
     def retrieve(self, request, **kwargs):
         playbook_id = kwargs.get('pk')
-        user = self.request.user
-        playbook = get_object_or_404(Playbook, Q(creator=user) | Q(scope=Scope.public), id=playbook_id)
+        user = cast(User, self.request.user)
+        playbook = get_object_or_404(Playbook, id=playbook_id)
+        if not has_resource_perm(playbook, user, WorkspaceAction.view):
+            raise Http404
         work_path = playbook.work_dir
         file_key = request.query_params.get('key', '')
         if file_key:

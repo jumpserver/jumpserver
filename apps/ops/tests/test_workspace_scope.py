@@ -1,0 +1,302 @@
+from contextlib import redirect_stdout
+from io import StringIO
+from unittest.mock import patch
+
+from django.test import override_settings
+
+from assets.models import PlatformAutomation
+from ops.const import Scope, Types, WorkspaceRole, WorkspaceType
+from ops.models import AdHoc, Job, JobExecution, Playbook, Workspace, WorkspaceAssetGrant, WorkspaceMember
+from ops.tests.test_workspace_asset import WorkspaceAssetTestCase
+from users.models import User
+
+ADHOC_PERMS = ('ops.view_adhoc', 'ops.add_adhoc', 'ops.change_adhoc', 'ops.delete_adhoc')
+JOB_PERMS = (
+    'ops.view_job', 'ops.add_job', 'ops.change_job', 'ops.delete_job',
+    'ops.view_jobexecution', 'ops.add_jobexecution',
+)
+
+
+class WorkspaceScopeTestCase(WorkspaceAssetTestCase):
+    """alice: team owner, bob: team maintainer (from the asset tests), carol: not a member."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.dave = self.create_user('ws-dave')
+        WorkspaceMember.objects.create(workspace=self.team, user=self.dave, role=WorkspaceRole.operator)
+        self.erin = self.create_user('ws-erin')
+        WorkspaceMember.objects.create(workspace=self.team, user=self.erin, role=WorkspaceRole.viewer)
+        self.enterContext(redirect_stdout(StringIO()))
+
+    def use(self, user: User, workspace: Workspace | None = None, perms: tuple[str, ...] = ()) -> None:
+        self.login(user, *perms)
+        headers = {'HTTP_X_JMS_ORG': str(self.org.id)}
+        if workspace is not None:
+            headers['HTTP_X_JMS_WORKSPACE'] = str(workspace.id)
+        self.client.credentials(**headers)
+
+    def make_job(self, creator: User, workspace: Workspace | None, **kwargs) -> Job:
+        data = {
+            'name': 'uptime', 'type': Types.adhoc, 'module': 'shell', 'args': 'uptime',
+            'runas': 'ops', 'runas_policy': 'skip', 'creator': creator, 'workspace': workspace,
+        }
+        data.update(kwargs)
+        job = Job.objects.create(**data)
+        job.assets.set([self.web])
+        return job
+
+
+class AdHocScopeTests(WorkspaceScopeTestCase):
+    url = '/api/v1/ops/adhocs/'
+
+    def test_templates_are_created_in_the_request_workspace(self) -> None:
+        self.use(self.alice, self.team, ADHOC_PERMS)
+        response = self.client.post(self.url, {'name': 'check', 'args': 'df -h'}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['workspace_id'], str(self.team.id))
+        self.assertEqual(AdHoc.objects.get(id=response.data['id']).workspace, self.team)
+
+        # Without a workspace header the personal workspace is used.
+        self.use(self.alice, perms=ADHOC_PERMS)
+        response = self.client.post(self.url, {'name': 'check', 'args': 'df -h'}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        personal = Workspace.objects.get(user=self.alice)
+        self.assertEqual(AdHoc.objects.get(id=response.data['id']).workspace, personal)
+
+    def test_names_are_unique_within_a_workspace(self) -> None:
+        AdHoc.objects.create(name='check', args='df', creator=self.bob, workspace=self.team)
+        self.use(self.alice, self.team, ADHOC_PERMS)
+        response = self.client.post(self.url, {'name': 'check', 'args': 'df -h'}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+
+    def test_members_see_team_templates_by_role(self) -> None:
+        adhoc = AdHoc.objects.create(name='check', args='df', creator=self.alice, workspace=self.team)
+        detail = f'{self.url}{adhoc.id}/'
+
+        self.use(self.erin, self.team, ADHOC_PERMS)
+        self.assertEqual([a['id'] for a in self.client.get(self.url).data], [str(adhoc.id)])
+        self.assertEqual(self.client.patch(detail, {'args': 'rm'}, format='json').status_code, 403)
+        self.assertEqual(self.client.post(self.url, {'name': 'x', 'args': 'id'}, format='json').status_code, 403)
+
+        self.use(self.bob, self.team, ADHOC_PERMS)
+        response = self.client.patch(detail, {'args': 'df -h'}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        adhoc.refresh_from_db()
+        self.assertEqual(adhoc.creator, self.alice)
+
+        self.use(self.carol, self.team, ADHOC_PERMS)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    def test_personal_workspace_keeps_legacy_visibility(self) -> None:
+        team = AdHoc.objects.create(name='team', args='id', creator=self.alice, workspace=self.team)
+        mine = AdHoc.objects.create(name='mine', args='id', creator=self.alice, scope=Scope.private)
+        public = AdHoc.objects.create(name='public', args='id', creator=self.carol, scope=Scope.public)
+        private = AdHoc.objects.create(name='private', args='id', creator=self.carol, scope=Scope.private)
+
+        self.use(self.alice, perms=ADHOC_PERMS)
+        ids = {a['id'] for a in self.client.get(self.url).data}
+        self.assertEqual(ids, {str(mine.id), str(public.id)})
+        self.assertNotIn(str(team.id), ids)
+        self.assertNotIn(str(private.id), ids)
+        response = self.client.patch(f'{self.url}{public.id}/', {'args': 'rm'}, format='json')
+        self.assertEqual(response.status_code, 403)
+
+
+class PlaybookScopeTests(WorkspaceScopeTestCase):
+    url = '/api/v1/ops/playbooks/'
+
+    def test_playbooks_are_scoped_by_workspace(self) -> None:
+        team = Playbook.objects.create(name='deploy', creator=self.alice, workspace=self.team)
+        Playbook.objects.create(name='mine', creator=self.alice, scope=Scope.private)
+        self.use(self.dave, self.team, ('ops.view_playbook', 'ops.change_playbook'))
+        self.assertEqual([p['id'] for p in self.client.get(self.url).data], [str(team.id)])
+        file_url = f'/api/v1/ops/playbook/{team.id}/file/'
+        self.assertEqual(self.client.post(file_url, {'name': 'x.yml'}, format='json').status_code, 404)
+
+
+@override_settings(SECURITY_COMMAND_EXECUTION=True)
+class JobScopeTests(WorkspaceScopeTestCase):
+    url = '/api/v1/ops/jobs/'
+    executions_url = '/api/v1/ops/job-executions/'
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(patch('ops.api.job.run_ops_job_execution'))
+        WorkspaceAssetGrant.objects.create(workspace=self.team, asset=self.web, accounts=['ops'])
+
+    def job_data(self, **kwargs) -> dict:
+        data = {
+            'name': 'uptime', 'type': 'adhoc', 'module': 'shell', 'args': 'uptime',
+            'assets': [str(self.web.id)], 'runas': 'ops', 'runas_policy': 'skip', 'is_periodic': False,
+        }
+        data.update(kwargs)
+        return data
+
+    def test_jobs_are_shared_in_the_team_workspace(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        response = self.client.post(self.url, self.job_data(), format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        job = Job.objects.get(id=response.data['id'])
+        self.assertEqual((job.workspace, job.creator), (self.team, self.bob))
+
+        # An operator sees and runs the job, but cannot change it.
+        self.use(self.dave, self.team, JOB_PERMS)
+        self.assertEqual([j['id'] for j in self.client.get(self.url).data], [str(job.id)])
+        response = self.client.post(self.executions_url, {'job': str(job.id)}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(self.client.patch(f'{self.url}{job.id}/', {'args': 'id'}, format='json').status_code, 403)
+        self.assertEqual(self.client.post(self.url, self.job_data(name='x'), format='json').status_code, 403)
+
+        # The owner edits the job without becoming its creator.
+        self.use(self.alice, self.team, JOB_PERMS)
+        response = self.client.patch(f'{self.url}{job.id}/', {'args': 'id'}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        job.refresh_from_db()
+        self.assertEqual((job.args, job.creator), ('id', self.bob))
+
+        # Viewers cannot run.
+        self.use(self.erin, self.team, JOB_PERMS)
+        response = self.client.post(self.executions_url, {'job': str(job.id)}, format='json')
+        self.assertEqual(response.status_code, 403, response.data)
+        response = self.client.delete(f'{self.url}?id={job.id}')
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(Job.objects.filter(id=job.id).exists())
+
+    def test_personal_jobs_stay_private(self) -> None:
+        personal = Workspace.objects.get_or_create_personal(self.alice)
+        mine = self.make_job(self.alice, personal)
+        legacy = self.make_job(self.alice, None, name='legacy')
+        team = self.make_job(self.alice, self.team, name='team')
+        self.make_job(self.bob, None, name='other')
+
+        self.use(self.alice, perms=JOB_PERMS)
+        ids = {j['id'] for j in self.client.get(self.url).data}
+        self.assertEqual(ids, {str(mine.id), str(legacy.id)})
+        self.assertNotIn(str(team.id), ids)
+
+        self.use(self.bob, perms=JOB_PERMS)
+        response = self.client.post(self.executions_url, {'job': str(mine.id)}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+
+    def test_quick_runs_need_edit_role_unless_operators_are_allowed(self) -> None:
+        data = self.job_data(name='', instant=True)
+        self.use(self.dave, self.team, JOB_PERMS)
+        self.assertEqual(self.client.post(self.url, data, format='json').status_code, 403)
+
+        self.team.settings = {'allow_operator_quick_run': True}
+        self.team.save()
+        response = self.client.post(self.url, data, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        execution = JobExecution.objects.get(id=response.data['task_id'])
+        self.assertEqual((execution.job.workspace, execution.creator), (self.team, self.dave))
+
+    def test_team_jobs_only_use_team_playbooks(self) -> None:
+        personal = Playbook.objects.create(name='mine', creator=self.alice, scope=Scope.private)
+        team = Playbook.objects.create(name='deploy', creator=self.alice, workspace=self.team)
+        self.use(self.alice, self.team, JOB_PERMS)
+        data = self.job_data(type='playbook', args='', playbook=str(personal.id))
+        response = self.client.post(self.url, data, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('playbook', response.data)
+
+        data['playbook'] = str(team.id)
+        response = self.client.post(self.url, data, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+
+    def test_executions_are_visible_in_the_workspace(self) -> None:
+        job = self.make_job(self.bob, self.team)
+        execution = job.create_execution(creator=self.bob)
+        personal_job = self.make_job(self.dave, Workspace.objects.get_or_create_personal(self.dave), name='own')
+        own = personal_job.create_execution(creator=self.dave)
+
+        self.use(self.dave, self.team, JOB_PERMS)
+        self.assertEqual([e['id'] for e in self.client.get(self.executions_url).data], [str(execution.id)])
+        detail = self.client.get(f'/api/v1/ops/job-execution/task-detail/{execution.id}/')
+        self.assertEqual(detail.status_code, 200, detail.data)
+
+        self.use(self.dave, perms=JOB_PERMS)
+        self.assertEqual([e['id'] for e in self.client.get(self.executions_url).data], [str(own.id)])
+
+        self.use(self.carol, perms=JOB_PERMS)
+        detail = self.client.get(f'/api/v1/ops/job-execution/task-detail/{execution.id}/')
+        self.assertEqual(detail.status_code, 404)
+
+    def test_stopping_others_executions_needs_the_stop_role(self) -> None:
+        job = self.make_job(self.bob, self.team)
+        execution = job.create_execution(creator=self.bob)
+        JobExecution.objects.filter(id=execution.id).update(task_id=execution.id)
+        url = f'{self.executions_url}stop/'
+
+        with patch('ops.api.job.app') as celery_app, patch.object(JobExecution, 'stop') as stop:
+            celery_app.control.inspect.return_value.registered.return_value = {}
+            self.use(self.dave, self.team, JOB_PERMS)
+            response = self.client.post(url, {'task_id': str(execution.id)}, format='json')
+            self.assertEqual(response.status_code, 400, response.data)
+            stop.assert_not_called()
+
+            self.use(self.alice, self.team, JOB_PERMS)
+            response = self.client.post(url, {'task_id': str(execution.id)}, format='json')
+            self.assertEqual(response.status_code, 200, response.data)
+            stop.assert_called_once()
+
+
+class WorkspacePoolHelpersTests(WorkspaceScopeTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        PlatformAutomation.objects.update_or_create(platform=self.platform, defaults={'ansible_enabled': True})
+        self.platform.refresh_from_db()
+        WorkspaceAssetGrant.objects.create(workspace=self.team, asset=self.web, accounts=['ops'])
+        WorkspaceAssetGrant.objects.create(workspace=self.team, asset=self.db, accounts=['@ALL'], actions=3)
+
+    def test_pool_assets_list_granted_assets_and_accounts(self) -> None:
+        self.use(self.dave, self.team)
+        response = self.client.get('/api/v1/ops/workspace-pool-assets/')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(
+            {a['name']: a['accounts'] for a in response.data},
+            {'pool-web': ['ops'], 'pool-db': ['@ALL']},
+        )
+        response = self.client.get('/api/v1/ops/workspace-pool-assets/?action=upload')
+        self.assertEqual([a['name'] for a in response.data], ['pool-db'])
+
+    def test_username_hints_use_the_pool(self) -> None:
+        self.use(self.dave, self.team)
+        data = {'assets': [str(self.web.id), str(self.db.id), str(self.secret.id)]}
+        response = self.client.post('/api/v1/ops/username-hints/', data, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual({h['username']: h['total'] for h in response.data}, {'ops': 2, 'root': 1})
+
+    def test_classified_hosts_use_the_pool(self) -> None:
+        self.use(self.dave, self.team)
+        data = {'assets': [str(self.web.id), str(self.secret.id)], 'runas': 'ops', 'runas_policy': 'skip'}
+        with patch('ops.api.job.os.makedirs'):
+            response = self.client.post('/api/v1/ops/classified-hosts/', data, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual([h['name'] for h in response.data['runnable']], ['pool-web'])
+        self.assertEqual([h['name'] for h in response.data['error']], ['pool-secret'])
+
+
+class WorkspaceLifecycleTests(WorkspaceScopeTestCase):
+    def test_deleting_a_team_workspace_removes_its_jobs_and_schedules(self) -> None:
+        job = self.make_job(self.alice, self.team)
+        Job.objects.filter(id=job.id).update(is_periodic=True)
+        with patch('ops.celery.utils.delete_celery_periodic_task') as delete_task:
+            self.team.delete()
+        delete_task.assert_called_once_with(job.get_register_task()[0])
+        self.assertFalse(Job.objects.filter(id=job.id).exists())
+
+    def test_owner_updates_workspace_settings(self) -> None:
+        self.team.settings = {'unknown': 1}
+        self.team.save()
+        self.use(self.alice)
+        response = self.client.patch(
+            f'/api/v1/ops/my-workspaces/{self.team.id}/', {'settings': {'allow_operator_quick_run': True}},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['settings'], {'allow_operator_quick_run': True})
+        self.team.refresh_from_db()
+        self.assertEqual(self.team.settings, {'unknown': 1, 'allow_operator_quick_run': True})
+
+    def test_team_workspace_type_constant(self) -> None:
+        self.assertEqual(self.team.type, WorkspaceType.team)

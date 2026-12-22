@@ -122,7 +122,7 @@ class FileUploadCancelTests(TestCase):
 
     def test_queued_execution_checks_live_cancellation_before_starting(self):
         execution = JobExecution(job_id=self.job_id, job_type=Types.upload_file)
-        execution.__dict__['runs_in_team_workspace'] = False
+        execution.runs_in_team_workspace = False
         execution.check_assets_perms = Mock()
         execution.check_assets_acls = Mock()
         with patch('ops.models.job.Job.objects.filter') as jobs:
@@ -137,7 +137,7 @@ class FileUploadCancelTests(TestCase):
 
     def test_other_job_types_keep_existing_start_checks(self):
         execution = JobExecution(job_type=Types.adhoc)
-        execution.__dict__['runs_in_team_workspace'] = False
+        execution.runs_in_team_workspace = False
         execution.check_assets_perms = Mock()
         execution.check_assets_acls = Mock()
         with patch('ops.models.job.Job.objects.filter') as jobs:
@@ -148,7 +148,7 @@ class FileUploadCancelTests(TestCase):
 
     def test_runner_observes_cancellation_after_start_checks_have_passed(self) -> None:
         execution = JobExecution(job_id=self.job_id, job_type=Types.upload_file)
-        execution.__dict__['runs_in_team_workspace'] = False
+        execution.runs_in_team_workspace = False
         execution.save = Mock()
         execution.set_celery_id = Mock()
         execution.check_assets_perms = Mock()

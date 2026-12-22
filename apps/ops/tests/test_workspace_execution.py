@@ -9,7 +9,9 @@ from django.utils import timezone
 from acls.models.login_asset_acl import LoginAssetPolicy
 from assets.models import Asset, Node, PlatformAutomation
 from ops.const import WORKSPACE_ALL_ACCOUNTS, Types, WorkspaceAssetAction, WorkspaceType
-from ops.models import Job, Workspace, WorkspaceAssetGrant
+from accounts.models import Account
+from ops.ansible import JMSInventory
+from ops.models import Job, JobExecution, Workspace, WorkspaceAssetGrant
 from ops.tests.test_workspace_asset import WorkspaceAssetTestCase
 from ops.workspace_inventory import WorkspaceInventory, get_workspace_asset_accounts
 from users.models import User
@@ -41,7 +43,7 @@ class WorkspaceExecutionTestCase(WorkspaceAssetTestCase):
         job.assets.set(assets)
         return job
 
-    def generate(self, inventory: WorkspaceInventory) -> dict:
+    def generate(self, inventory: JMSInventory) -> dict:
         return inventory.generate('/tmp')['all']['hosts']
 
 
@@ -94,7 +96,7 @@ class WorkspaceInventoryTests(WorkspaceExecutionTestCase):
 
     def test_all_accounts_grant_allows_every_active_account(self) -> None:
         self.grant(self.web, accounts=[WORKSPACE_ALL_ACCOUNTS])
-        self.web.accounts.filter(username='ops').update(is_active=False)
+        Account.objects.filter(asset=self.web, username='ops').update(is_active=False)
         job = self.make_job([self.web], runas='root')
 
         inventory = job.inventory
@@ -208,7 +210,7 @@ class WorkspaceExecutionAPITests(WorkspaceExecutionTestCase):
         self.login(self.carol, 'ops.add_jobexecution', 'ops.view_jobexecution')
         response = self.client.post(self.url, {'job': str(job.id)}, format='json')
         self.assertEqual(response.status_code, 403, response.data)
-        self.assertFalse(job.executions.exists())
+        self.assertFalse(JobExecution.objects.filter(job=job).exists())
 
     def test_workspaceless_job_still_checks_login_acl(self) -> None:
         job = self.make_job([self.web], team=False)

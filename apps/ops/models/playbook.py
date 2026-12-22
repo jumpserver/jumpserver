@@ -35,6 +35,10 @@ class Playbook(JMSBaseModel):
                                      verbose_name=_('CreateMethod'))
     scope = models.CharField(max_length=64, default=Scope.public, verbose_name=_('Scope'))
     vcs_url = models.CharField(max_length=1024, default='', verbose_name=_('VCS URL'), null=True, blank=True)
+    workspace = models.ForeignKey(
+        'ops.Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='playbooks',
+        verbose_name=_('Workspace'),
+    )
 
     def __str__(self):
         return self.name
@@ -86,6 +90,6 @@ class Playbook(JMSBaseModel):
         return work_dir
 
     class Meta:
-        unique_together = [('name', 'creator')]
+        unique_together = [('workspace', 'name')]
         verbose_name = _("Playbook")
         ordering = ['date_created']

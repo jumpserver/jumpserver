@@ -129,6 +129,11 @@ class WorkspaceAction(models.TextChoices):
     manage = 'manage', _('Manage')
 
 
+class WorkspaceSetting:
+    """Keys of `Workspace.settings`."""
+    allow_operator_quick_run = 'allow_operator_quick_run'
+
+
 WORKSPACE_ROLE_PRIORITY = {
     WorkspaceRole.viewer: 1,
     WorkspaceRole.operator: 2,

@@ -23737,3 +23737,27 @@ msgstr "App-Level Token"
 #: ops/workspace_inventory.py
 msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
 msgstr "资产不在工作空间资产池中，或资产池未允许此操作"
+
+#: ops/workspace.py
+msgid "You do not have permission to run quick jobs in this workspace"
+msgstr "你没有在此工作空间中快速执行的权限"
+
+#: ops/workspace_scope.py
+msgid "The workspace belongs to another organization"
+msgstr "该工作空间属于其他组织"
+
+#: ops/workspace_scope.py
+msgid "This name already exists in the workspace"
+msgstr "工作空间中已存在该名称"
+
+#: ops/serializers/job.py
+msgid "The playbook is not in this workspace"
+msgstr "该 Playbook 不在此工作空间中"
+
+#: ops/serializers/workspace.py
+msgid "Operators can run quick jobs"
+msgstr "允许操作员快速执行"
+
+#: ops/serializers/workspace.py
+msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
+msgstr "允许操作员执行临时命令和上传文件，而不仅是运行已保存的作业"

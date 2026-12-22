@@ -24681,3 +24681,27 @@ msgstr "Solicitação de ativos rejeitada: %(workspace)s"
 #: ops/workspace_inventory.py
 msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
 msgstr "O ativo não está no pool de ativos do espaço de trabalho ou o pool não permite esta ação"
+
+#: ops/workspace.py
+msgid "You do not have permission to run quick jobs in this workspace"
+msgstr "Você não tem permissão para executar tarefas rápidas neste espaço de trabalho"
+
+#: ops/workspace_scope.py
+msgid "The workspace belongs to another organization"
+msgstr "O espaço de trabalho pertence a outra organização"
+
+#: ops/workspace_scope.py
+msgid "This name already exists in the workspace"
+msgstr "Este nome já existe no espaço de trabalho"
+
+#: ops/serializers/job.py
+msgid "The playbook is not in this workspace"
+msgstr "O playbook não está neste espaço de trabalho"
+
+#: ops/serializers/workspace.py
+msgid "Operators can run quick jobs"
+msgstr "Operadores podem executar tarefas rápidas"
+
+#: ops/serializers/workspace.py
+msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
+msgstr "Permite que operadores executem comandos ad hoc e enviem arquivos, não apenas tarefas salvas"

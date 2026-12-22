@@ -24425,3 +24425,27 @@ msgstr "Yêu cầu tài sản đã bị từ chối: %(workspace)s"
 #: ops/workspace_inventory.py
 msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
 msgstr "Tài sản không có trong nhóm tài sản của không gian làm việc, hoặc nhóm không cho phép thao tác này"
+
+#: ops/workspace.py
+msgid "You do not have permission to run quick jobs in this workspace"
+msgstr "Bạn không có quyền chạy tác vụ nhanh trong không gian làm việc này"
+
+#: ops/workspace_scope.py
+msgid "The workspace belongs to another organization"
+msgstr "Không gian làm việc thuộc về tổ chức khác"
+
+#: ops/workspace_scope.py
+msgid "This name already exists in the workspace"
+msgstr "Tên này đã tồn tại trong không gian làm việc"
+
+#: ops/serializers/job.py
+msgid "The playbook is not in this workspace"
+msgstr "Playbook không nằm trong không gian làm việc này"
+
+#: ops/serializers/workspace.py
+msgid "Operators can run quick jobs"
+msgstr "Người vận hành có thể chạy tác vụ nhanh"
+
+#: ops/serializers/workspace.py
+msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
+msgstr "Cho phép người vận hành chạy lệnh tức thời và tải tệp lên, không chỉ các tác vụ đã lưu"

@@ -22,14 +22,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from assets.const import Protocol
-from assets.models import Asset
+from assets.models import Asset, Node
 from common.api.generic import JMSGenericViewSet
 from common.const.http import POST
 from common.drf.throttling import FileTransferThrottle
 from common.permissions import IsValidUser
 from common.utils import get_request_ip_or_data
 from ops.celery import app
-from ops.const import Types, WorkspaceAction
+from ops.const import Types, WorkspaceAction, WorkspaceAssetAction
 from ops.filters import JobExecutionFilterSet, JobFilterSet
 from ops.models import Job, JobExecution, JMSPermedInventory
 from ops.models.job import check_upload_permission, match_rejected_login_asset_acl
@@ -38,7 +38,14 @@ from ops.serializers.job import (
     FileUploadCancelSerializer,
 )
 from ops.utils import merge_nodes_and_assets
-from ops.workspace import check_workspace_perm
+from ops.workspace import check_workspace_perm, get_request_team_workspace, get_request_workspace
+from ops.workspace_inventory import (
+    WorkspaceInventory, check_workspace_upload_protocols, expand_job_targets, get_workspace_account_usernames,
+)
+from ops.workspace_scope import (
+    WorkspaceResourcePermission, can_stop_execution, can_view_execution, execution_scope_q, workspace_scope_q,
+)
+from rbac.permissions import RBACPermission
 from users.models import User
 
 __all__ = [
@@ -87,6 +94,7 @@ class LoginAssetACLCheckMixin:
 
 class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
     perm_model = Job
+    permission_classes = (RBACPermission, WorkspaceResourcePermission)
     serializer_class = JobSerializer
     filterset_class = JobFilterSet
     search_fields = ('name', 'comment')
@@ -96,6 +104,12 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
     )
     model = Job
     _parameters = None
+
+    def allow_bulk_destroy(self, qs, filtered):
+        # Bulk destroy skips object permissions; team workspace jobs need the edit role.
+        for obj in filtered:
+            self.check_object_permissions(self.request, obj)
+        return super().allow_bulk_destroy(qs, filtered)
 
     def check_permissions(self, request):
         # job: upload_file
@@ -108,8 +122,11 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
 
     def get_queryset(self):
         queryset = super().get_queryset()
+        if getattr(self, 'swagger_fake_view', False):
+            return queryset.none()
+        workspace = get_request_workspace(self.request)
         queryset = queryset \
-            .filter(creator=self.request.user) \
+            .filter(workspace_scope_q(workspace, cast(User, self.request.user))) \
             .exclude(type=Types.upload_file)
 
         # Job 列表不显示 adhoc, retrieve 要取状态
@@ -290,8 +307,8 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         queryset = super().get_queryset()
         if getattr(self, 'swagger_fake_view', False):
             return queryset.none()
-        queryset = queryset.filter(creator=self.request.user)
-        return queryset
+        workspace = get_request_workspace(self.request)
+        return queryset.filter(execution_scope_q(workspace, cast(User, self.request.user)))
 
     @action(methods=[POST], detail=False, serializer_class=JobTaskStopSerializer, permission_classes=[IsValidUser, ],
             url_path='stop')
@@ -300,13 +317,8 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         if not serializer.is_valid():
             return Response({'error': serializer.errors}, status=400)
         task_id = serializer.validated_data['task_id']
-        try:
-            user = request.user
-            if user.has_perm("audits.view_joblog"):
-                instance = get_object_or_404(JobExecution, task_id=task_id)
-            else:
-                instance = get_object_or_404(JobExecution, task_id=task_id, creator=request.user)
-        except Http404:
+        instance = JobExecution.objects.filter(task_id=task_id).first()
+        if instance is None or not can_stop_execution(instance, cast(User, request.user)):
             return Response(
                 {'error': _("The task is being created and cannot be interrupted. Please try again later.")},
                 status=400
@@ -331,6 +343,13 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         return Response({'task_id': task_id}, status=200)
 
 
+def get_visible_execution(user: User, execution_id: str) -> JobExecution:
+    execution = get_object_or_404(JobExecution, pk=execution_id)
+    if not can_view_execution(execution, user):
+        raise Http404
+    return execution
+
+
 class JobExecutionTaskDetail(APIView):
     rbac_perms = {
         'GET': ['ops.view_jobexecution'],
@@ -341,7 +360,7 @@ class JobExecutionTaskDetail(APIView):
         task_id = str(kwargs.get('task_id'))
 
         with tmp_to_org(org):
-            execution = get_object_or_404(JobExecution, pk=task_id, creator=request.user)
+            execution = get_visible_execution(cast(User, request.user), task_id)
 
         return Response(data={
             'status': {
@@ -364,9 +383,7 @@ class JobExecutionResultViewSet(mixins.RetrieveModelMixin, JMSGenericViewSet):
 
     def get_object(self):
         with tmp_to_org(get_current_org()):
-            execution = get_object_or_404(
-                JobExecution, pk=str(self.kwargs['task_id']), creator=self.request.user
-            )
+            execution = get_visible_execution(cast(User, self.request.user), str(self.kwargs['task_id']))
         self.check_object_permissions(self.request, execution)
         return execution
 
@@ -403,8 +420,15 @@ class UsernameHintsAPI(APIView):
 
         assets = list(Asset.objects.filter(id__in=asset_ids).all())
 
-        assets = merge_nodes_and_assets(node_ids, assets, request.user)
         is_upload = request.data.get('action') == 'upload'
+        workspace = get_request_team_workspace(request)
+        if workspace is not None:
+            action = WorkspaceAssetAction.upload if is_upload else WorkspaceAssetAction.execute
+            targets = expand_job_targets(assets, Node.objects.filter(id__in=node_ids))
+            usernames = get_workspace_account_usernames(workspace, targets, action, query=query)
+            return Response(data=self.top_usernames(usernames))
+
+        assets = merge_nodes_and_assets(node_ids, assets, request.user)
         action_required = (
             ActionChoices.upload.value
             if is_upload else ActionChoices.connect.value
@@ -418,8 +442,12 @@ class UsernameHintsAPI(APIView):
             query=query,
         )
 
+        return Response(data=self.top_usernames(usernames))
+
+    @staticmethod
+    def top_usernames(usernames: list[str]) -> list[dict]:
         counts = Counter(usernames)
-        top_accounts = [
+        return [
             {'username': username, 'total': total}
             for username, total in sorted(
                 counts.items(),
@@ -427,7 +455,6 @@ class UsernameHintsAPI(APIView):
                 reverse=True,
             )[:10]
         ]
-        return Response(data=top_accounts)
 
 
 class ClassifiedHostsAPI(APIView):
@@ -443,6 +470,16 @@ class ClassifiedHostsAPI(APIView):
         assets = list(Asset.objects.filter(id__in=asset_ids).all())
         tmp_dir = os.path.join(settings.PROJECT_DIR, 'inventory', str(uuid.uuid4()))
         os.makedirs(tmp_dir, exist_ok=True)
+        workspace = get_request_team_workspace(request)
+        if workspace is not None:
+            is_upload = job_type == Types.upload_file
+            inventory = WorkspaceInventory(
+                workspace, assets, Node.objects.filter(id__in=node_ids),
+                account_policy=runas_policy, account_prefer=account_prefer, module=module,
+                host_callback=check_workspace_upload_protocols if is_upload else None,
+                action=WorkspaceAssetAction.upload if is_upload else WorkspaceAssetAction.execute,
+            )
+            return Response(data=inventory.get_classified_hosts(tmp_dir))
         inventory = JMSPermedInventory(
             assets=assets,
             nodes=node_ids,

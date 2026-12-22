@@ -24268,3 +24268,27 @@ msgstr "Workspace asset request rejected: %(workspace)s"
 #: ops/workspace_inventory.py
 msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
 msgstr "The asset is not in the workspace asset pool, or the pool does not allow this action"
+
+#: ops/workspace.py
+msgid "You do not have permission to run quick jobs in this workspace"
+msgstr "You do not have permission to run quick jobs in this workspace"
+
+#: ops/workspace_scope.py
+msgid "The workspace belongs to another organization"
+msgstr "The workspace belongs to another organization"
+
+#: ops/workspace_scope.py
+msgid "This name already exists in the workspace"
+msgstr "This name already exists in the workspace"
+
+#: ops/serializers/job.py
+msgid "The playbook is not in this workspace"
+msgstr "The playbook is not in this workspace"
+
+#: ops/serializers/workspace.py
+msgid "Operators can run quick jobs"
+msgstr "Operators can run quick jobs"
+
+#: ops/serializers/workspace.py
+msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
+msgstr "Let operators run ad hoc commands and upload files, not only saved jobs"

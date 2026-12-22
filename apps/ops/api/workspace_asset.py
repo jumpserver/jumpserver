@@ -2,14 +2,15 @@ from typing import Any, cast
 
 from django.db.models import Q, QuerySet
 from django.utils.translation import gettext_lazy as _
-from rest_framework import status
+from rest_framework import mixins, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
-from common.api.generic import JMSModelViewSet
+from assets.models import Asset
+from common.api.generic import JMSGenericViewSet, JMSModelViewSet
 from common.permissions import IsValidUser
 from ops.const import WorkspaceAction, WorkspaceAssetAction
 from ops.models import (
@@ -18,8 +19,10 @@ from ops.models import (
 from ops.serializers.workspace_asset import (
     WorkspaceAssetAutoApprovalRuleSerializer, WorkspaceAssetGrantCreateSerializer,
     WorkspaceAssetGrantSerializer, WorkspaceAssetRequestProcessSerializer, WorkspaceAssetRequestSerializer,
+    WorkspacePoolAssetSerializer,
 )
-from ops.workspace import check_workspace_perm, get_visible_workspaces, has_workspace_perm
+from ops.workspace import check_workspace_perm, get_request_workspace, get_visible_workspaces, has_workspace_perm
+from ops.workspace_inventory import get_workspace_asset_accounts
 from ops.workspace_asset import (
     APPROVE_PERM, approve_request, can_approve_request, cancel_request, check_request_within_permissions,
     reject_request, submit_request,
@@ -29,13 +32,48 @@ from orgs.utils import current_org
 from users.models import User
 
 __all__ = [
-    'WorkspaceAssetGrantViewSet', 'WorkspaceAssetRequestViewSet', 'WorkspaceAssetAutoApprovalRuleViewSet',
+    'WorkspacePoolAssetViewSet', 'WorkspaceAssetGrantViewSet', 'WorkspaceAssetRequestViewSet', 'WorkspaceAssetAutoApprovalRuleViewSet',
 ]
 
 
 def request_user(request: Request) -> User:
     # IsValidUser has already rejected anonymous requests.
     return cast(User, request.user)
+
+
+class WorkspacePoolAssetViewSet(mixins.ListModelMixin, JMSGenericViewSet):
+    """Assets that jobs of the current team workspace can target.
+
+    `?action=upload` lists assets granted for file upload instead of execution.
+    """
+    permission_classes = (IsValidUser,)
+    serializer_class = WorkspacePoolAssetSerializer
+    search_fields = ('name', 'address')
+    ordering = ('name',)
+    _granted_accounts: dict | None = None
+
+    def get_granted_accounts(self) -> dict:
+        if self._granted_accounts is None:
+            workspace = get_request_workspace(self.request)
+            if not workspace.is_team:
+                self._granted_accounts = {}
+            else:
+                is_upload = self.request.query_params.get('action') == 'upload'
+                action = WorkspaceAssetAction.upload if is_upload else WorkspaceAssetAction.execute
+                self._granted_accounts = get_workspace_asset_accounts(workspace, action)
+        return self._granted_accounts
+
+    def get_queryset(self) -> QuerySet[Asset]:
+        if getattr(self, 'swagger_fake_view', False):
+            return Asset.objects.none()
+        granted = self.get_granted_accounts()
+        return Asset.objects.filter(id__in=list(granted), is_active=True).select_related('platform')
+
+    def get_serializer_context(self) -> dict[str, Any]:
+        context = super().get_serializer_context()
+        if not getattr(self, 'swagger_fake_view', False) and getattr(self, 'request', None) is not None:
+            context['granted_accounts'] = self.get_granted_accounts()
+        return context
 
 
 def check_workspace_in_current_org(workspace: Workspace) -> None:

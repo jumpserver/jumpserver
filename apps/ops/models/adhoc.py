@@ -24,6 +24,10 @@ class AdHoc(JMSBaseModel):
     creator = models.ForeignKey('users.User', verbose_name=_("Creator"), on_delete=models.SET_NULL, null=True)
     comment = models.CharField(max_length=1024, default='', verbose_name=_('Comment'), null=True, blank=True)
     scope = models.CharField(max_length=64, default=Scope.public, verbose_name=_('Scope'))
+    workspace = models.ForeignKey(
+        'ops.Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='adhocs',
+        verbose_name=_('Workspace'),
+    )
 
     @property
     def row_count(self):
@@ -40,5 +44,5 @@ class AdHoc(JMSBaseModel):
         return "{}: {}".format(self.module, self.args)
 
     class Meta:
-        unique_together = [('name', 'creator')]
+        unique_together = [('workspace', 'name')]
         verbose_name = _("Adhoc")

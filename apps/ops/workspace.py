@@ -11,23 +11,27 @@ from typing import TYPE_CHECKING, cast
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.request import Request
 
-from ops.const import WORKSPACE_ROLE_ACTIONS, WORKSPACE_ROLE_PRIORITY, WorkspaceAction, WorkspaceRole
+from ops.const import (
+    WORKSPACE_ROLE_ACTIONS, WORKSPACE_ROLE_PRIORITY, WorkspaceAction, WorkspaceRole, WorkspaceSetting,
+)
 from ops.models import Workspace, WorkspaceMember
 from orgs.utils import current_org
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
-    from rest_framework.request import Request
     from users.models import User
 
 __all__ = [
     'WORKSPACE_HEADER', 'get_workspace_role', 'has_workspace_perm', 'check_workspace_perm',
     'get_request_workspace', 'get_visible_workspaces', 'is_org_workspace_admin',
+    'can_quick_run', 'check_quick_run_perm', 'get_request_team_workspace',
 ]
 
 WORKSPACE_HEADER = 'HTTP_X_JMS_WORKSPACE'
 WORKSPACE_QUERY_PARAM = 'workspace'
+WORKSPACE_REQUEST_ATTR = '_jms_workspace'
 
 _ADMIN_ACTION_PERMS: dict[str, str] = {
     WorkspaceAction.view: 'ops.view_workspace',
@@ -96,6 +100,15 @@ def get_request_workspace(request: 'Request') -> Workspace:
     Without one, fall back to the user's personal workspace. The workspace
     must be visible to the user in the current organization.
     """
+    cached = getattr(request, WORKSPACE_REQUEST_ATTR, None)
+    if isinstance(cached, Workspace):
+        return cached
+    workspace = _resolve_request_workspace(request)
+    setattr(request, WORKSPACE_REQUEST_ATTR, workspace)
+    return workspace
+
+
+def _resolve_request_workspace(request: 'Request') -> Workspace:
     user = cast('User', request.user)
     raw_id = request.META.get(WORKSPACE_HEADER) or request.query_params.get(WORKSPACE_QUERY_PARAM)
     if not raw_id:
@@ -110,3 +123,29 @@ def get_request_workspace(request: 'Request') -> Workspace:
     if workspace.is_team and not current_org.is_root() and workspace.org_id != str(current_org.id):
         raise NotFound(_('Workspace not found'))
     return workspace
+
+
+def get_request_team_workspace(request: 'Request') -> Workspace | None:
+    """The team workspace named by the request, if any (never creates a personal one)."""
+    meta = getattr(request, 'META', None) or {}
+    params = getattr(request, 'query_params', None) or {}
+    if not (meta.get(WORKSPACE_HEADER) or params.get(WORKSPACE_QUERY_PARAM)):
+        return None
+    workspace = get_request_workspace(request)
+    return workspace if workspace.is_team else None
+
+
+def can_quick_run(workspace: Workspace, user: 'User') -> bool:
+    """Quick runs (ad hoc commands, file uploads) skip the template review.
+
+    Editors can always quick run; operators only when the workspace allows it.
+    """
+    if has_workspace_perm(workspace, user, WorkspaceAction.edit):
+        return True
+    allowed = bool((workspace.settings or {}).get(WorkspaceSetting.allow_operator_quick_run))
+    return allowed and has_workspace_perm(workspace, user, WorkspaceAction.run)
+
+
+def check_quick_run_perm(workspace: Workspace, user: 'User') -> None:
+    if not can_quick_run(workspace, user):
+        raise PermissionDenied(_('You do not have permission to run quick jobs in this workspace'))

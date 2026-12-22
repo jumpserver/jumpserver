@@ -14,7 +14,7 @@ from django.utils.translation import gettext as _
 
 from accounts.models import Account
 from assets.const import Protocol
-from assets.models import Asset, Node
+from assets.models import Asset, Node, Protocol as AssetProtocol
 from ops.const import WORKSPACE_ALL_ACCOUNTS, WorkspaceAssetAction
 from ops.models import Workspace, WorkspaceAssetGrant
 from ops.ansible import JMSInventory
@@ -23,6 +23,7 @@ from orgs.utils import tmp_to_org
 
 __all__ = [
     'WorkspaceInventory', 'get_workspace_asset_accounts', 'expand_job_targets', 'check_workspace_upload_protocols',
+    'get_workspace_account_usernames',
 ]
 
 HostCallback = Callable[..., Any]
@@ -51,6 +52,23 @@ def get_workspace_asset_accounts(workspace: Workspace, action: int) -> dict[uuid
     return dict(mapping)
 
 
+def get_workspace_account_usernames(
+        workspace: Workspace, assets: Iterable[Asset], action: int, query: str | None = None,
+) -> list[str]:
+    """Usable account usernames of the assets, once per asset (for hints)."""
+    granted = get_workspace_asset_accounts(workspace, action)
+    asset_ids = [asset.id for asset in assets if asset.id in granted]
+    accounts = Account.objects.filter(asset_id__in=asset_ids, is_active=True)
+    if query:
+        accounts = accounts.filter(username__icontains=query)
+    usernames = []
+    for asset_id, username in accounts.values_list('asset_id', 'username').distinct():
+        allowed = granted[asset_id]
+        if WORKSPACE_ALL_ACCOUNTS in allowed or username in allowed:
+            usernames.append(username)
+    return usernames
+
+
 def expand_job_targets(assets: Iterable[Asset], nodes: Iterable[Node]) -> list[Asset]:
     """Assets selected directly plus every asset under the selected nodes."""
     targets = {asset.id: asset for asset in assets}
@@ -63,7 +81,7 @@ def expand_job_targets(assets: Iterable[Asset], nodes: Iterable[Node]) -> list[A
 def check_workspace_upload_protocols(host: dict, *, asset: Asset, **kwargs: Any) -> dict:
     if host.get('error'):
         return host
-    protocols = set(asset.protocols.values_list('name', flat=True))
+    protocols = set(AssetProtocol.objects.filter(asset=asset).values_list('name', flat=True))
     if not protocols & UPLOAD_PROTOCOLS:
         host['error'] = _(
             'Asset ({asset}) must have at least one of the following protocols added: SSH, SFTP, or WinRM'

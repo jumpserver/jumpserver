@@ -8,6 +8,7 @@ from common.serializers.mixin import CommonBulkModelSerializer
 from ops.models import Playbook
 from .mixin import ScopeSerializerMixin
 from ops.serializers.variable import PlaybookVariableSerializer
+from ops.workspace_scope import WorkspaceResourceSerializerMixin
 
 
 def parse_playbook_name(path):
@@ -15,7 +16,7 @@ def parse_playbook_name(path):
     return file_name.split(".")[-2]
 
 
-class PlaybookSerializer(ScopeSerializerMixin, CommonBulkModelSerializer, WritableNestedModelSerializer):
+class PlaybookSerializer(WorkspaceResourceSerializerMixin, ScopeSerializerMixin, CommonBulkModelSerializer, WritableNestedModelSerializer):
     name = serializers.CharField(max_length=128, label=_('Name'))
     creator = ReadableHiddenField(default=serializers.CreateOnlyDefault(serializers.CurrentUserDefault()))
     path = serializers.FileField(required=False)
@@ -33,7 +34,7 @@ class PlaybookSerializer(ScopeSerializerMixin, CommonBulkModelSerializer, Writab
         fields_m2m = ['variable']
         fields = read_only_fields + fields_m2m + [
             "id", 'path', 'scope', "name", "comment", "creator",
-            'create_method', 'vcs_url',
+            'create_method', 'vcs_url', 'workspace_id',
         ]
 
 
