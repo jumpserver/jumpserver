@@ -499,7 +499,11 @@ msgstr ""
 "Tài khoản này đang tham gia đợt luân chuyển theo chính sách thông tin xác "
 "thực."
 
-#: accounts/automations/base/manager.py:626
+#: accounts/automations/base/manager.py:646
+msgid "The password was verified, but the password expiration setting could not be confirmed."
+msgstr "Đã xác minh mật khẩu nhưng không thể xác nhận cài đặt hết hạn mật khẩu."
+
+#: accounts/automations/base/manager.py:650
 #, python-format
 msgid ""
 "The remote secret may have changed, but the independent credential "
@@ -3836,12 +3840,9 @@ msgstr "Cách thay đổi khóa SSH"
 msgid "Notification before execution"
 msgstr "Thông báo trước khi thực hiện"
 
-#: accounts/serializers/automations/change_secret.py:143
-msgid ""
-"Secret parameter settings, currently only effective for assets of the host "
-"type."
-msgstr ""
-"Cài đặt tham số, hiện chỉ có hiệu lực đối với loại tài sản AIX, LINUX, UNIX."
+#: accounts/serializers/automations/change_secret.py:140
+msgid "Available parameters depend on the automation methods of the selected assets."
+msgstr "Các tham số khả dụng phụ thuộc vào phương thức tự động hóa của tài sản đã chọn."
 
 #: accounts/serializers/automations/change_secret.py:168
 msgid "* Please enter the correct password length"

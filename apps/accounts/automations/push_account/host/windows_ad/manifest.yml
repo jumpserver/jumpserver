@@ -6,14 +6,67 @@ category:
   - ds
 type:
   - windows_ad
+merge_platform_params: true
 params:
   - name: groups
     type: str
     label: "{{ 'Params groups label' | trans }}"
     default: 'Users,Remote Desktop Users'
     help_text: "{{ 'Params groups help text' | trans }}"
+  - name: password_expiration
+    type: choice
+    label: "{{ 'Password expiration' | trans }}"
+    default: keep
+    choices:
+      - [keep, "{{ 'Keep current setting' | trans }}"]
+      - [policy, "{{ 'Use domain policy' | trans }}"]
+      - [never, "{{ 'Never expire' | trans }}"]
 
 i18n:
+  Password expiration:
+    zh: 密码过期策略
+    zh-hant: 密碼到期策略
+    en: Password expiration
+    ja: パスワードの有効期限
+    es: Política de caducidad de la contraseña
+    ko: 비밀번호 만료 정책
+    pt-br: Política de expiração da senha
+    ru: Срок действия пароля
+    vi: Chính sách hết hạn mật khẩu
+    fr: Expiration du mot de passe
+  Keep current setting:
+    zh: 保持原设置
+    zh-hant: 保留原設定
+    en: Keep current setting
+    ja: 現在の設定を維持
+    es: Mantener la configuración actual
+    ko: 현재 설정 유지
+    pt-br: Manter configuração atual
+    ru: Оставить текущую настройку
+    vi: Giữ cài đặt hiện tại
+    fr: Conserver le réglage actuel
+  Use domain policy:
+    zh: 遵循 AD 域策略
+    zh-hant: 遵循 AD 網域原則
+    en: Use AD domain policy
+    ja: AD ドメインポリシーに従う
+    es: Usar la directiva del dominio de AD
+    ko: AD 도메인 정책 따르기
+    pt-br: Usar a política de domínio do AD
+    ru: Использовать политику домена AD
+    vi: Áp dụng chính sách miền AD
+    fr: Appliquer la stratégie du domaine AD
+  Never expire:
+    zh: 永不过期
+    zh-hant: 永不到期
+    en: Never expire
+    ja: 無期限
+    es: No caducar nunca
+    ko: 만료 안 함
+    pt-br: Nunca expirar
+    ru: Без ограничения срока
+    vi: Không bao giờ hết hạn
+    fr: Ne jamais expirer
   Windows account push:
     zh: '使用 Ansible 模块 win_domain_user 执行 Windows 账号推送'
     ja: 'Ansible win_domain_user モジュールを使用して Windows アカウントをプッシュする'

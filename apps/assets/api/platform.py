@@ -242,7 +242,8 @@ class PlatformAutomationMethodsApi(generics.ListAPIView):
         fields = {}
         for method in self.automation_methods():
             serializer = automation_params_serializer(method)
-            fields[method['id']] = serializer(label=method['name']) if serializer else None
+            style = {'merge_platform_params': True} if method.get('merge_platform_params') else {}
+            fields[method['id']] = serializer(label=method['name'], style=style) if serializer else None
         return fields
 
     def get_serializer_class(self):
