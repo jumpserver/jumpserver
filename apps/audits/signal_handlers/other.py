@@ -2,6 +2,7 @@
 #
 from django.dispatch import receiver
 from django.db import transaction
+from django.db.models.signals import post_save
 
 from audits.models import (
     PasswordChangeLog, UserLoginLog, FTPLog, OperateLog
@@ -33,6 +34,14 @@ def on_user_change_password(sender, user=None, **kwargs):
             user=str(user), change_by=change_by,
             remote_addr=remote_addr,
         )
+
+
+@receiver(post_save, sender=FTPLog)
+def on_ftp_log_failed(sender, instance=None, **kwargs):
+    # Components may record a transfer first and mark it failed later.
+    if instance is not None and not instance.is_success:
+        from notifications.webhooks import triggers
+        triggers.file_transfer_failed(instance)
 
 
 def on_audits_log_create(sender: type, instance: object | None = None, **kwargs: object) -> None:

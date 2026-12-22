@@ -502,6 +502,8 @@ class AuthACLMixin:
             return
 
         if acl.is_action(LoginACL.ActionChoices.reject):
+            from notifications.webhooks import triggers
+            triggers.login_rejected_by_acl(user, ip, acl)
             raise errors.LoginACLNotAllowed(user.username, request=self.request)
 
         if acl.is_action(acl.ActionChoices.review):

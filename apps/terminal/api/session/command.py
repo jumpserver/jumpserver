@@ -15,6 +15,7 @@ from rest_framework.status import HTTP_400_BAD_REQUEST, HTTP_201_CREATED
 from acls.models import CommandFilterACL, CommandGroup
 from common.api import JMSBulkModelViewSet
 from common.utils import get_logger
+from notifications.webhooks import triggers
 from orgs.utils import current_org
 from terminal.backends import (
     get_command_storage, get_multi_command_storage
@@ -271,6 +272,7 @@ class InsecureCommandAlertAPI(generics.CreateAPIView):
                     '_login_from': session.get_login_from_display(),
                 })
 
+            triggers.insecure_command(command, session)
             if risk_level in [RiskLevelChoices.reject, RiskLevelChoices.review_reject]:
                 CommandAlertMessage(command).publish_async()
             elif risk_level in [RiskLevelChoices.warning]:

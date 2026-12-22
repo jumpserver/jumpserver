@@ -4,6 +4,7 @@ from django.db import transaction
 from django.dispatch import receiver
 from django.utils import timezone
 
+from notifications.webhooks import triggers
 from orgs.utils import tmp_to_org, tmp_to_root_org
 from tickets.const import TicketOrigin
 from tickets.models import Ticket, Workflow
@@ -154,3 +155,4 @@ def on_workflow_event(sender, instance, event, **kwargs):
                                          data=effect)
     if event.type in ('approval.created', 'cc.added', 'workflow.completed', 'workflow.cancelled', 'workflow.expired', 'workflow.error'):
         transaction.on_commit(lambda: deliver_event(event.pk), robust=True)
+    triggers.ticket_event(ticket, event)

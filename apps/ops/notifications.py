@@ -173,6 +173,8 @@ class ServerPerformanceCheckUtil(object):
             if self._offline_notice_keys:
                 cache.delete_many(self._offline_notice_keys)
             raise
+        from notifications.webhooks import triggers
+        triggers.component_performance_alerts(self.terms_with_errors)
 
     def initial_terminals(self) -> None:
         terminals = []

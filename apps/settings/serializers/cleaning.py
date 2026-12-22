@@ -65,6 +65,13 @@ class CleaningSerializer(serializers.Serializer):
             'attention, and their dependent audit and confirmation records are preserved.'
         ),
     )
+    # Delivery records are operational history, not audit logs, so the
+    # audit retention floor does not apply.
+    WEBHOOK_DELIVERY_KEEP_DAYS = serializers.IntegerField(
+        min_value=1, max_value=9999,
+        label=_("Webhook delivery record retention days"),
+        help_text=_('Pending deliveries are kept until they succeed or fail.'),
+    )
     AUDIT_REPORT_SEND_RECORD_KEEP_DAYS = serializers.IntegerField(
         min_value=MIN_VALUE, max_value=9999,
         label=_("Audit report send record retention days"),

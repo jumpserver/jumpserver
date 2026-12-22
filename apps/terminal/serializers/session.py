@@ -12,6 +12,7 @@ from assets.models import Asset
 from common.const.choices import Language
 from common.serializers.fields import LabeledChoiceField
 from common.utils import pretty_string, get_logger
+from notifications.webhooks import triggers
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 from orgs.utils import tmp_to_org
 from terminal.session_lifecycle import lifecycle_events_map
@@ -282,6 +283,7 @@ class SessionSerializer(BulkOrgResourceModelSerializer):
                     action.save(
                         update_fields=['interactive_session', 'status', 'date_finished', 'result']
                     )
+        triggers.session_started(instance)
         return instance
 
     def update(self, instance, validated_data):
@@ -301,7 +303,11 @@ class SessionSerializer(BulkOrgResourceModelSerializer):
                 is_finished and not instance.is_finished and instance.is_success
         ):
             self.enqueue_change_secret_task(instance)
-        return super().update(instance, validated_data)
+        finishing = bool(is_finished) and not instance.is_finished
+        instance = super().update(instance, validated_data)
+        if finishing:
+            triggers.session_finished(instance)
+        return instance
 
 
 class SessionDisplaySerializer(SessionSerializer):

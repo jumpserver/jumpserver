@@ -12,6 +12,7 @@ from assets.models import Asset
 from common.const import ConfirmOrIgnore
 from common.db.utils import safe_atomic_db_connection
 from common.utils import get_logger
+from notifications.webhooks import triggers
 from common.utils.strings import get_text_diff
 from orgs.utils import tmp_to_org
 from .filter import GatherAccountsFilter
@@ -204,6 +205,8 @@ class AnalyseAccountRisk:
                     to_update,
                     ['account', 'gathered_account', 'details', 'status'],
                 )
+            if to_create:
+                triggers.account_risks_detected(to_create)
 
         self.pending_creates.clear()
         self.pending_updates.clear()
