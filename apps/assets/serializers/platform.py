@@ -6,6 +6,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
 
+from assets.automations.methods import validate_automation_params
 from assets.clickhouse import CLICKHOUSE_HTTP_PROTOCOL
 from assets.icons import MAX_ICON_UPLOAD_BYTES, PLATFORM_ICONS, decode_icon_upload
 from assets.models import Asset
@@ -45,6 +46,7 @@ class PlatformAutomationSerializer(serializers.ModelSerializer):
             "remove_account_enabled", "remove_account_method", "remove_account_params",
         ]
         extra_kwargs = {
+            **{name: {"validators": [validate_automation_params]} for name in fields if name.endswith("_params")},
             # 启用资产探测
             "ping_enabled": {"label": _("Ping enabled"), "help_text": _("Enable asset detection")},
             "ping_method": {"label": _("Ping method")},

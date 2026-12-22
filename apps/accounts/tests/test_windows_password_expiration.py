@@ -4,13 +4,21 @@ from unittest.mock import patch
 import yaml
 from django.test import SimpleTestCase
 from jinja2.nativetypes import NativeEnvironment
+from rest_framework.exceptions import ValidationError
 
 from accounts.automations.base.manager import BaseChangeSecretPushManager
+from accounts.automations.change_secret.manager import ChangeSecretManager
 from accounts.automations.methods import BASE_DIR
+from accounts.automations.push_account.manager import PushAccountManager
+from accounts.serializers import (
+    AccountSerializer, AccountTaskSerializer, AccountTemplateSerializer,
+    ChangeSecretAutomationSerializer, PushAccountAutomationSerializer,
+)
 from assets.api.platform import PlatformAutomationMethodsApi
 from assets.automations.base.manager import PlaybookPrepareMixin
 from assets.automations.methods import get_platform_automation_methods
 from assets.models import PlatformAutomation
+from assets.serializers.platform import PlatformAutomationSerializer
 from common.drf.metadata import SimpleMetadataWithFilters
 
 
@@ -78,20 +86,54 @@ class WindowsPasswordExpirationTests(SimpleTestCase):
                     params = {'password_expiration': policy} if policy else {}
                     self.assertIs(template.render(params=params, omit=omit), expected)
 
-    def test_invalid_policy_fails_before_the_password_update_or_fallback_login(self) -> None:
-        env = NativeEnvironment()
+    def test_api_validates_explicit_choices_without_filling_inherited_values(self) -> None:
+        fields = {
+            'change_secret': [ChangeSecretAutomationSerializer().fields['params']],
+            'push_account': [
+                PushAccountAutomationSerializer().fields['params'],
+                AccountSerializer().fields['params'],
+                AccountTaskSerializer().fields['params'],
+                AccountTemplateSerializer().fields['push_params'],
+            ],
+        }
+        platform = PlatformAutomationSerializer()
+        with patch('assets.const.AllTypes.get_automation_methods', return_value=self.methods):
+            for method in self.methods:
+                key, action = method['id'], method['method']
+                for field in [*fields[action], platform.fields[f'{action}_params']]:
+                    with self.subTest(method=key, serializer=type(field.parent).__name__):
+                        partial = {key: {'groups': ''}}
+                        self.assertEqual(field.run_validation(partial), {key: {'groups': ''}})
+                        for value in ('keep', 'policy', 'never'):
+                            data = {key: {'password_expiration': value}}
+                            self.assertEqual(field.run_validation(data), data)
+                        for value in ('invalid', '', True, None, [], {}):
+                            with self.assertRaises(ValidationError) as error:
+                                field.run_validation({key: {'password_expiration': value}})
+                            self.assertIn('password_expiration', str(error.exception.detail[key]))
+
+    def test_inventory_rejects_invalid_effective_choices_for_saved_tasks(self) -> None:
         for method in self.methods:
-            playbook = Path(method['dir']) / 'main.yml'
-            guard = yaml.safe_load(playbook.read_text(encoding='utf-8'))[0]['tasks'][0]
-            self.assertIn('ansible.builtin.fail', guard)
-            self.assertFalse(guard.get('ignore_errors'))
-            conditions = [env.compile_expression(expr) for expr in guard['when']]
-            for value in ('keep', 'policy', 'never', 'invalid', True, None):
-                with self.subTest(method=method['id'], value=value):
-                    rejected = all(condition(
-                        account={'secret_type': 'password'}, params={'password_expiration': value},
-                    ) for condition in conditions)
-                    self.assertEqual(rejected, value not in ('keep', 'policy', 'never'))
+            key, action = method['id'], method['method']
+            manager = object.__new__(ChangeSecretManager if action == 'change_secret' else PushAccountManager)
+            manager.method_id_meta_mapper = {key: method}
+            for default, params in (
+                ('never', {'password_expiration': 'bad-task-value'}),
+                ('bad-platform-value', {'groups': 'Admins'}),
+            ):
+                with self.subTest(method=key, default=default):
+                    platform = PlatformAutomation(**{
+                        f'{action}_method': key, f'{action}_params': {key: {'password_expiration': default}},
+                    })
+                    manager.params = {key: params}
+                    host = manager.host_callback({}, automation=platform)
+                    if not isinstance(host, dict):
+                        self.fail('Invalid parameters must exclude the host before expanding accounts')
+                    self.assertIn('password_expiration', host['error'])
+                    self.assertNotIn('bad-', host['error'])
+                    self.assertNotIn('params', host)
+                    manager.params = {key: {'password_expiration': 'policy'}}
+                    self.assertEqual(manager.get_params(platform, action)['password_expiration'], 'policy')
 
     def test_fallback_login_cannot_confirm_an_explicit_expiration_change(self) -> None:
         env = NativeEnvironment()

@@ -12,6 +12,7 @@ from accounts.models import (
     ChangeSecretRecord, AutomationExecution
 )
 from accounts.serializers import AuthValidateMixin, PasswordRulesSerializer
+from assets.automations.methods import validate_automation_params
 from assets.models import Asset
 from common.serializers import SecretReadableCheckMixin
 from common.exceptions import JMSException
@@ -136,9 +137,10 @@ class ChangeSecretAutomationSerializer(AuthValidateMixin, BaseAutomationSerializ
         extra_kwargs = {**BaseAutomationSerializer.Meta.extra_kwargs, **{
             'accounts': {'required': True, 'help_text': _('Please enter your account username')},
             'pre_recipients': {'help_text': _("Notification before execution")},
-            'params': {'help_text': _(
-                "Available parameters depend on the automation methods of the selected assets."
-            )},
+            'params': {
+                'validators': [validate_automation_params],
+                'help_text': _("Available parameters depend on the automation methods of the selected assets."),
+            },
         }}
 
     @property

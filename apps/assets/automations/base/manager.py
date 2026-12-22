@@ -15,11 +15,12 @@ import yaml
 from celery import current_task
 from celery.worker import state as celery_worker_state
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.translation import gettext as _, gettext_noop
 
-from assets.automations.methods import automation_params_serializer
+from assets.automations.methods import automation_params_serializer, validate_automation_choices
 from common.const import Status
 from common.db.utils import safe_atomic_db_connection
 from common.tasks import deliver_mail, get_email_connection
@@ -468,7 +469,9 @@ class PlaybookPrepareMixin:
             defaults = automation_params.get(method_id)
             if isinstance(defaults, dict):
                 data = {**defaults, **data}
-        params = serializer(data).data
+        instance = serializer(data)
+        validate_automation_choices(instance, data)
+        params = instance.data
 
         # JSON inventory cannot preserve Ansible unsafe wrappers. Escape after
         # serialization so task parameters and platform defaults stay literal.
@@ -496,11 +499,14 @@ class PlaybookPrepareMixin:
             os.chmod(path, 0o700)
         return path
 
-    def host_callback(self, host, automation=None, **kwargs):
+    def host_callback(self, host: dict, automation: 'PlatformAutomation | None' = None, **kwargs: Any) -> dict:
         self.ensure_unique_inventory_host(host, kwargs.get('asset'))
-        method_type = self.__class__.method_type()
         host = self.convert_cert_to_file(host, kwargs.get("path_dir"))
-        host["params"] = self.get_params(automation, method_type)
+        if automation is not None and not host.get("error"):
+            try:
+                host["params"] = self.get_params(automation, self.method_type())
+            except ValidationError as exc:
+                host["error"] = exc.messages[0]
         return host
 
     @staticmethod
