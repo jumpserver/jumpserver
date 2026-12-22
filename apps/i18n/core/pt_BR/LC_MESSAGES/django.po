@@ -24619,6 +24619,37 @@ msgstr "Ao aprovar, substitui a expiração solicitada pelo solicitante"
 msgid "Only owners and maintainers can request assets for the workspace"
 msgstr "Somente proprietários e mantenedores podem solicitar ativos para o espaço de trabalho"
 
+#: ops/models/workspace.py
+msgid "Asset request approvers"
+msgstr "Aprovadores de solicitações de ativos"
+
+#: ops/models/workspace.py
+msgid "Approve asset requests of this workspace. Leave empty to let organization administrators approve them."
+msgstr "Aprovam as solicitações de ativos deste espaço de trabalho. Deixe vazio para que os administradores da organização as aprovem."
+
+#: ops/workspace_notifications.py
+msgid "A member requested assets for a team workspace."
+msgstr "Um membro solicitou ativos para um espaço de trabalho de equipe."
+
+#: ops/workspace_notifications.py
+msgid "Approve or reject it in Workspace management."
+msgstr "Aprove ou rejeite em Gerenciamento de espaços de trabalho."
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request to approve: %(workspace)s"
+msgstr "Solicitação de ativos aguardando aprovação: %(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request approved: %(workspace)s"
+msgstr "Solicitação de ativos aprovada: %(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request rejected: %(workspace)s"
+msgstr "Solicitação de ativos rejeitada: %(workspace)s"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "Já existe um registro de %(model_name)s com o mesmo valor em "

@@ -24363,6 +24363,37 @@ msgstr "Khi phê duyệt, thay thế thời hạn mà người yêu cầu đã �
 msgid "Only owners and maintainers can request assets for the workspace"
 msgstr "Chỉ chủ sở hữu và người duy trì mới có thể yêu cầu tài sản cho không gian làm việc"
 
+#: ops/models/workspace.py
+msgid "Asset request approvers"
+msgstr "Người phê duyệt yêu cầu tài sản"
+
+#: ops/models/workspace.py
+msgid "Approve asset requests of this workspace. Leave empty to let organization administrators approve them."
+msgstr "Phê duyệt các yêu cầu tài sản của không gian làm việc này. Để trống để quản trị viên tổ chức phê duyệt."
+
+#: ops/workspace_notifications.py
+msgid "A member requested assets for a team workspace."
+msgstr "Một thành viên đã yêu cầu tài sản cho không gian làm việc nhóm."
+
+#: ops/workspace_notifications.py
+msgid "Approve or reject it in Workspace management."
+msgstr "Hãy phê duyệt hoặc từ chối trong mục Quản lý không gian làm việc."
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request to approve: %(workspace)s"
+msgstr "Yêu cầu tài sản chờ phê duyệt: %(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request approved: %(workspace)s"
+msgstr "Yêu cầu tài sản đã được phê duyệt: %(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request rejected: %(workspace)s"
+msgstr "Yêu cầu tài sản đã bị từ chối: %(workspace)s"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "%(model_name)s có cùng giá trị %(field_label)s đã tồn tại. Vui lòng thay "

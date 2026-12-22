@@ -34,6 +34,12 @@ class WorkspaceSerializer(CommonModelSerializer):
         queryset=User.objects, many=True, required=False, write_only=True, label=_('Owners'),
         help_text=_('Initial owners of the team workspace. Defaults to the creator.'),
     )
+    asset_approvers = ObjectRelatedField(
+        queryset=User.objects, many=True, required=False, attrs=('id', 'name', 'username'),
+        label=_('Asset request approvers'),
+        help_text=_('Approve asset requests of this workspace. '
+                    'Leave empty to let organization administrators approve them.'),
+    )
 
     class Meta:
         model = Workspace
@@ -42,7 +48,7 @@ class WorkspaceSerializer(CommonModelSerializer):
             'org_id', 'org_name', 'is_active', 'my_role', 'members_amount', 'comment',
             'date_created', 'date_updated', 'created_by',
         ]
-        fields = fields_small + ['owners']
+        fields = fields_small + ['asset_approvers', 'owners']
         read_only_fields = [
             'type', 'org_id', 'org_name', 'my_role', 'members_amount',
             'date_created', 'date_updated', 'created_by',
@@ -67,6 +73,12 @@ class WorkspaceSerializer(CommonModelSerializer):
         if queryset.exists():
             raise serializers.ValidationError(_('A workspace with this name already exists'))
         return name
+
+    def validate_asset_approvers(self, approvers: list[User]) -> list[User]:
+        org_id = self.instance.org_id if self.instance else self.context.get('org_id')
+        if approvers and org_id:
+            check_users_in_org(approvers, org_id)
+        return approvers
 
     def validate_owners(self, owners: list[User]) -> list[User]:
         org_id = self.context.get('org_id')

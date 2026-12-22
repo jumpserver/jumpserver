@@ -23955,6 +23955,37 @@ msgstr "승인 시 신청자가 요청한 만료 시간을 덮어씁니다"
 msgid "Only owners and maintainers can request assets for the workspace"
 msgstr "소유자와 관리자만 워크스페이스 자산을 신청할 수 있습니다"
 
+#: ops/models/workspace.py
+msgid "Asset request approvers"
+msgstr "자산 신청 승인자"
+
+#: ops/models/workspace.py
+msgid "Approve asset requests of this workspace. Leave empty to let organization administrators approve them."
+msgstr "이 워크스페이스의 자산 신청을 승인합니다. 비워 두면 조직 관리자가 승인합니다."
+
+#: ops/workspace_notifications.py
+msgid "A member requested assets for a team workspace."
+msgstr "멤버가 팀 워크스페이스 자산을 신청했습니다."
+
+#: ops/workspace_notifications.py
+msgid "Approve or reject it in Workspace management."
+msgstr "워크스페이스 관리에서 승인하거나 거절하세요."
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request to approve: %(workspace)s"
+msgstr "승인 대기 중인 자산 신청: %(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request approved: %(workspace)s"
+msgstr "자산 신청이 승인되었습니다: %(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request rejected: %(workspace)s"
+msgstr "자산 신청이 거절되었습니다: %(workspace)s"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "동일한 %(field_label)s 값을 가진 %(model_name)s 항목이 이미 존재합니다. "

@@ -351,3 +351,94 @@ class OrgLeaveTests(WorkspaceAssetTestCase):
 
         self.assertFalse(WorkspaceMember.objects.filter(user=self.bob, workspace=self.team).exists())
         self.assertTrue(WorkspaceMember.objects.filter(user=self.alice, workspace=self.team).exists())
+
+
+class ApproverTests(WorkspaceAssetTestCase):
+    requests_url = '/api/v1/ops/workspace-asset-requests/'
+
+    def setUp(self) -> None:
+        super().setUp()
+        from rbac.builtin import BuiltinRole
+        self.org.add_member(self.admin, role=BuiltinRole.org_admin.get_role())
+        pending = patch('ops.workspace_asset.WorkspaceAssetRequestPendingMsg')
+        processed = patch('ops.workspace_asset.WorkspaceAssetRequestProcessedMsg')
+        self.pending_msg = pending.start()
+        self.processed_msg = processed.start()
+        self.addCleanup(pending.stop)
+        self.addCleanup(processed.stop)
+
+    def notified(self, msg_cls) -> set:
+        return {call.args[0] for call in msg_cls.call_args_list}
+
+    def test_org_admins_are_notified_by_default(self) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            submit_request(self.make_request([self.web]))
+
+        self.assertIn(self.admin, self.notified(self.pending_msg))
+        self.assertNotIn(self.alice, self.notified(self.pending_msg))
+
+    def test_workspace_approvers_replace_admins(self) -> None:
+        self.team.asset_approvers.add(self.carol)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            submit_request(self.make_request([self.web]))
+
+        self.assertEqual(self.notified(self.pending_msg), {self.carol})
+
+    def test_auto_approval_notifies_applicant_only(self) -> None:
+        self.make_rule()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            submit_request(self.make_request([self.web]))
+
+        self.assertEqual(self.notified(self.pending_msg), set())
+        self.assertEqual(self.notified(self.processed_msg), {self.bob})
+
+    def test_workspace_approver_approves_without_rbac_permission(self) -> None:
+        self.team.asset_approvers.add(self.carol)
+        request = self.make_request([self.web])
+        self.login(self.carol)
+
+        self.assertEqual(len(self.client.get(self.requests_url).json()), 1)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(f'{self.requests_url}{request.id}/approve/', {}, format='json')
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(self.notified(self.processed_msg), {self.bob})
+
+    def test_rejection_notifies_applicant(self) -> None:
+        request = self.make_request([self.web])
+
+        from ops.workspace_asset import reject_request
+        reject_request(request, self.admin, 'no')
+
+        self.assertEqual(self.notified(self.processed_msg), {self.bob})
+
+    def test_owner_cannot_choose_approvers(self) -> None:
+        self.login(self.alice)
+
+        response = self.client.patch(
+            f'/api/v1/ops/my-workspaces/{self.team.id}/', {'asset_approvers': [str(self.alice.id)]}, format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertFalse(self.team.asset_approvers.exists())
+
+    def test_admin_chooses_approvers(self) -> None:
+        self.login(self.admin, 'ops.change_workspace')
+
+        response = self.client.patch(
+            f'/api/v1/ops/workspaces/{self.team.id}/', {'asset_approvers': [str(self.carol.id)]}, format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(list(self.team.asset_approvers.all()), [self.carol])
+
+    def test_approvers_must_be_org_members(self) -> None:
+        self.login(self.admin, 'ops.change_workspace')
+
+        response = self.client.patch(
+            f'/api/v1/ops/workspaces/{self.team.id}/', {'asset_approvers': [str(self.outsider.id)]}, format='json',
+        )
+
+        self.assertEqual(response.status_code, 400, response.content)

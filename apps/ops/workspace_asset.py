@@ -21,18 +21,23 @@ from ops.const import (
     WorkspaceAssetGrantOrigin, WorkspaceAssetRequestStatus,
 )
 from ops.models import WorkspaceAssetAutoApprovalRule, WorkspaceAssetGrant, WorkspaceAssetRequest
+from ops.workspace_notifications import WorkspaceAssetRequestPendingMsg, WorkspaceAssetRequestProcessedMsg
 from orgs.utils import tmp_to_org
 from perms.const import ActionChoices
 from perms.utils.asset_perm import PermAssetAccountsBatchUtil
 
 if TYPE_CHECKING:
     from assets.models import Asset
+    from ops.models import Workspace
     from users.models import User
 
 __all__ = [
-    'get_requestable_usernames', 'check_request_within_permissions',
+    'APPROVE_PERM', 'get_requestable_usernames', 'check_request_within_permissions',
+    'get_request_approvers', 'can_approve_request',
     'submit_request', 'approve_request', 'reject_request', 'cancel_request',
 ]
+
+APPROVE_PERM = 'ops.approve_workspaceassetrequest'
 
 UPLOAD_PROTOCOLS = {Protocol.ssh, Protocol.sftp, Protocol.winrm}
 
@@ -80,6 +85,36 @@ def check_request_within_permissions(
         ).format(assets=', '.join(missing[:20]))})
 
 
+def get_request_approvers(workspace: 'Workspace') -> list['User']:
+    """Approvers set on the workspace, or else the organization administrators."""
+    from users.models import User
+
+    approvers = workspace.asset_approvers.filter(is_active=True)
+    if approvers.exists():
+        return list(approvers)
+    with tmp_to_org(workspace.org_id):
+        admins = User.get_org_admins()
+        if not admins.exists():
+            admins = User.get_super_admins()
+        return list(admins.filter(is_active=True).distinct())
+
+
+def can_approve_request(user: 'User', workspace: 'Workspace') -> bool:
+    if workspace.asset_approvers.filter(id=user.id).exists():
+        return True
+    return user.has_perm(APPROVE_PERM)
+
+
+def notify_approvers(request: WorkspaceAssetRequest) -> None:
+    for approver in get_request_approvers(request.workspace):
+        WorkspaceAssetRequestPendingMsg(approver, request).publish_async()
+
+
+def notify_applicant(request: WorkspaceAssetRequest) -> None:
+    if request.applicant and request.applicant != request.processed_by:
+        WorkspaceAssetRequestProcessedMsg(request.applicant, request).publish_async()
+
+
 def match_auto_approval_rule(request: WorkspaceAssetRequest) -> WorkspaceAssetAutoApprovalRule | None:
     applicant = request.applicant
     if applicant is None:
@@ -94,10 +129,12 @@ def match_auto_approval_rule(request: WorkspaceAssetRequest) -> WorkspaceAssetAu
 
 
 def submit_request(request: WorkspaceAssetRequest) -> WorkspaceAssetRequest:
-    """Approve a new request automatically when a rule covers it."""
+    """Approve a new request automatically when a rule covers it, or notify approvers."""
     rule = match_auto_approval_rule(request)
     if rule:
         approve_request(request, rule=rule, date_expired=rule.get_date_expired(request.date_expired))
+    else:
+        transaction.on_commit(lambda: notify_approvers(request))
     return request
 
 
@@ -137,6 +174,7 @@ def approve_request(
         request.save(update_fields=[
             'status', 'processed_by', 'processed_rule', 'process_comment', 'date_processed', 'date_updated',
         ])
+        transaction.on_commit(lambda: notify_applicant(request))
     return grants
 
 
@@ -154,6 +192,7 @@ def _close_request(request: WorkspaceAssetRequest, status: str, user: 'User', co
 
 def reject_request(request: WorkspaceAssetRequest, user: 'User', comment: str = '') -> None:
     _close_request(request, WorkspaceAssetRequestStatus.rejected, user, comment)
+    notify_applicant(request)
 
 
 def cancel_request(request: WorkspaceAssetRequest, user: 'User') -> None:

@@ -24206,6 +24206,37 @@ msgstr "Overrides the expiration requested by the applicant when approving"
 msgid "Only owners and maintainers can request assets for the workspace"
 msgstr "Only owners and maintainers can request assets for the workspace"
 
+#: ops/models/workspace.py
+msgid "Asset request approvers"
+msgstr "Asset request approvers"
+
+#: ops/models/workspace.py
+msgid "Approve asset requests of this workspace. Leave empty to let organization administrators approve them."
+msgstr "Approve asset requests of this workspace. Leave empty to let organization administrators approve them."
+
+#: ops/workspace_notifications.py
+msgid "A member requested assets for a team workspace."
+msgstr "A member requested assets for a team workspace."
+
+#: ops/workspace_notifications.py
+msgid "Approve or reject it in Workspace management."
+msgstr "Approve or reject it in Workspace management."
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request to approve: %(workspace)s"
+msgstr "Workspace asset request to approve: %(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request approved: %(workspace)s"
+msgstr "Workspace asset request approved: %(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request rejected: %(workspace)s"
+msgstr "Workspace asset request rejected: %(workspace)s"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "%(model_name)s with the same %(field_label)s already exists. Please "

@@ -23510,6 +23510,37 @@ msgstr "批准時覆蓋申請人填寫的過期時間"
 msgid "Only owners and maintainers can request assets for the workspace"
 msgstr "只有擁有者和維護者可以為工作空間申請資產"
 
+#: ops/models/workspace.py
+msgid "Asset request approvers"
+msgstr "資產申請審批人"
+
+#: ops/models/workspace.py
+msgid "Approve asset requests of this workspace. Leave empty to let organization administrators approve them."
+msgstr "負責審批該工作空間的資產申請。留空時由組織管理員審批。"
+
+#: ops/workspace_notifications.py
+msgid "A member requested assets for a team workspace."
+msgstr "有成員為團隊空間申請了資產。"
+
+#: ops/workspace_notifications.py
+msgid "Approve or reject it in Workspace management."
+msgstr "請在「工作空間管理」中批准或拒絕。"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request to approve: %(workspace)s"
+msgstr "待審批的工作空間資產申請：%(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request approved: %(workspace)s"
+msgstr "工作空間資產申請已批准：%(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request rejected: %(workspace)s"
+msgstr "工作空間資產申請已拒絕：%(workspace)s"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr "已存在相同%(field_label)s的%(model_name)s，請修改%(field_label)s。"
 

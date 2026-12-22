@@ -93,6 +93,11 @@ class Workspace(JMSBaseModel):
         related_name='personal_workspace', verbose_name=_('User'),
     )
     is_active = models.BooleanField(default=True, verbose_name=_('Active'))
+    asset_approvers = models.ManyToManyField(
+        'users.User', blank=True, related_name='+', verbose_name=_('Asset request approvers'),
+        help_text=_('Approve asset requests of this workspace. '
+                    'Leave empty to let organization administrators approve them.'),
+    )
     settings = models.JSONField(default=dict, blank=True, verbose_name=_('Settings'))
 
     objects: ClassVar[WorkspaceManager] = WorkspaceManager()

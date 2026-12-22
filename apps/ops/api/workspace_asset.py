@@ -21,7 +21,8 @@ from ops.serializers.workspace_asset import (
 )
 from ops.workspace import check_workspace_perm, get_visible_workspaces, has_workspace_perm
 from ops.workspace_asset import (
-    approve_request, cancel_request, check_request_within_permissions, reject_request, submit_request,
+    APPROVE_PERM, approve_request, can_approve_request, cancel_request, check_request_within_permissions,
+    reject_request, submit_request,
 )
 from orgs.mixins.api import OrgBulkModelViewSet
 from orgs.utils import current_org
@@ -100,15 +101,17 @@ class WorkspaceAssetRequestViewSet(JMSModelViewSet):
     http_method_names = ['get', 'post', 'head', 'options']
     filterset_fields = ('workspace', 'status', 'applicant')
     search_fields = ('applicant_display', 'reason')
-    approve_perm = 'ops.approve_workspaceassetrequest'
 
     def get_queryset(self) -> QuerySet[WorkspaceAssetRequest]:
         user = request_user(self.request)
         queryset = WorkspaceAssetRequest.objects.select_related('workspace', 'applicant')
-        if user.has_perm('ops.view_workspaceassetrequest') or user.has_perm(self.approve_perm):
+        if user.has_perm('ops.view_workspaceassetrequest') or user.has_perm(APPROVE_PERM):
             return queryset
         workspaces = get_visible_workspaces(user).values('id')
-        return queryset.filter(Q(applicant=user) | Q(workspace_id__in=workspaces))
+        approving = Workspace.objects.filter(asset_approvers=user).values('id')
+        return queryset.filter(
+            Q(applicant=user) | Q(workspace_id__in=workspaces) | Q(workspace_id__in=approving)
+        )
 
     def get_serializer_class(self) -> type[BaseSerializer]:
         if self.action in ('approve', 'reject'):
@@ -129,16 +132,16 @@ class WorkspaceAssetRequestViewSet(JMSModelViewSet):
         submit_request(request)
         request.refresh_from_db()
 
-    def require_approver(self) -> User:
+    def get_approvable_request(self) -> tuple[User, WorkspaceAssetRequest]:
         user = request_user(self.request)
-        if not user.has_perm(self.approve_perm):
+        instance = self.get_object()
+        if not can_approve_request(user, instance.workspace):
             raise PermissionDenied()
-        return user
+        return user, instance
 
     @action(methods=['post'], detail=True)
     def approve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        user = self.require_approver()
-        instance = self.get_object()
+        user, instance = self.get_approvable_request()
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         date_expired = serializer.validated_data.get('date_expired', instance.date_expired)
@@ -150,8 +153,7 @@ class WorkspaceAssetRequestViewSet(JMSModelViewSet):
 
     @action(methods=['post'], detail=True)
     def reject(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        user = self.require_approver()
-        instance = self.get_object()
+        user, instance = self.get_approvable_request()
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         reject_request(instance, user, serializer.validated_data['comment'])

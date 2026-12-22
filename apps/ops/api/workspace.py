@@ -76,7 +76,15 @@ class MyWorkspaceViewSet(JMSModelViewSet):
         if not request_user(self.request).has_perm('ops.add_workspace'):
             raise PermissionDenied(_('You do not have permission to create a team workspace'))
         ensure_org_selected()
+        self.drop_admin_fields(serializer)
         serializer.save()
+
+    @staticmethod
+    def drop_admin_fields(serializer: WorkspaceSerializer) -> None:
+        # Inactive workspaces grant no role, so owners could not undo a deactivation.
+        # Owners choosing their own approvers would approve their own requests.
+        for field in ('is_active', 'asset_approvers'):
+            serializer.validated_data.pop(field, None)
 
     def check_manageable(self, workspace: Workspace) -> None:
         if workspace.is_personal:
@@ -85,9 +93,7 @@ class MyWorkspaceViewSet(JMSModelViewSet):
 
     def perform_update(self, serializer: WorkspaceSerializer) -> None:
         self.check_manageable(cast(Workspace, serializer.instance))
-        # Inactive workspaces grant no role, so owners could not undo this.
-        # Activation stays with organization administrators.
-        serializer.validated_data.pop('is_active', None)
+        self.drop_admin_fields(serializer)
         serializer.save()
 
     def perform_destroy(self, instance: Workspace) -> None:

@@ -24880,6 +24880,37 @@ msgstr "Remplace, lors de l’approbation, l’expiration demandée par le deman
 msgid "Only owners and maintainers can request assets for the workspace"
 msgstr "Seuls les propriétaires et les mainteneurs peuvent demander des actifs pour l’espace de travail"
 
+#: ops/models/workspace.py
+msgid "Asset request approvers"
+msgstr "Approbateurs des demandes d’actifs"
+
+#: ops/models/workspace.py
+msgid "Approve asset requests of this workspace. Leave empty to let organization administrators approve them."
+msgstr "Approuvent les demandes d’actifs de cet espace de travail. Laissez vide pour que les administrateurs de l’organisation les approuvent."
+
+#: ops/workspace_notifications.py
+msgid "A member requested assets for a team workspace."
+msgstr "Un membre a demandé des actifs pour un espace de travail d’équipe."
+
+#: ops/workspace_notifications.py
+msgid "Approve or reject it in Workspace management."
+msgstr "Approuvez-la ou rejetez-la dans Gestion des espaces de travail."
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request to approve: %(workspace)s"
+msgstr "Demande d’actifs à approuver : %(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request approved: %(workspace)s"
+msgstr "Demande d’actifs approuvée : %(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request rejected: %(workspace)s"
+msgstr "Demande d’actifs rejetée : %(workspace)s"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "Un élément « %(model_name)s » avec la même valeur pour "
