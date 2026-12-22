@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils.translation import gettext as _
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.test import APITestCase
 
@@ -211,6 +212,20 @@ class SVNCPlatformTests(APITestCase):
                     self.assertIn('protocols', nested.data)
                     self.assertIn('name', direct.data)
 
+    def test_local_vnc_port_round_trips_independently_of_protocol_port(self) -> None:
+        data = {'name': 'SVNC ports', 'category': 'host', 'type': 'linux',
+                'protocols': [{**self.svnc, 'setting': {'vnc_port': 5900}}]}
+        created = self.client.post(self.platforms_url, data, format='json')
+        self.assertEqual(created.status_code, 201, created.content)
+        url = f"{self.platforms_url}{created.data['id']}/"
+        for port in (15900, 5900, 1, 65535):
+            with self.subTest(port=port):
+                protocol = {**self.svnc, 'setting': {'vnc_port': port}}
+                updated = self.client.patch(url, {'protocols': [protocol]}, format='json')
+                self.assertEqual(updated.status_code, 200, updated.content)
+                saved = self.client.get(url).json()['protocols'][0]
+                self.assertEqual((saved['port'], saved['setting']['vnc_port']), (5922, port))
+
     def test_type_change_can_remove_svnc_in_the_same_patch(self):
         platform = Platform.objects.create(name='changing-type', category='host', type='linux')
         platform.protocols.create(**self.svnc)
@@ -259,10 +274,18 @@ class SVNCWebTests(SimpleTestCase):
             self.assertEqual((entry['port'], entry['setting']['vnc_port']), (5922, 5900))
             self.assertFalse(entry.get('default'))
 
-    def test_platform_rejects_invalid_backend_ports(self):
-        for port in (True, 0, -1, 65536, 'not-a-port'):
-            with self.subTest(port=port), self.assertRaises(ValidationError):
-                PlatformProtocolSerializer().validate({'name': 'svnc', 'setting': {'vnc_port': port}})
+    def test_platform_rejects_invalid_backend_ports(self) -> None:
+        for ports, message in (
+            ((True, '15900', '5900', 'not-a-port', 1.5), _('A valid integer is required.')),
+            ((0, -1, 65536), _('Port must be between 1 and 65535.')),
+        ):
+            for port in ports:
+                with self.subTest(port=port):
+                    serializer = PlatformProtocolSerializer(data={
+                        'name': 'svnc', 'port': 5922, 'setting': {'vnc_port': port},
+                    })
+                    self.assertFalse(serializer.is_valid())
+                    self.assertEqual(serializer.errors['setting']['vnc_port'], message)
 
     def test_complete_password_derivation(self):
         self.assertEqual(desktop_password('test-access-password-A'), 'dcEgwzCN')

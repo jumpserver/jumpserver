@@ -109,7 +109,9 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
             if attrs.get('port', 5922) == 0:
                 raise serializers.ValidationError({'port': _('Port must be between 1 and 65535.')})
             port = attrs.get('setting', {}).get('vnc_port', 5900)
-            if type(port) is not int or not 1 <= port <= 65535:
+            if type(port) is not int:
+                raise serializers.ValidationError({'setting': {'vnc_port': _('A valid integer is required.')}})
+            if not 1 <= port <= 65535:
                 raise serializers.ValidationError({'setting': {'vnc_port': _('Port must be between 1 and 65535.')}})
         if name == CLICKHOUSE_HTTP_PROTOCOL:
             raise serializers.ValidationError({'name': _('Configure the ClickHouse HTTP port on the asset.')})
