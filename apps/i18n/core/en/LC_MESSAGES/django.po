@@ -23930,6 +23930,130 @@ msgid "Expired"
 msgstr "Expired"
 
 #, python-format
+#: ops/const.py
+msgid "Personal"
+msgstr "Personal"
+
+#: ops/const.py
+msgid "Team"
+msgstr "Team"
+
+#: ops/const.py
+msgid "Maintainer"
+msgstr "Maintainer"
+
+#: ops/const.py
+msgid "Viewer"
+msgstr "Viewer"
+
+#: ops/const.py
+msgid "Run"
+msgstr "Run"
+
+#: ops/const.py
+msgid "Edit"
+msgstr "Edit"
+
+#: ops/const.py
+msgid "Stop"
+msgstr "Stop"
+
+#: ops/const.py
+msgid "Manage"
+msgstr "Manage"
+
+#: ops/models/workspace.py
+msgid "Settings"
+msgstr "Settings"
+
+#: ops/models/workspace.py
+msgid "Workspace"
+msgstr "Workspace"
+
+#: ops/models/workspace.py
+msgid "A personal workspace must belong to a user"
+msgstr "A personal workspace must belong to a user"
+
+#: ops/models/workspace.py
+msgid "A personal workspace does not belong to an organization"
+msgstr "A personal workspace does not belong to an organization"
+
+#: ops/models/workspace.py
+msgid "A team workspace cannot belong to a single user"
+msgstr "A team workspace cannot belong to a single user"
+
+#: ops/models/workspace.py
+msgid "A team workspace must belong to an organization"
+msgstr "A team workspace must belong to an organization"
+
+#: ops/models/workspace.py
+msgid "Workspace member"
+msgstr "Workspace member"
+
+#: ops/models/workspace.py
+msgid "Specify either a user or a user group"
+msgstr "Specify either a user or a user group"
+
+#: ops/workspace.py
+msgid "You do not have the {action} permission in this workspace"
+msgstr "You do not have the {action} permission in this workspace"
+
+#: ops/workspace.py
+msgid "Workspace not found"
+msgstr "Workspace not found"
+
+#: ops/serializers/workspace.py
+msgid "Organization not found"
+msgstr "Organization not found"
+
+#: ops/serializers/workspace.py
+msgid "Users are not members of the workspace organization: {users}"
+msgstr "Users are not members of the workspace organization: {users}"
+
+#: ops/serializers/workspace.py
+msgid "My role"
+msgstr "My role"
+
+#: ops/serializers/workspace.py
+msgid "Members amount"
+msgstr "Members amount"
+
+#: ops/serializers/workspace.py
+msgid "Owners"
+msgstr "Owners"
+
+#: ops/serializers/workspace.py
+msgid "Initial owners of the team workspace. Defaults to the creator."
+msgstr "Initial owners of the team workspace. Defaults to the creator."
+
+#: ops/serializers/workspace.py
+msgid "A workspace with this name already exists"
+msgstr "A workspace with this name already exists"
+
+#: ops/serializers/workspace.py
+msgid "The user group does not belong to the workspace organization"
+msgstr "The user group does not belong to the workspace organization"
+
+#: ops/serializers/workspace.py
+msgid "Already a member of this workspace"
+msgstr "Already a member of this workspace"
+
+#: ops/api/workspace.py
+msgid "Select an organization before creating a team workspace"
+msgstr "Select an organization before creating a team workspace"
+
+#: ops/api/workspace.py
+msgid "You do not have permission to create a team workspace"
+msgstr "You do not have permission to create a team workspace"
+
+#: ops/api/workspace.py
+msgid "A personal workspace cannot be modified or deleted"
+msgstr "A personal workspace cannot be modified or deleted"
+
+#: ops/api/workspace.py
+msgid "A team workspace must keep at least one owner"
+msgstr "A team workspace must keep at least one owner"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "%(model_name)s with the same %(field_label)s already exists. Please "

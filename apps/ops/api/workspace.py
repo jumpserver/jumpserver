@@ -1,0 +1,141 @@
+from typing import cast
+
+from django.db.models import QuerySet
+from django.utils.translation import gettext_lazy as _
+from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from common.api.generic import JMSModelViewSet
+from common.permissions import IsValidUser
+from ops.const import WorkspaceAction, WorkspaceRole
+from ops.models import Workspace, WorkspaceMember
+from ops.serializers.workspace import WorkspaceMemberSerializer, WorkspaceSerializer
+from ops.workspace import check_workspace_perm, get_request_workspace, get_visible_workspaces
+from orgs.utils import current_org
+from users.models import User
+
+__all__ = ['WorkspaceViewSet', 'MyWorkspaceViewSet', 'WorkspaceMemberViewSet']
+
+
+def request_user(request: Request) -> User:
+    # IsValidUser has already rejected anonymous requests.
+    return cast(User, request.user)
+
+
+def ensure_org_selected() -> None:
+    if current_org.is_root():
+        raise ValidationError(_('Select an organization before creating a team workspace'))
+
+
+class WorkspaceViewSet(JMSModelViewSet):
+    """Organization administration of team workspaces (RBAC: ops.*_workspace)."""
+    perm_model = Workspace
+    serializer_class = WorkspaceSerializer
+    search_fields = ('name', 'comment')
+    filterset_fields = ('name', 'is_active')
+
+    def get_queryset(self) -> QuerySet[Workspace]:
+        queryset = Workspace.objects.team()
+        if not current_org.is_root():
+            queryset = queryset.in_org(current_org.id)
+        return queryset
+
+    def get_serializer_context(self) -> dict:
+        context = super().get_serializer_context()
+        context['org_id'] = str(current_org.id)
+        return context
+
+    def perform_create(self, serializer: WorkspaceSerializer) -> None:
+        ensure_org_selected()
+        serializer.save()
+
+
+class MyWorkspaceViewSet(JMSModelViewSet):
+    """Workspaces of the current user, managed by workspace roles."""
+    serializer_class = WorkspaceSerializer
+    permission_classes = (IsValidUser,)
+    search_fields = ('name', 'comment')
+    filterset_fields = ('name', 'type')
+
+    def get_queryset(self) -> QuerySet[Workspace]:
+        user = request_user(self.request)
+        if self.action == 'list':
+            Workspace.objects.get_or_create_personal(user)
+            org_id = None if current_org.is_root() else str(current_org.id)
+            return Workspace.objects.joined_by(user, org_id)
+        return get_visible_workspaces(user)
+
+    def get_serializer_context(self) -> dict:
+        context = super().get_serializer_context()
+        context['org_id'] = str(current_org.id)
+        return context
+
+    def perform_create(self, serializer: WorkspaceSerializer) -> None:
+        if not request_user(self.request).has_perm('ops.add_workspace'):
+            raise PermissionDenied(_('You do not have permission to create a team workspace'))
+        ensure_org_selected()
+        serializer.save()
+
+    def check_manageable(self, workspace: Workspace) -> None:
+        if workspace.is_personal:
+            raise PermissionDenied(_('A personal workspace cannot be modified or deleted'))
+        check_workspace_perm(workspace, request_user(self.request), WorkspaceAction.manage)
+
+    def perform_update(self, serializer: WorkspaceSerializer) -> None:
+        self.check_manageable(cast(Workspace, serializer.instance))
+        # Inactive workspaces grant no role, so owners could not undo this.
+        # Activation stays with organization administrators.
+        serializer.validated_data.pop('is_active', None)
+        serializer.save()
+
+    def perform_destroy(self, instance: Workspace) -> None:
+        self.check_manageable(instance)
+        instance.delete()
+
+    @action(methods=['get'], detail=False, url_path='current')
+    def current(self, request: Request, *args, **kwargs) -> Response:
+        workspace = get_request_workspace(request)
+        return Response(self.get_serializer(workspace).data)
+
+
+class WorkspaceMemberViewSet(JMSModelViewSet):
+    serializer_class = WorkspaceMemberSerializer
+    permission_classes = (IsValidUser,)
+    filterset_fields = ('workspace', 'role', 'user', 'user_group')
+    search_fields = ('user__name', 'user__username', 'user_group__name')
+
+    def get_queryset(self) -> QuerySet[WorkspaceMember]:
+        workspaces = get_visible_workspaces(request_user(self.request)).values('id')
+        return WorkspaceMember.objects \
+            .filter(workspace_id__in=workspaces) \
+            .select_related('workspace', 'user', 'user_group')
+
+    def check_manage(self, workspace: Workspace) -> None:
+        check_workspace_perm(workspace, request_user(self.request), WorkspaceAction.manage)
+
+    @staticmethod
+    def check_keeps_owner(member: WorkspaceMember) -> None:
+        others = WorkspaceMember.objects \
+            .filter(workspace_id=member.workspace_id, role=WorkspaceRole.owner) \
+            .exclude(id=member.id)
+        if member.role == WorkspaceRole.owner and not others.exists():
+            raise ValidationError(_('A team workspace must keep at least one owner'))
+
+    def perform_create(self, serializer: WorkspaceMemberSerializer) -> None:
+        self.check_manage(serializer.validated_data['workspace'])
+        serializer.save()
+
+    def perform_update(self, serializer: WorkspaceMemberSerializer) -> None:
+        member = cast(WorkspaceMember, serializer.instance)
+        self.check_manage(member.workspace)
+        new_role = serializer.validated_data.get('role', member.role)
+        if new_role != WorkspaceRole.owner:
+            self.check_keeps_owner(member)
+        serializer.save()
+
+    def perform_destroy(self, instance: WorkspaceMember) -> None:
+        self.check_manage(instance.workspace)
+        self.check_keeps_owner(instance)
+        instance.delete()

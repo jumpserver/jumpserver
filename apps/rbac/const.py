@@ -111,6 +111,7 @@ exclude_permissions = (
     ('ops', 'adhocexecution', 'view,add,delete,change', '*'),
     ('ops', 'jobexecution', 'change,delete', 'jobexecution'),
     ('ops', 'historicaljob', '*', '*'),
+    ('ops', 'workspacemember', '*', '*'),
     ('ops', 'celerytask', 'add,change,delete', 'celerytask'),
     ('ops', 'celerytaskexecution', 'add,change,delete', 'celerytaskexecution'),
     ('orgs', 'organizationmember', '*', '*'),

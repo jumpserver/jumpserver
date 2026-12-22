@@ -7,3 +7,4 @@ from .celery import *
 from .playbook import *
 from .job import *
 from .variable import *
+from .workspace import *

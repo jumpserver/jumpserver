@@ -24087,6 +24087,130 @@ msgid "Expired"
 msgstr "Đã hết hạn"
 
 #, python-format
+#: ops/const.py
+msgid "Personal"
+msgstr "Cá nhân"
+
+#: ops/const.py
+msgid "Team"
+msgstr "Nhóm"
+
+#: ops/const.py
+msgid "Maintainer"
+msgstr "Người duy trì"
+
+#: ops/const.py
+msgid "Viewer"
+msgstr "Người xem"
+
+#: ops/const.py
+msgid "Run"
+msgstr "Chạy"
+
+#: ops/const.py
+msgid "Edit"
+msgstr "Chỉnh sửa"
+
+#: ops/const.py
+msgid "Stop"
+msgstr "Dừng"
+
+#: ops/const.py
+msgid "Manage"
+msgstr "Quản lý"
+
+#: ops/models/workspace.py
+msgid "Settings"
+msgstr "Cài đặt"
+
+#: ops/models/workspace.py
+msgid "Workspace"
+msgstr "Không gian làm việc"
+
+#: ops/models/workspace.py
+msgid "A personal workspace must belong to a user"
+msgstr "Không gian làm việc cá nhân phải thuộc về một người dùng"
+
+#: ops/models/workspace.py
+msgid "A personal workspace does not belong to an organization"
+msgstr "Không gian làm việc cá nhân không thuộc tổ chức nào"
+
+#: ops/models/workspace.py
+msgid "A team workspace cannot belong to a single user"
+msgstr "Không gian làm việc nhóm không thể thuộc về một người dùng"
+
+#: ops/models/workspace.py
+msgid "A team workspace must belong to an organization"
+msgstr "Không gian làm việc nhóm phải thuộc về một tổ chức"
+
+#: ops/models/workspace.py
+msgid "Workspace member"
+msgstr "Thành viên không gian làm việc"
+
+#: ops/models/workspace.py
+msgid "Specify either a user or a user group"
+msgstr "Hãy chỉ định một người dùng hoặc một nhóm người dùng"
+
+#: ops/workspace.py
+msgid "You do not have the {action} permission in this workspace"
+msgstr "Bạn không có quyền {action} trong không gian làm việc này"
+
+#: ops/workspace.py
+msgid "Workspace not found"
+msgstr "Không tìm thấy không gian làm việc"
+
+#: ops/serializers/workspace.py
+msgid "Organization not found"
+msgstr "Không tìm thấy tổ chức"
+
+#: ops/serializers/workspace.py
+msgid "Users are not members of the workspace organization: {users}"
+msgstr "Những người dùng này không thuộc tổ chức của không gian làm việc: {users}"
+
+#: ops/serializers/workspace.py
+msgid "My role"
+msgstr "Vai trò của tôi"
+
+#: ops/serializers/workspace.py
+msgid "Members amount"
+msgstr "Số thành viên"
+
+#: ops/serializers/workspace.py
+msgid "Owners"
+msgstr "Chủ sở hữu"
+
+#: ops/serializers/workspace.py
+msgid "Initial owners of the team workspace. Defaults to the creator."
+msgstr "Chủ sở hữu ban đầu của không gian làm việc nhóm. Mặc định là người tạo."
+
+#: ops/serializers/workspace.py
+msgid "A workspace with this name already exists"
+msgstr "Đã có không gian làm việc với tên này"
+
+#: ops/serializers/workspace.py
+msgid "The user group does not belong to the workspace organization"
+msgstr "Nhóm người dùng không thuộc tổ chức của không gian làm việc"
+
+#: ops/serializers/workspace.py
+msgid "Already a member of this workspace"
+msgstr "Đã là thành viên của không gian làm việc này"
+
+#: ops/api/workspace.py
+msgid "Select an organization before creating a team workspace"
+msgstr "Hãy chọn một tổ chức trước khi tạo không gian làm việc nhóm"
+
+#: ops/api/workspace.py
+msgid "You do not have permission to create a team workspace"
+msgstr "Bạn không có quyền tạo không gian làm việc nhóm"
+
+#: ops/api/workspace.py
+msgid "A personal workspace cannot be modified or deleted"
+msgstr "Không thể sửa hoặc xóa không gian làm việc cá nhân"
+
+#: ops/api/workspace.py
+msgid "A team workspace must keep at least one owner"
+msgstr "Không gian làm việc nhóm phải giữ lại ít nhất một chủ sở hữu"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "%(model_name)s có cùng giá trị %(field_label)s đã tồn tại. Vui lòng thay "

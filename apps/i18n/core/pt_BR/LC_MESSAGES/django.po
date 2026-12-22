@@ -24343,6 +24343,130 @@ msgid "Expired"
 msgstr "Expirado"
 
 #, python-format
+#: ops/const.py
+msgid "Personal"
+msgstr "Pessoal"
+
+#: ops/const.py
+msgid "Team"
+msgstr "Equipe"
+
+#: ops/const.py
+msgid "Maintainer"
+msgstr "Mantenedor"
+
+#: ops/const.py
+msgid "Viewer"
+msgstr "Visualizador"
+
+#: ops/const.py
+msgid "Run"
+msgstr "Executar"
+
+#: ops/const.py
+msgid "Edit"
+msgstr "Editar"
+
+#: ops/const.py
+msgid "Stop"
+msgstr "Parar"
+
+#: ops/const.py
+msgid "Manage"
+msgstr "Gerenciar"
+
+#: ops/models/workspace.py
+msgid "Settings"
+msgstr "Configurações"
+
+#: ops/models/workspace.py
+msgid "Workspace"
+msgstr "Espaço de trabalho"
+
+#: ops/models/workspace.py
+msgid "A personal workspace must belong to a user"
+msgstr "Um espaço de trabalho pessoal deve pertencer a um usuário"
+
+#: ops/models/workspace.py
+msgid "A personal workspace does not belong to an organization"
+msgstr "Um espaço de trabalho pessoal não pertence a uma organização"
+
+#: ops/models/workspace.py
+msgid "A team workspace cannot belong to a single user"
+msgstr "Um espaço de trabalho de equipe não pode pertencer a um único usuário"
+
+#: ops/models/workspace.py
+msgid "A team workspace must belong to an organization"
+msgstr "Um espaço de trabalho de equipe deve pertencer a uma organização"
+
+#: ops/models/workspace.py
+msgid "Workspace member"
+msgstr "Membro do espaço de trabalho"
+
+#: ops/models/workspace.py
+msgid "Specify either a user or a user group"
+msgstr "Especifique um usuário ou um grupo de usuários"
+
+#: ops/workspace.py
+msgid "You do not have the {action} permission in this workspace"
+msgstr "Você não tem a permissão {action} neste espaço de trabalho"
+
+#: ops/workspace.py
+msgid "Workspace not found"
+msgstr "Espaço de trabalho não encontrado"
+
+#: ops/serializers/workspace.py
+msgid "Organization not found"
+msgstr "Organização não encontrada"
+
+#: ops/serializers/workspace.py
+msgid "Users are not members of the workspace organization: {users}"
+msgstr "Estes usuários não são membros da organização do espaço de trabalho: {users}"
+
+#: ops/serializers/workspace.py
+msgid "My role"
+msgstr "Minha função"
+
+#: ops/serializers/workspace.py
+msgid "Members amount"
+msgstr "Número de membros"
+
+#: ops/serializers/workspace.py
+msgid "Owners"
+msgstr "Proprietários"
+
+#: ops/serializers/workspace.py
+msgid "Initial owners of the team workspace. Defaults to the creator."
+msgstr "Proprietários iniciais do espaço de trabalho de equipe. Por padrão, o criador."
+
+#: ops/serializers/workspace.py
+msgid "A workspace with this name already exists"
+msgstr "Já existe um espaço de trabalho com este nome"
+
+#: ops/serializers/workspace.py
+msgid "The user group does not belong to the workspace organization"
+msgstr "O grupo de usuários não pertence à organização do espaço de trabalho"
+
+#: ops/serializers/workspace.py
+msgid "Already a member of this workspace"
+msgstr "Já é membro deste espaço de trabalho"
+
+#: ops/api/workspace.py
+msgid "Select an organization before creating a team workspace"
+msgstr "Selecione uma organização antes de criar um espaço de trabalho de equipe"
+
+#: ops/api/workspace.py
+msgid "You do not have permission to create a team workspace"
+msgstr "Você não tem permissão para criar um espaço de trabalho de equipe"
+
+#: ops/api/workspace.py
+msgid "A personal workspace cannot be modified or deleted"
+msgstr "Um espaço de trabalho pessoal não pode ser modificado nem excluído"
+
+#: ops/api/workspace.py
+msgid "A team workspace must keep at least one owner"
+msgstr "Um espaço de trabalho de equipe deve manter pelo menos um proprietário"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "Já existe um registro de %(model_name)s com o mesmo valor em "

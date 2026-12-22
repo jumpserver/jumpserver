@@ -7,7 +7,7 @@ from celery.exceptions import TimeLimitExceeded, WorkerLostError
 from django.conf import settings
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
-from django.db.models.signals import pre_save
+from django.db.models.signals import post_delete, pre_save
 from django.db.utils import ProgrammingError
 from django.dispatch import receiver
 from django.utils import translation, timezone
@@ -20,9 +20,10 @@ from common.signals import django_ready
 from common.utils.connection import RedisPubSub
 from common.utils.verify_code import VERIFY_CODE_TASKS
 from jumpserver.utils import get_current_request
+from orgs.models import Organization
 from orgs.utils import get_current_org_id, set_current_org
 from .celery import NOTIFICATION_TASKS, app
-from .models import CeleryTaskExecution, CeleryTask, Job
+from .models import CeleryTaskExecution, CeleryTask, Job, Workspace
 
 logger = get_logger(__name__)
 
@@ -269,3 +270,9 @@ class JobExecutionPubSub(LazyObject):
 
 
 job_execution_stop_pub_sub = JobExecutionPubSub()
+
+
+@receiver(post_delete, sender=Organization)
+def delete_team_workspaces_on_org_delete(sender: type[Organization], instance: Organization, **kwargs: Any) -> None:
+    # Team workspaces are not org models, so org cleanup does not reach them.
+    Workspace.objects.team().in_org(instance.id).delete()

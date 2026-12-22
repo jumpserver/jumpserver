@@ -136,6 +136,7 @@ special_pid_mapper = {
     'ops.adhoc': 'operation_center',
     'ops.playbook': 'operation_center',
     'ops.jobexecution': 'operation_center',
+    'ops.workspace': 'operation_center',
     "rbac.view_console": "view_console",
     "rbac.view_audit": "view_audit",
     "rbac.view_usercredential": "view_audit",

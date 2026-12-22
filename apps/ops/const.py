@@ -105,3 +105,40 @@ class Scope(models.TextChoices):
 class FieldType(models.TextChoices):
     text = 'text', _('Text')
     select = 'select', _('Select')
+
+
+class WorkspaceType(models.TextChoices):
+    personal = 'personal', _('Personal')
+    team = 'team', _('Team')
+
+
+class WorkspaceRole(models.TextChoices):
+    owner = 'owner', _('Owner')
+    maintainer = 'maintainer', _('Maintainer')
+    operator = 'operator', _('Operator')
+    viewer = 'viewer', _('Viewer')
+
+
+class WorkspaceAction(models.TextChoices):
+    view = 'view', _('View')
+    run = 'run', _('Run')
+    edit = 'edit', _('Edit')
+    stop = 'stop', _('Stop')
+    manage = 'manage', _('Manage')
+
+
+WORKSPACE_ROLE_PRIORITY = {
+    WorkspaceRole.viewer: 1,
+    WorkspaceRole.operator: 2,
+    WorkspaceRole.maintainer: 3,
+    WorkspaceRole.owner: 4,
+}
+
+WORKSPACE_ROLE_ACTIONS = {
+    WorkspaceRole.viewer: {WorkspaceAction.view},
+    WorkspaceRole.operator: {WorkspaceAction.view, WorkspaceAction.run},
+    WorkspaceRole.maintainer: {
+        WorkspaceAction.view, WorkspaceAction.run, WorkspaceAction.edit, WorkspaceAction.stop,
+    },
+    WorkspaceRole.owner: set(WorkspaceAction),
+}

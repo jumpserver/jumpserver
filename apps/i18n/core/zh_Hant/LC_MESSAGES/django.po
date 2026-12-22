@@ -23234,6 +23234,130 @@ msgid "Expired"
 msgstr "已過期"
 
 #, python-format
+#: ops/const.py
+msgid "Personal"
+msgstr "個人"
+
+#: ops/const.py
+msgid "Team"
+msgstr "團隊"
+
+#: ops/const.py
+msgid "Maintainer"
+msgstr "維護者"
+
+#: ops/const.py
+msgid "Viewer"
+msgstr "觀察者"
+
+#: ops/const.py
+msgid "Run"
+msgstr "執行"
+
+#: ops/const.py
+msgid "Edit"
+msgstr "編輯"
+
+#: ops/const.py
+msgid "Stop"
+msgstr "停止"
+
+#: ops/const.py
+msgid "Manage"
+msgstr "管理"
+
+#: ops/models/workspace.py
+msgid "Settings"
+msgstr "設定"
+
+#: ops/models/workspace.py
+msgid "Workspace"
+msgstr "工作空間"
+
+#: ops/models/workspace.py
+msgid "A personal workspace must belong to a user"
+msgstr "個人空間必須屬於某個使用者"
+
+#: ops/models/workspace.py
+msgid "A personal workspace does not belong to an organization"
+msgstr "個人空間不屬於任何組織"
+
+#: ops/models/workspace.py
+msgid "A team workspace cannot belong to a single user"
+msgstr "團隊空間不能只屬於單一使用者"
+
+#: ops/models/workspace.py
+msgid "A team workspace must belong to an organization"
+msgstr "團隊空間必須屬於某個組織"
+
+#: ops/models/workspace.py
+msgid "Workspace member"
+msgstr "工作空間成員"
+
+#: ops/models/workspace.py
+msgid "Specify either a user or a user group"
+msgstr "請指定一個使用者或一個使用者群組"
+
+#: ops/workspace.py
+msgid "You do not have the {action} permission in this workspace"
+msgstr "你在此工作空間中沒有{action}權限"
+
+#: ops/workspace.py
+msgid "Workspace not found"
+msgstr "工作空間不存在"
+
+#: ops/serializers/workspace.py
+msgid "Organization not found"
+msgstr "組織不存在"
+
+#: ops/serializers/workspace.py
+msgid "Users are not members of the workspace organization: {users}"
+msgstr "以下使用者不是工作空間所屬組織的成員：{users}"
+
+#: ops/serializers/workspace.py
+msgid "My role"
+msgstr "我的角色"
+
+#: ops/serializers/workspace.py
+msgid "Members amount"
+msgstr "成員數量"
+
+#: ops/serializers/workspace.py
+msgid "Owners"
+msgstr "擁有者"
+
+#: ops/serializers/workspace.py
+msgid "Initial owners of the team workspace. Defaults to the creator."
+msgstr "團隊空間的初始擁有者，預設為建立者。"
+
+#: ops/serializers/workspace.py
+msgid "A workspace with this name already exists"
+msgstr "同名的工作空間已存在"
+
+#: ops/serializers/workspace.py
+msgid "The user group does not belong to the workspace organization"
+msgstr "該使用者群組不屬於工作空間所在的組織"
+
+#: ops/serializers/workspace.py
+msgid "Already a member of this workspace"
+msgstr "已經是該工作空間的成員"
+
+#: ops/api/workspace.py
+msgid "Select an organization before creating a team workspace"
+msgstr "請先選擇組織，再建立團隊空間"
+
+#: ops/api/workspace.py
+msgid "You do not have permission to create a team workspace"
+msgstr "你沒有建立團隊空間的權限"
+
+#: ops/api/workspace.py
+msgid "A personal workspace cannot be modified or deleted"
+msgstr "個人空間不能修改或刪除"
+
+#: ops/api/workspace.py
+msgid "A team workspace must keep at least one owner"
+msgstr "團隊空間至少要保留一位擁有者"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr "已存在相同%(field_label)s的%(model_name)s，請修改%(field_label)s。"
 

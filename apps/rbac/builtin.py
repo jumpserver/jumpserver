@@ -26,6 +26,7 @@ user_perms = (
     ("ops", "playbook", "*", "*"),
     ("ops", "job", "*", "*"),
     ("ops", "jobexecution", "*", "*"),
+    ("ops", "workspace", "add", "workspace"),
     ("ops", "celerytaskexecution", "view", "*"),
     ("users", "user", "match", "user"),
     *chat_ai_user_perms,

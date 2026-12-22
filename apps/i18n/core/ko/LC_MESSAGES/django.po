@@ -23679,6 +23679,130 @@ msgid "Expired"
 msgstr "만료됨"
 
 #, python-format
+#: ops/const.py
+msgid "Personal"
+msgstr "개인"
+
+#: ops/const.py
+msgid "Team"
+msgstr "팀"
+
+#: ops/const.py
+msgid "Maintainer"
+msgstr "관리자"
+
+#: ops/const.py
+msgid "Viewer"
+msgstr "조회자"
+
+#: ops/const.py
+msgid "Run"
+msgstr "실행"
+
+#: ops/const.py
+msgid "Edit"
+msgstr "편집"
+
+#: ops/const.py
+msgid "Stop"
+msgstr "중지"
+
+#: ops/const.py
+msgid "Manage"
+msgstr "관리"
+
+#: ops/models/workspace.py
+msgid "Settings"
+msgstr "설정"
+
+#: ops/models/workspace.py
+msgid "Workspace"
+msgstr "워크스페이스"
+
+#: ops/models/workspace.py
+msgid "A personal workspace must belong to a user"
+msgstr "개인 워크스페이스는 사용자에게 속해야 합니다"
+
+#: ops/models/workspace.py
+msgid "A personal workspace does not belong to an organization"
+msgstr "개인 워크스페이스는 조직에 속하지 않습니다"
+
+#: ops/models/workspace.py
+msgid "A team workspace cannot belong to a single user"
+msgstr "팀 워크스페이스는 한 명의 사용자에게 속할 수 없습니다"
+
+#: ops/models/workspace.py
+msgid "A team workspace must belong to an organization"
+msgstr "팀 워크스페이스는 조직에 속해야 합니다"
+
+#: ops/models/workspace.py
+msgid "Workspace member"
+msgstr "워크스페이스 멤버"
+
+#: ops/models/workspace.py
+msgid "Specify either a user or a user group"
+msgstr "사용자 또는 사용자 그룹 중 하나를 지정하세요"
+
+#: ops/workspace.py
+msgid "You do not have the {action} permission in this workspace"
+msgstr "이 워크스페이스에 대한 {action} 권한이 없습니다"
+
+#: ops/workspace.py
+msgid "Workspace not found"
+msgstr "워크스페이스를 찾을 수 없습니다"
+
+#: ops/serializers/workspace.py
+msgid "Organization not found"
+msgstr "조직을 찾을 수 없습니다"
+
+#: ops/serializers/workspace.py
+msgid "Users are not members of the workspace organization: {users}"
+msgstr "다음 사용자는 워크스페이스 조직의 구성원이 아닙니다: {users}"
+
+#: ops/serializers/workspace.py
+msgid "My role"
+msgstr "내 역할"
+
+#: ops/serializers/workspace.py
+msgid "Members amount"
+msgstr "멤버 수"
+
+#: ops/serializers/workspace.py
+msgid "Owners"
+msgstr "소유자"
+
+#: ops/serializers/workspace.py
+msgid "Initial owners of the team workspace. Defaults to the creator."
+msgstr "팀 워크스페이스의 초기 소유자입니다. 기본값은 생성자입니다."
+
+#: ops/serializers/workspace.py
+msgid "A workspace with this name already exists"
+msgstr "같은 이름의 워크스페이스가 이미 있습니다"
+
+#: ops/serializers/workspace.py
+msgid "The user group does not belong to the workspace organization"
+msgstr "이 사용자 그룹은 워크스페이스 조직에 속하지 않습니다"
+
+#: ops/serializers/workspace.py
+msgid "Already a member of this workspace"
+msgstr "이미 이 워크스페이스의 멤버입니다"
+
+#: ops/api/workspace.py
+msgid "Select an organization before creating a team workspace"
+msgstr "팀 워크스페이스를 만들기 전에 조직을 선택하세요"
+
+#: ops/api/workspace.py
+msgid "You do not have permission to create a team workspace"
+msgstr "팀 워크스페이스를 만들 권한이 없습니다"
+
+#: ops/api/workspace.py
+msgid "A personal workspace cannot be modified or deleted"
+msgstr "개인 워크스페이스는 수정하거나 삭제할 수 없습니다"
+
+#: ops/api/workspace.py
+msgid "A team workspace must keep at least one owner"
+msgstr "팀 워크스페이스에는 소유자가 한 명 이상 있어야 합니다"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "동일한 %(field_label)s 값을 가진 %(model_name)s 항목이 이미 존재합니다. "
