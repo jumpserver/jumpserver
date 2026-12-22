@@ -7,9 +7,12 @@ from assets.const import AllTypes, Category, GATEWAY_NAME
 from assets.models import Node, Asset
 from common.drf.filters import BaseFilterSet
 from common.utils import get_object_or_none, is_uuid
+from orgs.utils import current_org
 from perms.models import AssetPermission, AssetPermissionQuerySet
+from perms.utils.permission_scope import filter_asset_permissions, filter_node_permissions
+from perms.utils.permission_user_scope import filter_group_permissions, filter_user_permissions
 from users.models import User, UserGroup
-from users.tree import get_ungrouped_users
+from users.tree import UNGROUPED_LABEL, get_ungrouped_users
 
 
 class PermedAssetFilterSet(BaseFilterSet):
@@ -176,8 +179,21 @@ class PermissionBaseFilter(BaseFilterSet):
 
 
 class AssetPermissionFilter(PermissionBaseFilter):
+    # Tree selection and normal search filters can target the same resource
+    # type. Keep these parameters independent and out of the search metadata.
+    permission_target = filters.ChoiceFilter(
+        method='filter_tree_target', choices=(
+            ('node', _('Node')), ('asset', _('Asset')), ('user', _('User')),
+            ('user_group', _('User group')), ('ungrouped_users', UNGROUPED_LABEL),
+        ),
+    )
+    permission_target_id = filters.UUIDFilter(method='do_nothing')
+    permission_scope = filters.ChoiceFilter(
+        method='do_nothing',
+        choices=(('direct', _('Direct')), ('effective', _('Include inherited permissions')), ('total', _('Total'))),
+    )
     ungrouped_users = filters.BooleanFilter(
-        method='filter_ungrouped_users', label=_('Ungrouped users')
+        method='filter_ungrouped_users', label=UNGROUPED_LABEL
     )
     is_effective = filters.BooleanFilter(
         method='do_nothing', label=_('Is effective')
@@ -210,6 +226,30 @@ class AssetPermissionFilter(PermissionBaseFilter):
         fields_operator = {
             'accounts': ('in',),
         }
+
+    def filter_tree_target(
+        self, queryset: QuerySet[AssetPermission], name: str, value: str,
+    ) -> QuerySet[AssetPermission]:
+        data = self.form.cleaned_data
+        pk = data.get('permission_target_id')
+        scope = data.get('permission_scope') or 'effective'
+        if not pk:
+            return queryset.none()
+        if value == 'node':
+            node = Node.objects.filter(pk=pk).only('pk', 'org_id', 'key').first()
+            return filter_node_permissions(queryset, node, scope) if node else queryset.none()
+        if value == 'asset':
+            asset = Asset.objects.filter(pk=pk).only('pk', 'org_id').first()
+            return filter_asset_permissions(queryset, asset, scope) if asset else queryset.none()
+        if value == 'user_group':
+            group = UserGroup.objects.filter(pk=pk).only('pk', 'org_id').first()
+            return filter_group_permissions(queryset, group, scope) if group else queryset.none()
+        if value == 'user':
+            user = User.objects.filter(pk=pk).only('pk').first()
+            return filter_user_permissions(queryset, user, scope) if user else queryset.none()
+        if value == 'ungrouped_users' and str(pk) == str(current_org.id):
+            return self.filter_ungrouped_users(queryset, name, True)
+        return queryset.none()
 
     @staticmethod
     def filter_ungrouped_users(queryset, name, value):

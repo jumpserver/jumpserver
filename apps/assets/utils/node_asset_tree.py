@@ -1,9 +1,12 @@
 from collections import defaultdict
+from collections.abc import Sequence
+from typing import Any, TypedDict
+from uuid import UUID
 
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 
 from ..models import Asset, Node
-from .node import _count_assets_by_target_key, get_nodes_realtime_assets_amount
+from .node import _compute_nodes_assets_amount, get_nodes_realtime_assets_amount, metric_node_batches
 
 
 MAX_SEARCH_ASSET_RELATIONS = 5000
@@ -144,8 +147,11 @@ def _with_target_metadata(result, target):
 
 
 def _search_nodes(
-        search, limit, max_tree_rows=MAX_SEARCH_TREE_ROWS):
-    matches = Node.objects.filter(value__icontains=search)
+        search: str, limit: int, max_tree_rows: int = MAX_SEARCH_TREE_ROWS,
+        *, candidates: QuerySet[Node] | None = None,
+) -> dict[str, Any]:
+    matches = candidates if candidates is not None else Node.objects.all()
+    matches = matches.filter(value__icontains=search)
     matched_nodes = list(matches.order_by('key')[:limit + 1])
     matches_truncated = len(matched_nodes) > limit
     matched_count = len(matched_nodes)
@@ -184,9 +190,11 @@ def _search_nodes(
 
 
 def _search_assets(
-        search, limit, max_tree_rows=MAX_SEARCH_TREE_ROWS,
-        include_ancestors=True):
-    matches = Asset.objects.filter(
+        search: str, limit: int, max_tree_rows: int = MAX_SEARCH_TREE_ROWS,
+        include_ancestors: bool = True, *, candidates: QuerySet[Asset] | None = None,
+) -> dict[str, Any]:
+    matches = candidates if candidates is not None else Asset.objects.all()
+    matches = matches.filter(
         Q(name__icontains=search) | Q(address__icontains=search)
     )
     matches = matches.distinct()
@@ -329,15 +337,16 @@ def _merge_search_tree_rows(*trees):
 
 
 def search_node_asset_tree(
-        search, target, limit, include_ancestors=True
-):
+        search: str, target: str, limit: int, include_ancestors: bool = True,
+        *, nodes: QuerySet[Node] | None = None, assets: QuerySet[Asset] | None = None,
+) -> dict[str, Any]:
     """Search nodes/assets and return only their complete tree paths."""
     if target == 'node':
-        return _search_nodes(search, limit)
+        return _search_nodes(search, limit, candidates=nodes)
     if target == 'asset':
         return _search_assets(
             search, min(limit, MAX_ASSET_SEARCH_RESULTS),
-            include_ancestors=include_ancestors,
+            include_ancestors=include_ancestors, candidates=assets,
         )
     if target != 'all':
         raise ValueError(f'Unsupported node asset tree search target: {target}')
@@ -346,11 +355,12 @@ def search_node_asset_tree(
     # search. Each half still has an independent match limit of at most 1000.
     node_budget = MAX_SEARCH_TREE_ROWS // 2
     node_result = _search_nodes(
-        search, limit, max_tree_rows=node_budget,
+        search, limit, max_tree_rows=node_budget, candidates=nodes,
     )
     asset_result = _search_assets(
         search, limit,
         max_tree_rows=MAX_SEARCH_TREE_ROWS - node_budget,
+        candidates=assets,
     )
     truncated = node_result['truncated'] or asset_result['truncated']
     return {
@@ -377,54 +387,44 @@ def search_node_asset_tree(
     }
 
 
-def get_asset_tree_metrics(items, metric, search=None, fresh=False):
+class _TreeMetricItem(TypedDict):
+    type: str
+    id: UUID
+
+
+def get_asset_tree_metrics(
+        items: Sequence[_TreeMetricItem], metric: str, search: str | None = None,
+        fresh: bool = False, *, category: str | None = None, include_direct: bool = False,
+) -> list[dict[str, str | int]]:
     node_ids = [item['id'] for item in items if item['type'] == 'node']
     asset_ids = [item['id'] for item in items if item['type'] == 'asset']
     nodes = list(
         Node.objects.filter(id__in=node_ids).only('id', 'key', 'org_id')
     )
     nodes_by_id = {node.id: node for node in nodes}
-    existing_asset_ids = set(
-        Asset.objects.filter(id__in=asset_ids).values_list('id', flat=True)
-    )
+    assets = Asset.objects.filter(id__in=asset_ids)
+    if category is not None:
+        assets = assets.filter(platform__category=category)
+    existing_asset_ids = set(assets.values_list('id', flat=True))
+    direct_counts: dict[UUID, int] | None = {} if include_direct and metric != 'asset_direct' else None
 
     if metric in ('asset_all', 'asset_direct'):
         amounts = get_nodes_realtime_assets_amount(
             nodes,
             include_descendants=metric == 'asset_all',
             fresh=fresh,
+            category=category,
+            direct_counts=direct_counts,
         )
         asset_matches = existing_asset_ids
     else:
-        nodes_by_org = defaultdict(list)
-        for node in nodes:
-            nodes_by_org[node.org_id].append(node)
         amounts = {}
-        for org_id, org_nodes in nodes_by_org.items():
-            relations = Asset.nodes.through.objects.order_by().filter(
-                node__org_id=org_id,
-            ).filter(
-                Q(asset__name__icontains=search) |
-                Q(asset__address__icontains=search)
-            )
-            target_keys = {node.key for node in org_nodes}
-            descendant_filter = Q()
-            for root_key in Node.clean_children_keys(target_keys):
-                descendant_filter |= (
-                    Q(node__key=root_key) |
-                    Q(node__key__startswith=f'{root_key}:')
-                )
-            relations = relations.filter(descendant_filter)
-            amounts_by_key = _count_assets_by_target_key(
-                relations.values_list('asset_id', 'node__key')
-                .iterator(chunk_size=10000),
-                target_keys,
-            )
-            amounts.update({
-                node.id: amounts_by_key[node.key]
-                for node in org_nodes
-            })
-        matched_assets = Asset.objects.filter(id__in=asset_ids).filter(
+        for org_id, org_nodes in metric_node_batches(nodes, include_direct):
+            amounts.update(_compute_nodes_assets_amount(
+                org_id, org_nodes, include_descendants=True,
+                category=category, search=search, direct_counts=direct_counts,
+            ))
+        matched_assets = assets.filter(
             Q(name__icontains=search) |
             Q(address__icontains=search)
         )
@@ -445,9 +445,8 @@ def get_asset_tree_metrics(items, metric, search=None, fresh=False):
             if resource_id not in existing_asset_ids:
                 continue
             count = int(resource_id in asset_matches)
-        results.append({
-            'type': resource_type,
-            'id': str(resource_id),
-            'count': count,
-        })
+        row: dict[str, str | int] = {'type': resource_type, 'id': str(resource_id), 'count': count}
+        if direct_counts is not None and resource_type == 'node':
+            row['direct_count'] = direct_counts[resource_id]
+        results.append(row)
     return results

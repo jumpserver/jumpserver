@@ -12,6 +12,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from accounts import serializers
+from accounts.api.account.account import AccountTreeListViewSet
 from accounts.const import AutomationTypes
 from accounts.models import (
     CheckAccountAutomation,
@@ -104,7 +105,8 @@ class CheckAccountExecutionViewSet(AutomationExecutionViewSet):
     bulk_update=extend_schema(exclude=True),
     partial_bulk_update=extend_schema(exclude=True),
 )
-class AccountRiskViewSet(OrgBulkModelViewSet):
+class AccountRiskViewSet(AccountTreeListViewSet):
+    tree_views = ('assets', 'types')
     model = AccountRisk
     search_fields = ["username", "asset__name"]
     filterset_class = AccountRiskFilterSet
@@ -114,6 +116,7 @@ class AccountRiskViewSet(OrgBulkModelViewSet):
         "default": serializers.AccountRiskSerializer,
         "assets": serializers.AssetRiskSerializer,
         "handle": serializers.HandleRiskSerializer,
+        "tree_metrics": serializers.AccountTreeMetricsQuerySerializer,
     }
     ordering_fields = ("asset", "risk", "status", "username", "date_created")
     ordering = ("status", "asset", "date_created")
@@ -122,6 +125,7 @@ class AccountRiskViewSet(OrgBulkModelViewSet):
         "sync_accounts": "assets.add_accountrisk",
         "assets": "accounts.view_accountrisk",
         "handle": "accounts.change_accountrisk",
+        "tree_metrics": "accounts.view_accountrisk",
     }
 
     def update(self, request, *args, **kwargs):

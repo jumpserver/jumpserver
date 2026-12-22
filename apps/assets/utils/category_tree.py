@@ -1,16 +1,29 @@
-from django.db.models import Count
+from collections.abc import Sequence
+from typing import TypedDict
+
+from django.db.models import Count, F
 
 from assets.const import AllTypes
 from assets.models import Asset
 
 
-def _category_metric_targets(nodes, resources):
-    nodes_by_id = {str(node['id']): node for node in nodes}
+class _CategoryMetricItem(TypedDict):
+    type: str
+    id: str
+
+
+def _category_metric_targets(
+    nodes: Sequence[dict], resources: Sequence[_CategoryMetricItem],
+) -> dict[str, str]:
+    # The shared structure intentionally has no meta.type on the "All types" root.
+    node_types = {
+        str(node['id']): 'root' if node['id'] == 'ROOT' else node.get('meta', {}).get('type')
+        for node in nodes
+    }
     return {
-        item['id']: nodes_by_id[item['id']]
+        item['id']: item['type']
         for item in resources
-        if item['id'] in nodes_by_id
-        and nodes_by_id[item['id']].get('meta', {}).get('type') == item['type']
+        if node_types.get(item['id']) == item['type']
     }
 
 
@@ -32,14 +45,21 @@ def _category_platform_targets(nodes, targets):
     return platform_targets
 
 
-def get_category_tree_metrics(resources, count_resource='asset'):
+def get_category_tree_metrics(
+    resources: Sequence[_CategoryMetricItem], count_resource: str = 'asset',
+) -> list[dict[str, str | int]]:
     """Aggregate counts in SQL; tree structure never waits for resource counts."""
     nodes = AllTypes.get_tree_nodes((), with_resource_amount=False)
     targets = _category_metric_targets(nodes, resources)
     platform_targets = _category_platform_targets(nodes, targets)
     totals = dict.fromkeys(targets, 0)
     if platform_targets:
-        if count_resource == 'account':
+        if count_resource in ('gathered_account', 'account_risk'):
+            from accounts.models import AccountRisk, GatheredAccount
+            model = AccountRisk if count_resource == 'account_risk' else GatheredAccount
+            queryset = model.objects.filter(org_id=F('asset__org_id'))
+            platform_field = 'asset__platform_id'
+        elif count_resource == 'account':
             from accounts.models import Account
             queryset = Account.objects.all()
             platform_field = 'asset__platform_id'
@@ -57,5 +77,5 @@ def get_category_tree_metrics(resources, count_resource='asset'):
     return [
         {'type': item['type'], 'id': item['id'], 'count': totals[item['id']]}
         for item in resources
-        if targets.get(item['id'], {}).get('meta', {}).get('type') == item['type']
+        if targets.get(item['id']) == item['type']
     ]

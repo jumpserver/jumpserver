@@ -12817,7 +12817,8 @@ msgstr "Nombre del grupo de usuarios"
 msgid "Include inherited permissions"
 msgstr "Incluir permisos heredados"
 
-#: perms/filters.py:180 users/tree.py:107
+#: users/tree.py:15
+msgctxt "User tree"
 msgid "Ungrouped users"
 msgstr "Usuarios sin grupo"
 

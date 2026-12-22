@@ -1,10 +1,11 @@
 # ~*~ coding: utf-8 ~*~
 #
-from collections import defaultdict
-from uuid import uuid4
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Iterator
+from uuid import UUID, uuid4
 
 from django.core.cache import cache
-from django.db.models import Count, F, Q
+from django.db.models import Count, F, Q, QuerySet
 
 from common.struct import Stack
 from common.utils import dict_get_any, is_uuid, get_object_or_none, timeit
@@ -43,12 +44,19 @@ def get_node_from_request(request):
     return node
 
 
-def _count_assets_by_target_key(relations, target_keys):
+def _count_assets_by_target_key(
+        relations: Iterable[tuple[UUID, str]], target_keys: set[str],
+        direct: Counter[str] | None = None,
+) -> dict[str, int]:
     """Count distinct assets for target node subtrees in one relation pass."""
     assets_by_key = defaultdict(set)
     matches_by_node_key = {}
 
     for asset_id, node_key in relations:
+        # The through table has one row per asset/node pair. A descendant
+        # may already have contributed to the subtree, independently of this link.
+        if direct is not None and node_key in target_keys:
+            direct[node_key] += 1
         matched_keys = matches_by_node_key.get(node_key)
         if matched_keys is None:
             matched_keys = []
@@ -97,12 +105,40 @@ def _node_assets_amount_flight_marker_is_fresh(marker):
     return marker.get('fresh') is True
 
 
+def metric_node_batches(nodes: list[Node], combine_orgs: bool) -> Iterator[tuple[str | None, list[Node]]]:
+    """Bound the OR expression when a global page requests roots from many organizations."""
+    by_org: dict[str, list[Node]] = defaultdict(list)
+    for node in nodes:
+        by_org[node.org_id].append(node)
+    if combine_orgs and len(by_org) > 1:
+        for start in range(0, len(nodes), 100):
+            yield None, nodes[start:start + 100]
+    else:
+        yield from by_org.items()
+
+
+def metric_subtree_nodes(nodes: list[Node]) -> QuerySet[Node]:
+    """A cross-organization batch must constrain each path to its own organization."""
+    paths = Q()
+    for node in nodes:
+        paths |= Q(org_id=node.org_id) & (Q(key=node.key) | Q(key__startswith=f'{node.key}:'))
+    return Node.objects.filter(paths).order_by()
+
+
 def _compute_nodes_assets_amount(
-        org_id, nodes, include_descendants
-):
+        org_id: str | None, nodes: list[Node], include_descendants: bool, *,
+        category: str | None = None, search: str | None = None,
+        direct_counts: dict[UUID, int] | None = None,
+) -> dict[UUID, int]:
     from assets.models import Asset
 
     relations = Asset.nodes.through.objects.order_by()
+    if category is not None:
+        relations = relations.filter(asset__platform__category=category)
+    if search:
+        relations = relations.filter(
+            Q(asset__name__icontains=search) | Q(asset__address__icontains=search)
+        )
     computed = {node.id: 0 for node in nodes}
     if not include_descendants:
         rows = (
@@ -115,35 +151,39 @@ def _compute_nodes_assets_amount(
 
     nodes_by_key = {node.key: node for node in nodes}
     target_keys = set(nodes_by_key)
-    descendant_filter = Q()
-    for root_key in Node.clean_children_keys(target_keys):
-        descendant_filter |= (
-            Q(node__key=root_key) |
-            Q(node__key__startswith=f'{root_key}:')
-        )
-    org_relations = (
-        relations.filter(node__org_id=org_id)
-        .filter(descendant_filter)
-        .values_list('asset_id', 'node__key')
-    )
+    if org_id is None:
+        relations = relations.filter(node_id__in=metric_subtree_nodes(nodes).values('pk'))
+    else:
+        descendant_filter = Q()
+        for root_key in Node.clean_children_keys(target_keys):
+            descendant_filter |= (
+                Q(node__key=root_key) |
+                Q(node__key__startswith=f'{root_key}:')
+            )
+        relations = relations.filter(node__org_id=org_id).filter(descendant_filter)
+    org_relations = relations.values_list('asset_id', 'node__key')
+    direct: Counter[str] | None = Counter() if direct_counts is not None else None
     amounts_by_key = _count_assets_by_target_key(
-        org_relations.iterator(chunk_size=10000), target_keys
+        org_relations.iterator(chunk_size=10000), target_keys, direct,
     )
     for key, node in nodes_by_key.items():
         computed[node.id] = amounts_by_key[key]
+        if direct_counts is not None and direct is not None:
+            direct_counts[node.id] = direct[key]
     return computed
 
 
 def get_nodes_realtime_assets_amount(
-        nodes, include_descendants=True, fresh=False
-):
+        nodes: Iterable[Node], include_descendants: bool = True, fresh: bool = False,
+        *, category: str | None = None, direct_counts: dict[UUID, int] | None = None,
+) -> dict[UUID, int]:
     """Return asset amounts for a bounded node collection.
 
     Descendant counts intentionally avoid a correlated subquery per node.
     Relevant M2M rows are read once per organization, then distinct assets are
     accumulated along the materialized node path. All query expressions used
     here are portable across PostgreSQL, MySQL and MariaDB. Ordinary reads may
-    reuse a scalar result for five seconds; ``fresh`` bypasses older values,
+    reuse results for five seconds; ``fresh`` bypasses older values,
     while concurrent fresh reads for the same nodes share the completed scan.
     """
     nodes = list(nodes)
@@ -151,13 +191,24 @@ def get_nodes_realtime_assets_amount(
     if not nodes:
         return amounts
 
-    nodes_by_org = defaultdict(list)
-    for node in nodes:
-        nodes_by_org[node.org_id].append(node)
+    # Keep pairs from the same scan together, separate from the scalar cache.
+    suffix = f':{category}' if category is not None else ''
+    if not include_descendants:
+        direct_counts = None
+    if direct_counts is not None:
+        suffix += ':with-direct'
 
-    for org_id, org_nodes in nodes_by_org.items():
+    def use_cached(node_id: UUID, value: int | tuple[int, int]) -> None:
+        if isinstance(value, int):
+            amounts[node_id] = value
+        else:
+            amounts[node_id] = value[0]
+            if direct_counts is not None:
+                direct_counts[node_id] = value[1]
+
+    for org_id, org_nodes in metric_node_batches(nodes, direct_counts is not None):
         cache_keys = {
-            node.id: _node_assets_amount_cache_key(node, include_descendants)
+            node.id: _node_assets_amount_cache_key(node, include_descendants) + suffix
             for node in org_nodes
         }
         cached = {} if fresh else cache.get_many(cache_keys.values())
@@ -165,7 +216,7 @@ def get_nodes_realtime_assets_amount(
         for node in org_nodes:
             cache_key = cache_keys[node.id]
             if cache_key in cached:
-                amounts[node.id] = cached[cache_key]
+                use_cached(node.id, cached[cache_key])
             else:
                 missing_nodes.append(node)
         if not missing_nodes:
@@ -174,9 +225,7 @@ def get_nodes_realtime_assets_amount(
         # Both ordinary cold loads and explicit fresh reads share one lock per
         # organization and scope. This prevents overlapping batches from
         # scanning the same relation table or overwriting a newer fresh read.
-        lock_name = _node_assets_amount_lock_name(
-            org_id, include_descendants
-        )
+        lock_name = _node_assets_amount_lock_name(org_id or 'global', include_descendants) + suffix
         marker_key = _node_assets_amount_flight_marker_key(lock_name)
         observed_marker = cache.get(marker_key) if fresh else None
         requested_node_ids = [str(node.id) for node in missing_nodes]
@@ -206,7 +255,7 @@ def get_nodes_realtime_assets_amount(
                 for node in missing_nodes:
                     cache_key = cache_keys[node.id]
                     if node.id in reusable_node_ids and cache_key in cached:
-                        amounts[node.id] = cached[cache_key]
+                        use_cached(node.id, cached[cache_key])
                     else:
                         still_missing.append(node)
                 missing_nodes = still_missing
@@ -214,12 +263,12 @@ def get_nodes_realtime_assets_amount(
                 continue
 
             computed = _compute_nodes_assets_amount(
-                org_id, missing_nodes, include_descendants
+                org_id, missing_nodes, include_descendants, category=category, direct_counts=direct_counts,
             )
             amounts.update(computed)
             cache.set_many(
                 {
-                    cache_keys[node_id]: amount
+                    cache_keys[node_id]: (amount, direct_counts[node_id]) if direct_counts is not None else amount
                     for node_id, amount in computed.items()
                 },
                 timeout=NODE_ASSET_AMOUNT_CACHE_TIMEOUT,

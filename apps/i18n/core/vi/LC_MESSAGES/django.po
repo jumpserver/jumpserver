@@ -12602,7 +12602,8 @@ msgstr "Tên nhóm người dùng"
 msgid "Include inherited permissions"
 msgstr "Bao gồm quyền kế thừa"
 
-#: perms/filters.py:180 users/tree.py:107
+#: users/tree.py:15
+msgctxt "User tree"
 msgid "Ungrouped users"
 msgstr "Người dùng chưa phân nhóm"
 

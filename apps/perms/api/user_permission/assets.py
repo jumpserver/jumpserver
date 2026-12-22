@@ -19,6 +19,9 @@ from perms.filters import PermedAssetFilterSet
 from perms.pagination import NodePermedAssetPagination, AllPermedAssetPagination
 from perms.serializers.asset_page import GrantedAssetPageSerializer
 from perms.utils import UserPermAssetUtil, PermAssetDetailUtil
+from perms.utils.granted_list_tree import (
+    GrantedListTreeQuerySerializer, favorite_list_tree, granted_list_tree,
+)
 from .mixin import SelfOrPKUserMixin
 
 __all__ = [
@@ -145,6 +148,10 @@ class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
         return super().get_queryset()
 
     def list(self, request: Request, *args: object, **kwargs: object) -> Response:
+        # The workbench and user details share this list. Subclasses such
+        # as the standalone asset tree keep their own response format.
+        if type(self) is UserAllPermedAssetsApi and 'tree_view' in request.query_params:
+            return self.get_list_tree(request)
         if not self._project_page:
             return super().list(request, *args, **kwargs)
 
@@ -154,6 +161,20 @@ class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
         page = self.paginate_queryset(item.project(queryset))
         result = ListSerializer(page, child=item, context=context)
         return self.get_paginated_response(result.data)
+
+    def get_list_tree(self, request: Request) -> Response:
+        serializer = GrantedListTreeQuerySerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        options = serializer.validated_data
+        view = options['tree_view']
+        util = self.query_asset_util
+        assets = util.get_favorite_assets() if view == 'favorites' else util.get_list_assets()
+        matched = self.filter_queryset(self.with_user_values(assets))
+        if view == 'favorites':
+            result = favorite_list_tree(matched, util, options)
+        else:
+            result = granted_list_tree(matched, util, options)
+        return Response({'tree_view': view, **result})
 
     def get_assets(self):
         if self.user.is_superuser and self.request.query_params.get('id'):

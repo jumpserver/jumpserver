@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 from .automations.base import AssetReportTaskSerializer
+from ..const import Category
 from ..models import Asset, Node
 
 __all__ = [
@@ -12,6 +13,7 @@ __all__ = [
     "NodeAssetTreeSearchQuerySerializer", "NodeTreeMetricsQuerySerializer",
     "NodeTreeAssetsLimitQuerySerializer", "NodeTreeAssetsOrderQuerySerializer",
     "NodeTaskSerializer", "NodeTreeQuerySerializer", "CategoryTreeMetricsQuerySerializer",
+    "CategoryTreeMetricsResponseSerializer",
 ]
 
 
@@ -179,6 +181,8 @@ class NodeTreeMetricsQuerySerializer(serializers.Serializer):
         many=True, allow_empty=False
     )
     metric = serializers.ChoiceField(choices=METRIC_CHOICES)
+    include_direct = serializers.BooleanField(default=False)
+    category = serializers.ChoiceField(choices=Category.choices, required=False)
     search = serializers.CharField(
         required=False, allow_blank=True, max_length=256,
         trim_whitespace=True,
@@ -210,17 +214,27 @@ class NodeTreeMetricsQuerySerializer(serializers.Serializer):
 
 
 class CategoryTreeMetricResourceSerializer(serializers.Serializer):
-    type = serializers.ChoiceField(choices=('category', 'type', 'platform'))
+    type = serializers.ChoiceField(choices=('root', 'category', 'type', 'platform'))
     id = serializers.CharField(max_length=256)
 
 
 class CategoryTreeMetricsQuerySerializer(serializers.Serializer):
     resources = CategoryTreeMetricResourceSerializer(many=True, allow_empty=False)
-    count_resource = serializers.ChoiceField(choices=('asset', 'account'), default='asset')
+    count_resource = serializers.ChoiceField(
+        choices=('asset', 'account', 'gathered_account', 'account_risk'), default='asset',
+    )
 
     @staticmethod
     def validate_resources(resources):
         return list({(item['type'], item['id']): item for item in resources}.values())
+
+
+class CategoryTreeMetricSerializer(CategoryTreeMetricResourceSerializer):
+    count = serializers.IntegerField(min_value=0)
+
+
+class CategoryTreeMetricsResponseSerializer(serializers.Serializer):
+    results = CategoryTreeMetricSerializer(many=True)
 
 
 class NodeAddChildrenSerializer(serializers.Serializer):

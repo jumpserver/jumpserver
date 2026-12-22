@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 
-__all__ = ['AccountTreeMetricsQuerySerializer']
+__all__ = ['AccountTreeMetricsQuerySerializer', 'AccountTreeMetricsResponseSerializer']
 
 
 class AccountTreeResourceSerializer(serializers.Serializer):
@@ -12,6 +12,7 @@ class AccountTreeResourceSerializer(serializers.Serializer):
 class AccountTreeMetricsQuerySerializer(serializers.Serializer):
     resources = AccountTreeResourceSerializer(many=True, allow_empty=False)
     include_descendants = serializers.BooleanField(default=True)
+    include_direct = serializers.BooleanField(default=False)
 
     @staticmethod
     def validate_resources(resources):
@@ -23,3 +24,12 @@ class AccountTreeMetricsQuerySerializer(serializers.Serializer):
                 seen.add(key)
                 unique.append(resource)
         return unique
+
+
+class AccountTreeMetricSerializer(AccountTreeResourceSerializer):
+    count = serializers.IntegerField(min_value=0)
+    direct_count = serializers.IntegerField(min_value=0, required=False)
+
+
+class AccountTreeMetricsResponseSerializer(serializers.Serializer):
+    results = AccountTreeMetricSerializer(many=True)

@@ -99,7 +99,22 @@ class CheckAccountAutomationFilterSet(BaseFilterSet):
         fields = ["id", "name"]
 
 
-class AccountRiskFilterSet(BaseFilterSet):
+class AccountAutomationResultFilterSet(BaseFilterSet):
+    category = drf_filters.ChoiceFilter(
+        field_name="asset__platform__category", choices=Category.choices, label=_("Platform category")
+    )
+    type = drf_filters.ChoiceFilter(
+        field_name="asset__platform__type", choices=AllTypes.choices(), label=_("Platform type")
+    )
+    platform = drf_filters.NumberFilter(
+        field_name="asset__platform_id", decimal_places=0, label=_("Platform ID")
+    )
+    asset_id = drf_filters.UUIDFilter(
+        field_name="asset__id", label=_("Asset ID")
+    )
+
+
+class AccountRiskFilterSet(AccountAutomationResultFilterSet):
     status = drf_filters.ChoiceFilter(choices=ConfirmOrIgnore.choices, method='filter_status')
 
     @staticmethod
@@ -108,9 +123,6 @@ class AccountRiskFilterSet(BaseFilterSet):
             return queryset.filter(Q(status=value) | Q(status=''))
         return queryset.filter(status=value)
 
-    asset_id = drf_filters.UUIDFilter(
-        field_name="asset__id", label=_("Asset ID")
-    )
     asset_name = drf_filters.CharFilter(
         field_name="asset__name", label=_("Asset name")
     )
@@ -119,6 +131,7 @@ class AccountRiskFilterSet(BaseFilterSet):
         model = AccountRisk
         fields = [
             "id", "username", "asset_id", "asset_name", "risk", "status",
+            "category", "type", "platform",
         ]
 
 
@@ -305,10 +318,7 @@ class AccountFilterSet(UUIDFilterMixin, BaseFilterSet):
 
 
 
-class GatheredAccountFilterSet(BaseFilterSet):
-    asset_id = drf_filters.UUIDFilter(
-        field_name="asset__id", label=_("Asset ID")
-    )
+class GatheredAccountFilterSet(AccountAutomationResultFilterSet):
     asset_name = drf_filters.CharFilter(
         field_name="asset__name", lookup_expr="icontains",
         label=_("Asset name")
@@ -321,6 +331,7 @@ class GatheredAccountFilterSet(BaseFilterSet):
         model = GatheredAccount
         fields = [
             "id", "username", "asset_name", "asset_id", "status",
+            "category", "type", "platform",
         ]
 
 

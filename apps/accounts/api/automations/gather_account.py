@@ -8,6 +8,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from accounts import serializers
+from accounts.api.account.account import AccountTreeListViewSet
 from accounts.const import AutomationTypes
 from accounts.filters import GatheredAccountFilterSet, NodeFilterBackend
 from accounts.models import GatherAccountsAutomation, AutomationExecution, Account
@@ -82,7 +83,8 @@ class DiscoverAccountsExecutionViewSet(AutomationExecutionViewSet):
         return HttpResponse(report)
 
 
-class GatheredAccountViewSet(OrgBulkModelViewSet):
+class GatheredAccountViewSet(AccountTreeListViewSet):
+    tree_views = ('assets', 'types')
     model = GatheredAccount
     search_fields = ("username",)
     filterset_class = GatheredAccountFilterSet
@@ -91,11 +93,13 @@ class GatheredAccountViewSet(OrgBulkModelViewSet):
     serializer_classes = {
         "default": serializers.DiscoverAccountSerializer,
         "status": serializers.DiscoverAccountActionSerializer,
-        "details": serializers.DiscoverAccountDetailsSerializer
+        "details": serializers.DiscoverAccountDetailsSerializer,
+        "tree_metrics": serializers.AccountTreeMetricsQuerySerializer,
     }
     rbac_perms = {
         "status": "assets.change_gatheredaccount",
-        "details": "assets.view_gatheredaccount"
+        "details": "assets.view_gatheredaccount",
+        "tree_metrics": "accounts.view_gatheredaccount",
     }
 
     @action(methods=["put"], detail=False, url_path="status")
