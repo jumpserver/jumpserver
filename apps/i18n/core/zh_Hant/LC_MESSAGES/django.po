@@ -12191,7 +12191,8 @@ msgstr "使用者群組名稱"
 msgid "Include inherited permissions"
 msgstr "包含繼承的權限"
 
-#: perms/filters.py:180 users/tree.py:107
+#: users/tree.py:15
+msgctxt "User tree"
 msgid "Ungrouped users"
 msgstr "未分組使用者"
 

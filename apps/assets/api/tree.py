@@ -1,15 +1,20 @@
 # ~*~ coding: utf-8 ~*~
 
+from collections.abc import Mapping
+from typing import Any
 from urllib.parse import urlsplit
 
 from django.db.models import Q
 from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
+from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework.generics import get_object_or_404
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from assets.locks import NodeAddChildrenLock
 from common.exceptions import JMSException
+from common.permissions import IsValidLicense
 from common.tree import TreeNodeSerializer
 from common.utils import get_logger
 from orgs.mixins import generics
@@ -383,34 +388,53 @@ class NodeTreeMetricsApi(generics.CreateAPIView):
         'POST': 'assets.view_asset',
     }
 
-    def create(self, request, *args, **kwargs):
+    def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        category = data.get('category')
         results = get_asset_tree_metrics(
             items=data['resources'],
             metric=data['metric'],
             search=data.get('search'),
             fresh=data['fresh'],
+            category=category,
+            include_direct=data['include_direct'],
         )
         return Response({
             'metric': data['metric'],
+            **({'category': category} if category is not None else {}),
             'results': results,
         })
 
 
+@extend_schema_view(post=extend_schema(responses={200: serializers.CategoryTreeMetricsResponseSerializer}))
 class CategoryTreeMetricsApi(generics.CreateAPIView):
     serializer_class = serializers.CategoryTreeMetricsQuerySerializer
 
     @property
-    def rbac_perms(self):
-        permission = (
-            'accounts.view_account' if self.request.data.get('count_resource') == 'account'
-            else 'assets.view_asset'
-        )
-        return {'POST': permission}
+    def count_resource(self) -> str:
+        data = self.request.data
+        resource = data.get('count_resource') if isinstance(data, Mapping) else None
+        return resource if isinstance(resource, str) else 'asset'
 
-    def create(self, request, *args, **kwargs):
+    @property
+    def rbac_perms(self) -> dict[str, str]:
+        permissions = {
+            'account_risk': 'accounts.view_accountrisk',
+            'gathered_account': 'accounts.view_gatheredaccount',
+            'account': 'accounts.view_account',
+        }
+        return {'POST': permissions.get(self.count_resource, 'assets.view_asset')}
+
+    def check_permissions(self, request: Request) -> None:
+        super().check_permissions(request)
+        if self.count_resource == 'account_risk':
+            license_check = IsValidLicense()
+            if not license_check.has_permission(request, self):
+                self.permission_denied(request, code=license_check.code)
+
+    def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data

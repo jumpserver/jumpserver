@@ -3,17 +3,16 @@
 
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as drf_filters
-from django_filters import utils
 from rest_framework import viewsets, generics, status
 from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from common.api.mixin import CommonApiMixin
+from common.api.mixin import CommonApiMixin, ExtraFilterFieldsMixin
 from common.const.http import GET, POST
 from common.drf.filters import BaseFilterSet
 from terminal import const
-from terminal.filters import CommandStorageFilter, CommandFilter
+from terminal.filters import CommandStorageFilter
 from terminal.models import CommandStorage, ReplayStorage
 from terminal.serializers import (
     CommandStorageSerializer, CommandStorageTreeMetricsSerializer,
@@ -107,26 +106,23 @@ class CommandStorageViewSet(BaseStorageViewSetMixin, viewsets.ModelViewSet):
         methods=[POST], detail=False, url_path='tree-metrics',
         serializer_class=CommandStorageTreeMetricsSerializer,
     )
-    def tree_metrics(self, request: Request):
+    def tree_metrics(self, request: Request) -> Response:
+        from terminal.api.session.command import CommandViewSet
+
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         node_ids = serializer.validated_data['node_ids']
         storages = self.get_queryset().exclude(name='null').filter(id__in=node_ids)
         storage_by_id = {storage.id: storage for storage in storages}
         results = []
+        command_list = CommandViewSet(request=request, action='list')
 
         for storage_id in node_ids:
             storage = storage_by_id.get(storage_id)
             if not storage or not storage.is_valid():
                 continue
-            command_qs = storage.get_command_queryset()
-            filterset = CommandFilter(
-                data=request.query_params, queryset=command_qs,
-                request=request
-            )
-            if not filterset.is_valid():
-                raise utils.translate_validation(filterset.errors)
-            command_qs = filterset.qs
+            # Count all matches before the command list applies its default page or export limit.
+            command_qs = ExtraFilterFieldsMixin.filter_queryset(command_list, storage.get_command_queryset())
             if storage.type == const.CommandStorageType.es:
                 count = command_qs.count(limit_to_max_result_window=False)
             else:

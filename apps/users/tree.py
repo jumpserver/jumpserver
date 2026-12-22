@@ -1,15 +1,18 @@
 from collections import defaultdict
+from typing import Any
 from uuid import UUID
 
 from django.db.models import OuterRef, Q, Subquery
-from django.utils.translation import gettext as _
+from django.utils.translation import pgettext_lazy
 
 from orgs.models import Organization
 from orgs.utils import current_org
 from users.models import User, UserGroup
 
 
-__all__ = ['UserGroupTree', 'get_ungrouped_users']
+__all__ = ['UserGroupTree', 'get_ungrouped_users', 'UNGROUPED_LABEL']
+
+UNGROUPED_LABEL = pgettext_lazy('User tree', 'Ungrouped users')
 
 
 def get_ungrouped_users(users=None, groups=None):
@@ -25,6 +28,8 @@ def get_ungrouped_users(users=None, groups=None):
 
 class UserGroupTree:
     """Build organization -> real/virtual groups -> users without N+1 queries."""
+
+    show_empty_ungrouped = True
 
     def __init__(self):
         self.org = current_org
@@ -103,16 +108,16 @@ class UserGroupTree:
             {str(org_id): name for org_id, name in rows}
         )
 
-    def _ungrouped_group_node(self):
-        name = _('Ungrouped users')
+    def _ungrouped_group_node(self, has_children: bool = True) -> dict[str, Any]:
+        name = str(UNGROUPED_LABEL)
         return {
             'id': f'ungrouped_users:{self.org_id}',
             'pId': self.org_id,
             'name': name,
             'username': '',
-            'hasChildren': True,
-            'isParent': True,
-            '_isLeaf': False,
+            'hasChildren': has_children,
+            'isParent': has_children,
+            '_isLeaf': not has_children,
             'meta': self._node_meta(
                 'ungrouped_users', self.org_id,
                 name=name, org_id=self.org_id,
@@ -146,34 +151,42 @@ class UserGroupTree:
     def _ungrouped_users(self):
         return get_ungrouped_users(self.users, self.groups)
 
-    def root(self):
-        # The virtual group is always present; probe its users only on expand.
+    def _show_ungrouped(self) -> bool:
+        # For a filtered tree, test only the matching users against all org groups.
+        return self.show_empty_ungrouped or get_ungrouped_users(self.users).exists()
+
+    def root(self) -> list[dict[str, Any]]:
         return [self._organization_node(True)]
 
     def children(
-        self, parent_type, parent_id, order='name', limit=1000, offset=0
-    ):
-        if parent_type == 'organization':
-            if str(parent_id) != self.org_id:
-                return self._result_envelope(
-                    [], limit, False, offset=offset, paginated=True
-                )
+        self, parent_type: str, parent_id: str | UUID, order: str = 'name',
+        limit: int = 1000, offset: int = 0, *, display: str = 'all',
+    ) -> dict[str, Any]:
+        if (
+            (parent_type in ('organization', 'ungrouped_users') and str(parent_id) != self.org_id)
+            or (parent_type != 'organization' and display != 'all')
+        ):
+            return self._result_envelope([], limit, False, offset=offset, paginated=True)
+
+        if parent_type == 'organization' and display != 'users':
             ordered_groups = self.groups.order_by('name', 'org_id', 'id')
-            nodes = [self._ungrouped_group_node()] if offset == 0 else []
+            virtual = self._show_ungrouped()
+            nodes = [self._ungrouped_group_node(display == 'all')] if virtual and offset == 0 else []
             remaining = limit - len(nodes)
-            group_offset = max(offset - 1, 0)
+            group_offset = max(offset - int(virtual), 0)
             candidates = list(
                 ordered_groups[group_offset:group_offset + remaining + 1]
             )
             groups = candidates[:remaining]
             self._set_group_org_names(groups)
-            group_ids = [group.id for group in groups]
-            groups_with_users = set(
-                User.groups.through.objects.filter(
-                    usergroup_id__in=group_ids,
-                    user_id__in=self.users.values('id'),
-                ).values_list('usergroup_id', flat=True).distinct()
-            )
+            groups_with_users = set()
+            if display == 'all':
+                groups_with_users.update(
+                    User.groups.through.objects.filter(
+                        usergroup_id__in=[group.id for group in groups],
+                        user_id__in=self.users.values('id'),
+                    ).values_list('usergroup_id', flat=True).distinct()
+                )
             nodes.extend(
                 self._group_node(group, group.id in groups_with_users)
                 for group in groups
@@ -183,47 +196,51 @@ class UserGroupTree:
                 offset=offset, paginated=True,
             )
 
-        if parent_type == 'ungrouped_users':
-            if str(parent_id) != self.org_id:
-                return self._result_envelope(
-                    [], limit, False, offset=offset, paginated=True
-                )
-            queryset = self._ordered_users(self._ungrouped_users(), order)
-            candidates = list(queryset[offset:offset + limit + 1])
-            nodes = [
-                self._user_node(
-                    user, f'ungrouped_users:{self.org_id}',
-                    parent_type='ungrouped_users',
-                )
-                for user in candidates[:limit]
-            ]
-            return self._result_envelope(
-                nodes, limit, len(candidates) > limit,
-                offset=offset, paginated=True, matched_user_count=len(nodes),
-            )
-
-        group = self.groups.filter(id=parent_id).first()
-        if group is None:
-            return self._result_envelope(
-                [], limit, False, offset=offset, paginated=True
-            )
-        self._set_group_org_names([group])
-        queryset = self._ordered_users(
-            self.users.filter(groups__id=group.id).distinct(), order
-        )
-        candidates = list(
-            queryset[offset:offset + limit + 1]
-        )
-        users = candidates[:limit]
-        nodes = [self._user_node(user, group.id) for user in users]
+        if parent_type == 'organization':
+            users = self.users
+        elif parent_type == 'ungrouped_users':
+            users = self._ungrouped_users()
+            parent_id = f'ungrouped_users:{self.org_id}'
+        else:
+            group = self.groups.filter(id=parent_id).first()
+            if group is None:
+                return self._result_envelope([], limit, False, offset=offset, paginated=True)
+            users = self.users.filter(groups__id=group.id).distinct()
+            parent_id = group.id
+            parent_type = 'user_group'
+        queryset = self._ordered_users(users, order)
+        candidates = list(queryset[offset:offset + limit + 1])
+        nodes = [self._user_node(user, parent_id, parent_type) for user in candidates[:limit]]
         return self._result_envelope(
             nodes, limit, len(candidates) > limit,
             offset=offset, paginated=True,
             matched_user_count=len(nodes),
         )
 
-    def search(self, keyword, order='name', limit=1000):
+    def search(
+        self, keyword: str, order: str = 'name', limit: int = 1000, *, display: str = 'all',
+    ) -> dict[str, Any]:
         user_query = Q(name__icontains=keyword) | Q(username__icontains=keyword)
+        if display == 'users':
+            users = list(self._ordered_users(self.users.filter(user_query), order)[:limit + 1])
+            nodes = [self._organization_node(True)] if users else []
+            nodes.extend(self._user_node(user, self.org_id, 'organization') for user in users[:limit])
+            return self._result_envelope(
+                nodes, limit, len(users) > limit, matched_user_count=min(len(users), limit),
+            )
+
+        virtual = keyword.casefold() in str(UNGROUPED_LABEL).casefold() and self._show_ungrouped()
+        group_limit = limit - int(virtual)
+        matching_groups = self.groups.filter(name__icontains=keyword).order_by('name', 'org_id', 'id')
+        if display == 'groups':
+            matches = list(matching_groups[:group_limit + 1])
+            self._set_group_org_names(matches[:group_limit])
+            nodes = [self._organization_node(True)] if matches or virtual else []
+            if virtual:
+                nodes.append(self._ungrouped_group_node(False))
+            nodes.extend(self._group_node(group, False) for group in matches[:group_limit])
+            return self._result_envelope(nodes, limit, len(matches) > group_limit)
+
         current_group_ids = self.groups.values('id')
         primary_group = (
             User.groups.through.objects.filter(
@@ -244,20 +261,16 @@ class UserGroupTree:
         users_truncated = len(matched_user_candidates) > limit
         matched_users = matched_user_candidates[:limit]
 
-        matching_group_candidates = list(
-            self.groups.filter(name__icontains=keyword)
-            .order_by('name', 'org_id', 'id')
-            .values_list('id', flat=True)[:limit + 1]
-        )
-        groups_truncated = len(matching_group_candidates) > limit
-        matching_group_ids = matching_group_candidates[:limit]
+        matching_group_candidates = list(matching_groups.values_list('id', flat=True)[:group_limit + 1])
+        groups_truncated = len(matching_group_candidates) > group_limit
+        matching_group_ids = matching_group_candidates[:group_limit]
         matching_group_id_set = set(matching_group_ids)
         parent_group_ids = {
             user.tree_parent_group_id for user in matched_users
             if user.tree_parent_group_id is not None
         }
         result_group_ids = matching_group_id_set | parent_group_ids
-        if not result_group_ids and not matched_users:
+        if not result_group_ids and not matched_users and not virtual:
             return self._result_envelope([], limit, False)
 
         groups = list(
@@ -271,11 +284,11 @@ class UserGroupTree:
                 user_id__in=self.users.values('id'),
             ).values_list('usergroup_id', flat=True).distinct()
         )
-        users_by_id = {user.id: user for user in matched_users}
-        user_ids_by_group = defaultdict(list)
+        # Preserve the database collation used for ordered, paginated children.
+        users_by_group = defaultdict(list)
         for user in matched_users:
             if user.tree_parent_group_id is not None:
-                user_ids_by_group[user.tree_parent_group_id].append(user.id)
+                users_by_group[user.tree_parent_group_id].append(user)
 
         nodes = [self._organization_node(True)]
         visible_user_ids = set()
@@ -295,7 +308,7 @@ class UserGroupTree:
             if user.tree_parent_group_id is None
             or user.tree_parent_group_id not in resolved_parent_ids
         ]
-        if ungrouped_users:
+        if ungrouped_users or virtual:
             nodes.append(self._ungrouped_group_node())
             remaining -= 1
             visible_users = ungrouped_users[:remaining]
@@ -315,18 +328,11 @@ class UserGroupTree:
             if remaining == 0:
                 budget_truncated = True
                 break
-            user_ids = user_ids_by_group[group.id]
             nodes.append(
                 self._group_node(group, group.id in groups_with_users)
             )
             remaining -= 1
-            users = [users_by_id[user_id] for user_id in user_ids]
-            users.sort(
-                key=lambda user: (
-                    getattr(user, order) or '', user.name or '',
-                    user.username or '', str(user.id),
-                )
-            )
+            users = users_by_group[group.id]
             visible_users = users[:remaining]
             nodes.extend(
                 self._user_node(user, group.id) for user in visible_users

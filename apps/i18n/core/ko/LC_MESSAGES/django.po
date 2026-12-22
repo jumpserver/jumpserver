@@ -12435,9 +12435,10 @@ msgstr "사용자 그룹 이름"
 msgid "Include inherited permissions"
 msgstr "상속된 권한 포함"
 
-#: perms/filters.py:180 users/tree.py:107
+#: users/tree.py:15
+msgctxt "User tree"
 msgid "Ungrouped users"
-msgstr "그룹 없는 사용자"
+msgstr "그룹에 속하지 않은 사용자"
 
 #: perms/filters.py:183
 msgid "Is effective"

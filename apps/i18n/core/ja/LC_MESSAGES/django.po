@@ -12565,9 +12565,10 @@ msgstr "ユーザーグループ名"
 msgid "Include inherited permissions"
 msgstr "継承した権限を含める"
 
-#: perms/filters.py:180 users/tree.py:107
+#: users/tree.py:15
+msgctxt "User tree"
 msgid "Ungrouped users"
-msgstr "未分類のユーザー"
+msgstr "グループ未所属のユーザー"
 
 #: perms/filters.py:183
 msgid "Is effective"

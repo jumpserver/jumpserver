@@ -19,6 +19,7 @@ from rest_framework.status import HTTP_200_OK
 from accounts.serializers import AccountSerializer
 from accounts.tasks import push_accounts_to_assets_task, verify_accounts_connectivity_task
 from assets import serializers
+from assets.api.list_tree import AssetTreeListViewSet
 from assets.clickhouse import CLICKHOUSE_HTTP_PROTOCOL
 from assets.exceptions import NotSupportedTemporarilyError
 from assets.filters import IpInFilterBackend, NodeFilterBackend
@@ -33,7 +34,6 @@ from common.drf.filters import BaseFilterSet, AttrRulesFilterBackend
 from common.permissions import IsValidUser
 from common.utils import get_logger, is_uuid
 from orgs.mixins import generics
-from orgs.mixins.api import OrgBulkModelViewSet
 from orgs.utils import tmp_to_root_org
 from perms.models import AssetPermission
 from perms.utils import AssetPermissionPermAssetUtil, AssetPermissionUtil
@@ -207,7 +207,7 @@ class AssetFilterSet(BaseFilterSet):
         return queryset.exclude(Q(id__in=granted_assets) | Q(org_id__in=granted_orgs))
 
 
-class BaseAssetViewSet(OrgBulkModelViewSet):
+class BaseAssetViewSet(AssetTreeListViewSet):
     """
       API endpoint that allows Asset to be viewed or edited.
       """

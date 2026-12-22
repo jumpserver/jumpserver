@@ -1,10 +1,14 @@
+from typing import Any
+
 from django.utils.translation import gettext as _
 from rest_framework import serializers
 
 from assets.serializers.node import NodeTreeQuerySerializer
+from perms.utils.tree_metrics import DIRECT, EFFECTIVE, MAX_RESOURCES, TOTAL
 
 __all__ = [
     'PermissionTreeMetricsQuerySerializer',
+    'PermissionTreeMetricsResponseSerializer',
     'UserAuthorizationTreeQuerySerializer',
     'UserAssetTreeMetricsQuerySerializer',
 ]
@@ -21,9 +25,42 @@ class PermissionTreeMetricsQuerySerializer(serializers.Serializer):
     resources = PermissionTreeMetricItemSerializer(
         many=True, allow_empty=False
     )
-    metric = serializers.ChoiceField(choices=(
-        'permission_direct', 'permission_effective', 'direct', 'effective',
-    ))
+    metric = serializers.ChoiceField(required=False, choices=(DIRECT, EFFECTIVE, 'direct', 'effective'))
+    metrics = serializers.ListField(
+        child=serializers.ChoiceField(choices=(DIRECT, EFFECTIVE, TOTAL)),
+        allow_empty=False, max_length=3, required=False,
+    )
+    filters = serializers.DictField(required=False, default=dict)
+    fresh = serializers.BooleanField(default=False)
+
+    def validate_filters(self, filters: dict[str, Any]) -> dict[str, list[str]]:
+        # Match the list's query string, including repeated keys.
+        result = {}
+        for key, raw in filters.items():
+            if key in (
+                'limit', 'offset', 'page', 'order', 'ordering', 'format',
+                'permission_scope', 'permission_target', 'permission_target_id',
+            ):
+                continue
+            values = raw if isinstance(raw, list) else [raw]
+            if any(isinstance(value, (dict, list)) for value in values):
+                raise serializers.ValidationError(_('Invalid filter value.'))
+            result[key] = [
+                str(value).lower() if isinstance(value, bool) else str(value)
+                for value in values if value is not None
+            ]
+        return result
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if ('metric' in attrs) == ('metrics' in attrs):
+            raise serializers.ValidationError(_('Specify either metric or metrics.'))
+        if 'metrics' in attrs:
+            if len(attrs['resources']) > MAX_RESOURCES:
+                raise serializers.ValidationError({
+                    'resources': _('Select up to %s resources.') % MAX_RESOURCES,
+                })
+            attrs['metrics'] = list(dict.fromkeys(attrs['metrics']))
+        return attrs
 
     def to_internal_value(self, data):
         data = data.copy()
@@ -43,6 +80,17 @@ class PermissionTreeMetricsQuerySerializer(serializers.Serializer):
         if not result:
             raise serializers.ValidationError(_('This list may not be empty.'))
         return result
+
+
+class PermissionTreeMetricResultSerializer(PermissionTreeMetricItemSerializer):
+    count = serializers.IntegerField(min_value=0, required=False)
+    metrics = serializers.DictField(child=serializers.IntegerField(min_value=0), required=False)
+
+
+class PermissionTreeMetricsResponseSerializer(serializers.Serializer):
+    metric = serializers.CharField(required=False)
+    metrics = serializers.ListField(child=serializers.CharField(), required=False)
+    results = PermissionTreeMetricResultSerializer(many=True)
 
 
 class UserAssetTreeMetricItemSerializer(serializers.Serializer):
