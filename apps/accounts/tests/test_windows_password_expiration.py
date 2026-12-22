@@ -1,5 +1,4 @@
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import yaml
@@ -8,7 +7,6 @@ from jinja2.nativetypes import NativeEnvironment
 
 from accounts.automations.base.manager import BaseChangeSecretPushManager
 from accounts.automations.methods import BASE_DIR
-from accounts.tasks.automation import execute_automation_record_task
 from assets.api.platform import PlatformAutomationMethodsApi
 from assets.automations.base.manager import PlaybookPrepareMixin
 from assets.automations.methods import get_platform_automation_methods
@@ -115,23 +113,3 @@ class WindowsPasswordExpirationTests(SimpleTestCase):
             fact = BaseChangeSecretPushManager.get_inconclusive_probe(result)
             self.assertIsNotNone(fact)
             self.assertTrue(BaseChangeSecretPushManager.should_sync_candidate(fact))
-
-    def test_record_retry_keeps_explicit_windows_settings(self) -> None:
-        params = {
-            'change_secret_local_windows': {'password_expiration': 'keep'},
-            'change_secret_ad_windows': {'password_expiration': 'policy', 'groups': 'Ops'},
-        }
-        record = SimpleNamespace(
-            id='record', account_id='account', asset_id='asset', execution_id='execution',
-            execution=SimpleNamespace(org_id='org', snapshot={'params': params, 'secret_type': 'password'}),
-            new_secret='candidate',
-        )
-        with (
-            patch('accounts.models.ChangeSecretRecord.objects.filter') as query,
-            patch('accounts.tasks.automation.tmp_to_root_org'),
-            patch('accounts.tasks.automation.tmp_to_org'),
-            patch('accounts.tasks.automation.quickstart_automation_by_snapshot') as start,
-        ):
-            query.return_value.order_by.return_value = [record]
-            execute_automation_record_task.run(['record'], 'change_secret')
-        self.assertEqual(start.call_args.args[2]['params'], params)

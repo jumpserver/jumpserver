@@ -110,14 +110,9 @@ def execute_automation_record_task(record_ids: list[str], tp: str) -> None:
         assets = [str(r.asset_id) for r in group]
         accounts = [str(r.account_id) for r in group]
 
-        # Retry the original Windows policy, including an explicit "keep" override.
         params = snapshot.get('params')
-        windows_methods = ('change_secret_ad_windows', 'change_secret_local_windows')
         task_snapshot = {
-            'params': {
-                method: params[method] for method in windows_methods
-                if isinstance(params, dict) and method in params
-            },
+            'params': params if isinstance(params, dict) else {},
             'record_map': record_map,
             'secret': latest_rec.new_secret,
             'secret_type': snapshot.get('secret_type'),
