@@ -39,13 +39,33 @@ class WindowsPasswordExpirationTests(SimpleTestCase):
             with self.subTest(method=method['id']):
                 self.assertTrue(metadata[method['id']]['style']['merge_platform_params'])
                 field = metadata[method['id']]['children']['password_expiration']
+                self.assertEqual(field['label'], '密码过期策略')
                 self.assertEqual((field['type'], field['default']), ('choice', 'keep'))
-                policy = '遵循 AD 域策略' if 'windows_ad' in method['type'] else '遵循本地密码策略'
+                is_ad = 'windows_ad' in method['type']
                 self.assertEqual(field['choices'], [
                     {'value': 'keep', 'label': '保持原设置'},
-                    {'value': 'policy', 'label': policy},
-                    {'value': 'never', 'label': '永不过期'},
+                    {'value': 'policy', 'label': '遵循 AD 域策略' if is_ad else '遵循本地密码策略'},
+                    {'value': 'never', 'label': '密码永不过期'},
                 ])
+                help_text = field['style']['choice_help_text']
+                self.assertIn('新建账号使用系统默认设置', help_text['keep'])
+                self.assertIn('AD 域密码策略' if is_ad else 'Windows 本地密码策略', help_text['policy'])
+                self.assertIn('不受最长使用期限限制', help_text['never'])
+
+    def test_each_choice_has_localized_help_for_every_supported_language(self) -> None:
+        for method in self.methods:
+            directory = Path(method['dir'])
+            manifest = yaml.safe_load((directory / 'manifest.yml').read_text(encoding='utf-8'))
+            for language in ('zh', 'zh-hant', 'en', 'ja', 'es', 'ko', 'pt-br', 'ru', 'vi', 'fr'):
+                with self.subTest(method=method['id'], language=language):
+                    localized, = get_platform_automation_methods(directory, lang=language)
+                    field = next(f for f in localized['params'] if f['name'] == 'password_expiration')
+                    help_text = field['choice_help_text']
+                    self.assertEqual(set(help_text), {value for value, _ in field['choices']})
+                    translations = {entry.get(language) for entry in manifest['i18n'].values()}
+                    for value, label in field['choices']:
+                        self.assertIn(label, translations)
+                        self.assertIn(help_text[value], translations)
 
     def test_task_overrides_only_supplied_platform_options(self) -> None:
         manager = object.__new__(PlaybookPrepareMixin)

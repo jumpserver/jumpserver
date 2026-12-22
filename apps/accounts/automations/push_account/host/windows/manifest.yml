@@ -19,7 +19,11 @@ params:
     choices:
       - [keep, "{{ 'Keep current setting' | trans }}"]
       - [policy, "{{ 'Use local policy' | trans }}"]
-      - [never, "{{ 'Never expire' | trans }}"]
+      - [never, "{{ 'Password never expires' | trans }}"]
+    choice_help_text:
+      keep: "{{ 'Keep current setting help text' | trans }}"
+      policy: "{{ 'Use local policy help text' | trans }}"
+      never: "{{ 'Password never expires help text' | trans }}"
 
 i18n:
   Password expiration:
@@ -55,17 +59,50 @@ i18n:
     ru: Использовать локальную политику паролей
     vi: Áp dụng chính sách mật khẩu cục bộ
     fr: Appliquer la stratégie locale de mot de passe
-  Never expire:
-    zh: 永不过期
-    zh-hant: 永不到期
-    en: Never expire
-    ja: 無期限
-    es: No caducar nunca
-    ko: 만료 안 함
-    pt-br: Nunca expirar
-    ru: Без ограничения срока
-    vi: Không bao giờ hết hạn
-    fr: Ne jamais expirer
+  Password never expires:
+    zh: 密码永不过期
+    zh-hant: 密碼永不到期
+    en: Password never expires
+    ja: パスワードを無期限にする
+    es: La contraseña nunca caduca
+    ko: 비밀번호 만료 안 함
+    pt-br: A senha nunca expira
+    ru: Бессрочный пароль
+    vi: Mật khẩu không bao giờ hết hạn
+    fr: Le mot de passe n’expire jamais
+  Keep current setting help text:
+    zh: 已有账号保留原设置，新建账号使用系统默认设置。
+    zh-hant: 現有帳號保留原設定，新建帳號使用系統預設值。
+    en: Existing accounts keep their current setting. New accounts use the system default.
+    ja: 既存のアカウントは現在の設定を維持します。新しいアカウントにはシステムの既定値が適用されます。
+    es: Las cuentas existentes conservan su configuración. Las nuevas usan la configuración predeterminada del sistema.
+    ko: 기존 계정은 현재 설정을 유지합니다. 새 계정에는 시스템 기본값이 적용됩니다.
+    pt-br: As contas existentes mantêm a configuração atual. As novas contas usam a configuração padrão do sistema.
+    ru: Для существующих учётных записей сохраняется текущая настройка. Для новых используется системное значение по умолчанию.
+    vi: Tài khoản hiện có giữ nguyên cài đặt. Tài khoản mới dùng cài đặt mặc định của hệ thống.
+    fr: Les comptes existants conservent leur réglage actuel. Les nouveaux comptes utilisent le réglage par défaut du système.
+  Use local policy help text:
+    zh: 取消「密码永不过期」设置，密码有效期由 Windows 本地密码策略决定。
+    zh-hant: 取消「密碼永不到期」設定，密碼有效期限由 Windows 本機密碼原則決定。
+    en: Turns off “Password never expires”. The local Windows password policy determines the maximum password age.
+    ja: 「パスワードを無期限にする」をオフにします。パスワードの有効期間は Windows のローカルパスワードポリシーに従います。
+    es: Desactiva «La contraseña nunca caduca». La directiva local de Windows determina la vigencia máxima de la contraseña.
+    ko: ‘비밀번호 만료 안 함’을 해제합니다. 최대 비밀번호 사용 기간은 Windows 로컬 비밀번호 정책에 따라 결정됩니다.
+    pt-br: Desativa a opção “A senha nunca expira”. A política local do Windows define a validade máxima da senha.
+    ru: Отключает параметр «Бессрочный пароль». Максимальный срок действия пароля определяется локальной политикой Windows.
+    vi: Tắt tùy chọn “Mật khẩu không bao giờ hết hạn”. Chính sách mật khẩu cục bộ của Windows quy định thời hạn tối đa của mật khẩu.
+    fr: Désactive l’option « Le mot de passe n’expire jamais ». La stratégie locale de Windows détermine la durée de validité maximale du mot de passe.
+  Password never expires help text:
+    zh: 启用「密码永不过期」设置，密码不受最长使用期限限制。
+    zh-hant: 啟用「密碼永不到期」設定，密碼不受最長使用期限限制。
+    en: Turns on “Password never expires”. The maximum password age no longer applies to this account.
+    ja: 「パスワードを無期限にする」をオンにします。このアカウントにはパスワードの有効期間の上限が適用されません。
+    es: Activa «La contraseña nunca caduca». El límite de vigencia de la contraseña deja de aplicarse a esta cuenta.
+    ko: ‘비밀번호 만료 안 함’을 사용합니다. 이 계정에는 최대 비밀번호 사용 기간이 적용되지 않습니다.
+    pt-br: Ativa a opção “A senha nunca expira”. O prazo máximo de validade da senha deixa de se aplicar a esta conta.
+    ru: Включает параметр «Бессрочный пароль». Ограничение срока действия пароля для этой учётной записи не применяется.
+    vi: Bật tùy chọn “Mật khẩu không bao giờ hết hạn”. Giới hạn thời hạn mật khẩu không còn áp dụng cho tài khoản này.
+    fr: Active l’option « Le mot de passe n’expire jamais ». La durée de validité maximale du mot de passe ne s’applique plus à ce compte.
   Windows account push:
     zh: '使用 Ansible 模块 win_user 执行 Windows 账号推送'
     ja: 'Ansible win_user モジュールを使用して Windows アカウントをプッシュする'
