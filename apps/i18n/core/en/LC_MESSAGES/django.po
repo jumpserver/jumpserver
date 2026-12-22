@@ -495,7 +495,11 @@ msgstr "Account not found"
 msgid "This account belongs to an active credential policy rotation."
 msgstr "This account belongs to an active credential policy rotation."
 
-#: accounts/automations/base/manager.py:626
+#: accounts/automations/base/manager.py:646
+msgid "The password was verified, but the password expiration setting could not be confirmed."
+msgstr "The password was verified, but the password expiration setting could not be confirmed."
+
+#: accounts/automations/base/manager.py:650
 #, python-format
 msgid ""
 "The remote secret may have changed, but the independent credential "
@@ -3797,13 +3801,9 @@ msgstr "SSH Key Change Method"
 msgid "Notification before execution"
 msgstr "Pre-execution Notification"
 
-#: accounts/serializers/automations/change_secret.py:143
-msgid ""
-"Secret parameter settings, currently only effective for assets of the host "
-"type."
-msgstr ""
-"Parameter settings are currently only valid for AIX, LINUX, and UNIX asset "
-"types."
+#: accounts/serializers/automations/change_secret.py:140
+msgid "Available parameters depend on the automation methods of the selected assets."
+msgstr "Available parameters depend on the automation methods of the selected assets."
 
 #: accounts/serializers/automations/change_secret.py:168
 msgid "* Please enter the correct password length"

@@ -79,7 +79,7 @@ def record_task_activity_callback(self, record_ids, *args, **kwargs):
         """When manually executing password change records, this task is used"""
     )
 )
-def execute_automation_record_task(record_ids, tp):
+def execute_automation_record_task(record_ids: list[str], tp: str) -> None:
     from accounts.models import ChangeSecretRecord
     task_name = gettext_noop('Execute automation record')
 
@@ -110,8 +110,14 @@ def execute_automation_record_task(record_ids, tp):
         assets = [str(r.asset_id) for r in group]
         accounts = [str(r.account_id) for r in group]
 
+        # Retry the original Windows policy, including an explicit "keep" override.
+        params = snapshot.get('params')
+        windows_methods = ('change_secret_ad_windows', 'change_secret_local_windows')
         task_snapshot = {
-            'params': {},
+            'params': {
+                method: params[method] for method in windows_methods
+                if isinstance(params, dict) and method in params
+            },
             'record_map': record_map,
             'secret': latest_rec.new_secret,
             'secret_type': snapshot.get('secret_type'),

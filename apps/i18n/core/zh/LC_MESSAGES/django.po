@@ -487,7 +487,11 @@ msgstr "账号未找到"
 msgid "This account belongs to an active credential policy rotation."
 msgstr "该账号属于进行中的凭据策略轮换。"
 
-#: accounts/automations/base/manager.py:626
+#: accounts/automations/base/manager.py:646
+msgid "The password was verified, but the password expiration setting could not be confirmed."
+msgstr "密码验证通过，但未能确认密码过期设置是否生效。"
+
+#: accounts/automations/base/manager.py:650
 #, python-format
 msgid ""
 "The remote secret may have changed, but the independent credential "
@@ -3735,11 +3739,9 @@ msgstr "SSH 密钥更改方式"
 msgid "Notification before execution"
 msgstr "执行前通知"
 
-#: accounts/serializers/automations/change_secret.py:143
-msgid ""
-"Secret parameter settings, currently only effective for assets of the host "
-"type."
-msgstr "参数设置，目前只对 AIX LINUX UNIX 类型的资产有效。"
+#: accounts/serializers/automations/change_secret.py:140
+msgid "Available parameters depend on the automation methods of the selected assets."
+msgstr "可用参数取决于所选资产的自动化方式。"
 
 #: accounts/serializers/automations/change_secret.py:168
 msgid "* Please enter the correct password length"

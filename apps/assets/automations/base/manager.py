@@ -454,7 +454,8 @@ class PlaybookPrepareMixin:
         method_params = "{}_params".format(method_type)
         method_id = getattr(automation, method_attr)
         automation_params = getattr(automation, method_params)
-        serializer = automation_params_serializer(self.method_id_meta_mapper[method_id])
+        method = self.method_id_meta_mapper[method_id]
+        serializer = automation_params_serializer(method)
 
         if serializer is None:
             return {}
@@ -462,6 +463,11 @@ class PlaybookPrepareMixin:
         data = self.params.get(method_id)
         if not data:
             data = automation_params.get(method_id, {})
+        elif method.get('merge_platform_params') and isinstance(data, dict):
+            # A task can override just one option without resetting other platform settings.
+            defaults = automation_params.get(method_id)
+            if isinstance(defaults, dict):
+                data = {**defaults, **data}
         params = serializer(data).data
 
         # JSON inventory cannot preserve Ansible unsafe wrappers. Escape after

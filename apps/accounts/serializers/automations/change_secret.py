@@ -137,7 +137,7 @@ class ChangeSecretAutomationSerializer(AuthValidateMixin, BaseAutomationSerializ
             'accounts': {'required': True, 'help_text': _('Please enter your account username')},
             'pre_recipients': {'help_text': _("Notification before execution")},
             'params': {'help_text': _(
-                "Secret parameter settings, currently only effective for assets of the host type."
+                "Available parameters depend on the automation methods of the selected assets."
             )},
         }}
 

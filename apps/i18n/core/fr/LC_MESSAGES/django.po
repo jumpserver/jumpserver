@@ -502,7 +502,11 @@ msgid "This account belongs to an active credential policy rotation."
 msgstr ""
 "Ce compte participe à une rotation de politique d’identifiants en cours."
 
-#: accounts/automations/base/manager.py:626
+#: accounts/automations/base/manager.py:646
+msgid "The password was verified, but the password expiration setting could not be confirmed."
+msgstr "Le mot de passe a été vérifié, mais son paramètre d’expiration n’a pas pu être confirmé."
+
+#: accounts/automations/base/manager.py:650
 #, python-format
 msgid ""
 "The remote secret may have changed, but the independent credential "
@@ -3903,13 +3907,9 @@ msgstr "Stratégie de clé SSH"
 msgid "Notification before execution"
 msgstr "Notification avant exécution"
 
-#: accounts/serializers/automations/change_secret.py:143
-msgid ""
-"Secret parameter settings, currently only effective for assets of the host "
-"type."
-msgstr ""
-"Paramètres du secret, actuellement effectifs uniquement pour les actifs de "
-"type hôte."
+#: accounts/serializers/automations/change_secret.py:140
+msgid "Available parameters depend on the automation methods of the selected assets."
+msgstr "Les paramètres disponibles dépendent des méthodes d’automatisation des actifs sélectionnés."
 
 #: accounts/serializers/automations/change_secret.py:168
 msgid "* Please enter the correct password length"
