@@ -1,9 +1,12 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.db.models import Q, QuerySet
 from django.db.models.functions import Lower
 from django.utils import timezone
 from django.utils.translation import gettext, gettext_lazy as _
 from django_filters import rest_framework as filters
+from rest_framework.exceptions import ValidationError
 
 from common.drf.filters import BaseFilterSet
 from common.utils import is_uuid, text_hmac_sha256
@@ -119,12 +122,16 @@ class UserFilter(BaseFilterSet):
         q = Q(id__in=admins_ids) | Q(id__in=users_ids) | Q(**{f'{key}__isnull': True})
         return queryset.filter(q)
 
-    def filter_long_time(self, queryset, name, value):
+    def filter_long_time(self, queryset: QuerySet[User], name: str, value: bool) -> QuerySet[User]:
         if not value:
             return queryset
 
-        no_login_days = self.request.GET.get('no_login_days', 30)
-        cutoff_time = timezone.now() - timezone.timedelta(days=int(no_login_days))
+        raw_days = self.request.GET.get('no_login_days', 30) if self.request else 30
+        try:
+            no_login_days = max(int(raw_days), 0)
+            cutoff_time = timezone.now() - timedelta(days=no_login_days)
+        except (TypeError, ValueError, OverflowError):
+            raise ValidationError({'no_login_days': [_('A valid integer is required.')]}) from None
 
         return queryset.filter(
             Q(last_login__lt=cutoff_time) |

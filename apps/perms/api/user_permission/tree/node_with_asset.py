@@ -1,9 +1,13 @@
 import abc
+from typing import Any
 
 from django.conf import settings
 from django.db.models import F, Value, CharField
 from django.utils.functional import cached_property
+from django.utils.translation import gettext_lazy as _
+from rest_framework.exceptions import ValidationError
 from rest_framework.generics import ListAPIView
+from rest_framework.request import Request
 from rest_framework.response import Response
 from common.utils.http import is_true
 
@@ -35,8 +39,11 @@ class BaseUserNodeWithAssetAsTreeApi(
     def get_asset_custom_value_user(self):
         return self.user
 
-    def list(self, request, *args, **kwargs):
-        offset = int(request.query_params.get('offset', 0))
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        try:
+            offset = max(int(request.query_params.get('offset', 0)), 0)
+        except (TypeError, ValueError):
+            raise ValidationError({'offset': [_('A valid integer is required.')]}) from None
         page_assets = self.get_page_assets()
 
         if not offset:
