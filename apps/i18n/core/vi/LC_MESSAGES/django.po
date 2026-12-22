@@ -24575,3 +24575,11 @@ msgstr "Có thể phê duyệt"
 #: ops/serializers/workspace_asset.py
 msgid "The request is pending and the current user may process it"
 msgstr "Yêu cầu đang chờ duyệt và người dùng hiện tại có thể xử lý"
+
+#: ops/workspace_notifications.py
+msgid "Open asset approvals"
+msgstr "Mở phê duyệt tài sản"
+
+#: ops/workspace_notifications.py
+msgid "Open the job"
+msgstr "Mở tác vụ"

@@ -24167,3 +24167,11 @@ msgstr "승인 가능"
 #: ops/serializers/workspace_asset.py
 msgid "The request is pending and the current user may process it"
 msgstr "신청이 승인 대기 중이며 현재 사용자가 처리할 수 있습니다"
+
+#: ops/workspace_notifications.py
+msgid "Open asset approvals"
+msgstr "자산 승인 열기"
+
+#: ops/workspace_notifications.py
+msgid "Open the job"
+msgstr "작업 열기"

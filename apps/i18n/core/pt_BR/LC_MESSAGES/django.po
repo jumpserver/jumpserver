@@ -24831,3 +24831,11 @@ msgstr "Pode aprovar"
 #: ops/serializers/workspace_asset.py
 msgid "The request is pending and the current user may process it"
 msgstr "A solicitação está pendente e o usuário atual pode processá-la"
+
+#: ops/workspace_notifications.py
+msgid "Open asset approvals"
+msgstr "Abrir aprovações de ativos"
+
+#: ops/workspace_notifications.py
+msgid "Open the job"
+msgstr "Abrir a tarefa"

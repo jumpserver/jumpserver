@@ -24413,3 +24413,11 @@ msgstr "承認可能"
 #: ops/serializers/workspace_asset.py
 msgid "The request is pending and the current user may process it"
 msgstr "申請が承認待ちで、現在のユーザーが処理できます"
+
+#: ops/workspace_notifications.py
+msgid "Open asset approvals"
+msgstr "資産承認を開く"
+
+#: ops/workspace_notifications.py
+msgid "Open the job"
+msgstr "ジョブを開く"

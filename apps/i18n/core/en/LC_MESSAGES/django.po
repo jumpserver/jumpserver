@@ -24418,3 +24418,11 @@ msgstr "Can approve"
 #: ops/serializers/workspace_asset.py
 msgid "The request is pending and the current user may process it"
 msgstr "The request is pending and the current user may process it"
+
+#: ops/workspace_notifications.py
+msgid "Open asset approvals"
+msgstr "Open asset approvals"
+
+#: ops/workspace_notifications.py
+msgid "Open the job"
+msgstr "Open the job"

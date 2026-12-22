@@ -2,6 +2,7 @@ from datetime import timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
+from django.test import override_settings
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
@@ -473,3 +474,25 @@ class ApproverTests(WorkspaceAssetTestCase):
         )
 
         self.assertEqual(response.status_code, 400, response.content)
+
+
+class MessageLinkTests(WorkspaceAssetTestCase):
+    @override_settings(SITE_URL='https://jms.example.com')
+    def test_messages_link_to_job_center_pages(self) -> None:
+        from ops.models import Job
+        from ops.workspace_notifications import JobSchedulePausedMsg, WorkspaceAssetRequestPendingMsg
+
+        request = self.make_request([self.web])
+        html = WorkspaceAssetRequestPendingMsg(self.admin, request).get_html_msg()['message']
+        self.assertIn(f'https://jms.example.com/ui/#/workbench/ops?tab=approvals&amp;oid={self.org.id}', html)
+
+        job = Job.objects.create(name='paused-job', instant=False, args='echo 1', module='shell', workspace=self.team)
+        html = JobSchedulePausedMsg(self.bob, job, 'no owner').get_html_msg()['message']
+        self.assertIn(f'https://jms.example.com/ui/#/workbench/ops/w/{self.team.id}/job/{job.id}?oid={self.org.id}', html)
+
+    @override_settings(SITE_URL='')
+    def test_messages_have_no_link_without_site_url(self) -> None:
+        from ops.workspace_notifications import WorkspaceAssetRequestPendingMsg
+
+        html = WorkspaceAssetRequestPendingMsg(self.admin, self.make_request([self.web])).get_html_msg()['message']
+        self.assertNotIn('<a ', html)

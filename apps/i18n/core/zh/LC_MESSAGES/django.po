@@ -23887,3 +23887,11 @@ msgstr "可审批"
 #: ops/serializers/workspace_asset.py
 msgid "The request is pending and the current user may process it"
 msgstr "申请待审批，且当前用户可以处理"
+
+#: ops/workspace_notifications.py
+msgid "Open asset approvals"
+msgstr "打开资产审批"
+
+#: ops/workspace_notifications.py
+msgid "Open the job"
+msgstr "打开作业"

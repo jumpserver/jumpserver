@@ -10,6 +10,7 @@ from django.utils.html import format_html, format_html_join
 from django.utils.translation import gettext
 
 from notifications.backends import BACKEND
+from notifications.webhooks.emit import ui_url
 from notifications.models import UserMsgSubscription
 from notifications.notifications import UserMessage, publish_task
 from users.utils import activate_user_language
@@ -21,6 +22,12 @@ if TYPE_CHECKING:
 __all__ = ['WorkspaceAssetRequestPendingMsg', 'WorkspaceAssetRequestProcessedMsg', 'JobSchedulePausedMsg']
 
 MAX_LISTED_ASSETS = 20
+
+
+def link_html(path: str, org_id: str, text: str) -> str:
+    """A link to a job center page, or nothing when the site URL is not configured."""
+    url = ui_url(path, org_id)
+    return format_html('<p><a href="{}">{}</a></p>', url, text) if url else ''
 
 
 class WorkspaceSiteMessage(UserMessage):
@@ -60,10 +67,11 @@ class WorkspaceAssetRequestPendingMsg(WorkspaceSiteMessage):
             'workspace': self.request.workspace,
         }
         message = format_html(
-            '<p>{}</p>{}<p>{}</p>',
+            '<p>{}</p>{}<p>{}</p>{}',
             gettext('A member requested assets for a team workspace.'),
             request_details(self.request),
             gettext('Approve or reject it in Job center > Asset approvals.'),
+            link_html('/workbench/ops?tab=approvals', self.request.workspace.org_id, gettext('Open asset approvals')),
         )
         return {'subject': subject, 'message': message}
 
@@ -123,10 +131,13 @@ class JobSchedulePausedMsg(WorkspaceSiteMessage):
             (gettext('Reason'), self.reason),
         ]
         message = format_html(
-            '<p>{}</p><p>{}</p><p>{}</p>',
+            '<p>{}</p><p>{}</p><p>{}</p>{}',
             gettext('The schedule of a job was paused because its next run could not start.'),
             format_html_join('', '{}: {}<br/>', rows),
             gettext('Fix the owner or the run identity of the job, then enable the schedule again.'),
+            link_html(
+                f'/workbench/ops/w/{job.workspace_id or "personal"}/job/{job.id}', job.org_id, gettext('Open the job'),
+            ),
         )
         return {'subject': subject, 'message': message}
 
