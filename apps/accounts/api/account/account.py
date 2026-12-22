@@ -76,6 +76,12 @@ class AccountViewSet(OrgBulkModelViewSet):
         queryset = asset.all_accounts.all()
         return queryset
 
+    def limit_queryset_if_no_page(self, queryset):
+        # Break ties after the ordering filter runs and before the first slice.
+        if self.action == 'list':
+            queryset = queryset.order_by(*queryset.query.order_by, 'id')
+        return super().limit_queryset_if_no_page(queryset)
+
     @action(methods=['post'], detail=False, url_path='tree-metrics',
             serializer_class=serializers.AccountTreeMetricsQuerySerializer)
     def tree_metrics(self, request):
