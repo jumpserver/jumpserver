@@ -25035,3 +25035,35 @@ msgstr "La planification d'une tâche a été suspendue car sa prochaine exécut
 #: ops/workspace_notifications.py
 msgid "Fix the owner or the run identity of the job, then enable the schedule again."
 msgstr "Corrigez le propriétaire ou l'identité d'exécution de la tâche, puis réactivez la planification."
+
+#: ops/models/library.py
+msgid "Source workspace"
+msgstr "Espace de travail source"
+
+#: ops/models/library.py
+msgid "Publisher"
+msgstr "Éditeur"
+
+#: ops/models/library.py
+msgid "Copies"
+msgstr "Copies"
+
+#: ops/models/library.py
+msgid "Template market item"
+msgstr "Élément du marché de modèles"
+
+#: ops/library.py
+msgid "The playbook files are missing"
+msgstr "Les fichiers du playbook sont introuvables"
+
+#: ops/library.py
+msgid "A template with this name is already in the market"
+msgstr "Un modèle portant ce nom existe déjà sur le marché"
+
+#: ops/api/library.py
+msgid "You cannot read this template"
+msgstr "Vous ne pouvez pas lire ce modèle"
+
+#: ops/serializers/library.py
+msgid "Name in the workspace. Defaults to the template name."
+msgstr "Nom dans l'espace de travail. Par défaut, le nom du modèle."

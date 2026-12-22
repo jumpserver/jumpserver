@@ -24954,3 +24954,35 @@ msgstr "La programación de un trabajo se pausó porque su próxima ejecución n
 #: ops/workspace_notifications.py
 msgid "Fix the owner or the run identity of the job, then enable the schedule again."
 msgstr "Corrija el propietario o la identidad de ejecución del trabajo y vuelva a habilitar la programación."
+
+#: ops/models/library.py
+msgid "Source workspace"
+msgstr "Espacio de trabajo de origen"
+
+#: ops/models/library.py
+msgid "Publisher"
+msgstr "Publicador"
+
+#: ops/models/library.py
+msgid "Copies"
+msgstr "Copias"
+
+#: ops/models/library.py
+msgid "Template market item"
+msgstr "Elemento del mercado de plantillas"
+
+#: ops/library.py
+msgid "The playbook files are missing"
+msgstr "Faltan los archivos del playbook"
+
+#: ops/library.py
+msgid "A template with this name is already in the market"
+msgstr "Ya hay una plantilla con este nombre en el mercado"
+
+#: ops/api/library.py
+msgid "You cannot read this template"
+msgstr "No puede leer esta plantilla"
+
+#: ops/serializers/library.py
+msgid "Name in the workspace. Defaults to the template name."
+msgstr "Nombre en el espacio de trabajo. Por defecto, el nombre de la plantilla."

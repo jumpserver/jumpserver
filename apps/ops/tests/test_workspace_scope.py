@@ -87,19 +87,18 @@ class AdHocScopeTests(WorkspaceScopeTestCase):
         self.use(self.carol, self.team, ADHOC_PERMS)
         self.assertEqual(self.client.get(self.url).status_code, 404)
 
-    def test_personal_workspace_keeps_legacy_visibility(self) -> None:
+    def test_personal_workspace_shows_own_unmigrated_templates(self) -> None:
         team = AdHoc.objects.create(name='team', args='id', creator=self.alice, workspace=self.team)
         mine = AdHoc.objects.create(name='mine', args='id', creator=self.alice, scope=Scope.private)
+        # Public templates are shared through the template market, not here.
         public = AdHoc.objects.create(name='public', args='id', creator=self.carol, scope=Scope.public)
-        private = AdHoc.objects.create(name='private', args='id', creator=self.carol, scope=Scope.private)
 
         self.use(self.alice, perms=ADHOC_PERMS)
         ids = {a['id'] for a in self.client.get(self.url).data}
-        self.assertEqual(ids, {str(mine.id), str(public.id)})
+        self.assertEqual(ids, {str(mine.id)})
         self.assertNotIn(str(team.id), ids)
-        self.assertNotIn(str(private.id), ids)
-        response = self.client.patch(f'{self.url}{public.id}/', {'args': 'rm'}, format='json')
-        self.assertEqual(response.status_code, 403)
+        response = self.client.get(f'{self.url}{public.id}/')
+        self.assertEqual(response.status_code, 404)
 
 
 class PlaybookScopeTests(WorkspaceScopeTestCase):

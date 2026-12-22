@@ -24774,3 +24774,35 @@ msgstr "O agendamento de uma tarefa foi pausado porque sua próxima execução n
 #: ops/workspace_notifications.py
 msgid "Fix the owner or the run identity of the job, then enable the schedule again."
 msgstr "Corrija o proprietário ou a identidade de execução da tarefa e ative o agendamento novamente."
+
+#: ops/models/library.py
+msgid "Source workspace"
+msgstr "Espaço de trabalho de origem"
+
+#: ops/models/library.py
+msgid "Publisher"
+msgstr "Publicador"
+
+#: ops/models/library.py
+msgid "Copies"
+msgstr "Cópias"
+
+#: ops/models/library.py
+msgid "Template market item"
+msgstr "Item do mercado de modelos"
+
+#: ops/library.py
+msgid "The playbook files are missing"
+msgstr "Os arquivos do playbook estão ausentes"
+
+#: ops/library.py
+msgid "A template with this name is already in the market"
+msgstr "Já existe um modelo com este nome no mercado"
+
+#: ops/api/library.py
+msgid "You cannot read this template"
+msgstr "Você não pode ler este modelo"
+
+#: ops/serializers/library.py
+msgid "Name in the workspace. Defaults to the template name."
+msgstr "Nome no espaço de trabalho. Por padrão, o nome do modelo."

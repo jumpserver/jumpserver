@@ -27,6 +27,7 @@ bulk_router.register(
     r'workspace-asset-auto-approval-rules', api.WorkspaceAssetAutoApprovalRuleViewSet,
     'workspace-asset-auto-approval-rule',
 )
+router.register(r'library-items', api.LibraryItemViewSet, 'library-item')
 router.register(r'chen-favorites', api.ChenFavoriteViewSet, 'chen-favorite')
 router.register(r'celery/period-tasks', api.CeleryPeriodTaskViewSet, 'celery-period-task')
 

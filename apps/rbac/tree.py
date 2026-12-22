@@ -140,6 +140,7 @@ special_pid_mapper = {
     'ops.workspaceassetgrant': 'operation_center',
     'ops.workspaceassetrequest': 'operation_center',
     'ops.workspaceassetautoapprovalrule': 'operation_center',
+    'ops.libraryitem': 'operation_center',
     "rbac.view_console": "view_console",
     "rbac.view_audit": "view_audit",
     "rbac.view_usercredential": "view_audit",

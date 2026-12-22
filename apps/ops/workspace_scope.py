@@ -1,9 +1,8 @@
 """Scope job center resources (jobs, ad hoc templates, playbooks) by workspace.
 
 A request works in one workspace (`X-JMS-WORKSPACE`, default: personal).
-Resources created before workspaces existed have no workspace; they keep
-their old visibility (creator, plus public templates) inside the personal
-workspace until they are migrated.
+Resources without a workspace (left over by the migration, e.g. without a
+creator) are only visible to their creator in the personal workspace.
 """
 from typing import TYPE_CHECKING, Any, cast
 
@@ -15,7 +14,7 @@ from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
 
 from common.permissions import IsValidUser
-from ops.const import Scope, WorkspaceAction
+from ops.const import WorkspaceAction
 from ops.models import Job, JobExecution, Workspace
 from ops.workspace import check_quick_run_perm, check_workspace_perm, get_request_workspace, has_workspace_perm
 from orgs.utils import current_org
@@ -30,14 +29,11 @@ __all__ = [
 ]
 
 
-def workspace_scope_q(workspace: Workspace, user: 'User', *, legacy_public: bool = False) -> Q:
-    """Resources visible in the workspace."""
+def workspace_scope_q(workspace: Workspace, user: 'User') -> Q:
+    """Resources visible in the workspace (plus the user's own unmigrated ones in the personal workspace)."""
     q = Q(workspace=workspace)
     if workspace.is_personal:
-        legacy = Q(creator=user)
-        if legacy_public:
-            legacy |= Q(scope=Scope.public)
-        q |= Q(workspace__isnull=True) & legacy
+        q |= Q(workspace__isnull=True, creator=user)
     return q
 
 
@@ -51,11 +47,9 @@ def has_resource_perm(obj: Model, user: 'User', action: str) -> bool:
     workspace = get_object_workspace(obj)
     if workspace is not None:
         return has_workspace_perm(workspace, user, action)
-    # Resources without a workspace keep the old rules: the creator (or a
-    # superuser) may change them, public templates are readable by everyone.
-    if getattr(obj, 'creator_id', None) == user.id or user.is_superuser:
-        return True
-    return action == WorkspaceAction.view and getattr(obj, 'scope', None) == Scope.public
+    # Resources without a workspace belong to their creator (superusers keep access).
+    # Public templates are shared through the template market instead.
+    return getattr(obj, 'creator_id', None) == user.id or user.is_superuser
 
 
 class WorkspaceResourcePermission(IsValidUser):

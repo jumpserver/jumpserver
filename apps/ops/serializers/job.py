@@ -73,7 +73,7 @@ class JobSerializer(
         workspace = attrs.get('workspace') or (instance.workspace if instance and instance.workspace_id else None)
         if not isinstance(workspace, Workspace):
             return
-        visible = workspace_scope_q(workspace, self.get_workspace_user(), legacy_public=True)
+        visible = workspace_scope_q(workspace, self.get_workspace_user())
         if not Playbook.objects.filter(visible, id=playbook.id).exists():
             raise serializers.ValidationError({'playbook': _('The playbook is not in this workspace')})
 

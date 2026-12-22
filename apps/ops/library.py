@@ -1,0 +1,106 @@
+"""The template market: publish snapshots of templates and copy them into workspaces."""
+import os
+import shutil
+from typing import TYPE_CHECKING, Any
+
+from django.db.models import F, Model, QuerySet
+from django.utils.translation import gettext_lazy as _
+from rest_framework.exceptions import ValidationError
+
+from ops.const import LibraryResourceType, Scope
+from ops.models import AdHoc, LibraryItem, Playbook, Variable, Workspace
+
+if TYPE_CHECKING:
+    from users.models import User
+
+__all__ = ['publish_library_item', 'copy_library_item', 'snapshot_variables', 'copy_tree']
+
+VARIABLE_FIELDS = ('name', 'var_name', 'default_value', 'type', 'tips', 'required', 'extra_args')
+
+
+def snapshot_variables(variables: 'QuerySet[Variable]') -> list[dict[str, Any]]:
+    return [{field: getattr(v, field) for field in VARIABLE_FIELDS} for v in variables.order_by('date_created')]
+
+
+def create_variables(items: list[dict[str, Any]], creator: 'User', **parent: Model) -> None:
+    Variable.objects.bulk_create([
+        Variable(creator=creator, **{k: v for k, v in item.items() if k in VARIABLE_FIELDS}, **parent)
+        for item in items
+    ])
+
+
+def copy_tree(src: str, dest: str) -> None:
+    """Copy a playbook directory, refusing symlinks."""
+    if os.path.islink(src) or not os.path.isdir(src):
+        raise ValidationError(_('The playbook files are missing'))
+
+    def reject_symlinks(directory: str, names: list[str]) -> list[str]:
+        if any(os.path.islink(os.path.join(directory, name)) for name in names):
+            raise ValidationError(_('Invalid file path'))
+        return []
+
+    try:
+        shutil.copytree(src, dest, ignore=reject_symlinks)
+    except Exception:
+        if os.path.isdir(dest) and not os.path.islink(dest):
+            shutil.rmtree(dest)
+        raise
+
+
+def check_library_name(resource_type: str, name: str) -> None:
+    if LibraryItem.objects.filter(resource_type=resource_type, name=name).exists():
+        raise ValidationError({'name': _('A template with this name is already in the market')})
+
+
+def publish_library_item(
+        resource: AdHoc | Playbook, *, publisher: 'User', name: str = '', comment: str = '',
+) -> LibraryItem:
+    resource_type = LibraryResourceType.adhoc if isinstance(resource, AdHoc) else LibraryResourceType.playbook
+    name = name or resource.name or ''
+    check_library_name(resource_type, name)
+    variables = snapshot_variables(Variable.objects.filter(**{resource_type: resource}))
+    if isinstance(resource, AdHoc):
+        content = {'module': resource.module, 'args': resource.args, 'variables': variables}
+    else:
+        content = {'variables': variables}
+    item = LibraryItem.objects.create(
+        name=name, resource_type=resource_type, comment=comment or resource.comment or '',
+        content=content, source_workspace_id=getattr(resource, 'workspace_id', None), source_id=resource.id,
+        publisher=publisher, created_by=str(publisher), updated_by=str(publisher),
+    )
+    if isinstance(resource, Playbook):
+        try:
+            copy_tree(resource.work_dir, item.work_dir)
+        except Exception:
+            item.delete()
+            raise
+    return item
+
+
+def copy_library_item(item: LibraryItem, workspace: Workspace, user: 'User', name: str = '') -> AdHoc | Playbook:
+    name = name or item.name
+    content = item.content or {}
+    variables = content.get('variables', [])
+    common = {
+        'name': name, 'comment': item.comment[:1024], 'creator': user, 'workspace': workspace,
+        'scope': Scope.private, 'created_by': str(user), 'updated_by': str(user),
+    }
+    if item.resource_type == LibraryResourceType.adhoc:
+        if AdHoc.objects.filter(workspace=workspace, name=name).exists():
+            raise ValidationError({'name': _('This name already exists in the workspace')})
+        resource: AdHoc | Playbook = AdHoc.objects.create(
+            module=content.get('module', 'shell'), args=content.get('args', ''), **common,
+        )
+        create_variables(variables, user, adhoc=resource)
+    else:
+        if Playbook.objects.filter(workspace=workspace, name=name).exists():
+            raise ValidationError({'name': _('This name already exists in the workspace')})
+        resource = Playbook.objects.create(**common)
+        try:
+            copy_tree(item.work_dir, resource.work_dir)
+        except Exception:
+            resource.delete()
+            raise
+        create_variables(variables, user, playbook=resource)
+    LibraryItem.objects.filter(id=item.id).update(copies=F('copies') + 1)
+    return resource

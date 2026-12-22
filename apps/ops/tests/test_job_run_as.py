@@ -99,7 +99,7 @@ class JobRunIdentityAPITests(JobRunAsTestCase):
 class ScheduledRunTests(JobRunAsTestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.run = self.enterContext(patch('ops.job_execution._run_ops_job_execution'))
+        self.start_execution = self.enterContext(patch('ops.job_execution._run_ops_job_execution'))
 
     def last_execution(self, job: Job) -> JobExecution:
         return JobExecution.objects.filter(job=job).latest('date_created')
@@ -109,7 +109,7 @@ class ScheduledRunTests(JobRunAsTestCase):
         run_scheduled_job(job.id)
         execution = self.last_execution(job)
         self.assertEqual((execution.creator, execution.trigger), (self.dave, JobTrigger.scheduled))
-        self.run.assert_called_once()
+        self.start_execution.assert_called_once()
 
     def test_system_mode_runs_without_a_user(self) -> None:
         job = self.make_scheduled_job(self.alice, self.team, run_as=JobRunAs.system)
@@ -118,7 +118,7 @@ class ScheduledRunTests(JobRunAsTestCase):
         self.assertIsNone(execution.creator)
         self.assertIn('System', execution.creator_display or '')
         self.assertEqual(execution.gather_static_variables()['jms_username'], '')
-        self.run.assert_called_once()
+        self.start_execution.assert_called_once()
 
     def test_legacy_jobs_run_as_their_creator(self) -> None:
         job = self.make_scheduled_job(self.carol, None, owner=None)
@@ -152,7 +152,7 @@ class ScheduledRunTests(JobRunAsTestCase):
         run_scheduled_job(job.id)
         self.assertFalse(JobExecution.objects.filter(job=job).exists())
         self.assertFalse(self.refresh(job).is_periodic)
-        self.run.assert_not_called()
+        self.start_execution.assert_not_called()
 
     def test_disabling_the_owner_pauses_the_schedule(self) -> None:
         job = self.make_scheduled_job(self.carol, Workspace.objects.get_or_create_personal(self.carol))

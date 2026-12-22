@@ -24110,3 +24110,35 @@ msgstr "다음 실행을 시작할 수 없어 작업 예약이 일시 중지되�
 #: ops/workspace_notifications.py
 msgid "Fix the owner or the run identity of the job, then enable the schedule again."
 msgstr "작업의 소유자 또는 실행 신원을 수정한 후 예약을 다시 활성화하세요."
+
+#: ops/models/library.py
+msgid "Source workspace"
+msgstr "원본 워크스페이스"
+
+#: ops/models/library.py
+msgid "Publisher"
+msgstr "게시자"
+
+#: ops/models/library.py
+msgid "Copies"
+msgstr "복사 횟수"
+
+#: ops/models/library.py
+msgid "Template market item"
+msgstr "템플릿 마켓 항목"
+
+#: ops/library.py
+msgid "The playbook files are missing"
+msgstr "Playbook 파일이 없습니다"
+
+#: ops/library.py
+msgid "A template with this name is already in the market"
+msgstr "같은 이름의 템플릿이 이미 마켓에 있습니다"
+
+#: ops/api/library.py
+msgid "You cannot read this template"
+msgstr "이 템플릿을 볼 권한이 없습니다"
+
+#: ops/serializers/library.py
+msgid "Name in the workspace. Defaults to the template name."
+msgstr "워크스페이스에서 사용할 이름입니다. 기본값은 템플릿 이름입니다."

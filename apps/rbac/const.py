@@ -174,6 +174,8 @@ only_system_permissions = (
     ('tickets', 'superticket', '*', '*'),
     ('tickets', 'ticketsession', '*', '*'),
     ('ops', 'celerytask', 'view', 'taskmonitor'),
+    # The template market is shared by all organizations.
+    ('ops', 'libraryitem', 'add,change,delete', 'libraryitem'),
     ('ops', 'celerytask', 'stop', 'taskmonitor'),
     ('terminal', 'terminal', '*', '*'),
     ('terminal', 'commandstorage', '*', '*'),

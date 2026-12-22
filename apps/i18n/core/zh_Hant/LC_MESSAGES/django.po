@@ -23663,3 +23663,35 @@ msgstr "作業的下一次定時執行無法啟動，定時已暫停。"
 #: ops/workspace_notifications.py
 msgid "Fix the owner or the run identity of the job, then enable the schedule again."
 msgstr "請修正作業的負責人或執行身分，然後重新啟用定時。"
+
+#: ops/models/library.py
+msgid "Source workspace"
+msgstr "來源工作空間"
+
+#: ops/models/library.py
+msgid "Publisher"
+msgstr "發布人"
+
+#: ops/models/library.py
+msgid "Copies"
+msgstr "複製次數"
+
+#: ops/models/library.py
+msgid "Template market item"
+msgstr "模板市場條目"
+
+#: ops/library.py
+msgid "The playbook files are missing"
+msgstr "Playbook 檔案不存在"
+
+#: ops/library.py
+msgid "A template with this name is already in the market"
+msgstr "模板市場中已有同名模板"
+
+#: ops/api/library.py
+msgid "You cannot read this template"
+msgstr "你沒有檢視該模板的權限"
+
+#: ops/serializers/library.py
+msgid "Name in the workspace. Defaults to the template name."
+msgstr "在工作空間中的名稱，預設使用模板名稱。"

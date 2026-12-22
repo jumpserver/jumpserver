@@ -24707,3 +24707,35 @@ msgstr "Расписание задания приостановлено, так
 #: ops/workspace_notifications.py
 msgid "Fix the owner or the run identity of the job, then enable the schedule again."
 msgstr "Исправьте владельца или учётную запись запуска задания, затем снова включите расписание."
+
+#: ops/models/library.py
+msgid "Source workspace"
+msgstr "Исходное рабочее пространство"
+
+#: ops/models/library.py
+msgid "Publisher"
+msgstr "Издатель"
+
+#: ops/models/library.py
+msgid "Copies"
+msgstr "Копии"
+
+#: ops/models/library.py
+msgid "Template market item"
+msgstr "Элемент маркетплейса шаблонов"
+
+#: ops/library.py
+msgid "The playbook files are missing"
+msgstr "Файлы playbook отсутствуют"
+
+#: ops/library.py
+msgid "A template with this name is already in the market"
+msgstr "Шаблон с таким именем уже есть в маркетплейсе"
+
+#: ops/api/library.py
+msgid "You cannot read this template"
+msgstr "У вас нет доступа к этому шаблону"
+
+#: ops/serializers/library.py
+msgid "Name in the workspace. Defaults to the template name."
+msgstr "Имя в рабочем пространстве. По умолчанию — имя шаблона."

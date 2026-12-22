@@ -24518,3 +24518,35 @@ msgstr "Lịch của một tác vụ đã bị tạm dừng vì lần chạy ti�
 #: ops/workspace_notifications.py
 msgid "Fix the owner or the run identity of the job, then enable the schedule again."
 msgstr "Hãy sửa chủ sở hữu hoặc danh tính chạy của tác vụ, rồi bật lại lịch."
+
+#: ops/models/library.py
+msgid "Source workspace"
+msgstr "Không gian làm việc nguồn"
+
+#: ops/models/library.py
+msgid "Publisher"
+msgstr "Người phát hành"
+
+#: ops/models/library.py
+msgid "Copies"
+msgstr "Số lần sao chép"
+
+#: ops/models/library.py
+msgid "Template market item"
+msgstr "Mục chợ mẫu"
+
+#: ops/library.py
+msgid "The playbook files are missing"
+msgstr "Thiếu tệp của playbook"
+
+#: ops/library.py
+msgid "A template with this name is already in the market"
+msgstr "Đã có mẫu cùng tên trong chợ mẫu"
+
+#: ops/api/library.py
+msgid "You cannot read this template"
+msgstr "Bạn không thể xem mẫu này"
+
+#: ops/serializers/library.py
+msgid "Name in the workspace. Defaults to the template name."
+msgstr "Tên trong không gian làm việc. Mặc định là tên mẫu."

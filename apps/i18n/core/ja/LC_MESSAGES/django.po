@@ -24356,3 +24356,35 @@ msgstr "次回の実行を開始できないため、ジョブのスケジュー
 #: ops/workspace_notifications.py
 msgid "Fix the owner or the run identity of the job, then enable the schedule again."
 msgstr "ジョブの所有者または実行 ID を修正してから、スケジュールを再度有効にしてください。"
+
+#: ops/models/library.py
+msgid "Source workspace"
+msgstr "ソースワークスペース"
+
+#: ops/models/library.py
+msgid "Publisher"
+msgstr "公開者"
+
+#: ops/models/library.py
+msgid "Copies"
+msgstr "コピー数"
+
+#: ops/models/library.py
+msgid "Template market item"
+msgstr "テンプレートマーケットの項目"
+
+#: ops/library.py
+msgid "The playbook files are missing"
+msgstr "Playbook のファイルがありません"
+
+#: ops/library.py
+msgid "A template with this name is already in the market"
+msgstr "同じ名前のテンプレートが既にマーケットにあります"
+
+#: ops/api/library.py
+msgid "You cannot read this template"
+msgstr "このテンプレートを閲覧する権限がありません"
+
+#: ops/serializers/library.py
+msgid "Name in the workspace. Defaults to the template name."
+msgstr "ワークスペース内での名前。既定はテンプレート名です。"

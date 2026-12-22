@@ -140,6 +140,11 @@ class JobTrigger(models.TextChoices):
     scheduled = 'scheduled', _('Scheduled')
 
 
+class LibraryResourceType(models.TextChoices):
+    adhoc = 'adhoc', _('Command')
+    playbook = 'playbook', _('Playbook')
+
+
 class WorkspaceSetting:
     """Keys of `Workspace.settings`."""
     allow_operator_quick_run = 'allow_operator_quick_run'

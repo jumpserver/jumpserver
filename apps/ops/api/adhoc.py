@@ -40,7 +40,7 @@ class AdHocViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewSet)
             return queryset.none()
         user = cast(User, self.request.user)
         workspace = get_request_workspace(self.request)
-        queryset = queryset.filter(workspace_scope_q(workspace, user, legacy_public=True))
+        queryset = queryset.filter(workspace_scope_q(workspace, user))
         if is_true(self.request.query_params.get('only_mine')):
             queryset = queryset.filter(creator=user)
         return queryset

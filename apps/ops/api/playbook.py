@@ -80,7 +80,7 @@ class PlaybookViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewS
             return queryset.none()
         user = cast(User, self.request.user)
         workspace = get_request_workspace(self.request)
-        queryset = queryset.filter(workspace_scope_q(workspace, user, legacy_public=True))
+        queryset = queryset.filter(workspace_scope_q(workspace, user))
         if is_true(self.request.query_params.get('only_mine')):
             queryset = queryset.filter(creator=user)
         return queryset
@@ -107,8 +107,7 @@ class PlaybookViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewS
                     raise JMSException(code='invalid_file_path', detail={"msg": _("Invalid file path")})
                 return []
 
-            clone_options = {} if 'scope' in self.request.data else {'scope': clone_from.scope}
-            instance = serializer.save(**clone_options)
+            instance = serializer.save()
             dest_path = safe_join(base_path, str(instance.id))
             destination_exists = os.path.lexists(dest_path)
             try:

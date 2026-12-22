@@ -24361,3 +24361,35 @@ msgstr "The schedule of a job was paused because its next run could not start."
 #: ops/workspace_notifications.py
 msgid "Fix the owner or the run identity of the job, then enable the schedule again."
 msgstr "Fix the owner or the run identity of the job, then enable the schedule again."
+
+#: ops/models/library.py
+msgid "Source workspace"
+msgstr "Source workspace"
+
+#: ops/models/library.py
+msgid "Publisher"
+msgstr "Publisher"
+
+#: ops/models/library.py
+msgid "Copies"
+msgstr "Copies"
+
+#: ops/models/library.py
+msgid "Template market item"
+msgstr "Template market item"
+
+#: ops/library.py
+msgid "The playbook files are missing"
+msgstr "The playbook files are missing"
+
+#: ops/library.py
+msgid "A template with this name is already in the market"
+msgstr "A template with this name is already in the market"
+
+#: ops/api/library.py
+msgid "You cannot read this template"
+msgstr "You cannot read this template"
+
+#: ops/serializers/library.py
+msgid "Name in the workspace. Defaults to the template name."
+msgstr "Name in the workspace. Defaults to the template name."
