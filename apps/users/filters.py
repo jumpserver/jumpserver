@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.db.models import Q, QuerySet
 from django.db.models.functions import Lower
@@ -96,28 +98,22 @@ class UserFilter(BaseFilterSet):
             return queryset.filter(login_username__in=usernames)
         return queryset.exclude(login_username__in=usernames)
 
-    def filter_is_password_expired(self, queryset, name, value):
+    def filter_is_password_expired(self, queryset: QuerySet[User], name: str, value: bool) -> QuerySet[User]:
+        # Matches User.password_has_expired: only local users expire, after the admin or user interval.
+        # Users without a date have nothing to compare, so they count as not expired.
         now = timezone.now()
-        key = 'date_password_last_updated'
-        if value:
-            operator = 'lt'
-        else:            
-            operator = 'gt'
+        local = Q(source=User.Source.local)
 
         admins = User.get_super_and_org_admins()
-        interval = settings.SECURITY_PASSWORD_EXPIRATION_TIME_ADMIN
-        admins_date_expired = now - timezone.timedelta(days=int(interval))
-        admins_q = Q(**{f'{key}__{operator}': admins_date_expired})
-        admins_ids = admins.filter(admins_q).values_list('id', flat=True)
+        admins_cutoff = now - timedelta(days=int(settings.SECURITY_PASSWORD_EXPIRATION_TIME_ADMIN))
+        admins_ids = admins.filter(local, date_password_last_updated__lt=admins_cutoff).values_list('id', flat=True)
 
         users = User.get_org_users(exclude_admins=True)
-        interval = settings.SECURITY_PASSWORD_EXPIRATION_TIME
-        users_date_expired = now - timezone.timedelta(days=int(interval))
-        users_q = Q(**{f'{key}__{operator}': users_date_expired})
-        users_ids = users.filter(users_q).values_list('id', flat=True)
+        users_cutoff = now - timedelta(days=int(settings.SECURITY_PASSWORD_EXPIRATION_TIME))
+        users_ids = users.filter(local, date_password_last_updated__lt=users_cutoff).values_list('id', flat=True)
 
-        q = Q(id__in=admins_ids) | Q(id__in=users_ids) | Q(**{f'{key}__isnull': True})
-        return queryset.filter(q)
+        expired = Q(id__in=admins_ids) | Q(id__in=users_ids)
+        return queryset.filter(expired) if value else queryset.exclude(expired)
 
     def filter_long_time(self, queryset, name, value):
         if not value:
