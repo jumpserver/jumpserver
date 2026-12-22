@@ -9,3 +9,4 @@ from .instance import *
 from .file_transfer import *
 from .attachment import *
 from .ticket_form import *
+from .chat import TicketChatCard

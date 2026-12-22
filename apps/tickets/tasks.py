@@ -8,6 +8,7 @@ from common.utils import get_logger
 from orgs.utils import tmp_to_root_org, tmp_to_org
 from tickets.models import WorkflowInstance
 from tickets.workflow.engine import WorkflowEngine
+from tickets.chat.delivery import process_click, retry_delivery, sync_task_cards  # Celery task discovery
 
 logger = get_logger(__name__)
 

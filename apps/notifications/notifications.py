@@ -130,10 +130,9 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
                 task_log.checked += 1
             try:
                 backend = BACKEND(backend)
-                client = backend.client()
                 users = User.objects.filter(id__in=receive_user_ids).all()
                 if task_log:
-                    accounts, unbound, __ = client.get_accounts(users)
+                    accounts, unbound, __ = backend.client.get_accounts(users)
                     logger.info(gettext(
                         'Channel %(channel)s: matched recipients %(matched)s; '
                         'recipients with a channel account %(bound)s; unbound %(unbound)s.'
@@ -142,11 +141,29 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
                     if not accounts:
                         task_log.skip(gettext('No recipients have an account for this notification channel.'))
                         continue
-                result = client.send_msg(users, **msg)
-                if task_log and isinstance(result, (tuple, list)) and result:
-                    task_log.fail(gettext('Some recipients could not be reached.'))
-                    logger.warning('Notification delivery incomplete: channel=%s failed=%d', backend, len(result))
-                    continue
+                payload = dict(msg)
+                task_id = payload.pop('approval_task_id', None)
+                delivered = False
+                if task_id:
+                    from tickets.chat.channels import fingerprint
+                    from tickets.chat.delivery import RetryDelivery, deliver, retry_delivery
+                    try:
+                        delivered = deliver(task_id, backend.value, list(receive_user_ids))
+                    except RetryDelivery:
+                        retry_delivery.apply_async(
+                            args=(task_id, backend.value, receive_user_ids, fingerprint(backend.value)), countdown=5,
+                        )
+                        delivered = True
+                    except Exception:
+                        logger.warning('Card delivery failed for %s', backend.value)
+                        if backend in (BACKEND.FEISHU, BACKEND.LARK, BACKEND.SLACK):
+                            continue
+                if not delivered:
+                    result = backend.client().send_msg(users, **payload)
+                    if task_log and isinstance(result, (tuple, list)) and result:
+                        task_log.fail(gettext('Some recipients could not be reached.'))
+                        logger.warning('Notification delivery incomplete: channel=%s failed=%d', backend, len(result))
+                        continue
                 if task_log:
                     task_log.processed += 1
                     task_log.metric(gettext('Notification channel calls completed'), 1)

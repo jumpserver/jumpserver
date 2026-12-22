@@ -23363,6 +23363,16 @@ msgstr "SSH 终端"
 msgid "RDP desktop"
 msgstr "RDP 远程桌面"
 
+#: tickets/chat/cards.py:30
+msgctxt "Ticket approval status"
+msgid "Rejected"
+msgstr "已拒绝"
+
+#: tickets/chat/cards.py:32
+msgctxt "Ticket approval status"
+msgid "Expired"
+msgstr "已过期"
+
 #, python-format
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr "已存在相同%(field_label)s的%(model_name)s，请修改%(field_label)s。"
@@ -23389,3 +23399,30 @@ msgstr "RDP 远程桌面"
 
 #~ msgid "This field may not be null."
 #~ msgstr "此字段不能为 null。"
+
+msgid "Card template ID"
+msgstr "卡片模板 ID"
+
+msgid "Processing approval"
+msgstr "正在处理审批"
+
+msgid "Review in JumpServer"
+msgstr "请在 JumpServer 中审批"
+
+#: settings/serializers/auth/dingtalk.py:19
+#: settings/serializers/auth/feishu.py:19 settings/serializers/auth/lark.py:18
+#: settings/serializers/auth/slack.py:19 settings/serializers/auth/wecom.py:19
+msgid "Enable card approval"
+msgstr "启用卡片审批"
+
+#: settings/serializers/auth/wecom.py:20
+msgid "Bot ID"
+msgstr "机器人 ID"
+
+#: settings/serializers/auth/wecom.py:21
+msgid "Bot Secret"
+msgstr "机器人 Secret"
+
+#: settings/serializers/auth/slack.py:20
+msgid "App-Level Token"
+msgstr "App-Level Token"

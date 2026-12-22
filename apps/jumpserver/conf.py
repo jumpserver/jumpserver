@@ -518,6 +518,9 @@ class Config(dict):
         'WECOM_CORPID': '',
         'WECOM_AGENTID': '',
         'WECOM_SECRET': '',
+        'WECOM_TICKET_APPROVAL': False,
+        'WECOM_BOT_ID': '',
+        'WECOM_BOT_SECRET': '',
         'WECOM_RENAME_ATTRIBUTES': {
             'name': 'name',
             'username': 'userid',
@@ -530,6 +533,8 @@ class Config(dict):
         'DINGTALK_AGENTID': '',
         'DINGTALK_APPKEY': '',
         'DINGTALK_APPSECRET': '',
+        'DINGTALK_TICKET_APPROVAL': False,
+        'DINGTALK_CARD_TEMPLATE_ID': '',
         'DINGTALK_RENAME_ATTRIBUTES': {
             'name': 'name',
             'username': 'user_id',
@@ -541,6 +546,7 @@ class Config(dict):
         'AUTH_FEISHU': False,
         'FEISHU_APP_ID': '',
         'FEISHU_APP_SECRET': '',
+        'FEISHU_TICKET_APPROVAL': False,
         'FEISHU_RENAME_ATTRIBUTES': {
             'name': 'name',
             'username': 'user_id',
@@ -552,6 +558,7 @@ class Config(dict):
         'AUTH_LARK': False,
         'LARK_APP_ID': '',
         'LARK_APP_SECRET': '',
+        'LARK_TICKET_APPROVAL': False,
         'LARK_RENAME_ATTRIBUTES': {
             'name': 'en_name',
             'username': 'user_id',
@@ -564,6 +571,8 @@ class Config(dict):
         'SLACK_CLIENT_ID': '',
         'SLACK_CLIENT_SECRET': '',
         'SLACK_BOT_TOKEN': '',
+        'SLACK_TICKET_APPROVAL': False,
+        'SLACK_APP_TOKEN': '',
         'SLACK_RENAME_ATTRIBUTES': {
             'name': 'real_name',
             'username': 'name',

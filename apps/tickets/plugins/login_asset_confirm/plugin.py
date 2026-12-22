@@ -1,7 +1,25 @@
+from typing import TYPE_CHECKING
+
 from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 
 from ..base import TicketPlugin
+
+if TYPE_CHECKING:
+    from tickets.models import Ticket
+
+
+def login_targets(context: dict) -> list[tuple[str, str]]:
+    assets = {asset['id']: asset for asset in context.get('assets', [])}
+    targets = []
+    for account in context.get('accounts') or []:
+        target = account.get('asset_id') or ''
+        asset = assets.get(target, {})
+        name = asset.get('name') or target
+        if asset.get('address'):
+            name = f"{name} ({asset['address']})"
+        targets.append((name, account['username']))
+    return targets
 
 
 class Plugin(TicketPlugin):
@@ -38,17 +56,26 @@ class Plugin(TicketPlugin):
         LoginAssetACL.cache_approved_review(ticket, instance)
         return {'action': self.type, 'ticket': str(ticket.pk)}
 
-    def request_items(self, ticket):
+    def request_items(self, ticket: 'Ticket') -> list[dict]:
         data = ticket.request_data
         instance = getattr(ticket, 'workflow_instance', None)
-        assets = instance.context.get('assets', []) if instance else []
-        asset = assets[0] if assets else None
-        account = (instance.context.get('accounts') or [{}])[0].get('username') if instance else None
+        context = instance.context if instance else {}
+        accounts = context.get('accounts') or []
+        login_user = {'name': 'apply_login_user', 'label': str(_('Login user')),
+                      'value': ticket.rel_snapshot.get('apply_login_user') or str(ticket.applicant)}
+        if len(accounts) > 1:
+            targets = [f"{name} · {_('Account')}: {username}" for name, username in login_targets(context)]
+            return [{'name': 'apply_login_asset', 'label': str(_('Login asset')),
+                     'value': '\n'.join(targets)}, login_user]
+
+        asset = next(iter(context.get('assets', [])), {})
+        name = asset.get('name') or data.get('apply_login_asset')
+        if asset.get('address'):
+            name = f"{name} ({asset['address']})"
+        account = accounts[0].get('username') if accounts else None
         return [
-            {'name': 'apply_login_asset', 'label': str(_('Login asset')),
-             'value': asset['name'] if asset else data.get('apply_login_asset')},
+            {'name': 'apply_login_asset', 'label': str(_('Login asset')), 'value': name},
             {'name': 'apply_login_account', 'label': str(_('Login account')),
              'value': account if account is not None else data.get('apply_login_account')},
-            {'name': 'apply_login_user', 'label': str(_('Login user')),
-             'value': ticket.rel_snapshot.get('apply_login_user') or str(ticket.applicant)},
+            login_user,
         ]

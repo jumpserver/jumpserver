@@ -1,20 +1,27 @@
+from collections.abc import Iterable
+from typing import TYPE_CHECKING
+
 from django.conf import settings
+
+if TYPE_CHECKING:
+    from users.models import User
 
 
 class BackendBase:
     # User 表中的字段
-    account_field = None
+    account_field: str
 
     # Django setting 中的字段名
     is_enable_field_in_settings = None
 
-    def get_accounts(self, users):
+    @classmethod
+    def get_accounts(cls, users: Iterable['User']) -> tuple[list, list, dict]:
         accounts = []
         unbound_users = []
         account_user_mapper = {}
 
         for user in users:
-            account = getattr(user, self.account_field, None)
+            account = getattr(user, cls.account_field, None)
             if account:
                 account_user_mapper[account] = user
                 accounts.append(account)
