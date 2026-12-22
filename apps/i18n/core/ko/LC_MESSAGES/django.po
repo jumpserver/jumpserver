@@ -24041,3 +24041,72 @@ msgstr "운영자의 빠른 실행 허용"
 #: ops/serializers/workspace.py
 msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
 msgstr "운영자가 저장된 작업뿐 아니라 임시 명령 실행과 파일 업로드도 할 수 있게 합니다"
+
+#: ops/const.py
+msgid "Trigger"
+msgstr "트리거"
+
+#: ops/const.py
+msgid "Scheduled"
+msgstr "예약"
+
+#: ops/models/job.py
+msgid "Scheduled run as"
+msgstr "예약 실행 신원"
+
+#: ops/models/job.py
+msgid "Scheduled runs use this identity when they run as the owner"
+msgstr "예약 실행이 소유자로 실행될 때 이 신원을 사용합니다"
+
+#: ops/models/job.py
+msgid "Schedule paused reason"
+msgstr "예약 일시 중지 사유"
+
+#: ops/models/job.py
+msgid "System (job {name}, last configured by {user})"
+msgstr "System(작업 {name}, 마지막 설정자 {user})"
+
+#: ops/job_schedule.py
+msgid "The workspace {workspace} is disabled"
+msgstr "워크스페이스 {workspace}이(가) 비활성화되었습니다"
+
+#: ops/job_schedule.py
+msgid "Only jobs of team workspaces can run as System"
+msgstr "팀 워크스페이스의 작업만 System으로 실행할 수 있습니다"
+
+#: ops/job_schedule.py
+msgid "The job has no owner"
+msgstr "작업에 소유자가 없습니다"
+
+#: ops/job_schedule.py
+msgid "The owner {user} is disabled or expired"
+msgstr "소유자 {user}이(가) 비활성화되었거나 만료되었습니다"
+
+#: ops/job_schedule.py
+msgid "The owner {user} can no longer run jobs in the workspace {workspace}"
+msgstr "소유자 {user}은(는) 더 이상 워크스페이스 {workspace}에서 작업을 실행할 수 없습니다"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can make jobs run as System"
+msgstr "작업을 System으로 실행하도록 설정할 수 있는 것은 워크스페이스 소유자뿐입니다"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can hand jobs to other members"
+msgstr "작업을 다른 멤버에게 넘길 수 있는 것은 워크스페이스 소유자뿐입니다"
+
+#: ops/serializers/job.py
+msgid "The owner must be able to run jobs in the workspace"
+msgstr "소유자는 워크스페이스에서 작업을 실행할 수 있어야 합니다"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Scheduled job paused: %(job)s"
+msgstr "예약 작업이 일시 중지됨: %(job)s"
+
+#: ops/workspace_notifications.py
+msgid "The schedule of a job was paused because its next run could not start."
+msgstr "다음 실행을 시작할 수 없어 작업 예약이 일시 중지되었습니다."
+
+#: ops/workspace_notifications.py
+msgid "Fix the owner or the run identity of the job, then enable the schedule again."
+msgstr "작업의 소유자 또는 실행 신원을 수정한 후 예약을 다시 활성화하세요."

@@ -5,12 +5,14 @@ from rest_framework import serializers
 
 from assets.models import Asset, Node
 from common.serializers import WritableNestedModelSerializer
-from common.serializers.fields import ReadableHiddenField, ObjectRelatedField
+from common.serializers.fields import LabeledChoiceField, ReadableHiddenField, ObjectRelatedField
 from ops.mixin import PeriodTaskSerializerMixin
-from ops.const import Types
+from ops.const import JobRunAs, JobTrigger, Types, WorkspaceAction
 from ops.models import Job, JobExecution, Playbook, Workspace
 from ops.serializers import JobVariableSerializer
+from ops.workspace import has_workspace_perm
 from ops.workspace_scope import WorkspaceResourceSerializerMixin, workspace_scope_q
+from users.models import User
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 
 
@@ -29,6 +31,13 @@ class JobSerializer(
     variable = JobVariableSerializer(many=True, required=False, allow_null=True, label=_('Variable'))
     parameters = serializers.DictField(label=_('Parameters'), default=dict, write_only=True, required=False,
                                        allow_null=True)
+    run_as = LabeledChoiceField(
+        choices=JobRunAs.choices, default=JobRunAs.owner, required=False, label=_('Scheduled run as'),
+    )
+    owner = ObjectRelatedField(
+        queryset=User.objects, required=False, allow_null=True, default=None, attrs=('id', 'name', 'username'),
+        label=_('Owner'), help_text=_('Scheduled runs use this identity when they run as the owner'),
+    )
 
     def to_internal_value(self, data):
         instant = data.get('instant', False)
@@ -68,9 +77,44 @@ class JobSerializer(
         if not Playbook.objects.filter(visible, id=playbook.id).exists():
             raise serializers.ValidationError({'playbook': _('The playbook is not in this workspace')})
 
+    def validate_run_identity(self, attrs: dict) -> None:
+        """Who scheduled runs run as.
+
+        Personal jobs always run as their owner, the workspace user. In team
+        workspaces only workspace owners may choose System or hand the job to
+        someone else, and the owner must be allowed to run jobs.
+        """
+        if 'request' not in self.context:
+            return
+        user = self.get_workspace_user()
+        instance = self.instance if isinstance(self.instance, Job) else None
+        workspace = attrs.get('workspace') or (instance.workspace if instance and instance.workspace_id else None)
+        team = workspace if isinstance(workspace, Workspace) and workspace.is_team else None
+        run_as = attrs.get('run_as', instance.run_as if instance else JobRunAs.owner)
+        if team is None:
+            if run_as == JobRunAs.system:
+                raise serializers.ValidationError({'run_as': _('Only jobs of team workspaces can run as System')})
+            attrs['owner'] = instance.effective_owner if instance else user
+            return
+
+        can_manage = has_workspace_perm(team, user, WorkspaceAction.manage)
+        if run_as == JobRunAs.system and (instance is None or instance.run_as != JobRunAs.system):
+            if not can_manage:
+                raise serializers.ValidationError({'run_as': _('Only workspace owners can make jobs run as System')})
+        current_owner = instance.effective_owner if instance else None
+        owner = attrs.get('owner') or current_owner or user
+        if owner != current_owner and owner != user and not can_manage:
+            raise serializers.ValidationError({'owner': _('Only workspace owners can hand jobs to other members')})
+        if run_as == JobRunAs.owner and not has_workspace_perm(team, owner, WorkspaceAction.run):
+            raise serializers.ValidationError({'owner': _('The owner must be able to run jobs in the workspace')})
+        attrs['owner'] = owner
+
     def validate(self, attrs):
         attrs = super().validate(attrs)
         self.validate_workspace_playbook(attrs)
+        self.validate_run_identity(attrs)
+        if attrs.get('is_periodic') is True:
+            attrs['schedule_paused_reason'] = ''
         if attrs.get('is_periodic') is True:
             attrs['periodic_variable'] = self.get_periodic_variable(attrs.get('variable', []))
         return attrs
@@ -79,7 +123,7 @@ class JobSerializer(
         model = Job
         read_only_fields = [
             "id", "date_last_run", "date_created", "periodic_display",
-            "date_updated", "average_time_cost", "created_by", "material"
+            "date_updated", "average_time_cost", "created_by", "material", "schedule_paused_reason",
         ]
         fields_m2m = ['variable']
         fields = read_only_fields + [
@@ -90,7 +134,7 @@ class JobSerializer(
             "timeout", "chdir", "comment", "summary",
             "is_periodic", "interval", "crontab", "nodes",
             "run_after_save", "parameters", "periodic_variable",
-            "workspace_id",
+            "workspace_id", "run_as", "owner",
         ] + fields_m2m
         extra_kwargs = {
             'average_time_cost': {'label': _('Duration')},
@@ -129,13 +173,14 @@ class JobExecutionSerializer(BulkOrgResourceModelSerializer):
     is_success = serializers.ReadOnlyField(label=_("Is success"))
     is_finished = serializers.ReadOnlyField(label=_("Is finished"))
     time_cost = serializers.ReadOnlyField(label=_("Duration"))
+    trigger = LabeledChoiceField(choices=JobTrigger.choices, read_only=True, label=_('Trigger'))
 
     class Meta:
         model = JobExecution
         read_only_fields = ["id", "task_id", "timedelta", "time_cost",
                             'is_finished', 'date_start', 'date_finished',
                             'date_created', 'is_success', 'job_type',
-                            'summary', 'material']
+                            'summary', 'material', 'creator_display', 'trigger']
         fields = read_only_fields + [
             "job", "parameters", "creator"
         ]

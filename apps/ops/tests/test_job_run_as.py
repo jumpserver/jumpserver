@@ -1,0 +1,180 @@
+from unittest.mock import patch
+
+from django.test import override_settings
+
+from ops.const import JobRunAs, JobTrigger, Types
+from ops.job_execution import run_scheduled_job
+from ops.models import Job, JobExecution, Workspace, WorkspaceMember
+from ops.tests.test_workspace_scope import JOB_PERMS, WorkspaceScopeTestCase
+from users.models import User
+
+
+class JobRunAsTestCase(WorkspaceScopeTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(patch('ops.mixin.create_or_update_celery_periodic_tasks'))
+        self.enterContext(patch('ops.mixin.disable_celery_periodic_task'))
+        self.disable_task = self.enterContext(patch('ops.job_schedule.disable_celery_periodic_task'))
+        self.paused_msg = self.enterContext(patch('ops.workspace_notifications.JobSchedulePausedMsg'))
+
+    def make_scheduled_job(self, creator: User, workspace: Workspace | None, **kwargs) -> Job:
+        kwargs.setdefault('owner', creator)
+        return self.make_job(creator, workspace, is_periodic=True, interval=1, **kwargs)
+
+    def refresh(self, job: Job) -> Job:
+        return Job.objects.get(id=job.id)
+
+
+@override_settings(SECURITY_COMMAND_EXECUTION=True)
+class JobRunIdentityAPITests(JobRunAsTestCase):
+    url = '/api/v1/ops/jobs/'
+
+    def job_data(self, **kwargs) -> dict:
+        data = {
+            'name': 'nightly', 'type': 'adhoc', 'module': 'shell', 'args': 'uptime', 'is_periodic': False,
+            'assets': [str(self.web.id)], 'runas': 'ops', 'runas_policy': 'skip',
+        }
+        data.update(kwargs)
+        return data
+
+    def test_team_jobs_default_to_the_creator_as_owner(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        response = self.client.post(self.url, self.job_data(), format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        job = Job.objects.get(id=response.data['id'])
+        self.assertEqual((job.run_as, job.owner), (JobRunAs.owner, self.bob))
+
+    def test_only_workspace_owners_choose_system(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        response = self.client.post(self.url, self.job_data(run_as='system'), format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('run_as', response.data)
+
+        self.use(self.alice, self.team, JOB_PERMS)
+        response = self.client.post(self.url, self.job_data(run_as='system'), format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        job = Job.objects.get(id=response.data['id'])
+        self.assertEqual(job.run_as, JobRunAs.system)
+
+        # A maintainer may still edit a System job without changing its identity.
+        self.use(self.bob, self.team, JOB_PERMS)
+        response = self.client.patch(f'{self.url}{job.id}/', {'args': 'id'}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+
+    def test_handing_a_job_to_another_member(self) -> None:
+        job = self.make_job(self.bob, self.team, owner=self.bob)
+        detail = f'{self.url}{job.id}/'
+
+        self.use(self.bob, self.team, JOB_PERMS)
+        response = self.client.patch(detail, {'owner': str(self.dave.id)}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+
+        self.use(self.alice, self.team, JOB_PERMS)
+        response = self.client.patch(detail, {'owner': str(self.erin.id)}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        response = self.client.patch(detail, {'owner': str(self.dave.id)}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(self.refresh(job).owner, self.dave)
+
+    def test_personal_jobs_always_run_as_their_user(self) -> None:
+        self.use(self.carol, perms=JOB_PERMS)
+        response = self.client.post(self.url, self.job_data(run_as='system'), format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+
+        response = self.client.post(self.url, self.job_data(owner=str(self.alice.id)), format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(Job.objects.get(id=response.data['id']).owner, self.carol)
+
+    def test_enabling_the_schedule_clears_the_pause_reason(self) -> None:
+        job = self.make_job(self.bob, self.team, owner=self.bob, schedule_paused_reason='old reason')
+        self.use(self.bob, self.team, JOB_PERMS)
+        response = self.client.patch(
+            f'{self.url}{job.id}/', {'is_periodic': True, 'interval': 1}, format='json',
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(self.refresh(job).schedule_paused_reason, '')
+
+
+@override_settings(SECURITY_COMMAND_EXECUTION=True)
+class ScheduledRunTests(JobRunAsTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.run = self.enterContext(patch('ops.job_execution._run_ops_job_execution'))
+
+    def last_execution(self, job: Job) -> JobExecution:
+        return JobExecution.objects.filter(job=job).latest('date_created')
+
+    def test_owner_mode_runs_as_the_owner(self) -> None:
+        job = self.make_scheduled_job(self.bob, self.team, owner=self.dave)
+        run_scheduled_job(job.id)
+        execution = self.last_execution(job)
+        self.assertEqual((execution.creator, execution.trigger), (self.dave, JobTrigger.scheduled))
+        self.run.assert_called_once()
+
+    def test_system_mode_runs_without_a_user(self) -> None:
+        job = self.make_scheduled_job(self.alice, self.team, run_as=JobRunAs.system)
+        run_scheduled_job(job.id)
+        execution = self.last_execution(job)
+        self.assertIsNone(execution.creator)
+        self.assertIn('System', execution.creator_display or '')
+        self.assertEqual(execution.gather_static_variables()['jms_username'], '')
+        self.run.assert_called_once()
+
+    def test_legacy_jobs_run_as_their_creator(self) -> None:
+        job = self.make_scheduled_job(self.carol, None, owner=None)
+        run_scheduled_job(job.id)
+        self.assertEqual(self.last_execution(job).creator, self.carol)
+
+    def test_removing_the_owner_pauses_the_schedule(self) -> None:
+        job = self.make_scheduled_job(self.dave, self.team)
+        with self.captureOnCommitCallbacks(execute=True):
+            WorkspaceMember.objects.filter(workspace=self.team, user=self.dave).delete()
+        job = self.refresh(job)
+        self.assertFalse(job.is_periodic)
+        self.assertIn('ws-dave', job.schedule_paused_reason)
+        self.disable_task.assert_called_once_with(job.get_register_task()[0])
+        recipients = {call.args[0] for call in self.paused_msg.call_args_list}
+        self.assertEqual(recipients, {self.alice, self.dave})
+
+        run_scheduled_job(job.id)
+        self.assertFalse(JobExecution.objects.filter(job=job).exists())
+
+    def test_demoting_the_owner_to_viewer_pauses_the_schedule(self) -> None:
+        job = self.make_scheduled_job(self.dave, self.team)
+        member = WorkspaceMember.objects.get(workspace=self.team, user=self.dave)
+        member.role = 'viewer'
+        member.save()
+        self.assertFalse(self.refresh(job).is_periodic)
+
+    def test_disabled_owner_is_caught_at_run_time(self) -> None:
+        job = self.make_scheduled_job(self.dave, self.team)
+        User.objects.filter(id=self.dave.id).update(is_active=False)
+        run_scheduled_job(job.id)
+        self.assertFalse(JobExecution.objects.filter(job=job).exists())
+        self.assertFalse(self.refresh(job).is_periodic)
+        self.run.assert_not_called()
+
+    def test_disabling_the_owner_pauses_the_schedule(self) -> None:
+        job = self.make_scheduled_job(self.carol, Workspace.objects.get_or_create_personal(self.carol))
+        self.carol.is_active = False
+        self.carol.save()
+        self.assertFalse(self.refresh(job).is_periodic)
+
+    def test_disabling_the_workspace_pauses_all_schedules(self) -> None:
+        owner_job = self.make_scheduled_job(self.dave, self.team)
+        system_job = self.make_scheduled_job(self.alice, self.team, run_as=JobRunAs.system, name='system')
+        self.team.is_active = False
+        self.team.save()
+        self.assertFalse(self.refresh(owner_job).is_periodic)
+        self.assertFalse(self.refresh(system_job).is_periodic)
+
+    def test_system_jobs_survive_member_changes(self) -> None:
+        job = self.make_scheduled_job(self.dave, self.team, run_as=JobRunAs.system)
+        WorkspaceMember.objects.filter(workspace=self.team, user=self.dave).delete()
+        self.assertTrue(self.refresh(job).is_periodic)
+        run_scheduled_job(job.id)
+        self.assertIsNone(self.last_execution(job).creator)
+
+    def test_job_type_is_unchanged(self) -> None:
+        job = self.make_scheduled_job(self.dave, self.team)
+        self.assertEqual(job.type, Types.adhoc)

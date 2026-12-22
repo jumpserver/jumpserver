@@ -24292,3 +24292,72 @@ msgstr "Operators can run quick jobs"
 #: ops/serializers/workspace.py
 msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
 msgstr "Let operators run ad hoc commands and upload files, not only saved jobs"
+
+#: ops/const.py
+msgid "Trigger"
+msgstr "Trigger"
+
+#: ops/const.py
+msgid "Scheduled"
+msgstr "Scheduled"
+
+#: ops/models/job.py
+msgid "Scheduled run as"
+msgstr "Scheduled run as"
+
+#: ops/models/job.py
+msgid "Scheduled runs use this identity when they run as the owner"
+msgstr "Scheduled runs use this identity when they run as the owner"
+
+#: ops/models/job.py
+msgid "Schedule paused reason"
+msgstr "Schedule paused reason"
+
+#: ops/models/job.py
+msgid "System (job {name}, last configured by {user})"
+msgstr "System (job {name}, last configured by {user})"
+
+#: ops/job_schedule.py
+msgid "The workspace {workspace} is disabled"
+msgstr "The workspace {workspace} is disabled"
+
+#: ops/job_schedule.py
+msgid "Only jobs of team workspaces can run as System"
+msgstr "Only jobs of team workspaces can run as System"
+
+#: ops/job_schedule.py
+msgid "The job has no owner"
+msgstr "The job has no owner"
+
+#: ops/job_schedule.py
+msgid "The owner {user} is disabled or expired"
+msgstr "The owner {user} is disabled or expired"
+
+#: ops/job_schedule.py
+msgid "The owner {user} can no longer run jobs in the workspace {workspace}"
+msgstr "The owner {user} can no longer run jobs in the workspace {workspace}"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can make jobs run as System"
+msgstr "Only workspace owners can make jobs run as System"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can hand jobs to other members"
+msgstr "Only workspace owners can hand jobs to other members"
+
+#: ops/serializers/job.py
+msgid "The owner must be able to run jobs in the workspace"
+msgstr "The owner must be able to run jobs in the workspace"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Scheduled job paused: %(job)s"
+msgstr "Scheduled job paused: %(job)s"
+
+#: ops/workspace_notifications.py
+msgid "The schedule of a job was paused because its next run could not start."
+msgstr "The schedule of a job was paused because its next run could not start."
+
+#: ops/workspace_notifications.py
+msgid "Fix the owner or the run identity of the job, then enable the schedule again."
+msgstr "Fix the owner or the run identity of the job, then enable the schedule again."

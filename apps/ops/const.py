@@ -129,6 +129,17 @@ class WorkspaceAction(models.TextChoices):
     manage = 'manage', _('Manage')
 
 
+class JobRunAs(models.TextChoices):
+    """Identity of scheduled runs."""
+    owner = 'owner', _('Owner')
+    system = 'system', _('System')
+
+
+class JobTrigger(models.TextChoices):
+    manual = 'manual', _('Manual')
+    scheduled = 'scheduled', _('Scheduled')
+
+
 class WorkspaceSetting:
     """Keys of `Workspace.settings`."""
     allow_operator_quick_run = 'allow_operator_quick_run'

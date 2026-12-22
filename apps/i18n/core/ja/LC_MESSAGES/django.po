@@ -24287,3 +24287,72 @@ msgstr "オペレーターにクイック実行を許可"
 #: ops/serializers/workspace.py
 msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
 msgstr "保存済みジョブだけでなく、オペレーターにアドホックコマンドの実行とファイルのアップロードを許可します"
+
+#: ops/const.py
+msgid "Trigger"
+msgstr "トリガー"
+
+#: ops/const.py
+msgid "Scheduled"
+msgstr "スケジュール"
+
+#: ops/models/job.py
+msgid "Scheduled run as"
+msgstr "スケジュール実行の実行者"
+
+#: ops/models/job.py
+msgid "Scheduled runs use this identity when they run as the owner"
+msgstr "スケジュール実行が所有者として実行される場合、この ID を使用します"
+
+#: ops/models/job.py
+msgid "Schedule paused reason"
+msgstr "スケジュール一時停止の理由"
+
+#: ops/models/job.py
+msgid "System (job {name}, last configured by {user})"
+msgstr "System（ジョブ {name}、最終設定者 {user}）"
+
+#: ops/job_schedule.py
+msgid "The workspace {workspace} is disabled"
+msgstr "ワークスペース {workspace} は無効です"
+
+#: ops/job_schedule.py
+msgid "Only jobs of team workspaces can run as System"
+msgstr "System として実行できるのはチームワークスペースのジョブだけです"
+
+#: ops/job_schedule.py
+msgid "The job has no owner"
+msgstr "ジョブに所有者がいません"
+
+#: ops/job_schedule.py
+msgid "The owner {user} is disabled or expired"
+msgstr "所有者 {user} は無効または期限切れです"
+
+#: ops/job_schedule.py
+msgid "The owner {user} can no longer run jobs in the workspace {workspace}"
+msgstr "所有者 {user} はワークスペース {workspace} でジョブを実行できなくなりました"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can make jobs run as System"
+msgstr "ジョブを System として実行するよう設定できるのはワークスペースのオーナーだけです"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can hand jobs to other members"
+msgstr "ジョブを他のメンバーに引き継げるのはワークスペースのオーナーだけです"
+
+#: ops/serializers/job.py
+msgid "The owner must be able to run jobs in the workspace"
+msgstr "所有者はワークスペースでジョブを実行できる必要があります"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Scheduled job paused: %(job)s"
+msgstr "スケジュールジョブが一時停止されました: %(job)s"
+
+#: ops/workspace_notifications.py
+msgid "The schedule of a job was paused because its next run could not start."
+msgstr "次回の実行を開始できないため、ジョブのスケジュールが一時停止されました。"
+
+#: ops/workspace_notifications.py
+msgid "Fix the owner or the run identity of the job, then enable the schedule again."
+msgstr "ジョブの所有者または実行 ID を修正してから、スケジュールを再度有効にしてください。"

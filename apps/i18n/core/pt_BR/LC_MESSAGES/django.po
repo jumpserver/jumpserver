@@ -24705,3 +24705,72 @@ msgstr "Operadores podem executar tarefas rápidas"
 #: ops/serializers/workspace.py
 msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
 msgstr "Permite que operadores executem comandos ad hoc e enviem arquivos, não apenas tarefas salvas"
+
+#: ops/const.py
+msgid "Trigger"
+msgstr "Gatilho"
+
+#: ops/const.py
+msgid "Scheduled"
+msgstr "Agendado"
+
+#: ops/models/job.py
+msgid "Scheduled run as"
+msgstr "Execuções agendadas como"
+
+#: ops/models/job.py
+msgid "Scheduled runs use this identity when they run as the owner"
+msgstr "As execuções agendadas usam esta identidade quando executadas como o proprietário"
+
+#: ops/models/job.py
+msgid "Schedule paused reason"
+msgstr "Motivo da pausa do agendamento"
+
+#: ops/models/job.py
+msgid "System (job {name}, last configured by {user})"
+msgstr "System (tarefa {name}, configurada por último por {user})"
+
+#: ops/job_schedule.py
+msgid "The workspace {workspace} is disabled"
+msgstr "O espaço de trabalho {workspace} está desativado"
+
+#: ops/job_schedule.py
+msgid "Only jobs of team workspaces can run as System"
+msgstr "Somente tarefas de espaços de trabalho de equipe podem ser executadas como System"
+
+#: ops/job_schedule.py
+msgid "The job has no owner"
+msgstr "A tarefa não tem proprietário"
+
+#: ops/job_schedule.py
+msgid "The owner {user} is disabled or expired"
+msgstr "O proprietário {user} está desativado ou expirado"
+
+#: ops/job_schedule.py
+msgid "The owner {user} can no longer run jobs in the workspace {workspace}"
+msgstr "O proprietário {user} não pode mais executar tarefas no espaço de trabalho {workspace}"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can make jobs run as System"
+msgstr "Somente proprietários do espaço de trabalho podem fazer tarefas serem executadas como System"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can hand jobs to other members"
+msgstr "Somente proprietários do espaço de trabalho podem transferir tarefas para outros membros"
+
+#: ops/serializers/job.py
+msgid "The owner must be able to run jobs in the workspace"
+msgstr "O proprietário deve poder executar tarefas no espaço de trabalho"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Scheduled job paused: %(job)s"
+msgstr "Tarefa agendada pausada: %(job)s"
+
+#: ops/workspace_notifications.py
+msgid "The schedule of a job was paused because its next run could not start."
+msgstr "O agendamento de uma tarefa foi pausado porque sua próxima execução não pôde iniciar."
+
+#: ops/workspace_notifications.py
+msgid "Fix the owner or the run identity of the job, then enable the schedule again."
+msgstr "Corrija o proprietário ou a identidade de execução da tarefa e ative o agendamento novamente."

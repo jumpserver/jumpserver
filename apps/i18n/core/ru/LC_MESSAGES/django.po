@@ -24638,3 +24638,72 @@ msgstr "Операторы могут выполнять быстрый запу
 #: ops/serializers/workspace.py
 msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
 msgstr "Разрешить операторам выполнять разовые команды и загружать файлы, а не только сохранённые задания"
+
+#: ops/const.py
+msgid "Trigger"
+msgstr "Триггер"
+
+#: ops/const.py
+msgid "Scheduled"
+msgstr "По расписанию"
+
+#: ops/models/job.py
+msgid "Scheduled run as"
+msgstr "Запуск по расписанию от имени"
+
+#: ops/models/job.py
+msgid "Scheduled runs use this identity when they run as the owner"
+msgstr "Запуски по расписанию используют эту учётную запись при запуске от имени владельца"
+
+#: ops/models/job.py
+msgid "Schedule paused reason"
+msgstr "Причина приостановки расписания"
+
+#: ops/models/job.py
+msgid "System (job {name}, last configured by {user})"
+msgstr "System (задание {name}, последний настроивший: {user})"
+
+#: ops/job_schedule.py
+msgid "The workspace {workspace} is disabled"
+msgstr "Рабочее пространство {workspace} отключено"
+
+#: ops/job_schedule.py
+msgid "Only jobs of team workspaces can run as System"
+msgstr "Только задания командных рабочих пространств могут выполняться от имени System"
+
+#: ops/job_schedule.py
+msgid "The job has no owner"
+msgstr "У задания нет владельца"
+
+#: ops/job_schedule.py
+msgid "The owner {user} is disabled or expired"
+msgstr "Владелец {user} отключён или его срок действия истёк"
+
+#: ops/job_schedule.py
+msgid "The owner {user} can no longer run jobs in the workspace {workspace}"
+msgstr "Владелец {user} больше не может запускать задания в рабочем пространстве {workspace}"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can make jobs run as System"
+msgstr "Только владельцы рабочего пространства могут настроить запуск заданий от имени System"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can hand jobs to other members"
+msgstr "Только владельцы рабочего пространства могут передавать задания другим участникам"
+
+#: ops/serializers/job.py
+msgid "The owner must be able to run jobs in the workspace"
+msgstr "Владелец должен иметь право запускать задания в рабочем пространстве"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Scheduled job paused: %(job)s"
+msgstr "Задание по расписанию приостановлено: %(job)s"
+
+#: ops/workspace_notifications.py
+msgid "The schedule of a job was paused because its next run could not start."
+msgstr "Расписание задания приостановлено, так как следующий запуск не может начаться."
+
+#: ops/workspace_notifications.py
+msgid "Fix the owner or the run identity of the job, then enable the schedule again."
+msgstr "Исправьте владельца или учётную запись запуска задания, затем снова включите расписание."

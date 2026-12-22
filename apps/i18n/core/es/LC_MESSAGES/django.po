@@ -24885,3 +24885,72 @@ msgstr "Los operadores pueden ejecutar trabajos rápidos"
 #: ops/serializers/workspace.py
 msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
 msgstr "Permite a los operadores ejecutar comandos ad hoc y subir archivos, no solo trabajos guardados"
+
+#: ops/const.py
+msgid "Trigger"
+msgstr "Desencadenante"
+
+#: ops/const.py
+msgid "Scheduled"
+msgstr "Programado"
+
+#: ops/models/job.py
+msgid "Scheduled run as"
+msgstr "Las ejecuciones programadas se ejecutan como"
+
+#: ops/models/job.py
+msgid "Scheduled runs use this identity when they run as the owner"
+msgstr "Las ejecuciones programadas usan esta identidad cuando se ejecutan como el propietario"
+
+#: ops/models/job.py
+msgid "Schedule paused reason"
+msgstr "Motivo de la pausa de la programación"
+
+#: ops/models/job.py
+msgid "System (job {name}, last configured by {user})"
+msgstr "System (trabajo {name}, configurado por última vez por {user})"
+
+#: ops/job_schedule.py
+msgid "The workspace {workspace} is disabled"
+msgstr "El espacio de trabajo {workspace} está deshabilitado"
+
+#: ops/job_schedule.py
+msgid "Only jobs of team workspaces can run as System"
+msgstr "Solo los trabajos de espacios de trabajo de equipo pueden ejecutarse como System"
+
+#: ops/job_schedule.py
+msgid "The job has no owner"
+msgstr "El trabajo no tiene propietario"
+
+#: ops/job_schedule.py
+msgid "The owner {user} is disabled or expired"
+msgstr "El propietario {user} está deshabilitado o caducado"
+
+#: ops/job_schedule.py
+msgid "The owner {user} can no longer run jobs in the workspace {workspace}"
+msgstr "El propietario {user} ya no puede ejecutar trabajos en el espacio de trabajo {workspace}"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can make jobs run as System"
+msgstr "Solo los propietarios del espacio de trabajo pueden hacer que los trabajos se ejecuten como System"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can hand jobs to other members"
+msgstr "Solo los propietarios del espacio de trabajo pueden transferir trabajos a otros miembros"
+
+#: ops/serializers/job.py
+msgid "The owner must be able to run jobs in the workspace"
+msgstr "El propietario debe poder ejecutar trabajos en el espacio de trabajo"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Scheduled job paused: %(job)s"
+msgstr "Trabajo programado en pausa: %(job)s"
+
+#: ops/workspace_notifications.py
+msgid "The schedule of a job was paused because its next run could not start."
+msgstr "La programación de un trabajo se pausó porque su próxima ejecución no pudo iniciarse."
+
+#: ops/workspace_notifications.py
+msgid "Fix the owner or the run identity of the job, then enable the schedule again."
+msgstr "Corrija el propietario o la identidad de ejecución del trabajo y vuelva a habilitar la programación."

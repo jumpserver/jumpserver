@@ -6,7 +6,8 @@ from django.conf import settings
 
 from common.utils import get_logger, get_object_or_none
 from orgs.utils import tmp_to_org, tmp_to_root_org
-from .const import Types
+from .const import JobRunAs, JobTrigger, Types
+from .job_schedule import get_schedule_block_reason, pause_job_schedule
 from .models import Job, JobExecution
 
 logger = get_logger(__file__)
@@ -33,8 +34,14 @@ def run_scheduled_job(job_id: str | UUID) -> None:
     if not settings.SECURITY_COMMAND_EXECUTION and job.type != Types.upload_file:
         return
     with tmp_to_org(job.org):
-        execution = job.create_execution()
-        execution.creator = job.creator
+        reason = get_schedule_block_reason(job)
+        if reason:
+            pause_job_schedule(job, reason)
+            return
+        if job.run_as == JobRunAs.system:
+            execution = job.create_execution(trigger=JobTrigger.scheduled, as_system=True)
+        else:
+            execution = job.create_execution(creator=job.effective_owner, trigger=JobTrigger.scheduled)
         if job.periodic_variable:
             from .serializers.job import JobExecutionSerializer
 

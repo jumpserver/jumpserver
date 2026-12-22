@@ -23761,3 +23761,72 @@ msgstr "允许操作员快速执行"
 #: ops/serializers/workspace.py
 msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
 msgstr "允许操作员执行临时命令和上传文件，而不仅是运行已保存的作业"
+
+#: ops/const.py
+msgid "Trigger"
+msgstr "触发方式"
+
+#: ops/const.py
+msgid "Scheduled"
+msgstr "定时"
+
+#: ops/models/job.py
+msgid "Scheduled run as"
+msgstr "定时执行身份"
+
+#: ops/models/job.py
+msgid "Scheduled runs use this identity when they run as the owner"
+msgstr "定时执行按负责人身份运行时使用此身份"
+
+#: ops/models/job.py
+msgid "Schedule paused reason"
+msgstr "定时暂停原因"
+
+#: ops/models/job.py
+msgid "System (job {name}, last configured by {user})"
+msgstr "System（作业 {name}，最后配置人 {user}）"
+
+#: ops/job_schedule.py
+msgid "The workspace {workspace} is disabled"
+msgstr "工作空间 {workspace} 已停用"
+
+#: ops/job_schedule.py
+msgid "Only jobs of team workspaces can run as System"
+msgstr "只有团队空间的作业可以按 System 身份执行"
+
+#: ops/job_schedule.py
+msgid "The job has no owner"
+msgstr "作业没有负责人"
+
+#: ops/job_schedule.py
+msgid "The owner {user} is disabled or expired"
+msgstr "负责人 {user} 已禁用或已过期"
+
+#: ops/job_schedule.py
+msgid "The owner {user} can no longer run jobs in the workspace {workspace}"
+msgstr "负责人 {user} 已不能在工作空间 {workspace} 中运行作业"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can make jobs run as System"
+msgstr "只有工作空间 Owner 可以设置按 System 身份执行"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can hand jobs to other members"
+msgstr "只有工作空间 Owner 可以把作业转交给其他成员"
+
+#: ops/serializers/job.py
+msgid "The owner must be able to run jobs in the workspace"
+msgstr "负责人必须能在工作空间中运行作业"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Scheduled job paused: %(job)s"
+msgstr "定时作业已暂停：%(job)s"
+
+#: ops/workspace_notifications.py
+msgid "The schedule of a job was paused because its next run could not start."
+msgstr "作业的下一次定时执行无法启动，定时已暂停。"
+
+#: ops/workspace_notifications.py
+msgid "Fix the owner or the run identity of the job, then enable the schedule again."
+msgstr "请修正作业的负责人或执行身份，然后重新启用定时。"

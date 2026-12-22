@@ -15,7 +15,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import gettext, gettext_lazy as _
 
 __all__ = ["Job", "JobExecution", "JMSPermedInventory"]
 
@@ -33,7 +33,9 @@ from ops.ansible.utils import escape_jinja2_syntax, neutralize_jinja2_syntax, qu
 from ops.ansible.exception import CommandInBlackListException
 from ops.mixin import PeriodTaskModelMixin
 from ops.variables import *
-from ops.const import Types, RunasPolicies, JobStatus, JobModules, LOGIN_ASSET_ACL_DENIED, WorkspaceAssetAction
+from ops.const import (
+    Types, RunasPolicies, JobStatus, JobModules, LOGIN_ASSET_ACL_DENIED, WorkspaceAssetAction, JobRunAs, JobTrigger,
+)
 from ops.database import (
     DATABASE_JOB_MODULES, DATABASE_JOB_PROTOCOLS, NATIVE_DATABASE_JOB_MODULES,
     database_module_matches,
@@ -255,10 +257,21 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
         'ops.Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='jobs',
         verbose_name=_('Workspace'),
     )
+    run_as = models.CharField(
+        max_length=16, choices=JobRunAs.choices, default=JobRunAs.owner, verbose_name=_('Scheduled run as'),
+    )
+    owner = models.ForeignKey(
+        'users.User', null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+        verbose_name=_('Owner'), help_text=_('Scheduled runs use this identity when they run as the owner'),
+    )
+    schedule_paused_reason = models.CharField(
+        max_length=512, default='', blank=True, verbose_name=_('Schedule paused reason'),
+    )
     version = models.IntegerField(default=0)
     history = JobHistoricalRecords()
 
     workspace_id: 'uuid.UUID | None'
+    owner_id: 'uuid.UUID | None'
 
     def __str__(self):
         return self.name
@@ -293,6 +306,11 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
         args = (str(self.id),)
         kwargs = {}
         return name, task, args, kwargs
+
+    @property
+    def effective_owner(self) -> 'User | None':
+        """The owner of scheduled runs; jobs created before owners existed use their creator."""
+        return self.owner if self.owner_id else self.creator
 
     @property
     def team_workspace(self) -> 'Workspace | None':
@@ -332,12 +350,20 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
         if self.type == 'playbook':
             return "{}:{}:{}".format(self.org.name, self.creator.name, self.playbook.name)
 
-    def create_execution(self, creator: 'User | None' = None) -> 'JobExecution':
-        if creator is None:
-            creator = self.creator
+    def create_execution(
+            self, creator: 'User | None' = None, *, trigger: str = JobTrigger.manual, as_system: bool = False,
+    ) -> 'JobExecution':
+        if as_system:
+            creator = None
+            creator_display = gettext('System (job {name}, last configured by {user})').format(
+                name=self.name, user=self.updated_by or self.creator or '-',
+            )
+        else:
+            creator = creator or self.creator
+            creator_display = str(creator) if creator else None
         return JobExecution.objects.create(
             job=self, job_version=self.version, material=self.material, job_type=Types[self.type].value,
-            creator=creator, creator_display=str(creator) if creator else None,
+            creator=creator, creator_display=creator_display, trigger=trigger,
         )
 
     class Meta:
@@ -361,6 +387,11 @@ class JobExecution(JMSOrgBaseModel):
     summary = models.JSONField(encoder=ModelJSONFieldEncoder, default=dict, verbose_name=_('Summary'))
     creator = models.ForeignKey('users.User', verbose_name=_("Creator"), on_delete=models.SET_NULL, null=True)
     creator_display = models.CharField(max_length=258, null=True, editable=False)
+    trigger = models.CharField(
+        max_length=16, choices=JobTrigger.choices, default=JobTrigger.manual, verbose_name=_('Trigger'),
+    )
+
+    creator_id: 'uuid.UUID | None'
     date_created = models.DateTimeField(auto_now_add=True, verbose_name=_('Date created'))
     date_start = models.DateTimeField(null=True, verbose_name=_('Date start'), db_index=True)
     date_finished = models.DateTimeField(null=True, verbose_name=_("Date finished"))
@@ -544,8 +575,8 @@ class JobExecution(JMSOrgBaseModel):
             JMS_JOB_ID: str(self.current_job.id),
             JMS_JOB_NAME: self.current_job.name,
         }
-        if self.creator:
-            default.update({JMS_USERNAME: self.creator.username})
+        # System runs have no user; keep the variable defined for scripts that use it.
+        default.update({JMS_USERNAME: self.creator.username if self.creator else ''})
         return default
 
     @property
@@ -687,7 +718,7 @@ class JobExecution(JMSOrgBaseModel):
                 "assets": self.inventory.assets,
                 "input": self.material,
                 "risk_level": RiskLevelChoices.reject,
-                "user": self.creator,
+                "user": self.creator or self.creator_display,
                 "source": _('Quick command') if self.current_job.instant else _('Job'),
                 "reason": _('Matched the job center command blacklist'),
             }).publish_async()

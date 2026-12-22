@@ -24966,3 +24966,72 @@ msgstr "Les opérateurs peuvent exécuter des tâches rapides"
 #: ops/serializers/workspace.py
 msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
 msgstr "Permet aux opérateurs d'exécuter des commandes ad hoc et de téléverser des fichiers, pas seulement des tâches enregistrées"
+
+#: ops/const.py
+msgid "Trigger"
+msgstr "Déclencheur"
+
+#: ops/const.py
+msgid "Scheduled"
+msgstr "Planifié"
+
+#: ops/models/job.py
+msgid "Scheduled run as"
+msgstr "Exécutions planifiées en tant que"
+
+#: ops/models/job.py
+msgid "Scheduled runs use this identity when they run as the owner"
+msgstr "Les exécutions planifiées utilisent cette identité lorsqu'elles s'exécutent en tant que propriétaire"
+
+#: ops/models/job.py
+msgid "Schedule paused reason"
+msgstr "Motif de la suspension de la planification"
+
+#: ops/models/job.py
+msgid "System (job {name}, last configured by {user})"
+msgstr "System (tâche {name}, configurée en dernier par {user})"
+
+#: ops/job_schedule.py
+msgid "The workspace {workspace} is disabled"
+msgstr "L'espace de travail {workspace} est désactivé"
+
+#: ops/job_schedule.py
+msgid "Only jobs of team workspaces can run as System"
+msgstr "Seules les tâches des espaces de travail d'équipe peuvent s'exécuter en tant que System"
+
+#: ops/job_schedule.py
+msgid "The job has no owner"
+msgstr "La tâche n'a pas de propriétaire"
+
+#: ops/job_schedule.py
+msgid "The owner {user} is disabled or expired"
+msgstr "Le propriétaire {user} est désactivé ou expiré"
+
+#: ops/job_schedule.py
+msgid "The owner {user} can no longer run jobs in the workspace {workspace}"
+msgstr "Le propriétaire {user} ne peut plus exécuter de tâches dans l'espace de travail {workspace}"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can make jobs run as System"
+msgstr "Seuls les propriétaires de l'espace de travail peuvent faire s'exécuter des tâches en tant que System"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can hand jobs to other members"
+msgstr "Seuls les propriétaires de l'espace de travail peuvent confier des tâches à d'autres membres"
+
+#: ops/serializers/job.py
+msgid "The owner must be able to run jobs in the workspace"
+msgstr "Le propriétaire doit pouvoir exécuter des tâches dans l'espace de travail"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Scheduled job paused: %(job)s"
+msgstr "Tâche planifiée suspendue : %(job)s"
+
+#: ops/workspace_notifications.py
+msgid "The schedule of a job was paused because its next run could not start."
+msgstr "La planification d'une tâche a été suspendue car sa prochaine exécution ne pouvait pas démarrer."
+
+#: ops/workspace_notifications.py
+msgid "Fix the owner or the run identity of the job, then enable the schedule again."
+msgstr "Corrigez le propriétaire ou l'identité d'exécution de la tâche, puis réactivez la planification."

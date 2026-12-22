@@ -24449,3 +24449,72 @@ msgstr "Người vận hành có thể chạy tác vụ nhanh"
 #: ops/serializers/workspace.py
 msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
 msgstr "Cho phép người vận hành chạy lệnh tức thời và tải tệp lên, không chỉ các tác vụ đã lưu"
+
+#: ops/const.py
+msgid "Trigger"
+msgstr "Kích hoạt"
+
+#: ops/const.py
+msgid "Scheduled"
+msgstr "Theo lịch"
+
+#: ops/models/job.py
+msgid "Scheduled run as"
+msgstr "Chạy theo lịch với danh tính"
+
+#: ops/models/job.py
+msgid "Scheduled runs use this identity when they run as the owner"
+msgstr "Các lần chạy theo lịch dùng danh tính này khi chạy với tư cách chủ sở hữu"
+
+#: ops/models/job.py
+msgid "Schedule paused reason"
+msgstr "Lý do tạm dừng lịch"
+
+#: ops/models/job.py
+msgid "System (job {name}, last configured by {user})"
+msgstr "System (tác vụ {name}, cấu hình lần cuối bởi {user})"
+
+#: ops/job_schedule.py
+msgid "The workspace {workspace} is disabled"
+msgstr "Không gian làm việc {workspace} đã bị vô hiệu hóa"
+
+#: ops/job_schedule.py
+msgid "Only jobs of team workspaces can run as System"
+msgstr "Chỉ tác vụ của không gian làm việc nhóm mới có thể chạy với tư cách System"
+
+#: ops/job_schedule.py
+msgid "The job has no owner"
+msgstr "Tác vụ không có chủ sở hữu"
+
+#: ops/job_schedule.py
+msgid "The owner {user} is disabled or expired"
+msgstr "Chủ sở hữu {user} đã bị vô hiệu hóa hoặc hết hạn"
+
+#: ops/job_schedule.py
+msgid "The owner {user} can no longer run jobs in the workspace {workspace}"
+msgstr "Chủ sở hữu {user} không còn có thể chạy tác vụ trong không gian làm việc {workspace}"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can make jobs run as System"
+msgstr "Chỉ chủ sở hữu không gian làm việc mới có thể cho tác vụ chạy với tư cách System"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can hand jobs to other members"
+msgstr "Chỉ chủ sở hữu không gian làm việc mới có thể chuyển tác vụ cho thành viên khác"
+
+#: ops/serializers/job.py
+msgid "The owner must be able to run jobs in the workspace"
+msgstr "Chủ sở hữu phải có thể chạy tác vụ trong không gian làm việc"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Scheduled job paused: %(job)s"
+msgstr "Tác vụ theo lịch đã tạm dừng: %(job)s"
+
+#: ops/workspace_notifications.py
+msgid "The schedule of a job was paused because its next run could not start."
+msgstr "Lịch của một tác vụ đã bị tạm dừng vì lần chạy tiếp theo không thể bắt đầu."
+
+#: ops/workspace_notifications.py
+msgid "Fix the owner or the run identity of the job, then enable the schedule again."
+msgstr "Hãy sửa chủ sở hữu hoặc danh tính chạy của tác vụ, rồi bật lại lịch."

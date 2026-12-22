@@ -7,7 +7,7 @@ from celery.exceptions import TimeLimitExceeded, WorkerLostError
 from django.conf import settings
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
-from django.db.models.signals import post_delete, pre_delete, pre_save
+from django.db.models.signals import post_delete, post_save, pre_delete, pre_save
 from django.db.utils import ProgrammingError
 from django.dispatch import receiver
 from django.utils import translation, timezone
@@ -299,3 +299,32 @@ def remove_team_workspace_memberships_on_org_leave(
     WorkspaceMember.objects.filter(
         user=user, workspace__type='team', workspace__org_id=str(org.id),
     ).delete()
+
+
+@receiver(post_save, sender=WorkspaceMember)
+@receiver(post_delete, sender=WorkspaceMember)
+def pause_schedules_on_member_change(sender: type[WorkspaceMember], instance: WorkspaceMember, **kwargs: Any) -> None:
+    """Owners who can no longer run jobs in the workspace stop their schedules."""
+    from .job_schedule import pause_blocked_schedules, scheduled_jobs_of_workspace
+
+    workspace = Workspace.objects.filter(id=instance.workspace_id).first()
+    if workspace is not None:
+        pause_blocked_schedules(scheduled_jobs_of_workspace(workspace))
+
+
+@receiver(post_save, sender=Workspace)
+def pause_schedules_on_workspace_disable(sender: type[Workspace], instance: Workspace, **kwargs: Any) -> None:
+    if instance.is_active:
+        return
+    from .job_schedule import pause_blocked_schedules, scheduled_jobs_of_workspace
+
+    pause_blocked_schedules(scheduled_jobs_of_workspace(instance))
+
+
+@receiver(post_save, sender=User)
+def pause_schedules_on_user_disable(sender: type[User], instance: User, **kwargs: Any) -> None:
+    if instance.is_valid:
+        return
+    from .job_schedule import pause_blocked_schedules, scheduled_jobs_owned_by
+
+    pause_blocked_schedules(scheduled_jobs_owned_by(instance))

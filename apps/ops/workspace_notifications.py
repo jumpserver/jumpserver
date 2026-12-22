@@ -15,10 +15,10 @@ from notifications.notifications import UserMessage, publish_task
 from users.utils import activate_user_language
 
 if TYPE_CHECKING:
-    from ops.models import WorkspaceAssetRequest
+    from ops.models import Job, WorkspaceAssetRequest
     from users.models import User
 
-__all__ = ['WorkspaceAssetRequestPendingMsg', 'WorkspaceAssetRequestProcessedMsg']
+__all__ = ['WorkspaceAssetRequestPendingMsg', 'WorkspaceAssetRequestProcessedMsg', 'JobSchedulePausedMsg']
 
 MAX_LISTED_ASSETS = 20
 
@@ -104,3 +104,36 @@ class WorkspaceAssetRequestProcessedMsg(WorkspaceSiteMessage):
         if request is None or request.applicant is None:
             raise NotImplementedError
         return cls(request.applicant, request)
+
+
+class JobSchedulePausedMsg(WorkspaceSiteMessage):
+    def __init__(self, user: 'User', job: 'Job', reason: str) -> None:
+        super().__init__(user)
+        self.job = job
+        self.reason = reason
+
+    def get_html_msg(self) -> dict:
+        job = self.job
+        subject = gettext('Scheduled job paused: %(job)s') % {'job': job.name}
+        workspace = job.workspace if job.workspace_id else None
+        rows = [
+            (gettext('Job'), job.name),
+            (gettext('Workspace'), str(workspace) if workspace else '-'),
+            (gettext('Owner'), str(job.effective_owner or '-')),
+            (gettext('Reason'), self.reason),
+        ]
+        message = format_html(
+            '<p>{}</p><p>{}</p><p>{}</p>',
+            gettext('The schedule of a job was paused because its next run could not start.'),
+            format_html_join('', '{}: {}<br/>', rows),
+            gettext('Fix the owner or the run identity of the job, then enable the schedule again.'),
+        )
+        return {'subject': subject, 'message': message}
+
+    @classmethod
+    def gen_test_msg(cls) -> 'JobSchedulePausedMsg':
+        from ops.models import Job
+        job = Job.objects.filter(creator__isnull=False).first()
+        if job is None or job.creator is None:
+            raise NotImplementedError
+        return cls(job.creator, job, gettext('The job has no owner'))
