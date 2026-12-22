@@ -62,7 +62,7 @@ if 'notifications' in queue.split(','):
     for name in NOTIFICATION_TASKS:
         test.assertEqual(worker.app.amqp.router.route({}, name)['queue'].name, 'notifications')
 
-from celery.concurrency.thread import TaskPool
+from ops.celery.thread_pool import TaskPool
 
 test.assertIs(worker.pool_cls, TaskPool)
 test.assertTrue(worker.app.conf.worker_disable_prefetch)
