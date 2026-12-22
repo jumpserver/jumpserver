@@ -24375,9 +24375,6 @@ msgstr "Phê duyệt các yêu cầu tài sản của không gian làm việc n�
 msgid "A member requested assets for a team workspace."
 msgstr "Một thành viên đã yêu cầu tài sản cho không gian làm việc nhóm."
 
-#: ops/workspace_notifications.py
-msgid "Approve or reject it in Workspace management."
-msgstr "Hãy phê duyệt hoặc từ chối trong mục Quản lý không gian làm việc."
 
 #: ops/workspace_notifications.py
 #, python-format
@@ -24562,3 +24559,19 @@ msgstr "Các thao tác trong không gian làm việc mà người dùng hiện t
 #: ops/serializers/workspace.py
 msgid "Can run quick jobs"
 msgstr "Có thể chạy tác vụ nhanh"
+
+#: ops/workspace_notifications.py
+msgid "Approve or reject it in Job center > Asset approvals."
+msgstr "Hãy phê duyệt hoặc từ chối tại Trung tâm tác vụ > Phê duyệt tài sản."
+
+#: rbac/tree.py
+msgid "Workspace management"
+msgstr "Quản lý không gian làm việc"
+
+#: ops/serializers/workspace_asset.py
+msgid "Can approve"
+msgstr "Có thể phê duyệt"
+
+#: ops/serializers/workspace_asset.py
+msgid "The request is pending and the current user may process it"
+msgstr "Yêu cầu đang chờ duyệt và người dùng hiện tại có thể xử lý"

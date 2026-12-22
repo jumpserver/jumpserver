@@ -6,6 +6,7 @@ an administrator or by an automatic approval rule, the grants stay valid
 on their own: later permission changes of the applicant or the approver
 do not affect them.
 """
+import uuid
 from collections.abc import Iterable
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -20,7 +21,7 @@ from ops.const import (
     WORKSPACE_ALL_ACCOUNTS, WorkspaceAssetAction, WorkspaceAssetApproveType,
     WorkspaceAssetGrantOrigin, WorkspaceAssetRequestStatus,
 )
-from ops.models import WorkspaceAssetAutoApprovalRule, WorkspaceAssetGrant, WorkspaceAssetRequest
+from ops.models import Workspace, WorkspaceAssetAutoApprovalRule, WorkspaceAssetGrant, WorkspaceAssetRequest
 from ops.workspace_notifications import WorkspaceAssetRequestPendingMsg, WorkspaceAssetRequestProcessedMsg
 from orgs.utils import tmp_to_org
 from perms.const import ActionChoices
@@ -28,12 +29,11 @@ from perms.utils.asset_perm import PermAssetAccountsBatchUtil
 
 if TYPE_CHECKING:
     from assets.models import Asset
-    from ops.models import Workspace
     from users.models import User
 
 __all__ = [
     'APPROVE_PERM', 'get_requestable_usernames', 'check_request_within_permissions',
-    'get_request_approvers', 'can_approve_request',
+    'get_request_approvers', 'can_approve_request', 'get_user_approval_scope',
     'submit_request', 'approve_request', 'reject_request', 'cancel_request',
 ]
 
@@ -97,6 +97,13 @@ def get_request_approvers(workspace: 'Workspace') -> list['User']:
         if not admins.exists():
             admins = User.get_super_admins()
         return list(admins.filter(is_active=True).distinct())
+
+
+def get_user_approval_scope(user: 'User') -> tuple[bool, set[uuid.UUID]]:
+    """Whether the user approves every request of the current org, and the workspaces they approve."""
+    if user.has_perm(APPROVE_PERM):
+        return True, set()
+    return False, set(Workspace.objects.filter(asset_approvers=user).values_list('id', flat=True))
 
 
 def can_approve_request(user: 'User', workspace: 'Workspace') -> bool:

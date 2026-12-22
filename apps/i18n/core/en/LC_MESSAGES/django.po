@@ -24218,9 +24218,6 @@ msgstr "Approve asset requests of this workspace. Leave empty to let organizatio
 msgid "A member requested assets for a team workspace."
 msgstr "A member requested assets for a team workspace."
 
-#: ops/workspace_notifications.py
-msgid "Approve or reject it in Workspace management."
-msgstr "Approve or reject it in Workspace management."
 
 #: ops/workspace_notifications.py
 #, python-format
@@ -24405,3 +24402,19 @@ msgstr "Workspace actions the current user may perform"
 #: ops/serializers/workspace.py
 msgid "Can run quick jobs"
 msgstr "Can run quick jobs"
+
+#: ops/workspace_notifications.py
+msgid "Approve or reject it in Job center > Asset approvals."
+msgstr "Approve or reject it in Job center > Asset approvals."
+
+#: rbac/tree.py
+msgid "Workspace management"
+msgstr "Workspace management"
+
+#: ops/serializers/workspace_asset.py
+msgid "Can approve"
+msgstr "Can approve"
+
+#: ops/serializers/workspace_asset.py
+msgid "The request is pending and the current user may process it"
+msgstr "The request is pending and the current user may process it"

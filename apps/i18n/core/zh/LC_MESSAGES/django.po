@@ -23662,9 +23662,6 @@ msgstr "负责审批该工作空间的资产申请。留空时由组织管理员
 msgid "A member requested assets for a team workspace."
 msgstr "有成员为团队空间申请了资产。"
 
-#: ops/workspace_notifications.py
-msgid "Approve or reject it in Workspace management."
-msgstr "请在“工作空间管理”中批准或拒绝。"
 
 #: ops/workspace_notifications.py
 #, python-format
@@ -23874,3 +23871,19 @@ msgstr "当前用户在工作空间中可以执行的操作"
 #: ops/serializers/workspace.py
 msgid "Can run quick jobs"
 msgstr "可以快速执行"
+
+#: ops/workspace_notifications.py
+msgid "Approve or reject it in Job center > Asset approvals."
+msgstr "请在“作业中心 > 资产审批”中批准或拒绝。"
+
+#: rbac/tree.py
+msgid "Workspace management"
+msgstr "工作空间管理"
+
+#: ops/serializers/workspace_asset.py
+msgid "Can approve"
+msgstr "可审批"
+
+#: ops/serializers/workspace_asset.py
+msgid "The request is pending and the current user may process it"
+msgstr "申请待审批，且当前用户可以处理"

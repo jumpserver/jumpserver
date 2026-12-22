@@ -24564,9 +24564,6 @@ msgstr "Утверждают заявки на активы этого рабо�
 msgid "A member requested assets for a team workspace."
 msgstr "Участник запросил активы для командного рабочего пространства."
 
-#: ops/workspace_notifications.py
-msgid "Approve or reject it in Workspace management."
-msgstr "Одобрите или отклоните её в разделе «Управление рабочими пространствами»."
 
 #: ops/workspace_notifications.py
 #, python-format
@@ -24751,3 +24748,19 @@ msgstr "Действия в рабочем пространстве, досту�
 #: ops/serializers/workspace.py
 msgid "Can run quick jobs"
 msgstr "Может выполнять быстрый запуск"
+
+#: ops/workspace_notifications.py
+msgid "Approve or reject it in Job center > Asset approvals."
+msgstr "Одобрите или отклоните его в разделе «Центр заданий > Одобрение активов»."
+
+#: rbac/tree.py
+msgid "Workspace management"
+msgstr "Управление рабочими пространствами"
+
+#: ops/serializers/workspace_asset.py
+msgid "Can approve"
+msgstr "Может одобрить"
+
+#: ops/serializers/workspace_asset.py
+msgid "The request is pending and the current user may process it"
+msgstr "Заявка ожидает рассмотрения, и текущий пользователь может её обработать"

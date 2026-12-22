@@ -16,6 +16,7 @@ from ops.const import (
 from ops.models import (
     Workspace, WorkspaceAssetAutoApprovalRule, WorkspaceAssetGrant, WorkspaceAssetRequest,
 )
+from ops.workspace_asset import get_user_approval_scope
 
 __all__ = [
     'WorkspaceAssetGrantSerializer', 'WorkspaceAssetGrantCreateSerializer',
@@ -123,13 +124,16 @@ class WorkspaceAssetRequestSerializer(CommonModelSerializer):
     applicant = ObjectRelatedField(read_only=True, attrs=('id', 'name', 'username'), label=_('Applicant'))
     processed_by = ObjectRelatedField(read_only=True, label=_('Processed by'))
     processed_rule = ObjectRelatedField(read_only=True, label=_('Approval rule'))
+    can_approve = serializers.SerializerMethodField(
+        label=_('Can approve'), help_text=_('The request is pending and the current user may process it'),
+    )
 
     class Meta:
         model = WorkspaceAssetRequest
         fields = [
             'id', 'workspace', 'applicant', 'applicant_display', 'assets', 'accounts', 'actions',
             'date_expired', 'reason', 'status', 'processed_by', 'processed_rule',
-            'process_comment', 'date_processed', 'date_created',
+            'process_comment', 'date_processed', 'date_created', 'can_approve',
         ]
         read_only_fields = [
             'applicant_display', 'status', 'process_comment', 'date_processed', 'date_created',
@@ -137,6 +141,17 @@ class WorkspaceAssetRequestSerializer(CommonModelSerializer):
 
     def validate_workspace(self, workspace: Workspace) -> Workspace:
         return check_team_workspace(workspace)
+
+    def get_can_approve(self, obj: WorkspaceAssetRequest) -> bool:
+        request = self.context.get('request')
+        if request is None or obj.status != WorkspaceAssetRequestStatus.pending:
+            return False
+        # One lookup per response instead of one per row.
+        approval = self.context.get('_approval')
+        if approval is None:
+            approval = self.context['_approval'] = get_user_approval_scope(request.user)
+        has_perm, workspace_ids = approval
+        return has_perm or obj.workspace_id in workspace_ids
 
     def validate_assets(self, assets: list[Asset]) -> list[Asset]:
         if not assets:

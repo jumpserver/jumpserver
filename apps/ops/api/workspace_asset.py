@@ -12,7 +12,8 @@ from rest_framework.serializers import BaseSerializer
 from assets.models import Asset
 from common.api.generic import JMSGenericViewSet, JMSModelViewSet
 from common.permissions import IsValidUser
-from ops.const import WorkspaceAction, WorkspaceAssetAction
+from common.utils import is_true
+from ops.const import WorkspaceAction, WorkspaceAssetAction, WorkspaceAssetRequestStatus
 from ops.models import (
     Workspace, WorkspaceAssetAutoApprovalRule, WorkspaceAssetGrant, WorkspaceAssetRequest,
 )
@@ -25,7 +26,7 @@ from ops.workspace import check_workspace_perm, get_request_workspace, get_visib
 from ops.workspace_inventory import get_workspace_asset_accounts
 from ops.workspace_asset import (
     APPROVE_PERM, approve_request, can_approve_request, cancel_request, check_request_within_permissions,
-    reject_request, submit_request,
+    get_user_approval_scope, reject_request, submit_request,
 )
 from orgs.mixins.api import OrgBulkModelViewSet
 from orgs.utils import current_org
@@ -143,6 +144,11 @@ class WorkspaceAssetRequestViewSet(JMSModelViewSet):
     def get_queryset(self) -> QuerySet[WorkspaceAssetRequest]:
         user = request_user(self.request)
         queryset = WorkspaceAssetRequest.objects.select_related('workspace', 'applicant')
+        if self.action == 'list' and is_true(self.request.query_params.get('approvable')):
+            # Pending requests the current user may approve or reject.
+            has_perm, workspace_ids = get_user_approval_scope(user)
+            queryset = queryset.filter(status=WorkspaceAssetRequestStatus.pending)
+            return queryset if has_perm else queryset.filter(workspace_id__in=workspace_ids)
         if user.has_perm('ops.view_workspaceassetrequest') or user.has_perm(APPROVE_PERM):
             return queryset
         workspaces = get_visible_workspaces(user).values('id')

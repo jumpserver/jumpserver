@@ -24631,9 +24631,6 @@ msgstr "Aprovam as solicitações de ativos deste espaço de trabalho. Deixe vaz
 msgid "A member requested assets for a team workspace."
 msgstr "Um membro solicitou ativos para um espaço de trabalho de equipe."
 
-#: ops/workspace_notifications.py
-msgid "Approve or reject it in Workspace management."
-msgstr "Aprove ou rejeite em Gerenciamento de espaços de trabalho."
 
 #: ops/workspace_notifications.py
 #, python-format
@@ -24818,3 +24815,19 @@ msgstr "Ações do espaço de trabalho que o usuário atual pode realizar"
 #: ops/serializers/workspace.py
 msgid "Can run quick jobs"
 msgstr "Pode executar tarefas rápidas"
+
+#: ops/workspace_notifications.py
+msgid "Approve or reject it in Job center > Asset approvals."
+msgstr "Aprove ou rejeite em Central de tarefas > Aprovações de ativos."
+
+#: rbac/tree.py
+msgid "Workspace management"
+msgstr "Gerenciamento de espaços de trabalho"
+
+#: ops/serializers/workspace_asset.py
+msgid "Can approve"
+msgstr "Pode aprovar"
+
+#: ops/serializers/workspace_asset.py
+msgid "The request is pending and the current user may process it"
+msgstr "A solicitação está pendente e o usuário atual pode processá-la"

@@ -118,6 +118,14 @@ class Workspace(JMSBaseModel):
         return self.type == WorkspaceType.team
 
     @property
+    def owner_users(self) -> 'models.QuerySet[User]':
+        """Users who are direct owners (owners through a user group are not listed)."""
+        from users.models import User
+        return User.objects.filter(
+            workspace_memberships__workspace=self, workspace_memberships__role=WorkspaceRole.owner,
+        ).distinct()
+
+    @property
     def org(self) -> Organization | None:
         if not self.org_id:
             return None

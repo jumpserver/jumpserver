@@ -23967,9 +23967,6 @@ msgstr "이 워크스페이스의 자산 신청을 승인합니다. 비워 두�
 msgid "A member requested assets for a team workspace."
 msgstr "멤버가 팀 워크스페이스 자산을 신청했습니다."
 
-#: ops/workspace_notifications.py
-msgid "Approve or reject it in Workspace management."
-msgstr "워크스페이스 관리에서 승인하거나 거절하세요."
 
 #: ops/workspace_notifications.py
 #, python-format
@@ -24154,3 +24151,19 @@ msgstr "현재 사용자가 워크스페이스에서 수행할 수 있는 작업
 #: ops/serializers/workspace.py
 msgid "Can run quick jobs"
 msgstr "빠른 실행 가능"
+
+#: ops/workspace_notifications.py
+msgid "Approve or reject it in Job center > Asset approvals."
+msgstr "작업 센터 > 자산 승인에서 승인하거나 거절하세요."
+
+#: rbac/tree.py
+msgid "Workspace management"
+msgstr "워크스페이스 관리"
+
+#: ops/serializers/workspace_asset.py
+msgid "Can approve"
+msgstr "승인 가능"
+
+#: ops/serializers/workspace_asset.py
+msgid "The request is pending and the current user may process it"
+msgstr "신청이 승인 대기 중이며 현재 사용자가 처리할 수 있습니다"

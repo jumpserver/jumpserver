@@ -24213,9 +24213,6 @@ msgstr "このワークスペースの資産申請を承認します。空欄の
 msgid "A member requested assets for a team workspace."
 msgstr "メンバーがチームワークスペースの資産を申請しました。"
 
-#: ops/workspace_notifications.py
-msgid "Approve or reject it in Workspace management."
-msgstr "ワークスペース管理で承認または却下してください。"
 
 #: ops/workspace_notifications.py
 #, python-format
@@ -24400,3 +24397,19 @@ msgstr "現在のユーザーがワークスペースで実行できる操作"
 #: ops/serializers/workspace.py
 msgid "Can run quick jobs"
 msgstr "クイック実行可能"
+
+#: ops/workspace_notifications.py
+msgid "Approve or reject it in Job center > Asset approvals."
+msgstr "ジョブセンター > 資産承認 で承認または却下してください。"
+
+#: rbac/tree.py
+msgid "Workspace management"
+msgstr "ワークスペース管理"
+
+#: ops/serializers/workspace_asset.py
+msgid "Can approve"
+msgstr "承認可能"
+
+#: ops/serializers/workspace_asset.py
+msgid "The request is pending and the current user may process it"
+msgstr "申請が承認待ちで、現在のユーザーが処理できます"

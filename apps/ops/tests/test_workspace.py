@@ -255,6 +255,7 @@ class WorkspaceAdminApiTests(WorkspaceTestCase):
         workspace = Workspace.objects.get(id=response.json()['id'])
         self.assertEqual(get_workspace_role(workspace, self.carol), WorkspaceRole.owner)
         self.assertIsNone(get_workspace_role(workspace, self.admin))
+        self.assertEqual([o['id'] for o in response.json()['owners']], [str(self.carol.id)])
 
     def test_create_rejects_owner_outside_org(self) -> None:
         self.login(self.admin, 'ops.add_workspace')

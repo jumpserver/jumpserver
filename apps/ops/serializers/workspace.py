@@ -42,7 +42,8 @@ class WorkspaceSerializer(CommonModelSerializer):
     can_quick_run = serializers.SerializerMethodField(label=_('Can run quick jobs'))
     members_amount = serializers.IntegerField(source='members.count', read_only=True, label=_('Members amount'))
     owners = ObjectRelatedField(
-        queryset=User.objects, many=True, required=False, write_only=True, label=_('Owners'),
+        source='owner_users', queryset=User.objects, many=True, required=False,
+        attrs=('id', 'name', 'username'), label=_('Owners'),
         help_text=_('Initial owners of the team workspace. Defaults to the creator.'),
     )
     asset_approvers = ObjectRelatedField(
@@ -109,7 +110,7 @@ class WorkspaceSerializer(CommonModelSerializer):
         return owners
 
     def create(self, validated_data: dict[str, Any]) -> Workspace:
-        owners = validated_data.pop('owners', None)
+        owners = validated_data.pop('owner_users', None)
         request = self.context['request']
         validated_data.update({'type': WorkspaceType.team, 'org_id': self.context['org_id']})
         workspace = super().create(validated_data)
@@ -125,7 +126,7 @@ class WorkspaceSerializer(CommonModelSerializer):
 
     def update(self, instance: Workspace, validated_data: dict[str, Any]) -> Workspace:
         # Members are managed through the member API.
-        validated_data.pop('owners', None)
+        validated_data.pop('owner_users', None)
         if 'settings' in validated_data:
             # Keep keys this version does not know about.
             validated_data['settings'] = {**(instance.settings or {}), **validated_data['settings']}

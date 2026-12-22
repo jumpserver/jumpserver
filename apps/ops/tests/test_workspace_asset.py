@@ -259,6 +259,37 @@ class WorkspaceAssetRequestApiTests(WorkspaceAssetTestCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.json()['status']['value'], WorkspaceAssetRequestStatus.canceled)
 
+    def test_approver_lists_requests_to_approve(self) -> None:
+        # Carol approves the workspace but is not a member.
+        self.team.asset_approvers.add(self.carol)
+        pending = self.make_request([self.web])
+        processed = self.make_request([self.db], status=WorkspaceAssetRequestStatus.rejected)
+        self.login(self.carol)
+
+        response = self.client.get(self.url)
+        self.assertEqual({r['id']: r['can_approve'] for r in response.json()}, {
+            str(pending.id): True, str(processed.id): False,
+        })
+
+        response = self.client.get(self.url, {'approvable': '1'})
+        self.assertEqual([r['id'] for r in response.json()], [str(pending.id)])
+
+    def test_applicant_cannot_approve_own_request(self) -> None:
+        self.make_request([self.web])
+        self.login(self.bob)
+
+        response = self.client.get(self.url)
+        self.assertEqual([r['can_approve'] for r in response.json()], [False])
+        self.assertEqual(self.client.get(self.url, {'approvable': '1'}).json(), [])
+
+    def test_admin_lists_every_pending_request(self) -> None:
+        request = self.make_request([self.web])
+        self.login(self.admin, 'ops.approve_workspaceassetrequest')
+
+        response = self.client.get(self.url, {'approvable': '1'})
+
+        self.assertEqual([(r['id'], r['can_approve']) for r in response.json()], [(str(request.id), True)])
+
     def test_outsider_does_not_see_requests(self) -> None:
         self.make_request([self.web])
         self.login(self.carol)

@@ -63,7 +63,7 @@ class WorkspaceAssetRequestPendingMsg(WorkspaceSiteMessage):
             '<p>{}</p>{}<p>{}</p>',
             gettext('A member requested assets for a team workspace.'),
             request_details(self.request),
-            gettext('Approve or reject it in Workspace management.'),
+            gettext('Approve or reject it in Job center > Asset approvals.'),
         )
         return {'subject': subject, 'message': message}
 
