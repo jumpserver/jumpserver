@@ -515,7 +515,9 @@ class JSONManyToManyDescriptor:
 
         custom_q = Q()
         for rule in attr_rules:
-            value = getattr(obj, rule['name'], None) or ''
+            value = getattr(obj, rule['name'], None)
+            if value is None:
+                value = ''
             rule_value = rule.get('value', '')
             rule_match = rule.get('match', 'exact')
 
