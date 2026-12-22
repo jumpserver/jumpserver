@@ -14,8 +14,33 @@ from orgs.utils import tmp_to_org
 from perms.const import ActionChoices
 from perms.filters import AssetPermissionFilter
 from perms.models import AssetPermission
+from perms.serializers import AssetPermissionSerializer
 from perms.utils.asset_perm import PermAssetAccountsBatchUtil, PermAssetDetailUtil
 from users.models import User
+
+
+class AssetPermissionProtocolTests(SimpleTestCase):
+    def test_empty_protocols_rejected_on_create_and_update(self) -> None:
+        grant = AssetPermission(name='Grant', protocols=['ssh'])
+        for instance, partial in ((None, False), (grant, False), (grant, True)):
+            with self.subTest(instance=instance, partial=partial):
+                serializer = AssetPermissionSerializer(
+                    instance, data={'name': 'Grant', 'protocols': []}, partial=partial,
+                )
+                self.assertFalse(serializer.is_valid())
+                self.assertIn('protocols', serializer.errors)
+
+    def test_omitted_protocols_default_on_create_and_remain_unset_on_patch(self) -> None:
+        create = AssetPermissionSerializer()
+        self.assertEqual(create.to_internal_value({'name': 'Grant'})['protocols'], ['all'])
+        update = AssetPermissionSerializer(AssetPermission(protocols=['ssh']), partial=True)
+        self.assertNotIn('protocols', update.to_internal_value({'comment': 'Updated'}))
+
+    def test_wildcard_and_specific_protocols_are_preserved(self) -> None:
+        for protocols in (['all'], ['ssh', 'rdp']):
+            with self.subTest(protocols=protocols):
+                data = AssetPermissionSerializer().to_internal_value({'name': 'Grant', 'protocols': protocols})
+                self.assertEqual(data['protocols'], protocols)
 
 
 class AssetPermissionNoticeClaimTests(SimpleTestCase):
