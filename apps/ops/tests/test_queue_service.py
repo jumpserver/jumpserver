@@ -1,14 +1,17 @@
 import os
+import select
 import sys
 from unittest import TestCase
 from unittest.mock import patch
 
 from django.test import TestCase as DjangoTestCase
+from kombu.asynchronous import Hub
 
 from common.management.commands.services import command
 from common.management.commands.services.services.celery_base import CeleryBaseService
-from common.utils.verify_code import VERIFY_CODE_TASKS
+from common.utils.verify_code import VERIFY_CODE_TASKS, SendAndVerifyCodeUtil
 from ops.celery import TASK_DEFAULT_PRIORITY, TASK_PRIORITIES, app as celery_app
+from ops.celery.thread_pool import TaskPool
 from ops.celery.utils import get_celery_status
 
 
@@ -114,6 +117,16 @@ class TaskPriorityTests(DjangoTestCase):
                             celery_app.send_task(name, **options)
                         self.assertEqual(publish.call_args.kwargs['priority'], expected)
 
+    def test_login_codes_are_published_at_the_highest_priority(self) -> None:
+        # The real sending path, not a bare apply_async(), must not override it.
+        with patch('kombu.messaging.Producer.publish') as publish:
+            for backend, target in (('sms', '+8613800138000'), ('email', 'user@example.com')):
+                with self.subTest(backend=backend):
+                    publish.reset_mock()
+                    SendAndVerifyCodeUtil(target, code='123456', backend=backend).gen_and_send()
+                    self.assertEqual(publish.call_args.kwargs['routing_key'], 'notifications')
+                    self.assertEqual(publish.call_args.kwargs['priority'], 0)
+
     def test_long_deployment_tasks_leave_the_shared_queue(self) -> None:
         with patch('kombu.messaging.Producer.publish') as publish:
             for name in (
@@ -128,3 +141,27 @@ class TaskPriorityTests(DjangoTestCase):
                     celery_app.tasks[name].apply_async()
                     self.assertEqual(publish.call_args.kwargs['routing_key'], 'ansible')
                     self.assertEqual(publish.call_args.kwargs['priority'], TASK_DEFAULT_PRIORITY)
+
+
+class WakingThreadPoolTests(TestCase):
+    def test_finished_task_wakes_the_event_loop_after_releasing_its_slot(self) -> None:
+        hub, pool = Hub(), TaskPool(limit=1)
+        self.addCleanup(hub.close)
+        pool.register_with_event_loop(hub)
+        self.assertIn(pool._wake_reader, hub.readers)
+
+        def readable() -> bool:
+            return bool(select.select([pool._wake_reader], [], [], 0)[0])
+
+        # The request callback releases the slot; the wakeup must follow it.
+        woken_before_callback = []
+        result = pool.on_apply(
+            lambda: None, (), {}, callback=lambda _: woken_before_callback.append(readable()),
+        )
+        result.wait(5)
+        self.assertTrue(select.select([pool._wake_reader], [], [], 5)[0])
+        self.assertEqual(woken_before_callback, [False])
+
+        pool._drain()
+        self.assertFalse(readable())
+        pool.on_stop()
