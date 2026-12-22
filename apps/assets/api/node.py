@@ -2,10 +2,12 @@
 from collections import namedtuple, defaultdict
 from functools import partial
 
+from django.db.models import QuerySet
 from django.db.models.signals import m2m_changed
 from django.utils.translation import gettext_lazy as _
 from rest_framework import status
 from rest_framework.generics import get_object_or_404
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import ValidationError
 
@@ -64,14 +66,34 @@ class NodeAssetsApi(generics.ListAPIView):
     perm_model = Asset
     serializer_class = serializers.AssetSerializer
 
-    def get_queryset(self):
+    def get_queryset(self) -> QuerySet[Asset]:
         node_id = self.kwargs.get('pk')
         query_all = self.request.query_params.get('all')
         instance = get_object_or_404(Node, pk=node_id)
         if query_all:
-            return instance.get_all_assets()
+            queryset = instance.get_all_assets()
         else:
-            return instance.get_assets()
+            queryset = instance.get_assets()
+
+        serializer_class = self.get_serializer_class()
+        queryset = serializer_class.setup_eager_loading(queryset)
+        queryset = serializer_class.setup_eager_labels(queryset)
+        return queryset
+
+    def list(self, request: Request, *args: object, **kwargs: object) -> Response:
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        serializer_class = self.get_serializer_class()
+        if page is not None:
+            page = serializer_class.attach_relation_counts(page)
+            page = Asset.compute_all_accounts_amount(page)
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+
+        queryset = serializer_class.attach_relation_counts(list(queryset))
+        queryset = Asset.compute_all_accounts_amount(queryset)
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(serializer.data)
 
 
 class NodeAddChildrenApi(generics.UpdateAPIView):
