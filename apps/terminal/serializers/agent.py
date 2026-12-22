@@ -33,6 +33,7 @@ class AgentActionAuditSerializer(AgentAuditSerializer):
     kind = serializers.ChoiceField(
         choices=AgentActionKind.choices, read_only=True, label=_('Operation')
     )
+    command = serializers.CharField(read_only=True, label=_('Command'))
     status = serializers.ChoiceField(
         choices=AgentActionStatus.choices, read_only=True, label=_('Status')
     )
