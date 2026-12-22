@@ -10,7 +10,7 @@ if sys.version_info.major == 3 and sys.version_info.minor >= 10:
 else:
     from collections import Iterable
 from functools import reduce, partial
-from itertools import groupby
+from typing import Any
 from uuid import UUID
 
 from django.utils.translation import gettext_lazy as _
@@ -358,7 +358,30 @@ class ES(object):
     def is_long(props: dict, field: str) -> bool:
         return props.get(field, {}).get("type") == "long"
 
-    def get_query_body(self, **kwargs):
+    def _search_clause(self, query: Q) -> dict[str, Any] | None:
+        """Preserve SearchFilter's combinations of words, alternatives and fields."""
+        parts = []
+        for child in query.children:
+            if isinstance(child, Q):
+                nested = self._search_clause(child)
+                if nested:
+                    parts.append(nested)
+            elif isinstance(child, tuple):
+                lookup, value = child
+                field = lookup.removesuffix('__icontains')
+                if field in self.match_fields:
+                    parts.append({'match': {field: value}})
+        if not parts:
+            return None
+        if len(parts) == 1:
+            clause = parts[0]
+        elif query.connector == Q.OR:
+            clause = {'bool': {'should': parts, 'minimum_should_match': 1}}
+        else:
+            clause = {'bool': {'must': parts}}
+        return {'bool': {'must_not': [clause]}} if query.negated else clause
+
+    def get_query_body(self, **kwargs: Any) -> dict[str, Any]:
         new_kwargs = {}
         for k, v in kwargs.items():
             if isinstance(v, UUID):
@@ -377,7 +400,6 @@ class ES(object):
         fuzzy_fields = self.fuzzy_fields
 
         match = {}
-        search = []
         exact = {}
         fuzzy = {}
         index = {}
@@ -411,12 +433,6 @@ class ES(object):
             elif k in match_fields:
                 match[k] = v
 
-        args = kwargs.get('search', [])
-        for item in args:
-            for k, v in item.items():
-                if k in match_fields:
-                    search.append(item)
-
         # 处理时间
         time_field_name, time_range = self.handler_time_field(kwargs)
 
@@ -441,33 +457,23 @@ class ES(object):
             })
             should.append({'match': {'org_id': real_default_org_id}})
 
-        # 构建 body
-        body = {
-            'query': {
-                'bool': {
-                    'must': [],
-                    'should': should + [
-                        {'match': {k: v}} for k, v in match.items()
-                    ] + [
-                                  {'match': item} for item in search
-                              ],
-                    'filter': self.handle_exact_fields(exact) +
-                              self.handle_fuzzy_fields(fuzzy) +
-                              [
-                                  {
-                                      'range': {
-                                          time_field_name: time_range
-                                      }
-                                  }
-                              ] + [
-                                  {
-                                      'ids': {k: v}
-                                  } for k, v in index.items()
-                              ]
-                }
-            },
-        }
-        return body
+        # Search must narrow results even when time or organization filters exist.
+        # Keep alternatives for the default organization separate from search.
+        filters = self.handle_exact_fields(exact) + self.handle_fuzzy_fields(fuzzy)
+        filters.append({'range': {time_field_name: time_range}})
+        filters.extend({'ids': {k: v}} for k, v in index.items())
+        if should:
+            filters.append({'bool': {'should': should, 'minimum_should_match': 1}})
+        must = [{'match': {k: v}} for k, v in match.items()]
+        search = kwargs.get('search')
+        if search:
+            # Older callers pass a flat list of alternative matches.
+            if not isinstance(search, Q):
+                search = Q(*(Q(**item) for item in search), _connector=Q.OR)
+            clause = self._search_clause(search)
+            if clause:
+                must.append(clause)
+        return {'query': {'bool': {'must': must, 'filter': filters}}}
 
 
 class QuerySet(DJQuerySet):
@@ -484,36 +490,31 @@ class QuerySet(DJQuerySet):
         super().__init__()
 
     @lazyproperty
-    def _grouped_method_calls(self):
-        _method_calls = {k: list(v) for k, v in groupby(self._method_calls, lambda x: x[0])}
-        return _method_calls
-
-    def _grouped_search_args(self, query):
-        conditions = {}
-        for q in query:
-            for c in q.children:
-                if isinstance(c, Q):
-                    child = self._grouped_search_args(c)
-                    [conditions.setdefault(k, []).extend(v) for k, v in child.items()]
-                else:
-                    conditions.setdefault(c[0], []).append(c[1])
-        return conditions
+    def _grouped_method_calls(self) -> dict[str, list[tuple]]:
+        grouped: dict[str, list[tuple]] = {}
+        for call in self._method_calls:
+            grouped.setdefault(call[0], []).append(call)
+        return grouped
 
     @lazyproperty
-    def _filter_kwargs(self):
-        _method_calls = self._grouped_method_calls
-        filter_calls = _method_calls.get('filter')
+    def _filter_kwargs(self) -> dict[str, Any]:
+        filter_calls = self._grouped_method_calls.get('filter')
         if not filter_calls:
             return {}
-        names, multi_args, multi_kwargs = zip(*filter_calls)
-
-        # input 输入
-        multi_args = tuple(reduce(lambda x, y: x + y, (sub for sub in multi_args if sub), ()))
-        args = self._grouped_search_args(multi_args)
-        striped_args = [{k.replace('__icontains', ''): v} for k, values in args.items() for v in values]
-
+        _, multi_args, multi_kwargs = zip(*filter_calls)
+        args = [condition for group in multi_args for condition in group]
+        # Keep the existing single-term storage API, retaining Q connectors for
+        # compound queries instead of flattening AND and OR into one list.
+        search: list[dict] | Q = []
+        if args:
+            query = reduce(lambda left, right: left & right, args)
+            if len(query.children) == 1 and not query.negated and isinstance(query.children[0], tuple):
+                lookup, value = query.children[0]
+                search = [{lookup.removesuffix('__icontains'): value}]
+            else:
+                search = query
         kwargs = reduce(lambda x, y: {**x, **y}, multi_kwargs, {})
-        striped_kwargs = {'search': striped_args}
+        striped_kwargs: dict[str, Any] = {'search': search}
         for k, v in kwargs.items():
             k = k.replace('__exact', '')
             k = k.replace('__startswith', '')

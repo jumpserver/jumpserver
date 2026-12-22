@@ -50,7 +50,7 @@ class CommandStorageViewSet(BaseStorageViewSetMixin, viewsets.ModelViewSet):
     filterset_class = CommandStorageFilter
     rbac_perms = {
         'tree': 'terminal.view_commandstorage | terminal.view_command',
-        'tree_metrics': 'terminal.view_commandstorage | terminal.view_command',
+        'tree_metrics': 'terminal.view_command',
     }
 
     @action(methods=[GET], detail=False)

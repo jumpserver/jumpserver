@@ -2,8 +2,8 @@
 from collections import Counter
 from typing import Any
 
-from django.db.models import Count, F, Max, Q, QuerySet, Value
-from django.db.models.functions import Concat, Left, Length, StrIndex, Substr
+from django.db.models import CharField, Count, Exists, F, Max, OuterRef, Q, QuerySet, Value
+from django.db.models.functions import Cast, Concat, Left, Length, StrIndex, Substr
 from rest_framework import serializers
 from rest_framework.generics import get_object_or_404
 
@@ -11,6 +11,11 @@ from assets.const import AllTypes
 from assets.models import Asset, Node
 from .category_tree import _category_platform_targets
 from .node_asset_tree import _serialize_search_asset, _serialize_search_node, search_node_asset_tree
+
+
+# Bound both the number of OR predicates and the number of distinct counts
+# in one statement. Broader searches use one pass over memberships instead.
+MAX_SEARCH_BRANCHES = 32
 
 
 class ListTreeQuerySerializer(serializers.Serializer):
@@ -159,36 +164,104 @@ class FilteredListTree:
                 branches.add(child)
         return amounts, branches
 
-    def search_node_counts(self) -> Counter[str]:
-        """Left-hand tree text search can match any level, including ancestors."""
-        path = 'asset__nodes' if self.related else 'nodes'
-        matches = (
-            self.rows.filter(**{f'{path}__org_id': F('org_id')})
-            .order_by(self.owner)
-            .values_list(self.owner, f'{path}__key')
-            .annotate(total=Count('pk', distinct=True))
+    def search_nodes(self) -> QuerySet[Node]:
+        """Resolve visible matches before applying the search result limit."""
+        candidates = list(
+            Node.objects.filter(value__icontains=self.options['tree_search']).order_by()
+            .values_list('key', flat=True)[:MAX_SEARCH_BRANCHES + 1]
         )
-        direct = self.options['tree_scope'] == 'direct'
+        if not candidates:
+            return Node.objects.none()
+
+        # Keep ancestors with a visible descendant even in direct-only mode.
+        # For a broad search the sample above is incomplete, so don't restrict
+        # the membership query to those first keys.
+        path = 'asset__nodes' if self.related else 'nodes'
+        branches = Q()
+        if len(candidates) <= MAX_SEARCH_BRANCHES:
+            for key in Node.clean_children_keys(candidates):
+                branches |= Q(key=key) | Q(key__startswith=f'{key}:')
+        members = self.rows.filter(org_id=OuterRef('org_id'), **{path: OuterRef('pk')})
+        populated = Node.objects.filter(branches, Exists(members)).order_by().values_list('key', flat=True)
+        visible = set()
+        for key in populated:
+            while key and key not in visible:
+                visible.add(key)
+                key = key.rpartition(':')[0]
+        if branches:
+            visible.intersection_update(candidates)
+        return Node.objects.filter(key__in=visible)
+
+    def search_node_counts(self, keys: set[str]) -> Counter[str]:
+        """Count all filtered list rows under the paths returned by tree search."""
+        if not keys:
+            return Counter()
+        path = 'asset__nodes' if self.related else 'nodes'
+        key_field = f'{path}__key'
+        membership = {f'{path}__org_id': F('org_id')}
+        sparse = len(keys) <= MAX_SEARCH_BRANCHES
+        if self.options['tree_scope'] == 'direct' or (self.include_direct and sparse):
+            direct = (
+                self.rows.filter(**membership, **{f'{key_field}__in': keys})
+                .values_list(key_field).annotate(total=Count('pk', distinct=True))
+            )
+            counts = Counter(dict(direct))
+            if not self.include_direct:
+                return counts
+            self.direct_counts = counts
+
+        rows = self.rows.filter(**membership)
+        if sparse:
+            # A selective query normally returns a handful of paths. Avoid
+            # transferring every asset/node pair under their common root.
+            targets = list(keys)
+            expressions = {
+                f'branch_{i}': Count(
+                    'pk', distinct=True,
+                    filter=Q(**{key_field: key}) | Q(**{f'{key_field}__startswith': f'{key}:'}),
+                )
+                for i, key in enumerate(targets)
+            }
+            totals = rows.aggregate(**expressions)
+            return Counter({key: totals[f'branch_{i}'] for i, key in enumerate(targets)})
+
+        return self._count_search_memberships(keys, rows, key_field)
+
+    def _count_search_memberships(self, keys: set[str], rows: QuerySet, key_field: str) -> Counter[str]:
+        """For broad searches, avoid one conditional COUNT for every returned node."""
+        if self.related:
+            matches = (
+                rows.order_by(self.owner).values_list(self.owner, key_field)
+                .annotate(total=Count('pk', distinct=True))
+            )
+        else:
+            # The through table already has a unique asset/node pair. Use
+            # the filtered list for membership only, even for multi-join lists.
+            matches = (
+                Asset.nodes.through.objects.filter(
+                    asset_id__in=self.rows.values('pk'), asset__org_id=F('node__org_id'),
+                ).order_by('asset_id')
+                .values_list(Cast('asset_id', CharField()), 'node__key', Value(1))
+            )
         if self.include_direct:
             self.direct_counts = Counter()
         amounts: Counter[str] = Counter()
         counted: set[str] = set()
+        ancestors: dict[str, set[str]] = {}
         previous = None
         # One asset may occur under several branches. Keep just the current
         # asset's ancestors in memory while deduplicating overlapping paths.
         for asset_id, key, total in matches.iterator(chunk_size=10000):
-            if self.direct_counts is not None:
-                # The projection contains one row per visible asset and node.
+            if self.direct_counts is not None and key in keys:
                 self.direct_counts[key] += total
             if asset_id != previous:
                 counted.clear()
                 previous = asset_id
-            for branch in Node.get_node_ancestor_keys(key, with_self=True):
-                if direct and branch != key:
-                    amounts.setdefault(branch, 0)
-                elif branch not in counted:
-                    amounts[branch] += total
-                    counted.add(branch)
+            if key not in ancestors:
+                ancestors[key] = keys.intersection(Node.get_node_ancestor_keys(key, with_self=True))
+            for branch in ancestors[key] - counted:
+                amounts[branch] += total
+                counted.add(branch)
         return amounts
 
     def assets(self) -> QuerySet[Asset]:
@@ -245,14 +318,14 @@ class FilteredListTree:
         target = {'assets': 'asset', 'nodes': 'node'}.get(self.display, self.options['tree_target'])
         if target not in ('asset', 'node', 'all'):
             raise serializers.ValidationError({'tree_target': target})
-        amounts = Counter() if self.display == 'assets' else self.search_node_counts()
         result = search_node_asset_tree(
             self.options['tree_search'], target, self.limit,
             include_ancestors=self.display != 'assets',
-            nodes=Node.objects.filter(key__in=amounts.keys()),
-            assets=self.assets(),
+            nodes=self.search_nodes() if target != 'asset' else None,
+            assets=self.assets() if target != 'node' else None,
         )
         rows = result.pop('tree')
+        amounts = self.search_node_counts({row['id'] for row in rows if row['meta']['type'] == 'node'})
         counts = self.asset_counts([
             row['resource_id'] for row in rows if row['meta']['type'] == 'asset'
         ])

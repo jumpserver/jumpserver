@@ -76,8 +76,9 @@ class UserPermedNodesWithAssetsAsTreeApi(BaseUserNodeWithAssetAsTreeApi):
     query_node_util: UserPermNodeUtil
     query_asset_util: UserPermAssetUtil
 
-    def get_nodes_assets(self):
-        self.query_node_util = UserPermNodeUtil(self.request.user)
+    def get_nodes_assets(self) -> tuple[list[PermNode], list[Asset]]:
+        # The administrator inspecting a user tree is not its owner.
+        self.query_node_util = UserPermNodeUtil(self.user, asset_util=self.query_asset_util)
         ung_nodes, ung_assets = self._get_nodes_assets_for_ungrouped()
         fav_nodes, fav_assets = self._get_nodes_assets_for_favorite()
         all_nodes, all_assets = self._get_nodes_assets_for_all()

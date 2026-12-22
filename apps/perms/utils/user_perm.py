@@ -1,5 +1,8 @@
 import json
 import re
+from collections.abc import Iterable
+from functools import cached_property
+from uuid import UUID
 
 from django.conf import settings
 from django.core.cache import cache
@@ -14,6 +17,7 @@ from common.utils import lazyproperty
 from common.utils.common import timeit, get_logger
 from orgs.utils import current_org, get_current_org, get_current_org_id
 from perms.models import PermNode, AssetPermission
+from users.models import User
 
 __all__ = ['AssetPermissionPermAssetUtil', 'UserPermAssetUtil', 'UserPermNodeUtil']
 
@@ -132,32 +136,60 @@ class AssetPermissionPermAssetUtil:
         """Count direct grants without joining the full asset table."""
         return self.direct_asset_ids.count()
 
+    def get_list_assets(self) -> QuerySet[Asset]:
+        """Return each permitted asset once for the flat workbench list."""
+        # Node keys are cached separately and can outlive the last permission.
+        if not self.perm_ids:
+            return Asset.objects.none()
+
+        assets = Asset.objects.order_by()
+        if self.is_current_org_root_fully_granted():
+            return assets
+
+        # Keep the org-scoped asset table on the outside. Membership tests
+        # handle overlapping grants without sorting entire asset rows for DISTINCT.
+        direct_ids = AssetPermission.assets.through.objects.filter(
+            assetpermission_id__in=self.perm_ids
+        ).order_by().values('asset_id')
+        granted = Q(pk__in=direct_ids)
+        if self.direct_node_keys:
+            node_ids = self.get_descendant_nodes().values('id')
+            node_asset_ids = Asset.nodes.through.objects.filter(
+                node_id__in=node_ids
+            ).order_by().values('asset_id')
+            granted |= Q(pk__in=node_asset_ids)
+        return assets.filter(granted)
+
 
 class UserPermAssetUtil(AssetPermissionPermAssetUtil):
 
-    def __init__(self, user, perm_ids=None):
+    def __init__(self, user: User, perm_ids: Iterable[str | UUID] | None = None) -> None:
         self.user = user
         if perm_ids is None:
             perm_ids = self.get_permission_ids()
+        else:
+            perm_ids = tuple(perm_ids)
+            self._current_permission_ids = tuple(str(pk) for pk in perm_ids)
         super().__init__(perm_ids)
 
-    def get_permission_ids(self):
+    def get_permission_ids(self) -> tuple[str, ...]:
         cache_key = (
             f'perms:user-permission-ids:{self.user.id}:'
             f'{get_current_org_id()}'
         )
         perm_ids = cache.get(cache_key)
-        if perm_ids is not None:
-            return perm_ids
+        if perm_ids is None:
+            perm_ids = self._current_permission_ids
+            cache.set(cache_key, perm_ids, timeout=USER_PERMISSION_IDS_CACHE_TIMEOUT)
+        return perm_ids
 
+    @cached_property
+    def _current_permission_ids(self) -> tuple[str, ...]:
         joined_org_ids = tuple(
             str(org_id) for org_id in
             self.user.orgs.values_list('id', flat=True)
         )
         if not joined_org_ids:
-            cache.set(
-                cache_key, (), timeout=USER_PERMISSION_IDS_CACHE_TIMEOUT
-            )
             return ()
 
         direct_perm_ids = set(
@@ -196,11 +228,6 @@ class UserPermAssetUtil(AssetPermissionPermAssetUtil):
         else:
             perm_ids = ()
 
-        cache.set(
-            cache_key,
-            perm_ids,
-            timeout=USER_PERMISSION_IDS_CACHE_TIMEOUT,
-        )
         return perm_ids
 
     def get_direct_node_keys(self):
@@ -218,39 +245,23 @@ class UserPermAssetUtil(AssetPermissionPermAssetUtil):
             )
         return keys
 
-    def get_list_assets(self) -> QuerySet[Asset]:
-        """Return each permitted asset once for the flat workbench list."""
-        # Node keys are cached separately and can outlive the last permission.
-        if not self.perm_ids:
-            return Asset.objects.none()
-
-        assets = Asset.objects.order_by()
-        if self.is_current_org_root_fully_granted():
-            return assets
-
-        # Keep the org-scoped asset table on the outside. Membership tests
-        # handle overlapping grants without sorting entire asset rows for DISTINCT.
-        direct_ids = AssetPermission.assets.through.objects.filter(
-            assetpermission_id__in=self.perm_ids
-        ).order_by().values('asset_id')
-        granted = Q(pk__in=direct_ids)
-        if self.direct_node_keys:
-            node_ids = self.get_descendant_nodes().values('id')
-            node_asset_ids = Asset.nodes.through.objects.filter(
-                node_id__in=node_ids
-            ).order_by().values('asset_id')
-            granted |= Q(pk__in=node_asset_ids)
-        return assets.filter(granted)
-
     def get_ungroup_assets(self):
         return self.get_direct_assets()
 
+    @cached_property
+    def favorite_candidates(self) -> QuerySet[Asset]:
+        # Favorites outlive grants. Reuse a live permission snapshot within this
+        # request, never the shared permission-ID or ancestor-key caches.
+        grants = AssetPermissionPermAssetUtil(self._current_permission_ids)
+        return grants.get_list_assets().filter(is_active=True)
+
+    def get_favorites(self) -> QuerySet[FavoriteAsset]:
+        return FavoriteAsset.objects.filter(user=self.user, asset_id__in=self.favorite_candidates.values('pk'))
+
     @timeit
-    def get_favorite_assets(self):
-        assets = Asset.objects.all().valid()
-        asset_ids = FavoriteAsset.objects.filter(user=self.user).values_list('asset_id', flat=True)
-        assets = assets.filter(id__in=list(asset_ids))
-        return assets
+    def get_favorite_assets(self) -> QuerySet[Asset]:
+        favorites = FavoriteAsset.objects.filter(user=self.user).order_by().values('asset_id')
+        return self.favorite_candidates.filter(pk__in=favorites)
 
     def get_type_nodes_tree(self):
         assets = self.get_all_assets()
@@ -361,17 +372,9 @@ class UserPermNodeUtil:
         self.asset_util = asset_util or UserPermAssetUtil(user)
         self.perm_ids = self.asset_util.perm_ids
 
-    def get_favorite_node(self, with_asset_count=True):
-        assets_amount = 0
-        if with_asset_count:
-            favor_ids = FavoriteAsset.objects \
-                .filter(user=self.user) \
-                .values_list('asset_id') \
-                .distinct()
-            assets_amount = Asset.objects.all().valid().filter(
-                id__in=favor_ids
-            ).count()
-        return PermNode.get_favorite_node(assets_amount)
+    def get_favorite_node(self, with_asset_count: bool = True) -> PermNode:
+        amount = self.asset_util.get_favorite_assets().count() if with_asset_count else 0
+        return PermNode.get_favorite_node(amount)
 
     def get_ungrouped_node(self, with_asset_count=True):
         assets_amount = (

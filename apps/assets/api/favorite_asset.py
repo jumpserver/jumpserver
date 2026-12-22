@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 #
 from collections import defaultdict
+from uuid import UUID
 
 from django.db import transaction
+from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
 from rest_framework import status
 from rest_framework.decorators import action
@@ -12,6 +14,7 @@ from rest_framework_bulk.generics import BulkModelViewSet
 
 from common.permissions import IsValidUser
 from orgs.utils import tmp_to_org, tmp_to_root_org
+from users.models import User
 from ..models import Asset, FavoriteAsset, FavoriteFolder, MyAsset
 from ..serializers import (
     FavoriteAssetSerializer, FavoriteAssetsToFolderSerializer,
@@ -104,7 +107,7 @@ def _move_assets_to_folder(user, folder, asset_ids):
             )
 
 
-def _validate_permitted_assets(user, asset_ids):
+def _validate_permitted_assets(user: User, asset_ids: list[UUID]) -> None:
     from perms.utils import UserPermAssetUtil
 
     asset_ids_by_org = defaultdict(list)
@@ -120,7 +123,7 @@ def _validate_permitted_assets(user, asset_ids):
             asset_util = UserPermAssetUtil(user)
             for asset_id_batch in _chunked(org_asset_ids):
                 permitted_ids.update(
-                    asset_util.get_all_assets()
+                    asset_util.favorite_candidates
                     .filter(id__in=asset_id_batch)
                     .values_list('id', flat=True)
                 )
@@ -246,11 +249,15 @@ class FavoriteAssetViewSet(BulkModelViewSet):
         _move_assets_to_folder(request.user, folder, asset_ids)
         return Response({'count': len(asset_ids)}, status=status.HTTP_200_OK)
 
-    def get_queryset(self):
-        queryset = FavoriteAsset.objects.filter(
-            user=self.request.user
-        ).select_related('asset', 'asset__platform')
-        return queryset
+    def get_queryset(self) -> QuerySet[FavoriteAsset]:
+        from perms.utils import UserPermAssetUtil
+
+        if getattr(self, 'swagger_fake_view', False) or not isinstance(self.request.user, User):
+            return FavoriteAsset.objects.none()
+        if self.request.method == 'DELETE':
+            # Owners can still remove a saved association after access expires.
+            return FavoriteAsset.objects.filter(user=self.request.user)
+        return UserPermAssetUtil(self.request.user).get_favorites().select_related('asset', 'asset__platform')
 
     def allow_bulk_destroy(self, qs, filtered):
         return filtered.count() == 1

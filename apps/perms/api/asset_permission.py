@@ -86,7 +86,8 @@ class AssetPermissionTreeMetricsApi(generics.CreateAPIView):
             )
             return Response({'metrics': metrics, 'results': counts})
         results = get_permission_tree_metrics(
-            items=data['resources'], metric=data['metric']
+            items=data['resources'], metric=data['metric'],
+            permissions=self.filtered_permissions(request, data['filters']),
         )
         return Response({
             'metric': data['metric'],

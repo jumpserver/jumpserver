@@ -1,4 +1,5 @@
 from collections import defaultdict
+from collections.abc import Iterable
 from uuid import UUID
 
 from django.conf import settings
@@ -6,9 +7,10 @@ from django.core.cache import cache
 from django.db.models import CharField, Q
 from django.db.models.functions import Cast
 
-from assets.models import Asset, FavoriteAsset, FavoriteFolder
+from assets.models import Asset, FavoriteFolder
 from perms.models import PermNode
 from perms.utils.user_perm import UserPermAssetUtil
+from users.models import User
 
 
 FAVORITE_ROOT_ID = 'favorite-root'
@@ -260,7 +262,7 @@ def _authorization_node_counts(user, resource_ids, asset_util):
     return counts
 
 
-def _favorite_counts(user, resource_ids):
+def _favorite_counts(user: User, resource_ids: Iterable[str | UUID]) -> tuple[dict[str, int], set[UUID]]:
     folders = list(
         FavoriteFolder.objects.filter(user=user).values('id', 'parent_id')
     )
@@ -272,10 +274,7 @@ def _favorite_counts(user, resource_ids):
     )
     counts = {str(folder_id): 0 for folder_id in requested_folder_ids}
     counts[FAVORITE_ROOT_ID] = 0
-    valid_asset_ids = Asset.objects.all().valid().values('id')
-    favorites = FavoriteAsset.objects.filter(
-        user=user, asset_id__in=valid_asset_ids,
-    ).values_list('asset_id', 'folder_id')
+    favorites = UserPermAssetUtil(user).get_favorites().values_list('asset_id', 'folder_id')
     valid_assets = set()
     for asset_id, folder_id in favorites:
         valid_assets.add(asset_id)
