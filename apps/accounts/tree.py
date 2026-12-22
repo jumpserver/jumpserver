@@ -113,14 +113,15 @@ def get_node_account_counts(
 
 def get_asset_account_counts(
     asset_ids: Iterable[UUID], accounts: QuerySet[_AccountRecord],
+    *, include_directory_accounts: bool = True,
 ) -> dict[UUID, int]:
-    """Only the managed account list includes joined directory service accounts."""
+    """Count account owners, optionally including accounts from joined directories."""
     visible_ids = list(
         Asset.objects.filter(id__in=asset_ids).order_by().values_list('id', flat=True)
     )
     if not visible_ids:
         return {}
-    if accounts.model in (AccountRisk, GatheredAccount):
+    if not include_directory_accounts or accounts.model in (AccountRisk, GatheredAccount):
         counts = dict.fromkeys(visible_ids, 0)
         counts.update(
             accounts.filter(asset_id__in=visible_ids, org_id=F('asset__org_id')).order_by()
@@ -164,7 +165,9 @@ def get_account_tree_metrics(
     node_counts = get_node_account_counts(
         nodes, accounts=accounts, include_descendants=include_descendants, direct_counts=direct_counts,
     )
-    asset_counts = get_asset_account_counts(asset_ids, accounts)
+    # The list tree selects asset_id (exact owner), unlike the asset detail's
+    # asset filter which includes accounts from joined directories.
+    asset_counts = get_asset_account_counts(asset_ids, accounts, include_directory_accounts=False)
     counts_by_type = {'node': node_counts, 'asset': asset_counts}
     results = []
     for item in resources:

@@ -74,7 +74,7 @@ class FavoriteAssetSerializer(BulkSerializerMixin, serializers.ModelSerializer):
         fields = ['id', 'user', 'asset', 'folder', 'asset_info']
         read_only_fields = ['id']
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict) -> dict:
         request = self.context['request']
         user = request.user
         folder = attrs.get('folder', getattr(self.instance, 'folder', None))
@@ -89,7 +89,7 @@ class FavoriteAssetSerializer(BulkSerializerMixin, serializers.ModelSerializer):
 
             with tmp_to_org(asset.org_id):
                 permitted = (
-                    UserPermAssetUtil(user).get_all_assets()
+                    UserPermAssetUtil(user).favorite_candidates
                     .filter(id=asset.id).exists()
                 )
             if not permitted:

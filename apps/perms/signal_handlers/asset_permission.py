@@ -8,6 +8,8 @@ from django.dispatch import receiver
 
 from assets.models import Asset, Node
 from common.const.signals import POST_ADD, POST_CLEAR, POST_REMOVE
+from common.signals import label_bindings_changed
+from labels.models import Label, LabeledResource
 from notifications.webhooks import triggers
 from perms.models import AssetPermission
 from perms.utils.permission_tree_cache import invalidate_permission_metrics
@@ -23,6 +25,10 @@ def _invalidation_callback(org_id: str) -> Callable[[], None]:
 
 
 @receiver([post_save, post_delete], sender=AssetPermission)
+@receiver([post_save, post_delete], sender=Label)
+@receiver(post_save, sender=LabeledResource)
+@receiver(label_bindings_changed, sender=AssetPermission)
+@receiver(label_bindings_changed, sender=LabeledResource)
 @receiver([post_save, post_delete], sender=Node)
 @receiver(post_delete, sender=Asset)
 @receiver(m2m_changed, sender=Asset.nodes.through)

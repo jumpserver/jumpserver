@@ -1,7 +1,7 @@
 from functools import cached_property
 
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import Model, QuerySet
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
@@ -15,6 +15,7 @@ from rest_framework.serializers import Serializer
 from rest_framework_bulk.mixins import BulkUpdateModelMixin
 
 from common.api.generic import JMSModelViewSet
+from common.signals import label_bindings_changed
 from orgs.mixins.api import OrgBulkModelViewSet
 from orgs.mixins.models import OrgModelMixin
 from orgs.utils import current_org
@@ -131,7 +132,7 @@ class LabelContentTypeResourceViewSet(BulkUpdateModelMixin, JMSModelViewSet):
             queryset = self.content_type.filter_queryset(queryset, keyword)
         return queryset
 
-    def perform_destroy(self, instance):
+    def perform_destroy(self, instance: Model) -> None:
         binding = get_object_or_404(
             LabeledResource,
             label_id=self.kwargs['label'],
@@ -139,6 +140,7 @@ class LabelContentTypeResourceViewSet(BulkUpdateModelMixin, JMSModelViewSet):
             res_id=str(instance.pk),
         )
         binding.delete()
+        label_bindings_changed.send(sender=type(instance), instance=binding)
 
     # The default operation ID includes "bulk", which is hidden from public Swagger.
     @extend_schema(
@@ -179,6 +181,8 @@ class LabelContentTypeResourceViewSet(BulkUpdateModelMixin, JMSModelViewSet):
                 for res_id in res_ids
             ]
             LabeledResource.objects.bulk_create(resources, ignore_conflicts=True)
+            # One event per replacement, including both add-only and clear-all.
+            label_bindings_changed.send(sender=self.content_type.model_class(), instance=label)
         return Response({"total": len(res_ids)})
 
 
@@ -231,6 +235,10 @@ class LabeledResourceViewSet(OrgBulkModelViewSet):
         'default': serializers.LabeledResourceSerializer,
     }
     ordering_fields = ('res_type', 'date_created')
+
+    def perform_destroy(self, instance: LabeledResource) -> None:
+        super().perform_destroy(instance)
+        label_bindings_changed.send(sender=LabeledResource, instance=instance)
 
     def filter_search(self, queryset):
         keyword = self.request.query_params.get('search')

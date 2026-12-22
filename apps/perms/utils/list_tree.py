@@ -146,11 +146,15 @@ class _PermissionAssetTree(FilteredListTree):
         children = {key: 0 for key in visible if key.rpartition(':')[0] == parent_key}
         return children, expandable
 
-    def search_node_counts(self) -> Counter[str]:
-        if self.display == 'assets':
-            return Counter()
+    def search_nodes(self) -> QuerySet[Node]:
+        if not Node.objects.filter(value__icontains=self.options['tree_search']).exists():
+            return Node.objects.none()
         visible, _ = self._paths(None)
-        return Counter(dict.fromkeys(visible, 0))
+        return Node.objects.filter(key__in=visible)
+
+    def search_node_counts(self, keys: set[str]) -> Counter[str]:
+        # The shared permission metrics batch covers both nodes and assets.
+        return Counter()
 
     def asset_counts(self, ids: list[str]) -> dict[str, int]:
         # The shared batch below also covers assets occurring in several branches.

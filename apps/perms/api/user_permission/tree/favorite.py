@@ -1,14 +1,16 @@
 from uuid import UUID
 
 from rest_framework.generics import CreateAPIView, ListAPIView
+from rest_framework.request import Request
 from rest_framework.response import Response
 
-from assets.models import Asset, FavoriteAsset, FavoriteFolder, MyAsset
+from assets.models import FavoriteFolder, MyAsset
 from assets.serializers import FavoriteAssetSerializer
 from common.utils.http import is_true
 from perms import serializers
 from perms.utils import (
     FAVORITE_ROOT_ID,
+    UserPermAssetUtil,
     get_user_asset_tree_metrics,
 )
 from ..mixin import SelfOrPKUserMixin
@@ -58,7 +60,7 @@ class UserFavoriteTreeApi(SelfOrPKUserMixin, ListAPIView):
             'parent_key': parent_key,
         }
 
-    def list(self, request, *args, **kwargs):
+    def list(self, request: Request, *args: object, **kwargs: object) -> Response:
         user = self.user
         parent_id = request.query_params.get('parent_id')
         folder_parent_id = None
@@ -86,13 +88,9 @@ class UserFavoriteTreeApi(SelfOrPKUserMixin, ListAPIView):
         )
         favorites = []
         if include_assets:
-            valid_assets = Asset.objects.all().valid().values('id')
             favorites = list(
-                FavoriteAsset.objects.filter(
-                    user=user,
-                    folder_id=folder_parent_id,
-                    asset_id__in=valid_assets,
-                ).select_related('asset', 'asset__platform')
+                UserPermAssetUtil(user).get_favorites().filter(folder_id=folder_parent_id)
+                .select_related('asset', 'asset__platform')
                 .order_by('asset__name')
             )
             MyAsset.set_asset_custom_value(

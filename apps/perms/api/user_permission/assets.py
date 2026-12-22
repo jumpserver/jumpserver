@@ -194,11 +194,8 @@ class UserDirectPermedAssetsApi(BaseUserPermedAssetsApi):
 
 
 class UserFavoriteAssetsApi(BaseUserPermedAssetsApi):
-    def get_assets(self):
-        favorite_asset_ids = FavoriteAsset.objects.filter(
-            user=self.user,
-        ).values('asset_id')
-        assets = Asset.objects.all().valid().filter(id__in=favorite_asset_ids)
+    def get_assets(self) -> QuerySet[Asset]:
+        assets = self.query_asset_util.get_favorite_assets()
         folder_id = self.request.query_params.get('folder_id')
         if not is_uuid(folder_id):
             return assets
