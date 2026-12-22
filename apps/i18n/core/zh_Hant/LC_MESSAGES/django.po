@@ -23566,3 +23566,7 @@ msgstr "工作空間資產申請已拒絕：%(workspace)s"
 
 #~ msgid "This field may not be null."
 #~ msgstr "此欄位不能為 null。"
+
+#: ops/workspace_inventory.py
+msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
+msgstr "資產不在工作空間資產池中，或資產池未允許此操作"

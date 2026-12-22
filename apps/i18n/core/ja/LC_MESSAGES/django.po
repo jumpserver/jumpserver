@@ -24259,3 +24259,7 @@ msgstr "資産申請が却下されました: %(workspace)s"
 
 #~ msgid "This field may not be null."
 #~ msgstr "このフィールドに null は指定できません。"
+
+#: ops/workspace_inventory.py
+msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
+msgstr "資産がワークスペースのアセットプールにないか、プールでこの操作が許可されていません"

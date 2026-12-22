@@ -24264,3 +24264,7 @@ msgstr "Workspace asset request rejected: %(workspace)s"
 
 #~ msgid "This field may not be null."
 #~ msgstr "This field may not be null."
+
+#: ops/workspace_inventory.py
+msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
+msgstr "The asset is not in the workspace asset pool, or the pool does not allow this action"

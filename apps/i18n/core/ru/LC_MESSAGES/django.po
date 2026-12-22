@@ -24610,3 +24610,7 @@ msgstr "Заявка на активы отклонена: %(workspace)s"
 
 #~ msgid "This field may not be null."
 #~ msgstr "Значение поля не может быть null."
+
+#: ops/workspace_inventory.py
+msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
+msgstr "Актив отсутствует в пуле активов рабочего пространства, или пул не разрешает это действие"

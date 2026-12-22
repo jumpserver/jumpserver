@@ -18,7 +18,7 @@ class LoginAssetACLMessageTests(SimpleTestCase):
         self.user = SimpleNamespace(username='jym')
         self.execution = SimpleNamespace(
             creator=self.user, inventory=SimpleNamespace(assets=[self.asset]),
-            current_job=SimpleNamespace(runas='jym'),
+            current_job=SimpleNamespace(runas='jym'), runs_in_team_workspace=False,
         )
         self.messages = {
             'zh-hans': '登录控制策略已拒绝访问资产 alpine-3.19（172.18.252.4），请联系管理员。',

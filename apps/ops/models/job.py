@@ -33,7 +33,7 @@ from ops.ansible.utils import escape_jinja2_syntax, neutralize_jinja2_syntax, qu
 from ops.ansible.exception import CommandInBlackListException
 from ops.mixin import PeriodTaskModelMixin
 from ops.variables import *
-from ops.const import Types, RunasPolicies, JobStatus, JobModules, LOGIN_ASSET_ACL_DENIED
+from ops.const import Types, RunasPolicies, JobStatus, JobModules, LOGIN_ASSET_ACL_DENIED, WorkspaceAssetAction
 from ops.database import (
     DATABASE_JOB_MODULES, DATABASE_JOB_PROTOCOLS, NATIVE_DATABASE_JOB_MODULES,
     database_module_matches,
@@ -49,6 +49,8 @@ from terminal.notifications import CommandWarningMessage
 from terminal.const import RiskLevelChoices
 
 if TYPE_CHECKING:
+    from ops.models.workspace import Workspace
+    from ops.workspace_inventory import WorkspaceInventory
     from ops.ansible.callback import DefaultCallback
     from ops.ansible.runner import AdHocRunner, PlaybookRunner, UploadFileRunner
     from users.models import User
@@ -249,8 +251,14 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
     runas_policy = models.CharField(max_length=128, choices=RunasPolicies.choices, default=RunasPolicies.skip,
                                     verbose_name=_('Run as policy'))
     comment = models.CharField(max_length=1024, default='', verbose_name=_('Comment'), null=True, blank=True)
+    workspace = models.ForeignKey(
+        'ops.Workspace', null=True, blank=True, on_delete=models.SET_NULL, related_name='jobs',
+        verbose_name=_('Workspace'),
+    )
     version = models.IntegerField(default=0)
     history = JobHistoricalRecords()
+
+    workspace_id: 'uuid.UUID | None'
 
     def __str__(self):
         return self.name
@@ -287,13 +295,35 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
         return name, task, args, kwargs
 
     @property
+    def team_workspace(self) -> 'Workspace | None':
+        """The team workspace whose asset pool authorizes this job, if any."""
+        workspace = self.workspace if self.workspace_id else None
+        if not workspace or not workspace.is_team or workspace.org_id != str(self.org_id):
+            return None
+        return workspace
+
+    @property
     def inventory(self):
+        team_workspace = self.team_workspace
+        if team_workspace:
+            return self.get_workspace_inventory(team_workspace)
         host_callback = None
         if self.type == Types.upload_file:
             host_callback = partial(check_upload_permission, user=self.creator)
         return JMSPermedInventory(self.assets.all(), self.nodes.all(),
                                   self.runas_policy, self.runas, host_callback=host_callback,
                                   user=self.creator, module=self.module)
+
+    def get_workspace_inventory(self, workspace: 'Workspace') -> 'WorkspaceInventory':
+        from ops.workspace_inventory import WorkspaceInventory, check_workspace_upload_protocols
+
+        is_upload = self.type == Types.upload_file
+        return WorkspaceInventory(
+            workspace, self.assets.all(), self.nodes.all(), self.runas_policy, self.runas,
+            module=self.module,
+            host_callback=check_workspace_upload_protocols if is_upload else None,
+            action=WorkspaceAssetAction.upload if is_upload else WorkspaceAssetAction.execute,
+        )
 
     @property
     def material(self) -> str:
@@ -648,6 +678,9 @@ class JobExecution(JMSOrgBaseModel):
             for acl in acls:
                 if self.match_command_group(acl, asset):
                     break
+        self.check_command_blacklist()
+
+    def check_command_blacklist(self) -> None:
         command = self.rendered_args
         if command and set(command.split()).intersection(set(settings.SECURITY_COMMAND_BLACKLIST)):
             CommandExecutionAlert({
@@ -700,13 +733,35 @@ class JobExecution(JMSOrgBaseModel):
                 raise Exception("Command is rejected by data masking rules ACL")
 
     def check_assets_acls(self):
+        if self.runs_in_team_workspace:
+            # User-matched ACLs do not apply: team workspaces have no user dimension.
+            self.check_global_rules()
+            return
         self.check_data_masking_rules_acls()
         if self.current_job.type == 'playbook':
             self.check_danger_keywords()
         if self.current_job.type == 'adhoc':
             self.check_command_acl()
 
+    def check_global_rules(self) -> None:
+        """Rules that apply to every job, whoever runs it."""
+        if self.current_job.type == 'playbook':
+            self.check_danger_keywords()
+        if self.current_job.type == 'adhoc':
+            self.check_command_blacklist()
+
+    @cached_property
+    def runs_in_team_workspace(self) -> bool:
+        workspace_id = getattr(self.current_job, 'workspace_id', None)
+        if not workspace_id:
+            return False
+        from ops.models.workspace import Workspace
+        job = self.current_job
+        return Workspace.objects.team().filter(id=workspace_id, org_id=str(job.org_id)).exists()
+
     def check_login_asset_acls(self, ip=None):
+        if self.runs_in_team_workspace:
+            return
         asset, _acl = match_rejected_login_asset_acl(
             self.creator, self.inventory.assets, self.current_job.runas, ip
         )
@@ -727,7 +782,9 @@ class JobExecution(JMSOrgBaseModel):
     def before_start(self):
         if self.is_upload_cancelled():
             raise Exception(_('Task canceled by user'))
-        self.check_assets_perms()
+        if not self.runs_in_team_workspace:
+            # The asset pool authorizes team workspace jobs; the inventory enforces it.
+            self.check_assets_perms()
         self.check_assets_acls()
 
     def start(self, **kwargs: Any) -> 'DefaultCallback | None':

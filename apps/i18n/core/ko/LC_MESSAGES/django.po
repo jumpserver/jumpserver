@@ -24013,3 +24013,7 @@ msgstr "자산 신청이 거절되었습니다: %(workspace)s"
 
 #~ msgid "This field may not be null."
 #~ msgstr "이 필드는 null일 수 없습니다."
+
+#: ops/workspace_inventory.py
+msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
+msgstr "자산이 워크스페이스 자산 풀에 없거나 풀에서 이 작업을 허용하지 않습니다"

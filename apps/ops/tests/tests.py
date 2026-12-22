@@ -69,7 +69,7 @@ class JobExecutionACLTestCase(SimpleTestCase):
 
         direct_asset = Mock(id='direct-asset')
         node_asset = Mock(id='node-asset')
-        job = Mock(runas='root')
+        job = Mock(runas='root', team_workspace=None)
         job.nodes.all.return_value = ['node-id']
         job.assets.all.return_value = iter([direct_asset])
         view = JobViewSet()
@@ -97,7 +97,7 @@ class JobExecutionACLTestCase(SimpleTestCase):
     def test_node_expanded_assets_are_checked(self, command_filter, data_masking):
         asset = Mock()
         asset.protocols.all.return_value = []
-        job = Mock(type='adhoc', runas='root', args='')
+        job = Mock(type='adhoc', runas='root', args='', workspace_id=None)
         job.assets.all.return_value = []
         execution = JobExecution()
         execution.__dict__['inventory'] = Mock(assets=[asset])

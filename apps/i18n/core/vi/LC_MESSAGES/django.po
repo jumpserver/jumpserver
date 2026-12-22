@@ -24421,3 +24421,7 @@ msgstr "Yêu cầu tài sản đã bị từ chối: %(workspace)s"
 
 #~ msgid "The connection is restricted by an access control rule."
 #~ msgstr "Kết nối bị hạn chế bởi quy tắc kiểm soát truy cập."
+
+#: ops/workspace_inventory.py
+msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
+msgstr "Tài sản không có trong nhóm tài sản của không gian làm việc, hoặc nhóm không cho phép thao tác này"

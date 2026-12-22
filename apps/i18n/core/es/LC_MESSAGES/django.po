@@ -24857,3 +24857,7 @@ msgstr "Solicitud de activos rechazada: %(workspace)s"
 
 #~ msgid "This field may not be null."
 #~ msgstr "Este campo no puede ser nulo."
+
+#: ops/workspace_inventory.py
+msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
+msgstr "El activo no está en el grupo de activos del espacio de trabajo o el grupo no permite esta acción"

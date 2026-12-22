@@ -29,7 +29,7 @@ from common.drf.throttling import FileTransferThrottle
 from common.permissions import IsValidUser
 from common.utils import get_request_ip_or_data
 from ops.celery import app
-from ops.const import Types
+from ops.const import Types, WorkspaceAction
 from ops.filters import JobExecutionFilterSet, JobFilterSet
 from ops.models import Job, JobExecution, JMSPermedInventory
 from ops.models.job import check_upload_permission, match_rejected_login_asset_acl
@@ -38,6 +38,7 @@ from ops.serializers.job import (
     FileUploadCancelSerializer,
 )
 from ops.utils import merge_nodes_and_assets
+from ops.workspace import check_workspace_perm
 from users.models import User
 
 __all__ = [
@@ -72,6 +73,16 @@ class LoginAssetACLCheckMixin:
         raise PermissionDenied(LOGIN_ASSET_ACL_DENIED.format(
             asset=asset.name, address=asset.address
         ))
+
+    def check_job_run_perms(self, user: User, job: Job, ip: str) -> None:
+        workspace = job.team_workspace
+        if workspace:
+            # The asset pool authorizes team workspace jobs: members with the run
+            # role may run them, and user-matched login ACLs do not apply.
+            check_workspace_perm(workspace, user, WorkspaceAction.run)
+            return
+        assets = merge_nodes_and_assets(job.nodes.all(), list(job.assets.all()), user)
+        self.check_login_asset_acls(user, assets, job.runas, ip)
 
 
 class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
@@ -129,13 +140,7 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         if job.type == Types.upload_file:
             execution.parameters['upload_remote_addr'] = remote_addr
         execution.save()
-        assets = merge_nodes_and_assets(job.nodes.all(), list(job.assets.all()), self.request.user)
-        self.check_login_asset_acls(
-            self.request.user,
-            assets,
-            job.runas,
-            remote_addr
-        )
+        self.check_job_run_perms(cast(User, self.request.user), job, remote_addr)
 
         set_task_to_serializer_data(serializer, execution.id)
         transaction.on_commit(
@@ -269,9 +274,8 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
 
     def perform_create(self, serializer: JobExecutionSerializer) -> None:
         job = serializer.validated_data['job']
-        creator = self.request.user
-        assets = merge_nodes_and_assets(job.nodes.all(), list(job.assets.all()), creator)
-        self.check_login_asset_acls(creator, assets, job.runas, get_request_ip_or_data(self.request))
+        creator = cast(User, self.request.user)
+        self.check_job_run_perms(creator, job, get_request_ip_or_data(self.request))
         instance = serializer.save(
             job_version=job.version, material=job.material, job_type=Types[job.type].value,
             creator=creator, creator_display=str(creator),

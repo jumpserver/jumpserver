@@ -23733,3 +23733,7 @@ msgstr "机器人 Secret"
 #: settings/serializers/auth/slack.py:20
 msgid "App-Level Token"
 msgstr "App-Level Token"
+
+#: ops/workspace_inventory.py
+msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
+msgstr "资产不在工作空间资产池中，或资产池未允许此操作"
