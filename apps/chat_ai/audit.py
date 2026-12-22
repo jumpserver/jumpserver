@@ -9,6 +9,7 @@ from rest_framework.exceptions import ValidationError
 from chat_ai.models import AuditConversation, AuditMessage
 from common.utils import get_log_keep_day
 from orgs.utils import tmp_to_root_org
+from terminal.models import Session
 
 
 SECRET_PATTERNS = [
@@ -46,6 +47,13 @@ def apply_audit_projection(data: AuditProjection, revision: int) -> None:
             existing.org_id != values['org_id'] or existing.subject_id != values['subject_id']
         ):
             raise ValidationError('An audit conversation cannot change its organization or owner.')
+        # Older Kael versions omit the ID. Only bind once, to the owner's terminal session.
+        session_id = values.pop('session_id', None)
+        if session_id and values.get('profile') == 'terminal' and not (existing and existing.session_id):
+            if Session.objects.filter(
+                pk=session_id, org_id=values['org_id'], user_id=str(values['subject_id']),
+            ).exists():
+                values['session_id'] = session_id
         values['title'] = sanitize_audit_text(values.get('title', ''))
         AuditConversation.objects.update_or_create(pk=pk, defaults={**values, 'source_revision': revision})
 

@@ -2,8 +2,10 @@ from django.db.models import QuerySet
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as filters
+from rest_framework.exceptions import ValidationError
 
 from common.drf.filters import BaseFilterSet, LookupFilterBackend
+from common.utils import is_uuid
 from orgs.utils import filter_org_queryset
 from terminal.const import AgentActionKind, AgentActionStatus, AgentSessionStatus, RiskLevelChoices
 from terminal.models import AgentAction, AgentSession, Command, CommandStorage, Session
@@ -71,6 +73,7 @@ class CommandFilter(BaseFilterSet):
     session_id = filters.CharFilter(
         field_name='session', label=_('Session ID')
     )
+    ai_only = filters.BooleanFilter(method='filter_ai_only', label=_('AI commands'))
     command_storage_id = filters.UUIDFilter(
         method='do_nothing', label=_('Command storage ID')
     )
@@ -112,6 +115,15 @@ class CommandFilter(BaseFilterSet):
             'input': ('icontains',),
             'session': ('exact',),
         }
+
+    def filter_ai_only(self, queryset: QuerySet[Command], name: str, value: bool) -> QuerySet[Command]:
+        if not value:
+            return queryset
+        params = self.form.cleaned_data
+        if params.get('command_storage_id') or not is_uuid(params.get('session_id')):
+            raise ValidationError({'ai_only': _('Provide a session_id and omit command_storage_id.')})
+        # Narrow the ES result window before checking the exact suffix at merge.
+        return queryset if params.get('user') else queryset.filter(user__icontains=' - AI')
 
     @staticmethod
     def filter_exact(queryset, name, value):

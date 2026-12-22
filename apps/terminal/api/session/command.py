@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 from datetime import datetime
+from typing import Any
 
 from django import forms
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -9,6 +10,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import generics
 from rest_framework.exceptions import ValidationError
 from rest_framework.fields import DateTimeField
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.status import HTTP_400_BAD_REQUEST, HTTP_201_CREATED
 
@@ -118,7 +120,7 @@ class CommandViewSet(JMSBulkModelViewSet):
     ordering_fields = ('timestamp', 'risk_level')
     _command_storage_uuid_field = forms.UUIDField(required=False)
 
-    def merge_all_storage_list(self, request, *args, **kwargs):
+    def merge_all_storage_list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         merged_commands = []
 
         storages = CommandStorage.objects.all()
@@ -129,6 +131,8 @@ class CommandViewSet(JMSBulkModelViewSet):
             qs = storage.get_command_queryset()
             commands = self.filter_queryset(qs)
             merged_commands.extend(commands[:])  # ES 默认只取 10 条数据
+        if request.query_params.get('ai_only', '').lower() in ('1', 'true'):
+            merged_commands = [cmd for cmd in merged_commands if (cmd.user or '').endswith(' - AI')]
         order = self.request.query_params.get('order', None)
         if order == 'timestamp':
             merged_commands.sort(key=lambda command: command.timestamp)
