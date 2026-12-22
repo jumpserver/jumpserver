@@ -4,6 +4,17 @@ from terminal.models import Session, Terminal
 from terminal.serializers import SessionSerializer
 
 
+class NecSessionTests(SimpleTestCase):
+    def test_only_live_desktops_can_be_monitored(self) -> None:
+        for protocol in ('vnc', 'svnc'):
+            session = Session(terminal=Terminal(type='nec'), protocol=protocol, login_from='VT')
+            self.assertTrue(session.can_join)
+            session.type = 'sftp'
+            self.assertFalse(session.can_join)
+            session.type, session.is_finished = 'normal', True
+            self.assertFalse(session.can_join)
+
+
 class DatabaseWorkbenchSessionTests(SimpleTestCase):
     def test_mysql_workbench_and_cli_capabilities(self):
         terminal = Terminal(type='koko')
