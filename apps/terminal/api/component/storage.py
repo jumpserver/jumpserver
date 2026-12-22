@@ -8,7 +8,7 @@ from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from common.api.mixin import CommonApiMixin
+from common.api.mixin import CommonApiMixin, ExtraFilterFieldsMixin
 from common.const.http import GET, POST
 from common.drf.filters import BaseFilterSet
 from terminal import const
@@ -115,14 +115,14 @@ class CommandStorageViewSet(BaseStorageViewSetMixin, viewsets.ModelViewSet):
         storages = self.get_queryset().exclude(name='null').filter(id__in=node_ids)
         storage_by_id = {storage.id: storage for storage in storages}
         results = []
-        # Apply the list's keyword and field lookups to each storage before counting.
         command_list = CommandViewSet(request=request, action='list')
 
         for storage_id in node_ids:
             storage = storage_by_id.get(storage_id)
             if not storage or not storage.is_valid():
                 continue
-            command_qs = command_list.filter_queryset(storage.get_command_queryset())
+            # Count all matches before the command list applies its default page or export limit.
+            command_qs = ExtraFilterFieldsMixin.filter_queryset(command_list, storage.get_command_queryset())
             if storage.type == const.CommandStorageType.es:
                 count = command_qs.count(limit_to_max_result_window=False)
             else:
