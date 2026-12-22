@@ -2,6 +2,7 @@ from django.db.models import QuerySet
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as filters
+from rest_framework.exceptions import ValidationError
 
 from common.drf.filters import BaseFilterSet, LookupFilterBackend
 from orgs.utils import filter_org_queryset
@@ -45,13 +46,28 @@ class AgentActionAuditFilterSet(AgentAuditFilterSet):
     kind = filters.ChoiceFilter(choices=AgentActionKind.choices, label=_('Operation'))
     status = filters.ChoiceFilter(choices=AgentActionStatus.choices, label=_('Status'))
     session_id = filters.UUIDFilter(label=_('Session ID'))
+    command = filters.CharFilter(
+        method='filter_command', label=_('Command'), max_length=4096, strip=False,
+    )
+
+    def filter_command(
+        self, queryset: QuerySet[AgentAction], name: str, value: str,
+    ) -> QuerySet[AgentAction]:
+        if not self.form.cleaned_data.get('session_id'):
+            raise ValidationError({'session_id': _('This field is required.')})
+        if self.request is not None and len(self.request.GET.getlist('session_id')) > 1:
+            raise ValidationError({'session_id': _('Invalid value.')})
+        return queryset.filter(
+            kind=AgentActionKind.execute_command, request__command__icontains=value,
+        )
 
     class Meta:
         model = AgentAction
         fields = [
             'id', 'user_id', 'user_display', 'status', 'client_id', 'asset_id',
-            'account', 'protocol', 'kind', 'session_id',
+            'account', 'protocol', 'kind', 'session_id', 'command',
         ]
+        fields_operator = {'command': ('icontains',)}
 
 
 class CommandFilter(BaseFilterSet):

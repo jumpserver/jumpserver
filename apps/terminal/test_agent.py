@@ -1978,6 +1978,8 @@ class AgentBoundaryTests(TestCase):
             self.assertIn('icontains_any', data['filters']['account']['operators'])
             self.assertEqual([item['value'] for item in data['filters']['status']['choices']], statuses)
             self.assertEqual(data['search']['param'], 'search')
+            self.assertEqual('command' in data['filters'], kind == 'actions')
+            self.assertEqual('command' in data['actions']['GET'], kind == 'actions')
             self.assertIn('date_created', [field['name'] for field in data['ordering']['fields']])
             for field in ('asset_name', 'asset_address', 'account_name'):
                 self.assertIn(field, data['actions']['GET'])
@@ -1985,6 +1987,8 @@ class AgentBoundaryTests(TestCase):
             self.assertNotIn('capability', data['actions']['GET'])
         self.assertIn('kind', data['filters'])
         self.assertIn('session_id', data['filters'])
+        self.assertTrue(data['filters']['command']['custom'])
+        self.assertEqual(data['filters']['command']['operators'], ['icontains'])
         self.assertEqual([item['value'] for item in data['filters']['kind']['choices']], AgentActionKind.values)
         self.assertEqual(set(AgentActionKind.values), service.ACTION_KINDS | {'connect_asset'})
 
@@ -2093,6 +2097,64 @@ class AgentBoundaryTests(TestCase):
         self.assertEqual(by_date['count'], 1)
         by_search = self.audit_api('actions', {'search': 'execute_command'})
         self.assertEqual(by_search['count'], 1)
+
+    def test_audit_command_search_requires_one_session(self) -> None:
+        session_id = str(self.session.id)
+        for params in (
+            {}, {'session_id': ''}, {'session_id': 'invalid'}, {'session_id__in': session_id},
+            {'session_id': [session_id, str(uuid.uuid4())]},
+        ):
+            self.audit_api('actions', {**params, 'command': 'select'}, status=400)
+
+    def test_audit_command_search_matches_only_command_text_in_session(self) -> None:
+        text = 'id, name FROM audit_log | head'
+        match = AgentAction.objects.create(
+            session=self.session, user=self.user, application=self.app, kind='execute_command',
+            idempotency_key='match', request_hash='2' * 64, request={'command': f'SELECT {text}'},
+        )
+        AgentAction.objects.create(
+            session=self.session, user=self.user, application=self.app, kind='execute_command',
+            idempotency_key='other', request_hash='3' * 64,
+            request={'command': 'SELECT 1', 'env': {'NOTE': text}}, result={'message': text},
+        )
+        params = {'command': text.lower(), 'session_id': str(self.session.id)}
+        data = self.audit_api('actions', params)
+        self.assertEqual([item['id'] for item in data['results']], [str(match.id)])
+        self.assertNotIn('request', data['results'][0])
+        self.assertEqual(self.audit_api('actions', {**params, 'session_id': str(uuid.uuid4())})['count'], 0)
+        self.assertEqual(self.audit_api('actions', {'search': 'audit_log'})['count'], 0)
+
+    def test_audit_command_column_requires_an_explicit_single_session(self) -> None:
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        command = 'SELECT id, name FROM audit_log | head'
+        action = AgentAction.objects.create(
+            session=self.session, user=self.user, application=self.app, kind='execute_command',
+            idempotency_key='display-command', request_hash='2' * 64,
+            request={'command': command, 'env': {'NOTE': 'context'}, 'cwd': '/tmp'},
+        )
+        session_id = str(self.session.id)
+        for params in (
+            {}, {'include_command': '1'},
+            {'include_command': '1', 'session_id': ''},
+            {'include_command': '1', 'session_id': [session_id, session_id]},
+            {'include_command': '1', 'session_id__in': session_id},
+        ):
+            rows = self.audit_api('actions', params)['results']
+            self.assertTrue(all('command' not in row for row in rows))
+
+        with CaptureQueriesContext(connection) as baseline:
+            plain = self.audit_api('actions', {'session_id': session_id})
+        self.assertTrue(all('command' not in row for row in plain['results']))
+        scoped = {'session_id': session_id, 'include_command': '1'}
+        with self.assertNumQueries(len(baseline)):
+            rows = {row['id']: row for row in self.audit_api('actions', scoped)['results']}
+        self.assertEqual(rows[str(action.id)]['command'], command)
+        self.assertNotIn('command', rows[str(self.action.id)])
+        self.assertFalse({'request', 'env', 'cwd', 'events'} & rows[str(action.id)].keys())
+        matches = self.audit_api('actions', {**scoped, 'command': 'select'})['results']
+        self.assertEqual([row['command'] for row in matches], [command])
 
     def test_audit_session_search_uses_recorded_names_and_address(self) -> None:
         self.session.requested.update(
