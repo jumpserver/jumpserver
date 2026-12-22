@@ -25,7 +25,7 @@ class AdHoc(JMSBaseModel):
     comment = models.CharField(max_length=1024, default='', verbose_name=_('Comment'), null=True, blank=True)
     scope = models.CharField(max_length=64, default=Scope.public, verbose_name=_('Scope'))
     workspace = models.ForeignKey(
-        'ops.Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='adhocs',
+        'workspaces.Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='adhocs',
         verbose_name=_('Workspace'),
     )
 

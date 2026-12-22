@@ -4,9 +4,10 @@ from django.test import override_settings
 
 from ops.const import JobRunAs, JobTrigger, Types
 from ops.job_execution import run_scheduled_job
-from ops.models import Job, JobExecution, Workspace, WorkspaceMember
+from ops.models import Job, JobExecution
 from ops.tests.test_workspace_scope import JOB_PERMS, WorkspaceScopeTestCase
 from users.models import User
+from workspaces.models import Workspace, WorkspaceMember
 
 
 class JobRunAsTestCase(WorkspaceScopeTestCase):
@@ -178,3 +179,14 @@ class ScheduledRunTests(JobRunAsTestCase):
     def test_job_type_is_unchanged(self) -> None:
         job = self.make_scheduled_job(self.dave, self.team)
         self.assertEqual(job.type, Types.adhoc)
+
+
+class JobSchedulePausedMsgTests(WorkspaceScopeTestCase):
+    @override_settings(SITE_URL='https://jms.example.com')
+    def test_message_links_to_the_job_in_its_workspace(self) -> None:
+        from ops.workspace_notifications import JobSchedulePausedMsg
+
+        job = self.make_job(self.alice, self.team)
+        html = JobSchedulePausedMsg(self.bob, job, 'no owner').get_html_msg()['message']
+
+        self.assertIn(f'https://jms.example.com/ui/#/workbench/ops/w/{self.team.id}/job/{job.id}?oid={self.org.id}', html)

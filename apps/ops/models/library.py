@@ -23,7 +23,7 @@ class LibraryItem(JMSBaseModel):
     comment = models.TextField(default='', blank=True, verbose_name=_('Comment'))
     content = models.JSONField(default=dict, verbose_name=_('Content'))
     source_workspace = models.ForeignKey(
-        'ops.Workspace', null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+        'workspaces.Workspace', null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
         verbose_name=_('Source workspace'),
     )
     source_id = models.UUIDField(null=True, blank=True, verbose_name=_('Source'))

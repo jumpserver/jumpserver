@@ -34,7 +34,7 @@ from ops.ansible.exception import CommandInBlackListException
 from ops.mixin import PeriodTaskModelMixin
 from ops.variables import *
 from ops.const import (
-    Types, RunasPolicies, JobStatus, JobModules, LOGIN_ASSET_ACL_DENIED, WorkspaceAssetAction, JobRunAs, JobTrigger,
+    Types, RunasPolicies, JobStatus, JobModules, LOGIN_ASSET_ACL_DENIED, JobRunAs, JobTrigger,
 )
 from ops.database import (
     DATABASE_JOB_MODULES, DATABASE_JOB_PROTOCOLS, NATIVE_DATABASE_JOB_MODULES,
@@ -49,9 +49,10 @@ from perms.utils import UserPermAssetUtil
 from terminal.notifications import CommandExecutionAlert
 from terminal.notifications import CommandWarningMessage
 from terminal.const import RiskLevelChoices
+from workspaces.const import WorkspaceAssetAction
 
 if TYPE_CHECKING:
-    from ops.models.workspace import Workspace
+    from workspaces.models import Workspace
     from ops.workspace_inventory import WorkspaceInventory
     from ops.ansible.callback import DefaultCallback
     from ops.ansible.runner import AdHocRunner, PlaybookRunner, UploadFileRunner
@@ -254,7 +255,7 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
                                     verbose_name=_('Run as policy'))
     comment = models.CharField(max_length=1024, default='', verbose_name=_('Comment'), null=True, blank=True)
     workspace = models.ForeignKey(
-        'ops.Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='jobs',
+        'workspaces.Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='jobs',
         verbose_name=_('Workspace'),
     )
     run_as = models.CharField(
@@ -786,7 +787,7 @@ class JobExecution(JMSOrgBaseModel):
         workspace_id = getattr(self.current_job, 'workspace_id', None)
         if not workspace_id:
             return False
-        from ops.models.workspace import Workspace
+        from workspaces.models import Workspace
         job = self.current_job
         return Workspace.objects.team().filter(id=workspace_id, org_id=str(job.org_id)).exists()
 

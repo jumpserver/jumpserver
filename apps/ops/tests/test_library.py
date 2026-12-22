@@ -6,8 +6,9 @@ from django.apps import apps as django_apps
 from django.test import override_settings
 
 from ops.const import LibraryResourceType, Scope
-from ops.models import AdHoc, Job, LibraryItem, Playbook, Variable, Workspace
+from ops.models import AdHoc, Job, LibraryItem, Playbook, Variable
 from ops.tests.test_workspace_scope import WorkspaceScopeTestCase
+from workspaces.models import Workspace
 
 LIBRARY_ADMIN_PERMS = ('ops.add_libraryitem', 'ops.change_libraryitem', 'ops.delete_libraryitem')
 workspace_data = importlib.import_module('ops.migrations.0019_workspace_data')
@@ -112,6 +113,16 @@ class LibraryAPITests(LibraryTestCase):
         self.assertEqual(self.client.delete(f'{self.url}{item.id}/').status_code, 204)
 
 
+class MigrationApps:
+    """The current apps as ops.0019 saw them: Workspace was still an ops model."""
+
+    @staticmethod
+    def get_model(app_label: str, model_name: str):
+        if (app_label, model_name) == ('ops', 'Workspace'):
+            app_label = 'workspaces'
+        return django_apps.get_model(app_label, model_name)
+
+
 class WorkspaceDataMigrationTests(LibraryTestCase):
     def test_legacy_rows_move_to_personal_workspaces(self) -> None:
         adhoc = AdHoc.objects.create(name='mine', args='id', creator=self.carol, scope=Scope.private)
@@ -121,7 +132,7 @@ class WorkspaceDataMigrationTests(LibraryTestCase):
         team = AdHoc.objects.create(name='team', args='id', creator=self.carol, workspace=self.team)
         version = job.version
 
-        workspace_data.forwards(django_apps, None)
+        workspace_data.forwards(MigrationApps(), None)
 
         personal = Workspace.objects.get(user=self.carol, type='personal')
         for obj in (adhoc, playbook, job):
@@ -139,8 +150,8 @@ class WorkspaceDataMigrationTests(LibraryTestCase):
         self.make_playbook(None, scope=Scope.public)
         Playbook.objects.create(name='no files', creator=self.alice, scope=Scope.public)
 
-        workspace_data.forwards(django_apps, None)
-        workspace_data.forwards(django_apps, None)
+        workspace_data.forwards(MigrationApps(), None)
+        workspace_data.forwards(MigrationApps(), None)
 
         names = set(LibraryItem.objects.filter(resource_type='adhoc').values_list('name', flat=True))
         self.assertEqual(names, {'check', 'check (ws-carol)'})

@@ -24421,3 +24421,11 @@ msgstr "資産承認を開く"
 #: ops/workspace_notifications.py
 msgid "Open the job"
 msgstr "ジョブを開く"
+
+#: workspaces/serializers/workspace.py
+msgid "Capabilities"
+msgstr "機能"
+
+#: workspaces/serializers/workspace.py
+msgid "What the current user may do in each feature of the workspace"
+msgstr "現在のユーザーがワークスペースの各機能で実行できる操作"

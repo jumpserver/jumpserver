@@ -7,11 +7,13 @@ from assets.models import Asset, Node
 from common.serializers import WritableNestedModelSerializer
 from common.serializers.fields import LabeledChoiceField, ReadableHiddenField, ObjectRelatedField
 from ops.mixin import PeriodTaskSerializerMixin
-from ops.const import JobRunAs, JobTrigger, Types, WorkspaceAction
-from ops.models import Job, JobExecution, Playbook, Workspace
+from ops.const import JobRunAs, JobTrigger, Types
+from ops.models import Job, JobExecution, Playbook
 from ops.serializers import JobVariableSerializer
-from ops.workspace import has_workspace_perm
 from ops.workspace_scope import WorkspaceResourceSerializerMixin, workspace_scope_q
+from workspaces.const import WorkspaceAction
+from workspaces.models import Workspace
+from workspaces.utils import has_workspace_perm
 from users.models import User
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 

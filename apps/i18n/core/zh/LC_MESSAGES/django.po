@@ -23895,3 +23895,11 @@ msgstr "打开资产审批"
 #: ops/workspace_notifications.py
 msgid "Open the job"
 msgstr "打开作业"
+
+#: workspaces/serializers/workspace.py
+msgid "Capabilities"
+msgstr "能力"
+
+#: workspaces/serializers/workspace.py
+msgid "What the current user may do in each feature of the workspace"
+msgstr "当前用户在工作空间各功能中可以执行的操作"

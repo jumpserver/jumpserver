@@ -10,8 +10,8 @@ from rbac.permissions import RBACPermission
 from users.models import User
 from ..models import AdHoc
 from ..serializers import AdHocSerializer
-from ..workspace import get_request_workspace
 from ..workspace_scope import WorkspaceResourcePermission, workspace_scope_q
+from workspaces.utils import get_request_workspace
 
 __all__ = [
     'AdHocViewSet'

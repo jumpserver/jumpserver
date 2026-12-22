@@ -11,12 +11,13 @@ from rest_framework.serializers import BaseSerializer
 
 from common.api.generic import JMSGenericViewSet
 from common.permissions import IsValidUser
-from ops.const import LibraryResourceType, WorkspaceAction
+from ops.const import LibraryResourceType
 from ops.library import copy_library_item, publish_library_item
 from ops.models import AdHoc, LibraryItem, Playbook
 from ops.serializers.library import LibraryCopySerializer, LibraryItemSerializer, LibraryPublishSerializer
-from ops.workspace import check_workspace_perm, get_request_workspace
 from ops.workspace_scope import has_resource_perm
+from workspaces.const import WorkspaceAction
+from workspaces.utils import check_workspace_perm, get_request_workspace
 from users.models import User
 
 __all__ = ['LibraryItemViewSet']

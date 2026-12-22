@@ -8,7 +8,8 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import ValidationError
 
 from ops.const import LibraryResourceType, Scope
-from ops.models import AdHoc, LibraryItem, Playbook, Variable, Workspace
+from ops.models import AdHoc, LibraryItem, Playbook, Variable
+from workspaces.models import Workspace
 
 if TYPE_CHECKING:
     from users.models import User

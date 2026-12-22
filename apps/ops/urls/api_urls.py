@@ -17,16 +17,6 @@ bulk_router.register(r'playbooks', api.PlaybookViewSet, 'playbook')
 bulk_router.register(r'jobs', api.JobViewSet, 'job')
 bulk_router.register(r'variables', api.VariableViewSet, 'variable')
 bulk_router.register(r'job-executions', api.JobExecutionViewSet, 'job-execution')
-router.register(r'workspaces', api.WorkspaceViewSet, 'workspace')
-router.register(r'my-workspaces', api.MyWorkspaceViewSet, 'my-workspace')
-router.register(r'workspace-members', api.WorkspaceMemberViewSet, 'workspace-member')
-router.register(r'workspace-pool-assets', api.WorkspacePoolAssetViewSet, 'workspace-pool-asset')
-router.register(r'workspace-asset-grants', api.WorkspaceAssetGrantViewSet, 'workspace-asset-grant')
-router.register(r'workspace-asset-requests', api.WorkspaceAssetRequestViewSet, 'workspace-asset-request')
-bulk_router.register(
-    r'workspace-asset-auto-approval-rules', api.WorkspaceAssetAutoApprovalRuleViewSet,
-    'workspace-asset-auto-approval-rule',
-)
 router.register(r'library-items', api.LibraryItemViewSet, 'library-item')
 router.register(r'chen-favorites', api.ChenFavoriteViewSet, 'chen-favorite')
 router.register(r'celery/period-tasks', api.CeleryPeriodTaskViewSet, 'celery-period-task')

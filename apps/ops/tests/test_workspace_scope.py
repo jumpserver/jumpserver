@@ -5,9 +5,11 @@ from unittest.mock import patch
 from django.test import override_settings
 
 from assets.models import PlatformAutomation
-from ops.const import Scope, Types, WorkspaceRole, WorkspaceType
-from ops.models import AdHoc, Job, JobExecution, Playbook, Workspace, WorkspaceAssetGrant, WorkspaceMember
-from ops.tests.test_workspace_asset import WorkspaceAssetTestCase
+from ops.const import Scope, Types
+from ops.models import AdHoc, Job, JobExecution, Playbook
+from workspaces.const import WorkspaceRole, WorkspaceType
+from workspaces.models import Workspace, WorkspaceAssetGrant, WorkspaceMember
+from workspaces.tests.test_asset import WorkspaceAssetTestCase
 from users.models import User
 
 ADHOC_PERMS = ('ops.view_adhoc', 'ops.add_adhoc', 'ops.change_adhoc', 'ops.delete_adhoc')
@@ -182,7 +184,7 @@ class JobScopeTests(WorkspaceScopeTestCase):
         self.use(self.dave, self.team, JOB_PERMS)
         self.assertEqual(self.client.post(self.url, data, format='json').status_code, 403)
 
-        self.team.settings = {'allow_operator_quick_run': True}
+        self.team.settings = {'ops': {'allow_operator_quick_run': True}}
         self.team.save()
         response = self.client.post(self.url, data, format='json')
         self.assertEqual(response.status_code, 201, response.data)
@@ -249,13 +251,13 @@ class WorkspacePoolHelpersTests(WorkspaceScopeTestCase):
 
     def test_pool_assets_list_granted_assets_and_accounts(self) -> None:
         self.use(self.dave, self.team)
-        response = self.client.get('/api/v1/ops/workspace-pool-assets/')
+        response = self.client.get('/api/v1/workspaces/pool-assets/')
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(
             {a['name']: a['accounts'] for a in response.data},
             {'pool-web': ['ops'], 'pool-db': ['@ALL']},
         )
-        response = self.client.get('/api/v1/ops/workspace-pool-assets/?action=upload')
+        response = self.client.get('/api/v1/workspaces/pool-assets/?action=upload')
         self.assertEqual([a['name'] for a in response.data], ['pool-db'])
 
     def test_username_hints_use_the_pool(self) -> None:
@@ -289,13 +291,26 @@ class WorkspaceLifecycleTests(WorkspaceScopeTestCase):
         self.team.save()
         self.use(self.alice)
         response = self.client.patch(
-            f'/api/v1/ops/my-workspaces/{self.team.id}/', {'settings': {'allow_operator_quick_run': True}},
-            format='json',
+            f'/api/v1/workspaces/my-workspaces/{self.team.id}/',
+            {'settings': {'ops': {'allow_operator_quick_run': True}}}, format='json',
         )
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertEqual(response.data['settings'], {'allow_operator_quick_run': True})
+        self.assertEqual(response.data['settings'], {'ops': {'allow_operator_quick_run': True}})
         self.team.refresh_from_db()
-        self.assertEqual(self.team.settings, {'unknown': 1, 'allow_operator_quick_run': True})
+        self.assertEqual(self.team.settings, {'unknown': 1, 'ops': {'allow_operator_quick_run': True}})
+
+    def test_capabilities_report_quick_run(self) -> None:
+        url = '/api/v1/workspaces/my-workspaces/'
+        self.use(self.dave)
+        team = next(w for w in self.client.get(url).json() if w['id'] == str(self.team.id))
+        self.assertEqual(team['capabilities'], {'ops': {'quick_run': False}})
+        personal = next(w for w in self.client.get(url).json() if w['type']['value'] == 'personal')
+        self.assertEqual(personal['capabilities'], {'ops': {'quick_run': True}})
+
+        self.team.settings = {'ops': {'allow_operator_quick_run': True}}
+        self.team.save()
+        team = next(w for w in self.client.get(url).json() if w['id'] == str(self.team.id))
+        self.assertEqual(team['capabilities'], {'ops': {'quick_run': True}})
 
     def test_team_workspace_type_constant(self) -> None:
         self.assertEqual(self.team.type, WorkspaceType.team)

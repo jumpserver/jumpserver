@@ -8,12 +8,15 @@ from django.utils import timezone
 
 from acls.models.login_asset_acl import LoginAssetPolicy
 from assets.models import Asset, Node, PlatformAutomation
-from ops.const import WORKSPACE_ALL_ACCOUNTS, Types, WorkspaceAssetAction, WorkspaceType
+from ops.const import Types
+from workspaces.const import WORKSPACE_ALL_ACCOUNTS, WorkspaceAssetAction, WorkspaceType
 from accounts.models import Account
 from ops.ansible import JMSInventory
-from ops.models import Job, JobExecution, Workspace, WorkspaceAssetGrant
-from ops.tests.test_workspace_asset import WorkspaceAssetTestCase
-from ops.workspace_inventory import WorkspaceInventory, get_workspace_asset_accounts
+from ops.models import Job, JobExecution
+from workspaces.models import Workspace, WorkspaceAssetGrant
+from workspaces.tests.test_asset import WorkspaceAssetTestCase
+from ops.workspace_inventory import WorkspaceInventory
+from workspaces.asset_pool import get_workspace_asset_accounts
 from users.models import User
 
 POOL_ERROR = 'The asset is not in the workspace asset pool, or the pool does not allow this action'

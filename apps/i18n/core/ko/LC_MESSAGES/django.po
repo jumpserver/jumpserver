@@ -24175,3 +24175,11 @@ msgstr "자산 승인 열기"
 #: ops/workspace_notifications.py
 msgid "Open the job"
 msgstr "작업 열기"
+
+#: workspaces/serializers/workspace.py
+msgid "Capabilities"
+msgstr "기능"
+
+#: workspaces/serializers/workspace.py
+msgid "What the current user may do in each feature of the workspace"
+msgstr "현재 사용자가 워크스페이스의 각 기능에서 할 수 있는 작업"

@@ -8,12 +8,12 @@ from rest_framework.exceptions import ValidationError
 
 from accounts.models import Account
 from assets.models import Asset, Node, Platform, Protocol
-from ops.const import WorkspaceAssetAction, WorkspaceAssetApproveType, WorkspaceAssetRequestStatus, WorkspaceRole
-from ops.models import (
+from workspaces.const import WorkspaceAssetAction, WorkspaceAssetApproveType, WorkspaceAssetRequestStatus, WorkspaceRole
+from workspaces.models import (
     WorkspaceAssetAutoApprovalRule, WorkspaceAssetGrant, WorkspaceAssetRequest, WorkspaceMember,
 )
-from ops.tests.test_workspace import WorkspaceTestCase
-from ops.workspace_asset import approve_request, check_request_within_permissions, submit_request
+from workspaces.tests.test_workspace import WorkspaceTestCase
+from workspaces.asset_requests import approve_request, check_request_within_permissions, submit_request
 from orgs.models import Organization
 from perms.const import ActionChoices
 from perms.models import AssetPermission
@@ -185,7 +185,7 @@ class GrantValidityTests(WorkspaceAssetTestCase):
 
 
 class WorkspaceAssetRequestApiTests(WorkspaceAssetTestCase):
-    url = '/api/v1/ops/workspace-asset-requests/'
+    url = '/api/v1/workspaces/asset-requests/'
 
     def post_request(self, assets: list[Asset], accounts: list[str] | None = None, **data):
         payload = {
@@ -230,7 +230,7 @@ class WorkspaceAssetRequestApiTests(WorkspaceAssetTestCase):
 
     def test_admin_approves_and_rejects(self) -> None:
         pending = [self.make_request([self.web]), self.make_request([self.db])]
-        self.login(self.admin, 'ops.approve_workspaceassetrequest')
+        self.login(self.admin, 'workspaces.approve_workspaceassetrequest')
 
         response = self.client.post(f'{self.url}{pending[0].id}/approve/', {'comment': 'ok'}, format='json')
         self.assertEqual(response.status_code, 200, response.content)
@@ -285,7 +285,7 @@ class WorkspaceAssetRequestApiTests(WorkspaceAssetTestCase):
 
     def test_admin_lists_every_pending_request(self) -> None:
         request = self.make_request([self.web])
-        self.login(self.admin, 'ops.approve_workspaceassetrequest')
+        self.login(self.admin, 'workspaces.approve_workspaceassetrequest')
 
         response = self.client.get(self.url, {'approvable': '1'})
 
@@ -301,7 +301,7 @@ class WorkspaceAssetRequestApiTests(WorkspaceAssetTestCase):
 
 
 class WorkspaceAssetGrantApiTests(WorkspaceAssetTestCase):
-    url = '/api/v1/ops/workspace-asset-grants/'
+    url = '/api/v1/workspaces/asset-grants/'
 
     def setUp(self) -> None:
         super().setUp()
@@ -316,7 +316,7 @@ class WorkspaceAssetGrantApiTests(WorkspaceAssetTestCase):
 
     def test_admin_adds_assets_and_nodes(self) -> None:
         node = Node.org_root()
-        self.login(self.admin, 'ops.add_workspaceassetgrant')
+        self.login(self.admin, 'workspaces.add_workspaceassetgrant')
 
         response = self.client.post(self.url, {
             'workspace': str(self.team.id), 'assets': [str(self.db.id)], 'nodes': [str(node.id)],
@@ -338,7 +338,7 @@ class WorkspaceAssetGrantApiTests(WorkspaceAssetTestCase):
         self.assertEqual(response.status_code, 403, response.content)
 
     def test_admin_cannot_add_assets_of_other_org(self) -> None:
-        self.login(self.admin, 'ops.add_workspaceassetgrant')
+        self.login(self.admin, 'workspaces.add_workspaceassetgrant')
         self.client.credentials(HTTP_X_JMS_ORG=Organization.ROOT_ID)
         from orgs.utils import tmp_to_org
         with tmp_to_org(self.other_org):
@@ -359,14 +359,14 @@ class WorkspaceAssetGrantApiTests(WorkspaceAssetTestCase):
 
 
 class AutoApprovalRuleApiTests(WorkspaceAssetTestCase):
-    url = '/api/v1/ops/workspace-asset-auto-approval-rules/'
+    url = '/api/v1/workspaces/auto-approval-rules/'
 
     def test_requires_rbac_permission(self) -> None:
         self.login(self.alice)
         self.assertEqual(self.client.get(self.url).status_code, 403)
 
     def test_admin_creates_rule(self) -> None:
-        self.login(self.admin, 'ops.add_workspaceassetautoapprovalrule')
+        self.login(self.admin, 'workspaces.add_workspaceassetautoapprovalrule')
 
         response = self.client.post(self.url, {
             'name': 'Web ops', 'users': {'type': 'all'}, 'assets': {'type': 'all'},
@@ -386,14 +386,14 @@ class OrgLeaveTests(WorkspaceAssetTestCase):
 
 
 class ApproverTests(WorkspaceAssetTestCase):
-    requests_url = '/api/v1/ops/workspace-asset-requests/'
+    requests_url = '/api/v1/workspaces/asset-requests/'
 
     def setUp(self) -> None:
         super().setUp()
         from rbac.builtin import BuiltinRole
         self.org.add_member(self.admin, role=BuiltinRole.org_admin.get_role())
-        pending = patch('ops.workspace_asset.WorkspaceAssetRequestPendingMsg')
-        processed = patch('ops.workspace_asset.WorkspaceAssetRequestProcessedMsg')
+        pending = patch('workspaces.asset_requests.WorkspaceAssetRequestPendingMsg')
+        processed = patch('workspaces.asset_requests.WorkspaceAssetRequestProcessedMsg')
         self.pending_msg = pending.start()
         self.processed_msg = processed.start()
         self.addCleanup(pending.stop)
@@ -441,7 +441,7 @@ class ApproverTests(WorkspaceAssetTestCase):
     def test_rejection_notifies_applicant(self) -> None:
         request = self.make_request([self.web])
 
-        from ops.workspace_asset import reject_request
+        from workspaces.asset_requests import reject_request
         reject_request(request, self.admin, 'no')
 
         self.assertEqual(self.notified(self.processed_msg), {self.bob})
@@ -450,27 +450,27 @@ class ApproverTests(WorkspaceAssetTestCase):
         self.login(self.alice)
 
         response = self.client.patch(
-            f'/api/v1/ops/my-workspaces/{self.team.id}/', {'asset_approvers': [str(self.alice.id)]}, format='json',
+            f'/api/v1/workspaces/my-workspaces/{self.team.id}/', {'asset_approvers': [str(self.alice.id)]}, format='json',
         )
 
         self.assertEqual(response.status_code, 200, response.content)
         self.assertFalse(self.team.asset_approvers.exists())
 
     def test_admin_chooses_approvers(self) -> None:
-        self.login(self.admin, 'ops.change_workspace')
+        self.login(self.admin, 'workspaces.change_workspace')
 
         response = self.client.patch(
-            f'/api/v1/ops/workspaces/{self.team.id}/', {'asset_approvers': [str(self.carol.id)]}, format='json',
+            f'/api/v1/workspaces/workspaces/{self.team.id}/', {'asset_approvers': [str(self.carol.id)]}, format='json',
         )
 
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(list(self.team.asset_approvers.all()), [self.carol])
 
     def test_approvers_must_be_org_members(self) -> None:
-        self.login(self.admin, 'ops.change_workspace')
+        self.login(self.admin, 'workspaces.change_workspace')
 
         response = self.client.patch(
-            f'/api/v1/ops/workspaces/{self.team.id}/', {'asset_approvers': [str(self.outsider.id)]}, format='json',
+            f'/api/v1/workspaces/workspaces/{self.team.id}/', {'asset_approvers': [str(self.outsider.id)]}, format='json',
         )
 
         self.assertEqual(response.status_code, 400, response.content)
@@ -478,21 +478,16 @@ class ApproverTests(WorkspaceAssetTestCase):
 
 class MessageLinkTests(WorkspaceAssetTestCase):
     @override_settings(SITE_URL='https://jms.example.com')
-    def test_messages_link_to_job_center_pages(self) -> None:
-        from ops.models import Job
-        from ops.workspace_notifications import JobSchedulePausedMsg, WorkspaceAssetRequestPendingMsg
+    def test_pending_message_links_to_asset_approvals(self) -> None:
+        from workspaces.notifications import WorkspaceAssetRequestPendingMsg
 
         request = self.make_request([self.web])
         html = WorkspaceAssetRequestPendingMsg(self.admin, request).get_html_msg()['message']
         self.assertIn(f'https://jms.example.com/ui/#/workbench/ops?tab=approvals&amp;oid={self.org.id}', html)
 
-        job = Job.objects.create(name='paused-job', instant=False, args='echo 1', module='shell', workspace=self.team)
-        html = JobSchedulePausedMsg(self.bob, job, 'no owner').get_html_msg()['message']
-        self.assertIn(f'https://jms.example.com/ui/#/workbench/ops/w/{self.team.id}/job/{job.id}?oid={self.org.id}', html)
-
     @override_settings(SITE_URL='')
     def test_messages_have_no_link_without_site_url(self) -> None:
-        from ops.workspace_notifications import WorkspaceAssetRequestPendingMsg
+        from workspaces.notifications import WorkspaceAssetRequestPendingMsg
 
         html = WorkspaceAssetRequestPendingMsg(self.admin, self.make_request([self.web])).get_html_msg()['message']
         self.assertNotIn('<a ', html)

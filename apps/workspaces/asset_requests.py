@@ -17,12 +17,12 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import ValidationError
 
 from assets.const import Protocol
-from ops.const import (
+from workspaces.const import (
     WORKSPACE_ALL_ACCOUNTS, WorkspaceAssetAction, WorkspaceAssetApproveType,
     WorkspaceAssetGrantOrigin, WorkspaceAssetRequestStatus,
 )
-from ops.models import Workspace, WorkspaceAssetAutoApprovalRule, WorkspaceAssetGrant, WorkspaceAssetRequest
-from ops.workspace_notifications import WorkspaceAssetRequestPendingMsg, WorkspaceAssetRequestProcessedMsg
+from workspaces.models import Workspace, WorkspaceAssetAutoApprovalRule, WorkspaceAssetGrant, WorkspaceAssetRequest
+from workspaces.notifications import WorkspaceAssetRequestPendingMsg, WorkspaceAssetRequestProcessedMsg
 from orgs.utils import tmp_to_org
 from perms.const import ActionChoices
 from perms.utils.asset_perm import PermAssetAccountsBatchUtil
@@ -37,7 +37,7 @@ __all__ = [
     'submit_request', 'approve_request', 'reject_request', 'cancel_request',
 ]
 
-APPROVE_PERM = 'ops.approve_workspaceassetrequest'
+APPROVE_PERM = 'workspaces.approve_workspaceassetrequest'
 
 UPLOAD_PROTOCOLS = {Protocol.ssh, Protocol.sftp, Protocol.winrm}
 

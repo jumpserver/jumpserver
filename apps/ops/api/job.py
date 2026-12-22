@@ -29,7 +29,7 @@ from common.drf.throttling import FileTransferThrottle
 from common.permissions import IsValidUser
 from common.utils import get_request_ip_or_data
 from ops.celery import app
-from ops.const import Types, WorkspaceAction, WorkspaceAssetAction
+from ops.const import Types
 from ops.filters import JobExecutionFilterSet, JobFilterSet
 from ops.models import Job, JobExecution, JMSPermedInventory
 from ops.models.job import check_upload_permission, match_rejected_login_asset_acl
@@ -38,14 +38,14 @@ from ops.serializers.job import (
     FileUploadCancelSerializer,
 )
 from ops.utils import merge_nodes_and_assets
-from ops.workspace import check_workspace_perm, get_request_team_workspace, get_request_workspace
-from ops.workspace_inventory import (
-    WorkspaceInventory, check_workspace_upload_protocols, expand_job_targets, get_workspace_account_usernames,
-)
+from ops.workspace_inventory import WorkspaceInventory, check_workspace_upload_protocols, expand_job_targets
 from ops.workspace_scope import (
     WorkspaceResourcePermission, can_stop_execution, can_view_execution, execution_scope_q, workspace_scope_q,
 )
 from rbac.permissions import RBACPermission
+from workspaces.asset_pool import get_workspace_account_usernames
+from workspaces.const import WorkspaceAction, WorkspaceAssetAction
+from workspaces.utils import check_workspace_perm, get_request_team_workspace, get_request_workspace
 from users.models import User
 
 __all__ = [

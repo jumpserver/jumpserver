@@ -24772,3 +24772,11 @@ msgstr "Открыть одобрение активов"
 #: ops/workspace_notifications.py
 msgid "Open the job"
 msgstr "Открыть задание"
+
+#: workspaces/serializers/workspace.py
+msgid "Capabilities"
+msgstr "Возможности"
+
+#: workspaces/serializers/workspace.py
+msgid "What the current user may do in each feature of the workspace"
+msgstr "Что текущий пользователь может делать в каждой функции рабочего пространства"

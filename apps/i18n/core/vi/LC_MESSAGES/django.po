@@ -24583,3 +24583,11 @@ msgstr "Mở phê duyệt tài sản"
 #: ops/workspace_notifications.py
 msgid "Open the job"
 msgstr "Mở tác vụ"
+
+#: workspaces/serializers/workspace.py
+msgid "Capabilities"
+msgstr "Khả năng"
+
+#: workspaces/serializers/workspace.py
+msgid "What the current user may do in each feature of the workspace"
+msgstr "Những gì người dùng hiện tại có thể làm trong từng tính năng của không gian làm việc"

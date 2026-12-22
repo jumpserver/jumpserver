@@ -10,10 +10,10 @@ from rest_framework.response import Response
 
 from common.api.generic import JMSModelViewSet
 from common.permissions import IsValidUser
-from ops.const import WorkspaceAction, WorkspaceRole
-from ops.models import Workspace, WorkspaceMember
-from ops.serializers.workspace import WorkspaceMemberSerializer, WorkspaceSerializer
-from ops.workspace import check_workspace_perm, get_request_workspace, get_visible_workspaces
+from workspaces.const import WorkspaceAction, WorkspaceRole
+from workspaces.models import Workspace, WorkspaceMember
+from workspaces.serializers.workspace import WorkspaceMemberSerializer, WorkspaceSerializer
+from workspaces.utils import check_workspace_perm, get_request_workspace, get_visible_workspaces
 from orgs.models import Organization
 from orgs.utils import current_org, tmp_to_org
 from users.models import User, UserGroup
@@ -32,7 +32,7 @@ def ensure_org_selected() -> None:
 
 
 class WorkspaceViewSet(JMSModelViewSet):
-    """Organization administration of team workspaces (RBAC: ops.*_workspace)."""
+    """Organization administration of team workspaces (RBAC: workspaces.*_workspace)."""
     perm_model = Workspace
     serializer_class = WorkspaceSerializer
     search_fields = ('name', 'comment')
@@ -75,7 +75,7 @@ class MyWorkspaceViewSet(JMSModelViewSet):
         return context
 
     def perform_create(self, serializer: WorkspaceSerializer) -> None:
-        if not request_user(self.request).has_perm('ops.add_workspace'):
+        if not request_user(self.request).has_perm('workspaces.add_workspace'):
             raise PermissionDenied(_('You do not have permission to create a team workspace'))
         ensure_org_selected()
         self.drop_admin_fields(serializer)

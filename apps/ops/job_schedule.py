@@ -13,9 +13,11 @@ from django.utils.translation import gettext
 
 from common.utils import get_logger
 from ops.celery.utils import disable_celery_periodic_task
-from ops.const import JobRunAs, WorkspaceAction, WorkspaceRole
-from ops.models import Job, Workspace, WorkspaceMember
-from ops.workspace import has_workspace_perm
+from ops.const import JobRunAs
+from ops.models import Job
+from workspaces.const import WorkspaceAction, WorkspaceRole
+from workspaces.models import Workspace, WorkspaceMember
+from workspaces.utils import has_workspace_perm
 from orgs.utils import tmp_to_root_org
 from users.models import User
 

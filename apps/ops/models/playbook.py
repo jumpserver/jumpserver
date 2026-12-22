@@ -36,7 +36,7 @@ class Playbook(JMSBaseModel):
     scope = models.CharField(max_length=64, default=Scope.public, verbose_name=_('Scope'))
     vcs_url = models.CharField(max_length=1024, default='', verbose_name=_('VCS URL'), null=True, blank=True)
     workspace = models.ForeignKey(
-        'ops.Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='playbooks',
+        'workspaces.Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='playbooks',
         verbose_name=_('Workspace'),
     )
 

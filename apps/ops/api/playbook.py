@@ -24,11 +24,11 @@ from common.utils.zip import safe_extract_zip
 from ops.filters import PlaybookFilterSet
 from rbac.permissions import RBACPermission
 from users.models import User
-from ..const import WorkspaceAction
 from ..exception import PlaybookNoValidEntry
 from ..models import Playbook
-from ..workspace import get_request_workspace
 from ..workspace_scope import WorkspaceResourcePermission, has_resource_perm, workspace_scope_q
+from workspaces.const import WorkspaceAction
+from workspaces.utils import get_request_workspace
 from ..serializers.playbook import (
     PlaybookFileCreateSerializer, PlaybookFileDeleteResponseSerializer, PlaybookFileNodeSerializer,
     PlaybookFileUpdateSerializer, PlaybookSerializer,

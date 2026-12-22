@@ -15,4 +15,6 @@ class OpsConfig(AppConfig):
         from . import signal_handlers  # noqa
         from . import notifications  # noqa
         from . import tasks  # noqa
+        from .workspace_feature import register as register_workspace_feature
+        register_workspace_feature()
         super().ready()

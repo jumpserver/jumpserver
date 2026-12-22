@@ -13,18 +13,18 @@ from assets.models import Asset
 from common.api.generic import JMSGenericViewSet, JMSModelViewSet
 from common.permissions import IsValidUser
 from common.utils import is_true
-from ops.const import WorkspaceAction, WorkspaceAssetAction, WorkspaceAssetRequestStatus
-from ops.models import (
+from workspaces.const import WorkspaceAction, WorkspaceAssetAction, WorkspaceAssetRequestStatus
+from workspaces.models import (
     Workspace, WorkspaceAssetAutoApprovalRule, WorkspaceAssetGrant, WorkspaceAssetRequest,
 )
-from ops.serializers.workspace_asset import (
+from workspaces.serializers.asset import (
     WorkspaceAssetAutoApprovalRuleSerializer, WorkspaceAssetGrantCreateSerializer,
     WorkspaceAssetGrantSerializer, WorkspaceAssetRequestProcessSerializer, WorkspaceAssetRequestSerializer,
     WorkspacePoolAssetSerializer,
 )
-from ops.workspace import check_workspace_perm, get_request_workspace, get_visible_workspaces, has_workspace_perm
-from ops.workspace_inventory import get_workspace_asset_accounts
-from ops.workspace_asset import (
+from workspaces.utils import check_workspace_perm, get_request_workspace, get_visible_workspaces, has_workspace_perm
+from workspaces.asset_pool import get_workspace_asset_accounts
+from workspaces.asset_requests import (
     APPROVE_PERM, approve_request, can_approve_request, cancel_request, check_request_within_permissions,
     get_user_approval_scope, reject_request, submit_request,
 )
@@ -109,7 +109,7 @@ class WorkspaceAssetGrantViewSet(JMSModelViewSet):
             raise PermissionDenied()
 
     def perform_create(self, serializer: BaseSerializer) -> None:
-        self.require_perm('ops.add_workspaceassetgrant')
+        self.require_perm('workspaces.add_workspaceassetgrant')
         check_workspace_in_current_org(serializer.validated_data['workspace'])
         serializer.save()
 
@@ -123,12 +123,12 @@ class WorkspaceAssetGrantViewSet(JMSModelViewSet):
         return Response(data, status=status.HTTP_201_CREATED)
 
     def perform_update(self, serializer: BaseSerializer) -> None:
-        self.require_perm('ops.change_workspaceassetgrant')
+        self.require_perm('workspaces.change_workspaceassetgrant')
         serializer.save()
 
     def perform_destroy(self, instance: WorkspaceAssetGrant) -> None:
         user = request_user(self.request)
-        if not user.has_perm('ops.delete_workspaceassetgrant'):
+        if not user.has_perm('workspaces.delete_workspaceassetgrant'):
             check_workspace_perm(instance.workspace, user, WorkspaceAction.manage)
         instance.delete()
 
@@ -149,7 +149,7 @@ class WorkspaceAssetRequestViewSet(JMSModelViewSet):
             has_perm, workspace_ids = get_user_approval_scope(user)
             queryset = queryset.filter(status=WorkspaceAssetRequestStatus.pending)
             return queryset if has_perm else queryset.filter(workspace_id__in=workspace_ids)
-        if user.has_perm('ops.view_workspaceassetrequest') or user.has_perm(APPROVE_PERM):
+        if user.has_perm('workspaces.view_workspaceassetrequest') or user.has_perm(APPROVE_PERM):
             return queryset
         workspaces = get_visible_workspaces(user).values('id')
         approving = Workspace.objects.filter(asset_approvers=user).values('id')

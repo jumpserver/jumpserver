@@ -5,11 +5,12 @@ from rest_framework import serializers
 
 from common.serializers.fields import LabeledChoiceField, ObjectRelatedField
 from common.serializers.mixin import CommonModelSerializer
-from ops.const import WorkspaceAction, WorkspaceRole, WorkspaceType
-from ops.models import Workspace, WorkspaceMember
-from ops.workspace import can_quick_run, get_workspace_role, has_workspace_perm
 from orgs.models import Organization
 from users.models import User, UserGroup
+from workspaces.const import WorkspaceAction, WorkspaceRole, WorkspaceType
+from workspaces.features import get_workspace_features, merge_workspace_settings
+from workspaces.models import Workspace, WorkspaceMember
+from workspaces.utils import get_workspace_role, has_workspace_perm
 
 __all__ = ['WorkspaceSerializer', 'WorkspaceMemberSerializer']
 
@@ -26,11 +27,13 @@ def check_users_in_org(users: list[User], org_id: str) -> None:
         )
 
 
-class WorkspaceSettingsSerializer(serializers.Serializer):
-    allow_operator_quick_run = serializers.BooleanField(
-        default=False, label=_('Operators can run quick jobs'),
-        help_text=_('Let operators run ad hoc commands and upload files, not only saved jobs'),
-    )
+def build_settings_serializer() -> type[serializers.Serializer]:
+    """One optional section per registered feature, e.g. `{"ops": {...}}`."""
+    fields: dict[str, Any] = {
+        feature.key: feature.settings_serializer(required=False)
+        for feature in get_workspace_features() if feature.settings_serializer
+    }
+    return type('WorkspaceSettingsSerializer', (serializers.Serializer,), fields)
 
 
 class WorkspaceSerializer(CommonModelSerializer):
@@ -39,7 +42,9 @@ class WorkspaceSerializer(CommonModelSerializer):
     my_actions = serializers.SerializerMethodField(
         label=_('My actions'), help_text=_('Workspace actions the current user may perform'),
     )
-    can_quick_run = serializers.SerializerMethodField(label=_('Can run quick jobs'))
+    capabilities = serializers.SerializerMethodField(
+        label=_('Capabilities'), help_text=_('What the current user may do in each feature of the workspace'),
+    )
     members_amount = serializers.IntegerField(source='members.count', read_only=True, label=_('Members amount'))
     owners = ObjectRelatedField(
         source='owner_users', queryset=User.objects, many=True, required=False,
@@ -52,18 +57,17 @@ class WorkspaceSerializer(CommonModelSerializer):
         help_text=_('Approve asset requests of this workspace. '
                     'Leave empty to let organization administrators approve them.'),
     )
-    settings = WorkspaceSettingsSerializer(required=False, label=_('Settings'))
 
     class Meta:
         model = Workspace
         fields_mini = ['id', 'name', 'type']
         fields_small = fields_mini + [
-            'org_id', 'org_name', 'is_active', 'my_role', 'my_actions', 'can_quick_run', 'members_amount', 'comment',
+            'org_id', 'org_name', 'is_active', 'my_role', 'my_actions', 'capabilities', 'members_amount', 'comment',
             'date_created', 'date_updated', 'created_by',
         ]
         fields = fields_small + ['asset_approvers', 'owners', 'settings']
         read_only_fields = [
-            'type', 'org_id', 'org_name', 'my_role', 'my_actions', 'can_quick_run', 'members_amount',
+            'type', 'org_id', 'org_name', 'my_role', 'my_actions', 'capabilities', 'members_amount',
             'date_created', 'date_updated', 'created_by',
         ]
 
@@ -82,9 +86,20 @@ class WorkspaceSerializer(CommonModelSerializer):
             return []
         return [action for action in WorkspaceAction.values if has_workspace_perm(obj, request.user, action)]
 
-    def get_can_quick_run(self, obj: Workspace) -> bool:
+    def get_fields(self) -> dict[str, serializers.Field]:
+        fields = super().get_fields()
+        # Built per instance: features register in AppConfig.ready(), after this module is imported.
+        fields['settings'] = build_settings_serializer()(required=False, label=_('Settings'))
+        return fields
+
+    def get_capabilities(self, obj: Workspace) -> dict[str, dict[str, Any]]:
         request = self.context.get('request')
-        return bool(request) and can_quick_run(obj, request.user)
+        if not request:
+            return {}
+        return {
+            feature.key: feature.capabilities(obj, request.user)
+            for feature in get_workspace_features() if feature.capabilities
+        }
 
     def validate_name(self, name: str) -> str:
         org_id = self.instance.org_id if self.instance else self.context.get('org_id', '')
@@ -128,8 +143,7 @@ class WorkspaceSerializer(CommonModelSerializer):
         # Members are managed through the member API.
         validated_data.pop('owner_users', None)
         if 'settings' in validated_data:
-            # Keep keys this version does not know about.
-            validated_data['settings'] = {**(instance.settings or {}), **validated_data['settings']}
+            validated_data['settings'] = merge_workspace_settings(instance.settings, validated_data['settings'])
         return super().update(instance, validated_data)
 
 

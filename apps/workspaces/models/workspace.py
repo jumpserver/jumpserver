@@ -7,7 +7,7 @@ from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
 from common.db.models import JMSBaseModel
-from ops.const import WorkspaceRole, WorkspaceType
+from workspaces.const import WorkspaceRole, WorkspaceType
 from orgs.models import Organization
 
 if TYPE_CHECKING:
@@ -73,7 +73,7 @@ class WorkspaceManager(models.Manager['Workspace']):
 
 
 class Workspace(JMSBaseModel):
-    """Collaboration boundary of the job center.
+    """Collaboration boundary shared by features such as the job center.
 
     Personal workspaces belong to one user and to no organization. Team
     workspaces belong to exactly one organization; their members are

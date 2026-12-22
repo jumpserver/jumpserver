@@ -3,9 +3,13 @@ from unittest.mock import patch
 from django.test import override_settings
 from rest_framework.test import APITestCase
 
-from ops.const import WorkspaceAction, WorkspaceRole, WorkspaceType
-from ops.models import Workspace, WorkspaceMember
-from ops.workspace import get_workspace_role, has_workspace_perm
+from rest_framework import serializers
+
+from workspaces import features
+from workspaces.const import WorkspaceAction, WorkspaceRole, WorkspaceType
+from workspaces.features import get_workspace_setting, register_workspace_feature
+from workspaces.models import Workspace, WorkspaceMember
+from workspaces.utils import get_workspace_role, has_workspace_perm
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from users.models import User, UserGroup
@@ -81,13 +85,13 @@ class WorkspaceModelTests(WorkspaceTestCase):
 
     def test_personal_workspace_is_private(self) -> None:
         personal = Workspace.objects.get_or_create_personal(self.alice)
-        self.user_perms[self.admin.username] = ['ops.view_workspace', 'ops.change_workspace']
+        self.user_perms[self.admin.username] = ['workspaces.view_workspace', 'workspaces.change_workspace']
 
         self.assertTrue(has_workspace_perm(personal, self.alice, WorkspaceAction.manage))
         self.assertFalse(has_workspace_perm(personal, self.admin, WorkspaceAction.view))
 
     def test_org_admin_override_is_limited_to_view_and_manage(self) -> None:
-        self.user_perms[self.admin.username] = ['ops.view_workspace', 'ops.change_workspace']
+        self.user_perms[self.admin.username] = ['workspaces.view_workspace', 'workspaces.change_workspace']
 
         self.assertTrue(has_workspace_perm(self.team, self.admin, WorkspaceAction.view))
         self.assertTrue(has_workspace_perm(self.team, self.admin, WorkspaceAction.manage))
@@ -95,7 +99,7 @@ class WorkspaceModelTests(WorkspaceTestCase):
 
     def test_org_admin_override_stays_in_current_org(self) -> None:
         foreign = Workspace.objects.create(name='Foreign', type=WorkspaceType.team, org_id=self.other_org.id)
-        self.user_perms[self.admin.username] = ['ops.view_workspace']
+        self.user_perms[self.admin.username] = ['workspaces.view_workspace']
 
         self.assertFalse(has_workspace_perm(foreign, self.admin, WorkspaceAction.view))
 
@@ -109,7 +113,7 @@ class WorkspaceModelTests(WorkspaceTestCase):
 
 
 class MyWorkspaceApiTests(WorkspaceTestCase):
-    url = '/api/v1/ops/my-workspaces/'
+    url = '/api/v1/workspaces/my-workspaces/'
 
     def test_list_contains_personal_and_joined_team_only(self) -> None:
         Workspace.objects.create(name='DBA', type=WorkspaceType.team, org_id=self.org.id)
@@ -128,7 +132,7 @@ class MyWorkspaceApiTests(WorkspaceTestCase):
         response = self.client.post(self.url, {'name': 'Web'}, format='json')
         self.assertEqual(response.status_code, 403, response.content)
 
-        self.login(self.carol, 'ops.add_workspace')
+        self.login(self.carol, 'workspaces.add_workspace')
         response = self.client.post(self.url, {'name': 'Web'}, format='json')
 
         self.assertEqual(response.status_code, 201, response.content)
@@ -137,14 +141,14 @@ class MyWorkspaceApiTests(WorkspaceTestCase):
         self.assertEqual(get_workspace_role(workspace, self.carol), WorkspaceRole.owner)
 
     def test_create_rejects_duplicate_name_in_org(self) -> None:
-        self.login(self.carol, 'ops.add_workspace')
+        self.login(self.carol, 'workspaces.add_workspace')
 
         response = self.client.post(self.url, {'name': 'SRE'}, format='json')
 
         self.assertEqual(response.status_code, 400, response.content)
 
     def test_create_rejects_root_org(self) -> None:
-        self.login(self.carol, 'ops.add_workspace')
+        self.login(self.carol, 'workspaces.add_workspace')
         self.client.credentials(HTTP_X_JMS_ORG=Organization.ROOT_ID)
 
         response = self.client.post(self.url, {'name': 'Root'}, format='json')
@@ -197,12 +201,28 @@ class MyWorkspaceApiTests(WorkspaceTestCase):
         self.login(self.bob)
         team = next(w for w in self.client.get(self.url).json() if w['name'] == 'SRE')
         self.assertEqual(sorted(team['my_actions']), ['run', 'view'])
-        self.assertFalse(team['can_quick_run'])
 
-        self.team.settings = {'allow_operator_quick_run': True}
+    def test_features_add_settings_sections_and_capabilities(self) -> None:
+        class DemoSettings(serializers.Serializer):
+            enabled = serializers.BooleanField(default=False)
+
+        def capabilities(workspace: Workspace, user: User) -> dict:
+            return {'demo': bool(get_workspace_setting(workspace, 'demo', 'enabled')) and user == self.alice}
+
+        self.team.settings = {'legacy': 1}
         self.team.save()
-        team = next(w for w in self.client.get(self.url).json() if w['name'] == 'SRE')
-        self.assertTrue(team['can_quick_run'])
+        with patch.dict(features._features, clear=True):
+            register_workspace_feature('demo', settings_serializer=DemoSettings, capabilities=capabilities)
+            self.login(self.alice)
+            detail = f'{self.url}{self.team.id}/'
+
+            response = self.client.patch(detail, {'settings': {'demo': {'enabled': True}}}, format='json')
+
+            self.assertEqual(response.status_code, 200, response.content)
+            self.assertEqual(response.json()['settings'], {'demo': {'enabled': True}})
+            self.assertEqual(response.json()['capabilities'], {'demo': {'demo': True}})
+            self.team.refresh_from_db()
+            self.assertEqual(self.team.settings, {'legacy': 1, 'demo': {'enabled': True}})
 
     def test_owner_lists_member_candidates_of_the_org(self) -> None:
         group = UserGroup.objects.create(name='ws-ops-group', org_id=self.org.id)
@@ -229,7 +249,7 @@ class MyWorkspaceApiTests(WorkspaceTestCase):
 
 
 class WorkspaceAdminApiTests(WorkspaceTestCase):
-    url = '/api/v1/ops/workspaces/'
+    url = '/api/v1/workspaces/workspaces/'
 
     def test_requires_rbac_permission(self) -> None:
         self.login(self.alice)
@@ -239,7 +259,7 @@ class WorkspaceAdminApiTests(WorkspaceTestCase):
     def test_lists_team_workspaces_of_current_org(self) -> None:
         Workspace.objects.create(name='Foreign', type=WorkspaceType.team, org_id=self.other_org.id)
         Workspace.objects.get_or_create_personal(self.alice)
-        self.login(self.admin, 'ops.view_workspace')
+        self.login(self.admin, 'workspaces.view_workspace')
 
         response = self.client.get(self.url)
 
@@ -247,7 +267,7 @@ class WorkspaceAdminApiTests(WorkspaceTestCase):
         self.assertEqual([w['name'] for w in response.json()], ['SRE'])
 
     def test_create_with_owners(self) -> None:
-        self.login(self.admin, 'ops.add_workspace')
+        self.login(self.admin, 'workspaces.add_workspace')
 
         response = self.client.post(self.url, {'name': 'NOC', 'owners': [str(self.carol.id)]}, format='json')
 
@@ -258,7 +278,7 @@ class WorkspaceAdminApiTests(WorkspaceTestCase):
         self.assertEqual([o['id'] for o in response.json()['owners']], [str(self.carol.id)])
 
     def test_create_rejects_owner_outside_org(self) -> None:
-        self.login(self.admin, 'ops.add_workspace')
+        self.login(self.admin, 'workspaces.add_workspace')
 
         response = self.client.post(self.url, {'name': 'NOC', 'owners': [str(self.outsider.id)]}, format='json')
 
@@ -266,7 +286,7 @@ class WorkspaceAdminApiTests(WorkspaceTestCase):
 
 
 class WorkspaceMemberApiTests(WorkspaceTestCase):
-    url = '/api/v1/ops/workspace-members/'
+    url = '/api/v1/workspaces/members/'
 
     def member_of(self, user: User) -> WorkspaceMember:
         return WorkspaceMember.objects.get(workspace=self.team, user=user)

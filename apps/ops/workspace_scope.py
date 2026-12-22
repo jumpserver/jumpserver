@@ -14,9 +14,11 @@ from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
 
 from common.permissions import IsValidUser
-from ops.const import WorkspaceAction
-from ops.models import Job, JobExecution, Workspace
-from ops.workspace import check_quick_run_perm, check_workspace_perm, get_request_workspace, has_workspace_perm
+from ops.models import Job, JobExecution
+from ops.workspace_feature import check_quick_run_perm
+from workspaces.const import WorkspaceAction
+from workspaces.models import Workspace
+from workspaces.utils import check_workspace_perm, get_request_workspace, has_workspace_perm
 from orgs.utils import current_org
 
 if TYPE_CHECKING:

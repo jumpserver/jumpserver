@@ -214,7 +214,8 @@ class TriggerTests(WebhookEventTestCase):
     @override_settings(SITE_URL='https://jms.example.com')
     def test_failed_job_execution_links_to_its_workspace(self):
         from ops.const import JobStatus
-        from ops.models import Job, JobExecution, Workspace
+        from ops.models import Job, JobExecution
+        from workspaces.models import Workspace
         from users.models import User
 
         user = User.objects.create(username='webhook-job-user', name='webhook-job-user', email='wj@example.com')

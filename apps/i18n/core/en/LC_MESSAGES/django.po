@@ -24426,3 +24426,11 @@ msgstr "Open asset approvals"
 #: ops/workspace_notifications.py
 msgid "Open the job"
 msgstr "Open the job"
+
+#: workspaces/serializers/workspace.py
+msgid "Capabilities"
+msgstr "Capabilities"
+
+#: workspaces/serializers/workspace.py
+msgid "What the current user may do in each feature of the workspace"
+msgstr "What the current user may do in each feature of the workspace"

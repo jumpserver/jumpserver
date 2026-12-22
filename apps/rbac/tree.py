@@ -46,6 +46,7 @@ app_nodes_data = [
     {'id': 'labels', 'view': 'view_console'},
     {'id': 'authentication', 'view': 'view_other'},
     {'id': 'ops', 'view': 'view_workbench'},
+    {'id': 'workspaces', 'name': _('Workspace management'), 'view': 'view_console'},
 ]
 
 # 额外其他节点，可以在不同的层次，需要指定父节点，可以将一些 model 归类到这个节点下面
@@ -60,7 +61,6 @@ extra_nodes_data = [
     {"id": "connectivity_node", "name": _("Connectivity"), "pId": "view_pam"},
     {'id': "my_assets", "name": _("My assets"), "pId": "view_workbench"},
     {'id': "operation_center", "name": _('App ops'), "pId": "view_workbench"},
-    {'id': "workspace_management", "name": _('Workspace management'), "pId": "view_console"},
     {'id': "notifications", "name": _("Notifications"), "pId": "view_setting"},
     {'id': "features", "name": _("Feature"), "pId": "view_setting"},
     {'id': "authentication_setting", "name": _("Authentication"), "pId": "view_setting"},
@@ -137,10 +137,6 @@ special_pid_mapper = {
     'ops.adhoc': 'operation_center',
     'ops.playbook': 'operation_center',
     'ops.jobexecution': 'operation_center',
-    'ops.workspace': 'workspace_management',
-    'ops.workspaceassetgrant': 'workspace_management',
-    'ops.workspaceassetrequest': 'workspace_management',
-    'ops.workspaceassetautoapprovalrule': 'workspace_management',
     'ops.libraryitem': 'operation_center',
     "rbac.view_console": "view_console",
     "rbac.view_audit": "view_audit",

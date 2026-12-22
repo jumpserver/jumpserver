@@ -9,14 +9,14 @@ from common.serializers.fields import (
     BitChoicesField, JSONManyToManyField, LabeledChoiceField, ObjectRelatedField,
 )
 from common.serializers.mixin import CommonModelSerializer
-from ops.const import (
+from workspaces.const import (
     WORKSPACE_ALL_ACCOUNTS, WORKSPACE_ASSET_REQUEST_MAX_ASSETS, WorkspaceAssetAction,
     WorkspaceAssetApproveType, WorkspaceAssetGrantOrigin, WorkspaceAssetRequestStatus,
 )
-from ops.models import (
+from workspaces.models import (
     Workspace, WorkspaceAssetAutoApprovalRule, WorkspaceAssetGrant, WorkspaceAssetRequest,
 )
-from ops.workspace_asset import get_user_approval_scope
+from workspaces.asset_requests import get_user_approval_scope
 
 __all__ = [
     'WorkspaceAssetGrantSerializer', 'WorkspaceAssetGrantCreateSerializer',

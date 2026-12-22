@@ -15,58 +15,16 @@ from django.utils.translation import gettext as _
 from accounts.models import Account
 from assets.const import Protocol
 from assets.models import Asset, Node, Protocol as AssetProtocol
-from ops.const import WORKSPACE_ALL_ACCOUNTS, WorkspaceAssetAction
-from ops.models import Workspace, WorkspaceAssetGrant
 from ops.ansible import JMSInventory
 from ops.models.job import JMSPermedInventory
-from orgs.utils import tmp_to_org
+from workspaces.asset_pool import get_workspace_asset_accounts
+from workspaces.const import WORKSPACE_ALL_ACCOUNTS, WorkspaceAssetAction
+from workspaces.models import Workspace
 
-__all__ = [
-    'WorkspaceInventory', 'get_workspace_asset_accounts', 'expand_job_targets', 'check_workspace_upload_protocols',
-    'get_workspace_account_usernames',
-]
+__all__ = ['WorkspaceInventory', 'expand_job_targets', 'check_workspace_upload_protocols']
 
 HostCallback = Callable[..., Any]
 UPLOAD_PROTOCOLS = {Protocol.ssh, Protocol.sftp, Protocol.winrm}
-
-
-def get_workspace_asset_accounts(workspace: Workspace, action: int) -> dict[uuid.UUID, set[str]]:
-    """Granted account usernames per asset for grants that include the action.
-
-    Node grants cover every asset currently under the node or its descendants.
-    """
-    mapping: dict[uuid.UUID, set[str]] = defaultdict(set)
-    if not workspace.is_active:
-        return {}
-    with tmp_to_org(workspace.org_id):
-        grants = WorkspaceAssetGrant.objects.valid().filter(workspace=workspace).select_related('node')
-        for grant in grants:
-            if grant.actions & action != action:
-                continue
-            if grant.asset_id:
-                mapping[grant.asset_id].update(grant.accounts)
-            elif grant.node:
-                # Query the tree directly: the cached node mapping may lag behind changes.
-                for asset_id in grant.node.get_all_assets().values_list('id', flat=True):
-                    mapping[asset_id].update(grant.accounts)
-    return dict(mapping)
-
-
-def get_workspace_account_usernames(
-        workspace: Workspace, assets: Iterable[Asset], action: int, query: str | None = None,
-) -> list[str]:
-    """Usable account usernames of the assets, once per asset (for hints)."""
-    granted = get_workspace_asset_accounts(workspace, action)
-    asset_ids = [asset.id for asset in assets if asset.id in granted]
-    accounts = Account.objects.filter(asset_id__in=asset_ids, is_active=True)
-    if query:
-        accounts = accounts.filter(username__icontains=query)
-    usernames = []
-    for asset_id, username in accounts.values_list('asset_id', 'username').distinct():
-        allowed = granted[asset_id]
-        if WORKSPACE_ALL_ACCOUNTS in allowed or username in allowed:
-            usernames.append(username)
-    return usernames
 
 
 def expand_job_targets(assets: Iterable[Asset], nodes: Iterable[Node]) -> list[Asset]:

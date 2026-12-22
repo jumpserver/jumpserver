@@ -20,12 +20,11 @@ from common.signals import django_ready
 from common.utils.connection import RedisPubSub
 from common.utils.verify_code import VERIFY_CODE_TASKS
 from jumpserver.utils import get_current_request
-from orgs.models import Organization
 from orgs.utils import get_current_org_id, set_current_org, tmp_to_root_org
 from .celery import NOTIFICATION_TASKS, app
 from users.models import User
-from users.signals import post_user_leave_org
-from .models import CeleryTaskExecution, CeleryTask, Job, Workspace, WorkspaceMember
+from .models import CeleryTaskExecution, CeleryTask, Job
+from workspaces.models import Workspace, WorkspaceMember
 
 logger = get_logger(__name__)
 
@@ -274,12 +273,6 @@ class JobExecutionPubSub(LazyObject):
 job_execution_stop_pub_sub = JobExecutionPubSub()
 
 
-@receiver(post_delete, sender=Organization)
-def delete_team_workspaces_on_org_delete(sender: type[Organization], instance: Organization, **kwargs: Any) -> None:
-    # Team workspaces are not org models, so org cleanup does not reach them.
-    Workspace.objects.team().in_org(instance.id).delete()
-
-
 @receiver(pre_delete, sender=Workspace)
 def delete_workspace_job_schedules(sender: type[Workspace], instance: Workspace, **kwargs: Any) -> None:
     # Jobs are deleted by cascade, which skips Job.delete() and its schedule cleanup.
@@ -289,16 +282,6 @@ def delete_workspace_job_schedules(sender: type[Workspace], instance: Workspace,
         jobs = list(Job.objects.filter(workspace=instance, is_periodic=True))
     for job in jobs:
         delete_celery_periodic_task(job.get_register_task()[0])
-
-
-@receiver(post_user_leave_org)
-def remove_team_workspace_memberships_on_org_leave(
-    sender: type, user: User, org: Organization, **kwargs: Any,
-) -> None:
-    """A user who leaves an organization leaves its team workspaces too."""
-    WorkspaceMember.objects.filter(
-        user=user, workspace__type='team', workspace__org_id=str(org.id),
-    ).delete()
 
 
 @receiver(post_save, sender=WorkspaceMember)

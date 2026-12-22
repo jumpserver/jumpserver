@@ -18,7 +18,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from common.db.fields import JSONManyToManyField
-from ops.const import (
+from workspaces.const import (
     WORKSPACE_ALL_ACCOUNTS, WorkspaceAssetAction, WorkspaceAssetApproveType,
     WorkspaceAssetGrantOrigin, WorkspaceAssetRequestStatus,
 )
@@ -27,7 +27,7 @@ from orgs.utils import tmp_to_org
 
 if TYPE_CHECKING:
     from assets.models import Asset
-    from ops.models import Workspace
+    from workspaces.models import Workspace
     from users.models import User
 
 __all__ = ['WorkspaceAssetGrant', 'WorkspaceAssetRequest', 'WorkspaceAssetAutoApprovalRule']
@@ -66,7 +66,7 @@ class WorkspaceAssetGrant(WorkspaceOrgModelMixin, JMSOrgBaseModel):
     asset_id: uuid.UUID | None
     node_id: uuid.UUID | None
     workspace = models.ForeignKey(
-        'ops.Workspace', on_delete=models.CASCADE, related_name='asset_grants', verbose_name=_('Workspace'),
+        'workspaces.Workspace', on_delete=models.CASCADE, related_name='asset_grants', verbose_name=_('Workspace'),
     )
     asset = models.ForeignKey(
         'assets.Asset', null=True, blank=True, on_delete=models.CASCADE,
@@ -88,7 +88,7 @@ class WorkspaceAssetGrant(WorkspaceOrgModelMixin, JMSOrgBaseModel):
         verbose_name=_('Approval type'),
     )
     request = models.ForeignKey(
-        'ops.WorkspaceAssetRequest', null=True, blank=True, on_delete=models.SET_NULL,
+        'workspaces.WorkspaceAssetRequest', null=True, blank=True, on_delete=models.SET_NULL,
         related_name='grants', verbose_name=_('Request'),
     )
     approved_by = models.ForeignKey(
@@ -96,7 +96,7 @@ class WorkspaceAssetGrant(WorkspaceOrgModelMixin, JMSOrgBaseModel):
         related_name='+', verbose_name=_('Approved by'),
     )
     approved_rule = models.ForeignKey(
-        'ops.WorkspaceAssetAutoApprovalRule', null=True, blank=True, on_delete=models.SET_NULL,
+        'workspaces.WorkspaceAssetAutoApprovalRule', null=True, blank=True, on_delete=models.SET_NULL,
         related_name='grants', verbose_name=_('Approval rule'),
     )
     date_expired = models.DateTimeField(null=True, blank=True, verbose_name=_('Date expired'))
@@ -128,7 +128,7 @@ class WorkspaceAssetRequest(WorkspaceOrgModelMixin, JMSOrgBaseModel):
     workspace_id: uuid.UUID
     applicant_id: uuid.UUID | None
     workspace = models.ForeignKey(
-        'ops.Workspace', on_delete=models.CASCADE, related_name='asset_requests', verbose_name=_('Workspace'),
+        'workspaces.Workspace', on_delete=models.CASCADE, related_name='asset_requests', verbose_name=_('Workspace'),
     )
     applicant = models.ForeignKey(
         'users.User', null=True, on_delete=models.SET_NULL, related_name='+', verbose_name=_('Applicant'),
@@ -148,7 +148,7 @@ class WorkspaceAssetRequest(WorkspaceOrgModelMixin, JMSOrgBaseModel):
         verbose_name=_('Processed by'),
     )
     processed_rule = models.ForeignKey(
-        'ops.WorkspaceAssetAutoApprovalRule', null=True, blank=True, on_delete=models.SET_NULL,
+        'workspaces.WorkspaceAssetAutoApprovalRule', null=True, blank=True, on_delete=models.SET_NULL,
         related_name='+', verbose_name=_('Approval rule'),
     )
     process_comment = models.CharField(max_length=1024, default='', blank=True, verbose_name=_('Process comment'))
@@ -179,7 +179,7 @@ class WorkspaceAssetAutoApprovalRule(JMSOrgBaseModel):
     is_active = models.BooleanField(default=True, verbose_name=_('Active'))
     users = JSONManyToManyField('users.User', default=dict, verbose_name=_('Applicants'))
     workspaces = models.ManyToManyField(
-        'ops.Workspace', blank=True, related_name='+', verbose_name=_('Workspaces'),
+        'workspaces.Workspace', blank=True, related_name='+', verbose_name=_('Workspaces'),
         help_text=_('Leave empty to apply to every team workspace in the organization'),
     )
     assets = JSONManyToManyField('assets.Asset', default=dict, verbose_name=_('Assets'))

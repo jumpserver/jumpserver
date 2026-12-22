@@ -24839,3 +24839,11 @@ msgstr "Abrir aprovações de ativos"
 #: ops/workspace_notifications.py
 msgid "Open the job"
 msgstr "Abrir a tarefa"
+
+#: workspaces/serializers/workspace.py
+msgid "Capabilities"
+msgstr "Capacidades"
+
+#: workspaces/serializers/workspace.py
+msgid "What the current user may do in each feature of the workspace"
+msgstr "O que o usuário atual pode fazer em cada recurso do espaço de trabalho"
