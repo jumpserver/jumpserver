@@ -95,6 +95,10 @@ class PlaybookPrepareMixinTestCase(SimpleTestCase):
         self.assertEqual(self.manager.get_params(automation, 'ping'), {'mode': 'fast'})
         self.manager.params = {'ping_custom': {'mode': 'slow'}}
         self.assertEqual(self.manager.get_params(automation, 'ping'), {'mode': 'slow'})
+        self.manager.params = {'ping_custom': {'mode': 'unsupported'}}
+        host = self.manager.host_callback({}, automation=automation)
+        self.assertIn('mode', host['error'])
+        self.assertNotIn('unsupported', host['error'])
         self.assertEqual(method['params'][0]['choices'], ['fast', 'slow'])
 
         view = PlatformAutomationMethodsApi()

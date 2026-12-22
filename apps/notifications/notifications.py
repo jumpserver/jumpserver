@@ -1,11 +1,12 @@
 import textwrap
 from collections.abc import Sequence
 from itertools import chain
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from celery import shared_task
 from celery.exceptions import SoftTimeLimitExceeded
+from django.utils.functional import Promise
 from django.utils.translation import gettext, gettext_lazy as _
 
 from common.utils import get_logger, lazyproperty, convert_html_to_markdown, convert_html_to_text
@@ -17,8 +18,12 @@ from users.models import User
 from users.utils import activate_user_language
 from .models import SystemMsgSubscription, UserMsgSubscription
 
+if TYPE_CHECKING:
+    from .models import Webhook
+
 __all__ = ('SystemMessage', 'UserMessage', 'system_msgs', 'Message')
 
+StrOrPromise = str | Promise
 system_msgs = []
 user_msgs = []
 logger = get_logger(__name__)
@@ -88,9 +93,9 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
         - publish 该方法的实现与消息订阅的表结构有关
         - send_msg
     """
-    message_type_label: str
+    message_type_label: StrOrPromise
     category: str
-    category_label: str
+    category_label: StrOrPromise
     text_msg_ignore_links = True
 
     @classmethod
@@ -130,10 +135,9 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
                 task_log.checked += 1
             try:
                 backend = BACKEND(backend)
-                client = backend.client()
                 users = User.objects.filter(id__in=receive_user_ids).all()
                 if task_log:
-                    accounts, unbound, __ = client.get_accounts(users)
+                    accounts, unbound, __ = backend.client.get_accounts(users)
                     logger.info(gettext(
                         'Channel %(channel)s: matched recipients %(matched)s; '
                         'recipients with a channel account %(bound)s; unbound %(unbound)s.'
@@ -142,11 +146,29 @@ class Message(CustomMsgTemplateBase, metaclass=MessageType):
                     if not accounts:
                         task_log.skip(gettext('No recipients have an account for this notification channel.'))
                         continue
-                result = client.send_msg(users, **msg)
-                if task_log and isinstance(result, (tuple, list)) and result:
-                    task_log.fail(gettext('Some recipients could not be reached.'))
-                    logger.warning('Notification delivery incomplete: channel=%s failed=%d', backend, len(result))
-                    continue
+                payload = dict(msg)
+                task_id = payload.pop('approval_task_id', None)
+                delivered = False
+                if task_id:
+                    from tickets.chat.channels import fingerprint
+                    from tickets.chat.delivery import RetryDelivery, deliver, retry_delivery
+                    try:
+                        delivered = deliver(task_id, backend.value, list(receive_user_ids))
+                    except RetryDelivery:
+                        retry_delivery.apply_async(
+                            args=(task_id, backend.value, receive_user_ids, fingerprint(backend.value)), countdown=5,
+                        )
+                        delivered = True
+                    except Exception:
+                        logger.warning('Card delivery failed for %s', backend.value)
+                        if backend in (BACKEND.FEISHU, BACKEND.LARK, BACKEND.SLACK):
+                            continue
+                if not delivered:
+                    result = backend.client().send_msg(users, **payload)
+                    if task_log and isinstance(result, (tuple, list)) and result:
+                        task_log.fail(gettext('Some recipients could not be reached.'))
+                        logger.warning('Notification delivery incomplete: channel=%s failed=%d', backend, len(result))
+                        continue
                 if task_log:
                     task_log.processed += 1
                     task_log.metric(gettext('Notification channel calls completed'), 1)
@@ -364,3 +386,46 @@ class UserMessage(Message):
     @classmethod
     def gen_test_msg(cls):
         raise NotImplementedError
+
+
+class WebhookDisabledMessage(SystemMessage):
+    category = 'Webhook'
+    category_label = _('Webhook')
+    message_type_label = _('Webhook disabled')
+
+    def __init__(self, webhook: 'Webhook') -> None:
+        self.webhook = webhook
+
+    def get_html_msg(self) -> dict:
+        from django.utils.html import format_html
+
+        webhook = self.webhook
+        subject = gettext('Webhook disabled: %(name)s') % {'name': webhook.name}
+        message = format_html(
+            '<p>{}</p><p>{}: {}<br/>{}: {}</p><p>{}</p>',
+            gettext('A webhook was disabled because its deliveries kept failing.'),
+            gettext('Name'), webhook.name,
+            gettext('Reason'), webhook.disabled_reason,
+            gettext('Check the address and the receiver, then enable the webhook again.'),
+        )
+        return {'subject': subject, 'message': message}
+
+    @classmethod
+    def post_insert_to_db(cls, subscription: SystemMsgSubscription) -> None:
+        from rbac.models import Role, RoleBinding
+
+        admin_role = Role.BuiltinRole.system_admin.get_role()
+        admin_ids = RoleBinding.objects.filter(role=admin_role).values_list('user_id', flat=True)
+        subscription.users.add(*User.objects.filter(id__in=admin_ids))
+        subscription.receive_backends = [BACKEND.EMAIL]
+        subscription.save()
+
+    @classmethod
+    def gen_test_msg(cls) -> 'WebhookDisabledMessage':
+        from .models import Webhook
+
+        webhook = Webhook(
+            name='Security operations',
+            disabled_reason='Disabled after 10 consecutive failed deliveries.',
+        )
+        return cls(webhook)

@@ -16,6 +16,7 @@ from common.api import CommonApiMixin, SuggestionMixin
 from common.permissions import IsValidUser
 from common.drf.filters import AttrRulesFilterBackend
 from common.utils import get_logger
+from notifications.webhooks import triggers
 from orgs.utils import current_org, tmp_to_root_org
 from rbac.models import Role, RoleBinding
 from rbac.permissions import RBACPermission
@@ -310,4 +311,5 @@ class UserResetMFAApi(UserQuerysetMixin, generics.GenericAPIView):
                 backend.disable()
 
         ResetMFAMsg(user).publish_async()
+        triggers.mfa_reset(user, request.user, request)
         return Response({"msg": "success"})

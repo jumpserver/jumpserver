@@ -504,7 +504,11 @@ msgid "This account belongs to an active credential policy rotation."
 msgstr ""
 "Esta cuenta participa en una rotación activa de una política de credenciales."
 
-#: accounts/automations/base/manager.py:626
+#: accounts/automations/base/manager.py:646
+msgid "The password was verified, but the password expiration setting could not be confirmed."
+msgstr "Se verificó la contraseña, pero no se pudo confirmar la configuración de caducidad."
+
+#: accounts/automations/base/manager.py:650
 #, python-format
 msgid ""
 "The remote secret may have changed, but the independent credential "
@@ -3899,13 +3903,9 @@ msgstr "Forma de cambiar la clave SSH"
 msgid "Notification before execution"
 msgstr "Notificación previa a la ejecución"
 
-#: accounts/serializers/automations/change_secret.py:143
-msgid ""
-"Secret parameter settings, currently only effective for assets of the host "
-"type."
-msgstr ""
-"Parámetros configurados, actualmente solo son válidos para activos de tipo "
-"AIX, LINUX y UNIX."
+#: accounts/serializers/automations/change_secret.py:140
+msgid "Available parameters depend on the automation methods of the selected assets."
+msgstr "Los parámetros disponibles dependen de los métodos de automatización de los activos seleccionados."
 
 #: accounts/serializers/automations/change_secret.py:168
 msgid "* Please enter the correct password length"
@@ -16072,23 +16072,33 @@ msgstr "Conservación de registros de sesiones de activos (días)"
 
 #: settings/serializers/cleaning.py:47
 msgid ""
-"Session, record, command will be delete if more than duration, only in "
-"database, OSS will not be affected."
+"Cleanup removes expired asset session records, commands and local "
+"recordings. Recordings in external object storage are kept. The first "
+"scheduled cleanup after upgrade applies the current retention period to "
+"existing AI conversation audit logs in Core. Core deletes the entire audit"
+" record and all messages, including recent replies, only if the "
+"conversation was created before the retention cutoff. Kael keeps the chat "
+"history."
 msgstr ""
 "Al vencer el plazo, se eliminan los registros de sesiones de activos, los "
 "comandos y las grabaciones locales. Se conservan las grabaciones en el "
-"almacenamiento de objetos externo."
+"almacenamiento de objetos externo. La primera limpieza programada tras la "
+"actualización aplica el plazo actual a los registros de auditoría de "
+"conversaciones de IA ya guardados en Core. Core elimina el registro de "
+"auditoría completo y todos los mensajes, incluidas las respuestas "
+"recientes, solo si la conversación se creó antes de la fecha límite de "
+"conservación. Kael conserva el historial de conversaciones."
 
-#: settings/serializers/cleaning.py:52
+#: settings/serializers/cleaning.py:58
 msgid "Change secret and push record retention days"
 msgstr ""
 "Conservación de registros de cambio y distribución de credenciales (días)"
 
-#: settings/serializers/cleaning.py:56
+#: settings/serializers/cleaning.py:62
 msgid "Application record retention days"
 msgstr "Días de conservación de los registros de la aplicación"
 
-#: settings/serializers/cleaning.py:58
+#: settings/serializers/cleaning.py:64
 msgid ""
 "Completed policy cycles are retained from their end time. Active cycles, "
 "cycles requiring attention, and their dependent audit and confirmation "
@@ -16098,7 +16108,7 @@ msgstr ""
 "desde su finalización. Se conservan los ciclos activos, los que requieren "
 "atención y los registros de auditoría y confirmación asociados."
 
-#: settings/serializers/cleaning.py:64
+#: settings/serializers/cleaning.py:70
 msgid "Audit report send record retention days"
 msgstr ""
 "Días de retención de los registros de notificaciones de cambio de contraseña "
@@ -23997,21 +24007,503 @@ msgstr "Administrador de auditoría"
 msgid "SecAdmin"
 msgstr "Administrador de seguridad"
 
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Configuration files"
+msgstr "Archivos de configuración"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "System logs"
+msgstr "Registros del sistema"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Session recordings"
+msgstr "Grabaciones de sesiones"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Database"
+msgstr "Base de datos"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Unknown"
+msgstr "Desconocido"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Successful"
+msgstr "Completada con éxito"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Partially successful"
+msgstr "Completada parcialmente"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Skipped"
+msgstr "Omitida"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Failed"
+msgstr "Fallida"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Cancelled"
+msgstr "Cancelada"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Running"
+msgstr "En curso"
+
+#: xpack/plugins/jdmc/backup_mail.py
+#, python-format
+msgctxt "JDMC backup"
+msgid "JDMC - %(backup_type)s backup - %(status)s"
+msgstr "JDMC - Copia de seguridad (%(backup_type)s) - %(status)s"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "No session recordings were available to back up. No archive was created."
+msgstr "No había grabaciones de sesiones disponibles para la copia de seguridad. No se creó ningún archivo."
+
+#: xpack/plugins/jdmc/backup_mail.py
+#, python-format
+msgctxt "JDMC backup"
+msgid ""
+"Backup type: %(backup_type)s\n"
+"Status: %(status)s\n"
+"Start time: %(start_time)s\n"
+"End time: %(end_time)s"
+msgstr ""
+"Tipo de copia de seguridad: %(backup_type)s\n"
+"Estado: %(status)s\n"
+"Hora de inicio: %(start_time)s\n"
+"Hora de finalización: %(end_time)s"
+
+#: xpack/plugins/jdmc/backup_mail.py
+#, python-format
+msgctxt "JDMC backup"
+msgid "File path: %(file_path)s"
+msgstr "Ruta del archivo: %(file_path)s"
+
+#: xpack/plugins/jdmc/backup_mail.py
+#, python-format
+msgctxt "JDMC backup"
+msgid "Error details: %(error)s"
+msgstr "Detalles del error: %(error)s"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "JDMC - Automatic backup skipped (disk usage limit reached)"
+msgstr "JDMC - Se omitió la copia de seguridad automática (se alcanzó el límite de uso del disco)"
+
+#: xpack/plugins/jdmc/backup_mail.py
+#, python-format
+msgctxt "JDMC backup"
+msgid ""
+"At %(time)s, JDMC skipped automatic backups for %(backup_types)s.\n"
+"Local disk usage for the application data directory is %(disk_usage).2f%%. The configured limit is %(threshold).2f%%.\n"
+"Please free up space on the local disk."
+msgstr ""
+"El %(time)s, JDMC omitió la copia de seguridad automática de los siguientes elementos: %(backup_types)s.\n"
+"El uso del disco local que contiene el directorio de datos de la aplicación es del %(disk_usage).2f%%. El límite configurado es del %(threshold).2f%%.\n"
+"Libere espacio en el disco local."
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "context canceled"
+msgstr "Se canceló la operación"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "context deadline exceeded"
+msgstr "se agotó el tiempo de espera"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "database backup task timeout"
+msgstr "Se agotó el tiempo de espera de la tarea de copia de seguridad de la base de datos"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "database export file is empty"
+msgstr "El archivo de exportación de la base de datos está vacío"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "enabled log directories are empty"
+msgstr "Los directorios de registros habilitados están vacíos"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "no existing enabled log directories to backup"
+msgstr "No hay directorios de registros existentes y habilitados para respaldar"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "replay directory does not exist"
+msgstr "El directorio de grabaciones no existe"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "no replay date folders found for incremental backup"
+msgstr "No se encontraron carpetas de fecha de grabaciones para la copia incremental"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "backup sources contain no regular files"
+msgstr "Los orígenes de copia no contienen archivos regulares"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "config archive contains no regular files"
+msgstr "El archivo de configuración no contiene archivos regulares"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "backup staging archive is empty"
+msgstr "El archivo temporal de la copia de seguridad está vacío."
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "unsupported backup type"
+msgstr "tipo de copia de seguridad no compatible"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "Connection timeout"
+msgstr "Tiempo de conexión agotado"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "Account or password error"
+msgstr "Error de cuenta o contraseña"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "Connection refused"
+msgstr "Conexión rechazada"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "No route to host"
+msgstr "No hay ruta al host"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "Connection closed"
+msgstr "Conexión cerrada"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "SFTP host address is not configured"
+msgstr "Dirección del host SFTP sin configurar"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "SFTP user is not configured"
+msgstr "Usuario SFTP sin configurar"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "sftp password is required for password auth"
+msgstr "La contraseña SFTP es obligatoria para la autenticación por contraseña"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "sftp private key is required for key auth"
+msgstr "La clave privada SFTP es obligatoria para la autenticación por clave"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "no enabled SFTP hosts configured"
+msgstr "No hay hosts SFTP habilitados configurados"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "SFTP host key is not trusted; discover the fingerprint and explicitly save it after verification"
+msgstr "La clave del host SFTP no es fiable; obtenga la huella y guárdela explícitamente después de verificarla"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "invalid SFTP host key fingerprint; expected SHA256 fingerprint"
+msgstr "Huella de clave del host SFTP no válida; se esperaba una huella SHA256"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "Duplicate enabled SFTP destination; keep only one enabled target for this destination"
+msgstr "Destino SFTP habilitado duplicado; mantenga solo uno habilitado"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "Duplicate SFTP target ID; remove the duplicate target"
+msgstr "ID de destino SFTP duplicado; elimine el destino duplicado"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP targets failed: %(detail)s"
+msgstr "No se pudo subir el archivo a algunos destinos SFTP: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "all SFTP hosts failed: %(detail)s"
+msgstr "No se pudo subir el archivo a ningún servidor SFTP: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "all SFTP targets failed connectivity and write preflight: %(detail)s"
+msgstr "Ningún destino SFTP superó la comprobación previa de conexión y escritura: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "Network error: %(detail)s"
+msgstr "Error de red: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SSH connect failed: %(detail)s"
+msgstr "Error de conexión SSH: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP client failed: %(detail)s"
+msgstr "No se pudo iniciar el cliente SFTP: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "mkdir remote dir failed: %(detail)s"
+msgstr "No se pudo crear el directorio remoto: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "open staging archive failed: %(detail)s"
+msgstr "No se pudo abrir el archivo almacenado temporalmente: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "create remote file failed: %(detail)s"
+msgstr "No se pudo crear el archivo remoto: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "upload failed: %(detail)s"
+msgstr "Error al subir el archivo: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "close remote file failed: %(detail)s"
+msgstr "No se pudo cerrar el archivo remoto: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "stat uploaded temporary file failed: %(detail)s"
+msgstr "No se pudo obtener información del archivo temporal subido: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "finalize remote file failed: %(detail)s"
+msgstr "No se pudo cambiar el nombre del archivo temporal remoto: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP transfer failed: %(detail)s"
+msgstr "Error de transferencia SFTP: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP creation failed: %(detail)s"
+msgstr "Error al crear SFTP: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP remote path creation failed: %(detail)s"
+msgstr "Error al crear la ruta remota SFTP: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP remote directory is not writable: %(detail)s"
+msgstr "El directorio remoto SFTP no permite escritura: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP write validation failed: %(detail)s"
+msgstr "Error de verificación de escritura SFTP: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP write validation file close failed: %(detail)s"
+msgstr "Error al cerrar el archivo de verificación de escritura SFTP: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP file validation failed: %(detail)s"
+msgstr "Error de verificación de archivo SFTP: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP file commit validation failed: %(detail)s"
+msgstr "Error de verificación de confirmación del archivo SFTP: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP probe cleanup failed: %(detail)s"
+msgstr "Error al limpiar los archivos de prueba SFTP: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "credential decryption failed: %(detail)s"
+msgstr "Error al descifrar las credenciales: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to get database backup file path: %(detail)s"
+msgstr "No se pudo obtener la ruta del archivo de copia de seguridad de la base de datos: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "database export file is unavailable: %(detail)s"
+msgstr "El archivo de exportación de base de datos no está disponible: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to inspect backup staging disk: %(detail)s"
+msgstr "No se pudo inspeccionar el disco de preparación de copia de seguridad: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to create backup staging directory: %(detail)s"
+msgstr "No se pudo crear el directorio de preparación de copia: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to secure backup staging directory: %(detail)s"
+msgstr "No se pudo proteger el directorio de preparación de copia: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to create backup staging file: %(detail)s"
+msgstr "No se pudo crear el archivo de preparación de copia: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to secure backup staging file: %(detail)s"
+msgstr "No se pudo proteger el archivo de preparación de copia: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to sync backup staging file: %(detail)s"
+msgstr "No se pudo sincronizar el archivo de preparación de copia: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to close backup staging file: %(detail)s"
+msgstr "No se pudo cerrar el archivo de preparación de copia: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to stat backup staging file: %(detail)s"
+msgstr "No se pudieron consultar los atributos del archivo de preparación de copia: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "local archive validation failed: %(detail)s"
+msgstr "Error al validar el archivo local: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "insufficient disk space for backup staging: need at least %(required)s bytes, have %(available)s bytes"
+msgstr "Espacio insuficiente para preparar la copia: se necesitan al menos %(required)s bytes y hay %(available)s bytes"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "config backup source contains %(count)s unsupported special files; first path: %(path)s"
+msgstr "El origen de copia de configuración contiene %(count)s archivos especiales no admitidos; primera ruta: %(path)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "uploaded temporary file size mismatch: expected %(expected)s bytes, got %(actual)s bytes"
+msgstr "El tamaño del archivo temporal subido no coincide: se esperaban %(expected)s bytes, se obtuvieron %(actual)s bytes"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP write verification incomplete: expected %(expected)s bytes, got %(actual)s bytes"
+msgstr "Verificación de escritura SFTP incompleta: se esperaban %(expected)s bytes, se obtuvieron %(actual)s bytes"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP file size verification failed: expected %(expected)s bytes, got %(actual)s bytes"
+msgstr "La verificación del tamaño de archivo SFTP falló: se esperaban %(expected)s bytes, se obtuvieron %(actual)s bytes"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP host key changed: expected %(expected)s, received %(actual)s; verify the server identity before updating trust"
+msgstr "La clave del host SFTP cambió: se esperaba %(expected)s, se recibió %(actual)s; verifique la identidad del servidor antes de actualizar la confianza"
+
 #: xpack/plugins/jdmc/meta.py:9
 msgid "JDMC"
 msgstr "JDMC"
 
-#: xpack/plugins/jdmc/serializers.py:9
+#: xpack/plugins/jdmc/serializers.py:44
 msgid "Email addresses of the recipients"
 msgstr "Direcciones de correo de los destinatarios"
 
-#: xpack/plugins/jdmc/serializers.py:11
-msgid "Subject of the mail"
-msgstr "Asunto del correo"
+#: xpack/plugins/jdmc/site_messages.py:28
+msgid "Upgrade installation reminder"
+msgstr "Aviso de actualización del sistema"
 
-#: xpack/plugins/jdmc/serializers.py:12
-msgid "Message of the email"
-msgstr "Mensaje del correo"
+#: xpack/plugins/jdmc/site_messages.py:29
+#, python-format
+msgid "The system upgrade will start in %(minutes)d minute. Please save your work to avoid losing data."
+msgid_plural "The system upgrade will start in %(minutes)d minutes. Please save your work to avoid losing data."
+msgstr[0] "La actualización del sistema comenzará en %(minutes)d minuto. Guarde su trabajo para evitar la pérdida de datos."
+msgstr[1] "La actualización del sistema comenzará en %(minutes)d minutos. Guarde su trabajo para evitar la pérdida de datos."
 
 #: xpack/plugins/license/api.py:55
 msgid "License import successfully"
@@ -24020,6 +24512,16 @@ msgstr "Importación de licencia exitosa"
 #: xpack/plugins/license/api.py:56
 msgid "Invalid license"
 msgstr "Licencia no válida"
+
+#: tickets/chat/cards.py:30
+msgctxt "Ticket approval status"
+msgid "Rejected"
+msgstr "Rechazado"
+
+#: tickets/chat/cards.py:32
+msgctxt "Ticket approval status"
+msgid "Expired"
+msgstr "Caducado"
 
 #, python-format
 #~ msgid "%(model_name)s with this %(field_label)s already exists."

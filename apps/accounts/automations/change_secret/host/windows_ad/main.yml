@@ -6,7 +6,8 @@
         identity: "{{ account.username }}"
         password: "{{ account.secret }}"
         update_password: always
-        password_never_expires: yes
+        password_never_expires: >-
+          {{ {'policy': false, 'never': true}.get(params.password_expiration | default('keep'), omit) }}
         state: present
         groups:
           add: "{{ params.groups }}"
@@ -102,3 +103,15 @@
         - change_secret_result.failed | default(false)
         - verify_ad.failed | default(false)
           or verify_ad.unreachable | default(false)
+
+    # A successful fallback login confirms the password but not the requested account flag.
+    - name: Mark password expiration as unconfirmed after a failed update
+      ansible.builtin.set_fact:
+        jms_credential_probe:
+          auth_status: unknown
+          reason_code: WINDOWS_PASSWORD_EXPIRATION_UNCONFIRMED
+          change_succeeded: true
+          sync_candidate: true
+      when:
+        - change_secret_result.failed | default(false)
+        - params.password_expiration | default('keep') in ['policy', 'never']

@@ -29,7 +29,12 @@ exclude_permissions = (
     ('jms_oidc_rp', '*', '*', '*'),
     ('admin', '*', '*', '*'),
     ('sessions', '*', '*', '*'),
-    ('notifications', '*', '*', '*'),
+    ('notifications', 'systemmsgsubscription', '*', '*'),
+    ('notifications', 'usermsgsubscription', '*', '*'),
+    ('notifications', 'sitemessage', '*', '*'),
+    ('notifications', 'messagecontent', '*', '*'),
+    ('notifications', 'webhookattempt', '*', '*'),
+    ('notifications', 'webhookdelivery', 'add,delete', 'webhookdelivery'),
     ('common', 'setting', '*', '*'),
     ('reports', 'report', '*', '*'),
     ('reports', 'reportexecution', '*', '*'),
@@ -191,7 +196,9 @@ only_system_permissions = (
     ('terminal', 'appprovider', '*', '*'),
     ('terminal', 'appproviderdeployment', '*', '*'),
     ('acls', 'loginacl', '*', '*'),
-    ('acls', 'connectmethodacl', '*', '*')
+    ('acls', 'connectmethodacl', '*', '*'),
+    ('notifications', 'webhook', '*', '*'),
+    ('notifications', 'webhookdelivery', '*', '*'),
 )
 
 only_org_permissions = (

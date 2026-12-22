@@ -1,6 +1,7 @@
 from copy import copy
 
 from django.db import transaction
+from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.utils import extend_schema
@@ -98,6 +99,12 @@ class AccountViewSet(AccountTreeListViewSet):
         asset = get_object_or_404(Asset, pk=asset_id)
         queryset = asset.all_accounts.all()
         return queryset
+
+    def limit_queryset_if_no_page(self, queryset: QuerySet[Account]) -> QuerySet[Account]:
+        # Break ties after the ordering filter runs and before the first slice.
+        if self.action == 'list':
+            queryset = queryset.order_by(*queryset.query.order_by, 'id')
+        return super().limit_queryset_if_no_page(queryset)
 
     def perform_bulk_create(self, serializer):
         result = super().perform_create(serializer)

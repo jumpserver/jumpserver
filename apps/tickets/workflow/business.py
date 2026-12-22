@@ -4,9 +4,10 @@ from django.db import transaction
 from django.dispatch import receiver
 from django.utils import timezone
 
+from notifications.webhooks import triggers
 from orgs.utils import tmp_to_org, tmp_to_root_org
 from tickets.const import TicketOrigin
-from tickets.models import Ticket, Workflow
+from tickets.models import Ticket, TicketChatCard, Workflow, WorkflowEvent, WorkflowInstance
 from .approvers import available_users, user_snapshot
 from tickets.plugins import get_ticket_plugin
 from .errors import WorkflowConfigurationError
@@ -138,8 +139,22 @@ def deliver_event(event_id):
 
 
 @receiver(workflow_event, dispatch_uid='ticket_workflow_business')
-def on_workflow_event(sender, instance, event, **kwargs):
+def on_workflow_event(sender: type, instance: WorkflowInstance, event: WorkflowEvent, **kwargs: object) -> None:
     ticket = instance.ticket
+    if event.type == 'resources.adjusted' or event.type in (
+        'approval.approved', 'approval.rejected', 'approval.cancelled', 'approval.expired', 'approval.transferred',
+    ):
+        def refresh_cards() -> None:
+            from tickets.chat.delivery import sync_task_cards
+            # A card may finish sending while the workflow transaction is still open.
+            if event.type == 'resources.adjusted':
+                tasks = TicketChatCard.objects.filter(task__node_instance__instance=instance, task__state='pending')
+                for task_id in tasks.values_list('task_id', flat=True).distinct():
+                    sync_task_cards.delay(str(task_id), review_required=True)
+            elif event.task and TicketChatCard.objects.filter(task=event.task).exists():
+                sync_task_cards.delay(str(event.task.pk))
+
+        transaction.on_commit(refresh_cards, robust=True)
     if event.type == 'workflow.started':
         Ticket.objects.filter(pk=ticket.pk).update(state='pending', status='open')
     if event.type in ('workflow.completed', 'workflow.cancelled', 'workflow.expired', 'workflow.error'):
@@ -154,3 +169,4 @@ def on_workflow_event(sender, instance, event, **kwargs):
                                          data=effect)
     if event.type in ('approval.created', 'cc.added', 'workflow.completed', 'workflow.cancelled', 'workflow.expired', 'workflow.error'):
         transaction.on_commit(lambda: deliver_event(event.pk), robust=True)
+    triggers.ticket_event(ticket, event)

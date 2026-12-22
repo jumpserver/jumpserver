@@ -134,13 +134,13 @@ class Session(OrgModelMixin):
         return self.has_replay
 
     @property
-    def can_join(self):
+    def can_join(self) -> bool:
         if self.is_finished:
             return False
         if self.type != SessionType.normal:
             # 会话监控仅支持 normal，不支持 tunnel 和 command
             return False
-        support_types = [TerminalType.lion, TerminalType.koko, TerminalType.razor]
+        support_types = [TerminalType.lion, TerminalType.koko, TerminalType.razor, TerminalType.nec]
         return getattr(self.terminal, 'type', None) in support_types
 
     @property

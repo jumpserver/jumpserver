@@ -499,7 +499,11 @@ msgstr ""
 "Tài khoản này đang tham gia đợt luân chuyển theo chính sách thông tin xác "
 "thực."
 
-#: accounts/automations/base/manager.py:626
+#: accounts/automations/base/manager.py:646
+msgid "The password was verified, but the password expiration setting could not be confirmed."
+msgstr "Đã xác minh mật khẩu nhưng không thể xác nhận cài đặt hết hạn mật khẩu."
+
+#: accounts/automations/base/manager.py:650
 #, python-format
 msgid ""
 "The remote secret may have changed, but the independent credential "
@@ -3836,12 +3840,9 @@ msgstr "Cách thay đổi khóa SSH"
 msgid "Notification before execution"
 msgstr "Thông báo trước khi thực hiện"
 
-#: accounts/serializers/automations/change_secret.py:143
-msgid ""
-"Secret parameter settings, currently only effective for assets of the host "
-"type."
-msgstr ""
-"Cài đặt tham số, hiện chỉ có hiệu lực đối với loại tài sản AIX, LINUX, UNIX."
+#: accounts/serializers/automations/change_secret.py:140
+msgid "Available parameters depend on the automation methods of the selected assets."
+msgstr "Các tham số khả dụng phụ thuộc vào phương thức tự động hóa của tài sản đã chọn."
 
 #: accounts/serializers/automations/change_secret.py:168
 msgid "* Please enter the correct password length"
@@ -15800,22 +15801,32 @@ msgstr "Số ngày lưu lịch sử phiên kết nối đến tài sản"
 
 #: settings/serializers/cleaning.py:47
 msgid ""
-"Session, record, command will be delete if more than duration, only in "
-"database, OSS will not be affected."
+"Cleanup removes expired asset session records, commands and local "
+"recordings. Recordings in external object storage are kept. The first "
+"scheduled cleanup after upgrade applies the current retention period to "
+"existing AI conversation audit logs in Core. Core deletes the entire audit"
+" record and all messages, including recent replies, only if the "
+"conversation was created before the retention cutoff. Kael keeps the chat "
+"history."
 msgstr ""
-"Khi hết thời hạn lưu giữ, hệ thống xóa nhật ký phiên truy cập tài sản, lịch "
-"sử lệnh và bản ghi hình cục bộ. Các bản ghi hình trong kho lưu trữ đối tượng"
-" bên ngoài vẫn được giữ lại."
+"Khi hết thời hạn lưu giữ, hệ thống xóa nhật ký phiên truy cập tài sản, "
+"lịch sử lệnh và bản ghi hình cục bộ. Các bản ghi hình trong kho lưu trữ "
+"đối tượng bên ngoài vẫn được giữ lại. Lần dọn dẹp theo lịch đầu tiên sau "
+"khi nâng cấp sẽ áp dụng thời hạn lưu trữ hiện tại cho các nhật ký kiểm tra"
+" cuộc trò chuyện AI đã lưu trong Core. Core chỉ xóa toàn bộ nhật ký kiểm "
+"tra và tất cả tin nhắn, kể cả các câu trả lời gần đây, nếu cuộc trò chuyện"
+" được tạo trước thời điểm bắt đầu khoảng thời gian lưu trữ. Kael vẫn giữ "
+"lịch sử trò chuyện."
 
-#: settings/serializers/cleaning.py:52
+#: settings/serializers/cleaning.py:58
 msgid "Change secret and push record retention days"
 msgstr "Số ngày lưu lịch sử đổi mật khẩu và đẩy tài khoản"
 
-#: settings/serializers/cleaning.py:56
+#: settings/serializers/cleaning.py:62
 msgid "Application record retention days"
 msgstr "Số ngày lưu bản ghi ứng dụng"
 
-#: settings/serializers/cleaning.py:58
+#: settings/serializers/cleaning.py:64
 msgid ""
 "Completed policy cycles are retained from their end time. Active cycles, "
 "cycles requiring attention, and their dependent audit and confirmation "
@@ -15825,7 +15836,7 @@ msgstr ""
 "thống giữ lại các chu kỳ đang hoạt động, chu kỳ cần chú ý và các bản ghi "
 "kiểm toán, xác nhận liên quan."
 
-#: settings/serializers/cleaning.py:64
+#: settings/serializers/cleaning.py:70
 msgid "Audit report send record retention days"
 msgstr "Ngày lưu giữ nhật ký thông báo thay đổi mật khẩu tài khoản."
 
@@ -23561,21 +23572,503 @@ msgstr "Quản trị viên kiểm toán"
 msgid "SecAdmin"
 msgstr "Quản trị viên bảo mật"
 
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Configuration files"
+msgstr "Tệp cấu hình"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "System logs"
+msgstr "Nhật ký hệ thống"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Session recordings"
+msgstr "Bản ghi phiên"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Database"
+msgstr "Cơ sở dữ liệu"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Unknown"
+msgstr "Không xác định"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Successful"
+msgstr "Thành công"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Partially successful"
+msgstr "Thành công một phần"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Skipped"
+msgstr "Đã bỏ qua"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Failed"
+msgstr "Thất bại"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Cancelled"
+msgstr "Đã hủy"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "Running"
+msgstr "Đang chạy"
+
+#: xpack/plugins/jdmc/backup_mail.py
+#, python-format
+msgctxt "JDMC backup"
+msgid "JDMC - %(backup_type)s backup - %(status)s"
+msgstr "JDMC - Sao lưu %(backup_type)s - %(status)s"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "No session recordings were available to back up. No archive was created."
+msgstr "Không có bản ghi phiên nào để sao lưu nên hệ thống không tạo tệp lưu trữ."
+
+#: xpack/plugins/jdmc/backup_mail.py
+#, python-format
+msgctxt "JDMC backup"
+msgid ""
+"Backup type: %(backup_type)s\n"
+"Status: %(status)s\n"
+"Start time: %(start_time)s\n"
+"End time: %(end_time)s"
+msgstr ""
+"Loại sao lưu: %(backup_type)s\n"
+"Trạng thái: %(status)s\n"
+"Thời gian bắt đầu: %(start_time)s\n"
+"Thời gian kết thúc: %(end_time)s"
+
+#: xpack/plugins/jdmc/backup_mail.py
+#, python-format
+msgctxt "JDMC backup"
+msgid "File path: %(file_path)s"
+msgstr "Đường dẫn tệp: %(file_path)s"
+
+#: xpack/plugins/jdmc/backup_mail.py
+#, python-format
+msgctxt "JDMC backup"
+msgid "Error details: %(error)s"
+msgstr "Chi tiết lỗi: %(error)s"
+
+#: xpack/plugins/jdmc/backup_mail.py
+msgctxt "JDMC backup"
+msgid "JDMC - Automatic backup skipped (disk usage limit reached)"
+msgstr "JDMC - Đã bỏ qua sao lưu tự động (mức sử dụng ổ đĩa đã đạt giới hạn)"
+
+#: xpack/plugins/jdmc/backup_mail.py
+#, python-format
+msgctxt "JDMC backup"
+msgid ""
+"At %(time)s, JDMC skipped automatic backups for %(backup_types)s.\n"
+"Local disk usage for the application data directory is %(disk_usage).2f%%. The configured limit is %(threshold).2f%%.\n"
+"Please free up space on the local disk."
+msgstr ""
+"Vào lúc %(time)s, JDMC đã bỏ qua việc sao lưu tự động các mục sau: %(backup_types)s.\n"
+"Mức sử dụng ổ đĩa cục bộ chứa thư mục dữ liệu của ứng dụng là %(disk_usage).2f%%. Giới hạn đã đặt là %(threshold).2f%%.\n"
+"Vui lòng giải phóng dung lượng trên ổ đĩa cục bộ."
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "context canceled"
+msgstr "Thao tác đã bị hủy"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "context deadline exceeded"
+msgstr "đã quá thời gian chờ"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "database backup task timeout"
+msgstr "Tác vụ sao lưu cơ sở dữ liệu đã hết thời gian chờ"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "database export file is empty"
+msgstr "Tệp xuất cơ sở dữ liệu trống"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "enabled log directories are empty"
+msgstr "Các thư mục nhật ký đã bật đều trống"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "no existing enabled log directories to backup"
+msgstr "Không có thư mục nhật ký đã bật và đang tồn tại để sao lưu"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "replay directory does not exist"
+msgstr "Thư mục bản ghi không tồn tại"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "no replay date folders found for incremental backup"
+msgstr "Không tìm thấy thư mục ngày bản ghi để sao lưu gia tăng"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "backup sources contain no regular files"
+msgstr "Nguồn sao lưu không chứa tệp thông thường"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "config archive contains no regular files"
+msgstr "Tệp lưu trữ cấu hình không chứa tệp thông thường"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "backup staging archive is empty"
+msgstr "Tệp lưu trữ sao lưu tạm thời trống."
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "unsupported backup type"
+msgstr "loại sao lưu không được hỗ trợ"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "Connection timeout"
+msgstr "Hết thời gian kết nối"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "Account or password error"
+msgstr "Lỗi tài khoản hoặc mật khẩu"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "Connection refused"
+msgstr "Kết nối bị từ chối"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "No route to host"
+msgstr "Không có tuyến tới host"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "Connection closed"
+msgstr "Kết nối đã đóng"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "SFTP host address is not configured"
+msgstr "Chưa cấu hình địa chỉ máy chủ SFTP"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "SFTP user is not configured"
+msgstr "Chưa cấu hình người dùng SFTP"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "sftp password is required for password auth"
+msgstr "Xác thực bằng mật khẩu yêu cầu mật khẩu SFTP"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "sftp private key is required for key auth"
+msgstr "Xác thực bằng khóa yêu cầu khóa riêng SFTP"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "no enabled SFTP hosts configured"
+msgstr "Chưa cấu hình máy chủ SFTP nào được bật"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "SFTP host key is not trusted; discover the fingerprint and explicitly save it after verification"
+msgstr "Khóa máy chủ SFTP chưa được tin cậy; hãy lấy dấu vân tay và lưu rõ ràng sau khi xác minh"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "invalid SFTP host key fingerprint; expected SHA256 fingerprint"
+msgstr "Dấu vân tay khóa máy chủ SFTP không hợp lệ; cần dấu vân tay SHA256"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "Duplicate enabled SFTP destination; keep only one enabled target for this destination"
+msgstr "Đích SFTP đang bật bị trùng; chỉ giữ một đích được bật"
+
+#: xpack/plugins/jdmc/backup_errors.py
+msgctxt "JDMC backup error"
+msgid "Duplicate SFTP target ID; remove the duplicate target"
+msgstr "ID đích SFTP bị trùng; hãy xóa đích trùng lặp"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP targets failed: %(detail)s"
+msgstr "Không thể tải lên một số đích SFTP: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "all SFTP hosts failed: %(detail)s"
+msgstr "Không thể tải lên bất kỳ máy chủ SFTP nào: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "all SFTP targets failed connectivity and write preflight: %(detail)s"
+msgstr "Không có đích SFTP nào vượt qua bước kiểm tra trước về khả năng kết nối và ghi dữ liệu: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "Network error: %(detail)s"
+msgstr "Lỗi mạng: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SSH connect failed: %(detail)s"
+msgstr "Không thể kết nối qua SSH: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP client failed: %(detail)s"
+msgstr "Không thể khởi tạo trình khách SFTP: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "mkdir remote dir failed: %(detail)s"
+msgstr "Không thể tạo thư mục từ xa: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "open staging archive failed: %(detail)s"
+msgstr "Không thể mở tệp lưu trữ tạm thời: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "create remote file failed: %(detail)s"
+msgstr "Không thể tạo tệp từ xa: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "upload failed: %(detail)s"
+msgstr "Tải lên thất bại: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "close remote file failed: %(detail)s"
+msgstr "Không thể đóng tệp từ xa: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "stat uploaded temporary file failed: %(detail)s"
+msgstr "Không thể lấy thông tin về tệp tạm đã tải lên: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "finalize remote file failed: %(detail)s"
+msgstr "Không thể đổi tên tệp tạm trên máy chủ từ xa: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP transfer failed: %(detail)s"
+msgstr "Truyền tệp qua SFTP thất bại: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP creation failed: %(detail)s"
+msgstr "Tạo SFTP thất bại: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP remote path creation failed: %(detail)s"
+msgstr "Tạo đường dẫn SFTP từ xa thất bại: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP remote directory is not writable: %(detail)s"
+msgstr "Thư mục SFTP từ xa không ghi được: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP write validation failed: %(detail)s"
+msgstr "Xác minh ghi SFTP thất bại: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP write validation file close failed: %(detail)s"
+msgstr "Đóng tệp xác minh ghi SFTP thất bại: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP file validation failed: %(detail)s"
+msgstr "Xác minh tệp SFTP thất bại: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP file commit validation failed: %(detail)s"
+msgstr "Xác minh chốt tệp SFTP thất bại: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP probe cleanup failed: %(detail)s"
+msgstr "Không thể dọn tệp kiểm tra SFTP: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "credential decryption failed: %(detail)s"
+msgstr "Không thể giải mã thông tin xác thực: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to get database backup file path: %(detail)s"
+msgstr "Không thể lấy đường dẫn tệp sao lưu cơ sở dữ liệu: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "database export file is unavailable: %(detail)s"
+msgstr "Tệp xuất cơ sở dữ liệu không khả dụng: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to inspect backup staging disk: %(detail)s"
+msgstr "Kiểm tra đĩa lưu tạm sao lưu thất bại: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to create backup staging directory: %(detail)s"
+msgstr "Tạo thư mục lưu tạm sao lưu thất bại: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to secure backup staging directory: %(detail)s"
+msgstr "Thiết lập quyền thư mục lưu tạm sao lưu thất bại: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to create backup staging file: %(detail)s"
+msgstr "Tạo tệp lưu tạm sao lưu thất bại: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to secure backup staging file: %(detail)s"
+msgstr "Thiết lập quyền tệp lưu tạm sao lưu thất bại: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to sync backup staging file: %(detail)s"
+msgstr "Đồng bộ tệp lưu tạm sao lưu thất bại: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to close backup staging file: %(detail)s"
+msgstr "Đóng tệp lưu tạm sao lưu thất bại: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "failed to stat backup staging file: %(detail)s"
+msgstr "Đọc trạng thái tệp lưu tạm sao lưu thất bại: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "local archive validation failed: %(detail)s"
+msgstr "Không thể xác minh tệp lưu trữ cục bộ: %(detail)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "insufficient disk space for backup staging: need at least %(required)s bytes, have %(available)s bytes"
+msgstr "Không đủ dung lượng đĩa lưu tạm sao lưu: cần ít nhất %(required)s byte, hiện có %(available)s byte"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "config backup source contains %(count)s unsupported special files; first path: %(path)s"
+msgstr "Nguồn sao lưu cấu hình chứa %(count)s tệp đặc biệt không được hỗ trợ; đường dẫn đầu tiên: %(path)s"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "uploaded temporary file size mismatch: expected %(expected)s bytes, got %(actual)s bytes"
+msgstr "Kích thước tệp tạm đã tải lên không khớp: yêu cầu %(expected)s byte, thực tế %(actual)s byte"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP write verification incomplete: expected %(expected)s bytes, got %(actual)s bytes"
+msgstr "Xác minh ghi SFTP chưa đầy đủ: yêu cầu %(expected)s byte, thực tế %(actual)s byte"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP file size verification failed: expected %(expected)s bytes, got %(actual)s bytes"
+msgstr "Xác minh kích thước tệp SFTP thất bại: yêu cầu %(expected)s byte, thực tế %(actual)s byte"
+
+#: xpack/plugins/jdmc/backup_errors.py
+#, python-format
+msgctxt "JDMC backup error"
+msgid "SFTP host key changed: expected %(expected)s, received %(actual)s; verify the server identity before updating trust"
+msgstr "Khóa máy chủ SFTP đã thay đổi: cần %(expected)s, nhận %(actual)s; xác minh danh tính máy chủ trước khi cập nhật tin cậy"
+
 #: xpack/plugins/jdmc/meta.py:9
 msgid "JDMC"
 msgstr "JDMC"
 
-#: xpack/plugins/jdmc/serializers.py:9
+#: xpack/plugins/jdmc/serializers.py:44
 msgid "Email addresses of the recipients"
 msgstr "Địa chỉ email người nhận"
 
-#: xpack/plugins/jdmc/serializers.py:11
-msgid "Subject of the mail"
-msgstr "Tiêu đề email"
+#: xpack/plugins/jdmc/site_messages.py:28
+msgid "Upgrade installation reminder"
+msgstr "Nhắc nhở nâng cấp hệ thống"
 
-#: xpack/plugins/jdmc/serializers.py:12
-msgid "Message of the email"
-msgstr "Nội dung email"
+#: xpack/plugins/jdmc/site_messages.py:29
+#, python-format
+msgid "The system upgrade will start in %(minutes)d minute. Please save your work to avoid losing data."
+msgid_plural "The system upgrade will start in %(minutes)d minutes. Please save your work to avoid losing data."
+msgstr[0] "Quá trình nâng cấp hệ thống sẽ bắt đầu sau %(minutes)d phút. Vui lòng lưu công việc của bạn để tránh mất dữ liệu."
+msgstr[1] "Quá trình nâng cấp hệ thống sẽ bắt đầu sau %(minutes)d phút. Vui lòng lưu công việc của bạn để tránh mất dữ liệu."
 
 #: xpack/plugins/license/api.py:55
 msgid "License import successfully"
@@ -23584,6 +24077,16 @@ msgstr "Nhập giấy phép thành công"
 #: xpack/plugins/license/api.py:56
 msgid "Invalid license"
 msgstr "Giấy phép không hợp lệ"
+
+#: tickets/chat/cards.py:30
+msgctxt "Ticket approval status"
+msgid "Rejected"
+msgstr "Đã từ chối"
+
+#: tickets/chat/cards.py:32
+msgctxt "Ticket approval status"
+msgid "Expired"
+msgstr "Đã hết hạn"
 
 #, python-format
 #~ msgid "%(model_name)s with this %(field_label)s already exists."

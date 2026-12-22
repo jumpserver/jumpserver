@@ -8,17 +8,18 @@ from django.utils.functional import LazyObject
 from django.utils.translation import gettext_noop
 
 from accounts.backends import vault_client, refresh_vault_client
-from accounts.const import SecretType, Source
+from accounts.const import AutomationTypes, ChangeSecretRecordStatusChoice, SecretType, Source
 from audits.const import ActivityChoices
 from audits.signal_handlers import create_activities
 from common.decorators import merge_delay_run
 from common.signals import django_ready
 from common.utils import get_logger, i18n_fmt
 from common.utils.connection import RedisPubSub
+from notifications.webhooks import triggers
 from settings.const import SERVICE_SECRET_FIELDS
 from settings.signals import setting_changed
 from .exceptions import VaultException
-from .models import Account, AccountTemplate, PersonalAssetCredential
+from .models import Account, AccountTemplate, ChangeSecretRecord, PersonalAssetCredential
 from .models.mixins.vault import VAULT_CREDENTIAL_FIELDS, VAULT_METADATA_FIELDS
 from .tasks.push_account import push_accounts_to_assets_task
 
@@ -67,6 +68,18 @@ def on_account_create_by_template(sender, instance, created=False, **kwargs):
         return
     push_accounts_if_need.delay(accounts=(instance,))
     create_accounts_activities(instance, action='create')
+
+
+@receiver(post_save, sender=ChangeSecretRecord)
+def on_change_secret_record_failed(sender, instance, **kwargs):
+    # Push automations reuse these records; only report secret changes.
+    if instance.status != ChangeSecretRecordStatusChoice.failed or instance.ignore_fail:
+        return
+    execution = instance.execution
+    if execution is None or execution.type != AutomationTypes.change_secret:
+        return
+    # The record id is the dedupe key, so later saves of a failed record send nothing.
+    triggers.secret_change_failed(instance)
 
 
 @receiver(pre_delete, sender=AccountTemplate)

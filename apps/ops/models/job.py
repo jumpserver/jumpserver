@@ -584,6 +584,9 @@ class JobExecution(JMSOrgBaseModel):
     def finish_task(self):
         self.date_finished = timezone.now()
         self.save(update_fields=['result', 'status', 'summary', 'date_finished'])
+        if self.status in (JobStatus.failed, JobStatus.timeout):
+            from notifications.webhooks import triggers
+            triggers.job_execution_failed(self)
 
     def set_celery_id(self):
         if not current_task:

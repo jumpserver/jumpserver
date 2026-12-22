@@ -44,7 +44,13 @@ class CleaningSerializer(serializers.Serializer):
     TERMINAL_SESSION_KEEP_DURATION = serializers.IntegerField(
         min_value=MIN_VALUE, max_value=99999, required=True, label=_('Session log retention days'),
         help_text=_(
-            'Session, record, command will be delete if more than duration, only in database, OSS will not be affected.')
+            'Cleanup removes expired asset session records, commands and local recordings. '
+            'Recordings in external object storage are kept. The first scheduled cleanup after upgrade '
+            'applies the current retention period to existing AI conversation audit logs in Core. '
+            'Core deletes the entire audit record and all messages, including recent replies, '
+            'only if the conversation was created before the retention cutoff. '
+            'Kael keeps the chat history.'
+        ),
     )
 
     ACCOUNT_CHANGE_SECRET_RECORD_KEEP_DAYS = serializers.IntegerField(
@@ -58,6 +64,13 @@ class CleaningSerializer(serializers.Serializer):
             'Completed policy cycles are retained from their end time. Active cycles, cycles requiring '
             'attention, and their dependent audit and confirmation records are preserved.'
         ),
+    )
+    # Delivery records are operational history, not audit logs, so the
+    # audit retention floor does not apply.
+    WEBHOOK_DELIVERY_KEEP_DAYS = serializers.IntegerField(
+        min_value=1, max_value=9999,
+        label=_("Webhook delivery record retention days"),
+        help_text=_('Pending deliveries are kept until they succeed or fail.'),
     )
     AUDIT_REPORT_SEND_RECORD_KEEP_DAYS = serializers.IntegerField(
         min_value=MIN_VALUE, max_value=9999,

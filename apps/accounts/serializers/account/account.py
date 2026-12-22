@@ -14,6 +14,7 @@ from accounts.const import SecretType, Source, AccountInvalidPolicy
 from accounts.exceptions import TemplateFollowingConflict
 from accounts.models import Account, AccountTemplate, GatheredAccount
 from accounts.tasks import push_accounts_to_assets_task, template_sync_related_accounts
+from assets.automations.methods import validate_automation_params
 from assets.const import Category, AllTypes
 from assets.models import Asset
 from common.serializers import SecretReadableMixin, SecretReadableCheckMixin, CommonBulkModelSerializer
@@ -35,6 +36,7 @@ class AccountCreateUpdateSerializerMixin(serializers.Serializer):
     )
     params = serializers.JSONField(
         decoder=None, encoder=None, required=False,
+        validators=[validate_automation_params],
         style={'base_template': 'textarea.html'},
         label=_('Params'),
     )
@@ -635,5 +637,6 @@ class AccountTaskSerializer(serializers.Serializer):
     task = serializers.CharField(read_only=True)
     params = serializers.JSONField(
         decoder=None, encoder=None, required=False,
+        validators=[validate_automation_params],
         style={'base_template': 'textarea.html'}
     )

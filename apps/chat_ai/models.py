@@ -57,6 +57,7 @@ class AuditConversation(OrgModelMixin):
     """Independent audit history; runtime deletion must not delete this record."""
 
     id = models.UUIDField(primary_key=True)
+    session_id = models.UUIDField(null=True, db_index=True)
     subject_id = models.UUIDField()
     subject_name = UnicodeCharField(max_length=128, blank=True)
     subject_username = UnicodeCharField(max_length=128, blank=True)
@@ -71,7 +72,10 @@ class AuditConversation(OrgModelMixin):
     class Meta:
         default_permissions = ('view',)
         ordering = ('-date_updated', '-id')
-        indexes = [models.Index(fields=('org_id', '-date_updated'), name='chat_ai_audit_org_updated_idx')]
+        indexes = [
+            models.Index(fields=('org_id', '-date_updated'), name='chat_ai_audit_org_updated_idx'),
+            models.Index(fields=('date_created', 'id'), name='chat_ai_audit_created_idx'),
+        ]
         verbose_name = _('Chat AI conversation audit')
 
 

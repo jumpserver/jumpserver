@@ -20,5 +20,5 @@ class ConversationAuditFilterSet(BaseFilterSet):
 
     class Meta:
         model = AuditConversation
-        fields = ('id', 'title', 'user')
+        fields = ('id', 'title', 'user', 'session_id')
         fields_operator = {'user': ('icontains',)}

@@ -22,6 +22,7 @@ from common.utils import static_or_direct
 from common.utils.http import is_true
 from common.utils.phone import normalize_phone_number
 from jumpserver.conf import Config
+from notifications.webhooks import triggers
 from users.models import User
 from .notifications import DifferentCityLoginMessage
 
@@ -98,6 +99,7 @@ def check_different_city_login_if_need(user, request):
         return
 
     DifferentCityLoginMessage(user, ip, city).publish_async()
+    triggers.login_from_different_city(user, ip, city, last_login.city)
 
 
 def build_absolute_uri(request, path=None):

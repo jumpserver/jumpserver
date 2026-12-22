@@ -74,7 +74,7 @@ class AssetPermissionSerializer(ResourceLabelsMixin, BulkOrgResourceModelSeriali
     is_valid = serializers.BooleanField(read_only=True, label=_("Is valid"))
     is_expired = serializers.BooleanField(read_only=True, label=_("Is expired"))
     accounts = PermAccountsSerializer(label=_("Accounts"), required=False)
-    protocols = PermProtocolsSerializer(label=_("Protocols"), required=False)
+    protocols = PermProtocolsSerializer(label=_("Protocols"), required=False, allow_empty=False)
 
     template_accounts = AccountTemplate.objects.none()
 

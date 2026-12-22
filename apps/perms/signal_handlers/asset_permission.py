@@ -8,6 +8,7 @@ from django.dispatch import receiver
 
 from assets.models import Asset, Node
 from common.const.signals import POST_ADD, POST_CLEAR, POST_REMOVE
+from notifications.webhooks import triggers
 from perms.models import AssetPermission
 from perms.utils.permission_tree_cache import invalidate_permission_metrics
 from users.models import User
@@ -46,3 +47,16 @@ def invalidate_tree_on_change(
     pending = getattr(transaction.get_connection(using), 'run_on_commit', ())
     if not any(entry[1] is callback for entry in pending):
         transaction.on_commit(callback, using=using, robust=True)
+
+
+@receiver(post_save, sender=AssetPermission)
+def on_asset_permission_created(
+    sender: type[AssetPermission], instance: AssetPermission, created: bool = False, **kwargs: Any,
+) -> None:
+    if created:
+        triggers.permission_changed(instance, created=True)
+
+
+@receiver(post_delete, sender=AssetPermission)
+def on_asset_permission_deleted(sender: type[AssetPermission], instance: AssetPermission, **kwargs: Any) -> None:
+    triggers.permission_changed(instance, created=False)

@@ -6,14 +6,104 @@ category:
   - ds
 type:
   - windows_ad
+merge_platform_params: true
 params:
   - name: groups
     type: str
     label: "{{ 'Params groups label' | trans }}"
     default: 'Users,Remote Desktop Users'
     help_text: "{{ 'Params groups help text' | trans }}"
+  - name: password_expiration
+    type: choice
+    label: "{{ 'Password expiration' | trans }}"
+    default: keep
+    choices:
+      - [keep, "{{ 'Keep current setting' | trans }}"]
+      - [policy, "{{ 'Use domain policy' | trans }}"]
+      - [never, "{{ 'Password never expires' | trans }}"]
+    choice_help_text:
+      keep: "{{ 'Keep current setting help text' | trans }}"
+      policy: "{{ 'Use domain policy help text' | trans }}"
+      never: "{{ 'Password never expires help text' | trans }}"
 
 i18n:
+  Password expiration:
+    zh: 密码过期策略
+    zh-hant: 密碼到期策略
+    en: Password expiration
+    ja: パスワードの有効期限
+    es: Política de caducidad de la contraseña
+    ko: 비밀번호 만료 정책
+    pt-br: Política de expiração da senha
+    ru: Срок действия пароля
+    vi: Chính sách hết hạn mật khẩu
+    fr: Expiration du mot de passe
+  Keep current setting:
+    zh: 保持原设置
+    zh-hant: 保留原設定
+    en: Keep current setting
+    ja: 現在の設定を維持
+    es: Mantener la configuración actual
+    ko: 현재 설정 유지
+    pt-br: Manter configuração atual
+    ru: Оставить текущую настройку
+    vi: Giữ cài đặt hiện tại
+    fr: Conserver le réglage actuel
+  Use domain policy:
+    zh: 遵循 AD 域策略
+    zh-hant: 遵循 AD 網域原則
+    en: Use AD domain policy
+    ja: AD ドメインポリシーに従う
+    es: Usar la directiva del dominio de AD
+    ko: AD 도메인 정책 따르기
+    pt-br: Usar a política de domínio do AD
+    ru: Использовать политику домена AD
+    vi: Áp dụng chính sách miền AD
+    fr: Appliquer la stratégie du domaine AD
+  Password never expires:
+    zh: 密码永不过期
+    zh-hant: 密碼永不到期
+    en: Password never expires
+    ja: パスワードを無期限にする
+    es: La contraseña nunca caduca
+    ko: 비밀번호 만료 안 함
+    pt-br: A senha nunca expira
+    ru: Бессрочный пароль
+    vi: Mật khẩu không bao giờ hết hạn
+    fr: Le mot de passe n’expire jamais
+  Keep current setting help text:
+    zh: 已有账号保留原设置，新建账号使用系统默认设置。
+    zh-hant: 現有帳號保留原設定，新建帳號使用系統預設值。
+    en: Existing accounts keep their current setting. New accounts use the system default.
+    ja: 既存のアカウントは現在の設定を維持します。新しいアカウントにはシステムの既定値が適用されます。
+    es: Las cuentas existentes conservan su configuración. Las nuevas usan la configuración predeterminada del sistema.
+    ko: 기존 계정은 현재 설정을 유지합니다. 새 계정에는 시스템 기본값이 적용됩니다.
+    pt-br: As contas existentes mantêm a configuração atual. As novas contas usam a configuração padrão do sistema.
+    ru: Для существующих учётных записей сохраняется текущая настройка. Для новых используется системное значение по умолчанию.
+    vi: Tài khoản hiện có giữ nguyên cài đặt. Tài khoản mới dùng cài đặt mặc định của hệ thống.
+    fr: Les comptes existants conservent leur réglage actuel. Les nouveaux comptes utilisent le réglage par défaut du système.
+  Use domain policy help text:
+    zh: 取消「密码永不过期」设置，密码有效期由 AD 域密码策略决定。
+    zh-hant: 取消「密碼永不到期」設定，密碼有效期限由 AD 網域密碼原則決定。
+    en: Turns off “Password never expires”. The AD domain password policy determines the maximum password age.
+    ja: 「パスワードを無期限にする」をオフにします。パスワードの有効期間は AD ドメインのパスワードポリシーに従います。
+    es: Desactiva «La contraseña nunca caduca». La directiva del dominio de AD determina la vigencia máxima de la contraseña.
+    ko: ‘비밀번호 만료 안 함’을 해제합니다. 최대 비밀번호 사용 기간은 AD 도메인 비밀번호 정책에 따라 결정됩니다.
+    pt-br: Desativa a opção “A senha nunca expira”. A política do domínio do AD define a validade máxima da senha.
+    ru: Отключает параметр «Бессрочный пароль». Максимальный срок действия пароля определяется политикой домена AD.
+    vi: Tắt tùy chọn “Mật khẩu không bao giờ hết hạn”. Chính sách mật khẩu của miền AD quy định thời hạn tối đa của mật khẩu.
+    fr: Désactive l’option « Le mot de passe n’expire jamais ». La stratégie du domaine AD détermine la durée de validité maximale du mot de passe.
+  Password never expires help text:
+    zh: 启用「密码永不过期」设置，密码不受最长使用期限限制。
+    zh-hant: 啟用「密碼永不到期」設定，密碼不受最長使用期限限制。
+    en: Turns on “Password never expires”. The maximum password age no longer applies to this account.
+    ja: 「パスワードを無期限にする」をオンにします。このアカウントにはパスワードの有効期間の上限が適用されません。
+    es: Activa «La contraseña nunca caduca». El límite de vigencia de la contraseña deja de aplicarse a esta cuenta.
+    ko: ‘비밀번호 만료 안 함’을 사용합니다. 이 계정에는 최대 비밀번호 사용 기간이 적용되지 않습니다.
+    pt-br: Ativa a opção “A senha nunca expira”. O prazo máximo de validade da senha deixa de se aplicar a esta conta.
+    ru: Включает параметр «Бессрочный пароль». Ограничение срока действия пароля для этой учётной записи не применяется.
+    vi: Bật tùy chọn “Mật khẩu không bao giờ hết hạn”. Giới hạn thời hạn mật khẩu không còn áp dụng cho tài khoản này.
+    fr: Active l’option « Le mot de passe n’expire jamais ». La durée de validité maximale du mot de passe ne s’applique plus à ce compte.
   Windows account push:
     zh: '使用 Ansible 模块 win_domain_user 执行 Windows 账号推送'
     ja: 'Ansible win_domain_user モジュールを使用して Windows アカウントをプッシュする'
