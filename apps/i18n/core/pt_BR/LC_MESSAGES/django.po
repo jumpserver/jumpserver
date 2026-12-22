@@ -24467,6 +24467,158 @@ msgstr "Um espaço de trabalho pessoal não pode ser modificado nem excluído"
 msgid "A team workspace must keep at least one owner"
 msgstr "Um espaço de trabalho de equipe deve manter pelo menos um proprietário"
 
+#: ops/const.py
+msgid "Execute (commands and playbooks)"
+msgstr "Executar (comandos e playbooks)"
+
+#: ops/const.py
+msgid "Upload files"
+msgstr "Enviar arquivos"
+
+#: ops/const.py
+msgid "Added by administrator"
+msgstr "Adicionado por um administrador"
+
+#: ops/const.py
+msgid "Approved request"
+msgstr "Solicitação aprovada"
+
+#: ops/const.py
+msgid "Manual approval"
+msgstr "Aprovação manual"
+
+#: ops/const.py
+msgid "Automatic approval"
+msgstr "Aprovação automática"
+
+#: ops/models/workspace_asset.py
+msgid "Includes every asset under the node, including assets added later"
+msgstr "Inclui todos os ativos do nó, inclusive os adicionados depois"
+
+#: ops/models/workspace_asset.py
+msgid "Approval type"
+msgstr "Tipo de aprovação"
+
+#: ops/models/workspace_asset.py
+msgid "Request"
+msgstr "Solicitação"
+
+#: ops/models/workspace_asset.py
+msgid "Approved by"
+msgstr "Aprovado por"
+
+#: ops/models/workspace_asset.py
+msgid "Approval rule"
+msgstr "Regra de aprovação"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset grant"
+msgstr "Concessão de ativos do espaço de trabalho"
+
+#: ops/models/workspace_asset.py
+msgid "Specify either an asset or a node"
+msgstr "Especifique um ativo ou um nó"
+
+#: ops/models/workspace_asset.py
+msgid "Select at least one account"
+msgstr "Selecione pelo menos uma conta"
+
+#: ops/models/workspace_asset.py
+msgid "Processed by"
+msgstr "Processado por"
+
+#: ops/models/workspace_asset.py
+msgid "Process comment"
+msgstr "Comentário do processamento"
+
+#: ops/models/workspace_asset.py
+msgid "Date processed"
+msgstr "Data de processamento"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset request"
+msgstr "Solicitação de ativos do espaço de trabalho"
+
+#: ops/models/workspace_asset.py
+msgid "Can approve workspace asset request"
+msgstr "Pode aprovar solicitações de ativos do espaço de trabalho"
+
+#: ops/models/workspace_asset.py
+msgid "Applicants"
+msgstr "Solicitantes"
+
+#: ops/models/workspace_asset.py
+msgid "Workspaces"
+msgstr "Espaços de trabalho"
+
+#: ops/models/workspace_asset.py
+msgid "Leave empty to apply to every team workspace in the organization"
+msgstr "Deixe vazio para aplicar a todos os espaços de trabalho de equipe da organização"
+
+#: ops/models/workspace_asset.py
+msgid "Account usernames that may be approved automatically. Use @ALL for any account."
+msgstr "Nomes de usuário das contas que podem ser aprovadas automaticamente. Use @ALL para qualquer conta."
+
+#: ops/models/workspace_asset.py
+msgid "Maximum validity (days)"
+msgstr "Validade máxima (dias)"
+
+#: ops/models/workspace_asset.py
+msgid "Grants approved by this rule expire after this many days. Leave empty for no limit."
+msgstr "As concessões aprovadas por esta regra expiram após este número de dias. Deixe vazio para não limitar."
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset auto approval rule"
+msgstr "Regra de aprovação automática de ativos do espaço de trabalho"
+
+#: ops/workspace_asset.py
+msgid "Request specific accounts instead of all accounts"
+msgstr "Solicite contas específicas em vez de todas as contas"
+
+#: ops/workspace_asset.py
+msgid "You cannot request the selected accounts or actions on these assets: {assets}"
+msgstr "Você não pode solicitar as contas ou ações selecionadas nestes ativos: {assets}"
+
+#: ops/workspace_asset.py
+msgid "The request has already been processed"
+msgstr "A solicitação já foi processada"
+
+#: ops/workspace_asset.py
+msgid "Only the applicant can cancel the request"
+msgstr "Somente o solicitante pode cancelar a solicitação"
+
+#: ops/serializers/workspace_asset.py
+msgid "These objects do not belong to the workspace organization: {objs}"
+msgstr "Estes objetos não pertencem à organização do espaço de trabalho: {objs}"
+
+#: ops/serializers/workspace_asset.py
+msgid "Only team workspaces have an asset pool"
+msgstr "Somente espaços de trabalho de equipe têm um pool de ativos"
+
+#: ops/serializers/workspace_asset.py
+msgid "Effective"
+msgstr "Vigente"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one action"
+msgstr "Selecione pelo menos uma ação"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one asset"
+msgstr "Selecione pelo menos um ativo"
+
+#: ops/serializers/workspace_asset.py
+msgid "A request can include at most {count} assets"
+msgstr "Uma solicitação pode incluir no máximo {count} ativos"
+
+#: ops/serializers/workspace_asset.py
+msgid "Overrides the expiration requested by the applicant when approving"
+msgstr "Ao aprovar, substitui a expiração solicitada pelo solicitante"
+
+#: ops/api/workspace_asset.py
+msgid "Only owners and maintainers can request assets for the workspace"
+msgstr "Somente proprietários e mantenedores podem solicitar ativos para o espaço de trabalho"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "Já existe um registro de %(model_name)s com o mesmo valor em "

@@ -24211,6 +24211,158 @@ msgstr "Không thể sửa hoặc xóa không gian làm việc cá nhân"
 msgid "A team workspace must keep at least one owner"
 msgstr "Không gian làm việc nhóm phải giữ lại ít nhất một chủ sở hữu"
 
+#: ops/const.py
+msgid "Execute (commands and playbooks)"
+msgstr "Thực thi (lệnh và playbook)"
+
+#: ops/const.py
+msgid "Upload files"
+msgstr "Tải tệp lên"
+
+#: ops/const.py
+msgid "Added by administrator"
+msgstr "Do quản trị viên thêm"
+
+#: ops/const.py
+msgid "Approved request"
+msgstr "Yêu cầu đã được phê duyệt"
+
+#: ops/const.py
+msgid "Manual approval"
+msgstr "Phê duyệt thủ công"
+
+#: ops/const.py
+msgid "Automatic approval"
+msgstr "Phê duyệt tự động"
+
+#: ops/models/workspace_asset.py
+msgid "Includes every asset under the node, including assets added later"
+msgstr "Bao gồm mọi tài sản trong nút, kể cả tài sản được thêm sau"
+
+#: ops/models/workspace_asset.py
+msgid "Approval type"
+msgstr "Hình thức phê duyệt"
+
+#: ops/models/workspace_asset.py
+msgid "Request"
+msgstr "Yêu cầu"
+
+#: ops/models/workspace_asset.py
+msgid "Approved by"
+msgstr "Người phê duyệt"
+
+#: ops/models/workspace_asset.py
+msgid "Approval rule"
+msgstr "Quy tắc phê duyệt"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset grant"
+msgstr "Cấp tài sản cho không gian làm việc"
+
+#: ops/models/workspace_asset.py
+msgid "Specify either an asset or a node"
+msgstr "Hãy chỉ định một tài sản hoặc một nút"
+
+#: ops/models/workspace_asset.py
+msgid "Select at least one account"
+msgstr "Hãy chọn ít nhất một tài khoản"
+
+#: ops/models/workspace_asset.py
+msgid "Processed by"
+msgstr "Người xử lý"
+
+#: ops/models/workspace_asset.py
+msgid "Process comment"
+msgstr "Ghi chú xử lý"
+
+#: ops/models/workspace_asset.py
+msgid "Date processed"
+msgstr "Ngày xử lý"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset request"
+msgstr "Yêu cầu tài sản cho không gian làm việc"
+
+#: ops/models/workspace_asset.py
+msgid "Can approve workspace asset request"
+msgstr "Có thể phê duyệt yêu cầu tài sản của không gian làm việc"
+
+#: ops/models/workspace_asset.py
+msgid "Applicants"
+msgstr "Người yêu cầu"
+
+#: ops/models/workspace_asset.py
+msgid "Workspaces"
+msgstr "Không gian làm việc"
+
+#: ops/models/workspace_asset.py
+msgid "Leave empty to apply to every team workspace in the organization"
+msgstr "Để trống để áp dụng cho mọi không gian làm việc nhóm trong tổ chức"
+
+#: ops/models/workspace_asset.py
+msgid "Account usernames that may be approved automatically. Use @ALL for any account."
+msgstr "Tên người dùng của các tài khoản có thể được phê duyệt tự động. Dùng @ALL cho mọi tài khoản."
+
+#: ops/models/workspace_asset.py
+msgid "Maximum validity (days)"
+msgstr "Thời hạn tối đa (ngày)"
+
+#: ops/models/workspace_asset.py
+msgid "Grants approved by this rule expire after this many days. Leave empty for no limit."
+msgstr "Các quyền được cấp theo quy tắc này sẽ hết hạn sau số ngày này. Để trống nếu không giới hạn."
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset auto approval rule"
+msgstr "Quy tắc tự động phê duyệt tài sản cho không gian làm việc"
+
+#: ops/workspace_asset.py
+msgid "Request specific accounts instead of all accounts"
+msgstr "Hãy yêu cầu các tài khoản cụ thể thay vì tất cả tài khoản"
+
+#: ops/workspace_asset.py
+msgid "You cannot request the selected accounts or actions on these assets: {assets}"
+msgstr "Bạn không thể yêu cầu các tài khoản hoặc thao tác đã chọn trên những tài sản này: {assets}"
+
+#: ops/workspace_asset.py
+msgid "The request has already been processed"
+msgstr "Yêu cầu đã được xử lý"
+
+#: ops/workspace_asset.py
+msgid "Only the applicant can cancel the request"
+msgstr "Chỉ người yêu cầu mới có thể hủy yêu cầu"
+
+#: ops/serializers/workspace_asset.py
+msgid "These objects do not belong to the workspace organization: {objs}"
+msgstr "Những đối tượng này không thuộc tổ chức của không gian làm việc: {objs}"
+
+#: ops/serializers/workspace_asset.py
+msgid "Only team workspaces have an asset pool"
+msgstr "Chỉ không gian làm việc nhóm mới có kho tài sản"
+
+#: ops/serializers/workspace_asset.py
+msgid "Effective"
+msgstr "Đang có hiệu lực"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one action"
+msgstr "Hãy chọn ít nhất một thao tác"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one asset"
+msgstr "Hãy chọn ít nhất một tài sản"
+
+#: ops/serializers/workspace_asset.py
+msgid "A request can include at most {count} assets"
+msgstr "Mỗi yêu cầu có thể gồm tối đa {count} tài sản"
+
+#: ops/serializers/workspace_asset.py
+msgid "Overrides the expiration requested by the applicant when approving"
+msgstr "Khi phê duyệt, thay thế thời hạn mà người yêu cầu đã đề nghị"
+
+#: ops/api/workspace_asset.py
+msgid "Only owners and maintainers can request assets for the workspace"
+msgstr "Chỉ chủ sở hữu và người duy trì mới có thể yêu cầu tài sản cho không gian làm việc"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "%(model_name)s có cùng giá trị %(field_label)s đã tồn tại. Vui lòng thay "

@@ -7,3 +7,4 @@ from .job import *
 from .playbook import *
 from .variable import *
 from .workspace import *
+from .workspace_asset import *

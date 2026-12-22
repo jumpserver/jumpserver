@@ -24054,6 +24054,158 @@ msgstr "A personal workspace cannot be modified or deleted"
 msgid "A team workspace must keep at least one owner"
 msgstr "A team workspace must keep at least one owner"
 
+#: ops/const.py
+msgid "Execute (commands and playbooks)"
+msgstr "Execute (commands and playbooks)"
+
+#: ops/const.py
+msgid "Upload files"
+msgstr "Upload files"
+
+#: ops/const.py
+msgid "Added by administrator"
+msgstr "Added by administrator"
+
+#: ops/const.py
+msgid "Approved request"
+msgstr "Approved request"
+
+#: ops/const.py
+msgid "Manual approval"
+msgstr "Manual approval"
+
+#: ops/const.py
+msgid "Automatic approval"
+msgstr "Automatic approval"
+
+#: ops/models/workspace_asset.py
+msgid "Includes every asset under the node, including assets added later"
+msgstr "Includes every asset under the node, including assets added later"
+
+#: ops/models/workspace_asset.py
+msgid "Approval type"
+msgstr "Approval type"
+
+#: ops/models/workspace_asset.py
+msgid "Request"
+msgstr "Request"
+
+#: ops/models/workspace_asset.py
+msgid "Approved by"
+msgstr "Approved by"
+
+#: ops/models/workspace_asset.py
+msgid "Approval rule"
+msgstr "Approval rule"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset grant"
+msgstr "Workspace asset grant"
+
+#: ops/models/workspace_asset.py
+msgid "Specify either an asset or a node"
+msgstr "Specify either an asset or a node"
+
+#: ops/models/workspace_asset.py
+msgid "Select at least one account"
+msgstr "Select at least one account"
+
+#: ops/models/workspace_asset.py
+msgid "Processed by"
+msgstr "Processed by"
+
+#: ops/models/workspace_asset.py
+msgid "Process comment"
+msgstr "Process comment"
+
+#: ops/models/workspace_asset.py
+msgid "Date processed"
+msgstr "Date processed"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset request"
+msgstr "Workspace asset request"
+
+#: ops/models/workspace_asset.py
+msgid "Can approve workspace asset request"
+msgstr "Can approve workspace asset request"
+
+#: ops/models/workspace_asset.py
+msgid "Applicants"
+msgstr "Applicants"
+
+#: ops/models/workspace_asset.py
+msgid "Workspaces"
+msgstr "Workspaces"
+
+#: ops/models/workspace_asset.py
+msgid "Leave empty to apply to every team workspace in the organization"
+msgstr "Leave empty to apply to every team workspace in the organization"
+
+#: ops/models/workspace_asset.py
+msgid "Account usernames that may be approved automatically. Use @ALL for any account."
+msgstr "Account usernames that may be approved automatically. Use @ALL for any account."
+
+#: ops/models/workspace_asset.py
+msgid "Maximum validity (days)"
+msgstr "Maximum validity (days)"
+
+#: ops/models/workspace_asset.py
+msgid "Grants approved by this rule expire after this many days. Leave empty for no limit."
+msgstr "Grants approved by this rule expire after this many days. Leave empty for no limit."
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset auto approval rule"
+msgstr "Workspace asset auto approval rule"
+
+#: ops/workspace_asset.py
+msgid "Request specific accounts instead of all accounts"
+msgstr "Request specific accounts instead of all accounts"
+
+#: ops/workspace_asset.py
+msgid "You cannot request the selected accounts or actions on these assets: {assets}"
+msgstr "You cannot request the selected accounts or actions on these assets: {assets}"
+
+#: ops/workspace_asset.py
+msgid "The request has already been processed"
+msgstr "The request has already been processed"
+
+#: ops/workspace_asset.py
+msgid "Only the applicant can cancel the request"
+msgstr "Only the applicant can cancel the request"
+
+#: ops/serializers/workspace_asset.py
+msgid "These objects do not belong to the workspace organization: {objs}"
+msgstr "These objects do not belong to the workspace organization: {objs}"
+
+#: ops/serializers/workspace_asset.py
+msgid "Only team workspaces have an asset pool"
+msgstr "Only team workspaces have an asset pool"
+
+#: ops/serializers/workspace_asset.py
+msgid "Effective"
+msgstr "Effective"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one action"
+msgstr "Select at least one action"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one asset"
+msgstr "Select at least one asset"
+
+#: ops/serializers/workspace_asset.py
+msgid "A request can include at most {count} assets"
+msgstr "A request can include at most {count} assets"
+
+#: ops/serializers/workspace_asset.py
+msgid "Overrides the expiration requested by the applicant when approving"
+msgstr "Overrides the expiration requested by the applicant when approving"
+
+#: ops/api/workspace_asset.py
+msgid "Only owners and maintainers can request assets for the workspace"
+msgstr "Only owners and maintainers can request assets for the workspace"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "%(model_name)s with the same %(field_label)s already exists. Please "

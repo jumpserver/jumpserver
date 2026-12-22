@@ -1,7 +1,9 @@
 from django.db import models
 from django.utils.translation import gettext_lazy as _, pgettext_lazy
 
+from common.db.fields import BitChoices
 from common.utils import string_punctuation
+from common.utils.integer import bit
 
 
 class StrategyChoice(models.TextChoices):
@@ -142,3 +144,33 @@ WORKSPACE_ROLE_ACTIONS = {
     },
     WorkspaceRole.owner: set(WorkspaceAction),
 }
+
+
+class WorkspaceAssetAction(BitChoices):
+    execute = bit(1), _('Execute (commands and playbooks)')
+    upload = bit(2), _('Upload files')
+
+    @classmethod
+    def all(cls) -> int:
+        return cls.execute | cls.upload
+
+
+class WorkspaceAssetGrantOrigin(models.TextChoices):
+    admin = 'admin', _('Added by administrator')
+    request = 'request', _('Approved request')
+
+
+class WorkspaceAssetApproveType(models.TextChoices):
+    manual = 'manual', _('Manual approval')
+    auto = 'auto', _('Automatic approval')
+
+
+class WorkspaceAssetRequestStatus(models.TextChoices):
+    pending = 'pending', _('Pending')
+    approved = 'approved', _('Approved')
+    rejected = 'rejected', _('Rejected')
+    canceled = 'canceled', _('Canceled')
+
+
+WORKSPACE_ALL_ACCOUNTS = '@ALL'
+WORKSPACE_ASSET_REQUEST_MAX_ASSETS = 500

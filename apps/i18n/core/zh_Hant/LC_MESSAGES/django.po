@@ -23358,6 +23358,158 @@ msgstr "個人空間不能修改或刪除"
 msgid "A team workspace must keep at least one owner"
 msgstr "團隊空間至少要保留一位擁有者"
 
+#: ops/const.py
+msgid "Execute (commands and playbooks)"
+msgstr "執行（命令和 Playbook）"
+
+#: ops/const.py
+msgid "Upload files"
+msgstr "上傳檔案"
+
+#: ops/const.py
+msgid "Added by administrator"
+msgstr "管理員新增"
+
+#: ops/const.py
+msgid "Approved request"
+msgstr "申請通過"
+
+#: ops/const.py
+msgid "Manual approval"
+msgstr "人工審批"
+
+#: ops/const.py
+msgid "Automatic approval"
+msgstr "自動審批"
+
+#: ops/models/workspace_asset.py
+msgid "Includes every asset under the node, including assets added later"
+msgstr "包含節點下的所有資產，包括之後新增的資產"
+
+#: ops/models/workspace_asset.py
+msgid "Approval type"
+msgstr "審批方式"
+
+#: ops/models/workspace_asset.py
+msgid "Request"
+msgstr "申請"
+
+#: ops/models/workspace_asset.py
+msgid "Approved by"
+msgstr "批准人"
+
+#: ops/models/workspace_asset.py
+msgid "Approval rule"
+msgstr "審批規則"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset grant"
+msgstr "工作空間資產授予"
+
+#: ops/models/workspace_asset.py
+msgid "Specify either an asset or a node"
+msgstr "請指定一個資產或一個節點"
+
+#: ops/models/workspace_asset.py
+msgid "Select at least one account"
+msgstr "請至少選擇一個帳號"
+
+#: ops/models/workspace_asset.py
+msgid "Processed by"
+msgstr "處理人"
+
+#: ops/models/workspace_asset.py
+msgid "Process comment"
+msgstr "處理意見"
+
+#: ops/models/workspace_asset.py
+msgid "Date processed"
+msgstr "處理時間"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset request"
+msgstr "工作空間資產申請"
+
+#: ops/models/workspace_asset.py
+msgid "Can approve workspace asset request"
+msgstr "可以審批工作空間資產申請"
+
+#: ops/models/workspace_asset.py
+msgid "Applicants"
+msgstr "申請人"
+
+#: ops/models/workspace_asset.py
+msgid "Workspaces"
+msgstr "工作空間"
+
+#: ops/models/workspace_asset.py
+msgid "Leave empty to apply to every team workspace in the organization"
+msgstr "留空表示適用於組織內的所有團隊空間"
+
+#: ops/models/workspace_asset.py
+msgid "Account usernames that may be approved automatically. Use @ALL for any account."
+msgstr "可以自動審批的帳號使用者名稱，填寫 @ALL 表示任意帳號。"
+
+#: ops/models/workspace_asset.py
+msgid "Maximum validity (days)"
+msgstr "最長有效期（天）"
+
+#: ops/models/workspace_asset.py
+msgid "Grants approved by this rule expire after this many days. Leave empty for no limit."
+msgstr "依此規則自動批准的授予在指定天數後過期，留空表示不限。"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset auto approval rule"
+msgstr "工作空間資產自動審批規則"
+
+#: ops/workspace_asset.py
+msgid "Request specific accounts instead of all accounts"
+msgstr "請申請具體的帳號，不能申請全部帳號"
+
+#: ops/workspace_asset.py
+msgid "You cannot request the selected accounts or actions on these assets: {assets}"
+msgstr "以下資產上無法申請所選帳號或動作：{assets}"
+
+#: ops/workspace_asset.py
+msgid "The request has already been processed"
+msgstr "該申請已經處理過了"
+
+#: ops/workspace_asset.py
+msgid "Only the applicant can cancel the request"
+msgstr "只有申請人可以撤銷申請"
+
+#: ops/serializers/workspace_asset.py
+msgid "These objects do not belong to the workspace organization: {objs}"
+msgstr "以下物件不屬於工作空間所在的組織：{objs}"
+
+#: ops/serializers/workspace_asset.py
+msgid "Only team workspaces have an asset pool"
+msgstr "只有團隊空間有資產池"
+
+#: ops/serializers/workspace_asset.py
+msgid "Effective"
+msgstr "生效中"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one action"
+msgstr "請至少選擇一個動作"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one asset"
+msgstr "請至少選擇一個資產"
+
+#: ops/serializers/workspace_asset.py
+msgid "A request can include at most {count} assets"
+msgstr "一次申請最多包含 {count} 個資產"
+
+#: ops/serializers/workspace_asset.py
+msgid "Overrides the expiration requested by the applicant when approving"
+msgstr "批准時覆蓋申請人填寫的過期時間"
+
+#: ops/api/workspace_asset.py
+msgid "Only owners and maintainers can request assets for the workspace"
+msgstr "只有擁有者和維護者可以為工作空間申請資產"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr "已存在相同%(field_label)s的%(model_name)s，請修改%(field_label)s。"
 

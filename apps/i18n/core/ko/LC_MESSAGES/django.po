@@ -23803,6 +23803,158 @@ msgstr "개인 워크스페이스는 수정하거나 삭제할 수 없습니다"
 msgid "A team workspace must keep at least one owner"
 msgstr "팀 워크스페이스에는 소유자가 한 명 이상 있어야 합니다"
 
+#: ops/const.py
+msgid "Execute (commands and playbooks)"
+msgstr "실행(명령 및 플레이북)"
+
+#: ops/const.py
+msgid "Upload files"
+msgstr "파일 업로드"
+
+#: ops/const.py
+msgid "Added by administrator"
+msgstr "관리자가 추가"
+
+#: ops/const.py
+msgid "Approved request"
+msgstr "승인된 신청"
+
+#: ops/const.py
+msgid "Manual approval"
+msgstr "수동 승인"
+
+#: ops/const.py
+msgid "Automatic approval"
+msgstr "자동 승인"
+
+#: ops/models/workspace_asset.py
+msgid "Includes every asset under the node, including assets added later"
+msgstr "노드 아래의 모든 자산을 포함하며, 나중에 추가되는 자산도 포함됩니다"
+
+#: ops/models/workspace_asset.py
+msgid "Approval type"
+msgstr "승인 방식"
+
+#: ops/models/workspace_asset.py
+msgid "Request"
+msgstr "신청"
+
+#: ops/models/workspace_asset.py
+msgid "Approved by"
+msgstr "승인자"
+
+#: ops/models/workspace_asset.py
+msgid "Approval rule"
+msgstr "승인 규칙"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset grant"
+msgstr "워크스페이스 자산 부여"
+
+#: ops/models/workspace_asset.py
+msgid "Specify either an asset or a node"
+msgstr "자산 또는 노드 중 하나를 지정하세요"
+
+#: ops/models/workspace_asset.py
+msgid "Select at least one account"
+msgstr "계정을 하나 이상 선택하세요"
+
+#: ops/models/workspace_asset.py
+msgid "Processed by"
+msgstr "처리자"
+
+#: ops/models/workspace_asset.py
+msgid "Process comment"
+msgstr "처리 의견"
+
+#: ops/models/workspace_asset.py
+msgid "Date processed"
+msgstr "처리 일시"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset request"
+msgstr "워크스페이스 자산 신청"
+
+#: ops/models/workspace_asset.py
+msgid "Can approve workspace asset request"
+msgstr "워크스페이스 자산 신청을 승인할 수 있음"
+
+#: ops/models/workspace_asset.py
+msgid "Applicants"
+msgstr "신청자"
+
+#: ops/models/workspace_asset.py
+msgid "Workspaces"
+msgstr "워크스페이스"
+
+#: ops/models/workspace_asset.py
+msgid "Leave empty to apply to every team workspace in the organization"
+msgstr "비워 두면 조직의 모든 팀 워크스페이스에 적용됩니다"
+
+#: ops/models/workspace_asset.py
+msgid "Account usernames that may be approved automatically. Use @ALL for any account."
+msgstr "자동 승인할 수 있는 계정 사용자 이름입니다. 모든 계정에는 @ALL을 사용하세요."
+
+#: ops/models/workspace_asset.py
+msgid "Maximum validity (days)"
+msgstr "최대 유효 기간(일)"
+
+#: ops/models/workspace_asset.py
+msgid "Grants approved by this rule expire after this many days. Leave empty for no limit."
+msgstr "이 규칙으로 승인된 부여는 지정한 일수가 지나면 만료됩니다. 비워 두면 제한이 없습니다."
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset auto approval rule"
+msgstr "워크스페이스 자산 자동 승인 규칙"
+
+#: ops/workspace_asset.py
+msgid "Request specific accounts instead of all accounts"
+msgstr "모든 계정 대신 특정 계정을 신청하세요"
+
+#: ops/workspace_asset.py
+msgid "You cannot request the selected accounts or actions on these assets: {assets}"
+msgstr "다음 자산에서는 선택한 계정 또는 작업을 신청할 수 없습니다: {assets}"
+
+#: ops/workspace_asset.py
+msgid "The request has already been processed"
+msgstr "이미 처리된 신청입니다"
+
+#: ops/workspace_asset.py
+msgid "Only the applicant can cancel the request"
+msgstr "신청자만 신청을 취소할 수 있습니다"
+
+#: ops/serializers/workspace_asset.py
+msgid "These objects do not belong to the workspace organization: {objs}"
+msgstr "다음 개체는 워크스페이스 조직에 속하지 않습니다: {objs}"
+
+#: ops/serializers/workspace_asset.py
+msgid "Only team workspaces have an asset pool"
+msgstr "자산 풀은 팀 워크스페이스에만 있습니다"
+
+#: ops/serializers/workspace_asset.py
+msgid "Effective"
+msgstr "유효"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one action"
+msgstr "작업을 하나 이상 선택하세요"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one asset"
+msgstr "자산을 하나 이상 선택하세요"
+
+#: ops/serializers/workspace_asset.py
+msgid "A request can include at most {count} assets"
+msgstr "신청 한 건에 최대 {count}개의 자산을 포함할 수 있습니다"
+
+#: ops/serializers/workspace_asset.py
+msgid "Overrides the expiration requested by the applicant when approving"
+msgstr "승인 시 신청자가 요청한 만료 시간을 덮어씁니다"
+
+#: ops/api/workspace_asset.py
+msgid "Only owners and maintainers can request assets for the workspace"
+msgstr "소유자와 관리자만 워크스페이스 자산을 신청할 수 있습니다"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "동일한 %(field_label)s 값을 가진 %(model_name)s 항목이 이미 존재합니다. "

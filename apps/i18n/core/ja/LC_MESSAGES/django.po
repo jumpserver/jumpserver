@@ -24049,6 +24049,158 @@ msgstr "個人ワークスペースは変更も削除もできません"
 msgid "A team workspace must keep at least one owner"
 msgstr "チームワークスペースには少なくとも 1 人のオーナーが必要です"
 
+#: ops/const.py
+msgid "Execute (commands and playbooks)"
+msgstr "実行（コマンドと Playbook）"
+
+#: ops/const.py
+msgid "Upload files"
+msgstr "ファイルのアップロード"
+
+#: ops/const.py
+msgid "Added by administrator"
+msgstr "管理者が追加"
+
+#: ops/const.py
+msgid "Approved request"
+msgstr "承認された申請"
+
+#: ops/const.py
+msgid "Manual approval"
+msgstr "手動承認"
+
+#: ops/const.py
+msgid "Automatic approval"
+msgstr "自動承認"
+
+#: ops/models/workspace_asset.py
+msgid "Includes every asset under the node, including assets added later"
+msgstr "ノード配下のすべての資産を含みます。後から追加された資産も含まれます"
+
+#: ops/models/workspace_asset.py
+msgid "Approval type"
+msgstr "承認方法"
+
+#: ops/models/workspace_asset.py
+msgid "Request"
+msgstr "申請"
+
+#: ops/models/workspace_asset.py
+msgid "Approved by"
+msgstr "承認者"
+
+#: ops/models/workspace_asset.py
+msgid "Approval rule"
+msgstr "承認ルール"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset grant"
+msgstr "ワークスペースの資産付与"
+
+#: ops/models/workspace_asset.py
+msgid "Specify either an asset or a node"
+msgstr "資産またはノードのいずれかを指定してください"
+
+#: ops/models/workspace_asset.py
+msgid "Select at least one account"
+msgstr "アカウントを 1 つ以上選択してください"
+
+#: ops/models/workspace_asset.py
+msgid "Processed by"
+msgstr "処理者"
+
+#: ops/models/workspace_asset.py
+msgid "Process comment"
+msgstr "処理コメント"
+
+#: ops/models/workspace_asset.py
+msgid "Date processed"
+msgstr "処理日時"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset request"
+msgstr "ワークスペースの資産申請"
+
+#: ops/models/workspace_asset.py
+msgid "Can approve workspace asset request"
+msgstr "ワークスペースの資産申請を承認できる"
+
+#: ops/models/workspace_asset.py
+msgid "Applicants"
+msgstr "申請者"
+
+#: ops/models/workspace_asset.py
+msgid "Workspaces"
+msgstr "ワークスペース"
+
+#: ops/models/workspace_asset.py
+msgid "Leave empty to apply to every team workspace in the organization"
+msgstr "空欄の場合、組織内のすべてのチームワークスペースに適用されます"
+
+#: ops/models/workspace_asset.py
+msgid "Account usernames that may be approved automatically. Use @ALL for any account."
+msgstr "自動承認できるアカウントのユーザー名です。すべてのアカウントを対象にするには @ALL を使用します。"
+
+#: ops/models/workspace_asset.py
+msgid "Maximum validity (days)"
+msgstr "最大有効期間（日）"
+
+#: ops/models/workspace_asset.py
+msgid "Grants approved by this rule expire after this many days. Leave empty for no limit."
+msgstr "このルールで承認された付与は、指定した日数が経過すると失効します。空欄の場合は無期限です。"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset auto approval rule"
+msgstr "ワークスペースの資産自動承認ルール"
+
+#: ops/workspace_asset.py
+msgid "Request specific accounts instead of all accounts"
+msgstr "すべてのアカウントではなく、特定のアカウントを申請してください"
+
+#: ops/workspace_asset.py
+msgid "You cannot request the selected accounts or actions on these assets: {assets}"
+msgstr "次の資産では、選択したアカウントまたは操作を申請できません: {assets}"
+
+#: ops/workspace_asset.py
+msgid "The request has already been processed"
+msgstr "この申請は既に処理されています"
+
+#: ops/workspace_asset.py
+msgid "Only the applicant can cancel the request"
+msgstr "申請を取り消せるのは申請者のみです"
+
+#: ops/serializers/workspace_asset.py
+msgid "These objects do not belong to the workspace organization: {objs}"
+msgstr "次のオブジェクトはワークスペースの組織に属していません: {objs}"
+
+#: ops/serializers/workspace_asset.py
+msgid "Only team workspaces have an asset pool"
+msgstr "資産プールがあるのはチームワークスペースのみです"
+
+#: ops/serializers/workspace_asset.py
+msgid "Effective"
+msgstr "有効"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one action"
+msgstr "操作を 1 つ以上選択してください"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one asset"
+msgstr "資産を 1 つ以上選択してください"
+
+#: ops/serializers/workspace_asset.py
+msgid "A request can include at most {count} assets"
+msgstr "1 件の申請に含められる資産は最大 {count} 件です"
+
+#: ops/serializers/workspace_asset.py
+msgid "Overrides the expiration requested by the applicant when approving"
+msgstr "承認時に、申請者が指定した有効期限を上書きします"
+
+#: ops/api/workspace_asset.py
+msgid "Only owners and maintainers can request assets for the workspace"
+msgstr "ワークスペースの資産を申請できるのはオーナーとメンテナーのみです"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "%(field_label)sが同じ%(model_name)sがすでに存在します。%(field_label)sを変"

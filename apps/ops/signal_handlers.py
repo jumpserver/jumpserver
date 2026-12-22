@@ -23,7 +23,9 @@ from jumpserver.utils import get_current_request
 from orgs.models import Organization
 from orgs.utils import get_current_org_id, set_current_org
 from .celery import NOTIFICATION_TASKS, app
-from .models import CeleryTaskExecution, CeleryTask, Job, Workspace
+from users.models import User
+from users.signals import post_user_leave_org
+from .models import CeleryTaskExecution, CeleryTask, Job, Workspace, WorkspaceMember
 
 logger = get_logger(__name__)
 
@@ -276,3 +278,13 @@ job_execution_stop_pub_sub = JobExecutionPubSub()
 def delete_team_workspaces_on_org_delete(sender: type[Organization], instance: Organization, **kwargs: Any) -> None:
     # Team workspaces are not org models, so org cleanup does not reach them.
     Workspace.objects.team().in_org(instance.id).delete()
+
+
+@receiver(post_user_leave_org)
+def remove_team_workspace_memberships_on_org_leave(
+    sender: type, user: User, org: Organization, **kwargs: Any,
+) -> None:
+    """A user who leaves an organization leaves its team workspaces too."""
+    WorkspaceMember.objects.filter(
+        user=user, workspace__type='team', workspace__org_id=str(org.id),
+    ).delete()

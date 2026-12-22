@@ -1,0 +1,353 @@
+from datetime import timedelta
+from unittest.mock import patch
+from uuid import uuid4
+
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+
+from accounts.models import Account
+from assets.models import Asset, Node, Platform, Protocol
+from ops.const import WorkspaceAssetAction, WorkspaceAssetApproveType, WorkspaceAssetRequestStatus, WorkspaceRole
+from ops.models import (
+    WorkspaceAssetAutoApprovalRule, WorkspaceAssetGrant, WorkspaceAssetRequest, WorkspaceMember,
+)
+from ops.tests.test_workspace import WorkspaceTestCase
+from ops.workspace_asset import approve_request, check_request_within_permissions, submit_request
+from orgs.models import Organization
+from perms.const import ActionChoices
+from perms.models import AssetPermission
+from users.models import User
+
+
+class WorkspaceAssetTestCase(WorkspaceTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        push = patch('accounts.signal_handlers.push_accounts_if_need.delay')
+        push.start()
+        self.addCleanup(push.stop)
+        # Bob maintains the team workspace and requests assets.
+        WorkspaceMember.objects.filter(workspace=self.team, user=self.bob).update(role=WorkspaceRole.maintainer)
+        self.platform = Platform.objects.create(name='Workspace pool Linux')
+        self.web = self.create_asset('pool-web')
+        self.db = self.create_asset('pool-db')
+        self.secret = self.create_asset('pool-secret')
+        self.permit(self.bob, [self.web, self.db], ['ops'])
+
+    def create_asset(self, name: str) -> Asset:
+        asset = Asset.objects.create(name=name, address='192.0.2.10', platform=self.platform)
+        Protocol.objects.create(asset=asset, name='ssh', port=22)
+        for username in ('ops', 'root'):
+            Account.objects.create(asset=asset, name=username, username=username, secret='s3cret')
+        return asset
+
+    def permit(self, user: User, assets: list[Asset], accounts: list[str],
+               actions: int = ActionChoices.connect) -> AssetPermission:
+        perm = AssetPermission.objects.create(
+            name=str(uuid4()), accounts=accounts, actions=actions, protocols=['all'],
+            date_start=timezone.now() - timedelta(minutes=1), date_expired=timezone.now() + timedelta(days=1),
+        )
+        perm.assets.add(*assets)
+        perm.users.add(user)
+        return perm
+
+    def make_request(self, assets: list[Asset], accounts: list[str] | None = None,
+                     actions: int = WorkspaceAssetAction.execute, **kwargs) -> WorkspaceAssetRequest:
+        request = WorkspaceAssetRequest.objects.create(
+            workspace=self.team, applicant=self.bob, applicant_display=str(self.bob),
+            accounts=accounts or ['ops'], actions=actions, **kwargs,
+        )
+        request.assets.set(assets)
+        return request
+
+    def make_rule(self, **kwargs) -> WorkspaceAssetAutoApprovalRule:
+        data = {
+            'name': str(uuid4()), 'users': {'type': 'all'}, 'assets': {'type': 'all'},
+            'accounts': ['ops'], 'actions': WorkspaceAssetAction.execute,
+        }
+        data.update(kwargs)
+        return WorkspaceAssetAutoApprovalRule.objects.create(**data)
+
+
+class RequestPermissionTests(WorkspaceAssetTestCase):
+    def test_permitted_assets_and_accounts_can_be_requested(self) -> None:
+        check_request_within_permissions(self.bob, [self.web, self.db], ['ops'], WorkspaceAssetAction.execute)
+
+    def test_unpermitted_account_is_rejected(self) -> None:
+        with self.assertRaises(ValidationError):
+            check_request_within_permissions(self.bob, [self.web], ['root'], WorkspaceAssetAction.execute)
+
+    def test_unpermitted_asset_is_rejected(self) -> None:
+        with self.assertRaises(ValidationError):
+            check_request_within_permissions(self.bob, [self.secret], ['ops'], WorkspaceAssetAction.execute)
+
+    def test_upload_needs_upload_permission(self) -> None:
+        with self.assertRaises(ValidationError):
+            check_request_within_permissions(self.bob, [self.web], ['ops'], WorkspaceAssetAction.upload)
+
+        self.permit(self.bob, [self.web], ['ops'], actions=ActionChoices.upload)
+        check_request_within_permissions(self.bob, [self.web], ['ops'], WorkspaceAssetAction.all())
+
+    def test_all_accounts_cannot_be_requested(self) -> None:
+        self.permit(self.bob, [self.web], ['@ALL'])
+
+        with self.assertRaises(ValidationError):
+            check_request_within_permissions(self.bob, [self.web], ['@ALL'], WorkspaceAssetAction.execute)
+
+
+class AutoApprovalTests(WorkspaceAssetTestCase):
+    def test_without_rule_request_stays_pending(self) -> None:
+        request = submit_request(self.make_request([self.web]))
+
+        request.refresh_from_db()
+        self.assertEqual(request.status, WorkspaceAssetRequestStatus.pending)
+        self.assertFalse(WorkspaceAssetGrant.objects.exists())
+
+    def test_matching_rule_approves_and_clamps_validity(self) -> None:
+        rule = self.make_rule(max_days=30)
+
+        request = submit_request(self.make_request([self.web, self.db]))
+
+        request.refresh_from_db()
+        self.assertEqual(request.status, WorkspaceAssetRequestStatus.approved)
+        self.assertEqual(request.processed_rule, rule)
+        grants = WorkspaceAssetGrant.objects.filter(request=request)
+        self.assertEqual({g.asset_id for g in grants}, {self.web.id, self.db.id})
+        for grant in grants:
+            self.assertEqual(grant.approve_type, WorkspaceAssetApproveType.auto)
+            self.assertEqual(grant.approved_rule, rule)
+            self.assertLessEqual(grant.date_expired, timezone.now() + timedelta(days=30))
+
+    def test_rule_must_cover_every_asset(self) -> None:
+        self.make_rule(assets={'type': 'ids', 'ids': [str(self.web.id)]})
+
+        request = submit_request(self.make_request([self.web, self.db]))
+
+        self.assertEqual(request.status, WorkspaceAssetRequestStatus.pending)
+
+    def test_rule_must_cover_accounts_actions_users_and_workspace(self) -> None:
+        cases = [
+            {'accounts': ['deploy']},
+            {'actions': WorkspaceAssetAction.upload},
+            {'users': {'type': 'ids', 'ids': [str(self.carol.id)]}},
+        ]
+        for kwargs in cases:
+            with self.subTest(**kwargs):
+                rule = self.make_rule(**kwargs)
+                request = submit_request(self.make_request([self.web]))
+                self.assertEqual(request.status, WorkspaceAssetRequestStatus.pending)
+                rule.delete()
+
+        rule = self.make_rule()
+        other = self.team.__class__.objects.create(name='Other', type='team', org_id=self.org.id)
+        rule.workspaces.add(other)
+        request = submit_request(self.make_request([self.web]))
+        self.assertEqual(request.status, WorkspaceAssetRequestStatus.pending)
+
+    def test_inactive_rule_is_ignored(self) -> None:
+        self.make_rule(is_active=False)
+
+        request = submit_request(self.make_request([self.web]))
+
+        self.assertEqual(request.status, WorkspaceAssetRequestStatus.pending)
+
+    def test_request_is_processed_once(self) -> None:
+        request = self.make_request([self.web])
+        approve_request(request, user=self.admin)
+
+        with self.assertRaises(ValidationError):
+            approve_request(request, user=self.admin)
+
+
+class GrantValidityTests(WorkspaceAssetTestCase):
+    def test_expired_and_inactive_grants_are_not_valid(self) -> None:
+        common = {'workspace': self.team, 'accounts': ['ops']}
+        valid = WorkspaceAssetGrant.objects.create(asset=self.web, **common)
+        WorkspaceAssetGrant.objects.create(asset=self.db, is_active=False, **common)
+        WorkspaceAssetGrant.objects.create(
+            asset=self.secret, date_expired=timezone.now() - timedelta(minutes=1), **common,
+        )
+
+        self.assertEqual(list(WorkspaceAssetGrant.objects.valid()), [valid])
+
+    def test_grant_survives_applicant_permission_changes(self) -> None:
+        request = self.make_request([self.web])
+        approve_request(request, user=self.admin)
+
+        AssetPermission.objects.all().delete()
+
+        self.assertTrue(WorkspaceAssetGrant.objects.valid().filter(asset=self.web).exists())
+
+    def test_grant_saves_in_workspace_org(self) -> None:
+        grant = WorkspaceAssetGrant.objects.create(workspace=self.team, asset=self.web, accounts=['ops'])
+
+        self.assertEqual(str(grant.org_id), str(self.org.id))
+
+
+class WorkspaceAssetRequestApiTests(WorkspaceAssetTestCase):
+    url = '/api/v1/ops/workspace-asset-requests/'
+
+    def post_request(self, assets: list[Asset], accounts: list[str] | None = None, **data):
+        payload = {
+            'workspace': str(self.team.id), 'assets': [str(a.id) for a in assets],
+            'accounts': accounts or ['ops'], 'actions': ['execute'],
+        }
+        payload.update(data)
+        return self.client.post(self.url, payload, format='json')
+
+    def test_maintainer_submits_pending_request(self) -> None:
+        self.login(self.bob)
+
+        response = self.post_request([self.web])
+
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()['status']['value'], WorkspaceAssetRequestStatus.pending)
+
+    def test_auto_approved_request_is_returned_as_approved(self) -> None:
+        self.make_rule()
+        self.login(self.bob)
+
+        response = self.post_request([self.web])
+
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()['status']['value'], WorkspaceAssetRequestStatus.approved)
+
+    def test_operator_cannot_request(self) -> None:
+        WorkspaceMember.objects.create(workspace=self.team, user=self.carol, role=WorkspaceRole.operator)
+        self.permit(self.carol, [self.web], ['ops'])
+        self.login(self.carol)
+
+        response = self.post_request([self.web])
+
+        self.assertEqual(response.status_code, 403, response.content)
+
+    def test_request_outside_own_permissions_is_rejected(self) -> None:
+        self.login(self.bob)
+
+        response = self.post_request([self.secret])
+
+        self.assertEqual(response.status_code, 400, response.content)
+
+    def test_admin_approves_and_rejects(self) -> None:
+        pending = [self.make_request([self.web]), self.make_request([self.db])]
+        self.login(self.admin, 'ops.approve_workspaceassetrequest')
+
+        response = self.client.post(f'{self.url}{pending[0].id}/approve/', {'comment': 'ok'}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(WorkspaceAssetGrant.objects.filter(asset=self.web, approved_by=self.admin).exists())
+
+        response = self.client.post(f'{self.url}{pending[1].id}/reject/', {'comment': 'no'}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['status']['value'], WorkspaceAssetRequestStatus.rejected)
+        self.assertFalse(WorkspaceAssetGrant.objects.filter(asset=self.db).exists())
+
+    def test_approve_requires_permission(self) -> None:
+        request = self.make_request([self.web])
+        self.login(self.alice)
+
+        response = self.client.post(f'{self.url}{request.id}/approve/', {}, format='json')
+
+        self.assertEqual(response.status_code, 403, response.content)
+
+    def test_only_applicant_cancels(self) -> None:
+        request = self.make_request([self.web])
+        self.login(self.alice)
+        self.assertEqual(self.client.post(f'{self.url}{request.id}/cancel/').status_code, 400)
+
+        self.login(self.bob)
+        response = self.client.post(f'{self.url}{request.id}/cancel/')
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['status']['value'], WorkspaceAssetRequestStatus.canceled)
+
+    def test_outsider_does_not_see_requests(self) -> None:
+        self.make_request([self.web])
+        self.login(self.carol)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.json(), [])
+
+
+class WorkspaceAssetGrantApiTests(WorkspaceAssetTestCase):
+    url = '/api/v1/ops/workspace-asset-grants/'
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.grant = WorkspaceAssetGrant.objects.create(workspace=self.team, asset=self.web, accounts=['ops'])
+
+    def test_members_see_pool_and_outsiders_do_not(self) -> None:
+        self.login(self.bob)
+        self.assertEqual([g['id'] for g in self.client.get(self.url).json()], [str(self.grant.id)])
+
+        self.login(self.carol)
+        self.assertEqual(self.client.get(self.url).json(), [])
+
+    def test_admin_adds_assets_and_nodes(self) -> None:
+        node = Node.org_root()
+        self.login(self.admin, 'ops.add_workspaceassetgrant')
+
+        response = self.client.post(self.url, {
+            'workspace': str(self.team.id), 'assets': [str(self.db.id)], 'nodes': [str(node.id)],
+            'accounts': ['@ALL'], 'actions': ['execute', 'upload'],
+        }, format='json')
+
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(len(response.json()), 2)
+        node_grant = WorkspaceAssetGrant.objects.get(node=node)
+        self.assertEqual(node_grant.actions, WorkspaceAssetAction.all())
+
+    def test_members_cannot_add_grants_directly(self) -> None:
+        self.login(self.alice)
+
+        response = self.client.post(self.url, {
+            'workspace': str(self.team.id), 'assets': [str(self.db.id)], 'accounts': ['ops'],
+        }, format='json')
+
+        self.assertEqual(response.status_code, 403, response.content)
+
+    def test_admin_cannot_add_assets_of_other_org(self) -> None:
+        self.login(self.admin, 'ops.add_workspaceassetgrant')
+        self.client.credentials(HTTP_X_JMS_ORG=Organization.ROOT_ID)
+        from orgs.utils import tmp_to_org
+        with tmp_to_org(self.other_org):
+            foreign = Asset.objects.create(name='foreign', address='192.0.2.20', platform=self.platform)
+
+        response = self.client.post(self.url, {
+            'workspace': str(self.team.id), 'assets': [str(foreign.id)], 'accounts': ['ops'],
+        }, format='json')
+
+        self.assertEqual(response.status_code, 400, response.content)
+
+    def test_owner_removes_grant_but_maintainer_cannot(self) -> None:
+        self.login(self.bob)
+        self.assertEqual(self.client.delete(f'{self.url}{self.grant.id}/').status_code, 403)
+
+        self.login(self.alice)
+        self.assertEqual(self.client.delete(f'{self.url}{self.grant.id}/').status_code, 204)
+
+
+class AutoApprovalRuleApiTests(WorkspaceAssetTestCase):
+    url = '/api/v1/ops/workspace-asset-auto-approval-rules/'
+
+    def test_requires_rbac_permission(self) -> None:
+        self.login(self.alice)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_admin_creates_rule(self) -> None:
+        self.login(self.admin, 'ops.add_workspaceassetautoapprovalrule')
+
+        response = self.client.post(self.url, {
+            'name': 'Web ops', 'users': {'type': 'all'}, 'assets': {'type': 'all'},
+            'accounts': ['ops'], 'actions': ['execute'], 'max_days': 365,
+            'workspaces': [str(self.team.id)],
+        }, format='json')
+
+        self.assertEqual(response.status_code, 201, response.content)
+
+
+class OrgLeaveTests(WorkspaceAssetTestCase):
+    def test_leaving_org_removes_team_memberships(self) -> None:
+        self.bob.remove()
+
+        self.assertFalse(WorkspaceMember.objects.filter(user=self.bob, workspace=self.team).exists())
+        self.assertTrue(WorkspaceMember.objects.filter(user=self.alice, workspace=self.team).exists())

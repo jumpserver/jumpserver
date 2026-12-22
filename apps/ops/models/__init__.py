@@ -8,3 +8,4 @@ from .playbook import *
 from .job import *
 from .variable import *
 from .workspace import *
+from .workspace_asset import *

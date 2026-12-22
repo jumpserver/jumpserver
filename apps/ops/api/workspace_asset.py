@@ -1,0 +1,176 @@
+from typing import Any, cast
+
+from django.db.models import Q, QuerySet
+from django.utils.translation import gettext_lazy as _
+from rest_framework import status
+from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.serializers import BaseSerializer
+
+from common.api.generic import JMSModelViewSet
+from common.permissions import IsValidUser
+from ops.const import WorkspaceAction, WorkspaceAssetAction
+from ops.models import (
+    Workspace, WorkspaceAssetAutoApprovalRule, WorkspaceAssetGrant, WorkspaceAssetRequest,
+)
+from ops.serializers.workspace_asset import (
+    WorkspaceAssetAutoApprovalRuleSerializer, WorkspaceAssetGrantCreateSerializer,
+    WorkspaceAssetGrantSerializer, WorkspaceAssetRequestProcessSerializer, WorkspaceAssetRequestSerializer,
+)
+from ops.workspace import check_workspace_perm, get_visible_workspaces, has_workspace_perm
+from ops.workspace_asset import (
+    approve_request, cancel_request, check_request_within_permissions, reject_request, submit_request,
+)
+from orgs.mixins.api import OrgBulkModelViewSet
+from orgs.utils import current_org
+from users.models import User
+
+__all__ = [
+    'WorkspaceAssetGrantViewSet', 'WorkspaceAssetRequestViewSet', 'WorkspaceAssetAutoApprovalRuleViewSet',
+]
+
+
+def request_user(request: Request) -> User:
+    # IsValidUser has already rejected anonymous requests.
+    return cast(User, request.user)
+
+
+def check_workspace_in_current_org(workspace: Workspace) -> None:
+    if not current_org.is_root() and workspace.org_id != str(current_org.id):
+        raise ValidationError({'workspace': _('Workspace not found')})
+
+
+class WorkspaceAssetGrantViewSet(JMSModelViewSet):
+    """Asset pool of team workspaces.
+
+    Members see the pool of their workspaces. Administrators add, change
+    and revoke grants through RBAC; workspace owners may also remove them.
+    """
+    permission_classes = (IsValidUser,)
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
+    filterset_fields = ('workspace', 'asset', 'node', 'origin', 'approve_type', 'is_active')
+    search_fields = ('asset__name', 'asset__address', 'node__value', 'comment')
+
+    def get_queryset(self) -> QuerySet[WorkspaceAssetGrant]:
+        workspaces = get_visible_workspaces(request_user(self.request)).values('id')
+        return WorkspaceAssetGrant.objects \
+            .filter(workspace_id__in=workspaces) \
+            .select_related('workspace', 'asset', 'node', 'approved_by', 'approved_rule')
+
+    def get_serializer_class(self) -> type[BaseSerializer]:
+        if self.action == 'create':
+            return WorkspaceAssetGrantCreateSerializer
+        return WorkspaceAssetGrantSerializer
+
+    def require_perm(self, perm: str) -> None:
+        if not request_user(self.request).has_perm(perm):
+            raise PermissionDenied()
+
+    def perform_create(self, serializer: BaseSerializer) -> None:
+        self.require_perm('ops.add_workspaceassetgrant')
+        check_workspace_in_current_org(serializer.validated_data['workspace'])
+        serializer.save()
+
+    def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        self.perform_create(serializer)
+        data = WorkspaceAssetGrantSerializer(
+            serializer.instance, many=True, context=self.get_serializer_context(),
+        ).data
+        return Response(data, status=status.HTTP_201_CREATED)
+
+    def perform_update(self, serializer: BaseSerializer) -> None:
+        self.require_perm('ops.change_workspaceassetgrant')
+        serializer.save()
+
+    def perform_destroy(self, instance: WorkspaceAssetGrant) -> None:
+        user = request_user(self.request)
+        if not user.has_perm('ops.delete_workspaceassetgrant'):
+            check_workspace_perm(instance.workspace, user, WorkspaceAction.manage)
+        instance.delete()
+
+
+class WorkspaceAssetRequestViewSet(JMSModelViewSet):
+    """Members request assets for a team workspace; administrators process them."""
+    serializer_class = WorkspaceAssetRequestSerializer
+    permission_classes = (IsValidUser,)
+    http_method_names = ['get', 'post', 'head', 'options']
+    filterset_fields = ('workspace', 'status', 'applicant')
+    search_fields = ('applicant_display', 'reason')
+    approve_perm = 'ops.approve_workspaceassetrequest'
+
+    def get_queryset(self) -> QuerySet[WorkspaceAssetRequest]:
+        user = request_user(self.request)
+        queryset = WorkspaceAssetRequest.objects.select_related('workspace', 'applicant')
+        if user.has_perm('ops.view_workspaceassetrequest') or user.has_perm(self.approve_perm):
+            return queryset
+        workspaces = get_visible_workspaces(user).values('id')
+        return queryset.filter(Q(applicant=user) | Q(workspace_id__in=workspaces))
+
+    def get_serializer_class(self) -> type[BaseSerializer]:
+        if self.action in ('approve', 'reject'):
+            return WorkspaceAssetRequestProcessSerializer
+        return super().get_serializer_class()
+
+    def perform_create(self, serializer: BaseSerializer) -> None:
+        user = request_user(self.request)
+        data = serializer.validated_data
+        workspace: Workspace = data['workspace']
+        check_workspace_in_current_org(workspace)
+        if not has_workspace_perm(workspace, user, WorkspaceAction.edit):
+            raise PermissionDenied(_('Only owners and maintainers can request assets for the workspace'))
+        check_request_within_permissions(
+            user, data['assets'], data['accounts'], data.get('actions', WorkspaceAssetAction.execute),
+        )
+        request = serializer.save(applicant=user, applicant_display=str(user))
+        submit_request(request)
+        request.refresh_from_db()
+
+    def require_approver(self) -> User:
+        user = request_user(self.request)
+        if not user.has_perm(self.approve_perm):
+            raise PermissionDenied()
+        return user
+
+    @action(methods=['post'], detail=True)
+    def approve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        user = self.require_approver()
+        instance = self.get_object()
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        date_expired = serializer.validated_data.get('date_expired', instance.date_expired)
+        approve_request(
+            instance, user=user, date_expired=date_expired, comment=serializer.validated_data['comment'],
+        )
+        instance.refresh_from_db()
+        return Response(WorkspaceAssetRequestSerializer(instance, context=self.get_serializer_context()).data)
+
+    @action(methods=['post'], detail=True)
+    def reject(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        user = self.require_approver()
+        instance = self.get_object()
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        reject_request(instance, user, serializer.validated_data['comment'])
+        return Response(WorkspaceAssetRequestSerializer(instance, context=self.get_serializer_context()).data)
+
+    @action(methods=['post'], detail=True)
+    def cancel(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        instance = self.get_object()
+        cancel_request(instance, request_user(request))
+        return Response(WorkspaceAssetRequestSerializer(instance, context=self.get_serializer_context()).data)
+
+
+class WorkspaceAssetAutoApprovalRuleViewSet(OrgBulkModelViewSet):
+    model = WorkspaceAssetAutoApprovalRule
+    serializer_class = WorkspaceAssetAutoApprovalRuleSerializer
+    filterset_fields = ('name', 'is_active')
+    search_fields = ('name', 'comment')
+
+    def get_serializer_context(self) -> dict:
+        context = super().get_serializer_context()
+        context['org_id'] = str(current_org.id)
+        return context
