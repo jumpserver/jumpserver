@@ -259,6 +259,44 @@ class ChatApprovalTests(wf.WorkflowFixture):
                             self.assertEqual(updated['outTrackId'], str(card.pk))
                             self.assertEqual(updated['cardData']['cardParamMap']['state'], 'approved')
 
+    def test_wecom_send_failure_after_click_does_not_send_a_link(self) -> None:
+        task = self.task()
+        self.assertTrue(delivery.deliver(str(task.pk), 'wecom', [self.alice.pk]))
+        self.assertIsNotNone(delivery.claim_bot_card())
+        card = TicketChatCard.objects.get(task=task)
+        card_id = delivery.record_click('wecom', self.click(card, 'approve'), channels.fingerprint('wecom'))
+        with patch('notifications.backends.wecom.Client') as client:
+            delivery.bot_sent(card_id, False)
+            client.assert_not_called()
+        card.refresh_from_db()
+        self.assertEqual(card.message_id, card_id)
+        self.assertEqual(card.updated_state, 'pending')
+
+    def test_wecom_repeated_send_failure_sends_one_link(self) -> None:
+        task = self.task()
+        self.assertTrue(delivery.deliver(str(task.pk), 'wecom', [self.alice.pk]))
+        pending = delivery.claim_bot_card()
+        assert pending
+        with patch('notifications.backends.wecom.Client') as client:
+            delivery.bot_sent(pending[0], False)
+            delivery.bot_sent(pending[0], False)
+            client.return_value.send_text.assert_called_once()
+        self.assertEqual(TicketChatCard.objects.get(task=task).updated_state, 'failed')
+
+    def test_wecom_review_receipt_cannot_overwrite_a_final_decision(self) -> None:
+        task = self.task()
+        card = TicketChatCard.objects.create(task=task, channel='wecom', recipient='employee',
+                                             message_id='sent', updated_state='pending')
+        card_id = str(card.pk)
+        delivery.bot_updated(card_id, 'review_required')
+        card.refresh_from_db()
+        self.assertEqual(card.updated_state, 'review_required')
+        WorkflowEngine().approve(task, self.alice)
+        delivery.bot_updated(card_id, 'approved')
+        delivery.bot_updated(card_id, 'review_required')
+        card.refresh_from_db()
+        self.assertEqual(card.updated_state, 'approved')
+
     def test_wecom_click_after_missing_receipt_gets_latest_web_result(self) -> None:
         task = self.task()
         self.assertTrue(delivery.deliver(str(task.pk), 'wecom', [self.alice.pk]))
@@ -268,6 +306,7 @@ class ChatApprovalTests(wf.WorkflowFixture):
         card = TicketChatCard.objects.get(task=task)
         WorkflowEngine().reject(task, self.alice)
         self.submit(card, 'approve')
+        delivery.bot_sent(str(card.pk), True)
         card.refresh_from_db()
         self.assertEqual(card.updated_state, 'rejected')
         self.assertEqual(card.task.state, 'rejected')

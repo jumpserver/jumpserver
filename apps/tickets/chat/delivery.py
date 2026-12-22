@@ -289,11 +289,14 @@ def claim_bot_card() -> tuple[str, dict] | None:
 
 def bot_sent(card_id: str, accepted: bool) -> None:
     with tmp_to_root_org():
+        # A click can confirm delivery before the send receipt arrives.
+        sending = TicketChatCard.objects.filter(pk=card_id, message_id='', updated_state='sending')
         if accepted:
-            TicketChatCard.objects.filter(pk=card_id).update(message_id=card_id, updated_state=TaskState.pending)
+            sending.update(message_id=card_id, updated_state=TaskState.pending)
+            return
+        if not sending.update(updated_state='failed'):
             return
         card = TicketChatCard.objects.get(pk=card_id)
-        TicketChatCard.objects.filter(pk=card_id).update(updated_state='failed')
         # An explicit rejection (e.g. user has not yet contacted the bot) permits a link fallback.
         task = card.task
         if task.state == TaskState.pending and task.assignee and task.assignee.wecom_id == card.recipient:
@@ -317,4 +320,6 @@ def bot_result(card_id: str) -> tuple[dict, str] | None:
 
 
 def bot_updated(card_id: str, state: str) -> None:
-    TicketChatCard.objects.filter(pk=card_id).update(updated_state=state)
+    TicketChatCard.objects.filter(
+        pk=card_id, updated_state__in=(TaskState.pending, 'review_required'),
+    ).update(updated_state=state)
