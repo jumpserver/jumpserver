@@ -211,6 +211,27 @@ class TriggerTests(WebhookEventTestCase):
             execution.finish_task()
         self.assertEqual(self.codes(), ['job.execution.failed'])
 
+    @override_settings(SITE_URL='https://jms.example.com')
+    def test_failed_job_execution_links_to_its_workspace(self):
+        from ops.const import JobStatus
+        from ops.models import Job, JobExecution, Workspace
+        from users.models import User
+
+        user = User.objects.create(username='webhook-job-user', name='webhook-job-user', email='wj@example.com')
+        workspace = Workspace.objects.get_or_create_personal(user)
+        for job_workspace, segment in ((workspace, str(workspace.id)), (None, 'personal')):
+            job = Job.objects.create(
+                name=f'webhook-job-{segment}', instant=False, args='echo 1', module='shell', workspace=job_workspace,
+            )
+            execution = JobExecution.objects.create(job=job, status=JobStatus.failed)
+            with self.captureOnCommitCallbacks(execute=False):
+                execution.finish_task()
+            payload = WebhookDelivery.objects.get(payload__resource__id=str(execution.id)).payload
+            self.assertEqual(
+                payload['detail_url'],
+                f'https://jms.example.com/ui/#/workbench/ops/w/{segment}/executions/{execution.id}?oid={self.org.id}',
+            )
+
     def test_login_block_is_reported_once_per_lock_window(self):
         from authentication.notifications import publish_login_blocked
 
