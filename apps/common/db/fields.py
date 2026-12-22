@@ -6,6 +6,7 @@ import json
 import logging
 import operator
 import re
+from typing import Any, Protocol
 
 from django.apps import apps
 from django.core.exceptions import ValidationError
@@ -552,6 +553,11 @@ class RelatedManager:
         return queryset.filter(*args, **kwargs)
 
 
+class _RelatedObject(Protocol):
+    @property
+    def id(self) -> object: ...
+
+
 class JSONManyToManyDescriptor:
     def __init__(self, field):
         self.field = field
@@ -585,7 +591,7 @@ class JSONManyToManyDescriptor:
             value = value.value
         manager.set(value)
 
-    def is_match(self, obj, attr_rules):
+    def is_match(self, obj: _RelatedObject, attr_rules: list[dict[str, Any]]) -> bool:
         # m2m 的情况
         # 自定义的情况：比如 nodes, category
         res = True
@@ -594,7 +600,9 @@ class JSONManyToManyDescriptor:
 
         custom_q = Q()
         for rule in attr_rules:
-            value = getattr(obj, rule['name'], None) or ''
+            value = getattr(obj, rule['name'], None)
+            if value is None:
+                value = ''
             rule_value = rule.get('value', '')
             rule_match = rule.get('match', 'exact')
 
