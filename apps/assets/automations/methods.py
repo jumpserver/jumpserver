@@ -4,6 +4,9 @@ from functools import partial
 from threading import Lock
 from typing import TYPE_CHECKING
 
+from django.core.exceptions import ValidationError
+from django.utils.translation import gettext as _
+
 from common.utils.yml import yaml_load_with_i18n
 
 if TYPE_CHECKING:
@@ -54,6 +57,44 @@ def automation_params_serializer(method: dict) -> 'type[Serializer] | None':
             name = method['id'].title().replace('_', '') + 'Serializer'
             method['params_serializer'] = create_serializer_class(name, params)
         return method['params_serializer']
+
+
+def validate_automation_choices(serializer: 'Serializer', data: object) -> None:
+    """Check explicit choices without normalizing legacy parameters or applying defaults."""
+    from rest_framework import serializers
+
+    for name, field in serializer.fields.items():
+        if not isinstance(field, serializers.ChoiceField):
+            continue
+        if not isinstance(data, dict):
+            raise ValidationError(_('Invalid value.'))
+        if name not in data:
+            continue
+        try:
+            field.run_validation(data[name])
+        except serializers.ValidationError:
+            # Inventory errors are logged. Do not echo the supplied value.
+            raise ValidationError(_('Invalid choice: {}').format(name)) from None
+
+
+def validate_automation_params(value: object) -> None:
+    """Validate per-method overrides submitted through automation JSON fields."""
+    from rest_framework import serializers
+
+    from assets.const import AllTypes
+
+    if not isinstance(value, dict) or not value:
+        return
+    for method in AllTypes.get_automation_methods():
+        method_id = method['id']
+        if method_id not in value:
+            continue
+        serializer = automation_params_serializer(method)
+        if serializer is not None:
+            try:
+                validate_automation_choices(serializer(), value[method_id])
+            except ValidationError as exc:
+                raise serializers.ValidationError({method_id: exc.messages}) from exc
 
 
 def get_platform_automation_methods(path: str | os.PathLike[str], lang: str | None = None) -> list[dict]:

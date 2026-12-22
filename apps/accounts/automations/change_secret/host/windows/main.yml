@@ -1,13 +1,6 @@
 - hosts: demo
   gather_facts: no
   tasks:
-    - name: Reject invalid password expiration settings before modifying the account
-      ansible.builtin.fail:
-        msg: "Invalid password_expiration. Expected keep, policy or never."
-      when:
-        - account.secret_type == "password"
-        - params.password_expiration | default('keep') not in ['keep', 'policy', 'never']
-
     - name: Change password
       ansible.windows.win_user:
         fullname: "{{ account.username}}"
