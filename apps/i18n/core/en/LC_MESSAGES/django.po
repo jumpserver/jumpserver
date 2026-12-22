@@ -24393,3 +24393,15 @@ msgstr "You cannot read this template"
 #: ops/serializers/library.py
 msgid "Name in the workspace. Defaults to the template name."
 msgstr "Name in the workspace. Defaults to the template name."
+
+#: ops/serializers/workspace.py
+msgid "My actions"
+msgstr "My actions"
+
+#: ops/serializers/workspace.py
+msgid "Workspace actions the current user may perform"
+msgstr "Workspace actions the current user may perform"
+
+#: ops/serializers/workspace.py
+msgid "Can run quick jobs"
+msgstr "Can run quick jobs"

@@ -24986,3 +24986,15 @@ msgstr "No puede leer esta plantilla"
 #: ops/serializers/library.py
 msgid "Name in the workspace. Defaults to the template name."
 msgstr "Nombre en el espacio de trabajo. Por defecto, el nombre de la plantilla."
+
+#: ops/serializers/workspace.py
+msgid "My actions"
+msgstr "Mis acciones"
+
+#: ops/serializers/workspace.py
+msgid "Workspace actions the current user may perform"
+msgstr "Acciones del espacio de trabajo que puede realizar el usuario actual"
+
+#: ops/serializers/workspace.py
+msgid "Can run quick jobs"
+msgstr "Puede ejecutar trabajos rápidos"

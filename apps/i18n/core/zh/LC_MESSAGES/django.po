@@ -23862,3 +23862,15 @@ msgstr "你没有查看该模板的权限"
 #: ops/serializers/library.py
 msgid "Name in the workspace. Defaults to the template name."
 msgstr "在工作空间中的名称，默认使用模板名称。"
+
+#: ops/serializers/workspace.py
+msgid "My actions"
+msgstr "我的操作权限"
+
+#: ops/serializers/workspace.py
+msgid "Workspace actions the current user may perform"
+msgstr "当前用户在工作空间中可以执行的操作"
+
+#: ops/serializers/workspace.py
+msgid "Can run quick jobs"
+msgstr "可以快速执行"

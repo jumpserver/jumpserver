@@ -25067,3 +25067,15 @@ msgstr "Vous ne pouvez pas lire ce modèle"
 #: ops/serializers/library.py
 msgid "Name in the workspace. Defaults to the template name."
 msgstr "Nom dans l'espace de travail. Par défaut, le nom du modèle."
+
+#: ops/serializers/workspace.py
+msgid "My actions"
+msgstr "Mes actions"
+
+#: ops/serializers/workspace.py
+msgid "Workspace actions the current user may perform"
+msgstr "Actions de l'espace de travail que l'utilisateur actuel peut effectuer"
+
+#: ops/serializers/workspace.py
+msgid "Can run quick jobs"
+msgstr "Peut exécuter des tâches rapides"

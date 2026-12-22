@@ -5,9 +5,9 @@ from rest_framework import serializers
 
 from common.serializers.fields import LabeledChoiceField, ObjectRelatedField
 from common.serializers.mixin import CommonModelSerializer
-from ops.const import WorkspaceRole, WorkspaceType
+from ops.const import WorkspaceAction, WorkspaceRole, WorkspaceType
 from ops.models import Workspace, WorkspaceMember
-from ops.workspace import get_workspace_role
+from ops.workspace import can_quick_run, get_workspace_role, has_workspace_perm
 from orgs.models import Organization
 from users.models import User, UserGroup
 
@@ -36,6 +36,10 @@ class WorkspaceSettingsSerializer(serializers.Serializer):
 class WorkspaceSerializer(CommonModelSerializer):
     type = LabeledChoiceField(choices=WorkspaceType.choices, read_only=True, label=_('Type'))
     my_role = serializers.SerializerMethodField(label=_('My role'))
+    my_actions = serializers.SerializerMethodField(
+        label=_('My actions'), help_text=_('Workspace actions the current user may perform'),
+    )
+    can_quick_run = serializers.SerializerMethodField(label=_('Can run quick jobs'))
     members_amount = serializers.IntegerField(source='members.count', read_only=True, label=_('Members amount'))
     owners = ObjectRelatedField(
         queryset=User.objects, many=True, required=False, write_only=True, label=_('Owners'),
@@ -53,12 +57,12 @@ class WorkspaceSerializer(CommonModelSerializer):
         model = Workspace
         fields_mini = ['id', 'name', 'type']
         fields_small = fields_mini + [
-            'org_id', 'org_name', 'is_active', 'my_role', 'members_amount', 'comment',
+            'org_id', 'org_name', 'is_active', 'my_role', 'my_actions', 'can_quick_run', 'members_amount', 'comment',
             'date_created', 'date_updated', 'created_by',
         ]
         fields = fields_small + ['asset_approvers', 'owners', 'settings']
         read_only_fields = [
-            'type', 'org_id', 'org_name', 'my_role', 'members_amount',
+            'type', 'org_id', 'org_name', 'my_role', 'my_actions', 'can_quick_run', 'members_amount',
             'date_created', 'date_updated', 'created_by',
         ]
 
@@ -70,6 +74,16 @@ class WorkspaceSerializer(CommonModelSerializer):
         if not role:
             return None
         return {'value': role, 'label': str(WorkspaceRole(role).label)}
+
+    def get_my_actions(self, obj: Workspace) -> list[str]:
+        request = self.context.get('request')
+        if not request:
+            return []
+        return [action for action in WorkspaceAction.values if has_workspace_perm(obj, request.user, action)]
+
+    def get_can_quick_run(self, obj: Workspace) -> bool:
+        request = self.context.get('request')
+        return bool(request) and can_quick_run(obj, request.user)
 
     def validate_name(self, name: str) -> str:
         org_id = self.instance.org_id if self.instance else self.context.get('org_id', '')

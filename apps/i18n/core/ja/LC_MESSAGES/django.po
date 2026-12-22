@@ -24388,3 +24388,15 @@ msgstr "このテンプレートを閲覧する権限がありません"
 #: ops/serializers/library.py
 msgid "Name in the workspace. Defaults to the template name."
 msgstr "ワークスペース内での名前。既定はテンプレート名です。"
+
+#: ops/serializers/workspace.py
+msgid "My actions"
+msgstr "自分の操作権限"
+
+#: ops/serializers/workspace.py
+msgid "Workspace actions the current user may perform"
+msgstr "現在のユーザーがワークスペースで実行できる操作"
+
+#: ops/serializers/workspace.py
+msgid "Can run quick jobs"
+msgstr "クイック実行可能"

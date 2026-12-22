@@ -24739,3 +24739,15 @@ msgstr "У вас нет доступа к этому шаблону"
 #: ops/serializers/library.py
 msgid "Name in the workspace. Defaults to the template name."
 msgstr "Имя в рабочем пространстве. По умолчанию — имя шаблона."
+
+#: ops/serializers/workspace.py
+msgid "My actions"
+msgstr "Мои действия"
+
+#: ops/serializers/workspace.py
+msgid "Workspace actions the current user may perform"
+msgstr "Действия в рабочем пространстве, доступные текущему пользователю"
+
+#: ops/serializers/workspace.py
+msgid "Can run quick jobs"
+msgstr "Может выполнять быстрый запуск"

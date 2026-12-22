@@ -193,6 +193,33 @@ class MyWorkspaceApiTests(WorkspaceTestCase):
         response = self.client.get(f'{self.url}current/', HTTP_X_JMS_WORKSPACE=str(self.team.id))
         self.assertEqual(response.json()['id'], str(self.team.id))
 
+    def test_list_reports_my_actions(self) -> None:
+        self.login(self.bob)
+        team = next(w for w in self.client.get(self.url).json() if w['name'] == 'SRE')
+        self.assertEqual(sorted(team['my_actions']), ['run', 'view'])
+        self.assertFalse(team['can_quick_run'])
+
+        self.team.settings = {'allow_operator_quick_run': True}
+        self.team.save()
+        team = next(w for w in self.client.get(self.url).json() if w['name'] == 'SRE')
+        self.assertTrue(team['can_quick_run'])
+
+    def test_owner_lists_member_candidates_of_the_org(self) -> None:
+        group = UserGroup.objects.create(name='ws-ops-group', org_id=self.org.id)
+        url = f'{self.url}{self.team.id}/member-candidates/'
+
+        self.login(self.bob)
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+        self.login(self.alice)
+        response = self.client.get(url, {'search': 'ws-'})
+        self.assertEqual(response.status_code, 200, response.content)
+        usernames = {u['username'] for u in response.json()}
+        self.assertIn('ws-carol', usernames)
+        self.assertNotIn('ws-outsider', usernames)
+        groups = self.client.get(url, {'type': 'user_group', 'search': 'ops-group'}).json()
+        self.assertEqual(groups, [{'id': str(group.id), 'name': 'ws-ops-group'}])
+
     def test_current_hides_unjoined_workspace(self) -> None:
         self.login(self.carol)
 

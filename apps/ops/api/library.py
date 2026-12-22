@@ -50,7 +50,7 @@ class LibraryItemViewSet(
     def check_permissions(self, request: Request) -> None:
         super().check_permissions(request)
         perm = WRITE_PERMS.get(self.action or '')
-        if perm and not request.user.has_perm(perm):
+        if perm and not cast(User, request.user).has_perm(perm):
             self.permission_denied(request)
 
     def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:

@@ -24550,3 +24550,15 @@ msgstr "Bạn không thể xem mẫu này"
 #: ops/serializers/library.py
 msgid "Name in the workspace. Defaults to the template name."
 msgstr "Tên trong không gian làm việc. Mặc định là tên mẫu."
+
+#: ops/serializers/workspace.py
+msgid "My actions"
+msgstr "Thao tác của tôi"
+
+#: ops/serializers/workspace.py
+msgid "Workspace actions the current user may perform"
+msgstr "Các thao tác trong không gian làm việc mà người dùng hiện tại có thể thực hiện"
+
+#: ops/serializers/workspace.py
+msgid "Can run quick jobs"
+msgstr "Có thể chạy tác vụ nhanh"

@@ -74,7 +74,7 @@ class LibraryAPITests(LibraryTestCase):
         self.assertEqual(response.status_code, 201, response.data)
         adhoc = AdHoc.objects.get(id=response.data['id'])
         self.assertEqual((adhoc.workspace, adhoc.creator, adhoc.args), (self.team, self.bob, 'uptime'))
-        self.assertEqual(list(adhoc.variable.values_list('var_name', flat=True)), ['n'])
+        self.assertEqual(list(Variable.objects.filter(adhoc=adhoc).values_list('var_name', flat=True)), ['n'])
         self.assertEqual(LibraryItem.objects.get(id=item.id).copies, 1)
 
         self.assertEqual(self.client.post(copy_url, {}, format='json').status_code, 400)

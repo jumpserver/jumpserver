@@ -24142,3 +24142,15 @@ msgstr "이 템플릿을 볼 권한이 없습니다"
 #: ops/serializers/library.py
 msgid "Name in the workspace. Defaults to the template name."
 msgstr "워크스페이스에서 사용할 이름입니다. 기본값은 템플릿 이름입니다."
+
+#: ops/serializers/workspace.py
+msgid "My actions"
+msgstr "내 작업 권한"
+
+#: ops/serializers/workspace.py
+msgid "Workspace actions the current user may perform"
+msgstr "현재 사용자가 워크스페이스에서 수행할 수 있는 작업"
+
+#: ops/serializers/workspace.py
+msgid "Can run quick jobs"
+msgstr "빠른 실행 가능"

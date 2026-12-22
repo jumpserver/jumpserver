@@ -1,6 +1,7 @@
 from typing import cast
 
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
+from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -13,8 +14,9 @@ from ops.const import WorkspaceAction, WorkspaceRole
 from ops.models import Workspace, WorkspaceMember
 from ops.serializers.workspace import WorkspaceMemberSerializer, WorkspaceSerializer
 from ops.workspace import check_workspace_perm, get_request_workspace, get_visible_workspaces
-from orgs.utils import current_org
-from users.models import User
+from orgs.models import Organization
+from orgs.utils import current_org, tmp_to_org
+from users.models import User, UserGroup
 
 __all__ = ['WorkspaceViewSet', 'MyWorkspaceViewSet', 'WorkspaceMemberViewSet']
 
@@ -99,6 +101,33 @@ class MyWorkspaceViewSet(JMSModelViewSet):
     def perform_destroy(self, instance: Workspace) -> None:
         self.check_manageable(instance)
         instance.delete()
+
+    @action(methods=['get'], detail=True, url_path='member-candidates')
+    def member_candidates(self, request: Request, *args, **kwargs) -> Response:
+        """Users or user groups of the workspace organization, for owners adding members.
+
+        `?type=user_group` lists groups; `?search=` filters by name. At most 20 results.
+        """
+        # Not get_object(): list filters (e.g. ?search=) must not apply to the workspace lookup.
+        workspace = get_object_or_404(self.get_queryset(), pk=kwargs['pk'])
+        self.check_manageable(workspace)
+        org = Organization.get_instance(workspace.org_id)
+        if org is None:
+            return Response([])
+        search = request.query_params.get('search', '').strip()
+        if request.query_params.get('type') == 'user_group':
+            with tmp_to_org(org):
+                groups = UserGroup.objects.filter(org_id=org.id)
+                if search:
+                    groups = groups.filter(name__icontains=search)
+                data = [{'id': str(g.id), 'name': g.name} for g in groups.order_by('name')[:20]]
+            return Response(data)
+        users = org.get_members().filter(is_active=True)
+        if search:
+            users = users.filter(Q(name__icontains=search) | Q(username__icontains=search))
+        return Response([
+            {'id': str(u.id), 'name': u.name, 'username': u.username} for u in users.order_by('name')[:20]
+        ])
 
     @action(methods=['get'], detail=False, url_path='current')
     def current(self, request: Request, *args, **kwargs) -> Response:
