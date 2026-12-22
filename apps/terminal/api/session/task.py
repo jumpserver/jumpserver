@@ -10,6 +10,7 @@ from rest_framework.views import APIView, Response
 from common.api import JMSBulkModelViewSet
 from common.const.http import POST
 from common.utils import get_object_or_none
+from notifications.webhooks import triggers
 from orgs.utils import tmp_to_root_org
 from terminal import serializers
 from terminal.const import TaskNameType
@@ -74,6 +75,8 @@ def create_sessions_tasks(session_ids, user, task_name=TaskNameType.kill_session
                     'created_by': str(user)
                 }
             )
+            if task_name == TaskNameType.kill_session:
+                triggers.session_terminated(session, user)
     return validated_session
 
 

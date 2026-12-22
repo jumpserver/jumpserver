@@ -9,4 +9,6 @@ class NotificationsConfig(AppConfig):
     def ready(self):
         from . import signal_handlers  # noqa
         from . import notifications  # noqa
+        from . import tasks  # noqa
+        from .webhooks import catalog  # noqa
         super().ready()

@@ -13,6 +13,7 @@ from django.utils.translation import gettext, gettext_lazy as _
 
 from common.const.crontab import CRONTAB_AT_AM_TEN
 from common.utils import get_logger
+from notifications.webhooks import triggers
 from common.utils.timezone import dt_parser, local_now
 from ops.celery.decorator import register_as_period_task
 from ops.celery.task_logging import TaskLog
@@ -70,6 +71,7 @@ def check_asset_permission_will_expired():
                 log.skip(gettext('The permission is outside the reminder window.'))
                 continue
             log.processed += 1
+            triggers.permission_expiring(asset_perm, remain_days)
 
             org = asset_perm.org
             # 资产授权按照组织分类

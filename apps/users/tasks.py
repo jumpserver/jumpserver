@@ -13,6 +13,7 @@ from django.utils.translation import gettext, gettext_lazy as _, gettext_noop
 from audits.const import ActivityChoices
 from common.const.crontab import CRONTAB_AT_AM_TEN, CRONTAB_AT_PM_TWO
 from common.utils import get_logger
+from notifications.webhooks import triggers
 from ops.celery.decorator import after_app_ready_start, register_as_period_task
 from ops.celery.task_logging import TaskLog
 from ops.celery.utils import create_or_update_celery_periodic_tasks
@@ -110,6 +111,7 @@ def check_password_expired():
         })
 
         PasswordExpirationReminderMsg(user).publish_async()
+        triggers.password_expiring(user)
         notified += 1
     logger.info(gettext(
         'Users checked: %(checked)s; reminders queued: %(notified)s; '

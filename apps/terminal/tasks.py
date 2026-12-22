@@ -16,6 +16,7 @@ from django.utils.text import format_lazy
 from django.utils.translation import gettext, gettext_lazy as _
 
 from common.storage.replay import ReplayStorageHandler
+from notifications.webhooks import triggers
 from ops.celery.decorator import (
     register_as_period_task, after_app_ready_start, cancellable_task)
 from ops.celery.task_logging import TaskLog
@@ -102,6 +103,7 @@ def clean_orphan_session() -> None:
                 session.is_finished = True
                 session.date_end = timezone.now()
                 session.save()
+                triggers.session_finished(session)
                 finished += 1
     logger.info(gettext(
         'Sessions checked: %(checked)s; marked finished: %(finished)s; '
@@ -315,6 +317,7 @@ def run_applet_host_deployment_uninstall_applet(self, ids, applet_id):
 def check_command_replay_storage_connectivity():
     with TaskLog(logger, gettext('Check command replay storage connectivity')) as log:
         errors = []
+        failed_storages = []
         replays = ReplayStorage.objects.exclude(
             type__in=[ReplayStorageType.server, ReplayStorageType.null]
         )
@@ -338,6 +341,7 @@ def check_command_replay_storage_connectivity():
             logger.warning(gettext('Storage check failed: %(name)s (%(type)s).'), {
                 'name': instance.name, 'type': instance.get_type_display(),
             })
+            failed_storages.append((instance, msg or _("Test failure: Account invalid")))
             errors.append({
                 'msg': msg or _("Test failure: Account invalid"),
                 'type': instance.get_type_display(),
@@ -348,4 +352,6 @@ def check_command_replay_storage_connectivity():
             return
 
         StorageConnectivityMessage(errors).publish_async()
+        for storage, error in failed_storages:
+            triggers.storage_connectivity_failed(storage, error)
         log.metric(gettext('Alert notifications queued'), 1)

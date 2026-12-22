@@ -11,6 +11,8 @@ router.register('system-msg-subscription', api.SystemMsgSubscriptionViewSet, 'sy
 router.register('user-msg-subscription', api.UserMsgSubscriptionViewSet, 'user-msg-subscription')
 router.register('site-messages', api.SiteMessageViewSet, 'site-message')
 router.register('templates', api.TemplateViewSet, 'template')
+router.register('webhooks', api.WebhookViewSet, 'webhook')
+router.register('webhook-deliveries', api.WebhookDeliveryViewSet, 'webhook-delivery')
 urlpatterns = [
     path('backends/', api.BackendListView.as_view(), name='backends'),
 ]
