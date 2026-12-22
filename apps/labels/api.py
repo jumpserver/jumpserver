@@ -232,7 +232,7 @@ class LabeledResourceViewSet(OrgBulkModelViewSet):
     }
     ordering_fields = ('res_type', 'date_created')
 
-    def filter_search(self, queryset):
+    def filter_search(self, queryset: QuerySet) -> QuerySet:
         keyword = self.request.query_params.get('search')
         if not keyword:
             return queryset
@@ -240,8 +240,9 @@ class LabeledResourceViewSet(OrgBulkModelViewSet):
         matched = []
         offset = 0
         limit = 10000
+        scanned = queryset.select_related('res_type').prefetch_related('resource')
         while True:
-            page = queryset[offset:offset + limit]
+            page = scanned[offset:offset + limit]
             if not page:
                 break
             offset += limit

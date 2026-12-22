@@ -2,7 +2,9 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from django.contrib.contenttypes.models import ContentType
+from django.db import connection
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APITestCase
 
 from assets.models import Asset, Platform
@@ -164,6 +166,51 @@ class LabelBindingTests(APITestCase):
                 response = self.client.patch(self.binding_url, {'res_id': resource_id}, format='json')
                 self.assertEqual(response.status_code, 400, response.content)
         self.assert_bound(self.first, self.second)
+
+    def bind_assets(self, count: int, start: int) -> None:
+        with tmp_to_org(Organization.default()):
+            assets = Asset.objects.bulk_create([
+                Asset(
+                    name=f'server-{i}', address=f'192.0.2.{i}', platform=self.platform, is_active=False,
+                )
+                for i in range(start, start + count)
+            ])
+            LabeledResource.objects.bulk_create([
+                LabeledResource(
+                    label=self.label, res_type=self.res_type, res_id=str(asset.pk), org_id=self.label.org_id,
+                )
+                for asset in assets
+            ])
+
+    def capture_binding_queries(self, params: dict[str, str]) -> tuple[dict, int]:
+        with CaptureQueriesContext(connection) as captured:
+            response = self.client.get(self.bindings_url, params)
+        asset_queries = sum(1 for query in captured.captured_queries if 'FROM "assets_asset"' in query['sql'])
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json(), asset_queries
+
+    def test_list_resource_queries_stay_constant_as_bindings_grow(self) -> None:
+        params = {'label': str(self.label.pk), 'limit': '100'}
+        self.client.get(self.bindings_url, params)
+        payload, baseline = self.capture_binding_queries(params)
+        self.assertEqual(len(payload['results']), 1)
+        self.assertEqual(payload['results'][0]['resource'], 'server-1(192.0.2.1)')
+
+        self.bind_assets(10, start=3)
+        payload, grown = self.capture_binding_queries(params)
+        self.assertEqual(len(payload['results']), 11)
+        self.assertEqual(grown, baseline)
+
+    def test_search_resource_queries_stay_constant_as_bindings_grow(self) -> None:
+        params = {'label': str(self.label.pk), 'limit': '100', 'search': 'server-'}
+        self.client.get(self.bindings_url, params)
+        payload, baseline = self.capture_binding_queries(params)
+        self.assertEqual(payload['count'], 1)
+
+        self.bind_assets(10, start=3)
+        payload, grown = self.capture_binding_queries(params)
+        self.assertEqual(payload['count'], 11)
+        self.assertEqual(grown, baseline)
 
     def test_list_and_delete_selected_bindings(self) -> None:
         keep = LabeledResource.objects.create(label=self.label, res_type=self.res_type, res_id=self.second)
