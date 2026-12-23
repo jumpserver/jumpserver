@@ -25165,3 +25165,147 @@ msgstr "割り当て"
 #: ops/serializers/job.py
 msgid "The credentials and variable sets the run used: ids, names and kinds"
 msgstr "この実行で使用した認証情報と変数セット（ID、名前、種類）"
+
+#: ops/targets.py
+msgid "Enter a list"
+msgstr "リストを入力してください"
+
+#: ops/targets.py
+msgid "Invalid group"
+msgstr "無効なグループです"
+
+#: ops/targets.py
+msgid "Use letters, digits and underscores, starting with a letter or underscore (at most 64)"
+msgstr "英字、数字、アンダースコアのみ使用でき、英字またはアンダースコアで始めてください（64 文字以内）"
+
+#: ops/targets.py
+msgid "Unknown selector keys: {keys}"
+msgstr "不明なセレクターのキー: {keys}"
+
+#: ops/targets.py
+msgid "Invalid targets"
+msgstr "無効なターゲットです"
+
+#: ops/targets.py
+msgid "Unknown keys: {keys}"
+msgstr "不明なキー: {keys}"
+
+#: ops/targets.py
+msgid "Add at most {count} groups"
+msgstr "グループは最大 {count} 個まで追加できます"
+
+#: ops/targets.py
+msgid "The asset is inactive"
+msgstr "資産は無効です"
+
+#: ops/targets.py
+msgid "Invalid id: {id}"
+msgstr "無効な ID: {id}"
+
+#: ops/targets.py
+msgid "{name} is a group of Ansible"
+msgstr "{name} は Ansible の組み込みグループです"
+
+#: ops/targets.py
+msgid "Reference at most {count} assets, nodes, labels and platforms"
+msgstr "参照できる資産、ノード、タグ、プラットフォームは合計 {count} 個までです"
+
+#: ops/targets.py
+msgid "{name} is used twice"
+msgstr "{name} が重複しています"
+
+#: ops/targets.py
+msgid "{kind} not found: {ids}"
+msgstr "{kind}が見つかりません: {ids}"
+
+#: ops/serializers/inventory.py
+msgid "{assets, nodes, groups: [{name, assets, nodes, selector: {nodes, labels, platforms}, vars}], vars}; assets and nodes at the top are ungrouped hosts"
+msgstr "{assets, nodes, groups: [{name, assets, nodes, selector: {nodes, labels, platforms}, vars}], vars}。最上位の assets と nodes はグループに属さないホストです"
+
+#: ops/serializers/inventory.py
+msgid "Definition"
+msgstr "定義"
+
+#: ops/serializers/inventory.py
+msgid "Counts of the definition"
+msgstr "定義に含まれる項目の数"
+
+#: ops/serializers/inventory.py
+msgid "References"
+msgstr "参照"
+
+#: ops/serializers/inventory.py
+msgid "Names of the assets, nodes, tags and platforms the definition references, by id (detail only)"
+msgstr "定義が参照する資産、ノード、タグ、プラットフォームの名前（ID ごと、詳細のみ）"
+
+#: ops/serializers/inventory.py
+msgid "Inline targets"
+msgstr "インラインターゲット"
+
+#: ops/serializers/inventory.py
+msgid "Inventory"
+msgstr "インベントリ"
+
+#: ops/serializers/inventory.py
+msgid "Inventory revision"
+msgstr "インベントリのバージョン"
+
+#: ops/serializers/inventory.py
+msgid "`draft`, `latest` (the default) or a version number"
+msgstr "`draft`、`latest`（既定）またはバージョン番号"
+
+#: ops/serializers/inventory.py
+msgid "The inventory is not in this workspace"
+msgstr "インベントリはこのワークスペースにありません"
+
+#: ops/models/job.py
+msgid "Target groups"
+msgstr "ターゲットグループ"
+
+#: ops/models/job.py
+msgid "Target vars"
+msgstr "ターゲット変数"
+
+#: ops/models/job.py
+msgid "The inventory of the job no longer exists"
+msgstr "ジョブのインベントリはもう存在しません"
+
+#: ops/models/job.py
+msgid "Target groups give {name} different values; an ad hoc command needs one value for every host. Use a playbook, or a parameter"
+msgstr "ターゲットグループによって {name} の値が異なります。アドホックコマンドではすべてのホストで同じ値が必要です。Playbook かパラメーターを使用してください"
+
+#: ops/serializers/job.py
+msgid "An inventory of the workspace; templates with one have no inline targets"
+msgstr "ワークスペースのインベントリ。インベントリを使うテンプレートにはインラインターゲットを設定できません"
+
+#: ops/serializers/job.py
+msgid "Inline targets: {assets, nodes, groups, vars} (see inventories); assets and nodes are the same as the assets and nodes fields"
+msgstr "インラインターゲット: {assets, nodes, groups, vars}（インベントリと同じ形式）。assets と nodes は assets、nodes フィールドと同じです"
+
+#: ops/serializers/job.py
+msgid "Target references"
+msgstr "ターゲットの参照"
+
+#: ops/serializers/job.py
+msgid "Names of the assets, nodes, tags and platforms the inline targets reference (detail only)"
+msgstr "インラインターゲットが参照する資産、ノード、タグ、プラットフォームの名前（詳細のみ）"
+
+#: ops/serializers/job.py
+msgid "Quick commands and file transfers run on assets and nodes, without inventories, groups or vars"
+msgstr "クイックコマンドとファイル転送は資産とノードで実行し、インベントリ、グループ、変数は使用できません"
+
+#: ops/serializers/job.py
+msgid "Use an inventory or inline targets, not both; clear the assets, nodes, groups and vars first"
+msgstr "インベントリとインラインターゲットはどちらか一方のみ使用できます。先に資産、ノード、グループ、変数をクリアしてください"
+
+#: ops/serializers/job.py
+msgid "Choose an inventory first"
+msgstr "先にインベントリを選択してください"
+
+#: ops/credentials.py
+msgid "The extra var {name} of credential {credential} is also a parameter, a variable set variable or a target variable; rename one of them"
+msgstr "認証情報 {credential} の extra var {name} がパラメーター、変数セットの変数、またはターゲット変数と同名です。どちらかの名前を変更してください"
+
+#: ops/run_options.py
+msgid "Only run on the job hosts whose name or address matches, or on target groups (@web); * and ? are wildcards"
+msgstr "名前またはアドレスが一致するジョブホスト、またはターゲットグループ（@web）でのみ実行します。* と ? はワイルドカードです"

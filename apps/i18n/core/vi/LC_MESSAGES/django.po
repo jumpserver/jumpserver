@@ -25327,3 +25327,147 @@ msgstr "Liên kết"
 #: ops/serializers/job.py
 msgid "The credentials and variable sets the run used: ids, names and kinds"
 msgstr "Thông tin xác thực và bộ biến mà lần chạy đã dùng: ID, tên và loại"
+
+#: ops/targets.py
+msgid "Enter a list"
+msgstr "Nhập một danh sách"
+
+#: ops/targets.py
+msgid "Invalid group"
+msgstr "Nhóm không hợp lệ"
+
+#: ops/targets.py
+msgid "Use letters, digits and underscores, starting with a letter or underscore (at most 64)"
+msgstr "Dùng chữ cái, chữ số và dấu gạch dưới, bắt đầu bằng chữ cái hoặc dấu gạch dưới (tối đa 64)"
+
+#: ops/targets.py
+msgid "Unknown selector keys: {keys}"
+msgstr "Khóa bộ chọn không xác định: {keys}"
+
+#: ops/targets.py
+msgid "Invalid targets"
+msgstr "Mục tiêu không hợp lệ"
+
+#: ops/targets.py
+msgid "Unknown keys: {keys}"
+msgstr "Khóa không xác định: {keys}"
+
+#: ops/targets.py
+msgid "Add at most {count} groups"
+msgstr "Thêm tối đa {count} nhóm"
+
+#: ops/targets.py
+msgid "The asset is inactive"
+msgstr "Tài sản đang bị vô hiệu hóa"
+
+#: ops/targets.py
+msgid "Invalid id: {id}"
+msgstr "ID không hợp lệ: {id}"
+
+#: ops/targets.py
+msgid "{name} is a group of Ansible"
+msgstr "{name} là nhóm có sẵn của Ansible"
+
+#: ops/targets.py
+msgid "Reference at most {count} assets, nodes, labels and platforms"
+msgstr "Tham chiếu tối đa {count} tài sản, nút, thẻ và nền tảng"
+
+#: ops/targets.py
+msgid "{name} is used twice"
+msgstr "{name} bị dùng hai lần"
+
+#: ops/targets.py
+msgid "{kind} not found: {ids}"
+msgstr "Không tìm thấy {kind}: {ids}"
+
+#: ops/serializers/inventory.py
+msgid "{assets, nodes, groups: [{name, assets, nodes, selector: {nodes, labels, platforms}, vars}], vars}; assets and nodes at the top are ungrouped hosts"
+msgstr "{assets, nodes, groups: [{name, assets, nodes, selector: {nodes, labels, platforms}, vars}], vars}; assets và nodes ở cấp trên cùng là các máy chủ không thuộc nhóm"
+
+#: ops/serializers/inventory.py
+msgid "Definition"
+msgstr "Định nghĩa"
+
+#: ops/serializers/inventory.py
+msgid "Counts of the definition"
+msgstr "Số lượng các mục trong định nghĩa"
+
+#: ops/serializers/inventory.py
+msgid "References"
+msgstr "Tham chiếu"
+
+#: ops/serializers/inventory.py
+msgid "Names of the assets, nodes, tags and platforms the definition references, by id (detail only)"
+msgstr "Tên của tài sản, nút, thẻ và nền tảng mà định nghĩa tham chiếu, theo ID (chỉ ở chi tiết)"
+
+#: ops/serializers/inventory.py
+msgid "Inline targets"
+msgstr "Mục tiêu nội tuyến"
+
+#: ops/serializers/inventory.py
+msgid "Inventory"
+msgstr "Danh mục mục tiêu"
+
+#: ops/serializers/inventory.py
+msgid "Inventory revision"
+msgstr "Phiên bản danh mục mục tiêu"
+
+#: ops/serializers/inventory.py
+msgid "`draft`, `latest` (the default) or a version number"
+msgstr "`draft`, `latest` (mặc định) hoặc số phiên bản"
+
+#: ops/serializers/inventory.py
+msgid "The inventory is not in this workspace"
+msgstr "Danh mục mục tiêu không thuộc không gian làm việc này"
+
+#: ops/models/job.py
+msgid "Target groups"
+msgstr "Nhóm mục tiêu"
+
+#: ops/models/job.py
+msgid "Target vars"
+msgstr "Biến mục tiêu"
+
+#: ops/models/job.py
+msgid "The inventory of the job no longer exists"
+msgstr "Danh mục mục tiêu của tác vụ không còn tồn tại"
+
+#: ops/models/job.py
+msgid "Target groups give {name} different values; an ad hoc command needs one value for every host. Use a playbook, or a parameter"
+msgstr "Các nhóm mục tiêu đặt giá trị khác nhau cho {name}; lệnh ad hoc cần một giá trị cho mọi máy chủ. Hãy dùng playbook hoặc tham số"
+
+#: ops/serializers/job.py
+msgid "An inventory of the workspace; templates with one have no inline targets"
+msgstr "Một danh mục mục tiêu của không gian làm việc; mẫu dùng danh mục thì không có mục tiêu nội tuyến"
+
+#: ops/serializers/job.py
+msgid "Inline targets: {assets, nodes, groups, vars} (see inventories); assets and nodes are the same as the assets and nodes fields"
+msgstr "Mục tiêu nội tuyến: {assets, nodes, groups, vars} (giống danh mục mục tiêu); assets và nodes chính là các trường assets và nodes"
+
+#: ops/serializers/job.py
+msgid "Target references"
+msgstr "Tham chiếu mục tiêu"
+
+#: ops/serializers/job.py
+msgid "Names of the assets, nodes, tags and platforms the inline targets reference (detail only)"
+msgstr "Tên của tài sản, nút, thẻ và nền tảng mà mục tiêu nội tuyến tham chiếu (chỉ ở chi tiết)"
+
+#: ops/serializers/job.py
+msgid "Quick commands and file transfers run on assets and nodes, without inventories, groups or vars"
+msgstr "Lệnh nhanh và truyền tệp chạy trên tài sản và nút, không dùng danh mục mục tiêu, nhóm hay biến"
+
+#: ops/serializers/job.py
+msgid "Use an inventory or inline targets, not both; clear the assets, nodes, groups and vars first"
+msgstr "Chỉ dùng danh mục mục tiêu hoặc mục tiêu nội tuyến; hãy xóa tài sản, nút, nhóm và biến trước"
+
+#: ops/serializers/job.py
+msgid "Choose an inventory first"
+msgstr "Hãy chọn danh mục mục tiêu trước"
+
+#: ops/credentials.py
+msgid "The extra var {name} of credential {credential} is also a parameter, a variable set variable or a target variable; rename one of them"
+msgstr "Extra var {name} của thông tin xác thực {credential} trùng tên với một tham số, biến của bộ biến hoặc biến mục tiêu; hãy đổi tên một trong số đó"
+
+#: ops/run_options.py
+msgid "Only run on the job hosts whose name or address matches, or on target groups (@web); * and ? are wildcards"
+msgstr "Chỉ chạy trên các máy chủ của tác vụ có tên hoặc địa chỉ khớp, hoặc trên nhóm mục tiêu (@web); * và ? là ký tự đại diện"

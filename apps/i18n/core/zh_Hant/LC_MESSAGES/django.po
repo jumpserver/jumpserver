@@ -24472,3 +24472,147 @@ msgstr "綁定資源"
 #: ops/serializers/job.py
 msgid "The credentials and variable sets the run used: ids, names and kinds"
 msgstr "本次執行使用的憑據和變數組：ID、名稱和類型"
+
+#: ops/targets.py
+msgid "Enter a list"
+msgstr "請輸入清單"
+
+#: ops/targets.py
+msgid "Invalid group"
+msgstr "無效的分組"
+
+#: ops/targets.py
+msgid "Use letters, digits and underscores, starting with a letter or underscore (at most 64)"
+msgstr "只能使用字母、數字和底線，以字母或底線開頭（最多 64 個字元）"
+
+#: ops/targets.py
+msgid "Unknown selector keys: {keys}"
+msgstr "未知的選擇器欄位：{keys}"
+
+#: ops/targets.py
+msgid "Invalid targets"
+msgstr "無效的目標"
+
+#: ops/targets.py
+msgid "Unknown keys: {keys}"
+msgstr "未知的欄位：{keys}"
+
+#: ops/targets.py
+msgid "Add at most {count} groups"
+msgstr "最多新增 {count} 個分組"
+
+#: ops/targets.py
+msgid "The asset is inactive"
+msgstr "資產已停用"
+
+#: ops/targets.py
+msgid "Invalid id: {id}"
+msgstr "無效的 ID：{id}"
+
+#: ops/targets.py
+msgid "{name} is a group of Ansible"
+msgstr "{name} 是 Ansible 的內建分組"
+
+#: ops/targets.py
+msgid "Reference at most {count} assets, nodes, labels and platforms"
+msgstr "最多引用 {count} 個資產、節點、標籤和平台"
+
+#: ops/targets.py
+msgid "{name} is used twice"
+msgstr "{name} 重複了"
+
+#: ops/targets.py
+msgid "{kind} not found: {ids}"
+msgstr "{kind}不存在：{ids}"
+
+#: ops/serializers/inventory.py
+msgid "{assets, nodes, groups: [{name, assets, nodes, selector: {nodes, labels, platforms}, vars}], vars}; assets and nodes at the top are ungrouped hosts"
+msgstr "{assets, nodes, groups: [{name, assets, nodes, selector: {nodes, labels, platforms}, vars}], vars}；頂層的 assets 和 nodes 是未分組的主機"
+
+#: ops/serializers/inventory.py
+msgid "Definition"
+msgstr "定義"
+
+#: ops/serializers/inventory.py
+msgid "Counts of the definition"
+msgstr "定義中各項的數量"
+
+#: ops/serializers/inventory.py
+msgid "References"
+msgstr "引用"
+
+#: ops/serializers/inventory.py
+msgid "Names of the assets, nodes, tags and platforms the definition references, by id (detail only)"
+msgstr "定義中引用的資產、節點、標籤和平台的名稱，按 ID 索引（僅詳情）"
+
+#: ops/serializers/inventory.py
+msgid "Inline targets"
+msgstr "內嵌目標"
+
+#: ops/serializers/inventory.py
+msgid "Inventory"
+msgstr "目標清單"
+
+#: ops/serializers/inventory.py
+msgid "Inventory revision"
+msgstr "目標清單版本"
+
+#: ops/serializers/inventory.py
+msgid "`draft`, `latest` (the default) or a version number"
+msgstr "`draft`、`latest`（預設）或版本號"
+
+#: ops/serializers/inventory.py
+msgid "The inventory is not in this workspace"
+msgstr "目標清單不在目前工作空間"
+
+#: ops/models/job.py
+msgid "Target groups"
+msgstr "目標分組"
+
+#: ops/models/job.py
+msgid "Target vars"
+msgstr "目標變數"
+
+#: ops/models/job.py
+msgid "The inventory of the job no longer exists"
+msgstr "作業的目標清單已不存在"
+
+#: ops/models/job.py
+msgid "Target groups give {name} different values; an ad hoc command needs one value for every host. Use a playbook, or a parameter"
+msgstr "不同目標分組給 {name} 設定了不同的值；快捷命令要求所有主機使用同一個值。請改用 Playbook 或參數"
+
+#: ops/serializers/job.py
+msgid "An inventory of the workspace; templates with one have no inline targets"
+msgstr "工作空間中的目標清單；使用目標清單的範本不能再有內嵌目標"
+
+#: ops/serializers/job.py
+msgid "Inline targets: {assets, nodes, groups, vars} (see inventories); assets and nodes are the same as the assets and nodes fields"
+msgstr "內嵌目標：{assets, nodes, groups, vars}（格式同目標清單）；assets 和 nodes 與 assets、nodes 欄位相同"
+
+#: ops/serializers/job.py
+msgid "Target references"
+msgstr "目標引用"
+
+#: ops/serializers/job.py
+msgid "Names of the assets, nodes, tags and platforms the inline targets reference (detail only)"
+msgstr "內嵌目標引用的資產、節點、標籤和平台的名稱（僅詳情）"
+
+#: ops/serializers/job.py
+msgid "Quick commands and file transfers run on assets and nodes, without inventories, groups or vars"
+msgstr "快捷命令和檔案傳輸只能選擇資產和節點，不能使用目標清單、分組或變數"
+
+#: ops/serializers/job.py
+msgid "Use an inventory or inline targets, not both; clear the assets, nodes, groups and vars first"
+msgstr "目標清單和內嵌目標只能二選一；請先清空資產、節點、分組和變數"
+
+#: ops/serializers/job.py
+msgid "Choose an inventory first"
+msgstr "請先選擇目標清單"
+
+#: ops/credentials.py
+msgid "The extra var {name} of credential {credential} is also a parameter, a variable set variable or a target variable; rename one of them"
+msgstr "憑證 {credential} 的 extra var {name} 與參數、變數組變數或目標變數同名，請重新命名其中一個"
+
+#: ops/run_options.py
+msgid "Only run on the job hosts whose name or address matches, or on target groups (@web); * and ? are wildcards"
+msgstr "只在名稱或位址相符的作業主機上執行，或在目標分組上執行（@web）；* 和 ? 是萬用字元"

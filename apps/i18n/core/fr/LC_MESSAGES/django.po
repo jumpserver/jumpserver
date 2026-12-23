@@ -25844,3 +25844,147 @@ msgstr "Liaisons"
 #: ops/serializers/job.py
 msgid "The credentials and variable sets the run used: ids, names and kinds"
 msgstr "Les identifiants et jeux de variables utilisés par l’exécution : ID, noms et types"
+
+#: ops/targets.py
+msgid "Enter a list"
+msgstr "Saisissez une liste"
+
+#: ops/targets.py
+msgid "Invalid group"
+msgstr "Groupe non valide"
+
+#: ops/targets.py
+msgid "Use letters, digits and underscores, starting with a letter or underscore (at most 64)"
+msgstr "Utilisez des lettres, des chiffres et des traits de soulignement, en commençant par une lettre ou un trait de soulignement (64 au maximum)"
+
+#: ops/targets.py
+msgid "Unknown selector keys: {keys}"
+msgstr "Clés de sélecteur inconnues : {keys}"
+
+#: ops/targets.py
+msgid "Invalid targets"
+msgstr "Cibles non valides"
+
+#: ops/targets.py
+msgid "Unknown keys: {keys}"
+msgstr "Clés inconnues : {keys}"
+
+#: ops/targets.py
+msgid "Add at most {count} groups"
+msgstr "Ajoutez au maximum {count} groupes"
+
+#: ops/targets.py
+msgid "The asset is inactive"
+msgstr "L'actif est inactif"
+
+#: ops/targets.py
+msgid "Invalid id: {id}"
+msgstr "ID non valide : {id}"
+
+#: ops/targets.py
+msgid "{name} is a group of Ansible"
+msgstr "{name} est un groupe d'Ansible"
+
+#: ops/targets.py
+msgid "Reference at most {count} assets, nodes, labels and platforms"
+msgstr "Référencez au maximum {count} actifs, nœuds, étiquettes et plateformes"
+
+#: ops/targets.py
+msgid "{name} is used twice"
+msgstr "{name} est utilisé deux fois"
+
+#: ops/targets.py
+msgid "{kind} not found: {ids}"
+msgstr "{kind} introuvables : {ids}"
+
+#: ops/serializers/inventory.py
+msgid "{assets, nodes, groups: [{name, assets, nodes, selector: {nodes, labels, platforms}, vars}], vars}; assets and nodes at the top are ungrouped hosts"
+msgstr "{assets, nodes, groups: [{name, assets, nodes, selector: {nodes, labels, platforms}, vars}], vars} ; les assets et nodes du niveau supérieur sont des hôtes sans groupe"
+
+#: ops/serializers/inventory.py
+msgid "Definition"
+msgstr "Définition"
+
+#: ops/serializers/inventory.py
+msgid "Counts of the definition"
+msgstr "Décomptes de la définition"
+
+#: ops/serializers/inventory.py
+msgid "References"
+msgstr "Références"
+
+#: ops/serializers/inventory.py
+msgid "Names of the assets, nodes, tags and platforms the definition references, by id (detail only)"
+msgstr "Noms des actifs, nœuds, étiquettes et plateformes référencés par la définition, par ID (détail uniquement)"
+
+#: ops/serializers/inventory.py
+msgid "Inline targets"
+msgstr "Cibles intégrées"
+
+#: ops/serializers/inventory.py
+msgid "Inventory"
+msgstr "Inventaire"
+
+#: ops/serializers/inventory.py
+msgid "Inventory revision"
+msgstr "Version de l'inventaire"
+
+#: ops/serializers/inventory.py
+msgid "`draft`, `latest` (the default) or a version number"
+msgstr "`draft`, `latest` (par défaut) ou un numéro de version"
+
+#: ops/serializers/inventory.py
+msgid "The inventory is not in this workspace"
+msgstr "L'inventaire n'est pas dans cet espace de travail"
+
+#: ops/models/job.py
+msgid "Target groups"
+msgstr "Groupes cibles"
+
+#: ops/models/job.py
+msgid "Target vars"
+msgstr "Variables cibles"
+
+#: ops/models/job.py
+msgid "The inventory of the job no longer exists"
+msgstr "L'inventaire du job n'existe plus"
+
+#: ops/models/job.py
+msgid "Target groups give {name} different values; an ad hoc command needs one value for every host. Use a playbook, or a parameter"
+msgstr "Les groupes cibles donnent des valeurs différentes à {name} ; une commande ad hoc nécessite une seule valeur pour tous les hôtes. Utilisez un playbook ou un paramètre"
+
+#: ops/serializers/job.py
+msgid "An inventory of the workspace; templates with one have no inline targets"
+msgstr "Un inventaire de l'espace de travail ; les modèles qui en utilisent un n'ont pas de cibles intégrées"
+
+#: ops/serializers/job.py
+msgid "Inline targets: {assets, nodes, groups, vars} (see inventories); assets and nodes are the same as the assets and nodes fields"
+msgstr "Cibles intégrées : {assets, nodes, groups, vars} (comme les inventaires) ; assets et nodes sont les mêmes que les champs assets et nodes"
+
+#: ops/serializers/job.py
+msgid "Target references"
+msgstr "Références des cibles"
+
+#: ops/serializers/job.py
+msgid "Names of the assets, nodes, tags and platforms the inline targets reference (detail only)"
+msgstr "Noms des actifs, nœuds, étiquettes et plateformes référencés par les cibles intégrées (détail uniquement)"
+
+#: ops/serializers/job.py
+msgid "Quick commands and file transfers run on assets and nodes, without inventories, groups or vars"
+msgstr "Les commandes rapides et les transferts de fichiers s'exécutent sur des actifs et des nœuds, sans inventaires, groupes ni variables"
+
+#: ops/serializers/job.py
+msgid "Use an inventory or inline targets, not both; clear the assets, nodes, groups and vars first"
+msgstr "Utilisez un inventaire ou des cibles intégrées, pas les deux ; videz d'abord les actifs, nœuds, groupes et variables"
+
+#: ops/serializers/job.py
+msgid "Choose an inventory first"
+msgstr "Choisissez d'abord un inventaire"
+
+#: ops/credentials.py
+msgid "The extra var {name} of credential {credential} is also a parameter, a variable set variable or a target variable; rename one of them"
+msgstr "L'extra var {name} de l'identifiant {credential} est aussi un paramètre, une variable d'un jeu de variables ou une variable cible ; renommez l'une d'elles"
+
+#: ops/run_options.py
+msgid "Only run on the job hosts whose name or address matches, or on target groups (@web); * and ? are wildcards"
+msgstr "N'exécuter que sur les hôtes du job dont le nom ou l'adresse correspond, ou sur des groupes cibles (@web) ; * et ? sont des jokers"
