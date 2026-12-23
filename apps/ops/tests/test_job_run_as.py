@@ -189,4 +189,6 @@ class JobSchedulePausedMsgTests(WorkspaceScopeTestCase):
         job = self.make_job(self.alice, self.team)
         html = JobSchedulePausedMsg(self.bob, job, 'no owner').get_html_msg()['message']
 
-        self.assertIn(f'https://jms.example.com/ui/#/workbench/ops/w/{self.team.id}/job/{job.id}?oid={self.org.id}', html)
+        self.assertIn(
+            f'https://jms.example.com/ui/#/jobs/job/{job.id}?workspace={self.team.id}&amp;oid={self.org.id}', html,
+        )

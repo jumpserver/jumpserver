@@ -483,7 +483,7 @@ class MessageLinkTests(WorkspaceAssetTestCase):
 
         request = self.make_request([self.web])
         html = WorkspaceAssetRequestPendingMsg(self.admin, request).get_html_msg()['message']
-        self.assertIn(f'https://jms.example.com/ui/#/workbench/ops?tab=approvals&amp;oid={self.org.id}', html)
+        self.assertIn(f'https://jms.example.com/ui/#/jobs/approvals?oid={self.org.id}', html)
 
     @override_settings(SITE_URL='')
     def test_messages_have_no_link_without_site_url(self) -> None:

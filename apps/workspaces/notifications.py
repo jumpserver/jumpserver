@@ -71,7 +71,7 @@ class WorkspaceAssetRequestPendingMsg(WorkspaceSiteMessage):
             gettext('A member requested assets for a team workspace.'),
             request_details(self.request),
             gettext('Approve or reject it in Job center > Asset approvals.'),
-            link_html('/workbench/ops?tab=approvals', self.request.workspace.org_id, gettext('Open asset approvals')),
+            link_html('/jobs/approvals', self.request.workspace.org_id, gettext('Open asset approvals')),
         )
         return {'subject': subject, 'message': message}
 

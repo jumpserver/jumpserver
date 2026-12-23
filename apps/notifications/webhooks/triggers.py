@@ -346,7 +346,7 @@ def job_execution_failed(execution: Any) -> None:
             'date_start': execution.date_start, 'date_finished': execution.date_finished,
         },
         detail_url=ui_url(
-            f'/workbench/ops/w/{getattr(job, "workspace_id", None) or "personal"}/executions/{execution.id}',
+            f'/jobs/executions/{execution.id}?workspace={getattr(job, "workspace_id", None) or "personal"}',
             execution.org_id,
         ),
         dedupe_key=str(execution.id),

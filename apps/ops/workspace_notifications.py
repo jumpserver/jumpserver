@@ -35,7 +35,7 @@ class JobSchedulePausedMsg(WorkspaceSiteMessage):
             format_html_join('', '{}: {}<br/>', rows),
             gettext('Fix the owner or the run identity of the job, then enable the schedule again.'),
             link_html(
-                f'/workbench/ops/w/{job.workspace_id or "personal"}/job/{job.id}', job.org_id, gettext('Open the job'),
+                f'/jobs/job/{job.id}?workspace={job.workspace_id or "personal"}', job.org_id, gettext('Open the job'),
             ),
         )
         return {'subject': subject, 'message': message}

@@ -230,7 +230,7 @@ class TriggerTests(WebhookEventTestCase):
             payload = WebhookDelivery.objects.get(payload__resource__id=str(execution.id)).payload
             self.assertEqual(
                 payload['detail_url'],
-                f'https://jms.example.com/ui/#/workbench/ops/w/{segment}/executions/{execution.id}?oid={self.org.id}',
+                f'https://jms.example.com/ui/#/jobs/executions/{execution.id}?workspace={segment}&oid={self.org.id}',
             )
 
     def test_login_block_is_reported_once_per_lock_window(self):
