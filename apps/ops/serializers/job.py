@@ -261,9 +261,16 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
         write_only=True, required=False, allow_null=True, min_value=1, label=_('Revision'),
         help_text=_('The published template revision to run; the latest one when empty'),
     )
-    template_revision = ObjectRelatedField(read_only=True, attrs=('id', 'version'), label=_('Template revision'))
-    script_revision = ObjectRelatedField(read_only=True, attrs=('id', 'version'), label=_('Script revision'))
-    project_revision = ObjectRelatedField(read_only=True, attrs=('id', 'version'), label=_('Project revision'))
+    # `resource_id` lets the UI link to the template, script or project of the revision.
+    template_revision = ObjectRelatedField(
+        read_only=True, attrs=('id', 'version', 'resource_id'), label=_('Template revision'),
+    )
+    script_revision = ObjectRelatedField(
+        read_only=True, attrs=('id', 'version', 'resource_id'), label=_('Script revision'),
+    )
+    project_revision = ObjectRelatedField(
+        read_only=True, attrs=('id', 'version', 'resource_id'), label=_('Project revision'),
+    )
 
     class Meta:
         model = JobExecution

@@ -388,9 +388,14 @@ def revert_draft(resource: Any, revision: ResourceRevision, user: 'User | None')
 def _unified(old: str, new: str, old_name: str, new_name: str, budget: list[int]) -> str:
     if budget[0] <= 0:
         return ''
-    lines = list(difflib.unified_diff(
+    lines = []
+    for line in difflib.unified_diff(
         old.splitlines(keepends=True), new.splitlines(keepends=True), old_name, new_name,
-    ))
+    ):
+        # A last line without a newline would run into the next one; mark it like git.
+        if not line.endswith('\n'):
+            line += '\n\\ No newline at end of file\n'
+        lines.append(line)
     if len(lines) > budget[0]:
         lines = lines[:budget[0]] + ['... (truncated)\n']
     budget[0] -= len(lines)

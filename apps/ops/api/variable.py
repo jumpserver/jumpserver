@@ -21,5 +21,7 @@ class VariableViewSet(JMSModelViewSet):
     @action(methods=[GET], detail=False, serializer_class=VariableFormDataSerializer,
             permission_classes=[IsValidUser, ], url_path='form-data')
     def form_data(self, request, *args, **kwargs):
-        # 只是为了动态返回serializer fields info
-        return Response({})
+        # OPTIONS returns the fields; GET lists the parameter definitions the run uses,
+        # including those a template inherits from its script or project.
+        serializer = VariableFormDataSerializer(context=self.get_serializer_context())
+        return Response({'parameters': serializer.parameter_definitions})

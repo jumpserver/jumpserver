@@ -161,8 +161,11 @@ class ProjectVariableSerializer(VariableSerializer):
 
 
 class VariableFormDataSerializer(serializers.Serializer):
+    parameter_definitions: list
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.parameter_definitions = []
 
         request = self.context.get('request')
         if not request:
@@ -193,18 +196,24 @@ class VariableFormDataSerializer(serializers.Serializer):
         template = JobTemplate.objects.filter(id=job).select_related('latest_revision').first() \
             if job and is_uuid(job) else None
         if template is not None:
-            # Runs use the published revision unless the draft is asked for, with the
-            # parameters of the script or project the template references.
+            # Runs use the published revision (`revision`, else the latest) unless the
+            # draft is asked for, with the parameters of the script or project the
+            # template references.
             from ops.revisions import RevisionError, resolve_run_revisions, run_parameter_definitions
             revisions: dict = {}
+            version = params.get('revision') or None
             if template.is_revisioned and template.latest_revision and not is_true(params.get('draft')):
                 try:
-                    revisions = resolve_run_revisions(template)
-                except RevisionError:
+                    revisions = resolve_run_revisions(template, version=version)
+                except RevisionError as e:
+                    if version:
+                        raise ValidationError(e.detail)
                     revisions = {'template_revision': template.latest_revision}
             variables = run_parameter_definitions(template, revisions)
 
         dynamic_fields = [var.form_data for var in variables]
+        # The run dialog lists these to build its form (with inherited parameters).
+        self.parameter_definitions = dynamic_fields
 
         for field in dynamic_fields:
             self._add_field(field)

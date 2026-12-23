@@ -104,7 +104,10 @@ class RevisionAPITests(RevisionTestCase):
         response = self.client.get(f'{url}diff/')
         self.assertEqual((response.data['from'], response.data['to']), ('1', 'draft'))
         self.assertEqual([f['field'] for f in response.data['fields']], ['args'])
-        self.assertIn('+df -i', response.data['fields'][0]['diff'])
+        # Each line stays on its own, even without a final newline.
+        self.assertEqual(response.data['fields'][0]['diff'].splitlines()[3:], [
+            '-df -h', '\\ No newline at end of file', '+df -i', '\\ No newline at end of file',
+        ])
 
         response = self.client.post(f'{url}publish/', {'changelog': 'inodes'}, format='json')
         self.assertEqual((response.status_code, response.data['version']), (201, 2))
@@ -209,6 +212,10 @@ class RunRevisionTests(RevisionTestCase):
         self.use(self.dave, self.team, JOB_PERMS)
         execution = self.start(self.job)
         self.assertEqual(execution.parameters, {'jms_path': '/', 'jms_depth': '1'})
+        # Executions name the resource of each revision, for links in the UI.
+        data = self.client.get(f'{EXECUTIONS}{execution.id}/').data
+        self.assertEqual(data['script_revision']['resource_id'], self.script.id)
+        self.assertEqual(data['template_revision']['resource_id'], self.job.id)
 
         # The template's own definition of the same name replaces the inherited one.
         Variable.objects.create(name='Mount', var_name='path', default_value='/var', job_template=self.job,
@@ -223,6 +230,10 @@ class RunRevisionTests(RevisionTestCase):
         fields = VariableFormDataSerializer(context={'request': request}).fields
         self.assertEqual(list(fields), ['path', 'depth', 'unit'])
         self.assertEqual(fields['path'].label, 'Mount')
+        # GET lists the same definitions for the run dialog, and `draft=1` the drafts.
+        response = self.client.get(f'/api/v1/ops/variables/form-data/?job={self.job.id}')
+        self.assertEqual([item['var_name'] for item in response.data['parameters']], ['path', 'depth', 'unit'])
+        self.assertEqual(response.data['parameters'][0]['label'], 'Mount')
 
         # Pinned to revision 1, the script had no parameters.
         self.job.script_revision = 1
@@ -230,6 +241,13 @@ class RunRevisionTests(RevisionTestCase):
         publish(self.job, self.alice)
         execution = self.start(self.job)
         self.assertEqual(execution.parameters, {'jms_path': '/var', 'jms_unit': 'G'})
+        # The run dialog asks for the parameters of the version it runs.
+        url = f'/api/v1/ops/variables/form-data/?job={self.job.id}'
+        names = [item['var_name'] for item in self.client.get(f'{url}&revision=2').data['parameters']]
+        self.assertEqual(names, ['path', 'depth', 'unit'])
+        names = [item['var_name'] for item in self.client.get(f'{url}&revision=3').data['parameters']]
+        self.assertEqual(names, ['path', 'unit'])
+        self.assertEqual(self.client.get(f'{url}&revision=9').status_code, 400)
 
     def test_inherited_secret_parameters_use_the_script_default(self) -> None:
         Variable.objects.create(name='Token', var_name='token', type='secret', script=self.script,
