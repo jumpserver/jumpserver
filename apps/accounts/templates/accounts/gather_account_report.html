@@ -54,62 +54,66 @@
     </div>
   </section>
 
+  {% if has_snapshot %}
   <section class="success">
-    <div class="header-container">
+    <div class="header-container gathered-summary">
+      {% if gathered_accounts != None %}
       <span
         class="triangle-down-icon collapse-toggle"
-        data-target="success"
+        data-target="gathered"
       ></span>
-
+      {% endif %}
       <h2>
-        {% trans 'New found accounts' %}:
-
-        <span> {{ summary.new_accounts | default:0 }} </span>
+        {% trans 'Accounts collected this run' %} ({{ summary.gathered_accounts|default:0 }})
+        {% for key, title, count, accounts in changes %}
+        <span>{{ title }} {{ count }}</span>
+        {% endfor %}
       </h2>
     </div>
 
-    <div class="container-section collapsible-content" id="success-content">
-      {% if summary.new_accounts %}
+    {% if gathered_accounts != None %}
+    <div class="container-section collapsible-content" id="gathered-content">
+      {% if gathered_accounts %}
       <table class="custom-table table-striped table-hover data-table">
         <thead>
           <tr>
-            <th width="10%">No.</th>
-            <th width="45%">{% trans 'Asset' %}</th>
-            <th width="45%">{% trans 'Username' %}</th>
+            <th width="30%">{% trans 'Asset' %}</th>
+            <th width="15%">{% trans 'Accounts amount' %}</th>
+            <th>{% trans 'Username' %}</th>
           </tr>
         </thead>
         <tbody>
-          {% for account in result.new_accounts %}
+          {% for row in gathered_accounts %}
           <tr>
-            <td>{{ forloop.counter }}</td>
-            <td>{{ account.asset }}</td>
-            <td>{{ account.username }}</td>
+            <td>{{ row.asset }}</td>
+            <td>{{ row.usernames|length }}</td>
+            <td style="overflow-wrap: anywhere">{{ row.usernames|join:", "|default:"—" }}</td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
       {% else %}
-      <p class="no-data">{% trans 'No new accounts found' %}</p>
+      <p class="no-data">{% trans 'No accounts gathered' %}</p>
       {% endif %}
     </div>
+    {% endif %}
   </section>
+  {% endif %}
 
-  <section class="failed">
+  {% for key, title, count, accounts in changes %}
+  {% if accounts or not has_snapshot %}
+  <section class="{% if key == 'lost_accounts' %}failed{% else %}success{% endif %}">
     <div class="header-container">
       <span
         class="triangle-down-icon collapse-toggle"
-        data-target="failed"
+        data-target="{{ key }}"
       ></span>
 
-      <h2>
-        {% trans 'Lost accounts' %}:
-
-        <span> {{ summary.lost_accounts | default:0 }} </span>
-      </h2>
+      <h2>{{ title }}: <span>{{ count }}</span></h2>
     </div>
 
-    <div class="container-section collapsible-content" id="failed-content">
-      {% if summary.lost_accounts %}
+    <div class="container-section collapsible-content" id="{{ key }}-content">
+      {% if count %}
       <table class="custom-table table-hover data-table">
         <thead>
           <tr>
@@ -119,7 +123,7 @@
           </tr>
         </thead>
         <tbody>
-          {% for account in result.lost_accounts %}
+          {% for account in accounts %}
           <tr>
             <td>{{ forloop.counter }}</td>
             <td>{{ account.asset }}</td>
@@ -129,10 +133,14 @@
         </tbody>
       </table>
       {% else %}
-      <p class="no-data">{% trans 'No lost accounts found' %}</p>
+      <p class="no-data">
+        {% if key == 'new_accounts' %}{% trans 'No new accounts found' %}{% else %}{% trans 'No lost accounts found' %}{% endif %}
+      </p>
       {% endif %}
     </div>
   </section>
+  {% endif %}
+  {% endfor %}
 </div>
 
 <script>
@@ -213,6 +221,21 @@
         font-weight: normal;
     }
 
+    .gathered-summary {
+        height: auto;
+        min-height: 32px;
+    }
+
+    .gathered-summary h2 {
+        flex-wrap: wrap;
+        gap: 4px 16px;
+    }
+
+    .gathered-summary h2 span {
+        color: #646a73;
+        font-size: 14px;
+    }
+
     .triangle-right-icon {
         display: inline-block;
         width: 0;
@@ -248,7 +271,7 @@
         overflow: auto;
         max-height: 1000px;
         opacity: 1;
-        transition: max-height 0.3s ease-in-out, opacity 0.3s ease-in-out;
+        transition: opacity 0.3s ease-in-out;
     }
 
     .collapsible-content.collapsed {
@@ -311,7 +334,7 @@
     }
 
     .no-data {
-        color: #909399;
+        color: #646a73;
         font: 400 14px/22px 'PingFang SC';
         text-align: center;
         padding: 20px;

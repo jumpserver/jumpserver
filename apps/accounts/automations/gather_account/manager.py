@@ -1,7 +1,9 @@
 from collections import defaultdict
 
 from django.db import transaction
+from django.template.loader import render_to_string
 from django.utils import timezone
+from django.utils.translation import gettext as _
 
 from accounts.const import AutomationTypes
 from accounts.models import GatheredAccount, Account, AccountRisk, RiskChoice
@@ -293,8 +295,7 @@ class GatherAccountsManager(AccountBasePlaybookManager):
         self.asset_account_info = {}
         self.asset_usernames_mapper = defaultdict(set)
         self.ori_asset_usernames = defaultdict(set)
-        self.ori_gathered_usernames = defaultdict(set)
-        self.ori_gathered_accounts_mapper = dict()
+        self.ori_gathered_accounts = defaultdict(dict)
         self.is_sync_account = self.execution.snapshot.get("is_sync_account")
         self.check_risk = self.execution.snapshot.get("check_risk", False)
         self.risk_analyser = None
@@ -302,6 +303,21 @@ class GatherAccountsManager(AccountBasePlaybookManager):
     @classmethod
     def method_type(cls):
         return AutomationTypes.gather_accounts
+
+    def get_target_summary(self):
+        count = len(set(map(str, self.execution.get_all_asset_ids())))
+        return _("Targets: %(assets)s asset(s)") % {"assets": count}
+
+    def get_host_success_log(self, host):
+        # on_host_success logs the collection count with the asset label.
+        return None, None
+
+    def print_summary(self):
+        super().print_summary()
+        self.print_log(_(
+            "Accounts: %(gathered_accounts)s gathered  |  %(new_accounts)s new  |  "
+            "%(rediscovered_accounts)s rediscovered  |  %(lost_accounts)s lost this run"
+        ) % self.summary)
 
     def host_callback(self, host, asset=None, **kwargs):
         super().host_callback(host, asset=asset, **kwargs)
@@ -368,6 +384,10 @@ class GatherAccountsManager(AccountBasePlaybookManager):
                     host, str(error), result
                 )
             super().on_host_success(host, result)
+            self.print_log(_("✓ %(host)s: collected %(count)s account(s)") % {
+                "host": self.get_host_display_label(host),
+                "count": len(self.asset_account_info[asset]),
+            }, "success")
         else:
             super().on_host_error(
                 host, 'Gathered account result is empty', result
@@ -388,9 +408,7 @@ class GatherAccountsManager(AccountBasePlaybookManager):
 
         ga_accounts = GatheredAccount.objects.filter(asset__in=assets)
         for account in ga_accounts:
-            self.ori_gathered_usernames[str(account.asset_id)].add(account.username)
-            key = "{}_{}".format(account.asset_id, account.username)
-            self.ori_gathered_accounts_mapper[key] = account
+            self.ori_gathered_accounts[str(account.asset_id)][account.username] = account
 
     def update_gather_accounts_status(self, asset):
         """
@@ -401,41 +419,34 @@ class GatherAccountsManager(AccountBasePlaybookManager):
         """
         remote_users = self.asset_usernames_mapper[str(asset.id)]
         ori_users = self.ori_asset_usernames[str(asset.id)]
-        ori_ga_users = self.ori_gathered_usernames[str(asset.id)]
+        previous = self.ori_gathered_accounts[str(asset.id)]
+        ori_ga_users = previous.keys()
 
         queryset = GatheredAccount.objects.filter(asset=asset).exclude(
             status=ConfirmOrIgnore.ignored
         )
 
-        # 远端账号 比 收集账号多的
-        # 新增创建，不用处理状态
-        new_found_users = remote_users - ori_ga_users
-        if new_found_users:
-            self.summary["new_accounts"] += len(new_found_users)
-            for username in new_found_users:
-                self.result["new_accounts"].append(
-                    {
-                        "asset": str(asset),
-                        "username": username,
-                    }
-                )
-
-        # 远端上 比 收集账号少的
-        # 标识 remote_present=False, 标记为待处理
-        # 远端资产上不存在的，标识为待处理，需要管理员介入
+        # Only report transitions. Risk analysis still needs every absent account.
         lost_users = ori_ga_users - remote_users
+        changes = {
+            "new_accounts": remote_users - ori_ga_users,
+            "rediscovered_accounts": {
+                name for name, account in previous.items()
+                if not account.remote_present and account.status != ConfirmOrIgnore.ignored and name in remote_users
+            },
+            "lost_accounts": {
+                name for name in lost_users
+                if previous[name].remote_present and previous[name].status != ConfirmOrIgnore.ignored
+            },
+        }
+        for key, usernames in changes.items():
+            self.summary[key] += len(usernames)
+            self.result[key].extend({"asset": str(asset), "username": name} for name in sorted(usernames))
+
         if lost_users:
             queryset.filter(username__in=lost_users).update(
                 status=ConfirmOrIgnore.pending, remote_present=False
             )
-            self.summary["lost_accounts"] += len(lost_users)
-            for username in lost_users:
-                self.result["lost_accounts"].append(
-                    {
-                        "asset": str(asset),
-                        "username": username,
-                    }
-                )
             self.risk_analyser.lost_accounts(asset, lost_users)
 
         # 收集的账号 比 账号列表多的, 有可能是账号中删掉了, 但这时候状态已经是 confirm 了
@@ -501,6 +512,13 @@ class GatherAccountsManager(AccountBasePlaybookManager):
 
     def do_run(self, *args, **kwargs):
         super().do_run(*args, **kwargs)
+        gathered = [
+            {"asset": str(asset), "usernames": sorted(self.asset_usernames_mapper.get(str(asset.id), ()))}
+            for asset in self.asset_account_info
+        ]
+        self.result["gathered_accounts"] = gathered
+        self.summary["gathered_accounts"] = sum(len(row["usernames"]) for row in gathered)
+
         self.prefetch_origin_account_usernames()
         self.risk_analyser = AnalyseAccountRisk(
             self.check_risk,
@@ -513,9 +531,7 @@ class GatherAccountsManager(AccountBasePlaybookManager):
             with tmp_to_org(asset.org_id):
                 for d in accounts_data:
                     username = d["username"]
-                    ori_account = self.ori_gathered_accounts_mapper.get(
-                        "{}_{}".format(asset.id, username)
-                    )
+                    ori_account = self.ori_gathered_accounts[str(asset.id)].get(username)
                     if not ori_account:
                         ga = self.create_gathered_account(d)
                     else:
@@ -545,3 +561,28 @@ class GatherAccountsManager(AccountBasePlaybookManager):
 
     def get_report_template(self):
         return "accounts/gather_account_report.html"
+
+    def gen_report(self, *, user=None):
+        context = self.get_report_context()
+        result = dict(context.pop("result") or {})
+        summary = context["summary"] or {}
+        gathered = result.pop("gathered_accounts", None)
+        # Email and execution-only viewers retain the original new/lost details.
+        if gathered is not None and user and user.has_perm("accounts.view_gatheredaccount"):
+            context["gathered_accounts"] = gathered
+        else:
+            result.pop("rediscovered_accounts", None)
+
+        # Older executions only recorded new and lost accounts.
+        current = gathered is not None
+        context["has_snapshot"] = current
+        sections = [
+            ("new_accounts", _("Newly discovered") if current else _("New found accounts")),
+            ("rediscovered_accounts", _("Rediscovered")),
+            ("lost_accounts", _("Lost this run") if current else _("Lost accounts")),
+        ]
+        context["changes"] = [
+            (key, title, summary.get(key, 0), result.get(key, []))
+            for key, title in sections if current or key != "rediscovered_accounts"
+        ]
+        return render_to_string(self.get_report_template(), context)
