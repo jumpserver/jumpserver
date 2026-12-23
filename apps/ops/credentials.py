@@ -638,6 +638,8 @@ def check_template_bindings(workspace_id: Any, job_type: str, variable_sets: lis
 def resolve_execution_bindings(execution: 'JobExecution') -> RunBindings:
     """The bindings of a run: those of its template revision, or the template draft's for
     draft runs, quick commands and executions recorded before revisions."""
+    if execution.job_type == Types.upload_file or not execution.job_template_id:
+        return RunBindings()
     job = execution.job_template
     if job is None:
         return RunBindings()

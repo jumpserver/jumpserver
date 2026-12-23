@@ -1045,8 +1045,9 @@ class JobExecution(JMSOrgBaseModel):
         except BindingError as e:
             print('\033[31m{}\033[0m'.format(e))
             raise
-        self.bindings = bindings.snapshot
-        self.save(update_fields=['bindings'])
+        if bindings.snapshot != (self.bindings or {}):
+            self.bindings = bindings.snapshot
+            self.save(update_fields=['bindings'])
 
     def before_start(self):
         if self.is_upload_cancelled():
@@ -1071,8 +1072,11 @@ class JobExecution(JMSOrgBaseModel):
         ssh_tunnel = SSHTunnelManager()
         ssh_tunnel.local_gateway_prepare(runner)
         bindings = self.run_bindings
+        # File transfers have no bindings, and their runner manages its directory.
+        scrub = self.job_type != Types.upload_file
         try:
-            bindings.write_files(self.private_dir)
+            if bindings.files:
+                bindings.write_files(self.private_dir)
             if self.job_type == Types.upload_file:
                 # Also catch cancellation while the runner is still preparing its transport.
                 kwargs['cancel_callback'] = self.is_upload_cancelled
@@ -1096,7 +1100,8 @@ class JobExecution(JMSOrgBaseModel):
                 close_callback()
             ssh_tunnel.local_gateway_clean(runner)
             # Also when the private directory is kept (DEBUG_DEV).
-            bindings.remove_files(self.private_dir)
+            if scrub:
+                bindings.remove_files(self.private_dir)
 
     def stop(self):
         from ops.signal_handlers import job_execution_stop_pub_sub
