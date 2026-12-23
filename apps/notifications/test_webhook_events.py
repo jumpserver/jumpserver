@@ -113,6 +113,21 @@ class TriggerTests(WebhookEventTestCase):
         values.update(kwargs)
         return Session.objects.create(**values)
 
+    def test_one_license_check_for_multiple_subscribers(self) -> None:
+        from notifications.webhooks import triggers
+
+        self.subscribe(catalog.SESSION_STARTED.code)
+        session = self.make_session()
+        with (
+            patch('notifications.webhooks.is_enabled', return_value=True) as enabled,
+            patch('notifications.tasks.deliver_webhook.apply_async') as dispatch,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            triggers.session_started(session)
+        enabled.assert_called_once_with()
+        self.assertEqual(dispatch.call_count, 2)
+        self.assertEqual(self.codes(), ['session.started', 'session.started'])
+
     def test_session_lifecycle(self):
         from terminal.api.session.task import create_sessions_tasks
         from terminal.serializers import SessionSerializer
@@ -255,6 +270,15 @@ class TriggerTests(WebhookEventTestCase):
             triggers.component_performance_alerts([(term, [(message, {'name': 'koko-01', 'value': 93, 'max_threshold': 85})])])
         self.assertEqual(self.codes(), ['system.component.performance_alert'])
         self.assertIsNone(self.deliveries()[0].payload['org'])
+
+    @override_settings(XPACK_LICENSE_IS_VALID=False)
+    def test_unlicensed_secret_change_skips_execution_lookup(self) -> None:
+        from accounts.models import AutomationExecution, ChangeSecretRecord
+        from accounts.signal_handlers import on_change_secret_record_failed
+
+        record = ChangeSecretRecord(execution_id=AutomationExecution().pk, status='failed')
+        with self.assertNumQueries(0):
+            on_change_secret_record_failed(ChangeSecretRecord, record)
 
     def test_failed_secret_change_but_not_push(self):
         from accounts.models import AutomationExecution, ChangeSecretRecord

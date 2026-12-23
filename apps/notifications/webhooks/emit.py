@@ -14,6 +14,7 @@ from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
 
 from common.utils import get_logger
+from notifications import webhooks
 from .events import EnvelopeParty, WebhookEventType, build_envelope
 
 logger = get_logger(__name__)
@@ -82,37 +83,38 @@ def emit_event(
         occurred_at: datetime | None = None, dedupe_key: str = '',
 ) -> int:
     """Queue the event for every matching webhook. Returns the number queued."""
-    if not settings.XPACK_LICENSE_IS_VALID:
+    if not webhooks.is_enabled():
         return 0
-    try:
-        return _emit(
-            event_type, org_id=org_id, actor=actor, resource=resource, source=source,
-            data=data, detail_url=detail_url, occurred_at=occurred_at, dedupe_key=dedupe_key,
-        )
-    except Exception:
-        logger.exception('Unable to emit webhook event %s.', event_type.code)
-        return 0
+    return _emit(
+        event_type, org_id=org_id, actor=actor, resource=resource, source=source,
+        data=data, detail_url=detail_url, occurred_at=occurred_at, dedupe_key=dedupe_key,
+    )
 
 
 def _emit(
-        event_type: WebhookEventType, *, org_id: Any, actor: EnvelopeParty | None,
-        resource: EnvelopeParty | None, source: dict[str, str] | None,
-        data: dict[str, Any] | None, detail_url: str, occurred_at: datetime | None,
-        dedupe_key: str,
+        event_type: WebhookEventType, *, org_id: Any = None, actor: EnvelopeParty | None = None,
+        resource: EnvelopeParty | None = None, source: dict[str, str] | None = None,
+        data: dict[str, Any] | None = None, detail_url: str = '',
+        occurred_at: datetime | None = None, dedupe_key: str = '',
 ) -> int:
-    from .delivery import enqueue_delivery, matching_webhooks
+    """Triggers already checked the license before collecting any event data."""
+    try:
+        from .delivery import enqueue_delivery, matching_webhooks
 
-    webhooks = matching_webhooks(event_type.code)
-    if not webhooks:
+        targets = matching_webhooks(event_type.code)
+        if not targets:
+            return 0
+        org_id, org_name = _org_scope(org_id)
+        event_id = None
+        if dedupe_key:
+            event_id = str(uuid.uuid5(EVENT_ID_NAMESPACE, f'{event_type.code}:{dedupe_key}'))
+        envelope = build_envelope(
+            event_type, org_id=org_id, org_name=org_name, actor=actor, resource=resource,
+            source={k: str(v) for k, v in (source or {}).items() if v} or None,
+            data=_json_safe(data or {}), detail_url=detail_url,
+            occurred_at=occurred_at, event_id=event_id,
+        )
+        return sum(1 for webhook in targets if enqueue_delivery(webhook, envelope))
+    except Exception:
+        logger.exception('Unable to emit webhook event %s.', event_type.code)
         return 0
-    org_id, org_name = _org_scope(org_id)
-    event_id = None
-    if dedupe_key:
-        event_id = str(uuid.uuid5(EVENT_ID_NAMESPACE, f'{event_type.code}:{dedupe_key}'))
-    envelope = build_envelope(
-        event_type, org_id=org_id, org_name=org_name, actor=actor, resource=resource,
-        source={k: str(v) for k, v in (source or {}).items() if v} or None,
-        data=_json_safe(data or {}), detail_url=detail_url,
-        occurred_at=occurred_at, event_id=event_id,
-    )
-    return sum(1 for webhook in webhooks if enqueue_delivery(webhook, envelope))
