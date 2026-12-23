@@ -113,6 +113,21 @@ class TriggerTests(WebhookEventTestCase):
         values.update(kwargs)
         return Session.objects.create(**values)
 
+    def test_one_license_check_for_multiple_subscribers(self) -> None:
+        from notifications.webhooks import triggers
+
+        self.subscribe(catalog.SESSION_STARTED.code)
+        session = self.make_session()
+        with (
+            patch('notifications.webhooks.is_enabled', return_value=True) as enabled,
+            patch('notifications.tasks.deliver_webhook.apply_async') as dispatch,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            triggers.session_started(session)
+        enabled.assert_called_once_with()
+        self.assertEqual(dispatch.call_count, 2)
+        self.assertEqual(self.codes(), ['session.started', 'session.started'])
+
     def test_session_lifecycle(self):
         from terminal.api.session.task import create_sessions_tasks
         from terminal.serializers import SessionSerializer

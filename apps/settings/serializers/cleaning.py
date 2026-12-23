@@ -6,6 +6,8 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 
+from notifications import webhooks
+
 __all__ = ['CleaningSerializer']
 
 MIN_VALUE= settings.LOG_KEEP_MIN_DAYS
@@ -83,14 +85,12 @@ class CleaningSerializer(serializers.Serializer):
 
     def get_fields(self) -> dict[str, serializers.Field]:
         fields = super().get_fields()
-        if not settings.XPACK_LICENSE_IS_VALID:
+        if not webhooks.is_enabled():
             fields.pop('WEBHOOK_DELIVERY_KEEP_DAYS', None)
         return fields
 
     def to_internal_value(self, data: Any) -> dict[str, Any]:
-        if (
-            not settings.XPACK_LICENSE_IS_VALID
-            and isinstance(data, Mapping) and 'WEBHOOK_DELIVERY_KEEP_DAYS' in data
-        ):
+        field = 'WEBHOOK_DELIVERY_KEEP_DAYS'
+        if isinstance(data, Mapping) and field in data and field not in self.fields:
             raise PermissionDenied()
         return super().to_internal_value(data)

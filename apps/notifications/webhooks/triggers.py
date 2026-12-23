@@ -7,6 +7,7 @@ Every public function is safe to call: errors are logged, never raised.
 """
 import functools
 from collections import defaultdict
+from collections.abc import Callable
 from hashlib import sha1
 from typing import Any, Iterable
 
@@ -15,20 +16,21 @@ from django.utils import timezone, translation
 
 from common.utils import get_logger, get_request_ip
 from common.utils.timezone import local_now
+from notifications import webhooks
 from . import catalog
-from .emit import emit_event, resource_party, ui_url, user_party
+from .emit import _emit, resource_party, ui_url, user_party
 
 logger = get_logger(__name__)
 
 MAX_LIST_ITEMS = 100
 
 
-def _safe(func):
+def _safe[**P](func: Callable[P, None]) -> Callable[P, None]:
     """Building a payload must not break the operation that raised the event."""
     @functools.wraps(func)
-    def wrapper(*args, **kwargs):
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> None:
         # Webhooks are an Enterprise feature; skip the payload work without a license.
-        if not settings.XPACK_LICENSE_IS_VALID:
+        if not webhooks.is_enabled():
             return
         try:
             func(*args, **kwargs)
@@ -69,7 +71,7 @@ def _today() -> str:
 @_safe
 def login_blocked(block_type: str, username: str, ip: str, lock_minutes: int) -> None:
     window = int(timezone.now().timestamp() // max(lock_minutes * 60, 60))
-    emit_event(
+    _emit(
         catalog.USER_LOGIN_BLOCKED, actor=user_party(username) if username else None,
         source={'ip': ip},
         data={'block_type': block_type, 'username': username, 'ip': ip, 'lock_minutes': lock_minutes},
@@ -80,7 +82,7 @@ def login_blocked(block_type: str, username: str, ip: str, lock_minutes: int) ->
 
 @_safe
 def login_from_different_city(user: Any, ip: str, city: str, last_city: str) -> None:
-    emit_event(
+    _emit(
         catalog.USER_LOGIN_DIFFERENT_CITY, actor=user_party(user), source={'ip': ip},
         data={'ip': ip, 'city': city, 'last_city': last_city},
         detail_url=ui_url('/audit/audits/login-logs'),
@@ -92,7 +94,7 @@ def login_from_different_city(user: Any, ip: str, city: str, last_city: str) -> 
 def login_rejected_by_acl(user: Any, ip: str, acl: Any) -> None:
     from common.utils import get_ip_city
 
-    emit_event(
+    _emit(
         catalog.USER_LOGIN_ACL_REJECTED, actor=user_party(user), source={'ip': ip},
         resource=resource_party('login_acl', acl),
         data={'ip': ip, 'city': get_ip_city(ip), 'acl': acl.name},
@@ -104,7 +106,7 @@ def login_rejected_by_acl(user: Any, ip: str, acl: Any) -> None:
 def password_changed(user: Any, request: Any = None) -> None:
     request = _current_request(request)
     changed_by = _request_user(request)
-    emit_event(
+    _emit(
         catalog.USER_PASSWORD_CHANGED, actor=user_party(changed_by or user),
         resource=resource_party('user', user, name=user.username), source={'ip': _request_ip(request)},
         data={'ip': _request_ip(request), 'self_service': not changed_by or changed_by.id == user.id},
@@ -114,7 +116,7 @@ def password_changed(user: Any, request: Any = None) -> None:
 
 @_safe
 def mfa_reset(user: Any, reset_by: Any, request: Any = None) -> None:
-    emit_event(
+    _emit(
         catalog.USER_MFA_RESET, actor=user_party(reset_by),
         resource=resource_party('user', user, name=user.username), source={'ip': _request_ip(request)},
         data={'reset_by': str(reset_by)},
@@ -124,7 +126,7 @@ def mfa_reset(user: Any, reset_by: Any, request: Any = None) -> None:
 
 @_safe
 def password_expiring(user: Any) -> None:
-    emit_event(
+    _emit(
         catalog.USER_PASSWORD_EXPIRING, actor=user_party(user),
         resource=resource_party('user', user, name=user.username),
         data={'days_left': user.password_expired_remain_days, 'date_expired': user.date_password_expired},
@@ -147,7 +149,7 @@ def _session_data(session: Any) -> dict[str, Any]:
 def _emit_session(event_type: Any, session: Any, **extra: Any) -> None:
     data = _session_data(session)
     data.update(extra.pop('data', {}))
-    emit_event(
+    _emit(
         event_type, org_id=session.org_id, actor=extra.pop('actor', None) or _session_party(session),
         resource=resource_party('session', session, name=session.asset),
         source={'ip': session.remote_addr},
@@ -196,7 +198,7 @@ def insecure_command(command: dict[str, Any], session: Any = None) -> None:
     session_id = str(command.get('session') or '')
     actor = _session_party(session) if session else user_party(str(command.get('user') or ''))
     digest = sha1(str(command.get('input', '')).encode()).hexdigest()
-    emit_event(
+    _emit(
         event_type, org_id=org_id, actor=actor,
         resource=resource_party('session', id=session_id, name=command.get('asset', '')),
         source={'ip': command.get('_remote_addr', '')},
@@ -215,7 +217,7 @@ def insecure_command(command: dict[str, Any], session: Any = None) -> None:
 
 @_safe
 def file_transfer_failed(ftp_log: Any) -> None:
-    emit_event(
+    _emit(
         catalog.FILE_TRANSFER_FAILED, org_id=ftp_log.org_id, actor=user_party(str(ftp_log.user or '')),
         resource=resource_party('ftp_log', ftp_log, name=ftp_log.asset), source={'ip': ftp_log.remote_addr},
         data={
@@ -242,7 +244,7 @@ def ticket_event(ticket: Any, workflow_event: Any) -> None:
     else:
         return
     actor = workflow_event.actor or ticket.applicant
-    emit_event(
+    _emit(
         event_type, org_id=ticket.org_id, actor=user_party(actor),
         resource=resource_party('ticket', ticket, name=ticket.title),
         data={
@@ -265,7 +267,7 @@ def permission_changed(perm: Any, created: bool, request: Any = None) -> None:
     request = _current_request(request)
     event_type = catalog.PERMISSION_CREATED if created else catalog.PERMISSION_DELETED
     path = f'/console/perms/asset-permissions/{perm.id}' if created else '/console/perms/asset-permissions'
-    emit_event(
+    _emit(
         event_type, org_id=perm.org_id, actor=user_party(_request_user(request)),
         resource=resource_party('asset_permission', perm, name=perm.name),
         source={'ip': _request_ip(request)},
@@ -276,7 +278,7 @@ def permission_changed(perm: Any, created: bool, request: Any = None) -> None:
 
 @_safe
 def permission_expiring(perm: Any, days_left: int) -> None:
-    emit_event(
+    _emit(
         catalog.PERMISSION_EXPIRING, org_id=perm.org_id,
         resource=resource_party('asset_permission', perm, name=perm.name),
         data={**_permission_data(perm), 'days_left': days_left},
@@ -298,7 +300,7 @@ def secret_change_failed(record: Any) -> None:
     account = record.account
     org_id = getattr(execution, 'org_id', None) or getattr(account, 'org_id', None)
     path = f'/pam/security/account-change-secret/executions/{execution.id}'
-    emit_event(
+    _emit(
         catalog.ACCOUNT_SECRET_CHANGE_FAILED, org_id=org_id,
         resource=resource_party('account', account, name=getattr(account, 'username', '')),
         data={
@@ -319,7 +321,7 @@ def account_risks_detected(risks: Iterable[Any], execution_id: Any = '') -> None
     with translation.override(settings.LANGUAGE_CODE):
         for org_id, items in by_org.items():
             first = items[0]
-            emit_event(
+            _emit(
                 catalog.ACCOUNT_RISK_DETECTED, org_id=org_id,
                 resource=resource_party('account', id=getattr(first, 'account_id', ''), name=first.username),
                 data={
@@ -342,7 +344,7 @@ def account_risks_detected(risks: Iterable[Any], execution_id: Any = '') -> None
 @_safe
 def job_execution_failed(execution: Any) -> None:
     job = execution.current_job or execution.job
-    emit_event(
+    _emit(
         catalog.JOB_EXECUTION_FAILED, org_id=execution.org_id, actor=user_party(execution.creator),
         resource=resource_party('job_execution', execution, name=getattr(job, 'name', '') or ''),
         data={
@@ -364,7 +366,7 @@ def component_performance_alerts(terms_with_errors: Iterable[tuple[Any, list[tup
         for term, errors in terms_with_errors:
             for message, kwargs in errors:
                 alert = str(message).format(**kwargs)
-                emit_event(
+                _emit(
                     catalog.COMPONENT_PERFORMANCE_ALERT, actor=None,
                     resource=resource_party('terminal', term, name=term.name),
                     data={'component': term.name, 'component_type': term.type, 'alert': alert},
@@ -379,7 +381,7 @@ def storage_connectivity_failed(storage: Any, error: Any) -> None:
     with translation.override(settings.LANGUAGE_CODE):
         storage_type = str(storage.get_type_display())
         error = str(error)
-    emit_event(
+    _emit(
         catalog.STORAGE_CONNECTIVITY_FAILED,
         resource=resource_party('storage', storage, name=storage.name),
         data={'storage': storage.name, 'storage_type': storage_type, 'error': error[:1000]},

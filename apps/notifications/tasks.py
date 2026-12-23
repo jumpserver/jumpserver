@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from datetime import timedelta
+from functools import wraps
 
 from celery import shared_task
 from django.conf import settings
@@ -10,6 +11,7 @@ from common.const.crontab import CRONTAB_AT_AM_THREE
 from common.utils import get_log_keep_day, get_logger
 from ops.celery.decorator import register_as_period_task
 from ops.celery.task_logging import TaskLog
+from . import webhooks
 
 logger = get_logger(__name__)
 RECOVERY_BATCH_SIZE = 500
@@ -20,9 +22,17 @@ def _webhook_schedule(
     *, interval: int | None = None, crontab: str | None = None,
 ) -> Callable[[Callable[[], None]], Callable[[], None]]:
     # X-Pack installation is fixed at startup. The license can change while workers run.
-    if not settings.XPACK_ENABLED:
-        return lambda task: task
-    return register_as_period_task(interval=interval, crontab=crontab)
+    def decorate(task: Callable[[], None]) -> Callable[[], None]:
+        @wraps(task)
+        def run() -> None:
+            if webhooks.is_enabled():
+                task()
+
+        if settings.XPACK_ENABLED:
+            return register_as_period_task(interval=interval, crontab=crontab)(run)
+        return run
+
+    return decorate
 
 
 # Celery accepts custom task attributes such as verbose_name; its stubs omit them.
@@ -42,9 +52,6 @@ def deliver_webhook(delivery_id: str) -> None:
 )
 @_webhook_schedule(interval=60)
 def recover_webhook_deliveries() -> None:
-    if not settings.XPACK_LICENSE_IS_VALID:
-        return
-
     from notifications.models import WebhookDelivery
     from notifications.webhooks.const import DeliveryStatus
     from notifications.webhooks.delivery import claim_delivery, dispatch_delivery
@@ -78,9 +85,6 @@ def recover_webhook_deliveries() -> None:
 )
 @_webhook_schedule(crontab=CRONTAB_AT_AM_THREE)
 def clean_webhook_deliveries_period() -> None:
-    if not settings.XPACK_LICENSE_IS_VALID:
-        return
-
     from notifications.models import WebhookDelivery
     from notifications.webhooks.const import DeliveryStatus
 

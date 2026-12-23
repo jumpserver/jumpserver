@@ -1,6 +1,5 @@
 import os
 
-from django.conf import settings
 from django.db import transaction
 from django.db.models import QuerySet
 from django.utils.decorators import method_decorator
@@ -17,6 +16,7 @@ from common.permissions import OnlySuperUser, IsValidUser
 from common.views.template import (
     _get_data_template_path, _get_edit_template_path, get_template_editable_source,
 )
+from notifications import webhooks
 from notifications.backends import BACKEND
 from notifications.models import SystemMsgSubscription, UserMsgSubscription
 from notifications.notifications import CustomMsgTemplateBase, WebhookDisabledMessage, system_msgs
@@ -70,7 +70,7 @@ class SystemMsgSubscriptionViewSet(
 
     def get_queryset(self) -> QuerySet[SystemMsgSubscription]:
         queryset = super().get_queryset()
-        if not settings.XPACK_LICENSE_IS_VALID:
+        if not webhooks.is_enabled():
             queryset = queryset.exclude(message_type=WebhookDisabledMessage.get_message_type())
         return queryset
 

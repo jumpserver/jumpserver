@@ -26,8 +26,9 @@ from notifications.webhooks.const import (
     AUTO_DISABLE_FAILURES, MAX_ATTEMPTS, DeliveryStatus, WebhookFormat,
 )
 from notifications.webhooks.delivery import (
-    deliver, dispatch_delivery, enqueue_delivery, matching_webhooks, redeliver, send_test,
+    claim_delivery, deliver, enqueue_delivery, matching_webhooks, redeliver, send_test,
 )
+from notifications.webhooks.emit import emit_event
 from notifications.webhooks.events import (
     PING, WebhookEventType, build_envelope, get_event_type,
     register_event_type,
@@ -338,6 +339,9 @@ class WebhookDeliveryTests(WebhookTestCase):
         with override_settings(XPACK_LICENSE_IS_VALID=False), patch(SEND) as sender:
             deliver(delivery.id)
         sender.assert_not_called()
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.status, DeliveryStatus.FAILED)
+        self.assertFalse(delivery.attempts.exists())
         self.webhook.refresh_from_db()
         self.assertEqual(self.webhook.consecutive_failures, 0)
 
@@ -352,9 +356,7 @@ class WebhookDeliveryTests(WebhookTestCase):
             with override_settings(XPACK_LICENSE_IS_VALID=False), self.assertNumQueries(0), patch(SEND) as sender:
                 recover_webhook_deliveries()
                 clean_webhook_deliveries_period()
-                self.assertIsNone(enqueue_delivery(self.webhook, command_envelope()))
-                self.assertFalse(dispatch_delivery(pending.id))
-                redeliver(finished)
+                self.assertEqual(emit_event(DETAIL_EVENT), 0)
                 self.assertFalse(send_test(self.webhook, command_envelope())['success'])
             sender.assert_not_called()
             dispatch.assert_not_called()
@@ -362,6 +364,15 @@ class WebhookDeliveryTests(WebhookTestCase):
             dispatch.assert_called_once_with(args=(str(pending.id),), countdown=0)
             clean_webhook_deliveries_period()
         self.assertFalse(WebhookDelivery.objects.filter(pk=finished.pk).exists())
+
+    def test_license_change_does_not_cancel_a_claim_held_by_another_worker(self) -> None:
+        delivery = self.enqueue()
+        self.assertIsNotNone(claim_delivery(delivery.id))
+        with override_settings(XPACK_LICENSE_IS_VALID=False):
+            self.assertIsNone(claim_delivery(delivery.id))
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.status, DeliveryStatus.PENDING)
+        self.assertEqual(delivery.attempts.get().result, 'pending')
 
     def test_interrupted_attempt_is_marked_failed_on_reclaim(self):
         delivery = self.enqueue()
@@ -488,14 +499,18 @@ class WebhookAPITests(WebhookTestCase):
 
     @override_settings(XPACK_LICENSE_IS_VALID=False)
     def test_unlicensed_api_denies_test_and_redelivery(self) -> None:
-        with patch(SEND) as sender:
+        with (
+            patch('notifications.api.webhook.redeliver') as retry,
+            patch('notifications.api.webhook.send_test') as ping,
+        ):
             for viewset, action in (
                 (WebhookViewSet, 'test_new'), (WebhookViewSet, 'test'), (WebhookDeliveryViewSet, 'redeliver'),
             ):
                 with self.subTest(action=action), transaction.atomic():
                     view = viewset.as_view({'post': action})
                     self.assertEqual(view(self.request('post', self.path)).status_code, 403)
-            sender.assert_not_called()
+            retry.assert_not_called()
+            ping.assert_not_called()
 
     def test_disabled_message_subscription_requires_license(self) -> None:
         path = '/api/v1/notifications/system-msg-subscription/'
