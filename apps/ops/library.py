@@ -59,7 +59,8 @@ def publish_library_item(
     resource_type = LibraryResourceType.adhoc if isinstance(resource, Script) else LibraryResourceType.playbook
     name = name or resource.name or ''
     check_library_name(resource_type, name)
-    variables = snapshot_variables(Variable.objects.filter(**{resource_type: resource}))
+    parent = 'script' if isinstance(resource, Script) else 'project'
+    variables = snapshot_variables(Variable.objects.filter(**{parent: resource}))
     if isinstance(resource, Script):
         content = {'module': resource.module, 'args': resource.args, 'variables': variables}
     else:
@@ -92,7 +93,7 @@ def copy_library_item(item: LibraryItem, workspace: Workspace, user: 'User', nam
         resource: Script | Project = Script.objects.create(
             module=content.get('module', 'shell'), args=content.get('args', ''), **common,
         )
-        create_variables(variables, user, adhoc=resource)
+        create_variables(variables, user, script=resource)
     else:
         if Project.objects.filter(workspace=workspace, name=name).exists():
             raise ValidationError({'name': _('This name already exists in the workspace')})
@@ -102,6 +103,6 @@ def copy_library_item(item: LibraryItem, workspace: Workspace, user: 'User', nam
         except Exception:
             resource.delete()
             raise
-        create_variables(variables, user, playbook=resource)
+        create_variables(variables, user, project=resource)
     LibraryItem.objects.filter(id=item.id).update(copies=F('copies') + 1)
     return resource

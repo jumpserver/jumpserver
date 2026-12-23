@@ -127,7 +127,7 @@ class ExecutionHostAPITests(WorkspaceScopeTestCase):
         self.run_task = self.enterContext(patch('ops.api.job.run_ops_job_execution'))
         self.job = self.make_job(self.bob, self.team, run_options={'forks': 3})
         self.execution = JobExecution.objects.create(
-            job=self.job, creator=self.bob, parameters={'jms_name': 'x'},
+            job_template=self.job, creator=self.bob, parameters={'jms_name': 'x'},
             run_options={'forks': 3, 'check': True}, status='failed', org_id=self.org.id,
         )
         cb = run_callback([

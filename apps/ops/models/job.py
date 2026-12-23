@@ -239,7 +239,7 @@ class JobTemplate(JMSOrgBaseModel, PeriodTaskModelMixin):
                               verbose_name=_('Module'), null=True)
     chdir = models.CharField(default="", max_length=1024, verbose_name=_('Run dir'), null=True, blank=True)
     timeout = models.IntegerField(default=-1, verbose_name=_('Timeout (Seconds)'))
-    playbook = models.ForeignKey('ops.Project', verbose_name=_("Playbook"), null=True, on_delete=models.SET_NULL)
+    project = models.ForeignKey('ops.Project', verbose_name=_("Playbook project"), null=True, on_delete=models.SET_NULL)
     type = models.CharField(max_length=128, choices=Types.choices, default=Types.adhoc, verbose_name=_("Type"))
     creator = models.ForeignKey('users.User', verbose_name=_("Creator"), on_delete=models.SET_NULL, null=True)
     assets = models.ManyToManyField('assets.Asset', blank=True, verbose_name=_("Assets"))
@@ -350,7 +350,7 @@ class JobTemplate(JMSOrgBaseModel, PeriodTaskModelMixin):
         if self.type == 'adhoc':
             return "{}:{}".format(self.module, self.args)
         if self.type == 'playbook':
-            return "{}:{}:{}".format(self.org.name, self.creator.name, self.playbook.name)
+            return "{}:{}:{}".format(self.org.name, self.creator.name, self.project.name)
 
     def create_execution(
             self, creator: 'User | None' = None, *, trigger: str = JobTrigger.manual, as_system: bool = False,
@@ -365,7 +365,7 @@ class JobTemplate(JMSOrgBaseModel, PeriodTaskModelMixin):
             creator = creator or self.creator
             creator_display = str(creator) if creator else None
         return JobExecution.objects.create(
-            job=self, job_version=self.version, material=self.material, job_type=Types[self.type].value,
+            job_template=self, job_version=self.version, material=self.material, job_type=Types[self.type].value,
             creator=creator, creator_display=creator_display, trigger=trigger,
             run_options=merge_run_options(self.run_options, run_options, self.type),
         )
@@ -382,12 +382,15 @@ zombie_task_exception = Exception(
 
 class JobExecution(JMSOrgBaseModel):
     if TYPE_CHECKING:
-        job_id: uuid.UUID | None
+        job_template_id: uuid.UUID | None
 
     id = models.UUIDField(default=uuid.uuid4, primary_key=True)
     task_id = models.UUIDField(null=True)
     status = models.CharField(max_length=16, verbose_name=_('Status'), default=JobStatus.running)
-    job = models.ForeignKey(JobTemplate, on_delete=models.SET_NULL, related_name='executions', null=True)
+    job_template = models.ForeignKey(
+        JobTemplate, on_delete=models.SET_NULL, related_name='executions', null=True,
+        verbose_name=_('Job template'),
+    )
     job_version = models.IntegerField(default=0)
     parameters = models.JSONField(default=dict, verbose_name=_('Parameters'))
     # Values of secret parameters for this run, encrypted; `parameters` holds a mask
@@ -438,9 +441,9 @@ class JobExecution(JMSOrgBaseModel):
 
     @property
     def current_job(self):
-        if self.job.version != self.job_version:
-            return self.job.get_history(self.job_version)
-        return self.job
+        if self.job_template.version != self.job_version:
+            return self.job_template.get_history(self.job_version)
+        return self.job_template
 
     @cached_property
     def inventory(self):
@@ -589,7 +592,7 @@ class JobExecution(JMSOrgBaseModel):
 
             runner = AdHocRunner(
                 self.inventory_path,
-                self.job.module,
+                self.job_template.module,
                 module,
                 timeout=self.current_job.timeout,
                 module_args=args,
@@ -599,7 +602,7 @@ class JobExecution(JMSOrgBaseModel):
                 run_kwargs=option_kwargs,
             )
         elif self.current_job.type == Types.playbook:
-            playbook = self.current_job.playbook
+            playbook = self.current_job.project
             try:
                 entry = playbook.resolve_entry(getattr(self.current_job, 'playbook_entry', ''))
             except PlaybookEntryError as e:
@@ -832,7 +835,7 @@ class JobExecution(JMSOrgBaseModel):
                 "Command is rejected by black list: {}".format(self.secret_masker.text(command)))
 
     def check_danger_keywords(self):
-        lines = self.job.playbook.check_dangerous_keywords()
+        lines = self.current_job.project.check_dangerous_keywords()
         if len(lines) > 0:
             for line in lines:
                 print('\033[31mThe {} line of the file \'{}\' contains the '
@@ -913,7 +916,7 @@ class JobExecution(JMSOrgBaseModel):
     def is_upload_cancelled(self):
         if self.job_type != Types.upload_file:
             return False
-        args = JobTemplate.objects.filter(pk=self.job_id).values_list('args', flat=True).first()
+        args = JobTemplate.objects.filter(pk=self.job_template_id).values_list('args', flat=True).first()
         return bool(json.loads(args or '{}').get('upload_cancelled'))
 
     def before_start(self):

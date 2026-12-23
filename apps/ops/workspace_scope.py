@@ -131,14 +131,14 @@ class WorkspaceResourceSerializerMixin(serializers.Serializer):
 
 def execution_scope_q(workspace: Workspace, user: 'User') -> Q:
     """Executions visible in the workspace."""
-    q = Q(job__workspace=workspace)
+    q = Q(job_template__workspace=workspace)
     if workspace.is_personal:
-        q |= Q(job__workspace__isnull=True, creator=user)
+        q |= Q(job_template__workspace__isnull=True, creator=user)
     return q
 
 
 def _team_workspace_of(execution: JobExecution) -> Workspace | None:
-    job = cast(JobTemplate | None, execution.job)
+    job = cast(JobTemplate | None, execution.job_template)
     return job.team_workspace if job else None
 
 

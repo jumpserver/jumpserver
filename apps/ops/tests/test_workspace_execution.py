@@ -178,7 +178,7 @@ class WorkspaceExecutionChecksTests(WorkspaceExecutionTestCase):
 
     def test_team_playbooks_keep_the_dangerous_keyword_check(self) -> None:
         self.grant(self.web)
-        with patch.object(JobTemplate, 'playbook') as playbook:
+        with patch.object(JobTemplate, 'project') as playbook:
             playbook.check_dangerous_keywords.return_value = [{'line': 1, 'file': 'main.yml', 'keyword': 'shell'}]
             execution = self.make_job([self.web], type=Types.playbook, args='').create_execution()
             with self.assertRaisesMessage(Exception, 'dangerous keywords'):
@@ -213,7 +213,7 @@ class WorkspaceExecutionAPITests(WorkspaceExecutionTestCase):
         self.login(self.carol, 'ops.add_jobexecution', 'ops.view_jobexecution')
         response = self.client.post(self.url, {'job': str(job.id)}, format='json')
         self.assertEqual(response.status_code, 403, response.data)
-        self.assertFalse(JobExecution.objects.filter(job=job).exists())
+        self.assertFalse(JobExecution.objects.filter(job_template=job).exists())
 
     def test_workspaceless_job_still_checks_login_acl(self) -> None:
         job = self.make_job([self.web], team=False)

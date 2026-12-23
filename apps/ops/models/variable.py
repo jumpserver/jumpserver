@@ -23,13 +23,13 @@ class Variable(JMSBaseModel):
     group = models.CharField(max_length=128, default='', blank=True, verbose_name=_('Group'))
     # The default value of secret parameters; never returned by the API.
     secret_default = EncryptTextField(null=True, blank=True, verbose_name=_('Secret default value'))
-    playbook = models.ForeignKey(
-        'ops.Project', verbose_name=_("Playbook"), null=True, on_delete=models.CASCADE, related_name='variable'
+    project = models.ForeignKey(
+        'ops.Project', verbose_name=_("Playbook project"), null=True, on_delete=models.CASCADE, related_name='variable'
     )
-    adhoc = models.ForeignKey(
-        'ops.Script', verbose_name=_("Adhoc"), null=True, on_delete=models.CASCADE, related_name='variable'
+    script = models.ForeignKey(
+        'ops.Script', verbose_name=_("Script"), null=True, on_delete=models.CASCADE, related_name='variable'
     )
-    job = models.ForeignKey('ops.JobTemplate', verbose_name=_("Job"), null=True, on_delete=models.CASCADE,
+    job_template = models.ForeignKey('ops.JobTemplate', verbose_name=_("Job template"), null=True, on_delete=models.CASCADE,
                             related_name='variable')
 
     def __str__(self):

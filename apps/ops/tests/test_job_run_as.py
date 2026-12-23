@@ -103,7 +103,7 @@ class ScheduledRunTests(JobRunAsTestCase):
         self.start_execution = self.enterContext(patch('ops.job_execution._run_ops_job_execution'))
 
     def last_execution(self, job: JobTemplate) -> JobExecution:
-        return JobExecution.objects.filter(job=job).latest('date_created')
+        return JobExecution.objects.filter(job_template=job).latest('date_created')
 
     def test_owner_mode_runs_as_the_owner(self) -> None:
         job = self.make_scheduled_job(self.bob, self.team, owner=self.dave)
@@ -138,7 +138,7 @@ class ScheduledRunTests(JobRunAsTestCase):
         self.assertEqual(recipients, {self.alice, self.dave})
 
         run_scheduled_job(job.id)
-        self.assertFalse(JobExecution.objects.filter(job=job).exists())
+        self.assertFalse(JobExecution.objects.filter(job_template=job).exists())
 
     def test_demoting_the_owner_to_viewer_pauses_the_schedule(self) -> None:
         job = self.make_scheduled_job(self.dave, self.team)
@@ -151,7 +151,7 @@ class ScheduledRunTests(JobRunAsTestCase):
         job = self.make_scheduled_job(self.dave, self.team)
         User.objects.filter(id=self.dave.id).update(is_active=False)
         run_scheduled_job(job.id)
-        self.assertFalse(JobExecution.objects.filter(job=job).exists())
+        self.assertFalse(JobExecution.objects.filter(job_template=job).exists())
         self.assertFalse(self.refresh(job).is_periodic)
         self.start_execution.assert_not_called()
 

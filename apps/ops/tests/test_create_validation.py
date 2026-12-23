@@ -40,9 +40,12 @@ class CreateValidationTests(SimpleTestCase):
                 self.assert_invalid_create(ProjectViewSet, data, 'name', code)
 
     def test_execution_requires_a_job(self):
-        for data, code in [({}, 'required'), ({'job': None}, 'null'), ({'job': ''}, 'null')]:
+        for data, field, code in [
+            ({}, 'job_template', 'required'), ({'job_template': None}, 'job_template', 'null'),
+            ({'job': None}, 'job', 'null'), ({'job': ''}, 'job', 'null'),
+        ]:
             with self.subTest(data=data):
-                self.assert_invalid_create(JobExecutionViewSet, data, 'job', code)
+                self.assert_invalid_create(JobExecutionViewSet, data, field, code)
 
     def test_playbook_accepts_explicit_and_uploaded_names(self):
         for data, name in [
@@ -69,7 +72,7 @@ class CreateValidationTests(SimpleTestCase):
                 patch.object(JobExecutionSerializer, 'get_job_variables', return_value=[]):
             serializer = JobExecutionSerializer(data={'job': str(job.id)}, context=self.context)
             self.assertTrue(serializer.is_valid(), serializer.errors)
-            self.assertEqual(serializer.validated_data['job'], job)
+            self.assertEqual(serializer.validated_data['job_template'], job)
 
             job.creator = User(username='other-user')
             serializer = JobExecutionSerializer(data={'job': str(job.id)}, context=self.context)
@@ -77,6 +80,6 @@ class CreateValidationTests(SimpleTestCase):
             self.assertIn('job', serializer.errors)
 
     def test_execution_history_can_still_have_no_job(self):
-        execution = JobExecution(job=None, creator=self.user)
+        execution = JobExecution(job_template=None, creator=self.user)
         execution.org = SimpleNamespace(name='Default')
         self.assertIsNone(JobExecutionSerializer(execution).data['job'])

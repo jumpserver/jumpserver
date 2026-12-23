@@ -203,11 +203,11 @@ class ParameterRunAPITests(WorkspaceScopeTestCase):
         self.run_task = self.enterContext(patch('ops.api.job.run_ops_job_execution'))
         self.job = self.make_job(self.bob, self.team, args='echo {{ jms_count }} {{ jms_envs }} {{ jms_token }}')
         Variable.objects.bulk_create([
-            Variable(job=self.job, name='Count', var_name='count', type='number',
+            Variable(job_template=self.job, name='Count', var_name='count', type='number',
                      extra_args={'integer': True, 'min': 1, 'max': 9}, default_value='2'),
-            Variable(job=self.job, name='Envs', var_name='envs', type='multi_select',
+            Variable(job_template=self.job, name='Envs', var_name='envs', type='multi_select',
                      extra_args={'options': 'Prod:prod\nTest:test'}),
-            Variable(job=self.job, name='Token', var_name='token', type='secret', required=True),
+            Variable(job_template=self.job, name='Token', var_name='token', type='secret', required=True),
         ])
 
     def run_job(self, parameters: dict):
@@ -243,7 +243,7 @@ class ParameterRunAPITests(WorkspaceScopeTestCase):
 
     def test_retry_asks_again_for_secrets_given_at_run_time(self) -> None:
         execution = JobExecution.objects.create(
-            job=self.job, creator=self.bob, status='failed', org_id=self.org.id,
+            job_template=self.job, creator=self.bob, status='failed', org_id=self.org.id,
             parameters={'jms_count': 4, 'jms_envs': ['prod'], 'jms_token': SECRET_MASK},
         )
         self.use(self.dave, self.team, JOB_PERMS)
@@ -259,7 +259,7 @@ class ParameterRunAPITests(WorkspaceScopeTestCase):
         self.assertEqual(retry.secret_parameters, {'jms_token': 'again-999'})
 
         # With a stored default the retry needs nothing.
-        Variable.objects.filter(job=self.job, var_name='token').update(secret_default='kept-default')
+        Variable.objects.filter(job_template=self.job, var_name='token').update(secret_default='kept-default')
         response = self.client.post(url, {'scope': 'all'}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(JobExecution.objects.get(id=response.data['id']).secret_parameters,
@@ -267,7 +267,7 @@ class ParameterRunAPITests(WorkspaceScopeTestCase):
 
     def test_results_and_errors_are_masked(self) -> None:
         execution = JobExecution.objects.create(
-            job=self.job, creator=self.bob, org_id=self.org.id,
+            job_template=self.job, creator=self.bob, org_id=self.org.id,
             parameters={'jms_token': SECRET_MASK}, secret_parameters={'jms_token': 'tok-12345'},
         )
         execution.set_error('failed: echo tok-12345')
@@ -276,7 +276,7 @@ class ParameterRunAPITests(WorkspaceScopeTestCase):
         self.assertIsNone(execution.secret_parameters)
 
     def test_extra_vars_stay_literal(self) -> None:
-        execution = JobExecution(job=self.job, parameters={'jms_x': "{{ lookup('pipe', 'id') }}"})
+        execution = JobExecution(job_template=self.job, parameters={'jms_x': "{{ lookup('pipe', 'id') }}"})
         execution.job_version = self.job.version
         self.assertNotIn("{{ lookup", execution.runner_extra_vars['jms_x'])
         self.assertEqual(execution.extra_vars['jms_x'], "{{ lookup('pipe', 'id') }}")

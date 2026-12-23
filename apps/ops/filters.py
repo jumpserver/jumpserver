@@ -48,7 +48,9 @@ class ProjectFilterSet(BaseFilterSet):
 
 
 class JobExecutionFilterSet(BaseFilterSet):
-    job_id = filters.UUIDFilter(field_name='job_id', label=_('Job ID'))
+    job_template = filters.UUIDFilter(field_name='job_template_id', label=_('Job template ID'))
+    # Deprecated name of `job_template`.
+    job_id = filters.UUIDFilter(field_name='job_template_id', label=_('Job template ID'))
     task_id = filters.UUIDFilter(label=_('Task ID'))
     status = filters.ChoiceFilter(
         choices=JobStatus.choices, label=_('Status')
@@ -63,7 +65,7 @@ class JobExecutionFilterSet(BaseFilterSet):
     class Meta:
         model = JobExecution
         fields = [
-            'id', 'task_id', 'job_id', 'material', 'job_type', 'status',
+            'id', 'task_id', 'job_template', 'job_id', 'material', 'job_type', 'status',
             'creator',
         ]
 

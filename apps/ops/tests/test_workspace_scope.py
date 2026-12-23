@@ -189,7 +189,7 @@ class JobScopeTests(WorkspaceScopeTestCase):
         response = self.client.post(self.url, data, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         execution = JobExecution.objects.get(id=response.data['task_id'])
-        self.assertEqual((execution.job.workspace, execution.creator), (self.team, self.dave))
+        self.assertEqual((execution.job_template.workspace, execution.creator), (self.team, self.dave))
 
     def test_team_jobs_only_use_team_playbooks(self) -> None:
         personal = Project.objects.create(name='mine', creator=self.alice, scope=Scope.private)

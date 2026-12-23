@@ -183,7 +183,7 @@ class EntryAPITests(WorkspaceScopeTestCase):
 
     def test_executions_run_and_record_the_entry(self) -> None:
         job = self.make_job(self.bob, self.team, name='deploy', type='playbook', args='',
-                            playbook=self.playbook, playbook_entry='site.yml')
+                            project=self.playbook, playbook_entry='site.yml')
         execution = job.create_execution(creator=self.bob)
 
         def write_inventory(path):

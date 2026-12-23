@@ -80,7 +80,7 @@ class CompatEndpointTests(WorkspaceScopeTestCase):
 
     def test_form_data_accepts_old_and_new_params(self) -> None:
         script = Script.objects.create(name='check', args='df {{ path }}', creator=self.alice)
-        Variable.objects.create(name='Path', var_name='path', default_value='/', adhoc=script, creator=self.alice)
+        Variable.objects.create(name='Path', var_name='path', default_value='/', script=script, creator=self.alice)
 
         def fields(query: str) -> list[str]:
             request = SimpleNamespace(query_params=QueryDict(query))

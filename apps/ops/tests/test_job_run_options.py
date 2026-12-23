@@ -155,7 +155,7 @@ class RunOptionsAPITests(WorkspaceScopeTestCase):
             'job': str(job.id), 'run_options': {'check': False, 'limit': ['web*']},
         }, format='json')
         self.assertEqual(response.status_code, 201, response.data)
-        execution = JobExecution.objects.get(job=job)
+        execution = JobExecution.objects.get(job_template=job)
         self.assertEqual(execution.run_options, {'forks': 4, 'limit': ['web*']})
 
         response = self.client.post(self.url, {**data, 'name': 'bad', 'run_options': {'forks': 1000}},

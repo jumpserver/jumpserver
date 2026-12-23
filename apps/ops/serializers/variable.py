@@ -11,6 +11,7 @@ from ops.parameters import (
     ParameterError, check_definition, check_var_name, coerce_value, parse_options, stored_default, typed_default,
 )
 from ops.models import Variable, Script, JobTemplate, Project
+from ops.serializers.mixin import FieldAliasMixin
 
 __all__ = [
     'VariableSerializer', 'ScriptVariableSerializer', 'JobTemplateVariableSerializer', 'ProjectVariableSerializer',
@@ -18,7 +19,9 @@ __all__ = [
 ]
 
 
-class VariableSerializer(CommonBulkModelSerializer):
+class VariableSerializer(FieldAliasMixin, CommonBulkModelSerializer):
+    field_aliases = {'adhoc': 'script', 'playbook': 'project', 'job': 'job_template'}
+
     name = serializers.CharField(max_length=1024, label=_('Name'), required=True)
     var_name = serializers.CharField(
         max_length=1024, required=True, label=_('Variable name'),
@@ -58,7 +61,7 @@ class VariableSerializer(CommonBulkModelSerializer):
         read_only_fields = ["id", "date_created", "date_updated", "created_by", "creator", "has_secret_default"]
         fields = read_only_fields + [
             "name", "var_name", "type", 'required', 'default_value', 'tips',
-            'adhoc', 'playbook', 'job', 'form_data', 'extra_args', 'rules', 'group',
+            'script', 'project', 'job_template', 'form_data', 'extra_args', 'rules', 'group',
             'secret_default', 'clear_secret_default',
         ]
 
@@ -130,26 +133,26 @@ class VariableSerializer(CommonBulkModelSerializer):
 
     @classmethod
     def setup_eager_loading(cls, queryset):
-        queryset = queryset.prefetch_related('adhoc', 'job', 'playbook')
+        queryset = queryset.prefetch_related('script', 'job_template', 'project')
         return queryset
 
 
 class ScriptVariableSerializer(VariableSerializer):
-    adhoc = serializers.PrimaryKeyRelatedField(queryset=Script.objects, required=False)
+    script = serializers.PrimaryKeyRelatedField(queryset=Script.objects, required=False)
 
     class Meta(VariableSerializer.Meta):
         fields = VariableSerializer.Meta.fields
 
 
 class JobTemplateVariableSerializer(VariableSerializer):
-    job = serializers.PrimaryKeyRelatedField(queryset=JobTemplate.objects, required=False)
+    job_template = serializers.PrimaryKeyRelatedField(queryset=JobTemplate.objects, required=False)
 
     class Meta(VariableSerializer.Meta):
         fields = VariableSerializer.Meta.fields
 
 
 class ProjectVariableSerializer(VariableSerializer):
-    playbook = serializers.PrimaryKeyRelatedField(queryset=Project.objects, required=False)
+    project = serializers.PrimaryKeyRelatedField(queryset=Project.objects, required=False)
 
     class Meta(VariableSerializer.Meta):
         fields = VariableSerializer.Meta.fields
@@ -178,9 +181,9 @@ class VariableFormDataSerializer(serializers.Serializer):
 
         try:
             variables = Variable.objects.filter(
-                job=job if job else None,
-                adhoc=adhoc if adhoc else None,
-                playbook=playbook if playbook else None
+                job_template=job if job else None,
+                script=adhoc if adhoc else None,
+                project=playbook if playbook else None
             ).all()
         except ObjectDoesNotExist:
             raise ValidationError(gettext("Invalid job, adhoc, or playbook ID."))

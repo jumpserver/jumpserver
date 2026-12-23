@@ -201,7 +201,7 @@ class TriggerTests(WebhookEventTestCase):
         from ops.models import JobTemplate, JobExecution
 
         job = JobTemplate.objects.create(name='webhook-job', instant=False, args='echo 1', module='shell')
-        execution = JobExecution.objects.create(job=job, status=JobStatus.running)
+        execution = JobExecution.objects.create(job_template=job, status=JobStatus.running)
         with self.captureOnCommitCallbacks(execute=False):
             execution.status = JobStatus.success
             execution.finish_task()
@@ -224,7 +224,7 @@ class TriggerTests(WebhookEventTestCase):
             job = JobTemplate.objects.create(
                 name=f'webhook-job-{segment}', instant=False, args='echo 1', module='shell', workspace=job_workspace,
             )
-            execution = JobExecution.objects.create(job=job, status=JobStatus.failed)
+            execution = JobExecution.objects.create(job_template=job, status=JobStatus.failed)
             with self.captureOnCommitCallbacks(execute=False):
                 execution.finish_task()
             payload = WebhookDelivery.objects.get(payload__resource__id=str(execution.id)).payload

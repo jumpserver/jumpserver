@@ -121,7 +121,7 @@ class FileUploadCancelTests(TestCase):
             self.assertEqual(list((Path(directory) / 'job_upload_file').iterdir()), [])
 
     def test_queued_execution_checks_live_cancellation_before_starting(self):
-        execution = JobExecution(job_id=self.job_id, job_type=Types.upload_file)
+        execution = JobExecution(job_template_id=self.job_id, job_type=Types.upload_file)
         execution.runs_in_team_workspace = False
         execution.check_assets_perms = Mock()
         execution.check_assets_acls = Mock()
@@ -147,7 +147,7 @@ class FileUploadCancelTests(TestCase):
         execution.check_assets_acls.assert_called_once_with()
 
     def test_runner_observes_cancellation_after_start_checks_have_passed(self) -> None:
-        execution = JobExecution(job_id=self.job_id, job_type=Types.upload_file)
+        execution = JobExecution(job_template_id=self.job_id, job_type=Types.upload_file)
         execution.runs_in_team_workspace = False
         execution.save = Mock()
         execution.set_celery_id = Mock()

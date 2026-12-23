@@ -161,7 +161,7 @@ class JobTemplateViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
             # Same checks as runs started from the execution API, with the defaults.
             try:
                 parameters, secrets = resolve_run_parameters(
-                    Variable.objects.filter(job=job), self._parameters or {})
+                    Variable.objects.filter(job_template=job), self._parameters or {})
             except ParameterError as e:
                 raise ValidationError({'parameters': e.args[0]})
             execution.parameters = parameters
@@ -305,7 +305,7 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         run_ops_job_execution.apply_async((str(instance.id),), task_id=str(instance.id))
 
     def perform_create(self, serializer: JobExecutionSerializer) -> None:
-        job = serializer.validated_data['job']
+        job = serializer.validated_data['job_template']
         creator = cast(User, self.request.user)
         self.check_job_run_perms(creator, job, get_request_ip_or_data(self.request))
         instance = serializer.save(
@@ -333,7 +333,7 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         scope = serializer.validated_data['scope']
-        job = source.job
+        job = source.job_template
         if job is None:
             return Response({'error': _('The job of this execution no longer exists')}, status=400)
         if job.type not in (Types.adhoc, Types.playbook):
@@ -363,7 +363,7 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
                 return Response({'error': _('No host failed in this execution')}, status=400)
             run_options['limit'] = exact_host_patterns(hosts)
         execution = JobExecution.objects.create(
-            job=job, job_version=job.version, material=job.material, job_type=Types[job.type].value,
+            job_template=job, job_version=job.version, material=job.material, job_type=Types[job.type].value,
             parameters=parameters, secret_parameters=secrets or None,
             run_options=clean_run_options(run_options, job.type),
             creator=creator, creator_display=str(creator), retry_of=source, retry_scope=scope,
@@ -436,7 +436,7 @@ class JobExecutionTaskDetail(APIView):
             'is_finished': execution.is_finished,
             'is_success': execution.is_success,
             'time_cost': execution.time_cost,
-            'job_id': execution.job.id,
+            'job_id': execution.job_template.id,
             'summary': execution.summary
         })
 

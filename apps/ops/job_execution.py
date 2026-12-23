@@ -45,7 +45,7 @@ def run_scheduled_job(job_id: str | UUID) -> None:
             execution = job.create_execution(creator=job.effective_owner, trigger=JobTrigger.scheduled)
         try:
             # Scheduled runs use the parameter defaults, checked like any other run.
-            execution.parameters, secrets = resolve_run_parameters(Variable.objects.filter(job=job), {})
+            execution.parameters, secrets = resolve_run_parameters(Variable.objects.filter(job_template=job), {})
             execution.secret_parameters = secrets or None
             execution.set_celery_id()
             execution.save()
@@ -63,6 +63,6 @@ def run_existing_execution(execution_id: str | UUID) -> None:
     if not execution:
         logger.error("Did not get the execution: {}".format(execution_id))
         return
-    if not settings.SECURITY_COMMAND_EXECUTION and execution.job.type != Types.upload_file:
+    if not settings.SECURITY_COMMAND_EXECUTION and execution.job_template.type != Types.upload_file:
         return
     _run_ops_job_execution(execution)

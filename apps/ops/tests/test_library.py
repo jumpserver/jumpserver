@@ -34,7 +34,7 @@ class LibraryAPITests(LibraryTestCase):
     def test_admins_publish_snapshots_of_readable_templates(self) -> None:
         adhoc = Script.objects.create(name='check', module='shell', args='df -h', creator=self.alice,
                                      workspace=self.team)
-        Variable.objects.create(name='Path', var_name='path', default_value='/', adhoc=adhoc, creator=self.alice)
+        Variable.objects.create(name='Path', var_name='path', default_value='/', script=adhoc, creator=self.alice)
         data = {'resource_type': 'adhoc', 'resource_id': str(adhoc.id), 'comment': 'Disk usage'}
 
         self.use(self.alice, self.team)
@@ -75,7 +75,7 @@ class LibraryAPITests(LibraryTestCase):
         self.assertEqual(response.status_code, 201, response.data)
         adhoc = Script.objects.get(id=response.data['id'])
         self.assertEqual((adhoc.workspace, adhoc.creator, adhoc.args), (self.team, self.bob, 'uptime'))
-        self.assertEqual(list(Variable.objects.filter(adhoc=adhoc).values_list('var_name', flat=True)), ['n'])
+        self.assertEqual(list(Variable.objects.filter(script=adhoc).values_list('var_name', flat=True)), ['n'])
         self.assertEqual(LibraryItem.objects.get(id=item.id).copies, 1)
 
         self.assertEqual(self.client.post(copy_url, {}, format='json').status_code, 400)
@@ -123,7 +123,22 @@ class MigrationApps:
             app_label = 'workspaces'
         # ops.0026 renamed the resources.
         model_name = {'AdHoc': 'Script', 'Playbook': 'Project', 'Job': 'JobTemplate'}.get(model_name, model_name)
-        return django_apps.get_model(app_label, model_name)
+        model = django_apps.get_model(app_label, model_name)
+        if model_name == 'Variable':
+            return LegacyVariable
+        return model
+
+
+class LegacyVariableManager:
+    # ops.0027 renamed the parent foreign keys of Variable.
+    renames = {'adhoc': 'script', 'playbook': 'project', 'job': 'job_template'}
+
+    def filter(self, **kwargs):
+        return Variable.objects.filter(**{self.renames.get(k, k): v for k, v in kwargs.items()})
+
+
+class LegacyVariable:
+    objects = LegacyVariableManager()
 
 
 class WorkspaceDataMigrationTests(LibraryTestCase):

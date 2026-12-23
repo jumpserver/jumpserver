@@ -2,6 +2,7 @@ import uuid
 
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
+from rest_framework.exceptions import ErrorDetail
 
 from assets.models import Asset, Node
 from common.serializers import WritableNestedModelSerializer
@@ -13,6 +14,7 @@ from ops.playbook_entry import PlaybookEntryError, check_entry_name, resolve_ent
 from ops.run_options import RunOptionsField, clean_run_options, merge_run_options
 from ops.parameters import ParameterError, prefixed, resolve_run_parameters, secret_names_to_ask
 from ops.serializers import JobTemplateVariableSerializer
+from ops.serializers.mixin import FieldAliasMixin
 from ops.workspace_scope import WorkspaceResourceSerializerMixin, workspace_scope_q
 from workspaces.const import WorkspaceAction
 from workspaces.models import Workspace
@@ -22,7 +24,7 @@ from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 
 
 class JobTemplateSerializer(
-    WorkspaceResourceSerializerMixin, BulkOrgResourceModelSerializer, PeriodTaskSerializerMixin,
+    FieldAliasMixin, WorkspaceResourceSerializerMixin, BulkOrgResourceModelSerializer, PeriodTaskSerializerMixin,
     WritableNestedModelSerializer,
 ):
     # Create only: other workspace members may edit the job without taking it over.
@@ -44,6 +46,7 @@ class JobTemplateSerializer(
         label=_('Owner'), help_text=_('Scheduled runs use this identity when they run as the owner'),
     )
     run_options = RunOptionsField(help_text=_('Default Ansible options of runs: forks, dry run, diff, tags, host limit'))
+    field_aliases = {'playbook': 'project'}
 
     def to_internal_value(self, data):
         instant = data.get('instant', False)
@@ -75,7 +78,7 @@ class JobTemplateSerializer(
         return bool(attrs.get('instant')) or attrs.get('type') == Types.upload_file
 
     def validate_workspace_playbook(self, attrs: dict) -> None:
-        playbook = attrs.get('playbook')
+        playbook = attrs.get('project')
         if playbook is None or 'request' not in self.context:
             return
         instance = self.instance if isinstance(self.instance, JobTemplate) else None
@@ -84,7 +87,7 @@ class JobTemplateSerializer(
             return
         visible = workspace_scope_q(workspace, self.get_workspace_user())
         if not Project.objects.filter(visible, id=playbook.id).exists():
-            raise serializers.ValidationError({'playbook': _('The playbook is not in this workspace')})
+            raise serializers.ValidationError({'project': _('The playbook is not in this workspace')})
 
     def validate_run_identity(self, attrs: dict) -> None:
         """Who scheduled runs run as.
@@ -120,14 +123,14 @@ class JobTemplateSerializer(
 
     def validate_entry(self, attrs: dict) -> None:
         """The entry file must be a top-level playbook of the job's project."""
-        if 'playbook_entry' not in attrs and 'playbook' not in attrs:
+        if 'playbook_entry' not in attrs and 'project' not in attrs:
             return
         instance = self.instance if isinstance(self.instance, JobTemplate) else None
         job_type = attrs.get('type') or (instance.type if instance else Types.adhoc)
         if job_type != Types.playbook:
             attrs['playbook_entry'] = ''
             return
-        playbook = attrs['playbook'] if 'playbook' in attrs else (instance.playbook if instance else None)
+        playbook = attrs['project'] if 'project' in attrs else (instance.project if instance else None)
         entry = attrs.get('playbook_entry', instance.playbook_entry if instance else '')
         try:
             entry = check_entry_name(entry)
@@ -161,7 +164,7 @@ class JobTemplateSerializer(
         fields_m2m = ['variable']
         fields = read_only_fields + [
             "name", "instant", "type", "module",
-            "args", "playbook", "assets",
+            "args", "project", "assets",
             "runas_policy", "runas", "creator",
             "use_parameter_define", "parameters_define",
             "timeout", "chdir", "comment", "summary",
@@ -198,7 +201,8 @@ class FileUploadCancelSerializer(serializers.Serializer):
     job_id = serializers.UUIDField()
 
 
-class JobExecutionSerializer(BulkOrgResourceModelSerializer):
+class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
+    field_aliases = {'job': 'job_template'}
     parameters = serializers.DictField(label=_('Parameters'), required=False, default=dict)
     creator = ReadableHiddenField(default=serializers.CurrentUserDefault())
     job_type = serializers.ReadOnlyField(source='get_job_type_display', label=_("Job type"))
@@ -229,15 +233,15 @@ class JobExecutionSerializer(BulkOrgResourceModelSerializer):
                             'summary', 'material', 'creator_display', 'trigger',
                             'retry_of', 'retry_scope', 'host_counts', 'rerun', 'playbook_entry']
         fields = read_only_fields + [
-            "job", "parameters", "creator", "run_options",
+            "job_template", "parameters", "creator", "run_options",
         ]
         extra_kwargs = {
             "task_id": {
                 "label": _("Task id"),
             },
-            "job": {
-                "label": _("Job"),
-                "required": True,
+            "job_template": {
+                "label": _("Job template"),
+                "required": False,
                 "allow_null": False,
             }
         }
@@ -258,11 +262,11 @@ class JobExecutionSerializer(BulkOrgResourceModelSerializer):
             return None
         failed = len(obj.failed_host_names())
         allowed = obj.is_finished and can_rerun_execution(obj, request.user)
-        job = obj.job
+        job = obj.job_template
         secrets = secret_names_to_ask(job.variable.all(), obj.parameters) if allowed and job else []
         return {'all': allowed, 'failed': allowed and failed > 0, 'failed_hosts': failed, 'secrets': secrets}
 
-    def validate_job(self, job_obj):
+    def validate_job_template(self, job_obj):
         # Team workspace jobs are shared: the view checks the workspace run role.
         if job_obj.team_workspace is None and job_obj.creator != self.context['request'].user:
             raise serializers.ValidationError(_("You do not have permission for the current job."))
@@ -282,7 +286,7 @@ class JobExecutionSerializer(BulkOrgResourceModelSerializer):
         return list(job.variable.all())
 
     def update_parameters(self, attrs):
-        job = attrs.get('job')
+        job = attrs.get('job_template')
         variables = self.get_job_variables(job)
         try:
             parameters, secrets = resolve_run_parameters(variables, attrs.get('parameters') or {})
@@ -291,9 +295,16 @@ class JobExecutionSerializer(BulkOrgResourceModelSerializer):
         attrs['parameters'] = parameters
         attrs['secret_parameters'] = secrets or None
 
+    def validate_job(self, job_obj):
+        return self.validate_job_template(job_obj)
+
     def validate(self, attrs):
+        if self.instance is None and attrs.get('job_template') is None:
+            raise serializers.ValidationError(
+                {'job_template': [ErrorDetail(_('This field is required.'), code='required')]}
+            )
         self.update_parameters(attrs)
-        job = attrs.get('job')
+        job = attrs.get('job_template')
         if job is not None:
             attrs['run_options'] = merge_run_options(job.run_options, attrs.get('run_options'), job.type)
         return super().validate(attrs)
@@ -332,7 +343,7 @@ class JobExecutionRetrySerializer(serializers.Serializer):
 def can_rerun_execution(execution: JobExecution, user) -> bool:
     """Whether the user may run the job of the execution again (the retry API checks
     the same and the login ACLs of personal jobs)."""
-    job = execution.job
+    job = execution.job_template
     if job is None or job.type not in (Types.adhoc, Types.playbook):
         return False
     if not user.has_perm('ops.add_jobexecution'):

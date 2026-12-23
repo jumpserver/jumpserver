@@ -336,7 +336,7 @@ def account_risks_detected(risks: Iterable[Any], execution_id: Any = '') -> None
 
 @_safe
 def job_execution_failed(execution: Any) -> None:
-    job = execution.current_job or execution.job
+    job = execution.current_job or execution.job_template
     emit_event(
         catalog.JOB_EXECUTION_FAILED, org_id=execution.org_id, actor=user_party(execution.creator),
         resource=resource_party('job_execution', execution, name=getattr(job, 'name', '') or ''),

@@ -62,7 +62,7 @@ class TaskLogWebsocket(AsyncJsonWebsocketConsumer, OrgMixin):
         from .workspace_scope import can_view_execution
 
         with tmp_to_org(self.org):
-            execution = JobExecution.objects.filter(id=task_id).select_related('job').first()
+            execution = JobExecution.objects.filter(id=task_id).select_related('job_template').first()
             return execution is not None and can_view_execution(execution, user)
 
     @sync_to_async
