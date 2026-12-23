@@ -1,5 +1,6 @@
 - hosts: demo
   gather_facts: no
+  strategy: free
   tasks:
     - name: Gather local Windows accounts as JSON
       win_shell: |
