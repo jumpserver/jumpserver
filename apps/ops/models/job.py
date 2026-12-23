@@ -36,7 +36,7 @@ from ops.ansible.exception import CommandInBlackListException
 from ops.mixin import PeriodTaskModelMixin
 from ops.variables import *
 from ops.const import (
-    Types, RunasPolicies, JobStatus, JobModules, LOGIN_ASSET_ACL_DENIED, JobRunAs, JobTrigger,
+    RevisionResourceType, Types, RunasPolicies, JobStatus, JobModules, LOGIN_ASSET_ACL_DENIED, JobRunAs, JobTrigger,
     JobHostStatus, JobRetryScope,
 )
 from ops.database import (
@@ -57,6 +57,7 @@ from terminal.notifications import CommandExecutionAlert
 from terminal.notifications import CommandWarningMessage
 from terminal.const import RiskLevelChoices
 from workspaces.const import WorkspaceAssetAction
+from .revision import WorkspaceResource
 
 if TYPE_CHECKING:
     from workspaces.models import Workspace
@@ -228,9 +229,13 @@ class JobTemplateHistoricalRecords(HistoricalRecords):
         return history_model
 
 
-class JobTemplate(JMSOrgBaseModel, PeriodTaskModelMixin):
+class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     if TYPE_CHECKING:
         executions: models.Manager['JobExecution']
+        script_id: uuid.UUID | None
+        project_id: uuid.UUID | None
+
+    revision_type = RevisionResourceType.job_template
 
     name = models.CharField(max_length=128, null=True, verbose_name=_('Name'))
     instant = models.BooleanField(default=False)
@@ -240,6 +245,15 @@ class JobTemplate(JMSOrgBaseModel, PeriodTaskModelMixin):
     chdir = models.CharField(default="", max_length=1024, verbose_name=_('Run dir'), null=True, blank=True)
     timeout = models.IntegerField(default=-1, verbose_name=_('Timeout (Seconds)'))
     project = models.ForeignKey('ops.Project', verbose_name=_("Playbook project"), null=True, on_delete=models.SET_NULL)
+    # Published revision of the project to run; empty runs its latest published revision.
+    project_revision = models.PositiveIntegerField(null=True, blank=True, verbose_name=_('Project revision'))
+    # A command job may run a script instead of its own module and args.
+    script = models.ForeignKey(
+        'ops.Script', null=True, blank=True, on_delete=models.SET_NULL, related_name='job_templates',
+        verbose_name=_('Script'),
+    )
+    # Published revision of the script to run; empty runs its latest published revision.
+    script_revision = models.PositiveIntegerField(null=True, blank=True, verbose_name=_('Script revision'))
     type = models.CharField(max_length=128, choices=Types.choices, default=Types.adhoc, verbose_name=_("Type"))
     creator = models.ForeignKey('users.User', verbose_name=_("Creator"), on_delete=models.SET_NULL, null=True)
     assets = models.ManyToManyField('assets.Asset', blank=True, verbose_name=_("Assets"))
@@ -270,13 +284,33 @@ class JobTemplate(JMSOrgBaseModel, PeriodTaskModelMixin):
     # The playbook file a playbook job runs; empty runs the project's main.yml (ops.playbook_entry).
     playbook_entry = models.CharField(max_length=128, default='', blank=True, verbose_name=_('Entry file'))
     version = models.IntegerField(default=0)
-    history = JobTemplateHistoricalRecords()
+    history = JobTemplateHistoricalRecords(excluded_fields=['latest_revision'])
 
     workspace_id: 'uuid.UUID | None'
     owner_id: 'uuid.UUID | None'
 
     def __str__(self):
         return self.name
+
+    def save(self, *args, **kwargs):
+        if getattr(self, '_revision_view', False):
+            raise RuntimeError('A job template built from a revision cannot be saved')
+        return super().save(*args, **kwargs)
+
+    @property
+    def is_revisioned(self) -> bool:
+        """Whether runs of this template use published revisions; quick commands and
+        file transfers run what they were created with."""
+        return not self.instant and self.type != Types.upload_file
+
+    def get_targets(self) -> tuple[models.QuerySet, models.QuerySet]:
+        """The assets and nodes to run on: the draft's, or a revision's."""
+        from assets.models import Node
+        targets = getattr(self, '_revision_targets', None)
+        if targets is None:
+            return self.assets.all(), self.nodes.all()
+        asset_ids, node_ids = targets
+        return Asset.objects.filter(id__in=asset_ids), Node.objects.filter(id__in=node_ids)
 
     def get_history(self, version):
         return self.history.filter(version=version).first()
@@ -330,7 +364,8 @@ class JobTemplate(JMSOrgBaseModel, PeriodTaskModelMixin):
         host_callback = None
         if self.type == Types.upload_file:
             host_callback = partial(check_upload_permission, user=self.creator)
-        return JMSPermedInventory(self.assets.all(), self.nodes.all(),
+        assets, nodes = self.get_targets()
+        return JMSPermedInventory(assets, nodes,
                                   self.runas_policy, self.runas, host_callback=host_callback,
                                   user=self.creator, module=self.module)
 
@@ -338,8 +373,9 @@ class JobTemplate(JMSOrgBaseModel, PeriodTaskModelMixin):
         from ops.workspace_inventory import WorkspaceInventory, check_workspace_upload_protocols
 
         is_upload = self.type == Types.upload_file
+        assets, nodes = self.get_targets()
         return WorkspaceInventory(
-            workspace, self.assets.all(), self.nodes.all(), self.runas_policy, self.runas,
+            workspace, assets, nodes, self.runas_policy, self.runas,
             module=self.module,
             host_callback=check_workspace_upload_protocols if is_upload else None,
             action=WorkspaceAssetAction.upload if is_upload else WorkspaceAssetAction.execute,
@@ -354,8 +390,14 @@ class JobTemplate(JMSOrgBaseModel, PeriodTaskModelMixin):
 
     def create_execution(
             self, creator: 'User | None' = None, *, trigger: str = JobTrigger.manual, as_system: bool = False,
-            run_options: dict | None = None,
+            run_options: dict | None = None, revisions: dict | None = None,
     ) -> 'JobExecution':
+        """Create an execution; `revisions` comes from ops.revisions.resolve_run_revisions
+        and defaults to the latest published revisions."""
+        from ops.revisions import resolve_run_revisions, revision_job
+
+        if revisions is None:
+            revisions = resolve_run_revisions(self)
         if as_system:
             creator = None
             creator_display = gettext('System (job {name}, last configured by {user})').format(
@@ -364,10 +406,12 @@ class JobTemplate(JMSOrgBaseModel, PeriodTaskModelMixin):
         else:
             creator = creator or self.creator
             creator_display = str(creator) if creator else None
+        job = revision_job(self, revisions)
         return JobExecution.objects.create(
-            job_template=self, job_version=self.version, material=self.material, job_type=Types[self.type].value,
+            job_template=self, job_version=self.version, material=job.material, job_type=Types[job.type].value,
             creator=creator, creator_display=creator_display, trigger=trigger,
-            run_options=merge_run_options(self.run_options, run_options, self.type),
+            run_options=merge_run_options(job.run_options, run_options, job.type),
+            **revisions,
         )
 
     class Meta:
@@ -383,6 +427,9 @@ zombie_task_exception = Exception(
 class JobExecution(JMSOrgBaseModel):
     if TYPE_CHECKING:
         job_template_id: uuid.UUID | None
+        template_revision_id: uuid.UUID | None
+        script_revision_id: uuid.UUID | None
+        project_revision_id: uuid.UUID | None
 
     id = models.UUIDField(default=uuid.uuid4, primary_key=True)
     task_id = models.UUIDField(null=True)
@@ -392,6 +439,22 @@ class JobExecution(JMSOrgBaseModel):
         verbose_name=_('Job template'),
     )
     job_version = models.IntegerField(default=0)
+    # The published revisions this execution ran; empty for draft runs, quick commands,
+    # file transfers and executions from before revisions (those use `job_version`).
+    template_revision = models.ForeignKey(
+        'ops.ResourceRevision', null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+        verbose_name=_('Template revision'),
+    )
+    script_revision = models.ForeignKey(
+        'ops.ResourceRevision', null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+        verbose_name=_('Script revision'),
+    )
+    project_revision = models.ForeignKey(
+        'ops.ResourceRevision', null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+        verbose_name=_('Project revision'),
+    )
+    # A trial run of the unpublished draft.
+    is_draft_run = models.BooleanField(default=False, verbose_name=_('Draft run'))
     parameters = models.JSONField(default=dict, verbose_name=_('Parameters'))
     # Values of secret parameters for this run, encrypted; `parameters` holds a mask
     # for them. Cleared when the run finishes.
@@ -441,9 +504,24 @@ class JobExecution(JMSOrgBaseModel):
 
     @property
     def current_job(self):
-        if self.job_template.version != self.job_version:
-            return self.job_template.get_history(self.job_version)
-        return self.job_template
+        """What this execution runs: the template as of its published revision, or, for
+        draft runs and older executions, the template version it was created with."""
+        cached = self.__dict__.get('_current_job')
+        if cached is not None:
+            return cached
+        from ops.revisions import execution_job
+        job = execution_job(self)
+        if self.template_revision_id or self.script_revision_id or self.project_revision_id:
+            self.__dict__['_current_job'] = job
+        return job
+
+    @property
+    def revisions(self) -> dict:
+        """The revision fields of this execution, for reruns of the same content."""
+        return {
+            'template_revision': self.template_revision, 'script_revision': self.script_revision,
+            'project_revision': self.project_revision, 'is_draft_run': self.is_draft_run,
+        }
 
     @cached_property
     def inventory(self):
@@ -592,7 +670,7 @@ class JobExecution(JMSOrgBaseModel):
 
             runner = AdHocRunner(
                 self.inventory_path,
-                self.job_template.module,
+                self.current_job.module,
                 module,
                 timeout=self.current_job.timeout,
                 module_args=args,

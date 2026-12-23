@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 
+from .revision import *
 from .script import *
 from .chen_favorite import *
 from .celery import *

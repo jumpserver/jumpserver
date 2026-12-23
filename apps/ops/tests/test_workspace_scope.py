@@ -6,6 +6,7 @@ from django.test import override_settings
 
 from assets.models import PlatformAutomation
 from ops.const import Scope, Types
+from ops.revisions import publish
 from ops.models import Script, JobTemplate, JobExecution, Project
 from workspaces.const import WorkspaceRole, WorkspaceType
 from workspaces.models import Workspace, WorkspaceAssetGrant, WorkspaceMember
@@ -45,6 +46,8 @@ class WorkspaceScopeTestCase(WorkspaceAssetTestCase):
         data.update(kwargs)
         job = JobTemplate.objects.create(**data)
         job.assets.set([self.web])
+        if job.is_revisioned:
+            publish(job, creator)
         return job
 
 

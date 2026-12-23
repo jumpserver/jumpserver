@@ -8,6 +8,7 @@ from common.serializers.mixin import CommonBulkModelSerializer
 from ops.models import Project
 from ops.serializers.variable import ProjectVariableSerializer
 from ops.workspace_scope import WorkspaceResourceSerializerMixin
+from .revision import RevisionFieldsMixin
 
 
 def parse_playbook_name(path):
@@ -15,12 +16,12 @@ def parse_playbook_name(path):
     return file_name.split(".")[-2]
 
 
-class ProjectSerializer(WorkspaceResourceSerializerMixin, CommonBulkModelSerializer, WritableNestedModelSerializer):
+class ProjectSerializer(RevisionFieldsMixin, WorkspaceResourceSerializerMixin, CommonBulkModelSerializer, WritableNestedModelSerializer):
     name = serializers.CharField(max_length=128, label=_('Name'))
     creator = ReadableHiddenField(default=serializers.CreateOnlyDefault(serializers.CurrentUserDefault()))
     path = serializers.FileField(required=False)
     variable = ProjectVariableSerializer(many=True, required=False, allow_null=True, label=_('Variable'))
-   
+
     def to_internal_value(self, data):
         name = data.get('name', False)
         if not name and data.get('path'):
@@ -29,7 +30,9 @@ class ProjectSerializer(WorkspaceResourceSerializerMixin, CommonBulkModelSeriali
 
     class Meta:
         model = Project
-        read_only_fields = ["id", "date_created", "date_updated", "created_by"]
+        read_only_fields = [
+            "id", "date_created", "date_updated", "created_by", "latest_revision", "has_unpublished_changes",
+        ]
         fields_m2m = ['variable']
         fields = read_only_fields + fields_m2m + [
             "id", 'path', "name", "comment", "creator",

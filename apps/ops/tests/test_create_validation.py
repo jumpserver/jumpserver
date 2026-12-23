@@ -69,6 +69,7 @@ class CreateValidationTests(SimpleTestCase):
     def test_execution_accepts_owned_job_and_rejects_other_users_job(self):
         job = JobTemplate(creator=self.user)
         with patch('django.db.models.query.QuerySet.get', return_value=job), \
+                patch('ops.revisions.resolve_run_revisions', return_value={}), \
                 patch.object(JobExecutionSerializer, 'get_job_variables', return_value=[]):
             serializer = JobExecutionSerializer(data={'job': str(job.id)}, context=self.context)
             self.assertTrue(serializer.is_valid(), serializer.errors)

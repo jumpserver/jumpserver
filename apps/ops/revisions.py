@@ -1,0 +1,588 @@
+"""Drafts and published revisions of scripts, projects and job templates.
+
+A resource's own fields, its Variable rows and (for projects) its working directory
+are the draft. Publishing freezes the draft into an immutable `ResourceRevision`;
+scheduled runs, triggers and normal manual runs use published revisions, and users
+with the edit role may run the draft (`is_draft_run`).
+
+Revision content is canonical JSON. Content builders take duck-typed objects so the
+data migration can use them with historical models.
+"""
+import copy
+import difflib
+import hashlib
+import json
+import os
+import shutil
+import uuid
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Iterable
+
+from django.db import transaction
+from django.utils.translation import gettext, gettext_lazy as _
+from rest_framework.exceptions import ValidationError
+
+from ops.const import FieldType, RevisionResourceType, Types
+from ops.models import JobTemplate, Project, ResourceRevision, Script, Variable
+from ops.models.revision import project_revision_dir
+
+if TYPE_CHECKING:
+    from ops.models import JobExecution
+    from users.models import User
+
+__all__ = [
+    'PARAMETER_FIELDS', 'parameter_definitions', 'ParameterDefinition', 'content_hash',
+    'script_content', 'project_content', 'job_template_content', 'draft_content',
+    'has_unpublished_changes', 'publish', 'revert_draft', 'get_revision', 'diff_revisions',
+    'resolve_run_revisions', 'revision_job', 'execution_job', 'run_parameter_definitions',
+    'execution_parameter_definitions', 'snapshot_project_files', 'project_view',
+]
+
+PARAMETER_FIELDS = ('name', 'var_name', 'type', 'required', 'default_value', 'tips', 'group', 'extra_args')
+# Projects larger than this cannot be published.
+MAX_PROJECT_FILES = 5000
+MAX_PROJECT_BYTES = 200 * 1024 * 1024
+# Bounds of the unified diffs returned by the diff API.
+DIFF_MAX_FILE_BYTES = 256 * 1024
+DIFF_MAX_LINES = 5000
+JOB_CONTENT_FIELDS = (
+    'type', 'module', 'args', 'chdir', 'timeout', 'playbook_entry', 'runas', 'runas_policy', 'run_options',
+)
+DRAFT = 'draft'
+
+
+class RevisionError(ValidationError):
+    pass
+
+
+# ---------------------------------------------------------------- content
+
+
+def content_hash(content: dict) -> str:
+    data = json.dumps(content, sort_keys=True, separators=(',', ':'), ensure_ascii=False, default=str)
+    return hashlib.sha256(data.encode('utf-8')).hexdigest()
+
+
+def parameter_definitions(variables: Iterable[Any]) -> list[dict]:
+    """The parameter definitions of Variable rows, in their order.
+
+    Secret default values are not part of a revision: they are credentials, read from
+    the resource's Variable rows when a run starts, so rotating them needs no publish.
+    """
+    items = sorted(variables, key=lambda v: (v.date_created, str(v.id)))
+    return [{f: getattr(v, f) for f in PARAMETER_FIELDS} for v in items]
+
+
+@dataclass
+class ParameterDefinition:
+    """A published parameter, with the attributes ops.parameters expects of a Variable."""
+    name: str = ''
+    var_name: str = ''
+    type: str = FieldType.text
+    required: bool = False
+    default_value: str | None = None
+    tips: str = ''
+    group: str = ''
+    extra_args: dict = field(default_factory=dict)
+    secret_default: str | None = None
+
+    @classmethod
+    def from_dict(cls, data: dict, secret_default: str | None = None) -> 'ParameterDefinition':
+        values = {f: data.get(f) for f in PARAMETER_FIELDS if f in data}
+        values['extra_args'] = values.get('extra_args') or {}
+        return cls(**values, secret_default=secret_default)
+
+    @property
+    def is_secret(self) -> bool:
+        return self.type == FieldType.secret
+
+    @property
+    def has_secret_default(self) -> bool:
+        return self.is_secret and bool(self.secret_default)
+
+    @property
+    def form_data(self) -> dict:
+        return Variable.form_data.fget(self)  # type: ignore[union-attr]
+
+
+def script_content(script: Any, variables: Iterable[Any]) -> dict:
+    return {
+        'module': script.module or '', 'args': script.args or '', 'comment': script.comment or '',
+        'parameters': parameter_definitions(variables),
+    }
+
+
+def _project_files(work_dir: str, known: dict | None = None, known_stats: dict | None = None) -> tuple[dict, dict]:
+    """Map the regular files under `work_dir` to their SHA-256, and to (size, mtime).
+
+    Files whose size and mtime match `known_stats` reuse the hash in `known`. Symlinks
+    are refused, and so are projects over the size limits.
+    """
+    files: dict[str, str] = {}
+    stats: dict[str, list[int]] = {}
+    if not os.path.isdir(work_dir) or os.path.islink(work_dir):
+        return files, stats
+    known = known or {}
+    known_stats = known_stats or {}
+    total = 0
+    for root, dirs, names in os.walk(work_dir):
+        dirs.sort()
+        for name in list(dirs):
+            if os.path.islink(os.path.join(root, name)):
+                raise RevisionError({'files': _('Projects with symbolic links cannot be published')})
+        for name in sorted(names):
+            path = os.path.join(root, name)
+            relative = os.path.relpath(path, work_dir).replace(os.sep, '/')
+            if os.path.islink(path):
+                raise RevisionError({'files': _('Projects with symbolic links cannot be published')})
+            if not os.path.isfile(path):
+                continue
+            st = os.stat(path)
+            total += st.st_size
+            if len(files) >= MAX_PROJECT_FILES or total > MAX_PROJECT_BYTES:
+                raise RevisionError({'files': _('The project is too large to publish')})
+            stat = [st.st_size, st.st_mtime_ns]
+            if relative in known and known_stats.get(relative) == stat:
+                files[relative] = known[relative]
+            else:
+                digest = hashlib.sha256()
+                with open(path, 'rb') as f:
+                    for chunk in iter(lambda: f.read(1024 * 1024), b''):
+                        digest.update(chunk)
+                files[relative] = digest.hexdigest()
+            stats[relative] = stat
+    return files, stats
+
+
+def project_content(project: Any, variables: Iterable[Any], work_dir: str,
+                    previous: ResourceRevision | None = None) -> tuple[dict, dict]:
+    """The content of a project draft and the stats of its files."""
+    files, stats = _project_files(
+        work_dir,
+        known=(previous.content or {}).get('files') if previous else None,
+        known_stats=previous.file_stats if previous else None,
+    )
+    content = {
+        'comment': project.comment or '', 'parameters': parameter_definitions(variables), 'files': files,
+    }
+    return content, stats
+
+
+def job_template_content(job: Any, variables: Iterable[Any]) -> dict:
+    content: dict[str, Any] = {f: getattr(job, f) for f in JOB_CONTENT_FIELDS}
+    content['args'] = content['args'] or ''
+    content['chdir'] = content['chdir'] or ''
+    content['run_options'] = content['run_options'] or {}
+    content['script'] = str(job.script_id) if getattr(job, 'script_id', None) else None
+    content['script_revision'] = getattr(job, 'script_revision', None)
+    content['project'] = str(job.project_id) if job.project_id else None
+    content['project_revision'] = getattr(job, 'project_revision', None)
+    content['assets'] = sorted(str(pk) for pk in (a.pk for a in job.assets.all()))
+    content['nodes'] = sorted(str(pk) for pk in (n.pk for n in job.nodes.all()))
+    content['parameters'] = parameter_definitions(variables)
+    return content
+
+
+def variables_of(resource: Any) -> list[Variable]:
+    return list(resource.variable.all())
+
+
+def draft_content(resource: Any) -> tuple[dict, dict]:
+    """The content a publish would freeze now, and project file stats."""
+    variables = variables_of(resource)
+    if isinstance(resource, Script):
+        return script_content(resource, variables), {}
+    if isinstance(resource, Project):
+        return project_content(resource, variables, resource.draft_dir, previous=resource.latest_revision)
+    return job_template_content(resource, variables), {}
+
+
+def has_unpublished_changes(resource: Any) -> bool:
+    latest = resource.latest_revision
+    if latest is None:
+        return True
+    try:
+        content, _stats = draft_content(resource)
+    except ValidationError:
+        return True
+    return content_hash(content) != latest.content_hash
+
+
+# ---------------------------------------------------------------- project files
+
+
+def snapshot_project_files(work_dir: str, dest: str, files: dict, previous_dir: str | None = None,
+                           previous_files: dict | None = None) -> None:
+    """Copy the files of `files` from `work_dir` to a new directory `dest`.
+
+    Files unchanged since the previous revision are hard-linked from its snapshot
+    when the file system allows it. The copy is checked against the hashes, so a
+    file changed during the publish fails it.
+    """
+    if os.path.lexists(dest):
+        raise RevisionError({'files': _('The revision files already exist')})
+    tmp = f'{dest}.tmp-{uuid.uuid4().hex[:8]}'
+    os.makedirs(tmp, mode=0o750)
+    try:
+        previous_files = previous_files or {}
+        for relative, digest in files.items():
+            src = os.path.join(work_dir, relative)
+            target = os.path.join(tmp, relative)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            old = os.path.join(previous_dir, relative) if previous_dir else ''
+            if old and previous_files.get(relative) == digest and os.path.isfile(old) and not os.path.islink(old):
+                try:
+                    os.link(old, target)
+                    continue
+                except OSError:
+                    pass
+            if os.path.islink(src) or not os.path.isfile(src):
+                raise RevisionError({'files': _('The project files changed while publishing')})
+            shutil.copyfile(src, target)
+            with open(target, 'rb') as f:
+                if hashlib.sha256(f.read()).hexdigest() != digest:
+                    raise RevisionError({'files': _('The project files changed while publishing')})
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        os.rename(tmp, dest)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+
+
+def replace_tree(src: str, dest: str) -> None:
+    """Replace the directory `dest` with a copy of `src`."""
+    tmp = f'{dest}.revert-{uuid.uuid4().hex[:8]}'
+    if os.path.isdir(src):
+        shutil.copytree(src, tmp, symlinks=False)
+    else:
+        os.makedirs(tmp)
+    old = f'{dest}.old-{uuid.uuid4().hex[:8]}'
+    if os.path.lexists(dest):
+        os.rename(dest, old)
+    os.rename(tmp, dest)
+    shutil.rmtree(old, ignore_errors=True)
+
+
+def project_view(project: Project, revision: ResourceRevision | None) -> Project:
+    """The project as of `revision`: its work_dir is the revision snapshot."""
+    if revision is None:
+        return project
+    view = copy.copy(project)
+    view._snapshot_dir = revision.snapshot_dir  # type: ignore[attr-defined]
+    return view
+
+
+# ---------------------------------------------------------------- publish and revert
+
+
+def resource_model(resource_type: str) -> type:
+    return {
+        RevisionResourceType.script: Script, RevisionResourceType.project: Project,
+        RevisionResourceType.job_template: JobTemplate,
+    }[RevisionResourceType(resource_type)]
+
+
+def revisions_of(resource: Any):
+    return ResourceRevision.objects.filter(resource_type=resource.revision_type, resource_id=resource.pk)
+
+
+def get_revision(resource: Any, version: int | str | None) -> ResourceRevision | None:
+    if version in (None, '', 'latest'):
+        return resource.latest_revision
+    try:
+        number = int(version)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        raise RevisionError({'revision': _('Invalid revision')})
+    return revisions_of(resource).filter(version=number).first()
+
+
+def publish(resource: Any, user: 'User | None', changelog: str = '') -> tuple[ResourceRevision, bool]:
+    """Publish the draft; returns the revision and whether it is new."""
+    model = type(resource)
+    with transaction.atomic():
+        # Lock the resource so concurrent publishes get distinct versions.
+        locked = model.objects.select_for_update().get(pk=resource.pk)
+        latest = locked.latest_revision
+        content, stats = draft_content(locked)
+        digest = content_hash(content)
+        if latest is not None and latest.content_hash == digest:
+            return latest, False
+        version = (revisions_of(locked).order_by('-version').values_list('version', flat=True).first() or 0) + 1
+        if isinstance(locked, Project):
+            snapshot_project_files(
+                locked.draft_dir, project_revision_dir(locked.pk, version), content['files'],
+                previous_dir=latest.snapshot_dir if latest else None,
+                previous_files=(latest.content or {}).get('files') if latest else None,
+            )
+        revision = ResourceRevision.objects.create(
+            resource_type=locked.revision_type, resource_id=locked.pk, version=version, content=content,
+            content_hash=digest, changelog=changelog or '', file_stats=stats, creator=user,
+            created_by=str(user) if user else '', updated_by=str(user) if user else '',
+        )
+        # A queryset update: publishing is not an edit of the template (no new history version).
+        model.objects.filter(pk=locked.pk).update(latest_revision=revision)
+    resource.latest_revision = revision
+    return revision, True
+
+
+def restore_parameters(resource: Any, definitions: list[dict], user: 'User | None') -> None:
+    """Make the resource's Variable rows match `definitions`, keeping secret defaults."""
+    parent = {
+        RevisionResourceType.script: 'script', RevisionResourceType.project: 'project',
+        RevisionResourceType.job_template: 'job_template',
+    }[resource.revision_type]
+    existing = {v.var_name: v for v in resource.variable.all()}
+    for item in definitions:
+        values = {f: item.get(f) for f in PARAMETER_FIELDS if f in item}
+        values['extra_args'] = values.get('extra_args') or {}
+        var = existing.get(item.get('var_name'))
+        if var is None:
+            Variable.objects.create(creator=user, **values, **{parent: resource})
+        else:
+            for key, value in values.items():
+                setattr(var, key, value)
+            if var.type != FieldType.secret:
+                var.secret_default = None
+            var.save()
+    names = [item.get('var_name') for item in definitions]
+    Variable.objects.filter(**{parent: resource}).exclude(var_name__in=names).delete()
+
+
+def revert_draft(resource: Any, revision: ResourceRevision, user: 'User | None') -> None:
+    """Replace the draft with the content of `revision`."""
+    content = revision.content or {}
+    with transaction.atomic():
+        if isinstance(resource, Script):
+            resource.module = content.get('module', resource.module)
+            resource.args = content.get('args', '')
+            resource.comment = content.get('comment', '')
+            resource.save()
+        elif isinstance(resource, Project):
+            resource.comment = content.get('comment', '')
+            resource.save()
+            replace_tree(revision.snapshot_dir, resource.draft_dir)
+        else:
+            for f in JOB_CONTENT_FIELDS:
+                if f in content:
+                    setattr(resource, f, content[f])
+            from assets.models import Asset, Node
+            # References deleted since the revision are dropped.
+            script_id = content.get('script')
+            project_id = content.get('project')
+            resource.script_id = script_id if script_id and Script.objects.filter(pk=script_id).exists() else None
+            resource.script_revision = content.get('script_revision')
+            resource.project_id = project_id if project_id and Project.objects.filter(pk=project_id).exists() else None
+            resource.project_revision = content.get('project_revision')
+            resource.save()
+            resource.assets.set(Asset.objects.filter(pk__in=content.get('assets', [])))
+            resource.nodes.set(Node.objects.filter(pk__in=content.get('nodes', [])))
+        restore_parameters(resource, content.get('parameters', []), user)
+
+
+# ---------------------------------------------------------------- diff
+
+
+def _unified(old: str, new: str, old_name: str, new_name: str, budget: list[int]) -> str:
+    if budget[0] <= 0:
+        return ''
+    lines = list(difflib.unified_diff(
+        old.splitlines(keepends=True), new.splitlines(keepends=True), old_name, new_name,
+    ))
+    if len(lines) > budget[0]:
+        lines = lines[:budget[0]] + ['... (truncated)\n']
+    budget[0] -= len(lines)
+    return ''.join(lines)
+
+
+def _read_text(path: str | None) -> str | None:
+    if not path or not os.path.isfile(path) or os.path.islink(path):
+        return ''
+    if os.path.getsize(path) > DIFF_MAX_FILE_BYTES:
+        return None
+    with open(path, 'rb') as f:
+        data = f.read()
+    if b'\0' in data:
+        return None
+    try:
+        return data.decode('utf-8')
+    except UnicodeDecodeError:
+        return None
+
+
+def diff_revisions(resource: Any, from_version: str | None, to_version: str | None) -> dict:
+    """Compare two revisions, or a revision and the draft (`draft`).
+
+    `from` defaults to the latest revision and `to` to the draft. Returns the changed
+    fields and, for projects, the changed files, with bounded unified diffs of text.
+    """
+    def side(version: str | None, default: str) -> tuple[str, dict, str | None]:
+        version = version or default
+        if version == DRAFT:
+            content, _stats = draft_content(resource)
+            return DRAFT, content, resource.draft_dir if isinstance(resource, Project) else None
+        revision = get_revision(resource, version)
+        if revision is None:
+            raise RevisionError({'revision': gettext('Revision {version} does not exist').format(version=version)})
+        directory = revision.snapshot_dir if isinstance(resource, Project) else None
+        return str(revision.version), revision.content or {}, directory
+
+    old_name, old, old_dir = side(from_version, 'latest' if resource.latest_revision else DRAFT)
+    new_name, new, new_dir = side(to_version, DRAFT)
+    budget = [DIFF_MAX_LINES]
+    fields = []
+    for key in sorted(set(old) | set(new)):
+        if key == 'files' or old.get(key) == new.get(key):
+            continue
+        item: dict[str, Any] = {'field': key, 'from': old.get(key), 'to': new.get(key)}
+        if key == 'args':
+            item['diff'] = _unified(old.get(key) or '', new.get(key) or '', f'{old_name}/args', f'{new_name}/args', budget)
+        fields.append(item)
+    data: dict[str, Any] = {'from': old_name, 'to': new_name, 'fields': fields}
+    if isinstance(resource, Project):
+        old_files, new_files = old.get('files') or {}, new.get('files') or {}
+        files = []
+        for path in sorted(set(old_files) | set(new_files)):
+            if old_files.get(path) == new_files.get(path):
+                continue
+            status = 'added' if path not in old_files else 'removed' if path not in new_files else 'modified'
+            entry: dict[str, Any] = {'path': path, 'status': status}
+            old_text = _read_text(os.path.join(old_dir, path) if old_dir and path in old_files else None)
+            new_text = _read_text(os.path.join(new_dir, path) if new_dir and path in new_files else None)
+            if old_text is None or new_text is None:
+                entry['binary'] = True
+            else:
+                entry['diff'] = _unified(old_text, new_text, f'{old_name}/{path}', f'{new_name}/{path}', budget)
+            files.append(entry)
+        data['files'] = files
+    data['truncated'] = budget[0] <= 0
+    return data
+
+
+# ---------------------------------------------------------------- runs
+
+
+def _latest_of(model: type, pk: Any, pinned: int | None, label: str) -> ResourceRevision:
+    resource = model.objects.filter(pk=pk).select_related('latest_revision').first()
+    if resource is None:
+        raise RevisionError({'revision': gettext('The {resource} of the job no longer exists').format(resource=label)})
+    revision = get_revision(resource, pinned)
+    if revision is None:
+        if pinned:
+            message = gettext('Revision {version} of {resource} "{name}" does not exist')
+        else:
+            message = gettext('{resource} "{name}" has no published revision')
+        raise RevisionError({'revision': message.format(version=pinned, resource=label, name=resource.name)})
+    return revision
+
+
+def resolve_run_revisions(job: JobTemplate, *, draft: bool = False, version: int | str | None = None) -> dict:
+    """The revision fields of a new execution of `job`.
+
+    Normal runs use the given or latest published template revision, and the script
+    or project revision it pins, else their latest published one. Draft runs use the
+    drafts (and record nothing to resolve later).
+    """
+    if not job.is_revisioned:
+        return {}
+    if draft:
+        return {'is_draft_run': True}
+    template_revision = get_revision(job, version)
+    if template_revision is None:
+        if version not in (None, '', 'latest'):
+            raise RevisionError({'revision': gettext('Revision {version} does not exist').format(version=version)})
+        raise RevisionError({'revision': gettext('The job has no published revision; publish it or run the draft')})
+    content = template_revision.content or {}
+    revisions: dict[str, Any] = {'template_revision': template_revision}
+    if content.get('type') == Types.adhoc and content.get('script'):
+        revisions['script_revision'] = _latest_of(
+            Script, content['script'], content.get('script_revision'), gettext('Script'),
+        )
+    if content.get('type') == Types.playbook and content.get('project'):
+        revisions['project_revision'] = _latest_of(
+            Project, content['project'], content.get('project_revision'), gettext('Playbook project'),
+        )
+    return revisions
+
+
+def revision_job(job: JobTemplate, revisions: dict) -> JobTemplate:
+    """The template as a run with `revisions` sees it. Never saved."""
+    template_revision = revisions.get('template_revision')
+    script_revision = revisions.get('script_revision')
+    project_revision = revisions.get('project_revision')
+    if template_revision is None and not job.script_id and not project_revision:
+        return job
+    view = copy.copy(job)
+    view._revision_view = True  # type: ignore[attr-defined]
+    if template_revision is not None:
+        content = template_revision.content or {}
+        for f in JOB_CONTENT_FIELDS:
+            if f in content:
+                setattr(view, f, content[f])
+        view.script_id = content.get('script')  # type: ignore[assignment]
+        view.script_revision = content.get('script_revision')
+        view.project_id = content.get('project')  # type: ignore[assignment]
+        view.project_revision = content.get('project_revision')
+        view._revision_targets = (content.get('assets', []), content.get('nodes', []))  # type: ignore[attr-defined]
+    if view.type == Types.adhoc and view.script_id:
+        if script_revision is not None:
+            source = script_revision.content or {}
+            view.module, view.args = source.get('module', view.module), source.get('args', '')
+        elif template_revision is None:
+            # Draft runs run the script draft.
+            script = Script.objects.filter(pk=view.script_id).first()
+            if script is not None:
+                view.module, view.args = script.module, script.args
+    if view.type == Types.playbook and view.project_id:
+        project = Project.objects.filter(pk=view.project_id).first()
+        if project is not None:
+            view.project = project_view(project, project_revision)
+    return view
+
+
+def execution_job(execution: 'JobExecution') -> Any:
+    job = execution.job_template
+    if job is None:
+        return None
+    if execution.template_revision_id or execution.script_revision_id or execution.project_revision_id:
+        return revision_job(job, {
+            'template_revision': execution.template_revision, 'script_revision': execution.script_revision,
+            'project_revision': execution.project_revision,
+        })
+    # Draft runs and executions from before revisions: the template version they were
+    # created with (simple_history keeps older versions).
+    current = job if job.version == execution.job_version else job.get_history(execution.job_version)
+    if current is not None and isinstance(current, JobTemplate) and current.script_id:
+        return revision_job(current, {})
+    return current
+
+
+def _secret_defaults(job: JobTemplate) -> dict[str, str | None]:
+    return {
+        v.var_name: v.secret_default
+        for v in Variable.objects.filter(job_template=job, type=FieldType.secret).only('var_name', 'secret_default')
+    }
+
+
+def run_parameter_definitions(job: JobTemplate | None, revisions: dict) -> list:
+    """The parameter definitions a run with `revisions` checks its values against."""
+    if job is None or job.pk is None:
+        return []
+    template_revision = revisions.get('template_revision')
+    if template_revision is None:
+        return list(job.variable.all())
+    secrets = _secret_defaults(job)
+    return [
+        ParameterDefinition.from_dict(item, secrets.get(item.get('var_name')))
+        for item in (template_revision.content or {}).get('parameters', [])
+    ]
+
+
+def execution_parameter_definitions(execution: 'JobExecution') -> list:
+    return run_parameter_definitions(execution.job_template, {'template_revision': execution.template_revision})
+
+
+def revision_data(revision: ResourceRevision | None) -> dict | None:
+    if revision is None:
+        return None
+    return {'id': str(revision.id), 'version': revision.version}
+

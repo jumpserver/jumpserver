@@ -4,7 +4,7 @@ import shutil
 from typing import TYPE_CHECKING, Any
 
 from django.db.models import F, Model, QuerySet
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import gettext, gettext_lazy as _
 from rest_framework.exceptions import ValidationError
 
 from ops.const import LibraryResourceType, Scope
@@ -56,23 +56,30 @@ def check_library_name(resource_type: str, name: str) -> None:
 def publish_library_item(
         resource: Script | Project, *, publisher: 'User', name: str = '', comment: str = '',
 ) -> LibraryItem:
+    """Publish the latest published revision of the resource, not its draft."""
     resource_type = LibraryResourceType.adhoc if isinstance(resource, Script) else LibraryResourceType.playbook
     name = name or resource.name or ''
     check_library_name(resource_type, name)
-    parent = 'script' if isinstance(resource, Script) else 'project'
-    variables = snapshot_variables(Variable.objects.filter(**{parent: resource}))
+    revision = resource.latest_revision
+    if revision is None:
+        raise ValidationError({'resource': _('Publish a revision of it first')})
+    published = revision.content or {}
+    variables = [
+        {f: item.get(f) for f in VARIABLE_FIELDS if f in item} for item in published.get('parameters', [])
+    ]
     if isinstance(resource, Script):
-        content = {'module': resource.module, 'args': resource.args, 'variables': variables}
+        content = {'module': published.get('module'), 'args': published.get('args', ''), 'variables': variables}
     else:
         content = {'variables': variables}
+    content['revision'] = revision.version
     item = LibraryItem.objects.create(
-        name=name, resource_type=resource_type, comment=comment or resource.comment or '',
+        name=name, resource_type=resource_type, comment=comment or published.get('comment') or '',
         content=content, source_workspace_id=getattr(resource, 'workspace_id', None), source_id=resource.id,
         publisher=publisher, created_by=str(publisher), updated_by=str(publisher),
     )
     if isinstance(resource, Project):
         try:
-            copy_tree(resource.work_dir, item.work_dir)
+            copy_tree(revision.snapshot_dir, item.work_dir)
         except Exception:
             item.delete()
             raise
@@ -104,5 +111,8 @@ def copy_library_item(item: LibraryItem, workspace: Workspace, user: 'User', nam
             resource.delete()
             raise
         create_variables(variables, user, project=resource)
+    # Copies start published, like resources created in the workspace.
+    from ops.revisions import publish
+    publish(resource, user, gettext('Copied from the template market: {name}').format(name=item.name))
     LibraryItem.objects.filter(id=item.id).update(copies=F('copies') + 1)
     return resource

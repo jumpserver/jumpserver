@@ -6,6 +6,7 @@ from django.apps import apps as django_apps
 from django.test import override_settings
 
 from ops.const import LibraryResourceType, Scope
+from ops.revisions import publish
 from ops.models import Script, JobTemplate, LibraryItem, Project, Variable
 from ops.tests.test_workspace_scope import WorkspaceScopeTestCase
 from workspaces.models import Workspace
@@ -35,6 +36,9 @@ class LibraryAPITests(LibraryTestCase):
         adhoc = Script.objects.create(name='check', module='shell', args='df -h', creator=self.alice,
                                      workspace=self.team)
         Variable.objects.create(name='Path', var_name='path', default_value='/', script=adhoc, creator=self.alice)
+        publish(adhoc, self.alice)
+        # The market gets the published revision, not the draft.
+        Script.objects.filter(id=adhoc.id).update(args='df -i')
         data = {'resource_type': 'adhoc', 'resource_id': str(adhoc.id), 'comment': 'Disk usage'}
 
         self.use(self.alice, self.team)
@@ -46,6 +50,7 @@ class LibraryAPITests(LibraryTestCase):
         item = LibraryItem.objects.get(id=response.data['id'])
         self.assertEqual(item.content['args'], 'df -h')
         self.assertEqual(item.content['variables'][0]['var_name'], 'path')
+        self.assertEqual(item.content['revision'], 1)
 
         # Later edits do not change the snapshot.
         Script.objects.filter(id=adhoc.id).update(args='rm -rf /tmp/x')
@@ -54,6 +59,7 @@ class LibraryAPITests(LibraryTestCase):
 
         # Templates the publisher cannot read cannot be published.
         hidden = Script.objects.create(name='hidden', args='id', creator=self.carol)
+        publish(hidden, self.carol)
         self.use(self.alice, self.team, LIBRARY_ADMIN_PERMS)
         response = self.client.post(self.url, {'resource_type': 'adhoc', 'resource_id': str(hidden.id)},
                                     format='json')
@@ -75,6 +81,7 @@ class LibraryAPITests(LibraryTestCase):
         self.assertEqual(response.status_code, 201, response.data)
         adhoc = Script.objects.get(id=response.data['id'])
         self.assertEqual((adhoc.workspace, adhoc.creator, adhoc.args), (self.team, self.bob, 'uptime'))
+        self.assertEqual(adhoc.latest_revision.content['parameters'][0]['var_name'], 'n')
         self.assertEqual(list(Variable.objects.filter(script=adhoc).values_list('var_name', flat=True)), ['n'])
         self.assertEqual(LibraryItem.objects.get(id=item.id).copies, 1)
 
@@ -84,6 +91,8 @@ class LibraryAPITests(LibraryTestCase):
 
     def test_playbook_files_are_copied(self) -> None:
         playbook = self.make_playbook(self.team)
+        publish(playbook, self.alice)
+        os.unlink(os.path.join(playbook.work_dir, 'main.yml'))
         self.use(self.alice, self.team, LIBRARY_ADMIN_PERMS)
         response = self.client.post(self.url, {'resource_type': 'playbook', 'resource_id': str(playbook.id)},
                                     format='json')
@@ -97,6 +106,7 @@ class LibraryAPITests(LibraryTestCase):
         copied = Project.objects.get(id=response.data['id'])
         self.assertEqual(copied.workspace, Workspace.objects.get(user=self.carol))
         self.assertTrue(os.path.isfile(os.path.join(copied.work_dir, 'main.yml')))
+        self.assertEqual(list(copied.latest_revision.content['files']), ['main.yml'])
 
     def test_renaming_to_an_existing_name_is_rejected(self) -> None:
         LibraryItem.objects.create(name='a', resource_type=LibraryResourceType.adhoc)

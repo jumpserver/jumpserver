@@ -9,12 +9,13 @@ from common.serializers import WritableNestedModelSerializer
 from common.serializers.fields import LabeledChoiceField, ReadableHiddenField, ObjectRelatedField
 from ops.mixin import PeriodTaskSerializerMixin
 from ops.const import FieldType, JobHostStatus, JobRetryScope, JobRunAs, JobTrigger, Types
-from ops.models import JobTemplate, JobExecution, JobExecutionHost, Project
+from ops.models import JobTemplate, JobExecution, JobExecutionHost, Project, Script
 from ops.playbook_entry import PlaybookEntryError, check_entry_name, resolve_entry
 from ops.run_options import RunOptionsField, clean_run_options, merge_run_options
 from ops.parameters import ParameterError, prefixed, resolve_run_parameters, secret_names_to_ask
 from ops.serializers import JobTemplateVariableSerializer
 from ops.serializers.mixin import FieldAliasMixin
+from ops.serializers.revision import RevisionFieldsMixin
 from ops.workspace_scope import WorkspaceResourceSerializerMixin, workspace_scope_q
 from workspaces.const import WorkspaceAction
 from workspaces.models import Workspace
@@ -24,7 +25,7 @@ from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 
 
 class JobTemplateSerializer(
-    FieldAliasMixin, WorkspaceResourceSerializerMixin, BulkOrgResourceModelSerializer, PeriodTaskSerializerMixin,
+    RevisionFieldsMixin, FieldAliasMixin, WorkspaceResourceSerializerMixin, BulkOrgResourceModelSerializer, PeriodTaskSerializerMixin,
     WritableNestedModelSerializer,
 ):
     # Create only: other workspace members may edit the job without taking it over.
@@ -89,6 +90,30 @@ class JobTemplateSerializer(
         if not Project.objects.filter(visible, id=playbook.id).exists():
             raise serializers.ValidationError({'project': _('The playbook is not in this workspace')})
 
+    def validate_workspace_script(self, attrs: dict) -> None:
+        script = attrs.get('script')
+        if script is None or 'request' not in self.context:
+            return
+        instance = self.instance if isinstance(self.instance, JobTemplate) else None
+        workspace = attrs.get('workspace') or (instance.workspace if instance and instance.workspace_id else None)
+        if not isinstance(workspace, Workspace):
+            return
+        visible = workspace_scope_q(workspace, self.get_workspace_user())
+        if not Script.objects.filter(visible, id=script.id).exists():
+            raise serializers.ValidationError({'script': _('The script is not in this workspace')})
+
+    def validate_pinned_revisions(self, attrs: dict) -> None:
+        from ops.revisions import get_revision
+        instance = self.instance if isinstance(self.instance, JobTemplate) else None
+        for name in ('script', 'project'):
+            pinned_name = f'{name}_revision'
+            if name not in attrs and pinned_name not in attrs:
+                continue
+            resource = attrs[name] if name in attrs else getattr(instance, name, None)
+            pinned = attrs[pinned_name] if pinned_name in attrs else getattr(instance, pinned_name, None)
+            if pinned and (resource is None or get_revision(resource, pinned) is None):
+                raise serializers.ValidationError({pinned_name: _('This revision does not exist')})
+
     def validate_run_identity(self, attrs: dict) -> None:
         """Who scheduled runs run as.
 
@@ -143,6 +168,8 @@ class JobTemplateSerializer(
     def validate(self, attrs):
         attrs = super().validate(attrs)
         self.validate_workspace_playbook(attrs)
+        self.validate_workspace_script(attrs)
+        self.validate_pinned_revisions(attrs)
         self.validate_entry(attrs)
         self.validate_run_identity(attrs)
         if 'run_options' in attrs:
@@ -160,6 +187,7 @@ class JobTemplateSerializer(
         read_only_fields = [
             "id", "date_last_run", "date_created", "periodic_display",
             "date_updated", "average_time_cost", "created_by", "material", "schedule_paused_reason",
+            "latest_revision", "has_unpublished_changes",
         ]
         fields_m2m = ['variable']
         fields = read_only_fields + [
@@ -171,6 +199,7 @@ class JobTemplateSerializer(
             "is_periodic", "interval", "crontab", "nodes",
             "run_after_save", "parameters", "periodic_variable",
             "workspace_id", "run_as", "owner", "run_options", "playbook_entry",
+            "script", "script_revision", "project_revision",
         ] + fields_m2m
         extra_kwargs = {
             'average_time_cost': {'label': _('Duration')},
@@ -224,6 +253,17 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
     rerun = serializers.SerializerMethodField(
         label=_('Rerun'), help_text=_('Which reruns the current user may start (detail only)'),
     )
+    draft = serializers.BooleanField(
+        write_only=True, required=False, default=False, label=_('Run the draft'),
+        help_text=_('Run the unpublished draft instead of a published revision (needs the edit role)'),
+    )
+    revision = serializers.IntegerField(
+        write_only=True, required=False, allow_null=True, min_value=1, label=_('Revision'),
+        help_text=_('The published template revision to run; the latest one when empty'),
+    )
+    template_revision = ObjectRelatedField(read_only=True, attrs=('id', 'version'), label=_('Template revision'))
+    script_revision = ObjectRelatedField(read_only=True, attrs=('id', 'version'), label=_('Script revision'))
+    project_revision = ObjectRelatedField(read_only=True, attrs=('id', 'version'), label=_('Project revision'))
 
     class Meta:
         model = JobExecution
@@ -231,9 +271,10 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
                             'is_finished', 'date_start', 'date_finished',
                             'date_created', 'is_success', 'job_type',
                             'summary', 'material', 'creator_display', 'trigger',
-                            'retry_of', 'retry_scope', 'host_counts', 'rerun', 'playbook_entry']
+                            'retry_of', 'retry_scope', 'host_counts', 'rerun', 'playbook_entry',
+                            'template_revision', 'script_revision', 'project_revision', 'is_draft_run']
         fields = read_only_fields + [
-            "job_template", "parameters", "creator", "run_options",
+            "job_template", "parameters", "creator", "run_options", "draft", "revision",
         ]
         extra_kwargs = {
             "task_id": {
@@ -262,8 +303,9 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
             return None
         failed = len(obj.failed_host_names())
         allowed = obj.is_finished and can_rerun_execution(obj, request.user)
+        from ops.revisions import execution_parameter_definitions
         job = obj.job_template
-        secrets = secret_names_to_ask(job.variable.all(), obj.parameters) if allowed and job else []
+        secrets = secret_names_to_ask(execution_parameter_definitions(obj), obj.parameters) if allowed and job else []
         return {'all': allowed, 'failed': allowed and failed > 0, 'failed_hosts': failed, 'secrets': secrets}
 
     def validate_job_template(self, job_obj):
@@ -280,14 +322,30 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
         return {prefixed(str(key)): value for key, value in (parameters or {}).items()}
 
     @staticmethod
-    def get_job_variables(job):
+    def get_job_variables(job, revisions: dict | None = None):
+        from ops.revisions import run_parameter_definitions
+        return run_parameter_definitions(job, revisions or {})
+
+    def resolve_revisions(self, attrs: dict) -> None:
+        """Pick what the run uses: a published revision, or the draft for editors."""
+        from ops.revisions import resolve_run_revisions, revision_job
+        draft = attrs.pop('draft', False)
+        version = attrs.pop('revision', None)
+        job = attrs.get('job_template')
         if job is None or job.pk is None:
-            return []
-        return list(job.variable.all())
+            return
+        if draft and job.is_revisioned:
+            user = self.context['request'].user
+            team = job.team_workspace
+            allowed = has_workspace_perm(team, user, WorkspaceAction.edit) if team else job.creator_id == user.id
+            if not allowed:
+                raise serializers.ValidationError({'draft': _('Only editors of the job may run its draft')})
+        attrs.update(resolve_run_revisions(job, draft=draft, version=version))
+        self.run_job = revision_job(job, attrs)
 
     def update_parameters(self, attrs):
         job = attrs.get('job_template')
-        variables = self.get_job_variables(job)
+        variables = self.get_job_variables(job, attrs)
         try:
             parameters, secrets = resolve_run_parameters(variables, attrs.get('parameters') or {})
         except ParameterError as e:
@@ -303,8 +361,9 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
             raise serializers.ValidationError(
                 {'job_template': [ErrorDetail(_('This field is required.'), code='required')]}
             )
+        self.resolve_revisions(attrs)
         self.update_parameters(attrs)
-        job = attrs.get('job_template')
+        job = getattr(self, 'run_job', None) or attrs.get('job_template')
         if job is not None:
             attrs['run_options'] = merge_run_options(job.run_options, attrs.get('run_options'), job.type)
         return super().validate(attrs)
@@ -329,6 +388,11 @@ class JobExecutionHostDetailSerializer(JobExecutionHostSerializer):
 
 
 class JobExecutionRetrySerializer(serializers.Serializer):
+    revision = serializers.ChoiceField(
+        choices=[('source', _('Same revision')), ('latest', _('Latest revision'))], default='source',
+        label=_('Revision'),
+        help_text=_('Rerun the revisions this execution ran, or the latest published ones'),
+    )
     scope = serializers.ChoiceField(
         choices=JobRetryScope.choices, default=JobRetryScope.failed, label=_('Retry scope'),
         help_text=_('Rerun on all hosts with the original parameters, or only on the failed ones'),

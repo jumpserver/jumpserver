@@ -18,6 +18,7 @@ from audits.serializers import (
     JobLogSerializer, OperateLogActionDetailSerializer, OperateLogFullSerializer, OperateLogSyslogSerializer,
 )
 from audits.tasks import batch_delete, clean_celery_tasks_period, delete_expired_commands_by_day
+from ops.revisions import publish
 from ops.api.job import JobExecutionViewSet
 from ops.models import CeleryTaskExecution, JobTemplate
 from orgs.models import Organization
@@ -32,6 +33,7 @@ class JobLogCreatorTestCase(TestCase):
         with tmp_to_org(Organization.default()):
             runner = User.objects.create(username='api-runner', name='API runner')
             job = JobTemplate.objects.create(name='API job', creator=runner)
+            publish(job, None)
             request = APIRequestFactory().post('/', {'job': str(job.pk)}, format='json')
             force_authenticate(request, user=runner)
             view = JobExecutionViewSet.as_view({'post': 'create'}, permission_classes=[], throttle_classes=[])
@@ -46,6 +48,7 @@ class JobLogCreatorTestCase(TestCase):
             owner = User.objects.create(username='job-owner', name='Job owner')
             runner = User.objects.create(username='job-runner', name='Job runner')
             job = JobTemplate.objects.create(name='Audit job', creator=owner)
+            publish(job, None)
             scheduled = job.create_execution()
             self.assertEqual(scheduled.creator_display, str(owner))
             execution = job.create_execution(creator=runner)
@@ -73,6 +76,7 @@ class JobLogCreatorTestCase(TestCase):
         with tmp_to_org(Organization.default()):
             runner = User.objects.create(username='u' * 128, name='n' * 128)
             job = JobTemplate.objects.create(name='Long creator', creator=runner)
+            publish(job, None)
             execution = job.create_execution()
             self.assertEqual(JobLog.objects.get(pk=execution.pk).creator_display, str(runner))
 

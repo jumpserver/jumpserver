@@ -27,6 +27,8 @@ from rbac.permissions import RBACPermission
 from users.models import User
 from ..exception import PlaybookNoValidEntry
 from ..models import Project
+from ..revisions import publish
+from .revision import RevisionViewSetMixin, revision_rbac_perms
 from ..workspace_scope import WorkspaceResourcePermission, has_resource_perm, workspace_scope_q
 from workspaces.const import WorkspaceAction
 from workspaces.utils import get_request_workspace
@@ -47,7 +49,7 @@ def unzip_playbook(src, dest):
     safe_extract_zip(src, dest)
 
 
-class ProjectViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewSet):
+class ProjectViewSet(RevisionViewSetMixin, BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewSet):
     serializer_class = ProjectSerializer
     permission_classes = (RBACPermission, WorkspaceResourcePermission)
     queryset = Project.objects.all()
@@ -64,6 +66,7 @@ class ProjectViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewSe
 
     rbac_perms = {
         'layout': 'ops.view_project',
+        **revision_rbac_perms('project'),
     }
 
     @extend_schema(responses=ProjectLayoutSerializer)
@@ -86,7 +89,7 @@ class ProjectViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewSe
         return True
 
     def perform_destroy(self, instance):
-        if instance.job_set.exists():
+        if instance.jobtemplate_set.exists():
             raise JMSException(code='playbook_has_job', detail={"msg": _("Currently playbook is being used in a job")})
         instance_id = instance.id
         super().perform_destroy(instance)
@@ -100,12 +103,17 @@ class ProjectViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewSe
             return queryset.none()
         user = cast(User, self.request.user)
         workspace = get_request_workspace(self.request)
-        queryset = queryset.filter(workspace_scope_q(workspace, user))
+        queryset = queryset.filter(workspace_scope_q(workspace, user)).select_related('latest_revision')
         if is_true(self.request.query_params.get('only_mine')):
             queryset = queryset.filter(creator=user)
         return queryset
 
     def perform_create(self, serializer):
+        self.create_project(serializer)
+        # New projects start published, so templates can run them right away.
+        publish(serializer.instance, cast(User, self.request.user), gettext('Initial revision'))
+
+    def create_project(self, serializer):
         base_path = safe_join(settings.DATA_DIR, "ops", "playbook")
         clone_id = self.request.query_params.get('clone_from')
 

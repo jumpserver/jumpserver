@@ -8,8 +8,11 @@ from common.utils import get_logger, get_object_or_none
 from orgs.utils import tmp_to_org, tmp_to_root_org
 from .const import JobRunAs, JobTrigger, Types
 from .job_schedule import get_schedule_block_reason, pause_job_schedule
-from .models import JobTemplate, JobExecution, Variable
+from rest_framework.exceptions import ValidationError
+
+from .models import JobTemplate, JobExecution
 from .parameters import resolve_run_parameters
+from .revisions import resolve_run_revisions, run_parameter_definitions
 
 logger = get_logger(__file__)
 
@@ -39,13 +42,21 @@ def run_scheduled_job(job_id: str | UUID) -> None:
         if reason:
             pause_job_schedule(job, reason)
             return
+        try:
+            # Scheduled runs only run published revisions.
+            revisions = resolve_run_revisions(job)
+        except ValidationError as e:
+            logger.error('Scheduled job %s was not run: %s', job.id, e.detail)
+            return
         if job.run_as == JobRunAs.system:
-            execution = job.create_execution(trigger=JobTrigger.scheduled, as_system=True)
+            execution = job.create_execution(trigger=JobTrigger.scheduled, as_system=True, revisions=revisions)
         else:
-            execution = job.create_execution(creator=job.effective_owner, trigger=JobTrigger.scheduled)
+            execution = job.create_execution(
+                creator=job.effective_owner, trigger=JobTrigger.scheduled, revisions=revisions,
+            )
         try:
             # Scheduled runs use the parameter defaults, checked like any other run.
-            execution.parameters, secrets = resolve_run_parameters(Variable.objects.filter(job_template=job), {})
+            execution.parameters, secrets = resolve_run_parameters(run_parameter_definitions(job, revisions), {})
             execution.secret_parameters = secrets or None
             execution.set_celery_id()
             execution.save()

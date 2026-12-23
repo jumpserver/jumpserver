@@ -9,12 +9,14 @@ from common.utils import get_logger
 __all__ = ["Script"]
 
 from common.db.models import JMSBaseModel
-from ops.const import AdHocModules, Scope
+from ops.const import AdHocModules, RevisionResourceType, Scope
+from .revision import WorkspaceResource
 
 logger = get_logger(__file__)
 
 
-class Script(JMSBaseModel):
+class Script(WorkspaceResource, JMSBaseModel):
+    revision_type = RevisionResourceType.script
     id = models.UUIDField(default=uuid.uuid4, primary_key=True)
     name = models.CharField(max_length=128, verbose_name=_('Name'))
     pattern = models.CharField(max_length=1024, verbose_name=_("Pattern"), default='all')

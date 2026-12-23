@@ -6,6 +6,8 @@ from rest_framework.exceptions import ValidationError
 
 from common.serializers.fields import ReadableHiddenField, LabeledChoiceField
 from common.serializers.mixin import CommonBulkModelSerializer
+from common.utils import is_uuid
+from common.utils.http import is_true
 from ops.const import FieldType
 from ops.parameters import (
     ParameterError, check_definition, check_var_name, coerce_value, parse_options, stored_default, typed_default,
@@ -187,6 +189,14 @@ class VariableFormDataSerializer(serializers.Serializer):
             ).all()
         except ObjectDoesNotExist:
             raise ValidationError(gettext("Invalid job, adhoc, or playbook ID."))
+
+        template = JobTemplate.objects.filter(id=job).select_related('latest_revision').first() \
+            if job and is_uuid(job) else None
+        if template is not None and template.is_revisioned and template.latest_revision \
+                and not is_true(params.get('draft')):
+            # Runs use the published revision unless the draft is asked for.
+            from ops.revisions import run_parameter_definitions
+            variables = run_parameter_definitions(template, {'template_revision': template.latest_revision})
 
         dynamic_fields = [var.form_data for var in variables]
 

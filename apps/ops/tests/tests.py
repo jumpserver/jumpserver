@@ -82,7 +82,7 @@ class JobExecutionACLTestCase(SimpleTestCase):
             patch('ops.api.job.get_request_ip_or_data', return_value='192.0.2.1'),
             patch('ops.api.job.set_task_to_serializer_data'),
             patch('ops.api.job.transaction.on_commit'),
-            patch('ops.api.job.Variable'),
+            patch('ops.api.job.run_parameter_definitions', return_value=[]),
             patch('ops.api.job.resolve_run_parameters', return_value=({}, {})),
         ):
             node_assets = Mock()

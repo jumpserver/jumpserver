@@ -11,7 +11,7 @@ class JobCreateTestCase(SimpleTestCase):
         selected_nodes = [object()]
         serializer = Mock(
             validated_data={'nodes': selected_nodes},
-            save=Mock(return_value=SimpleNamespace(instant=False)),
+            save=Mock(return_value=SimpleNamespace(instant=False, is_revisioned=False)),
         )
 
         JobTemplateViewSet().perform_create(serializer)

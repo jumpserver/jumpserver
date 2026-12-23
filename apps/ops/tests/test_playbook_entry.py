@@ -8,6 +8,8 @@ from unittest.mock import MagicMock, PropertyMock, patch
 from django.test import SimpleTestCase, override_settings
 
 from ops.ansible.runner import UNSAFE_PLAYBOOK_PATTERNS, PlaybookRunner
+from ops.models.revision import project_revision_dir
+from ops.revisions import publish
 from ops.models import JobTemplate, JobExecution, Project
 from ops.playbook_entry import (
     PlaybookEntryError, check_entry_name, list_entries, project_layout, resolve_entry,
@@ -138,6 +140,7 @@ class EntryAPITests(WorkspaceScopeTestCase):
         write(root, 'site.yml')
         write(root, 'ping.yml')
         write(root, 'roles/hello/tasks/main.yml', '- debug: msg=hello\n')
+        publish(self.playbook, self.alice)
 
     def job_data(self, **kwargs) -> dict:
         data = {
@@ -196,11 +199,17 @@ class EntryAPITests(WorkspaceScopeTestCase):
             runner = execution.get_runner()
         assert isinstance(runner, PlaybookRunner)
         self.assertEqual(runner.entry, 'site.yml')
-        self.assertEqual(runner.playbook, self.playbook.work_dir)
+        # Published runs use the file snapshot of the project revision.
+        self.assertEqual(runner.playbook, project_revision_dir(self.playbook.id, 1))
         execution.refresh_from_db()
         self.assertEqual(execution.playbook_entry, 'site.yml')
 
+        # Draft changes do not reach published runs until the project is published.
         os.unlink(os.path.join(self.playbook.work_dir, 'site.yml'))
+        execution = job.create_execution(creator=self.bob)
+        with patch.object(JobExecution, 'inventory', new_callable=PropertyMock, return_value=inventory):
+            self.assertEqual(execution.get_runner().entry, 'site.yml')
+        publish(self.playbook, self.alice)
         execution = job.create_execution(creator=self.bob)
         with patch.object(JobExecution, 'inventory', new_callable=PropertyMock, return_value=inventory), \
                 self.assertRaises(PlaybookEntryError):

@@ -7,8 +7,9 @@ from django.utils.translation import gettext_lazy as _
 from private_storage.fields import PrivateFileField
 
 from common.db.models import JMSBaseModel
-from ops.const import CreateMethods, Scope
+from ops.const import CreateMethods, RevisionResourceType, Scope
 from ops.exception import PlaybookNoValidEntry
+from .revision import WorkspaceResource
 
 dangerous_keywords = (
     'hosts:localhost',
@@ -23,7 +24,8 @@ dangerous_keywords = (
 )
 
 
-class Project(JMSBaseModel):
+class Project(WorkspaceResource, JMSBaseModel):
+    revision_type = RevisionResourceType.project
     entry_filenames = ('main.yml', 'main.yaml', 'main')
 
     id = models.UUIDField(default=uuid.uuid4, primary_key=True)
@@ -93,9 +95,14 @@ class Project(JMSBaseModel):
         return resolve_entry(self.work_dir, entry)
 
     @property
+    def draft_dir(self) -> str:
+        """The working directory users edit."""
+        return os.path.join(settings.DATA_DIR, "ops", "playbook", self.id.__str__())
+
+    @property
     def work_dir(self):
-        work_dir = os.path.join(settings.DATA_DIR, "ops", "playbook", self.id.__str__())
-        return work_dir
+        # Runs of a published revision see its file snapshot (ops.revisions.project_view).
+        return getattr(self, '_snapshot_dir', None) or self.draft_dir
 
     class Meta:
         unique_together = [('workspace', 'name')]

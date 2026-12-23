@@ -23,7 +23,7 @@ from jumpserver.utils import get_current_request
 from orgs.utils import get_current_org_id, set_current_org, tmp_to_root_org
 from .celery import NOTIFICATION_TASKS, app
 from users.models import User
-from .models import CeleryTaskExecution, CeleryTask, JobTemplate
+from .models import CeleryTaskExecution, CeleryTask, JobTemplate, Project, ResourceRevision, Script
 from workspaces.models import Workspace, WorkspaceMember
 
 logger = get_logger(__name__)
@@ -311,3 +311,19 @@ def pause_schedules_on_user_disable(sender: type[User], instance: User, **kwargs
     from .job_schedule import pause_blocked_schedules, scheduled_jobs_owned_by
 
     pause_blocked_schedules(scheduled_jobs_owned_by(instance))
+
+
+@receiver(post_delete, sender=Script)
+@receiver(post_delete, sender=Project)
+@receiver(post_delete, sender=JobTemplate)
+def delete_resource_revisions(sender: type, instance: Any, **kwargs: Any) -> None:
+    """Revisions go with their resource; executions keep their other records."""
+    import os
+    import shutil
+    from django.conf import settings
+
+    ResourceRevision.objects.filter(resource_type=instance.revision_type, resource_id=instance.pk).delete()
+    if sender is Project:
+        directory = os.path.join(settings.DATA_DIR, 'ops', 'projects', str(instance.pk))
+        if os.path.isdir(directory) and not os.path.islink(directory):
+            transaction.on_commit(lambda: shutil.rmtree(directory, ignore_errors=True))

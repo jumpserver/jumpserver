@@ -8,6 +8,7 @@ from django.test import SimpleTestCase
 from ops.ansible.callback import TaskLogCallback
 from ops.const import FieldType
 from ops.models import JobExecution, Variable
+from ops.revisions import publish
 from ops.parameters import (
     SECRET_MASK, ParameterError, SecretMasker, check_definition, check_var_name, coerce_value,
     masking_output, render_arg_value, resolve_run_parameters,
@@ -209,6 +210,7 @@ class ParameterRunAPITests(WorkspaceScopeTestCase):
                      extra_args={'options': 'Prod:prod\nTest:test'}),
             Variable(job_template=self.job, name='Token', var_name='token', type='secret', required=True),
         ])
+        publish(self.job, self.bob)
 
     def run_job(self, parameters: dict):
         return self.client.post(self.executions_url, {'job': str(self.job.id), 'parameters': parameters},

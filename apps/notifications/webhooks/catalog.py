@@ -171,7 +171,7 @@ ACCOUNT_RISK_DETECTED = _event(
 JOB_EXECUTION_FAILED = _event(
     'job.execution.failed', _('Job execution failed'), JOB,
     summary_fields=(('job', _('Job')), ('job_type', _('Type'))),
-    sample_data={'job': 'Rotate logs', 'job_type': 'playbook', 'status': 'failed'},
+    sample_data={'job': 'Rotate logs', 'job_type': 'playbook', 'status': 'failed', 'revision': 3, 'draft_run': False},
 )
 
 # System

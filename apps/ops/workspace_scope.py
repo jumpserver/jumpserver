@@ -58,7 +58,9 @@ class WorkspaceResourcePermission(IsValidUser):
     """Object permission by workspace role: read needs view, write needs edit."""
 
     def has_object_permission(self, request: 'Request', view: Any, obj: Model) -> bool:
-        action = WorkspaceAction.view if request.method in SAFE_METHODS else WorkspaceAction.edit
+        action = getattr(view, 'workspace_actions', {}).get(getattr(view, 'action', None))
+        if action is None:
+            action = WorkspaceAction.view if request.method in SAFE_METHODS else WorkspaceAction.edit
         return has_resource_perm(obj, cast('User', request.user), action)
 
 

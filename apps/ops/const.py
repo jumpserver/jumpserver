@@ -139,3 +139,9 @@ class JobRetryScope(models.TextChoices):
 class LibraryResourceType(models.TextChoices):
     adhoc = 'adhoc', _('Command')
     playbook = 'playbook', _('Playbook')
+
+
+class RevisionResourceType(models.TextChoices):
+    script = 'script', _('Script')
+    project = 'project', _('Playbook project')
+    job_template = 'job_template', _('Job template')

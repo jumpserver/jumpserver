@@ -13,7 +13,7 @@ from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils._os import safe_join
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import gettext, gettext_lazy as _
 from rest_framework import mixins
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -33,7 +33,7 @@ from ops.celery import app
 from ops.ansible.host_events import exact_host_patterns
 from ops.const import JobRetryScope, Types
 from ops.filters import JobExecutionFilterSet, JobExecutionHostFilterSet, JobTemplateFilterSet
-from ops.models import JobTemplate, JobExecution, JobExecutionHost, JMSPermedInventory, Variable
+from ops.models import JobTemplate, JobExecution, JobExecutionHost, JMSPermedInventory
 from ops.models.job import check_upload_permission, match_rejected_login_asset_acl
 from ops.serializers.job import (
     JobTemplateSerializer, JobExecutionSerializer, JobExecutionResultSerializer, FileSerializer, JobTaskStopSerializer,
@@ -42,6 +42,8 @@ from ops.serializers.job import (
 )
 from ops.parameters import SECRET_MASK, ParameterError, resolve_run_parameters
 from ops.run_options import clean_run_options
+from ops.api.revision import RevisionViewSetMixin, revision_rbac_perms
+from ops.revisions import publish, resolve_run_revisions, revision_job, run_parameter_definitions
 from ops.utils import merge_nodes_and_assets
 from ops.workspace_inventory import WorkspaceInventory, check_workspace_upload_protocols, expand_job_targets
 from ops.workspace_scope import (
@@ -86,6 +88,14 @@ class LoginAssetACLCheckMixin:
             asset=asset.name, address=asset.address
         ))
 
+    @staticmethod
+    def check_draft_run_perms(user: User, job: JobTemplate) -> None:
+        team = job.team_workspace
+        if team is not None:
+            check_workspace_perm(team, user, WorkspaceAction.edit)
+        elif job.creator_id != user.id:
+            raise PermissionDenied(_('Only editors of the job may run its draft'))
+
     def check_job_run_perms(self, user: User, job: JobTemplate, ip: str) -> None:
         workspace = job.team_workspace
         if workspace:
@@ -97,8 +107,9 @@ class LoginAssetACLCheckMixin:
         self.check_login_asset_acls(user, assets, job.runas, ip)
 
 
-class JobTemplateViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
+class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkModelViewSet):
     perm_model = JobTemplate
+    rbac_perms = revision_rbac_perms('jobtemplate')
     permission_classes = (RBACPermission, WorkspaceResourcePermission)
     serializer_class = JobTemplateSerializer
     filterset_class = JobTemplateFilterSet
@@ -143,6 +154,9 @@ class JobTemplateViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         run_after_save = serializer.validated_data.pop('run_after_save', False)
         self._parameters = serializer.validated_data.pop('parameters', None)
         instance = serializer.save()
+        if instance.is_revisioned:
+            # New templates start published, so they can run and be scheduled right away.
+            publish(instance, cast(User, self.request.user), gettext('Initial revision'))
 
         if instance.instant or run_after_save:
             self.run_job(instance, serializer)
@@ -155,13 +169,15 @@ class JobTemplateViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
             self.run_job(instance, serializer)
 
     def run_job(self, job: JobTemplate, serializer: BaseSerializer) -> None:
-        execution = job.create_execution(creator=cast(User, self.request.user))
+        # "Save and run" runs what the editor just saved: the draft.
+        revisions = resolve_run_revisions(job, draft=True)
+        execution = job.create_execution(creator=cast(User, self.request.user), revisions=revisions)
         remote_addr = get_request_ip_or_data(self.request)
         if job.type != Types.upload_file:
             # Same checks as runs started from the execution API, with the defaults.
             try:
                 parameters, secrets = resolve_run_parameters(
-                    Variable.objects.filter(job_template=job), self._parameters or {})
+                    run_parameter_definitions(job, revisions), self._parameters or {})
             except ParameterError as e:
                 raise ValidationError({'parameters': e.args[0]})
             execution.parameters = parameters
@@ -308,8 +324,9 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         job = serializer.validated_data['job_template']
         creator = cast(User, self.request.user)
         self.check_job_run_perms(creator, job, get_request_ip_or_data(self.request))
+        run_job = getattr(serializer, 'run_job', None) or job
         instance = serializer.save(
-            job_version=job.version, material=job.material, job_type=Types[job.type].value,
+            job_version=job.version, material=run_job.material, job_type=Types[run_job.type].value,
             creator=creator, creator_display=str(creator),
         )
 
@@ -333,6 +350,7 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         scope = serializer.validated_data['scope']
+        use_latest = serializer.validated_data['revision'] == 'latest'
         job = source.job_template
         if job is None:
             return Response({'error': _('The job of this execution no longer exists')}, status=400)
@@ -345,9 +363,16 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
 
         # Secrets given at run time are not kept: they come from the job's defaults or
         # from this request.
+        if use_latest:
+            revisions = resolve_run_revisions(job)
+        else:
+            if source.is_draft_run:
+                self.check_draft_run_perms(creator, job)
+            revisions = {k: v for k, v in source.revisions.items() if v}
+        run_job = revision_job(job, revisions)
         try:
             parameters, secrets = resolve_run_parameters(
-                job.variable.all(), {}, base=source.parameters or {},
+                run_parameter_definitions(job, revisions), {}, base=source.parameters or {},
                 secrets=serializer.validated_data.get('secrets') or {}, extra_allowed=False,
             )
         except ParameterError as e:
@@ -363,9 +388,10 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
                 return Response({'error': _('No host failed in this execution')}, status=400)
             run_options['limit'] = exact_host_patterns(hosts)
         execution = JobExecution.objects.create(
-            job_template=job, job_version=job.version, material=job.material, job_type=Types[job.type].value,
+            job_template=job, job_version=job.version if use_latest or source.template_revision_id else source.job_version,
+            material=run_job.material, job_type=Types[run_job.type].value,
             parameters=parameters, secret_parameters=secrets or None,
-            run_options=clean_run_options(run_options, job.type),
+            run_options=clean_run_options(run_options, run_job.type), **revisions,
             creator=creator, creator_display=str(creator), retry_of=source, retry_scope=scope,
             org_id=job.org_id,
         )
