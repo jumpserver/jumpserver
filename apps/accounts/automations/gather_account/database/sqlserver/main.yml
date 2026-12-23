@@ -1,6 +1,5 @@
 - hosts: sqlserver
   gather_facts: no
-  strategy: free
   vars:
     ansible_python_interpreter: "{{ local_python_interpreter }}"
     target_db: "{{ jms_asset.spec_info.db_name | default('master', true) }}"

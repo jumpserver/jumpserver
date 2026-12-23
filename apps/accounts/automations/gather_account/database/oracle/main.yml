@@ -1,6 +1,5 @@
 - hosts: oracle
   gather_facts: no
-  strategy: free
   vars:
     ansible_python_interpreter: "{{ local_python_interpreter }}"
 
