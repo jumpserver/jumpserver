@@ -10,7 +10,7 @@ from django.utils.translation import gettext as _
 from accounts.const import AutomationTypes
 from accounts.models import GatheredAccount, Account, AccountRisk, RiskChoice
 from accounts.utils import is_account_username_valid
-from assets.automations.base.manager import BasePlaybookManager, PlaybookCallback
+from assets.automations.base.manager import BasePlaybookManager
 from assets.models import Asset
 from common.const import ConfirmOrIgnore
 from common.db.utils import safe_atomic_db_connection
@@ -302,7 +302,6 @@ class GatherAccountsManager(AccountBasePlaybookManager):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.host_asset_mapper = {}
-        self._logged_outcomes: dict[str, str] = {}
         self.asset_account_info = {}
         self.asset_usernames_mapper = defaultdict(set)
         self.ori_asset_usernames = defaultdict(set)
@@ -327,11 +326,6 @@ class GatherAccountsManager(AccountBasePlaybookManager):
         )
         return result
 
-    def get_playbook_callback(self) -> PlaybookCallback:
-        callback = super().get_playbook_callback()
-        callback.on_task_result = self.on_task_result
-        return callback
-
     def get_target_summary(self) -> str:
         # Discovery targets assets. The number of accounts is not known yet.
         return BasePlaybookManager.get_target_summary(self)
@@ -340,19 +334,14 @@ class GatherAccountsManager(AccountBasePlaybookManager):
         # The collection result already includes the asset and account count.
         return None, None
 
-    def print_host_error(self, host: str, error: object) -> None:
-        if self._logged_outcomes.pop(host, None) == 'error':
-            return
-        super().print_host_error(host, error)
-
-    def _log_collection_error(self, host: str, message: str) -> None:
-        self._logged_outcomes[host] = 'error'
-        self.print_log(_("✗ %(host)s: %(error)s") % {
-            'host': self.get_host_display_label(host), 'error': message,
-        }, 'error')
+    def on_host_error(self, host: str, error: object, result: dict | str) -> None:
+        if not isinstance(result, dict) or not result:
+            return super().on_host_error(host, error, result)
+        message = ' '.join(self._task_error_message(task, detail) for task, detail in result.items())
+        self._record_host_error(host, message, str(error))
 
     @classmethod
-    def _task_error_message(cls, task: str, detail: dict, unreachable: bool) -> str:
+    def _task_error_message(cls, task: str, detail: dict) -> str:
         # Ansible errors may echo commands or connection arguments. Use them
         # for classification only, never print the raw module response.
         response = detail['res']
@@ -370,7 +359,7 @@ class GatherAccountsManager(AccountBasePlaybookManager):
             message = _("The execution account does not have permission to collect accounts.")
         elif connection_error := cls.get_connection_error_message(error):
             message = connection_error
-        elif unreachable:
+        elif response.get('unreachable') or detail['rc'] == 255:
             message = _("Unable to connect; check the network, port, and service")
         else:
             message = _("Account collection failed. Check the Ansible log for details.")
@@ -381,21 +370,10 @@ class GatherAccountsManager(AccountBasePlaybookManager):
             context.append(f"rc={detail['rc']}")
         return f"[{', '.join(context)}] {message}" if context else message
 
-    def on_task_result(self, state: str, host: str, task: str, detail: dict) -> None:
-        if state != 'ok':
-            message = self._task_error_message(task, detail, unreachable=state == 'dark')
-            self._log_collection_error(host, message)
-            return
-        # Only the published fact is final. A database module can also return
-        # an intermediate res.info before set_fact.
-        facts = detail['res'].get('ansible_facts')
-        if isinstance(facts, dict) and 'info' in facts:
-            self._prepare_gathered_accounts(host, detail, facts['info'])
-        elif task == 'debug' and 'info' in detail['res'] and host not in self._logged_outcomes:
-            self._prepare_gathered_accounts(host, detail, detail['res']['info'])
-
     @staticmethod
-    def _get_gathered_task(result: dict) -> tuple[dict, Any]:
+    def _get_gathered_info(result: dict | str) -> tuple[dict, Any]:
+        if not isinstance(result, dict):
+            return {}, None
         tasks = result.get('ok')
         if tasks is None:
             tasks = result
@@ -404,15 +382,16 @@ class GatherAccountsManager(AccountBasePlaybookManager):
         for detail in reversed(tasks.values()):
             if not isinstance(detail, dict):
                 continue
-            facts = (detail.get('res') or {}).get('ansible_facts')
+            response = detail.get('res') or {}
+            facts = response.get('ansible_facts')
             if isinstance(facts, dict) and 'info' in facts:
-                return detail, facts['info']
+                return response, facts['info']
 
         # Older/custom methods publish the final value through a debug task.
-        detail = tasks.get('debug') or {}
-        return detail, (detail.get('res') or {}).get('info')
+        response = (tasks.get('debug') or {}).get('res') or {}
+        return response, response.get('info')
 
-    def _parse_accounts(self, asset: Asset, info: dict | list) -> dict[str, dict]:
+    def _collect_asset_account_info(self, asset: Asset, info: dict | list) -> None:
         method_id = getattr(
             getattr(asset.platform, 'automation', None), 'gather_accounts_method', None
         )
@@ -425,38 +404,18 @@ class GatherAccountsManager(AccountBasePlaybookManager):
                 logger.warning("Drop gathered account with illegal username: asset=%s", asset.id)
                 continue
             accounts[username] = {"asset": asset, "username": username, "remote_present": True, **fields}
-        return accounts
+        self.asset_account_info[asset] = list(accounts.values())
+        if accounts:
+            self.asset_usernames_mapper[str(asset.id)].update(accounts)
 
-    def _prepare_gathered_accounts(self, host: str, detail: dict, info: Any) -> None:
-        # Keep parsed data on the callback's task detail until the batch confirms
-        # host success. A later failure or cancellation must not update accounts.
-        asset = self.host_asset_mapper.get(host)
-        if not asset or not info:
-            message = _("No account data was returned. Check the collection method and the Ansible log.")
-        else:
-            try:
-                accounts = self._parse_accounts(asset, info)
-            except Exception as error:
-                logger.error("Cannot parse account data for asset %s (%s)", asset.id, type(error).__name__)
-                message = _("Unable to parse account data. Check the output format of the collection method.")
-            else:
-                detail['gathered_accounts'] = accounts
-                self._logged_outcomes[host] = 'ok'
-                response = detail.get('res') or {}
-                if not response.get('_ansible_no_log') and 'censored' not in response:
-                    self._log_accounts(host, accounts)
-                return
-        detail['gather_error'] = message
-        self._log_collection_error(host, message)
-
-    def _log_accounts(self, host: str, accounts: dict[str, dict]) -> None:
+    def _log_accounts(self, host: str, usernames: set[str]) -> None:
         label = self.get_host_display_label(host)
         message = _("✓ %(host)s: collected %(count)s account(s)") % {
-            'host': label, 'count': len(accounts),
+            'host': label, 'count': len(usernames),
         }
-        if not accounts:
+        if not usernames:
             self.print_log(message, 'success')
-        for index, group in enumerate(batched(sorted(accounts), self.usernames_per_line)):
+        for index, group in enumerate(batched(sorted(usernames), self.usernames_per_line)):
             if index:
                 offset = index * self.usernames_per_line
                 message = f'  {label} [{offset + 1}–{offset + len(group)}]'
@@ -464,18 +423,21 @@ class GatherAccountsManager(AccountBasePlaybookManager):
             self.print_log(f"{message}: {', '.join(map(repr, group))}", 'success')
 
     def on_host_success(self, host: str, result: dict | str) -> None:
-        detail, info = self._get_gathered_task(result if isinstance(result, dict) else {})
-        if 'gathered_accounts' not in detail and 'gather_error' not in detail:
-            self._prepare_gathered_accounts(host, detail, info)
-        if 'gather_error' in detail:
-            return super().on_host_error(host, detail.pop('gather_error'), result)
+        response, info = self._get_gathered_info(result)
+        asset = self.host_asset_mapper.get(host)
+        if not asset or not info:
+            message = _("No account data was returned. Check the collection method and the Ansible log.")
+            return self._record_host_error(host, message)
 
-        self._logged_outcomes.pop(host, None)
-        asset = self.host_asset_mapper[host]
-        accounts = detail.pop('gathered_accounts')
-        self.asset_account_info[asset] = list(accounts.values())
-        if accounts:
-            self.asset_usernames_mapper[str(asset.id)].update(accounts)
+        try:
+            self._collect_asset_account_info(asset, info)
+        except Exception as error:
+            logger.error("Cannot parse account data for asset %s (%s)", asset.id, type(error).__name__)
+            message = _("Unable to parse account data. Check the output format of the collection method.")
+            return self._record_host_error(host, message)
+
+        if not response.get('_ansible_no_log') and 'censored' not in response:
+            self._log_accounts(host, self.asset_usernames_mapper.get(str(asset.id), set()))
         super().on_host_success(host, result)
 
     def prefetch_origin_account_usernames(self):

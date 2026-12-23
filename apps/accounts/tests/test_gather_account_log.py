@@ -6,6 +6,7 @@ from django.utils.translation import override
 
 from accounts.automations.gather_account.manager import GatherAccountsManager
 from accounts.automations.methods import platform_automation_methods
+from assets.automations.base.manager import PlaybookCallback
 from assets.models import Asset, Platform, PlatformAutomation
 from ops.ansible import SuperPlaybookRunner
 
@@ -17,7 +18,7 @@ class GatherAccountLogTests(SimpleTestCase):
         with patch('assets.const.AllTypes.get_automation_methods', return_value=platform_automation_methods):
             self.manager = GatherAccountsManager(SimpleNamespace(snapshot={'assets': ['fast', 'slow']}, id=None))
         self.log = self.enterContext(patch.object(self.manager, 'print_log'))
-        self.callback = self.manager.get_playbook_callback()
+        self.callback = PlaybookCallback('gather_accounts')
         self.asset = self.add_asset('fast', 'linux', 'posix')
 
     def add_asset(self, host: str, asset_type: str, method: str) -> Asset:
@@ -37,13 +38,14 @@ class GatherAccountLogTests(SimpleTestCase):
             },
         })
 
-    def finish_batch(self) -> None:
+    def finish_batch(self) -> list[str]:
         self.callback.playbook_on_stats({})
+        self.log.assert_not_called()
         self.manager.on_runner_success(Mock(spec=SuperPlaybookRunner), self.callback)
+        return [call.args[0] for call in self.log.call_args_list]
 
-    def test_logs_only_valid_unique_names_before_batch_finishes(self) -> None:
+    def test_logs_only_valid_unique_names_when_batch_finishes(self) -> None:
         self.assertNotIn('account', self.manager.get_target_summary())
-        self.callback.runner_on_start({}, host='slow', task='Get users')
         info = {
             'users': ['zoe', 'alice', 'alice', '{{invalid}}', 'a\n\x1b[31mb'],
             'user_authorized': ['alice:PRIVATE KEY DATA'],
@@ -53,15 +55,15 @@ class GatherAccountLogTests(SimpleTestCase):
         self.assertFalse(self.callback.finished)
         self.assertFalse(self.manager.asset_account_info)
         self.assertFalse(self.manager.summary)
+        self.finish_batch()
         self.log.assert_called_once_with(
             r"✓ fast[192.0.2.1]: collected 3 account(s): 'a\n\x1b[31mb', 'alice', 'zoe'", 'success',
         )
-        self.finish_batch()
-        self.log.assert_called_once()
         self.assertEqual(self.manager.summary['ok_assets'], 1)
         self.assertEqual(self.manager.asset_usernames_mapper[str(self.asset.id)], {'alice', 'zoe', 'a\n\x1b[31mb'})
         self.assertEqual(info['user_authorized'], ['alice:PRIVATE KEY DATA'])
-        self.assertEqual(self.manager.asset_account_info[self.asset][1]['detail']['authorized_keys'], 'PRIVATE KEY DATA')
+        accounts = {row['username']: row for row in self.manager.asset_account_info[self.asset]}
+        self.assertEqual(accounts['alice']['detail']['authorized_keys'], 'PRIVATE KEY DATA')
 
     def test_uses_platform_filter_and_skips_intermediate_module_output(self) -> None:
         self.add_asset('db', 'mysql', 'mysql')
@@ -72,8 +74,7 @@ class GatherAccountLogTests(SimpleTestCase):
         self.publish('db', {'%': {'alice': {'plugin': 'hidden'}}, 'localhost': {'alice': {}, 'bob': {}}})
         self.publish('ad', {'user_details': [{'SamAccountName': '小王', 'GlobalGroupMemberships': ['hidden']}]})
         self.publish('sql', [[[{'name': 'sql-user', 'default_database_name': 'hidden'}]]])
-        self.finish_batch()
-        self.assertEqual([call.args[0] for call in self.log.call_args_list], [
+        self.assertCountEqual(self.finish_batch(), [
             "✓ db[192.0.2.1]: collected 2 account(s): 'alice', 'bob'",
             "✓ ad[192.0.2.1]: collected 1 account(s): '小王'",
             "✓ sql[192.0.2.1]: collected 1 account(s): 'sql-user'",
@@ -82,7 +83,7 @@ class GatherAccountLogTests(SimpleTestCase):
     def test_large_result_lists_all_names_in_groups(self) -> None:
         names = [f'user-{i:03}' for i in range(103)]
         self.publish('fast', {'users': names})
-        lines = [call.args[0] for call in self.log.call_args_list]
+        lines = self.finish_batch()
         self.assertEqual(len(lines), 3)
         self.assertIn('103 account(s)', lines[0])
         for name in names:
@@ -94,19 +95,20 @@ class GatherAccountLogTests(SimpleTestCase):
         self.publish('fast', {'users': []})
         self.callback.runner_on_ok({}, 'missing', 'Get info', {})
         self.publish('invalid', {'user_details': ['malformed secret']})
-        self.finish_batch()
-        lines = [call.args[0] for call in self.log.call_args_list]
+        lines = self.finish_batch()
         self.assertEqual(len(lines), 3)
-        self.assertIn('collected 0 account(s)', lines[0])
-        self.assertIn('Unable to parse account data', lines[1])
-        self.assertIn('No account data was returned', lines[2])
+        output = '\n'.join(lines)
+        self.assertIn('fast[192.0.2.1]: collected 0 account(s)', output)
+        self.assertIn('invalid[192.0.2.1]: Unable to parse account data', output)
+        self.assertIn('missing[192.0.2.1]: No account data was returned', output)
+        self.assertNotIn('malformed secret', output)
         self.assertEqual(self.manager.summary['fail_assets'], 2)
         self.assertEqual(self.manager.result['ok_assets'], ['fast'])
         # Prefetching a historical snapshot for an empty list would flag every
         # previous username on the asset as lost.
         self.assertNotIn(str(self.asset.id), self.manager.asset_usernames_mapper)
 
-    def test_failure_is_immediate_safe_and_counted_once(self) -> None:
+    def test_batch_failures_are_classified_safely_and_counted_once(self) -> None:
         self.callback.runner_on_failed({'ignore_errors': True}, 'fast', 'optional', {'msg': 'ignore me'})
         self.callback.runner_on_unreachable({'ignore_unreachable': True}, 'fast', 'probe', {'msg': 'ignore me'})
         self.log.assert_not_called()
@@ -117,36 +119,46 @@ class GatherAccountLogTests(SimpleTestCase):
         self.callback.runner_on_failed({}, 'db', 'Get info', {
             'msg': 'Access denied for user alice', 'reason_code': 'DATABASE_AUTOMATION_FAILED',
         })
-        self.assertEqual(self.log.call_count, 3)
-        self.finish_batch()
-        self.assertEqual(self.log.call_count, 3)
-        first, second, third = [call.args[0] for call in self.log.call_args_list]
-        self.assertIn('fast[192.0.2.1]: [Get users, rc=1]', first)
-        self.assertIn('permission to collect accounts', first)
-        self.assertNotIn('hidden', first)
-        self.assertIn('Connection timed out', second)
-        self.assertIn('Authentication failed', third)
-        self.assertIn('DATABASE_AUTOMATION_FAILED', third)
+        lines = self.finish_batch()
+        self.assertEqual(len(lines), 3)
+        output = '\n'.join(lines)
+        self.assertIn('fast[192.0.2.1]: [Get users, rc=1]', output)
+        self.assertIn('permission to collect accounts', output)
+        self.assertNotIn('hidden', output)
+        self.assertNotIn('ignore me', output)
+        self.assertIn('Connection timed out', output)
+        self.assertIn('Authentication failed', output)
+        self.assertIn('DATABASE_AUTOMATION_FAILED', output)
         self.assertEqual(self.manager.summary['fail_assets'], 3)
 
     def test_hidden_output_and_unknown_errors_do_not_echo_secrets(self) -> None:
         self.publish('fast', {'users': ['hidden-user']}, _ansible_no_log=True)
         self.callback.runner_on_failed({}, 'db', 'hidden-step', {'censored': 'hidden-data'})
         self.callback.runner_on_failed({}, 'ad', 'LDAP', {'msg': 'hidden-password', 'stderr': 'hidden-key'})
-        self.finish_batch()
-        self.assertNotIn('hidden-', str(self.log.call_args_list))
-        self.assertIn('Ansible log', str(self.log.call_args_list))
+        output = '\n'.join(self.finish_batch())
+        self.assertNotIn('hidden-', output)
+        self.assertIn('Ansible log', output)
+
+    def test_only_the_final_fact_is_logged_when_a_custom_playbook_also_uses_debug(self) -> None:
+        self.callback.runner_on_ok({}, 'fast', 'Prepare', {'ansible_facts': {'info': {'users': ['partial']}}})
+        self.publish('fast', {'users': ['alice']})
+        self.callback.runner_on_ok({}, 'fast', 'debug', {'info': {'users': ['legacy']}})
+        self.assertEqual(self.finish_batch(), ["✓ fast[192.0.2.1]: collected 1 account(s): 'alice'"])
+        self.assertEqual(self.manager.asset_usernames_mapper[str(self.asset.id)], {'alice'})
 
     def test_legacy_debug_fallback_and_later_failure(self) -> None:
         self.add_asset('legacy', 'linux', 'posix')
         self.callback.runner_on_ok({}, 'legacy', 'debug', {'info': {'users': ['old-user']}})
-        self.assertIn('old-user', self.log.call_args.args[0])
         self.publish('fast', {'users': ['alice']})
         self.callback.runner_on_ok({}, 'fast', 'debug', {'info': {'users': ['alice']}})
-        self.assertEqual(self.log.call_count, 2)
+        self.log.assert_not_called()
         self.callback.runner_on_failed({}, 'fast', 'Later step', {'msg': 'failed'})
-        self.finish_batch()
-        self.assertEqual(self.log.call_count, 3)
+        lines = self.finish_batch()
+        self.assertEqual(len(lines), 2)
+        output = '\n'.join(lines)
+        self.assertIn("✓ legacy[192.0.2.1]: collected 1 account(s): 'old-user'", output)
+        self.assertIn('✗ fast[192.0.2.1]: [Later step]', output)
+        self.assertNotIn('alice', output)
         self.assertNotIn(self.asset, self.manager.asset_account_info)
         self.assertNotIn(str(self.asset.id), self.manager.asset_usernames_mapper)
         self.assertEqual(self.manager.result['ok_assets'], ['legacy'])

@@ -6,6 +6,7 @@ from django.test import TestCase
 from accounts.automations.base.manager import AccountBasePlaybookManager
 from accounts.automations.gather_account.manager import GatherAccountsManager
 from accounts.models import AccountRisk, GatheredAccount, RiskChoice
+from assets.automations.base.manager import PlaybookCallback
 from assets.models import Asset, Platform
 from orgs.models import Organization
 from orgs.utils import tmp_to_org, tmp_to_root_org
@@ -33,15 +34,16 @@ class GatheredAccountBatchTests(TestCase):
     def test_logged_accounts_reach_storage_only_after_host_success(self) -> None:
         manager = GatherAccountsManager(SimpleNamespace(snapshot={'check_risk': True}, id=None))
         manager.host_asset_mapper['host'] = self.asset
-        callback = manager.get_playbook_callback()
+        callback = PlaybookCallback('gather_accounts')
         info = {'users': ['alice', 'alice'], 'user_groups': ['alice:staff']}
         with patch.object(manager, 'print_log') as log:
             callback.runner_on_ok({}, 'host', 'set_fact', {'ansible_facts': {'info': info}})
+            log.assert_not_called()
+            manager.on_host_success('host', callback.result['ok']['host'])
+            log.assert_called_once()
             self.assertIn("'alice'", log.call_args.args[0])
             self.assertNotIn('staff', log.call_args.args[0])
             self.assertFalse(GatheredAccount.objects.filter(asset=self.asset).exists())
-            manager.on_host_success('host', callback.result['ok']['host'])
-            log.assert_called_once()
         manager.do_run()
         account = GatheredAccount.objects.get(asset=self.asset)
         self.assertEqual(account.username, 'alice')
