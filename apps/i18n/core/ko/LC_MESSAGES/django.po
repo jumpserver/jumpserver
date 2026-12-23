@@ -24383,3 +24383,151 @@ msgstr "제외됨"
 #: ops/serializers/playbook.py
 msgid "Plugins, configuration and links that runs leave out"
 msgstr "실행 시 제외되는 플러그인, 설정, 링크"
+
+#: ops/api/job.py
+msgid "Check the parameters of the job"
+msgstr "작업 매개변수를 확인하세요"
+
+#: ops/serializers/variable.py
+msgid "Group"
+msgstr "그룹"
+
+#: ops/serializers/variable.py
+msgid "Leave empty to keep the current value; send clear_secret_default to remove it"
+msgstr "비워 두면 현재 값을 유지합니다. 삭제하려면 clear_secret_default를 보내세요"
+
+#: ops/serializers/variable.py
+msgid "min_length, max_length, pattern, pattern_message (text); min, max, integer (number)"
+msgstr "min_length, max_length, pattern, pattern_message (텍스트); min, max, integer (숫자)"
+
+#: ops/const.py
+msgid "Multi-line text"
+msgstr "여러 줄 텍스트"
+
+#: ops/const.py
+msgid "Multiple select"
+msgstr "다중 선택"
+
+#: ops/const.py
+msgid "Number"
+msgstr "숫자"
+
+#: ops/serializers/variable.py
+msgid "Secret default set"
+msgstr "비밀 기본값 설정됨"
+
+#: ops/serializers/variable.py
+msgid "Secret default value"
+msgstr "비밀 기본값"
+
+#: ops/models/job.py
+msgid "Secret parameters"
+msgstr "비밀 매개변수"
+
+#: ops/serializers/variable.py
+msgid "Typed by the parameter: text, a number, true/false or a list for multiple select"
+msgstr "매개변수 유형에 따름: 텍스트, 숫자, true/false 또는 다중 선택의 목록"
+
+#: ops/serializers/variable.py
+msgid "Validation rules"
+msgstr "검증 규칙"
+
+#: ops/serializers/job.py
+msgid "Values of secret parameters given at run time; the execution does not keep them"
+msgstr "실행 시 입력하는 비밀 매개변수 값이며 실행 기록에 저장되지 않습니다"
+
+#: ops/parameters.py
+msgid "{name} is required"
+msgstr "{name}은(는) 필수입니다"
+
+#: ops/parameters.py
+msgid "Add at least one option, one per line as label:value"
+msgstr "옵션을 하나 이상 추가하세요. 한 줄에 하나씩 레이블:값 형식"
+
+#: ops/parameters.py
+msgid "Add at most {count} options"
+msgstr "옵션은 최대 {count}개입니다"
+
+#: ops/parameters.py
+msgid "Choose from the options"
+msgstr "옵션에서 선택하세요"
+
+#: ops/parameters.py
+msgid "Enter a number"
+msgstr "숫자를 입력하세요"
+
+#: ops/parameters.py
+msgid "Enter a value of at least {value}"
+msgstr "{value} 이상의 값을 입력하세요"
+
+#: ops/parameters.py
+msgid "Enter a value of at most {value}"
+msgstr "{value} 이하의 값을 입력하세요"
+
+#: ops/parameters.py
+msgid "Enter a whole number"
+msgstr "정수를 입력하세요"
+
+#: ops/parameters.py
+msgid "Enter at least {count} characters"
+msgstr "{count}자 이상 입력하세요"
+
+#: ops/parameters.py
+msgid "Enter at most {count} characters"
+msgstr "{count}자 이하로 입력하세요"
+
+#: ops/parameters.py
+msgid "Enter text"
+msgstr "텍스트를 입력하세요"
+
+#: ops/parameters.py
+msgid "Enter true or false"
+msgstr "true 또는 false를 입력하세요"
+
+#: ops/parameters.py
+msgid "Invalid pattern: {error}"
+msgstr "잘못된 패턴: {error}"
+
+#: ops/parameters.py
+msgid "Length limits must be positive"
+msgstr "길이 제한은 양수여야 합니다"
+
+#: ops/parameters.py
+msgid "Names starting with ansible_ are reserved by Ansible"
+msgstr "ansible_로 시작하는 이름은 Ansible에서 예약되어 있습니다"
+
+#: ops/parameters.py
+msgid "Option values must be unique and not empty"
+msgstr "옵션 값은 고유하고 비어 있지 않아야 합니다"
+
+#: ops/parameters.py
+msgid "The maximum length is at most {count}"
+msgstr "최대 길이는 {count} 이하입니다"
+
+#: ops/parameters.py
+msgid "The minimum is larger than the maximum"
+msgstr "최솟값이 최댓값보다 큽니다"
+
+#: ops/parameters.py
+msgid "The minimum length is larger than the maximum length"
+msgstr "최소 길이가 최대 길이보다 큽니다"
+
+#: ops/parameters.py
+msgid "The pattern is at most {count} characters"
+msgstr "패턴은 최대 {count}자입니다"
+
+#: ops/parameters.py
+msgid "The pattern of this parameter is invalid"
+msgstr "이 매개변수의 패턴이 잘못되었습니다"
+
+#: ops/parameters.py
+msgid "The value does not match the required format"
+msgstr "값이 필요한 형식과 일치하지 않습니다"
+
+#: ops/parameters.py
+msgid "The value is too long to check against the pattern"
+msgstr "값이 너무 길어 패턴으로 확인할 수 없습니다"
+
+#: ops/parameters.py
+msgid "Use letters, digits and underscores, starting with a letter or underscore"
+msgstr "문자, 숫자, 밑줄을 사용하고 문자 또는 밑줄로 시작하세요"

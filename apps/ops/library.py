@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 __all__ = ['publish_library_item', 'copy_library_item', 'snapshot_variables', 'copy_tree']
 
-VARIABLE_FIELDS = ('name', 'var_name', 'default_value', 'type', 'tips', 'required', 'extra_args')
+VARIABLE_FIELDS = ('name', 'var_name', 'default_value', 'type', 'tips', 'required', 'extra_args', 'group')
 
 
 def snapshot_variables(variables: 'QuerySet[Variable]') -> list[dict[str, Any]]:

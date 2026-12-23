@@ -24629,3 +24629,151 @@ msgstr "除外"
 #: ops/serializers/playbook.py
 msgid "Plugins, configuration and links that runs leave out"
 msgstr "実行時に除外されるプラグイン、設定、リンク"
+
+#: ops/api/job.py
+msgid "Check the parameters of the job"
+msgstr "ジョブのパラメータを確認してください"
+
+#: ops/serializers/variable.py
+msgid "Group"
+msgstr "グループ"
+
+#: ops/serializers/variable.py
+msgid "Leave empty to keep the current value; send clear_secret_default to remove it"
+msgstr "空のままにすると現在の値を保持します。削除するには clear_secret_default を送信してください"
+
+#: ops/serializers/variable.py
+msgid "min_length, max_length, pattern, pattern_message (text); min, max, integer (number)"
+msgstr "min_length、max_length、pattern、pattern_message（テキスト）、min、max、integer（数値）"
+
+#: ops/const.py
+msgid "Multi-line text"
+msgstr "複数行テキスト"
+
+#: ops/const.py
+msgid "Multiple select"
+msgstr "複数選択"
+
+#: ops/const.py
+msgid "Number"
+msgstr "数値"
+
+#: ops/serializers/variable.py
+msgid "Secret default set"
+msgstr "シークレットの既定値が設定済み"
+
+#: ops/serializers/variable.py
+msgid "Secret default value"
+msgstr "シークレットの既定値"
+
+#: ops/models/job.py
+msgid "Secret parameters"
+msgstr "シークレットパラメータ"
+
+#: ops/serializers/variable.py
+msgid "Typed by the parameter: text, a number, true/false or a list for multiple select"
+msgstr "パラメータの型に従う: テキスト、数値、true/false、複数選択ではリスト"
+
+#: ops/serializers/variable.py
+msgid "Validation rules"
+msgstr "検証ルール"
+
+#: ops/serializers/job.py
+msgid "Values of secret parameters given at run time; the execution does not keep them"
+msgstr "実行時に指定するシークレットパラメータの値。実行記録には保存されません"
+
+#: ops/parameters.py
+msgid "{name} is required"
+msgstr "{name} は必須です"
+
+#: ops/parameters.py
+msgid "Add at least one option, one per line as label:value"
+msgstr "オプションを 1 つ以上追加してください（1 行に 1 つ、ラベル:値）"
+
+#: ops/parameters.py
+msgid "Add at most {count} options"
+msgstr "オプションは最大 {count} 個です"
+
+#: ops/parameters.py
+msgid "Choose from the options"
+msgstr "オプションから選択してください"
+
+#: ops/parameters.py
+msgid "Enter a number"
+msgstr "数値を入力してください"
+
+#: ops/parameters.py
+msgid "Enter a value of at least {value}"
+msgstr "{value} 以上の値を入力してください"
+
+#: ops/parameters.py
+msgid "Enter a value of at most {value}"
+msgstr "{value} 以下の値を入力してください"
+
+#: ops/parameters.py
+msgid "Enter a whole number"
+msgstr "整数を入力してください"
+
+#: ops/parameters.py
+msgid "Enter at least {count} characters"
+msgstr "{count} 文字以上入力してください"
+
+#: ops/parameters.py
+msgid "Enter at most {count} characters"
+msgstr "{count} 文字以内で入力してください"
+
+#: ops/parameters.py
+msgid "Enter text"
+msgstr "テキストを入力してください"
+
+#: ops/parameters.py
+msgid "Enter true or false"
+msgstr "true または false を入力してください"
+
+#: ops/parameters.py
+msgid "Invalid pattern: {error}"
+msgstr "無効なパターン: {error}"
+
+#: ops/parameters.py
+msgid "Length limits must be positive"
+msgstr "長さの制限は正の数である必要があります"
+
+#: ops/parameters.py
+msgid "Names starting with ansible_ are reserved by Ansible"
+msgstr "ansible_ で始まる名前は Ansible で予約されています"
+
+#: ops/parameters.py
+msgid "Option values must be unique and not empty"
+msgstr "オプションの値は一意で空でない必要があります"
+
+#: ops/parameters.py
+msgid "The maximum length is at most {count}"
+msgstr "最大長は {count} 以下です"
+
+#: ops/parameters.py
+msgid "The minimum is larger than the maximum"
+msgstr "最小値が最大値より大きいです"
+
+#: ops/parameters.py
+msgid "The minimum length is larger than the maximum length"
+msgstr "最小長が最大長より大きいです"
+
+#: ops/parameters.py
+msgid "The pattern is at most {count} characters"
+msgstr "パターンは {count} 文字以内です"
+
+#: ops/parameters.py
+msgid "The pattern of this parameter is invalid"
+msgstr "このパラメータのパターンが無効です"
+
+#: ops/parameters.py
+msgid "The value does not match the required format"
+msgstr "値が必要な形式と一致しません"
+
+#: ops/parameters.py
+msgid "The value is too long to check against the pattern"
+msgstr "値が長すぎてパターンで検証できません"
+
+#: ops/parameters.py
+msgid "Use letters, digits and underscores, starting with a letter or underscore"
+msgstr "英字・数字・アンダースコアを使用し、英字またはアンダースコアで始めてください"

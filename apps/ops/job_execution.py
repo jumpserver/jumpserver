@@ -8,7 +8,8 @@ from common.utils import get_logger, get_object_or_none
 from orgs.utils import tmp_to_org, tmp_to_root_org
 from .const import JobRunAs, JobTrigger, Types
 from .job_schedule import get_schedule_block_reason, pause_job_schedule
-from .models import Job, JobExecution
+from .models import Job, JobExecution, Variable
+from .parameters import resolve_run_parameters
 
 logger = get_logger(__file__)
 
@@ -42,11 +43,10 @@ def run_scheduled_job(job_id: str | UUID) -> None:
             execution = job.create_execution(trigger=JobTrigger.scheduled, as_system=True)
         else:
             execution = job.create_execution(creator=job.effective_owner, trigger=JobTrigger.scheduled)
-        if job.periodic_variable:
-            from .serializers.job import JobExecutionSerializer
-
-            execution.parameters = JobExecutionSerializer().validate_parameters(job.periodic_variable)
         try:
+            # Scheduled runs use the parameter defaults, checked like any other run.
+            execution.parameters, secrets = resolve_run_parameters(Variable.objects.filter(job=job), {})
+            execution.secret_parameters = secrets or None
             execution.set_celery_id()
             execution.save()
             execution.check_login_asset_acls()

@@ -23936,3 +23936,151 @@ msgstr "已排除"
 #: ops/serializers/playbook.py
 msgid "Plugins, configuration and links that runs leave out"
 msgstr "執行時排除的外掛、設定和連結"
+
+#: ops/api/job.py
+msgid "Check the parameters of the job"
+msgstr "請檢查作業參數"
+
+#: ops/serializers/variable.py
+msgid "Group"
+msgstr "分組"
+
+#: ops/serializers/variable.py
+msgid "Leave empty to keep the current value; send clear_secret_default to remove it"
+msgstr "留空則保留目前值；傳 clear_secret_default 可清除"
+
+#: ops/serializers/variable.py
+msgid "min_length, max_length, pattern, pattern_message (text); min, max, integer (number)"
+msgstr "min_length、max_length、pattern、pattern_message（文字）；min、max、integer（數字）"
+
+#: ops/const.py
+msgid "Multi-line text"
+msgstr "多行文字"
+
+#: ops/const.py
+msgid "Multiple select"
+msgstr "多選"
+
+#: ops/const.py
+msgid "Number"
+msgstr "數字"
+
+#: ops/serializers/variable.py
+msgid "Secret default set"
+msgstr "已設定密文預設值"
+
+#: ops/serializers/variable.py
+msgid "Secret default value"
+msgstr "密文預設值"
+
+#: ops/models/job.py
+msgid "Secret parameters"
+msgstr "密文參數"
+
+#: ops/serializers/variable.py
+msgid "Typed by the parameter: text, a number, true/false or a list for multiple select"
+msgstr "依參數類型：文字、數字、true/false，多選為清單"
+
+#: ops/serializers/variable.py
+msgid "Validation rules"
+msgstr "校驗規則"
+
+#: ops/serializers/job.py
+msgid "Values of secret parameters given at run time; the execution does not keep them"
+msgstr "執行時填寫的密文參數值，執行記錄不會保存"
+
+#: ops/parameters.py
+msgid "{name} is required"
+msgstr "{name} 為必填項"
+
+#: ops/parameters.py
+msgid "Add at least one option, one per line as label:value"
+msgstr "請至少新增一個選項，每行一個，格式為 顯示名:值"
+
+#: ops/parameters.py
+msgid "Add at most {count} options"
+msgstr "最多 {count} 個選項"
+
+#: ops/parameters.py
+msgid "Choose from the options"
+msgstr "請從選項中選擇"
+
+#: ops/parameters.py
+msgid "Enter a number"
+msgstr "請輸入數字"
+
+#: ops/parameters.py
+msgid "Enter a value of at least {value}"
+msgstr "請輸入不小於 {value} 的值"
+
+#: ops/parameters.py
+msgid "Enter a value of at most {value}"
+msgstr "請輸入不大於 {value} 的值"
+
+#: ops/parameters.py
+msgid "Enter a whole number"
+msgstr "請輸入整數"
+
+#: ops/parameters.py
+msgid "Enter at least {count} characters"
+msgstr "請至少輸入 {count} 個字元"
+
+#: ops/parameters.py
+msgid "Enter at most {count} characters"
+msgstr "最多輸入 {count} 個字元"
+
+#: ops/parameters.py
+msgid "Enter text"
+msgstr "請輸入文字"
+
+#: ops/parameters.py
+msgid "Enter true or false"
+msgstr "請輸入 true 或 false"
+
+#: ops/parameters.py
+msgid "Invalid pattern: {error}"
+msgstr "正規表示式無效：{error}"
+
+#: ops/parameters.py
+msgid "Length limits must be positive"
+msgstr "長度限制必須為正數"
+
+#: ops/parameters.py
+msgid "Names starting with ansible_ are reserved by Ansible"
+msgstr "以 ansible_ 開頭的名稱為 Ansible 保留"
+
+#: ops/parameters.py
+msgid "Option values must be unique and not empty"
+msgstr "選項值必須唯一且不能為空"
+
+#: ops/parameters.py
+msgid "The maximum length is at most {count}"
+msgstr "最大長度不能超過 {count}"
+
+#: ops/parameters.py
+msgid "The minimum is larger than the maximum"
+msgstr "最小值大於最大值"
+
+#: ops/parameters.py
+msgid "The minimum length is larger than the maximum length"
+msgstr "最小長度大於最大長度"
+
+#: ops/parameters.py
+msgid "The pattern is at most {count} characters"
+msgstr "正規表示式最多 {count} 個字元"
+
+#: ops/parameters.py
+msgid "The pattern of this parameter is invalid"
+msgstr "該參數的正規表示式無效"
+
+#: ops/parameters.py
+msgid "The value does not match the required format"
+msgstr "值不符合要求的格式"
+
+#: ops/parameters.py
+msgid "The value is too long to check against the pattern"
+msgstr "值過長，無法按正規表示式校驗"
+
+#: ops/parameters.py
+msgid "Use letters, digits and underscores, starting with a letter or underscore"
+msgstr "只能使用字母、數字和底線，並以字母或底線開頭"

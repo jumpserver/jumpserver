@@ -8,7 +8,7 @@ import uuid
 from collections import defaultdict
 from datetime import timedelta, datetime
 from functools import cached_property, partial
-from typing import Any, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING, cast
 
 from celery import current_task
 from django.conf import settings
@@ -26,6 +26,7 @@ from acls.models import CommandFilterACL, DataMaskingRule, LoginAssetACL
 from assets.const import Protocol
 from assets.models import Asset
 from common.db.encoder import ModelJSONFieldEncoder
+from common.db.fields import EncryptJsonDictTextField
 from ops.ansible import JMSInventory, TaskLogCallback
 from ops.ansible.utils import escape_jinja2_syntax, neutralize_jinja2_syntax, quote_ansible_module_arg
 
@@ -44,6 +45,7 @@ from ops.database import (
 from ops.ansible.host_events import build_host_results, inventory_host_map
 from ops.run_options import apply_inventory_limit, clean_run_options, merge_run_options, runner_kwargs
 from ops.playbook_entry import PlaybookEntryError
+from ops.parameters import SECRET_MASK, SecretMasker, masking_output, render_arg_value
 from ops.utils import merge_nodes_and_assets
 from orgs.mixins.models import JMSOrgBaseModel
 from perms.models import AssetPermission
@@ -394,6 +396,9 @@ class JobExecution(JMSOrgBaseModel):
     job = models.ForeignKey(Job, on_delete=models.SET_NULL, related_name='executions', null=True)
     job_version = models.IntegerField(default=0)
     parameters = models.JSONField(default=dict, verbose_name=_('Parameters'))
+    # Values of secret parameters for this run, encrypted; `parameters` holds a mask
+    # for them. Cleared when the run finishes.
+    secret_parameters = EncryptJsonDictTextField(null=True, blank=True, default=None, verbose_name=_('Secret parameters'))
     # The run options this execution used: the job defaults with run-time overrides.
     run_options = models.JSONField(default=dict, blank=True, verbose_name=_('Run options'))
     # The playbook file this execution ran.
@@ -453,9 +458,24 @@ class JobExecution(JMSOrgBaseModel):
             parameters = json.loads(self.parameters)
         else:
             parameters = dict(self.parameters) if self.parameters else {}
+        # Secret values replace their masks only for the run itself.
+        secrets = self.secret_parameters if isinstance(self.secret_parameters, dict) else {}
+        for key, value in secrets.items():
+            if parameters.get(key) == SECRET_MASK:
+                parameters[key] = value
         parameters = sanitize_job_extra_vars(parameters)
         parameters.update(self.gather_static_variables())
         return parameters
+
+    @property
+    def runner_extra_vars(self) -> dict:
+        # Values are literal data: Ansible must never render Jinja in them.
+        return cast(dict, escape_jinja2_syntax(self.extra_vars))
+
+    @cached_property
+    def secret_masker(self) -> SecretMasker:
+        secrets = self.secret_parameters if isinstance(self.secret_parameters, dict) else {}
+        return SecretMasker(secrets.values())
 
     @cached_property
     def rendered_args(self):
@@ -463,8 +483,7 @@ class JobExecution(JMSOrgBaseModel):
             name = match.group(1)
             if name not in self.extra_vars:
                 raise ValueError(_('Undefined job variable: {name}').format(name=name))
-            value = self.extra_vars[name]
-            return '' if value is None else str(value)
+            return render_arg_value(self.extra_vars[name])
 
         # Substitute plain names once; never evaluate user-supplied Jinja expressions.
         return re.sub(r'{{\s*(jms_\w+)\s*}}', replace_variable, self.current_job.args or '')
@@ -569,7 +588,7 @@ class JobExecution(JMSOrgBaseModel):
         self.inventory_hosts = read_inventory_hosts(self.inventory_path)
         option_kwargs = runner_kwargs(run_options, self.current_job.type)
 
-        extra_vars = self.extra_vars
+        extra_vars = self.runner_extra_vars
 
         if self.current_job.type == Types.adhoc:
             module, args = self.compile_shell()
@@ -670,7 +689,7 @@ class JobExecution(JMSOrgBaseModel):
     def set_error(self, error):
         this = self.__class__.objects.get(id=self.id)  # 重新获取一次，避免数据库超时连接超时
         this.status = JobStatus.failed
-        this.summary.update({'error': str(error)})
+        this.summary.update({'error': self.secret_masker.text(str(error))})
         this.finish_task()
 
     def set_result(self, cb):
@@ -687,6 +706,9 @@ class JobExecution(JMSOrgBaseModel):
         else:
             this.result = cb.result
         this.result = json.loads(json.dumps(this.result).replace('\\u0000', ''))
+        # Ansible output may echo the values of secret parameters.
+        this.result = self.secret_masker.data(this.result)
+        this.summary = self.secret_masker.data(this.summary)
         try:
             self.save_host_results(cb)
         except Exception as e:  # The summary and the log still tell the outcome.
@@ -710,6 +732,7 @@ class JobExecution(JMSOrgBaseModel):
         hosts = []
         for row in rows:
             asset_id = str(row.pop('asset_id') or '')
+            row = self.secret_masker.data(row)
             hosts.append(JobExecutionHost(
                 execution=self, asset_id=asset_id if asset_id in existing else None,
                 **clean_host_result(row),
@@ -731,7 +754,9 @@ class JobExecution(JMSOrgBaseModel):
 
     def finish_task(self):
         self.date_finished = timezone.now()
-        self.save(update_fields=['result', 'status', 'summary', 'date_finished'])
+        # Secret values are only kept while the run needs them.
+        self.secret_parameters = None
+        self.save(update_fields=['result', 'status', 'summary', 'date_finished', 'secret_parameters'])
         if self.status in (JobStatus.failed, JobStatus.timeout):
             from notifications.webhooks import triggers
             triggers.job_execution_failed(self)
@@ -751,7 +776,7 @@ class JobExecution(JMSOrgBaseModel):
                 elif acl.is_action(CommandFilterACL.ActionChoices.reject) or acl.is_action(
                         CommandFilterACL.ActionChoices.review):
                     print("\033[31mcommand \'{}\' on asset {}({}) is rejected by acl {}\033[0m"
-                          .format(self.rendered_args, asset.name, asset.address, acl))
+                          .format(self.secret_masker.text(self.rendered_args), asset.name, asset.address, acl))
                     CommandExecutionAlert({
                         "assets": self.inventory.assets,
                         "input": self.material,
@@ -810,7 +835,7 @@ class JobExecution(JMSOrgBaseModel):
                 "reason": _('Matched the job center command blacklist'),
             }).publish_async()
             raise CommandInBlackListException(
-                "Command is rejected by black list: {}".format(command))
+                "Command is rejected by black list: {}".format(self.secret_masker.text(command)))
 
     def check_danger_keywords(self):
         lines = self.job.playbook.check_dangerous_keywords()
@@ -915,6 +940,7 @@ class JobExecution(JMSOrgBaseModel):
 
         runner = self.get_runner()
         runner.cb = TaskLogCallback(self.task_id)
+        runner.cb.masker = self.secret_masker
         ssh_tunnel = SSHTunnelManager()
         ssh_tunnel.local_gateway_prepare(runner)
         try:
@@ -924,7 +950,8 @@ class JobExecution(JMSOrgBaseModel):
             else:
                 # get_ansible_log_verbosity still lets DEBUG_ANSIBLE override it.
                 kwargs.setdefault('verbosity', self.effective_run_options.get('verbosity', 0))
-            cb = runner.run(**kwargs)
+            with masking_output(self.secret_masker):
+                cb = runner.run(**kwargs)
             self.set_result(cb)
             return cb
         except CommandInBlackListException as e:

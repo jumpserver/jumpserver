@@ -163,11 +163,11 @@ class ExecutionHostAPITests(WorkspaceScopeTestCase):
         self.assertEqual(response.data['host_counts']['failed'], 1)
         self.assertEqual(response.data['host_counts']['ok'], 1)
         # erin only views the team workspace, so she may not start a rerun.
-        self.assertEqual(response.data['rerun'], {'all': False, 'failed': False, 'failed_hosts': 2})
+        self.assertEqual(response.data['rerun'], {'all': False, 'failed': False, 'failed_hosts': 2, 'secrets': []})
 
         self.use(self.dave, self.team, JOB_PERMS)
         response = self.client.get(f'{self.executions_url}{self.execution.id}/')
-        self.assertEqual(response.data['rerun'], {'all': True, 'failed': True, 'failed_hosts': 2})
+        self.assertEqual(response.data['rerun'], {'all': True, 'failed': True, 'failed_hosts': 2, 'secrets': []})
 
         # Outside the team workspace (here: carol's personal one) its executions do not show.
         self.use(self.carol, None, ('ops.view_jobexecution',))

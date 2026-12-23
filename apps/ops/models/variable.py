@@ -1,6 +1,7 @@
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+from common.db.fields import EncryptTextField
 from common.db.models import JMSBaseModel
 from ops.const import FieldType
 
@@ -19,6 +20,9 @@ class Variable(JMSBaseModel):
     tips = models.CharField(max_length=1024, default='', verbose_name=_('Tips'), null=True, blank=True)
     required = models.BooleanField(default=False, verbose_name=_('Required'))
     extra_args = models.JSONField(default=dict, verbose_name=_('ExtraVars'))
+    group = models.CharField(max_length=128, default='', blank=True, verbose_name=_('Group'))
+    # The default value of secret parameters; never returned by the API.
+    secret_default = EncryptTextField(null=True, blank=True, verbose_name=_('Secret default value'))
     playbook = models.ForeignKey(
         'ops.Playbook', verbose_name=_("Playbook"), null=True, on_delete=models.CASCADE, related_name='variable'
     )
@@ -32,7 +36,17 @@ class Variable(JMSBaseModel):
         return self.name
 
     @property
+    def is_secret(self) -> bool:
+        return self.type == FieldType.secret
+
+    @property
+    def has_secret_default(self) -> bool:
+        return self.is_secret and bool(self.secret_default)
+
+    @property
     def form_data(self) -> dict:
+        from ops.parameters import typed_default
+
         return {
             'var_name': self.var_name,
             'label': self.name,
@@ -40,8 +54,11 @@ class Variable(JMSBaseModel):
             'read_only': False,
             'required': self.required,
             'type': self.type,
-            'write_only': False,
-            'default': self.default_value,
+            'write_only': self.is_secret,
+            # Secret defaults stay on the server; `has_default` says one is set.
+            'default': None if self.is_secret else typed_default(self),
+            'has_default': self.has_secret_default if self.is_secret else bool(self.default_value),
+            'group': self.group,
             'extra_args': self.extra_args,
         }
 

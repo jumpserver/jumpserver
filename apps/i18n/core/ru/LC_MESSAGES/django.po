@@ -24980,3 +24980,151 @@ msgstr "Исключено"
 #: ops/serializers/playbook.py
 msgid "Plugins, configuration and links that runs leave out"
 msgstr "Плагины, конфигурация и ссылки, которые не попадают в запуск"
+
+#: ops/api/job.py
+msgid "Check the parameters of the job"
+msgstr "Проверьте параметры задания"
+
+#: ops/serializers/variable.py
+msgid "Group"
+msgstr "Группа"
+
+#: ops/serializers/variable.py
+msgid "Leave empty to keep the current value; send clear_secret_default to remove it"
+msgstr "Оставьте пустым, чтобы сохранить текущее значение; отправьте clear_secret_default, чтобы удалить его"
+
+#: ops/serializers/variable.py
+msgid "min_length, max_length, pattern, pattern_message (text); min, max, integer (number)"
+msgstr "min_length, max_length, pattern, pattern_message (текст); min, max, integer (число)"
+
+#: ops/const.py
+msgid "Multi-line text"
+msgstr "Многострочный текст"
+
+#: ops/const.py
+msgid "Multiple select"
+msgstr "Множественный выбор"
+
+#: ops/const.py
+msgid "Number"
+msgstr "Число"
+
+#: ops/serializers/variable.py
+msgid "Secret default set"
+msgstr "Секретное значение по умолчанию задано"
+
+#: ops/serializers/variable.py
+msgid "Secret default value"
+msgstr "Секретное значение по умолчанию"
+
+#: ops/models/job.py
+msgid "Secret parameters"
+msgstr "Секретные параметры"
+
+#: ops/serializers/variable.py
+msgid "Typed by the parameter: text, a number, true/false or a list for multiple select"
+msgstr "По типу параметра: текст, число, true/false или список для множественного выбора"
+
+#: ops/serializers/variable.py
+msgid "Validation rules"
+msgstr "Правила проверки"
+
+#: ops/serializers/job.py
+msgid "Values of secret parameters given at run time; the execution does not keep them"
+msgstr "Значения секретных параметров, указанные при запуске; запуск их не хранит"
+
+#: ops/parameters.py
+msgid "{name} is required"
+msgstr "{name} — обязательный параметр"
+
+#: ops/parameters.py
+msgid "Add at least one option, one per line as label:value"
+msgstr "Добавьте хотя бы один вариант, по одному в строке в виде метка:значение"
+
+#: ops/parameters.py
+msgid "Add at most {count} options"
+msgstr "Не более {count} вариантов"
+
+#: ops/parameters.py
+msgid "Choose from the options"
+msgstr "Выберите из вариантов"
+
+#: ops/parameters.py
+msgid "Enter a number"
+msgstr "Введите число"
+
+#: ops/parameters.py
+msgid "Enter a value of at least {value}"
+msgstr "Введите значение не меньше {value}"
+
+#: ops/parameters.py
+msgid "Enter a value of at most {value}"
+msgstr "Введите значение не больше {value}"
+
+#: ops/parameters.py
+msgid "Enter a whole number"
+msgstr "Введите целое число"
+
+#: ops/parameters.py
+msgid "Enter at least {count} characters"
+msgstr "Введите не менее {count} символов"
+
+#: ops/parameters.py
+msgid "Enter at most {count} characters"
+msgstr "Введите не более {count} символов"
+
+#: ops/parameters.py
+msgid "Enter text"
+msgstr "Введите текст"
+
+#: ops/parameters.py
+msgid "Enter true or false"
+msgstr "Введите true или false"
+
+#: ops/parameters.py
+msgid "Invalid pattern: {error}"
+msgstr "Недопустимый шаблон: {error}"
+
+#: ops/parameters.py
+msgid "Length limits must be positive"
+msgstr "Ограничения длины должны быть положительными"
+
+#: ops/parameters.py
+msgid "Names starting with ansible_ are reserved by Ansible"
+msgstr "Имена, начинающиеся с ansible_, зарезервированы Ansible"
+
+#: ops/parameters.py
+msgid "Option values must be unique and not empty"
+msgstr "Значения вариантов должны быть уникальными и непустыми"
+
+#: ops/parameters.py
+msgid "The maximum length is at most {count}"
+msgstr "Максимальная длина — не более {count}"
+
+#: ops/parameters.py
+msgid "The minimum is larger than the maximum"
+msgstr "Минимум больше максимума"
+
+#: ops/parameters.py
+msgid "The minimum length is larger than the maximum length"
+msgstr "Минимальная длина больше максимальной"
+
+#: ops/parameters.py
+msgid "The pattern is at most {count} characters"
+msgstr "Шаблон — не более {count} символов"
+
+#: ops/parameters.py
+msgid "The pattern of this parameter is invalid"
+msgstr "Шаблон этого параметра недопустим"
+
+#: ops/parameters.py
+msgid "The value does not match the required format"
+msgstr "Значение не соответствует требуемому формату"
+
+#: ops/parameters.py
+msgid "The value is too long to check against the pattern"
+msgstr "Значение слишком длинное для проверки по шаблону"
+
+#: ops/parameters.py
+msgid "Use letters, digits and underscores, starting with a letter or underscore"
+msgstr "Используйте буквы, цифры и подчёркивания, начиная с буквы или подчёркивания"

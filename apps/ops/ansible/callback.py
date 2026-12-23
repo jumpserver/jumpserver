@@ -2,12 +2,16 @@ import json
 import os
 import time
 from collections import defaultdict
+from typing import TYPE_CHECKING
 from functools import reduce
 
 from django.conf import settings
 
 from .host_events import HostEventRecorder, collect_host_stats
 from .utils import get_ansible_task_log_path
+
+if TYPE_CHECKING:
+    from ops.parameters import SecretMasker
 
 
 class DefaultCallback:
@@ -351,6 +355,7 @@ class TaskLogCallback(DefaultCallback):
         super().__init__()
         self.task_id = task_id
         self.task_log = None
+        self.masker: SecretMasker | None = None
 
     def open_task_log(self):
         if not self.task_log and self.task_id:
@@ -360,6 +365,9 @@ class TaskLogCallback(DefaultCallback):
     def write_task_output(self, output):
         if not output:
             return
+        masker = getattr(self, 'masker', None)
+        if masker:
+            output = masker.text(str(output))
         self.open_task_log()
         if not self.task_log:
             return

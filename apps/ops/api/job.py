@@ -16,7 +16,7 @@ from django.utils._os import safe_join
 from django.utils.translation import gettext_lazy as _
 from rest_framework import mixins
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -32,13 +32,14 @@ from ops.celery import app
 from ops.ansible.host_events import exact_host_patterns
 from ops.const import JobRetryScope, Types
 from ops.filters import JobExecutionFilterSet, JobExecutionHostFilterSet, JobFilterSet
-from ops.models import Job, JobExecution, JobExecutionHost, JMSPermedInventory
+from ops.models import Job, JobExecution, JobExecutionHost, JMSPermedInventory, Variable
 from ops.models.job import check_upload_permission, match_rejected_login_asset_acl
 from ops.serializers.job import (
     JobSerializer, JobExecutionSerializer, JobExecutionResultSerializer, FileSerializer, JobTaskStopSerializer,
     FileUploadCancelSerializer, JobExecutionHostSerializer, JobExecutionHostDetailSerializer,
     JobExecutionRetrySerializer,
 )
+from ops.parameters import SECRET_MASK, ParameterError, resolve_run_parameters
 from ops.run_options import clean_run_options
 from ops.utils import merge_nodes_and_assets
 from ops.workspace_inventory import WorkspaceInventory, check_workspace_upload_protocols, expand_job_targets
@@ -155,7 +156,16 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
     def run_job(self, job: Job, serializer: JobSerializer) -> None:
         execution = job.create_execution(creator=cast(User, self.request.user))
         remote_addr = get_request_ip_or_data(self.request)
-        if self._parameters:
+        if job.type != Types.upload_file:
+            # Same checks as runs started from the execution API, with the defaults.
+            try:
+                parameters, secrets = resolve_run_parameters(
+                    Variable.objects.filter(job=job), self._parameters or {})
+            except ParameterError as e:
+                raise ValidationError({'parameters': e.args[0]})
+            execution.parameters = parameters
+            execution.secret_parameters = secrets or None
+        elif self._parameters:
             execution.parameters = JobExecutionSerializer().validate_parameters(self._parameters)
         if job.type == Types.upload_file:
             execution.parameters['upload_remote_addr'] = remote_addr
@@ -332,6 +342,19 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
             raise PermissionDenied(_("You do not have permission for the current job."))
         self.check_job_run_perms(creator, job, get_request_ip_or_data(request))
 
+        # Secrets given at run time are not kept: they come from the job's defaults or
+        # from this request.
+        try:
+            parameters, secrets = resolve_run_parameters(
+                job.variable.all(), {}, base=source.parameters or {},
+                secrets=serializer.validated_data.get('secrets') or {}, extra_allowed=False,
+            )
+        except ParameterError as e:
+            return Response({'error': _('Check the parameters of the job'), 'parameters': e.args[0]}, status=400)
+        # Values the job no longer defines keep their recorded value.
+        for key, value in (source.parameters or {}).items():
+            if value != SECRET_MASK:
+                parameters.setdefault(key, value)
         run_options = dict(source.run_options or {})
         if scope == JobRetryScope.failed:
             hosts = source.failed_host_names()
@@ -340,7 +363,8 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
             run_options['limit'] = exact_host_patterns(hosts)
         execution = JobExecution.objects.create(
             job=job, job_version=job.version, material=job.material, job_type=Types[job.type].value,
-            parameters=source.parameters or {}, run_options=clean_run_options(run_options, job.type),
+            parameters=parameters, secret_parameters=secrets or None,
+            run_options=clean_run_options(run_options, job.type),
             creator=creator, creator_display=str(creator), retry_of=source, retry_scope=scope,
             org_id=job.org_id,
         )

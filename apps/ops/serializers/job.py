@@ -7,10 +7,11 @@ from assets.models import Asset, Node
 from common.serializers import WritableNestedModelSerializer
 from common.serializers.fields import LabeledChoiceField, ReadableHiddenField, ObjectRelatedField
 from ops.mixin import PeriodTaskSerializerMixin
-from ops.const import JobHostStatus, JobRetryScope, JobRunAs, JobTrigger, Types
+from ops.const import FieldType, JobHostStatus, JobRetryScope, JobRunAs, JobTrigger, Types
 from ops.models import Job, JobExecution, JobExecutionHost, Playbook
 from ops.playbook_entry import PlaybookEntryError, check_entry_name, resolve_entry
 from ops.run_options import RunOptionsField, clean_run_options, merge_run_options
+from ops.parameters import ParameterError, prefixed, resolve_run_parameters, secret_names_to_ask
 from ops.serializers import JobVariableSerializer
 from ops.workspace_scope import WorkspaceResourceSerializerMixin, workspace_scope_q
 from workspaces.const import WorkspaceAction
@@ -60,9 +61,12 @@ class JobSerializer(
         return user
 
     def get_periodic_variable(self, variables):
+        # Scheduled runs take the parameter defaults when they start; secrets are never copied here.
         periodic_variable = {}
         for variable in variables:
-            periodic_variable[variable['var_name']] = variable['default_value']
+            if variable.get('type') == FieldType.secret:
+                continue
+            periodic_variable[variable['var_name']] = variable.get('default_value')
         return periodic_variable
 
     workspace_unique_fields = ('name', 'type')
@@ -254,7 +258,9 @@ class JobExecutionSerializer(BulkOrgResourceModelSerializer):
             return None
         failed = len(obj.failed_host_names())
         allowed = obj.is_finished and can_rerun_execution(obj, request.user)
-        return {'all': allowed, 'failed': allowed and failed > 0, 'failed_hosts': failed}
+        job = obj.job
+        secrets = secret_names_to_ask(job.variable.all(), obj.parameters) if allowed and job else []
+        return {'all': allowed, 'failed': allowed and failed > 0, 'failed_hosts': failed, 'secrets': secrets}
 
     def validate_job(self, job_obj):
         # Team workspace jobs are shared: the view checks the workspace run role.
@@ -263,32 +269,28 @@ class JobExecutionSerializer(BulkOrgResourceModelSerializer):
         return job_obj
 
     def validate_parameters(self, parameters):
+        # Only names here; values are checked against the job's definitions in validate().
         return self.transform_parameters(parameters)
-    
+
     def transform_parameters(self, parameters):
-        prefix = "jms_"
-        new_parameters = {}
-        for key, value in parameters.items():
-            if not key.startswith("jms_"):
-                key = prefix + key
-            new_parameters[key] = value
-        return new_parameters
-    
-    def get_job_default_parameters(self, job):
-        try:
-            vars = job.variable.all()
-            parameters = {var.var_name: var.default_value for var in vars}
-            return self.transform_parameters(parameters)
-        except AttributeError:
-            return {}
-    
+        return {prefixed(str(key)): value for key, value in (parameters or {}).items()}
+
+    @staticmethod
+    def get_job_variables(job):
+        if job is None or job.pk is None:
+            return []
+        return list(job.variable.all())
+
     def update_parameters(self, attrs):
         job = attrs.get('job')
-        job_params = self.get_job_default_parameters(job)
-        input_params = attrs.get('parameters', {})
-        job_params.update(input_params)
-        attrs['parameters'] = job_params
-    
+        variables = self.get_job_variables(job)
+        try:
+            parameters, secrets = resolve_run_parameters(variables, attrs.get('parameters') or {})
+        except ParameterError as e:
+            raise serializers.ValidationError({'parameters': e.args[0]})
+        attrs['parameters'] = parameters
+        attrs['secret_parameters'] = secrets or None
+
     def validate(self, attrs):
         self.update_parameters(attrs)
         job = attrs.get('job')
@@ -319,6 +321,11 @@ class JobExecutionRetrySerializer(serializers.Serializer):
     scope = serializers.ChoiceField(
         choices=JobRetryScope.choices, default=JobRetryScope.failed, label=_('Retry scope'),
         help_text=_('Rerun on all hosts with the original parameters, or only on the failed ones'),
+    )
+    secrets = serializers.DictField(
+        child=serializers.CharField(allow_blank=True, trim_whitespace=False, max_length=4096),
+        required=False, default=dict, write_only=True, label=_('Secret parameters'),
+        help_text=_('Values of secret parameters given at run time; the execution does not keep them'),
     )
 
 

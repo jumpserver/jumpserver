@@ -25047,3 +25047,151 @@ msgstr "Excluído"
 #: ops/serializers/playbook.py
 msgid "Plugins, configuration and links that runs leave out"
 msgstr "Plugins, configuração e links que as execuções deixam de fora"
+
+#: ops/api/job.py
+msgid "Check the parameters of the job"
+msgstr "Verifique os parâmetros do trabalho"
+
+#: ops/serializers/variable.py
+msgid "Group"
+msgstr "Grupo"
+
+#: ops/serializers/variable.py
+msgid "Leave empty to keep the current value; send clear_secret_default to remove it"
+msgstr "Deixe vazio para manter o valor atual; envie clear_secret_default para removê-lo"
+
+#: ops/serializers/variable.py
+msgid "min_length, max_length, pattern, pattern_message (text); min, max, integer (number)"
+msgstr "min_length, max_length, pattern, pattern_message (texto); min, max, integer (número)"
+
+#: ops/const.py
+msgid "Multi-line text"
+msgstr "Texto de várias linhas"
+
+#: ops/const.py
+msgid "Multiple select"
+msgstr "Seleção múltipla"
+
+#: ops/const.py
+msgid "Number"
+msgstr "Número"
+
+#: ops/serializers/variable.py
+msgid "Secret default set"
+msgstr "Valor secreto padrão definido"
+
+#: ops/serializers/variable.py
+msgid "Secret default value"
+msgstr "Valor secreto padrão"
+
+#: ops/models/job.py
+msgid "Secret parameters"
+msgstr "Parâmetros secretos"
+
+#: ops/serializers/variable.py
+msgid "Typed by the parameter: text, a number, true/false or a list for multiple select"
+msgstr "Conforme o tipo do parâmetro: texto, número, true/false ou lista para seleção múltipla"
+
+#: ops/serializers/variable.py
+msgid "Validation rules"
+msgstr "Regras de validação"
+
+#: ops/serializers/job.py
+msgid "Values of secret parameters given at run time; the execution does not keep them"
+msgstr "Valores dos parâmetros secretos informados na execução; a execução não os guarda"
+
+#: ops/parameters.py
+msgid "{name} is required"
+msgstr "{name} é obrigatório"
+
+#: ops/parameters.py
+msgid "Add at least one option, one per line as label:value"
+msgstr "Adicione pelo menos uma opção, uma por linha como rótulo:valor"
+
+#: ops/parameters.py
+msgid "Add at most {count} options"
+msgstr "Adicione no máximo {count} opções"
+
+#: ops/parameters.py
+msgid "Choose from the options"
+msgstr "Escolha entre as opções"
+
+#: ops/parameters.py
+msgid "Enter a number"
+msgstr "Insira um número"
+
+#: ops/parameters.py
+msgid "Enter a value of at least {value}"
+msgstr "Insira um valor de pelo menos {value}"
+
+#: ops/parameters.py
+msgid "Enter a value of at most {value}"
+msgstr "Insira um valor de no máximo {value}"
+
+#: ops/parameters.py
+msgid "Enter a whole number"
+msgstr "Insira um número inteiro"
+
+#: ops/parameters.py
+msgid "Enter at least {count} characters"
+msgstr "Insira pelo menos {count} caracteres"
+
+#: ops/parameters.py
+msgid "Enter at most {count} characters"
+msgstr "Insira no máximo {count} caracteres"
+
+#: ops/parameters.py
+msgid "Enter text"
+msgstr "Insira texto"
+
+#: ops/parameters.py
+msgid "Enter true or false"
+msgstr "Insira true ou false"
+
+#: ops/parameters.py
+msgid "Invalid pattern: {error}"
+msgstr "Padrão inválido: {error}"
+
+#: ops/parameters.py
+msgid "Length limits must be positive"
+msgstr "Os limites de comprimento devem ser positivos"
+
+#: ops/parameters.py
+msgid "Names starting with ansible_ are reserved by Ansible"
+msgstr "Nomes iniciados por ansible_ são reservados pelo Ansible"
+
+#: ops/parameters.py
+msgid "Option values must be unique and not empty"
+msgstr "Os valores das opções devem ser únicos e não vazios"
+
+#: ops/parameters.py
+msgid "The maximum length is at most {count}"
+msgstr "O comprimento máximo é no máximo {count}"
+
+#: ops/parameters.py
+msgid "The minimum is larger than the maximum"
+msgstr "O mínimo é maior que o máximo"
+
+#: ops/parameters.py
+msgid "The minimum length is larger than the maximum length"
+msgstr "O comprimento mínimo é maior que o máximo"
+
+#: ops/parameters.py
+msgid "The pattern is at most {count} characters"
+msgstr "O padrão tem no máximo {count} caracteres"
+
+#: ops/parameters.py
+msgid "The pattern of this parameter is invalid"
+msgstr "O padrão deste parâmetro é inválido"
+
+#: ops/parameters.py
+msgid "The value does not match the required format"
+msgstr "O valor não corresponde ao formato exigido"
+
+#: ops/parameters.py
+msgid "The value is too long to check against the pattern"
+msgstr "O valor é longo demais para ser verificado com o padrão"
+
+#: ops/parameters.py
+msgid "Use letters, digits and underscores, starting with a letter or underscore"
+msgstr "Use letras, dígitos e sublinhados, começando com letra ou sublinhado"

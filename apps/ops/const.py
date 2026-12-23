@@ -104,7 +104,12 @@ class Scope(models.TextChoices):
 
 class FieldType(models.TextChoices):
     text = 'text', _('Text')
+    textarea = 'textarea', _('Multi-line text')
+    number = 'number', _('Number')
+    bool = 'bool', _('Switch')
     select = 'select', _('Select')
+    multi_select = 'multi_select', _('Multiple select')
+    secret = 'secret', _('Secret')
 
 
 class JobRunAs(models.TextChoices):
