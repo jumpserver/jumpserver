@@ -3,10 +3,12 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import TypedDict, TypeVar
 from uuid import UUID
 
+from django.db import connection
 from django.db.models import Count, F, Q, QuerySet
 
 from assets.models import Asset, Node
-from assets.utils.node import metric_node_batches, metric_subtree_nodes
+from assets.utils.node import is_single_leaf, metric_node_batches, metric_subtree_nodes
+from assets.utils.tree_counts import apply_tree_counts, cached_tree_counts, small_branch_counts
 from .models import Account, AccountRisk, GatheredAccount
 
 
@@ -47,13 +49,13 @@ def _sum_account_counts_by_node(
 
 def get_node_account_counts(
     nodes: Iterable[Node], accounts: QuerySet[_AccountRecord] | None = None, include_descendants: bool = True,
-    *, direct_counts: dict[UUID, int] | None = None,
+    *, direct_counts: dict[UUID, int] | None = None, fresh: bool = False,
 ) -> dict[UUID, int]:
     """Batch exact account counts, deduplicating assets across subtree nodes.
 
     Aggregate accounts per asset in SQL before traversing asset/node relations,
     so assets with many accounts do not multiply the rows transferred to Python.
-    Only requested subtrees are scanned, independently for each organization.
+    Only the unfiltered organization queryset can use the shared snapshot.
     """
     nodes = list(nodes)
     totals = {node.id: 0 for node in nodes}
@@ -64,10 +66,18 @@ def get_node_account_counts(
     combine_orgs = (direct_counts is not None and include_descendants) or accounts.model in (AccountRisk, GatheredAccount)
     for org_id, org_nodes in metric_node_batches(nodes, combine_orgs):
         if org_id is None:
-            org_accounts = accounts.filter(org_id=F('asset__org_id')).order_by()
+            org_accounts = accounts.filter(
+                org_id__in={node.org_id for node in org_nodes}, org_id=F('asset__org_id'),
+            ).order_by()
         else:
+            counts = cached_tree_counts(
+                accounts, org_nodes, org_id, fresh=fresh, include_descendants=include_descendants,
+            )
+            if counts is not None:
+                apply_tree_counts(counts, org_nodes, totals, direct_counts, include_descendants=include_descendants)
+                continue
             org_accounts = accounts.filter(org_id=org_id, asset__org_id=org_id).order_by()
-        if not include_descendants:
+        if not include_descendants or is_single_leaf(org_nodes):
             membership = Q(asset__nodes__id__in=[n.id for n in org_nodes])
             if org_id is None:
                 membership &= Q(asset__nodes__org_id=F('org_id'))
@@ -76,13 +86,16 @@ def get_node_account_counts(
                 .values('asset__nodes__id')
                 .annotate(count=Count('id', distinct=True))
             )
-            totals.update({row['asset__nodes__id']: row['count'] for row in rows})
+            counts_by_node = {row['asset__nodes__id']: row['count'] for row in rows}
+            totals.update(counts_by_node)
+            if direct_counts is not None:
+                direct_counts.update(counts_by_node)
             continue
 
         nodes_by_key = {node.key: node for node in org_nodes}
         if org_id is None:
             relations = Asset.nodes.through.objects.filter(
-                node_id__in=metric_subtree_nodes(org_nodes).values('pk'), asset__org_id=F('node__org_id'),
+                node_id__in=metric_subtree_nodes(org_nodes).values('pk'),
             ).order_by()
         else:
             descendant_filter = Q()
@@ -92,14 +105,24 @@ def get_node_account_counts(
                 descendant_filter, org_id=org_id,
             ).order_by().values('id')
             relations = Asset.nodes.through.objects.filter(node_id__in=descendant_ids).order_by()
+            if connection.vendor == 'mysql' and not any(node.is_org_root() for node in org_nodes):
+                amounts = small_branch_counts(accounts, org_id, relations)
+                if amounts is not None:
+                    apply_tree_counts(amounts, org_nodes, totals, direct_counts)
+                    continue
         account_counts = dict(
             org_accounts.filter(asset_id__in=relations.values('asset_id'))
             .values('asset_id')
-            .annotate(count=Count('id'))
+            .annotate(count=Count('id', distinct=len(accounts.query.alias_map) > 1))
             .values_list('asset_id', 'count')
         )
         if not account_counts:
             continue
+        if org_id is None:
+            # Check each actual mount here. Rejoining both assets and nodes
+            # inside the candidate-ID subquery can lose rows in MySQL's
+            # duplicate-removal semijoin plan.
+            relations = relations.filter(asset__org_id=F('node__org_id'))
         direct: Counter[str] | None = Counter() if direct_counts is not None else None
         counts_by_key = _sum_account_counts_by_node(
             relations.values_list('asset_id', 'node__key').iterator(chunk_size=10000),
@@ -153,7 +176,7 @@ class _AccountMetricItem(TypedDict):
 
 def get_account_tree_metrics(
     resources: Sequence[_AccountMetricItem], accounts: QuerySet[_AccountRecord] | None = None,
-    include_descendants: bool = True, *, include_direct: bool = False,
+    include_descendants: bool = True, *, include_direct: bool = False, fresh: bool = False,
 ) -> list[dict[str, str | int]]:
     """Return counts for visible nodes/assets, using their stable resource IDs."""
     if accounts is None:
@@ -163,7 +186,7 @@ def get_account_tree_metrics(
     nodes = Node.objects.filter(id__in=node_ids).only('id', 'key', 'org_id')
     direct_counts: dict[UUID, int] | None = {} if include_direct and include_descendants else None
     node_counts = get_node_account_counts(
-        nodes, accounts=accounts, include_descendants=include_descendants, direct_counts=direct_counts,
+        nodes, accounts=accounts, include_descendants=include_descendants, direct_counts=direct_counts, fresh=fresh,
     )
     # The list tree selects asset_id (exact owner), unlike the asset detail's
     # asset filter which includes accounts from joined directories.

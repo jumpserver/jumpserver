@@ -54,6 +54,7 @@ class AccountTreeListViewSet(AssetTreeListViewSet):
             data['resources'], accounts=self.get_queryset(),
             include_descendants=data['include_descendants'],
             include_direct=data['include_direct'],
+            fresh=data['fresh'],
         )
         return Response({'results': results})
 

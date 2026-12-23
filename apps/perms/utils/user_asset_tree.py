@@ -1,125 +1,35 @@
-from collections import defaultdict
-from collections.abc import Iterable
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from itertools import batched
 from uuid import UUID
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import CharField, Q
+from django.db import connections
+from django.db.models import CharField, Count, QuerySet
 from django.db.models.functions import Cast
 
-from assets.models import Asset, FavoriteFolder
+from assets.models import Asset, FavoriteAsset, FavoriteFolder
+from orgs.models import Organization
+from orgs.utils import get_current_org_id, tmp_to_org
 from perms.models import PermNode
-from perms.utils.user_perm import UserPermAssetUtil
+from perms.utils.permission_tree_cache import user_tree_scope
+from perms.utils.tree_metrics import projected_pairs
+from perms.utils.user_perm import MYSQL_SMALL_DIRECT_SET, SUBTREE_QUERY_KEY_LIMIT, UserPermAssetUtil
 from users.models import User
 
 
 FAVORITE_ROOT_ID = 'favorite-root'
-AUTHORIZATION_METRIC_CACHE_TIMEOUT = 15
-# Keep SQL prefix predicates bounded. Large, scattered grant sets are matched
-# against node paths in Python while the database scans the requested subtree.
-SUBTREE_QUERY_KEY_LIMIT = 100
+TREE_COUNTS_HEADER = 'X-JMS-TREE-COUNTS'
+# Reuse a root roll-up even in a small organization. For ordinary pages
+# keep a shared snapshot only if it contains more than a page of results.
+CACHE_PAGE_SIZE = 100
+MAX_CACHED_DESCENDANTS = 4096
+# Bound the extra request-local set used for large MySQL semijoins.
+MAX_LOCAL_DIRECT_ASSETS = 100_000
 
 
-def _subtree_filter(keys):
-    query = Q()
-    for key in PermNode.clean_children_keys(keys):
-        query |= Q(node__key=key) | Q(node__key__startswith=f'{key}:')
-    return query
-
-
-def _collect_assets_by_target_key(relations, target_keys, assets_by_key):
-    matches_by_node_key = {}
-    for asset_id, node_key in relations:
-        matched_keys = matches_by_node_key.get(node_key)
-        if matched_keys is None:
-            matched_keys = []
-            current = node_key
-            while current:
-                if current in target_keys:
-                    matched_keys.append(current)
-                current = current.rpartition(':')[0]
-            matches_by_node_key[node_key] = matched_keys
-        for key in matched_keys:
-            assets_by_key[key].add(asset_id)
-
-
-def _collect_granted_assets_by_target_key(
-        relations, target_keys, granted_keys, assets_by_key
-):
-    matches_by_node_key = {}
-    for asset_id, node_key in relations:
-        match = matches_by_node_key.get(node_key)
-        if match is None:
-            matched_targets = []
-            is_granted = False
-            current = node_key
-            while current:
-                if current in target_keys:
-                    matched_targets.append(current)
-                if current in granted_keys:
-                    is_granted = True
-                current = current.rpartition(':')[0]
-            match = matched_targets, is_granted
-            matches_by_node_key[node_key] = match
-        matched_targets, is_granted = match
-        if not is_granted:
-            continue
-        for key in matched_targets:
-            assets_by_key[key].add(asset_id)
-
-
-def _count_assets_by_target_key(relations, target_keys):
-    counts = defaultdict(int)
-    matches_by_node_key = {}
-    current_asset = None
-    current_matches = set()
-    relations = (
-        relations.annotate(asset_key=Cast('asset_id', CharField()))
-        .order_by('asset_key', 'node__key')
-        .values_list('asset_key', 'node__key')
-    )
-    for asset_id, node_key in relations.iterator(chunk_size=10000):
-        if current_asset is not None and asset_id != current_asset:
-            for key in current_matches:
-                counts[key] += 1
-            current_matches.clear()
-        current_asset = asset_id
-
-        matched_keys = matches_by_node_key.get(node_key)
-        if matched_keys is None:
-            matched_keys = []
-            current = node_key
-            while current:
-                if current in target_keys:
-                    matched_keys.append(current)
-                current = current.rpartition(':')[0]
-            matches_by_node_key[node_key] = matched_keys
-        current_matches.update(matched_keys)
-
-    if current_asset is not None:
-        for key in current_matches:
-            counts[key] += 1
-    return counts
-
-
-def _key_batches(keys):
-    keys = list(keys)
-    for index in range(0, len(keys), SUBTREE_QUERY_KEY_LIMIT):
-        yield set(keys[index:index + SUBTREE_QUERY_KEY_LIMIT])
-
-
-def _granted_keys_in_targets(granted_keys, target_keys):
-    return {
-        granted_key for granted_key in granted_keys
-        if any(
-            granted_key == target_key or
-            granted_key.startswith(f'{target_key}:')
-            for target_key in target_keys
-        )
-    }
-
-
-def _uuid_values(values):
+def _uuid_values(values: Iterable[str | UUID]) -> list[UUID]:
     result = []
     for value in values:
         try:
@@ -129,188 +39,281 @@ def _uuid_values(values):
     return result
 
 
-def _authorization_node_counts(user, resource_ids, asset_util):
-    counts = {}
-    if PermNode.UNGROUPED_NODE_KEY in resource_ids:
-        counts[PermNode.UNGROUPED_NODE_KEY] = (
-            asset_util.get_direct_assets_count()
-        )
+def _direct_memberships(util: UserPermAssetUtil, node_ids: list[UUID]) -> Iterator[tuple[str, str]]:
+    # Filter the through table by node_id. Filtering the joined key here
+    # can cause a new node range scan for every direct grant on MySQL.
+    links = Asset.nodes.through.objects.order_by()
+    asset_id = Cast('asset_id', CharField(max_length=36))
+    postgres = connections[links.db].vendor == 'postgresql'
+    direct = util.direct_asset_ids
+    if postgres and len(node_ids) <= SUBTREE_QUERY_KEY_LIMIT:
+        direct = util.direct_asset_grants
+    if util.large_mysql_grant_set and len(node_ids) > SUBTREE_QUERY_KEY_LIMIT:
+        # With thousands of grants MySQL can repeat the permission lookup
+        # for each mount. Resolve a bounded set once, retaining the indexed
+        # query for sparse grants and for sets too large to keep in memory.
+        allowed = util.limited_direct_asset_ids(MAX_LOCAL_DIRECT_ASSETS)
+        if allowed is not None and len(allowed) > MYSQL_SMALL_DIRECT_SET:
+            # The MySQL driver buffers the result even with iterator().
+            for batch in batched(node_ids, 500):
+                pairs = links.filter(node_id__in=batch).values_list(asset_id, 'node__key')
+                for asset, key in pairs.iterator(chunk_size=5000):
+                    if asset in allowed:
+                        yield asset, key
+            return
+        if allowed is not None:
+            direct = allowed
+    pairs = links.filter(node_id__in=node_ids, asset_id__in=direct).values_list(asset_id, 'node__key')
+    if postgres:
+        yield from projected_pairs(pairs)
+    else:
+        yield from pairs.iterator(chunk_size=5000)
 
-    node_ids = _uuid_values(resource_ids)
-    nodes = list(
-        PermNode.objects.filter(id__in=node_ids)
-        .only('id', 'key', 'org_id')
-    )
-    cache_keys = {
-        node.id: (
-            f'perms:user-granted-tree:{user.id}:{node.org_id}:'
-            f'asset-count:{node.id}'
-        )
-        for node in nodes
-    }
-    cached = cache.get_many(cache_keys.values())
-    missing = []
-    for node in nodes:
-        cache_key = cache_keys[node.id]
-        if cache_key in cached:
-            counts[str(node.id)] = cached[cache_key]
+
+def _permitted_memberships(
+    util: UserPermAssetUtil, covered: dict[str, tuple[UUID, str]], direct: bool,
+) -> Iterator[tuple[str, str]]:
+    """A node grant covers only that path. A direct grant covers every mount."""
+    granted = {key for key in covered if util.is_node_fully_granted(key)}
+    remaining = covered.keys() - granted if direct else set()
+    if remaining:
+        yield from _direct_memberships(util, [covered[key][0] for key in remaining])
+
+    asset_id = Cast('asset_id', CharField(max_length=36))
+    granted_links = Asset.nodes.through.objects.order_by().filter(node_id__in=[covered[k][0] for k in granted])
+    pairs = granted_links.values_list(asset_id, 'node__key')
+    if connections[pairs.db].vendor == 'postgresql':
+        yield from projected_pairs(pairs)
+    else:
+        yield from pairs.iterator(chunk_size=5000)
+
+
+def _subtree_counts(
+    util: UserPermAssetUtil, targets: set[str],
+) -> tuple[dict[str, int], dict[str, tuple[UUID, str]]]:
+    """Resolve grants once per node, then roll up distinct assets bottom up."""
+    roots = set(PermNode.clean_children_keys(targets))
+    granted_roots = {key for key in roots if util.is_node_fully_granted(key)}
+    direct = not settings.PERM_SINGLE_ASSET_TO_UNGROUP_NODE and granted_roots != roots
+    # A handful of node-only grants should use indexed prefix lookups even
+    # when the request is for the entire organization.
+    if direct and len(util.direct_node_keys) <= SUBTREE_QUERY_KEY_LIMIT:
+        direct = util.direct_asset_ids.exists()
+    if not direct:
+        roots = granted_roots | {
+            key for key in util.direct_node_keys if util.is_key_in_subtrees(key, roots)
+        }
+
+    nodes = util.get_descendant_nodes(roots).values_list('key', 'id', 'org_id')
+    covered = {key: (pk, org_id) for key, pk, org_id in nodes}
+    if len(covered) == 1 and covered.keys() == targets:
+        # A leaf has one membership per asset. Count it in the database even
+        # if it holds the entire inventory. Only direct grants can make an
+        # asset visible on a leaf without a node grant.
+        key, (node_id, _) = next(iter(covered.items()))
+        links = Asset.nodes.through.objects.filter(node_id=node_id)
+        if key in granted_roots:
+            total = links.count()
+        elif direct:
+            total = util.direct_asset_ids.filter(asset_id__in=links.values('asset_id')).count()
         else:
-            missing.append(node)
+            total = 0
+        return {key: total}, covered
+
+    # A multi-mounted asset arrives as a separate string for each path. Share
+    # one copy per request, and allocate a set only for the node being counted.
+    members: dict[str, list[str]] = defaultdict(list)
+    asset_ids: dict[str, str] = {}
+    for asset, key in _permitted_memberships(util, covered, direct):
+        members[key].append(asset_ids.setdefault(asset, asset))
+    del asset_ids
+
+    # With scattered grants, intermediate ancestors need not be granted nodes
+    # themselves. Include them in the roll-up but cache only complete subtrees.
+    paths = set(covered)
+    for key in roots:
+        paths.update(PermNode.get_node_ancestor_keys(key))
+    counts = {}
+    for key in sorted(paths, key=len, reverse=True):
+        rows = members.pop(key, None)
+        if not rows:
+            continue
+        assets = set(rows)
+        counts[key] = len(assets)
+        parent = key.rpartition(':')[0]
+        if parent in paths:
+            members[parent].extend(assets)
+    return counts, covered
+
+
+def _uncached_node_counts(
+    util: UserPermAssetUtil, missing: Mapping[str, tuple[UUID, str]],
+) -> dict[str, dict[str, int]]:
+    """Group exact counts by organization, including any complete subtrees we already visited."""
+    by_org: dict[str, dict[str, int]] = defaultdict(dict)
+    for pk, org_id in missing.values():
+        by_org[org_id][str(pk)] = 0
+    if not util.perm_ids:
+        return by_org
+
+    # A full organization grant includes assets without node memberships.
+    roots = {key for key in missing if key.isdigit() and util.is_node_fully_granted(key)}
+    if len(roots) == 1:
+        # COUNT(*) on the organization index avoids scanning the asset rows.
+        pk, org_id = missing[next(iter(roots))]
+        by_org[org_id][str(pk)] = Asset.objects.filter(org_id=org_id).count()
+    elif roots:
+        org_ids = {missing[key][1] for key in roots}
+        totals = dict(
+            Asset.objects.filter(org_id__in=org_ids).order_by().values_list('org_id')
+            .annotate(total=Count('*'))
+        )
+        for key in roots:
+            pk, org_id = missing[key]
+            by_org[org_id][str(pk)] = totals.get(org_id, 0)
+
+    if targets := missing.keys() - roots:
+        amounts, covered = _subtree_counts(util, targets)
+        for key in targets:
+            pk, org_id = missing[key]
+            by_org[org_id][str(pk)] = amounts.get(key, 0)
+        if len(covered) <= MAX_CACHED_DESCENDANTS:
+            for key, (pk, org_id) in covered.items():
+                if org_id in by_org:
+                    by_org[org_id][str(pk)] = amounts.get(key, 0)
+    return by_org
+
+
+def get_authorization_node_counts(
+    user: User, nodes: Mapping[str, tuple[UUID, str]], asset_util: UserPermAssetUtil | None = None,
+) -> dict[str, int]:
+    """Return counts by node ID for the request's organization-scoped paths."""
+    if not nodes:
+        return {}
+    if asset_util is not None and not asset_util.use_cache:
+        computed = _uncached_node_counts(asset_util, nodes)
+        return {str(pk): computed[owner][str(pk)] for pk, owner in nodes.values()}
+    mode = int(settings.PERM_SINGLE_ASSET_TO_UNGROUP_NODE)
+    org_ids = {org_id for _, org_id in nodes.values()}
+    current = str(get_current_org_id() or Organization.ROOT_ID)
+    scopes = {org: f'{user_tree_scope(str(user.id), org)}:asset-count:{mode}' for org in org_ids}
+    batches = cache.get_many(scopes.values())
+    counts = {}
+    missing = {}
+    keys = {}
+    for key, (pk, org_id) in nodes.items():
+        node_id = str(pk)
+        batch = batches.get(scopes[org_id], {})
+        if node_id in batch:
+            counts[node_id] = batch[node_id]
+        else:
+            missing[key] = (pk, org_id)
+            keys[node_id] = f'{scopes[org_id]}:{node_id}'
+    if not missing:
+        return counts
+    cached = cache.get_many(keys.values())
+    for key, (pk, _) in list(missing.items()):
+        node_id = str(pk)
+        if keys[node_id] in cached:
+            counts[node_id] = cached[keys[node_id]]
+            del missing[key]
     if not missing:
         return counts
 
-    root_nodes = [
-        node for node in missing
-        if node.is_org_root() and asset_util.is_node_fully_granted(node.key)
-    ]
-    if root_nodes:
-        root_counts = {
-            node.id: Asset.objects.filter(org_id=node.org_id).count()
-            for node in root_nodes
-        }
-        cache.set_many({
-            cache_keys[node_id]: amount
-            for node_id, amount in root_counts.items()
-        }, timeout=AUTHORIZATION_METRIC_CACHE_TIMEOUT)
-        counts.update({
-            str(node_id): amount for node_id, amount in root_counts.items()
-        })
-        root_node_ids = set(root_counts)
-        missing = [node for node in missing if node.id not in root_node_ids]
-        if not missing:
+    # A KoKo expansion posts the returned node IDs in a separate ROOT
+    # request. Scope that query by their database owners as well. A mixed
+    # root page still uses one batched roll-up, not one query per org.
+    owners = {owner for _, owner in missing.values()}
+    if len(owners) == 1 and current == Organization.ROOT_ID:
+        owner = next(iter(owners))
+        org = Organization.get_instance(owner)
+        if not org or org.is_root() or str(org.id) != owner:
+            counts.update({str(pk): 0 for pk, _ in missing.values()})
             return counts
-
-    nodes_by_key = {node.key: node for node in missing}
-    target_keys = set(nodes_by_key)
-    assets_by_key = defaultdict(set)
-    fully_granted_keys = {
-        key for key in target_keys
-        if asset_util.is_node_fully_granted(key)
-    }
-    fully_granted_counts = {}
-    if fully_granted_keys:
-        for target_batch in _key_batches(fully_granted_keys):
-            relations = Asset.nodes.through.objects.filter(
-                _subtree_filter(target_batch)
-            )
-            fully_granted_counts.update(_count_assets_by_target_key(
-                relations, target_batch
-            ))
-
-    partial_target_keys = target_keys - fully_granted_keys
-    granted_keys = asset_util.direct_node_key_set
-    for target_batch in _key_batches(partial_target_keys):
-        if granted_keys:
-            granted_scan_keys = _granted_keys_in_targets(
-                granted_keys, target_batch
-            )
-            if granted_scan_keys:
-                # A few grants are most efficient as indexed subtree queries.
-                # For a scattered large grant set, query the target subtree once
-                # and decide grant coverage with ancestor-set lookups in Python.
-                relations = (
-                    Asset.nodes.through.objects.order_by()
-                    .filter(_subtree_filter(
-                        granted_scan_keys
-                        if len(granted_scan_keys) <= SUBTREE_QUERY_KEY_LIMIT
-                        else target_batch
-                    ))
-                    .values_list('asset_id', 'node__key')
-                )
-                if len(granted_scan_keys) <= SUBTREE_QUERY_KEY_LIMIT:
-                    _collect_assets_by_target_key(
-                        relations.iterator(chunk_size=10000),
-                        target_batch,
-                        assets_by_key,
-                    )
-                else:
-                    _collect_granted_assets_by_target_key(
-                        relations.iterator(chunk_size=10000),
-                        target_batch,
-                        granted_keys,
-                        assets_by_key,
-                    )
-
-        if not settings.PERM_SINGLE_ASSET_TO_UNGROUP_NODE:
-            direct_relations = (
-                Asset.nodes.through.objects.order_by()
-                .filter(asset_id__in=asset_util.direct_asset_ids)
-                .filter(_subtree_filter(target_batch))
-                .values_list('asset_id', 'node__key')
-            )
-            _collect_assets_by_target_key(
-                direct_relations.iterator(chunk_size=10000),
-                target_batch,
-                assets_by_key,
-            )
-
-    computed = {
-        node.id: (
-            fully_granted_counts.get(node.key, 0)
-            if node.key in fully_granted_keys else
-            len(assets_by_key[node.key])
-        )
-        for node in missing
-    }
-
-    if computed:
-        cache.set_many({
-            cache_keys[node_id]: amount
-            for node_id, amount in computed.items()
-        }, timeout=AUTHORIZATION_METRIC_CACHE_TIMEOUT)
-    counts.update({str(node_id): amount for node_id, amount in computed.items()})
+        with tmp_to_org(org):
+            util = UserPermAssetUtil(user, use_cache=True)
+            computed = _uncached_node_counts(util, missing)
+    else:
+        util = asset_util or UserPermAssetUtil(user, use_cache=True)
+        computed = _uncached_node_counts(util, missing)
+    # Store a roll-up once instead of writing thousands of Redis keys.
+    # Never merge later misses into an existing batch: that would extend the
+    # lifetime of previous counts after a permission change.
+    writes: dict[str, int | dict[str, int]] = {}
+    root_owners = {org_id for key, (_, org_id) in missing.items() if ':' not in key}
+    for org_id, amounts in computed.items():
+        scope = scopes[org_id]
+        reusable = len(amounts) > CACHE_PAGE_SIZE or (org_id in root_owners and len(amounts) > 1)
+        if reusable and scope not in batches and len(amounts) <= MAX_CACHED_DESCENDANTS:
+            writes[scope] = amounts
+    for pk, org_id in missing.values():
+        node_id = str(pk)
+        counts[node_id] = computed[org_id][node_id]
+        if scopes[org_id] not in writes:
+            writes[keys[node_id]] = counts[node_id]
+    util.cache_tree_data(writes)
     return counts
 
 
-def _favorite_counts(user: User, resource_ids: Iterable[str | UUID]) -> tuple[dict[str, int], set[UUID]]:
-    folders = list(
-        FavoriteFolder.objects.filter(user=user).values('id', 'parent_id')
-    )
-    parent_by_id = {
-        folder['id']: folder['parent_id'] for folder in folders
-    }
-    requested_folder_ids = (
-        set(_uuid_values(resource_ids)) & set(parent_by_id)
-    )
-    counts = {str(folder_id): 0 for folder_id in requested_folder_ids}
-    counts[FAVORITE_ROOT_ID] = 0
-    favorites = UserPermAssetUtil(user).get_favorites().values_list('asset_id', 'folder_id')
-    valid_assets = set()
-    for asset_id, folder_id in favorites:
-        valid_assets.add(asset_id)
-        counts[FAVORITE_ROOT_ID] += 1
+def favorite_folder_counts(
+    favorites: QuerySet[FavoriteAsset], parents: dict[UUID, UUID | None],
+) -> tuple[int, Counter[UUID]]:
+    # Each asset is saved at most once by a user. Roll up each populated
+    # folder once, including unfiled favorites only in the root total.
+    grouped = favorites.order_by().values_list('folder_id').annotate(total=Count('asset_id'))
+    amounts: Counter[UUID] = Counter()
+    total = 0
+    for folder_id, count in grouped:
+        total += count
         visited = set()
-        current = folder_id
-        while current and current not in visited:
-            visited.add(current)
-            if current in requested_folder_ids:
-                counts[str(current)] += 1
-            current = parent_by_id.get(current)
-    return counts, valid_assets
+        while folder_id is not None and folder_id in parents and folder_id not in visited:
+            visited.add(folder_id)
+            amounts[folder_id] += count
+            folder_id = parents[folder_id]
+    return total, amounts
 
 
-def get_user_asset_tree_metrics(user, resources, tree):
-    node_ids = [
-        item['id'] for item in resources if item['type'] == 'node'
-    ]
-    asset_ids = _uuid_values(
-        item['id'] for item in resources if item['type'] == 'asset'
-    )
+def _favorite_counts(util: UserPermAssetUtil, resource_ids: Sequence[str | UUID]) -> dict[str, int]:
+    requested = set(_uuid_values(resource_ids))
+    if not requested:
+        return {FAVORITE_ROOT_ID: util.get_favorites().count()} if FAVORITE_ROOT_ID in resource_ids else {}
+    parents = dict(FavoriteFolder.objects.filter(user=util.user).values_list('id', 'parent_id'))
+    requested.intersection_update(parents)
+    favorites = util.get_favorites()
+    if FAVORITE_ROOT_ID not in resource_ids:
+        subtree = FavoriteFolder.subtree_ids(requested, parents.items())
+        favorites = favorites.filter(folder_id__in=subtree)
+    total, amounts = favorite_folder_counts(favorites, parents)
+    counts = {str(pk): amounts[pk] for pk in requested}
+    if FAVORITE_ROOT_ID in resource_ids:
+        counts[FAVORITE_ROOT_ID] = total
+    return counts
+
+
+def get_user_asset_tree_metrics(
+    user: User, resources: Sequence[Mapping[str, str]], tree: str,
+) -> list[dict[str, str | int]]:
+    node_ids = [item['id'] for item in resources if item['type'] == 'node']
+    asset_ids = _uuid_values(item['id'] for item in resources if item['type'] == 'asset')
+    visible_asset_ids: set[UUID] = set()
     if tree == 'favorite':
-        node_counts, valid_asset_ids = _favorite_counts(user, node_ids)
-        visible_asset_ids = set(asset_ids) & valid_asset_ids
-    else:
-        asset_util = UserPermAssetUtil(user)
-        node_counts = _authorization_node_counts(
-            user, node_ids, asset_util
-        )
+        util = UserPermAssetUtil(user)
+        node_counts = _favorite_counts(util, node_ids)
         if asset_ids:
-            visible_asset_ids = set(
-                asset_util.get_all_assets()
-                .filter(id__in=asset_ids).values_list('id', flat=True)
-            )
-        else:
-            visible_asset_ids = set()
+            favorites = util.get_favorites().filter(asset_id__in=asset_ids)
+            visible_asset_ids = set(favorites.values_list('asset_id', flat=True))
+    else:
+        requested = PermNode.objects.filter(id__in=_uuid_values(node_ids)).values_list('key', 'id', 'org_id')
+        nodes = {key: (pk, org_id) for key, pk, org_id in requested}
+        # Node-only cache hits do not need the user's entire permission list.
+        ungrouped = PermNode.UNGROUPED_NODE_KEY in node_ids
+        util = UserPermAssetUtil(user, use_cache=not asset_ids) if asset_ids or ungrouped else None
+        node_counts = get_authorization_node_counts(user, nodes, util)
+        if ungrouped and util is not None:
+            node_counts[PermNode.UNGROUPED_NODE_KEY] = util.get_direct_assets_count()
+        if asset_ids and util is not None:
+            assets = util.get_list_assets().filter(pk__in=asset_ids)
+            visible_asset_ids = set(assets.values_list('pk', flat=True))
 
     results = []
     for item in resources:

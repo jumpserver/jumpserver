@@ -1,22 +1,25 @@
 import abc
 
 from django.conf import settings
-from django.db.models import F, Value, CharField
+from django.db.models import CharField, F, QuerySet, Value
 from django.utils.functional import cached_property
 from rest_framework.generics import ListAPIView
+from rest_framework.request import Request
 from rest_framework.response import Response
-from common.utils.http import is_true
 
 from assets.api import SerializeToTreeNodeMixin
 from assets.models import Asset
 from assets.pagination import NodeTreeCursorPagination
-from common.utils import get_object_or_none, lazyproperty
+from common.utils import get_object_or_none, is_uuid, lazyproperty
 from common.utils.common import timeit
+from common.utils.http import is_true
+from orgs.utils import get_current_org
 from perms import serializers
 from perms.hands import Node
 from perms.models import PermNode
 from perms.utils import UserPermAssetUtil
 from perms.utils import UserPermNodeUtil
+from perms.utils.user_perm import node_tree_scope
 from ..mixin import SelfOrPKUserMixin
 
 __all__ = [
@@ -31,6 +34,7 @@ class BaseUserNodeWithAssetAsTreeApi(
 ):
     page_limit = 10000
     default_include_asset_count = True
+    asset_fields = ('id', 'org_id', 'name', 'address', 'comment', 'platform', 'is_active')
 
     def get_asset_custom_value_user(self):
         return self.user
@@ -132,12 +136,13 @@ class UserPermedNodeChildrenWithAssetsAsTreeApi(BaseUserNodeWithAssetAsTreeApi):
         return serializer.validated_data
 
     @lazyproperty
-    def query_asset_util(self):
+    def query_asset_util(self) -> UserPermAssetUtil:
         return UserPermAssetUtil(self.user)
 
     @lazyproperty
-    def query_node_util(self):
-        return UserPermNodeUtil(self.user, asset_util=self.query_asset_util)
+    def query_node_util(self) -> UserPermNodeUtil:
+        include_assets = self.tree_query['include_assets'] and self.query_node_key
+        return UserPermNodeUtil(self.user, self.query_asset_util if include_assets else None)
 
     def get_nodes(self):
         if not self.tree_query['include_nodes']:
@@ -177,17 +182,30 @@ class UserPermedNodeChildrenWithAssetsAsTreeApi(BaseUserNodeWithAssetAsTreeApi):
         return self.query_asset_util.get_node_assets(key)
 
     @staticmethod
-    def _ordered_assets(assets, order):
+    def _ordered_assets(assets: QuerySet[Asset], order: str) -> QuerySet[Asset]:
         if order == 'address':
             return assets.order_by('address', 'name', 'id')
+        # (org_id, name) is unique. Within one organization the index can
+        # supply a page directly, without sorting all matches to break ties.
+        org = get_current_org()
+        if org is not None and not org.is_root():
+            return assets.order_by('name')
         return assets.order_by('name', 'address', 'id')
 
-    def list(self, request, *args, **kwargs):
-        nodes, node_paginator = self.get_nodes()
-        if node_paginator is not None:
+    def list(self, request: Request, *args: object, **kwargs: object) -> Response:
+        if not self.query_node_key and is_uuid(request.query_params.get('id')):
+            # An unknown or out-of-scope parent ID is not a root request.
+            return self._list_children(request, False)
+        # Keep lazy queries, pagination and serialization in the same scope.
+        with node_tree_scope(self.query_node_key) as valid_parent:
+            return self._list_children(request, valid_parent)
+
+    def _list_children(self, request: Request, valid_parent: bool) -> Response:
+        nodes, node_paginator = self.get_nodes() if valid_parent else ([], None)
+        if node_paginator is not None and isinstance(nodes, QuerySet):
             nodes = node_paginator.paginate_queryset(
                 nodes, request, view=self
-            )
+            ) or []
         nodes = list(nodes)
         tree_nodes = self.serialize_nodes(
             nodes, with_asset_amount=False, with_has_children=False
@@ -197,9 +215,8 @@ class UserPermedNodeChildrenWithAssetsAsTreeApi(BaseUserNodeWithAssetAsTreeApi):
             item['open'] = is_org_root
             item['meta']['data']['is_root'] = is_org_root
 
-        assets = self._ordered_assets(
-            self.get_assets(), self.tree_query['asset_order_by']
-        )
+        assets = self.get_assets() if valid_parent else Asset.objects.none()
+        assets = self._ordered_assets(assets.only(*self.asset_fields), self.tree_query['asset_order_by'])
         asset_page_size = self.tree_query.get('asset_page_size')
         asset_offset = self.tree_query['asset_offset']
         assets_truncated = False
@@ -300,8 +317,8 @@ class UserPermedNodeChildrenWithAssetsAsCategoryTreeApi(BaseUserNodeWithAssetAsT
         return UserPermAssetUtil(self.user)
 
     @timeit
-    def get_assets(self):
-        return self.query_asset_util.get_all_assets()
+    def get_assets(self) -> QuerySet[Asset]:
+        return self.query_asset_util.get_list_assets().only(*self.asset_fields)
 
     def _get_tree_nodes_async(self):
         if self.request.query_params.get('lv') == '0':

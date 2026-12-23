@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 from collections import defaultdict
+from typing import Any
 from uuid import UUID
 
 from django.db import transaction
@@ -9,13 +10,15 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
+from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.serializers import BaseSerializer
 from rest_framework_bulk.generics import BulkModelViewSet
 
 from common.permissions import IsValidUser
 from orgs.utils import tmp_to_org, tmp_to_root_org
 from users.models import User
-from ..models import Asset, FavoriteAsset, FavoriteFolder, MyAsset
+from ..models import Asset, FavoriteAsset, FavoriteFolder, MyAsset, Platform
 from ..serializers import (
     FavoriteAssetSerializer, FavoriteAssetsToFolderSerializer,
     FavoriteFolderSerializer,
@@ -29,22 +32,6 @@ FAVORITE_ASSET_BATCH_SIZE = 1000
 def _chunked(items, size=FAVORITE_ASSET_BATCH_SIZE):
     for index in range(0, len(items), size):
         yield items[index:index + size]
-
-
-def _collect_descendant_folder_ids(folder_id, folder_relations):
-    children_by_parent = defaultdict(list)
-    for child_id, parent_id in folder_relations:
-        children_by_parent[parent_id].append(child_id)
-
-    descendant_ids = set()
-    pending = [folder_id]
-    while pending:
-        current_id = pending.pop()
-        if current_id in descendant_ids:
-            continue
-        descendant_ids.add(current_id)
-        pending.extend(children_by_parent.get(current_id, ()))
-    return descendant_ids
 
 
 def _move_assets_to_folder(user, folder, asset_ids):
@@ -149,13 +136,9 @@ class FavoriteFolderViewSet(BulkModelViewSet):
     def get_queryset(self):
         return FavoriteFolder.objects.filter(user=self.request.user)
 
-    def perform_destroy(self, instance):
-        folder_relations = FavoriteFolder.objects.filter(
-            user_id=instance.user_id
-        ).values_list('id', 'parent_id')
-        subtree_ids = _collect_descendant_folder_ids(
-            instance.id, folder_relations
-        )
+    def perform_destroy(self, instance: FavoriteFolder) -> None:
+        folder_relations = self.get_queryset().values_list('id', 'parent_id')
+        subtree_ids = FavoriteFolder.subtree_ids([instance.id], folder_relations)
         if FavoriteAsset.objects.filter(folder_id__in=subtree_ids).exists():
             raise ValidationError({
                 'detail': _('Deletion failed and the node contains assets')
@@ -186,11 +169,41 @@ class FavoriteAssetViewSet(BulkModelViewSet):
         with tmp_to_root_org():
             return super().dispatch(request, *args, **kwargs)
 
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """With compact=1, return only the folder and display fields used by the favorite tree."""
+        if request.query_params.get('compact') != '1':
+            return super().list(request, *args, **kwargs)
+
+        # Apply the same owner, live authorization and filters as the full
+        # serializer, without instantiating an asset and favorite per row.
+        rows = self.filter_queryset(self.get_queryset()).values_list(
+            'asset_id', 'folder_id', 'asset__name', 'custom_name', 'asset__address', 'asset__platform_id',
+        )
+        page = self.paginate_queryset(rows)
+        items = page if page is not None else list(rows)
+        platforms = {
+            p.pk: {'platform_type': p.type, 'icon_url': p.icon_url}
+            for p in Platform.objects.filter(pk__in={row[-1] for row in items})
+        }
+        data = [
+            {
+                'folder': folder_id,
+                'asset_info': {
+                    'id': asset_id, 'name': custom_name or name, 'address': address,
+                    **platforms[platform_id],
+                },
+            }
+            for asset_id, folder_id, name, custom_name, address, platform_id in items
+        ]
+        if page is not None:
+            return self.get_paginated_response(data)
+        return Response(data)
+
     def update(self, request, *args, **kwargs):
         return super().update(request, *args, **kwargs)
 
-    def get_serializer(self, *args, **kwargs):
-        if args and args[0] is not None and 'data' not in kwargs:
+    def get_serializer(self, *args: Any, **kwargs: Any) -> BaseSerializer:
+        if getattr(self, 'action', None) != 'list' and args and args[0] is not None and 'data' not in kwargs:
             instance = args[0]
             if isinstance(instance, FavoriteAsset):
                 favorites = [instance]
@@ -257,7 +270,10 @@ class FavoriteAssetViewSet(BulkModelViewSet):
         if self.request.method == 'DELETE':
             # Owners can still remove a saved association after access expires.
             return FavoriteAsset.objects.filter(user=self.request.user)
-        return UserPermAssetUtil(self.request.user).get_favorites().select_related('asset', 'asset__platform')
+        util = UserPermAssetUtil(self.request.user)
+        if getattr(self, 'action', None) == 'list':
+            return util.get_favorites_for_display()
+        return util.get_favorites().select_related('asset', 'asset__platform')
 
     def allow_bulk_destroy(self, qs, filtered):
         return filtered.count() == 1

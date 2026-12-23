@@ -4,13 +4,14 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable, Sequence
+from time import monotonic
 from typing import TYPE_CHECKING, TypedDict
 from uuid import uuid4
 
 from django.core.cache import cache
 
+from assets.utils.tree_counts import publish_tree_counts
 from common.utils.lock import DistributedLock
-from orgs.models import Organization
 from orgs.utils import current_org
 
 if TYPE_CHECKING:
@@ -23,15 +24,9 @@ class PermissionMetricResult(TypedDict):
     metrics: dict[str, int]
 
 
-_TTL = 5
-_VERSION = 'perms:tree:version:'
-
-
-def invalidate_permission_metrics(org_id: str) -> None:
-    # A root view spans all orgs. Reverse relations on a user may also span
-    # several orgs, so use a shared generation when the owner is unknown.
-    owners = {org_id, Organization.ROOT_ID} if org_id else {'all'}
-    cache.set_many(dict.fromkeys((_VERSION + owner for owner in owners), uuid4().hex), timeout=None)
+def user_tree_scope(user_id: str, org_id: str) -> str:
+    """Display only. Grants and derived tree entries share one fixed expiry."""
+    return f'perms:user-tree:v2:{user_id}:{org_id}'
 
 
 def cached_permission_metrics(
@@ -48,10 +43,7 @@ def cached_permission_metrics(
         return []
 
     org_id = str(current_org.id)
-    # A commit rotates the namespace, so even a slow in-flight scan can only
-    # populate its old keys. The metric entries themselves expire in seconds.
-    versions = cache.get_many([_VERSION + org_id, _VERSION + 'all'])
-    scope = json.dumps([org_id, user_id, filters, sorted(metrics), versions], sort_keys=True)
+    scope = json.dumps([org_id, user_id, filters, sorted(metrics)], sort_keys=True)
     prefix = 'perms:tree:' + hashlib.sha256(scope.encode()).hexdigest()
     resources = {f"{prefix}:{item['type']}:{item['id']}": item for item in items}
     initial = cache.get_many(list(resources))
@@ -69,16 +61,14 @@ def cached_permission_metrics(
             }
         missing = [item for key, item in resources.items() if key not in entries]
         if missing:
+            started = monotonic()
             token = uuid4().hex if fresh else ''
             updates = {
                 f"{prefix}:{row['type']}:{row['id']}": (token, row)
                 for row in compute(missing)
             }
-            if updates:
-                cache.set_many(updates, timeout=_TTL)
             entries.update(updates)
-            if fresh:
-                removed = initial.keys() - entries.keys()
-                if removed:
-                    cache.delete_many(list(removed))
+            removed = initial.keys() - entries.keys() if fresh else ()
+            if updates or removed:
+                publish_tree_counts(updates, started, remove=removed)
         return [entries[key][1] for key in resources if key in entries]

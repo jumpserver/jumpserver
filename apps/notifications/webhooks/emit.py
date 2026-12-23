@@ -12,6 +12,7 @@ from typing import Any
 
 from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
+from django.db import transaction
 
 from common.utils import get_logger
 from .events import EnvelopeParty, WebhookEventType, build_envelope
@@ -85,10 +86,14 @@ def emit_event(
     if not settings.XPACK_LICENSE_IS_VALID:
         return 0
     try:
-        return _emit(
-            event_type, org_id=org_id, actor=actor, resource=resource, source=source,
-            data=data, detail_url=detail_url, occurred_at=occurred_at, dedupe_key=dedupe_key,
-        )
+        # Even the subscription lookup can abort a PostgreSQL transaction.
+        # Roll back to the savepoint before catching a webhook failure so the
+        # business change can still commit and successful deliveries follow it.
+        with transaction.atomic():
+            return _emit(
+                event_type, org_id=org_id, actor=actor, resource=resource, source=source,
+                data=data, detail_url=detail_url, occurred_at=occurred_at, dedupe_key=dedupe_key,
+            )
     except Exception:
         logger.exception('Unable to emit webhook event %s.', event_type.code)
         return 0

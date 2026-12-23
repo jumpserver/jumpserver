@@ -1,5 +1,4 @@
 """Filtered trees for the workbench and the console's user detail page."""
-from collections import Counter
 from typing import Any
 from uuid import UUID
 
@@ -7,11 +6,11 @@ from django.conf import settings
 from django.db.models import Count, Q, QuerySet
 from rest_framework import serializers
 
-from assets.models import Asset, FavoriteAsset, FavoriteFolder, Node
+from assets.models import Asset, FavoriteFolder, Node
 from assets.utils.list_tree import FilteredListTree, ListTreeQuerySerializer, list_tree_page, node_row
 from common.utils import is_uuid
 from perms.models import PermNode
-from .user_asset_tree import FAVORITE_ROOT_ID
+from .user_asset_tree import FAVORITE_ROOT_ID, favorite_folder_counts
 from .user_perm import UserPermAssetUtil
 
 
@@ -56,6 +55,13 @@ def granted_list_tree(
             rows.append(node_row(ungrouped, direct_count, has_children=False))
 
     amounts, branches = tree.node_counts(parent, memberships=memberships)
+    if not parent and options['tree_scope'] == 'all' and util.granted_root_keys:
+        # A full root also covers inventory with no node links. Keep branch
+        # visibility based on real mounts, and count the filtered rows once.
+        roots = dict(Node.objects.filter(key__in=util.granted_root_keys).values_list('org_id', 'key'))
+        totals = tree.rows.filter(org_id__in=roots).values_list('org_id').annotate(total=Count('pk', distinct=True))
+        for owner, total in totals:
+            amounts[roots[owner]] = total
     nodes = Node.objects.filter(
         key__in=amounts.keys(), parent_key=parent.key if parent else '',
     ).order_by('value', 'id')
@@ -78,20 +84,8 @@ def favorite_list_tree(
     # Use the same resolved owner as the asset list, including self/my URLs.
     folders = FavoriteFolder.objects.filter(user=util.user)
     parent_by_id = dict(folders.values_list('pk', 'parent_id'))
-    matches = (
-        FavoriteAsset.objects.filter(user=util.user, asset_id__in=assets.order_by().values('pk'))
-        .order_by().values_list('folder_id').annotate(total=Count('asset_id', distinct=True))
-    )
-    # One favorite per (user, asset). Roll up only the owner's folder paths.
-    amounts: Counter[UUID] = Counter()
-    total = 0
-    for folder_id, count in matches:
-        total += count
-        visited = set()
-        while folder_id in parent_by_id and folder_id not in visited:
-            visited.add(folder_id)
-            amounts[folder_id] += count
-            folder_id = parent_by_id[folder_id]
+    matches = util.get_favorites(assets)
+    total, amounts = favorite_folder_counts(matches, parent_by_id)
 
     parent = options['tree_parent']
     if not parent:
