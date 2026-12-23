@@ -1,0 +1,399 @@
+import os
+import socket
+import stat
+import subprocess
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+from django.test import SimpleTestCase, override_settings
+
+from ops import git_sync
+from ops.const import GitSyncStatus, ProjectSourceType, Types
+from ops.git_sync import (
+    GitError, GitRemote, GitSession, check_git_host, check_git_ref, host_key_fingerprints, parse_git_url,
+    sync_before_run, sync_project,
+)
+from ops.models import Credential, JobExecution, Project
+from ops.revisions import has_unpublished_changes, publish
+from ops.tests.test_workspace_scope import JOB_PERMS, WorkspaceScopeTestCase
+
+PROJECT_PERMS = ('ops.view_project', 'ops.add_project', 'ops.change_project', 'ops.delete_project')
+PROJECTS = '/api/v1/ops/projects/'
+GIT_ENV = {
+    'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'HOME': tempfile.gettempdir(),
+    'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null',
+    'GIT_AUTHOR_NAME': 'test', 'GIT_AUTHOR_EMAIL': 'test@example.com',
+    'GIT_COMMITTER_NAME': 'test', 'GIT_COMMITTER_EMAIL': 'test@example.com',
+}
+PLAY = '- hosts: all\n  tasks: []\n'
+
+
+def git(*args: str, cwd: str | None = None) -> str:
+    return subprocess.run(['git', *args], cwd=cwd, env=GIT_ENV, check=True, capture_output=True, text=True).stdout
+
+
+class LocalRepo:
+    """A bare repository and a work tree that pushes to it."""
+
+    def __init__(self, root: str):
+        self.bare = os.path.join(root, 'origin.git')
+        self.work = os.path.join(root, 'work')
+        git('init', '-q', '--bare', '-b', 'main', self.bare)
+        git('init', '-q', '-b', 'main', self.work)
+        git('remote', 'add', 'origin', self.bare, cwd=self.work)
+
+    @property
+    def url(self) -> str:
+        return f'file://{self.bare}'
+
+    def commit(self, files: dict[str, str | None], message: str = 'change', symlinks: dict | None = None) -> str:
+        for name, text in files.items():
+            path = Path(self.work, name)
+            if text is None:
+                path.unlink()
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        for name, target in (symlinks or {}).items():
+            os.symlink(target, os.path.join(self.work, name))
+        git('add', '-A', cwd=self.work)
+        git('commit', '-q', '-m', message, cwd=self.work)
+        git('push', '-q', 'origin', 'HEAD:main', cwd=self.work)
+        return git('rev-parse', 'HEAD', cwd=self.work).strip()
+
+
+class GitValidationTests(SimpleTestCase):
+    def test_only_https_ssh_and_scp_urls_are_accepted(self) -> None:
+        for url in ('https://git.example.com/ops/play.git', 'ssh://git@git.example.com:2222/ops/play.git',
+                    'git@git.example.com:ops/play.git'):
+            self.assertEqual(parse_git_url(url).url, url)
+        for url in ('file:///tmp/repo', '/tmp/repo', 'ext::sh -c touch% /tmp/x', '-uhttps://x/y', 'http://x/y',
+                    'git@host:-oProxyCommand=x', 'ssh://-oProxyCommand=x/y', 'https://x/y z', ''):
+            with self.assertRaises(GitError, msg=url):
+                parse_git_url(url)
+
+    def test_passwords_in_urls_are_refused(self) -> None:
+        for url in ('https://user:pass@git.example.com/a.git', 'https://user@git.example.com/a.git',
+                    'ssh://git:pass@git.example.com/a.git'):
+            with self.assertRaisesMessage(GitError, 'credential'):
+                parse_git_url(url)
+
+    def test_refs_follow_check_ref_format(self) -> None:
+        self.assertEqual(check_git_ref('branch', ' release/1.0 '), 'release/1.0')
+        self.assertEqual(check_git_ref('commit', 'A' * 40), 'a' * 40)
+        for ref_type, ref in (('branch', '-x'), ('branch', 'a..b'), ('tag', 'x.lock'), ('branch', 'a b'),
+                              ('branch', '.hidden'), ('branch', ''), ('commit', 'abc123'), ('other', 'main')):
+            with self.assertRaises(GitError, msg=ref):
+                check_git_ref(ref_type, ref)
+
+    def test_local_addresses_are_refused_unless_allowed(self) -> None:
+        def resolve(address):
+            return lambda *args, **kwargs: [(socket.AF_INET, socket.SOCK_STREAM, 6, '', (address, 443))]
+
+        for address in ('127.0.0.1', '169.254.169.254', '0.0.0.0', '::1', '::ffff:127.0.0.1', 'fe80::1'):
+            with patch('socket.getaddrinfo', resolve(address)), self.assertRaises(GitError, msg=address):
+                check_git_host(GitRemote('https://git.internal/a.git', 'https', 'git.internal'))
+        with patch('socket.getaddrinfo', resolve('10.1.2.3')):
+            check_git_host(GitRemote('https://git.internal/a.git', 'https', 'git.internal'))
+        with patch('socket.getaddrinfo', resolve('127.0.0.1')), override_settings(OPS_GIT_ALLOWED_HOSTS=['git.internal']):
+            check_git_host(GitRemote('https://git.internal/a.git', 'https', 'git.internal'))
+            with self.assertRaisesMessage(GitError, 'allowed'):
+                check_git_host(GitRemote('https://github.com/a.git', 'https', 'github.com'))
+        with override_settings(OPS_GIT_ALLOWED_HOSTS='a.example.com, git.internal'):
+            check_git_host(GitRemote('https://git.internal/a.git', 'https', 'git.internal'))
+
+    def test_host_key_fingerprints(self) -> None:
+        line = 'host ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl'
+        [item] = host_key_fingerprints(line + '\n# comment\nbroken\n')
+        self.assertEqual((item['host'], item['type']), ('host', 'ssh-ed25519'))
+        self.assertTrue(item['fingerprint'].startswith('SHA256:'))
+
+
+class GitSessionTests(SimpleTestCase):
+    def test_secrets_reach_git_through_files_only(self) -> None:
+        credential = Credential(kind='git', inputs={
+            'username': 'deployer', 'password': 'pa55-word-x', 'ssh_key': 'KEY-LINE-ONE\nKEY-LINE-TWO\n',
+            'ssh_key_passphrase': 'phrase-123',
+        })
+        with GitSession(credential) as session:
+            tmp = session.tmp
+            env = session.env
+            self.assertNotIn('pa55-word-x', str(env) + ' '.join(session.git_args()))
+            askpass = env['GIT_ASKPASS']
+            self.assertEqual(stat.S_IMODE(os.stat(askpass).st_mode), 0o700)
+            run = lambda prompt: subprocess.run([askpass, prompt], capture_output=True, text=True).stdout
+            self.assertEqual(run("Username for 'https://x': "), 'deployer')
+            self.assertEqual(run("Password for 'https://deployer@x': "), 'pa55-word-x')
+            self.assertEqual(run('Enter passphrase for key /x: '), 'phrase-123')
+            key = os.path.join(tmp, 'id_key')
+            self.assertEqual(stat.S_IMODE(os.stat(key).st_mode), 0o600)
+            self.assertIn(f'-i {key}', env['GIT_SSH_COMMAND'])
+            self.assertIn('StrictHostKeyChecking=accept-new', env['GIT_SSH_COMMAND'])
+            self.assertEqual(env['GIT_CONFIG_GLOBAL'], '/dev/null')
+            self.assertEqual(session.mask('fatal: pa55-word-x https://deployer:x@host/a KEY-LINE-TWO'),
+                             'fatal: ****** https://******@host/a ******')
+        self.assertFalse(os.path.exists(tmp))
+
+    def test_git_runs_with_hardened_options_and_masks_errors(self) -> None:
+        credential = Credential(kind='git', inputs={'username': 'u', 'password': 'pa55-word-x'})
+        with GitSession(credential) as session, patch('subprocess.run') as run:
+            run.return_value = subprocess.CompletedProcess([], 128, b'', b'fatal: auth failed for pa55-word-x')
+            with self.assertRaisesMessage(GitError, 'fatal: auth failed for ******'):
+                session.run(['ls-remote', '--', 'https://h/a.git'])
+            args = run.call_args.args[0]
+            for option in ('protocol.allow=never', 'core.hooksPath=/dev/null', 'http.followRedirects=false',
+                           'core.symlinks=false'):
+                self.assertIn(option, args)
+            self.assertNotIn('protocol.file.allow=always', args)
+            run.side_effect = subprocess.TimeoutExpired(args, 1)
+            with self.assertRaisesMessage(GitError, 'timed out'):
+                session.run(['fetch'])
+
+
+class GitProjectTestCase(WorkspaceScopeTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.data_dir = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(override_settings(DATA_DIR=self.data_dir, SECURITY_COMMAND_EXECUTION=True))
+        self.enterContext(patch.object(git_sync, 'ALLOW_LOCAL_REPOSITORIES', True))
+        self.enterContext(patch('ops.api.job.run_ops_job_execution'))
+        self.repo = LocalRepo(self.enterContext(tempfile.TemporaryDirectory()))
+        self.first = self.repo.commit({'main.yml': PLAY, 'roles/web/tasks/main.yml': 'one\n'}, 'first')
+        self.project = Project.objects.create(
+            name='git-deploy', creator=self.alice, workspace=self.team, source_type=ProjectSourceType.git,
+            git_url=self.repo.url, git_ref_type='branch', git_ref='main',
+        )
+
+    def sync(self, project: Project | None = None):
+        return sync_project(project or self.project, self.alice, log=lambda *args: None)
+
+
+class GitSyncTests(GitProjectTestCase):
+    def test_new_commits_are_published_and_unchanged_ones_are_not(self) -> None:
+        result = self.sync()
+        self.assertEqual((result.commit, result.created, result.revision.version), (self.first, True, 1))
+        self.project.refresh_from_db()
+        self.assertEqual((self.project.git_commit, self.project.sync_status), (self.first, GitSyncStatus.success))
+        self.assertIsNotNone(self.project.last_synced_at)
+        revision = self.project.latest_revision
+        self.assertEqual(revision.content['git'], {
+            'url': self.repo.url, 'ref_type': 'branch', 'ref': 'main', 'commit': self.first,
+        })
+        self.assertEqual(revision.commit, self.first)
+        self.assertTrue(revision.changelog.startswith(self.first[:7]))
+        self.assertEqual(Path(revision.snapshot_dir, 'roles/web/tasks/main.yml').read_text(), 'one\n')
+        self.assertFalse(has_unpublished_changes(self.project))
+
+        result = self.sync()
+        self.assertEqual((result.created, result.revision.version), (False, 1))
+
+        second = self.repo.commit({'roles/web/tasks/main.yml': 'two\n', 'site.yml': PLAY}, 'second')
+        result = self.sync()
+        self.assertEqual((result.commit, result.created, result.revision.version), (second, True, 2))
+        self.use(self.bob, self.team, PROJECT_PERMS)
+        response = self.client.get(f'{PROJECTS}{self.project.id}/diff/?from=1&to=2')
+        self.assertEqual(response.status_code, 200, response.data)
+        files = {f['path']: f for f in response.data['files']}
+        self.assertEqual({p: f['status'] for p, f in files.items()},
+                         {'roles/web/tasks/main.yml': 'modified', 'site.yml': 'added'})
+        self.assertIn('+two', files['roles/web/tasks/main.yml']['diff'])
+        self.assertIn('git', [f['field'] for f in response.data['fields']])
+        response = self.client.get(f'{PROJECTS}{self.project.id}/revisions/')
+        self.assertEqual([(r['version'], r['commit']) for r in response.data], [(2, second), (1, self.first)])
+
+    def test_tags_and_commits(self) -> None:
+        git('tag', '-a', 'v1', '-m', 'v1', cwd=self.repo.work)
+        git('push', '-q', 'origin', 'v1', cwd=self.repo.work)
+        self.repo.commit({'later.yml': PLAY})
+        Project.objects.filter(pk=self.project.pk).update(git_ref_type='tag', git_ref='v1')
+        self.assertEqual(self.sync().commit, self.first)
+        Project.objects.filter(pk=self.project.pk).update(git_ref_type='commit', git_ref=self.first)
+        result = self.sync()
+        # Same commit, another ref: the revision records the ref it came from.
+        self.assertEqual((result.commit, result.revision.content['git']['ref_type']), (self.first, 'commit'))
+        Project.objects.filter(pk=self.project.pk).update(git_ref='f' * 40)
+        with self.assertRaises(GitError):
+            self.sync()
+
+    def test_rejected_trees_keep_the_last_good_sync(self) -> None:
+        self.sync()
+        self.repo.commit({}, 'link', symlinks={'passwd': '/etc/passwd'})
+        with self.assertRaisesMessage(GitError, 'symbolic links'):
+            self.sync()
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.sync_status, GitSyncStatus.failed)
+        self.assertIn('symbolic links', self.project.sync_error)
+        self.assertEqual((self.project.git_commit, self.project.latest_revision.version), (self.first, 1))
+        self.assertTrue(os.path.isfile(os.path.join(self.project.draft_dir, 'main.yml')))
+
+        os.unlink(os.path.join(self.repo.work, 'passwd'))
+        self.repo.commit({'main.yml': None, 'roles/web/tasks/main.yml': 'x\n'}, 'no entry')
+        with self.assertRaisesMessage(GitError, 'playbook entry'):
+            self.sync()
+        self.repo.commit({'main.yml': PLAY, 'a.yml': PLAY, 'b.yml': PLAY})
+        with override_settings(OPS_GIT_MAX_FILES=2), self.assertRaisesMessage(GitError, 'more than 2 files'):
+            self.sync()
+        with override_settings(OPS_GIT_MAX_SIZE_MB=0), self.assertRaisesMessage(GitError, 'larger than'):
+            self.sync()
+        self.assertEqual(self.sync().revision.version, 2)
+
+    def test_builtin_projects_are_unchanged(self) -> None:
+        builtin = Project.objects.create(name='plain', creator=self.alice, workspace=self.team)
+        os.makedirs(builtin.draft_dir)
+        Path(builtin.draft_dir, 'main.yml').write_text(PLAY)
+        revision, _created = publish(builtin, self.alice)
+        self.assertNotIn('git', revision.content)
+        self.assertIsNone(revision.commit)
+        with self.assertRaises(GitError):
+            self.sync(builtin)
+
+    def test_unreachable_repositories_fail_the_sync(self) -> None:
+        Project.objects.filter(pk=self.project.pk).update(git_url='https://127.0.0.1/a.git')
+        with self.assertRaisesMessage(GitError, 'local address'):
+            self.sync()
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.sync_status, GitSyncStatus.failed)
+
+
+class GitProjectAPITests(GitProjectTestCase):
+    def test_create_queues_the_first_sync(self) -> None:
+        self.use(self.bob, self.team, PROJECT_PERMS)
+        with patch('ops.tasks.sync_project_task.apply_async') as task, self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(PROJECTS, {
+                'name': 'from-git', 'source_type': 'git', 'git_url': self.repo.url, 'git_ref': 'main',
+                'sync_before_run': True,
+            }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['latest_revision'], None)
+        self.assertEqual(response.data['sync_status']['value'], 'never')
+        self.assertEqual(task.call_args.args[0][0], response.data['id'])
+
+        for data, field in (
+            ({'git_url': 'https://u:p@h/a.git', 'git_ref': 'main'}, 'git_url'),
+            ({'git_url': self.repo.url, 'git_ref': '-x'}, 'git_ref'),
+            ({'git_url': self.repo.url, 'git_ref': 'main', 'git_credential': str(self.other_credential().id)},
+             'git_credential'),
+        ):
+            response = self.client.post(PROJECTS, {'name': 'bad', 'source_type': 'git', **data}, format='json')
+            self.assertEqual(response.status_code, 400, response.data)
+            self.assertIn(field, response.data)
+        response = self.client.post(PROJECTS, {'name': 'plain', 'create_method': 'blank', 'git_url': self.repo.url},
+                                    format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        response = self.client.patch(f"{PROJECTS}{self.project.id}/", {'source_type': 'builtin'}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+
+    def other_credential(self) -> Credential:
+        from workspaces.models import Workspace
+        other = Workspace.objects.create(name='other', type='team', org_id=self.org.id)
+        return Credential.objects.create(name='c', kind='git', inputs={'password': 'x' * 8}, workspace=other)
+
+    def test_git_projects_are_read_only(self) -> None:
+        self.sync()
+        self.use(self.bob, self.team, PROJECT_PERMS)
+        base = f'{PROJECTS}{self.project.id}/'
+        file_url = f'/api/v1/ops/project/{self.project.id}/file/'
+        self.assertEqual(self.client.get(file_url, {'key': 'main.yml'}).status_code, 200)
+        self.assertEqual(self.client.patch(file_url, {'key': 'main.yml', 'content': 'x'}, format='json').status_code, 400)
+        self.assertEqual(self.client.post(file_url, {'key': 'root', 'name': 'a.yml'}, format='json').status_code, 400)
+        self.assertEqual(self.client.delete(f'{file_url}?key=main.yml').status_code, 400)
+        self.assertEqual(self.client.post(f'{base}publish/', {}, format='json').status_code, 400)
+        self.assertEqual(self.client.post(f'{base}revert-draft/', {}, format='json').status_code, 400)
+        response = self.client.get(base)
+        self.assertFalse(response.data['has_unpublished_changes'])
+        self.assertEqual(response.data['git_commit'], self.first)
+
+    def test_sync_reset_host_key_and_refs(self) -> None:
+        Project.objects.filter(pk=self.project.pk).update(
+            git_host_key='h ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl')
+        base = f'{PROJECTS}{self.project.id}/'
+        self.use(self.erin, self.team, PROJECT_PERMS)
+        self.assertEqual(self.client.post(f'{base}sync/').status_code, 403)
+        self.assertEqual(self.client.post(f'{PROJECTS}git-refs/', {'git_url': self.repo.url}).status_code, 403)
+        self.assertEqual(len(self.client.get(base).data['git_host_key_fingerprints']), 1)
+
+        self.use(self.bob, self.team, PROJECT_PERMS)
+        with patch('ops.tasks.sync_project_task.apply_async') as task, self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(f'{base}sync/')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(task.call_args.kwargs['task_id'], response.data['task_id'])
+        response = self.client.post(f'{base}reset-host-key/')
+        self.assertEqual((response.status_code, response.data['git_host_key_fingerprints']), (200, []))
+
+        git('tag', 'v1', cwd=self.repo.work)
+        git('push', '-q', 'origin', 'v1', cwd=self.repo.work)
+        response = self.client.post(f'{PROJECTS}git-refs/', {'git_url': self.repo.url}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual((response.data['branches'], response.data['tags']), (['main'], ['v1']))
+        response = self.client.post(f'{PROJECTS}git-refs/', {'git_url': 'https://127.0.0.1/a.git'}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+
+    def test_templates_need_a_synced_project_and_credentials_in_use_stay(self) -> None:
+        credential = Credential.objects.create(
+            name='git', kind='git', inputs={'password': 'x' * 8}, workspace=self.team, creator=self.alice)
+        Project.objects.filter(pk=self.project.pk).update(git_credential=credential)
+        from ops.tests.test_workspace_scope import ADHOC_PERMS
+        self.use(self.bob, self.team, JOB_PERMS + ADHOC_PERMS + PROJECT_PERMS + ('ops.delete_credential',))
+        data = {'name': 'pb', 'type': 'playbook', 'project': str(self.project.id), 'runas': 'ops',
+                'runas_policy': 'skip', 'assets': [str(self.web.id)], 'is_periodic': False}
+        response = self.client.post('/api/v1/ops/job-templates/', data, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('project', response.data)
+        response = self.client.delete(f'/api/v1/ops/credentials/{credential.id}/')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('git-deploy', str(response.data))
+
+
+class SyncBeforeRunTests(GitProjectTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.sync()
+        Project.objects.filter(pk=self.project.pk).update(sync_before_run=True)
+        self.job = self.make_job(self.bob, self.team, type=Types.playbook, args='', project=self.project, name='pb')
+
+    def test_runs_following_the_latest_revision_sync_first(self) -> None:
+        execution = self.job.create_execution(self.bob)
+        self.assertEqual(execution.project_revision.version, 1)
+        second = self.repo.commit({'main.yml': PLAY + '# two\n'})
+        sync_before_run(execution)
+        execution = JobExecution.objects.get(pk=execution.pk)
+        self.assertEqual((execution.project_revision.version, execution.project_revision.commit), (2, second))
+        self.assertEqual(execution.current_job.project.work_dir, execution.project_revision.snapshot_dir)
+
+        self.use(self.bob, self.team, JOB_PERMS)
+        response = self.client.get(f'/api/v1/ops/job-executions/{execution.id}/')
+        self.assertEqual(response.data['project_revision']['commit'], second)
+
+    def test_pinned_revisions_and_retries_do_not_sync(self) -> None:
+        self.job.project_revision = 1
+        self.job.save()
+        publish(self.job, self.bob)
+        execution = self.job.create_execution(self.bob)
+        self.repo.commit({'main.yml': PLAY + '# two\n'})
+        sync_before_run(execution)
+        self.assertEqual(self.project.latest_revision.version, 1)
+        self.assertEqual(JobExecution.objects.get(pk=execution.pk).project_revision.version, 1)
+
+        self.job.project_revision = None
+        self.job.save()
+        publish(self.job, self.bob)
+        retry = self.job.create_execution(self.bob)
+        retry.retry_of = execution
+        sync_before_run(retry)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.latest_revision.version, 1)
+
+    def test_failed_syncs_fail_the_run(self) -> None:
+        execution = self.job.create_execution(self.bob)
+        Project.objects.filter(pk=self.project.pk).update(git_url='https://127.0.0.1/a.git')
+        with self.assertRaisesMessage(GitError, 'Syncing the Git project failed'):
+            sync_before_run(execution)
+
+    def test_projects_without_sync_before_run_are_not_synced(self) -> None:
+        Project.objects.filter(pk=self.project.pk).update(sync_before_run=False)
+        execution = self.job.create_execution(self.bob)
+        self.repo.commit({'main.yml': PLAY + '# two\n'})
+        with patch('ops.git_sync.sync_project') as sync:
+            sync_before_run(execution)
+        sync.assert_not_called()

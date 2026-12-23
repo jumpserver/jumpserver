@@ -22,7 +22,7 @@ from django.db import transaction
 from django.utils.translation import gettext, gettext_lazy as _
 from rest_framework.exceptions import ValidationError
 
-from ops.const import FieldType, RevisionResourceType, Types
+from ops.const import FieldType, ProjectSourceType, RevisionResourceType, Types
 from ops.models import (
     Credential, Inventory, JobTemplate, Project, ResourceRevision, Script, Variable, VariableSet,
 )
@@ -119,12 +119,14 @@ def script_content(script: Any, variables: Iterable[Any]) -> dict:
     }
 
 
-def _project_files(work_dir: str, known: dict | None = None, known_stats: dict | None = None) -> tuple[dict, dict]:
+def _project_files(work_dir: str, known: dict | None = None, known_stats: dict | None = None,
+                   limits: tuple[int, int] = (MAX_PROJECT_FILES, MAX_PROJECT_BYTES)) -> tuple[dict, dict]:
     """Map the regular files under `work_dir` to their SHA-256, and to (size, mtime).
 
     Files whose size and mtime match `known_stats` reuse the hash in `known`. Symlinks
-    are refused, and so are projects over the size limits.
+    are refused, and so are projects over the size limits (files, bytes).
     """
+    max_files, max_bytes = limits
     files: dict[str, str] = {}
     stats: dict[str, list[int]] = {}
     if not os.path.isdir(work_dir) or os.path.islink(work_dir):
@@ -146,7 +148,7 @@ def _project_files(work_dir: str, known: dict | None = None, known_stats: dict |
                 continue
             st = os.stat(path)
             total += st.st_size
-            if len(files) >= MAX_PROJECT_FILES or total > MAX_PROJECT_BYTES:
+            if len(files) >= max_files or total > max_bytes:
                 raise RevisionError({'files': _('The project is too large to publish')})
             stat = [st.st_size, st.st_mtime_ns]
             if relative in known and known_stats.get(relative) == stat:
@@ -163,15 +165,31 @@ def _project_files(work_dir: str, known: dict | None = None, known_stats: dict |
 
 def project_content(project: Any, variables: Iterable[Any], work_dir: str,
                     previous: ResourceRevision | None = None) -> tuple[dict, dict]:
-    """The content of a project draft and the stats of its files."""
+    """The content of a project draft and the stats of its files.
+
+    Git projects add the repository and the commit the draft was synced from, and take
+    the size limits of a sync.
+    """
+    is_git = getattr(project, 'source_type', ProjectSourceType.builtin) == ProjectSourceType.git
+    limits = (MAX_PROJECT_FILES, MAX_PROJECT_BYTES)
+    if is_git:
+        from django.conf import settings
+        limits = (max(MAX_PROJECT_FILES, int(settings.OPS_GIT_MAX_FILES) + 1),
+                  max(MAX_PROJECT_BYTES, int(settings.OPS_GIT_MAX_SIZE_MB) * 1024 * 1024))
     files, stats = _project_files(
         work_dir,
         known=(previous.content or {}).get('files') if previous else None,
         known_stats=previous.file_stats if previous else None,
+        limits=limits,
     )
-    content = {
+    content: dict[str, Any] = {
         'comment': project.comment or '', 'parameters': parameter_definitions(variables), 'files': files,
     }
+    if is_git:
+        content['git'] = {
+            'url': project.git_url, 'ref_type': project.git_ref_type, 'ref': project.git_ref,
+            'commit': project.git_commit,
+        }
     return content, stats
 
 
@@ -244,6 +262,9 @@ def draft_content(resource: Any) -> tuple[dict, dict]:
 
 
 def has_unpublished_changes(resource: Any) -> bool:
+    if isinstance(resource, Project) and resource.is_git:
+        # Only syncs publish Git projects; the draft is the last sync.
+        return False
     latest = resource.latest_revision
     if latest is None:
         return True

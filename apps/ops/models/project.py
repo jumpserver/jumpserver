@@ -7,7 +7,7 @@ from django.utils.translation import gettext_lazy as _
 from private_storage.fields import PrivateFileField
 
 from common.db.models import JMSBaseModel
-from ops.const import CreateMethods, RevisionResourceType, Scope
+from ops.const import CreateMethods, GitRefType, GitSyncStatus, ProjectSourceType, RevisionResourceType, Scope
 from ops.exception import PlaybookNoValidEntry
 from .revision import WorkspaceResource
 
@@ -41,6 +41,32 @@ class Project(WorkspaceResource, JMSBaseModel):
         'workspaces.Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='projects',
         verbose_name=_('Workspace'),
     )
+    # Git projects (ops.git_sync): files come from a repository, and each new commit
+    # a sync finds is published as a revision. Chosen at creation, never changed.
+    source_type = models.CharField(
+        max_length=16, choices=ProjectSourceType.choices, default=ProjectSourceType.builtin,
+        verbose_name=_('Source type'),
+    )
+    git_url = models.CharField(max_length=1024, default='', blank=True, verbose_name=_('Git URL'))
+    git_ref_type = models.CharField(
+        max_length=16, choices=GitRefType.choices, default=GitRefType.branch, blank=True,
+        verbose_name=_('Git ref type'),
+    )
+    git_ref = models.CharField(max_length=255, default='', blank=True, verbose_name=_('Git ref'))
+    # Deleting a credential a project syncs with fails until the project stops using it.
+    git_credential = models.ForeignKey(
+        'ops.Credential', null=True, blank=True, on_delete=models.RESTRICT, related_name='git_projects',
+        verbose_name=_('Git credential'),
+    )
+    sync_before_run = models.BooleanField(default=False, verbose_name=_('Sync before run'))
+    git_commit = models.CharField(max_length=64, default='', blank=True, verbose_name=_('Git commit'))
+    last_synced_at = models.DateTimeField(null=True, blank=True, verbose_name=_('Last synced at'))
+    sync_status = models.CharField(
+        max_length=16, choices=GitSyncStatus.choices, default=GitSyncStatus.never, verbose_name=_('Sync status'),
+    )
+    sync_error = models.TextField(default='', blank=True, verbose_name=_('Sync error'))
+    # known_hosts lines of the SSH server, recorded by the first sync.
+    git_host_key = models.TextField(default='', blank=True, verbose_name=_('Git host key'))
 
     def __str__(self):
         return self.name
@@ -93,6 +119,10 @@ class Project(WorkspaceResource, JMSBaseModel):
         """The entry file a run uses, relative to the project; see ops.playbook_entry."""
         from ops.playbook_entry import resolve_entry
         return resolve_entry(self.work_dir, entry)
+
+    @property
+    def is_git(self) -> bool:
+        return self.source_type == ProjectSourceType.git
 
     @property
     def draft_dir(self) -> str:

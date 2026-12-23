@@ -1195,6 +1195,9 @@ class JobExecution(JMSOrgBaseModel):
         self.date_start = timezone.now()
         self.set_celery_id()
         self.save()
+        # Before the inventory and the runner: a new commit changes the project revision.
+        from ops.git_sync import sync_before_run
+        sync_before_run(self)
         self.before_start()
 
         runner = self.get_runner()

@@ -75,6 +75,45 @@ def run_ops_job_execution(execution_id: str | UUID, **kwargs: Any) -> None:
     run_existing_execution(execution_id)
 
 
+def project_sync_activity_callback(self, project_id, *args, **kwargs):
+    from .models import Project
+    project = get_object_or_none(Project, id=project_id)
+    if not project:
+        return
+    # Projects have no organization; the activity goes to the current one.
+    resource_ids = [project.id]
+    org_id = getattr(project, 'org_id', None)
+    return resource_ids, org_id
+
+
+# JumpServer's task options (verbose_name, activity_callback...) are not in the celery stubs.
+@shared_task(  # pyright: ignore[reportCallIssue]
+    verbose_name=_('Sync Git project'),
+    activity_callback=project_sync_activity_callback,
+    description=_('Fetch the files of a Git project and publish a new commit as a revision'),
+)
+def sync_project_task(project_id: str | UUID, user_id: str | UUID | None = None) -> dict:
+    """Sync a Git project; the task log shows the progress, the project the result."""
+    from users.models import User
+    from .git_sync import GitError, sync_project
+    from .models import Project
+
+    project = get_object_or_none(Project, id=project_id)
+    if project is None:
+        logger.error('Did not get the project: %s', project_id)
+        return {'ok': False}
+    user = get_object_or_none(User, id=user_id) if user_id else None
+    try:
+        result = sync_project(project, user)
+    except GitError as e:
+        print('\033[31m{}\033[0m'.format(e))
+        return {'ok': False, 'error': str(e)}
+    return {
+        'ok': True, 'commit': result.commit, 'created': result.created,
+        'version': result.revision.version,
+    }
+
+
 @shared_task(
     verbose_name=_('Clear celery periodic tasks'),
     description=_(

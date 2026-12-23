@@ -52,6 +52,12 @@ class ResourceRevision(JMSBaseModel):
     def snapshot_dir(self) -> str:
         return project_revision_dir(self.resource_id, self.version)
 
+    @property
+    def commit(self) -> str | None:
+        """The commit of a Git project revision."""
+        git = (self.content or {}).get('git') if isinstance(self.content, dict) else None
+        return git.get('commit') if isinstance(git, dict) else None
+
 
 class WorkspaceResource(models.Model):
     """A workspace resource edited as a draft and run from published revisions.

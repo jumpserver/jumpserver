@@ -696,6 +696,12 @@ class Config(dict):
         'ANSIBLE_EXECUTOR_KNOWN_HOSTS': '/run/jms-executor/known_hosts',
         'ANSIBLE_EXECUTOR_CONNECT_TIMEOUT': 10,
         'ANSIBLE_EXECUTOR_GATEWAY_HOST': '',
+        # Git projects of the job center: limits of a sync, and the only hosts allowed
+        # when set (also allows hosts that resolve to loopback or link-local addresses).
+        'OPS_GIT_SYNC_TIMEOUT': 300,
+        'OPS_GIT_MAX_SIZE_MB': 200,
+        'OPS_GIT_MAX_FILES': 10000,
+        'OPS_GIT_ALLOWED_HOSTS': [],
         'SECURITY_COMMAND_BLACKLIST': [
             'reboot', 'shutdown', 'poweroff', 'halt', 'dd', 'half', 'top'
         ],

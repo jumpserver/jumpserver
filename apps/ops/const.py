@@ -35,6 +35,24 @@ class CreateMethods(models.TextChoices):
     vcs = 'vcs', _('VCS')
 
 
+class ProjectSourceType(models.TextChoices):
+    builtin = 'builtin', _('Built-in files')
+    git = 'git', _('Git repository')
+
+
+class GitRefType(models.TextChoices):
+    branch = 'branch', _('Branch')
+    tag = 'tag', _('Tag')
+    commit = 'commit', _('Commit')
+
+
+class GitSyncStatus(models.TextChoices):
+    never = 'never', _('Never synced')
+    running = 'running', _('Syncing')
+    success = 'success', _('Synced')
+    failed = 'failed', _('Sync failed')
+
+
 class Types(models.TextChoices):
     adhoc = 'adhoc', _('Adhoc')
     playbook = 'playbook', _('Playbook')
