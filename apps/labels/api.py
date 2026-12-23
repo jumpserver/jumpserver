@@ -8,10 +8,12 @@ from drf_spectacular.utils import (
     OpenApiExample, OpenApiParameter, OpenApiResponse, extend_schema, extend_schema_view,
 )
 from rest_framework.decorators import action
+from rest_framework.filters import BaseFilterBackend
 from rest_framework.generics import get_object_or_404
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import Serializer
+from rest_framework.views import APIView
 from rest_framework_bulk.mixins import BulkUpdateModelMixin
 
 from common.api.generic import JMSModelViewSet
@@ -209,6 +211,26 @@ class LabelViewSet(OrgBulkModelViewSet):
         return Response(keys)
 
 
+class LabeledResourceSearchFilter(BaseFilterBackend):
+    def filter_queryset(self, request: Request, queryset: QuerySet, view: APIView) -> QuerySet:
+        keyword = (request.query_params.get('search') or '').strip().lower()
+        if not keyword:
+            return queryset
+        matched = []
+        offset = 0
+        batch_size = 10000
+        scanned = queryset.select_related('res_type').prefetch_related('resource')
+        while True:
+            page = scanned[offset:offset + batch_size]
+            if not page:
+                break
+            offset += batch_size
+            for instance in page:
+                if keyword in str(instance.resource).lower():
+                    matched.append(instance.id)
+        return queryset.filter(id__in=matched)
+
+
 @extend_schema_view(
     partial_update=extend_schema(
         summary=_('Update a tag binding'),
@@ -231,6 +253,7 @@ class LabeledResourceViewSet(OrgBulkModelViewSet):
     model = LabeledResource
     filterset_fields = ("label__name", "label__value", "res_type", "res_id", "label")
     search_fields = []
+    extra_filter_backends = [LabeledResourceSearchFilter]
     serializer_classes = {
         'default': serializers.LabeledResourceSerializer,
     }
@@ -240,30 +263,7 @@ class LabeledResourceViewSet(OrgBulkModelViewSet):
         super().perform_destroy(instance)
         label_bindings_changed.send(sender=LabeledResource, instance=instance)
 
-    def filter_search(self, queryset):
-        keyword = self.request.query_params.get('search')
-        if not keyword:
-            return queryset
-        keyword = keyword.strip().lower()
-        matched = []
-        offset = 0
-        limit = 10000
-        while True:
-            page = queryset[offset:offset + limit]
-            if not page:
-                break
-            offset += limit
-            for instance in page:
-                if keyword in str(instance.resource).lower():
-                    matched.append(instance.id)
-        return queryset.filter(id__in=matched)
-
     def get_queryset(self):
         queryset = super().get_queryset()
         queryset = queryset.order_by('res_type')
-        return queryset
-
-    def filter_queryset(self, queryset):
-        queryset = super().filter_queryset(queryset)
-        queryset = self.filter_search(queryset)
         return queryset
