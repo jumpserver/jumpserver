@@ -71,16 +71,16 @@ i18n:
     vi: Mật khẩu không bao giờ hết hạn
     fr: Le mot de passe n’expire jamais
   Keep current setting help text:
-    zh: 已有账号保留原设置，新建账号使用系统默认设置。
-    zh-hant: 現有帳號保留原設定，新建帳號使用系統預設值。
-    en: Existing accounts keep their current setting. New accounts use the system default.
-    ja: 既存のアカウントは現在の設定を維持します。新しいアカウントにはシステムの既定値が適用されます。
-    es: Las cuentas existentes conservan su configuración. Las nuevas usan la configuración predeterminada del sistema.
-    ko: 기존 계정은 현재 설정을 유지합니다. 새 계정에는 시스템 기본값이 적용됩니다.
-    pt-br: As contas existentes mantêm a configuração atual. As novas contas usam a configuração padrão do sistema.
-    ru: Для существующих учётных записей сохраняется текущая настройка. Для новых используется системное значение по умолчанию.
-    vi: Tài khoản hiện có giữ nguyên cài đặt. Tài khoản mới dùng cài đặt mặc định của hệ thống.
-    fr: Les comptes existants conservent leur réglage actuel. Les nouveaux comptes utilisent le réglage par défaut du système.
+    zh: 改密时保留账号原有的密码过期设置。
+    zh-hant: 變更密碼時保留帳號原有的密碼到期設定。
+    en: Changing the password leaves the account’s password expiration setting unchanged.
+    ja: パスワードを変更しても、アカウントのパスワード有効期限の設定は変わりません。
+    es: Al cambiar la contraseña, se mantiene su configuración de caducidad.
+    ko: 비밀번호를 변경해도 계정의 기존 비밀번호 만료 설정은 유지됩니다.
+    pt-br: Ao alterar a senha, a conta mantém a configuração de expiração atual.
+    ru: При смене пароля сохраняется текущая настройка срока действия пароля для этой учётной записи.
+    vi: Khi đổi mật khẩu, tài khoản vẫn giữ nguyên cài đặt hết hạn mật khẩu.
+    fr: La modification du mot de passe ne change pas ses paramètres d’expiration.
   Use local policy help text:
     zh: 取消「密码永不过期」设置，密码有效期由 Windows 本地密码策略决定。
     zh-hant: 取消「密碼永不到期」設定，密碼有效期限由 Windows 本機密碼原則決定。
