@@ -1,4 +1,4 @@
-from django.db.models import Count, Max, Q, QuerySet
+from django.db.models import Count, Max, Q
 from django.utils import translation
 from rest_framework import mixins
 from rest_framework.response import Response
@@ -38,13 +38,6 @@ class ConversationAuditViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
         if self.action == 'retrieve':
             queryset = queryset.prefetch_related('messages')
         return queryset
-
-    def filter_queryset(self, queryset: QuerySet[AuditConversation]) -> QuerySet[AuditConversation]:
-        filtered = super().filter_queryset(queryset)
-        if self.action == 'list':
-            # Mark the final queryset so pagination uses the annotated rows without reloading them by ID.
-            filtered.custom = True
-        return filtered
 
     def retrieve(self, request, *args, **kwargs):
         conversation = self.get_object()
