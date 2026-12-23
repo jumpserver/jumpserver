@@ -627,6 +627,45 @@ msgstr ""
 "Chi tiết rủi ro: %(weak)s mật khẩu yếu, %(leaked)s mật khẩu bị lộ, "
 "%(repeated)s mật khẩu trùng lặp"
 
+#: accounts/automations/gather_account/manager.py
+#, python-format
+msgid "✓ %(host)s: collected %(count)s account(s)"
+msgstr "✓ %(host)s: đã thu thập %(count)s tài khoản"
+
+#: accounts/automations/gather_account/manager.py
+msgid ""
+"No account data was returned. Check the collection method and the Ansible "
+"log."
+msgstr ""
+"Không có dữ liệu tài khoản nào được trả về. Hãy kiểm tra phương thức thu "
+"thập và nhật ký Ansible."
+
+#: accounts/automations/gather_account/manager.py
+msgid ""
+"Unable to parse account data. Check the output format of the collection "
+"method."
+msgstr ""
+"Không thể phân tích dữ liệu tài khoản. Hãy kiểm tra định dạng đầu ra của "
+"phương thức thu thập."
+
+#: accounts/automations/gather_account/manager.py
+msgid "Authentication failed. Check the execution account credentials."
+msgstr ""
+"Xác thực thất bại. Hãy kiểm tra thông tin xác thực của tài khoản thực thi."
+
+#: accounts/automations/gather_account/manager.py
+msgid "Account collection failed. Check the Ansible log for details."
+msgstr ""
+"Thu thập tài khoản thất bại. Xem nhật ký Ansible để biết thêm chi tiết."
+
+#: accounts/automations/gather_account/manager.py
+msgid "The execution account does not have permission to collect accounts."
+msgstr "Tài khoản thực thi không có quyền thu thập tài khoản."
+
+#: accounts/automations/gather_account/manager.py
+msgid "Account collection failed. Ansible has hidden the task output."
+msgstr "Thu thập tài khoản thất bại. Ansible đã ẩn đầu ra của tác vụ."
+
 #: accounts/automations/push_account/manager.py:68
 #, python-format
 msgid "Push secret record not found: %(record_id)s"

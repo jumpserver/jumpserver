@@ -2,23 +2,44 @@
 {% load i18n %}
 
 {% block report_type %}{% trans 'Gather accounts' %}{% endblock %}
+{% block report_style %}{% if gathered_rows != None %}{% include 'accounts/reports/gather.css' %}{% endif %}{% endblock %}
 
 {% block report_body %}
+{% if 'rediscovered_accounts' in summary %}
+    {% trans 'Lost this run' as lost_label %}
+{% else %}
+    {% trans 'Lost accounts' as lost_label %}
+{% endif %}
 <section class="summary" aria-label="{% trans 'Accounts' %}">
-    <div class="metric"><span class="metric-label">{% trans 'New found accounts' %}</span><strong class="metric-value success">{{ summary.new_accounts|default:0 }}</strong></div>
-    <div class="metric"><span class="metric-label">{% trans 'Lost accounts' %}</span><strong class="metric-value unsupported">{{ summary.lost_accounts|default:0 }}</strong></div>
+    {% if gathered_rows != None %}
+    <div class="metric"><span class="metric-label">{% trans 'Accounts gathered this run' %}</span><strong class="metric-value">{{ summary.gathered_accounts }}</strong></div>
+    {% endif %}
+    <div class="metric"><span class="metric-label">{% trans 'New found' %}</span><strong class="metric-value success">{{ summary.new_accounts|default:0 }}</strong></div>
+    {% if 'rediscovered_accounts' in summary %}
+    <div class="metric"><span class="metric-label">{% trans 'Rediscovered' %}</span><strong class="metric-value rediscovered">{{ summary.rediscovered_accounts }}</strong></div>
+    {% endif %}
+    <div class="metric"><span class="metric-label">{{ lost_label }}</span><strong class="metric-value unsupported">{{ summary.lost_accounts|default:0 }}</strong></div>
 </section>
 {% include 'accounts/reports/asset_summary.html' %}
 
-<section class="report-section">
+<section class="report-section" aria-label="{% trans 'Execution results' %}">
+    {% if gathered_rows != None %}
+    <input class="report-tab" type="radio" name="results" id="gathered" aria-controls="gathered-accounts" checked>
+    <label for="gathered">{% trans 'Gathered accounts' %}</label>
+    <input class="report-tab" type="radio" name="results" id="changes" aria-controls="account-changes">
+    <label for="changes">{% trans 'Account changes' %} <span class="result-count">{{ change_count }}</span></label>
+    {% include 'accounts/reports/gathered_accounts.html' %}
+    {% else %}
     <h2>{% trans 'Execution results' %}</h2>
-    <table>
+    {% endif %}
+    <table id="account-changes">
         <colgroup><col><col><col class="status-column"></colgroup>
         <thead><tr><th scope="col">{% trans 'Asset' %}</th><th scope="col">{% trans 'Username' %}</th><th scope="col">{% trans 'Status' %}</th></tr></thead>
         <tbody>
-            {% include 'accounts/reports/account_rows.html' with accounts=result.lost_accounts tone='unsupported' label=_('Lost accounts') has_errors=False %}
+            {% include 'accounts/reports/account_rows.html' with accounts=result.lost_accounts tone='unsupported' label=lost_label has_errors=False %}
             {% include 'accounts/reports/account_rows.html' with accounts=result.new_accounts tone='success' label=_('New found') has_errors=False %}
-            {% if not result.lost_accounts and not result.new_accounts %}
+            {% include 'accounts/reports/account_rows.html' with accounts=result.rediscovered_accounts tone='rediscovered' label=_('Rediscovered') has_errors=False %}
+            {% if not result.lost_accounts and not result.new_accounts and not result.rediscovered_accounts %}
                 <tr><td class="empty" colspan="3">{% trans 'No account changes' %}</td></tr>
             {% endif %}
         </tbody>

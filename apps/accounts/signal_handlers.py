@@ -9,7 +9,7 @@ from django.utils.functional import LazyObject
 from django.utils.translation import gettext_noop
 
 from accounts.backends import vault_client, refresh_vault_client
-from accounts.const import AutomationTypes, ChangeSecretRecordStatusChoice, SecretType, Source
+from accounts.const import ChangeSecretRecordStatusChoice, SecretType, Source
 from audits.const import ActivityChoices
 from audits.signal_handlers import create_activities
 from common.decorators import merge_delay_run
@@ -74,12 +74,10 @@ def on_account_create_by_template(
 
 
 @receiver(post_save, sender=ChangeSecretRecord)
-def on_change_secret_record_failed(sender, instance, **kwargs):
-    # Push automations reuse these records; only report secret changes.
+def on_change_secret_record_failed(
+    sender: type[ChangeSecretRecord], instance: ChangeSecretRecord, **kwargs: object,
+) -> None:
     if instance.status != ChangeSecretRecordStatusChoice.failed or instance.ignore_fail:
-        return
-    execution = instance.execution
-    if execution is None or execution.type != AutomationTypes.change_secret:
         return
     # The record id is the dedupe key, so later saves of a failed record send nothing.
     triggers.secret_change_failed(instance)

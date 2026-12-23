@@ -32,7 +32,9 @@ from users.utils import activate_user_language
 
 if TYPE_CHECKING:
     from assets.models import PlatformAutomation
+    from assets.models.automations import AutomationExecution
     from ops.ansible.runner import AdHocRunner, PlaybookRunner, UploadFileRunner
+    from users.models import User
 
 logger = get_logger(__name__)
 
@@ -46,6 +48,10 @@ AUTOMATION_LOG_COLORS = {
 }
 AUTOMATION_LOG_COLOR_RESET = '\033[0m'
 ANSI_ESCAPE_PATTERN = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
+AUTHENTICATION_ERRORS = (
+    'authentication failed', 'invalid/incorrect password', 'credentials rejected', 'logon failure',
+    'permission denied (publickey', 'permission denied (password', 'permission denied (keyboard-interactive',
+)
 
 
 def safe_runtime_dir_name(name):
@@ -353,7 +359,7 @@ class BaseManager:
         name = self.execution.snapshot.get("name") or getattr(self.execution.automation, "name", "")
         return _("Task: {} finished").format(name)
 
-    def get_report_context(self):
+    def get_report_context(self, *, user: "User | None" = None) -> dict[str, Any]:
         return {
             "execution": self.execution,
             "summary": self.execution.summary,
@@ -379,9 +385,9 @@ class BaseManager:
                 result = _('Success') if sent else _('Failed')
                 self.print_log(f"{_('Send')} {user.email}: {result}", 'success' if sent else 'error')
 
-    def gen_report(self):
+    def gen_report(self, *, user: "User | None" = None) -> str:
         template_path = self.get_report_template()
-        context = self.get_report_context()
+        context = self.get_report_context(user=user)
         data = render_to_string(template_path, context)
         return data
 
@@ -425,7 +431,7 @@ class PlaybookPrepareMixin:
     summary: dict
     result: dict
     params: dict
-    execution = None
+    execution: "AutomationExecution"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -786,7 +792,7 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
         return str(_("executing the automation step")), task
 
     @classmethod
-    def get_user_error_message(cls, error):
+    def get_user_error_message(cls, error: object) -> str:
         error = ANSI_ESCAPE_PATTERN.sub('', str(error or '')).strip()
         normalized = error.lower()
         identity = re.search(
@@ -794,16 +800,7 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
             error,
             re.IGNORECASE,
         )
-        is_authentication_error = identity or any(
-            item in normalized for item in (
-                'authentication failed', 'invalid/incorrect password',
-                'credentials rejected', 'logon failure',
-                'permission denied (publickey',
-                'permission denied (password',
-                'permission denied (keyboard-interactive',
-            )
-        )
-        if is_authentication_error:
+        if identity or any(item in normalized for item in AUTHENTICATION_ERRORS):
             step, task = cls.get_error_step(error)
             if 'verify ' in task or 'verification' in task:
                 return _(
@@ -828,6 +825,41 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
                 "%(step)s failed: authentication was rejected; check the "
                 "execution or target account credential"
             ) % {'step': step}
+        connection_error = cls.get_connection_error_message(normalized)
+        if connection_error:
+            return connection_error
+        if any(item in normalized for item in (
+                'bad password', 'password quality',
+                'password does not meet', 'password is too short',
+                'password policy',
+        )):
+            return _(
+                "The target system rejected the new credential because it does not meet the password policy"
+            )
+        if 'permission denied' in normalized:
+            step, __ = cls.get_error_step(error)
+            return _(
+                "%(step)s failed: the execution account has insufficient permissions on the target system"
+            ) % {'step': step}
+        if any(item in normalized for item in (
+                'account not found', 'user does not exist',
+                'not found or inactive',
+        )):
+            return _("The target account was not found or is inactive")
+        if 'already being processed' in normalized:
+            return _(
+                "The account is being processed by another task; try again later"
+            )
+
+        first_line = error.splitlines()[0] if error else str(_("Unknown error"))
+        if ': ' in first_line:
+            first_line = first_line.split(': ', 1)[1]
+        if len(first_line) > 240:
+            first_line = first_line[:237] + '...'
+        return _("Operation failed: %(reason)s") % {'reason': first_line}
+
+    @staticmethod
+    def get_connection_error_message(normalized: str) -> str | None:
         if any(item in normalized for item in (
                 'could not resolve hostname', 'name or service not known',
                 'temporary failure in name resolution', 'nodename nor servname',
@@ -867,35 +899,7 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
             return _(
                 "Privilege escalation failed; check the sudo or become configuration of the execution account"
             )
-        if any(item in normalized for item in (
-                'bad password', 'password quality',
-                'password does not meet', 'password is too short',
-                'password policy',
-        )):
-            return _(
-                "The target system rejected the new credential because it does not meet the password policy"
-            )
-        if 'permission denied' in normalized:
-            step, __ = cls.get_error_step(error)
-            return _(
-                "%(step)s failed: the execution account has insufficient permissions on the target system"
-            ) % {'step': step}
-        if any(item in normalized for item in (
-                'account not found', 'user does not exist',
-                'not found or inactive',
-        )):
-            return _("The target account was not found or is inactive")
-        if 'already being processed' in normalized:
-            return _(
-                "The account is being processed by another task; try again later"
-            )
-
-        first_line = error.splitlines()[0] if error else str(_("Unknown error"))
-        if ': ' in first_line:
-            first_line = first_line.split(': ', 1)[1]
-        if len(first_line) > 240:
-            first_line = first_line[:237] + '...'
-        return _("Operation failed: %(reason)s") % {'reason': first_line}
+        return None
 
     @classmethod
     def method_type(cls):
@@ -1009,12 +1013,15 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
         for cb in self.host_success_callbacks:
             cb(host, result)
 
-    def on_host_error(self, host, error, result):
+    def on_host_error(self, host: str, error: object, result: dict | str) -> None:
+        self._record_host_error(host, self.get_user_error_message(error), str(error))
+
+    def _record_host_error(self, host: str, message: str, error: str | None = None) -> None:
         self.summary["fail_assets"] += 1
-        self.result["fail_assets"].append((host, str(error)))
+        self.result["fail_assets"].append((host, error if error is not None else message))
         self.print_log(_("✗ %(host)s: %(error)s") % {
             'host': self.get_host_display_label(host),
-            'error': self.get_user_error_message(error),
+            'error': message,
         }, 'error')
 
     def _on_host_success(self, host, result, hosts):

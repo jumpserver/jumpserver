@@ -1,0 +1,50 @@
+{% load i18n %}
+<table id="gathered-accounts">
+    <colgroup><col class="gather-asset"><col class="status-column"><col class="gather-count"><col></colgroup>
+    <thead>
+        <tr>
+            <th scope="col">{% trans 'Asset' %}</th>
+            <th scope="col">{% trans 'Gathering status' %}</th>
+            <th scope="col">{% trans 'Account Count' %}</th>
+            <th scope="col">{% trans 'Username' %}</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in gathered_rows %}
+        <tr>
+            <td>
+                {% include 'automations/asset_label.html' with asset_name=row.asset_name asset_address=row.asset_address asset_id=row.asset_id %}
+                {% if row.asset_address and row.asset_address != row.asset_name %}<small>{{ row.asset_address }}</small>{% endif %}
+            </td>
+            {% if row.status == 'failed' %}
+            <td><span class="status failed">{% trans 'Failed' %}</span></td>
+            <td>—</td>
+            <td class="muted">{% trans 'See the execution log for details' %}</td>
+            {% elif row.status == 'unsupported' %}
+            <td><span class="status unsupported">{% trans 'Unsupported' %}</span></td>
+            <td>—</td>
+            <td class="muted">{% trans 'Account gathering is not supported' %}</td>
+            {% else %}
+            <td><span class="status success">{% trans 'Success' %}</span></td>
+            <td>{{ row.usernames|length }}</td>
+            <td>
+                {% for username in row.usernames|slice:":4" %}<code>{{ username }}</code>{% empty %}
+                <span class="muted">{% trans 'No accounts gathered' %}</span>
+                {% endfor %}
+                {% if row.usernames|length > 4 %}
+                <details>
+                    <summary>
+                        <span>{% blocktrans with count=row.usernames|length|add:"-4" %}Show {{ count }} more{% endblocktrans %}</span>
+                        <span>{% trans 'Collapse' %}</span>
+                    </summary>
+                    {% for username in row.usernames|slice:"4:" %}<code>{{ username }}</code>{% endfor %}
+                </details>
+                {% endif %}
+            </td>
+            {% endif %}
+        </tr>
+        {% empty %}
+        <tr><td class="empty" colspan="4">{% trans 'No assets' %}</td></tr>
+        {% endfor %}
+    </tbody>
+</table>

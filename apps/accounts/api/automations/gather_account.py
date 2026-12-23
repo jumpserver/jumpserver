@@ -1,10 +1,13 @@
 # -*- coding: utf-8 -*-
 #
+from typing import Any
+
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from accounts import serializers
@@ -62,7 +65,7 @@ class DiscoverAccountsExecutionViewSet(AutomationExecutionViewSet):
 
     @xframe_options_sameorigin
     @action(methods=["get"], detail=False, url_path="adhoc")
-    def adhoc(self, request, *args, **kwargs):
+    def adhoc(self, request: Request, *args: Any, **kwargs: Any) -> HttpResponse:
         asset_id = request.query_params.get("asset_id")
         if not asset_id:
             return Response(status=400, data={"asset_id": "This field is required."})
@@ -79,7 +82,7 @@ class DiscoverAccountsExecutionViewSet(AutomationExecutionViewSet):
         }
         execution.save()
         execution.start()
-        report = execution.manager.gen_report()
+        report = execution.manager.gen_report(user=request.user)
         return HttpResponse(report)
 
 

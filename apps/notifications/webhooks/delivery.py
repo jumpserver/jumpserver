@@ -11,13 +11,13 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.utils import timezone
 from django.utils.translation import gettext
 
 from common.utils import get_logger
+from notifications import webhooks
 from .client import WebhookRequestError, send_request
 from .const import (
     ALL_EVENTS, AUTO_DISABLE_FAILURES, CLAIM_LEASE, DELIVERY_TTL, MAX_ATTEMPTS, RETRY_DELAYS,
@@ -124,7 +124,9 @@ def _notify_disabled(webhook_id: UUID) -> None:
         logger.error('Unable to notify administrators that webhook %s was disabled.', webhook_id)
 
 
-def _finish(delivery: 'WebhookDelivery', status: str, reason: str = '') -> None:
+def _finish(
+        delivery: 'WebhookDelivery', status: str, reason: str = '', *, count_failure: bool = True,
+) -> None:
     now = timezone.now()
     delivery.status = status
     delivery.date_finished = now
@@ -138,7 +140,7 @@ def _finish(delivery: 'WebhookDelivery', status: str, reason: str = '') -> None:
     )
     if status == DeliveryStatus.SUCCESS:
         _record_success(delivery.webhook_id, now)
-    elif delivery.attempt_count:
+    elif count_failure and delivery.attempt_count:
         _record_failure(delivery.webhook_id)
 
 
@@ -152,15 +154,17 @@ def claim_delivery(delivery_id: UUID | str) -> Claim | None:
         ).first()
         if not delivery:
             return None
-        if delivery.expires_at <= now:
-            _finish(delivery, DeliveryStatus.FAILED, 'Delivery deadline reached.')
+        if delivery.available_at > now and delivery.expires_at > now:
             return None
-        if delivery.available_at > now:
+        # A queued task can outlive the license. This is not a receiver failure.
+        enabled = webhooks.is_enabled()
+        if delivery.expires_at <= now:
+            _finish(delivery, DeliveryStatus.FAILED, 'Delivery deadline reached.', count_failure=enabled)
+            return None
+        if not enabled:
+            _finish(delivery, DeliveryStatus.FAILED, 'A valid license is required.', count_failure=False)
             return None
         webhook = Webhook.objects.filter(id=delivery.webhook_id).first()
-        if not settings.XPACK_LICENSE_IS_VALID:
-            _finish(delivery, DeliveryStatus.FAILED, 'A valid license is required.')
-            return None
         if not webhook or not webhook.is_active:
             _finish(delivery, DeliveryStatus.FAILED, 'Webhook is disabled.')
             return None
@@ -284,6 +288,8 @@ def redeliver(delivery: 'WebhookDelivery') -> None:
 
 def send_test(webhook: 'Webhook', envelope: EventEnvelope) -> dict[str, object]:
     """Send one request synchronously without recording a delivery."""
+    if not webhooks.is_enabled():
+        return {'success': False, 'status_code': None, 'reason': 'A valid license is required.'}
     payload = redact_envelope(envelope, webhook.include_details)
     try:
         request = prepare_request(webhook, payload)
