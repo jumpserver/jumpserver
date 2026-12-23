@@ -6,7 +6,6 @@ from rest_framework.response import Response
 from audits.const import ActionChoices
 from audits.handler import create_or_update_operate_log
 from common.api import JMSGenericViewSet
-from orgs.utils import current_org
 from rbac.permissions import RBACPermission
 
 from chat_ai.filters import ConversationAuditFilterSet
@@ -30,7 +29,7 @@ class ConversationAuditViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):
             return AuditConversation.objects.none()
-        queryset = AuditConversation.objects.filter(org_id=str(current_org.id)).annotate(
+        queryset = AuditConversation.objects.annotate(
             message_count=Count('messages'),
             question_count=Count('messages', filter=Q(messages__role='user')),
             last_question_at=Max('messages__date_created', filter=Q(messages__role='user')),
