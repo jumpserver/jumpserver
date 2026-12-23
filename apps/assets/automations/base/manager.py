@@ -31,8 +31,7 @@ from ops.celery.decorator import cancellable_task
 from users.utils import activate_user_language
 
 if TYPE_CHECKING:
-    from assets.models import Asset, Platform, PlatformAutomation
-    from assets.models.automations import AutomationExecution
+    from assets.models import PlatformAutomation
     from ops.ansible.runner import AdHocRunner, PlaybookRunner, UploadFileRunner
 
 logger = get_logger(__name__)
@@ -426,7 +425,7 @@ class PlaybookPrepareMixin:
     summary: dict
     result: dict
     params: dict
-    execution: 'AutomationExecution'
+    execution = None
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -909,21 +908,15 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
     def method_type(cls):
         raise NotImplementedError
 
-    def get_playbook_callback(self) -> PlaybookCallback:
-        return PlaybookCallback(
-            self.method_type(),
-            self.execution.snapshot.get('celery_task_id') or self.execution.id,
-        )
-
-    def get_runners_by_platform(
-        self, platform: 'Platform', _assets: list['Asset'], _index: int,
-    ) -> tuple[SuperPlaybookRunner, str] | tuple[None, None]:
+    def get_runners_by_platform(self, platform, _assets, _index):
         sub_dir = "{}_{}".format(platform.name, _index)
         playbook_dir = os.path.join(self.runtime_dir, sub_dir)
         inventory_path = os.path.join(self.runtime_dir, sub_dir, "hosts.json")
 
-        automation = getattr(platform, 'automation')
-        method_id = getattr(automation, f'{self.method_type()}_method')
+        method_id = getattr(
+            platform.automation,
+            "{}_method".format(self.__class__.method_type()),
+        )
         method = self.method_id_meta_mapper.get(method_id)
 
         protocol = method.get("protocol")
@@ -946,7 +939,11 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
             inventory_path,
             playbook_path,
             self.runtime_dir,
-            callback=self.get_playbook_callback(),
+            callback=PlaybookCallback(
+                self.method_type(),
+                self.execution.snapshot.get('celery_task_id')
+                or self.execution.id,
+            ),
         )
         return runner, inventory_path
 
@@ -1020,14 +1017,14 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
             cb(host, result)
 
     def on_host_error(self, host: str, error: object, result: dict | str) -> None:
-        self.summary["fail_assets"] += 1
-        self.result["fail_assets"].append((host, str(error)))
-        self.print_host_error(host, error)
+        self._record_host_error(host, self.get_user_error_message(error), str(error))
 
-    def print_host_error(self, host: str, error: object) -> None:
+    def _record_host_error(self, host: str, message: str, error: str | None = None) -> None:
+        self.summary["fail_assets"] += 1
+        self.result["fail_assets"].append((host, error if error is not None else message))
         self.print_log(_("✗ %(host)s: %(error)s") % {
             'host': self.get_host_display_label(host),
-            'error': self.get_user_error_message(error),
+            'error': message,
         }, 'error')
 
     def _on_host_success(self, host, result, hosts):

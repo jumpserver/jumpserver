@@ -2,7 +2,6 @@ import json
 import os
 import time
 from collections import defaultdict
-from collections.abc import Callable
 from functools import reduce
 
 from django.conf import settings
@@ -11,8 +10,6 @@ from .utils import get_ansible_task_log_path
 
 
 class DefaultCallback:
-    on_task_result: Callable[[str, str, str, dict], None] | None = None
-
     STATUS_MAPPER = {
         "successful": "success",
         "failure": "failed",
@@ -121,14 +118,7 @@ class DefaultCallback:
         handler = getattr(self, event, self.on_any)
         handler(event_data, host=host, task=task, res=res)
 
-    def _record_task_result(self, state: str, host: str | None, task: str | None, detail: dict) -> None:
-        self.result[state][host][task] = detail
-        if self.on_task_result and host and state != 'ignored':
-            self.on_task_result(state, host, task or '', detail)
-
-    def runner_on_ok(
-        self, event_data: dict, host: str | None = None, task: str | None = None, res: dict | None = None,
-    ) -> None:
+    def runner_on_ok(self, event_data, host=None, task=None, res=None):
         self._finish_host_task(host, task)
         res = res or {}
         detail = {
@@ -137,7 +127,7 @@ class DefaultCallback:
             "rc": res.get("rc", 0),
             "stdout": res.get("stdout", ""),
         }
-        self._record_task_result("ok", host, task, detail)
+        self.result["ok"][host][task] = detail
 
     def runner_on_skipped(self, event_data, host=None, task=None, **kwargs):
         self._finish_host_task(host, task)
@@ -148,10 +138,7 @@ class DefaultCallback:
         }
         self.result["skipped"][host][task] = detail
 
-    def runner_on_failed(
-        self, event_data: dict, host: str | None = None, task: str | None = None, res: dict | None = None,
-        **kwargs: object,
-    ) -> None:
+    def runner_on_failed(self, event_data, host=None, task=None, res=None, **kwargs):
         self._finish_host_task(host, task)
         res = res or {}
         detail = {
@@ -163,12 +150,11 @@ class DefaultCallback:
         }
         ignore_errors = event_data.get("ignore_errors", False)
         error_key = "ignored" if ignore_errors else "failures"
-        self._record_task_result(error_key, host, task, detail)
+        self.result[error_key][host][task] = detail
 
     def runner_on_unreachable(
-        self, event_data: dict, host: str | None = None, task: str | None = None, res: dict | None = None,
-        **kwargs: object,
-    ) -> None:
+            self, event_data, host=None, task=None, res=None, **kwargs
+    ):
         self._finish_host_task(host, task)
         res = res or {}
         detail = {
@@ -183,7 +169,7 @@ class DefaultCallback:
                 event_data.get("task_path", "")
             )
         error_key = "ignored" if ignore_unreachable else "dark"
-        self._record_task_result(error_key, host, task, detail)
+        self.result[error_key][host][task] = detail
 
     @staticmethod
     def _task_path_ignores_unreachable(task_path):
