@@ -480,11 +480,19 @@ class RunBindings:
 
     @staticmethod
     def remove_files(private_dir: str) -> None:
-        directory = os.path.join(private_dir, CREDENTIALS_DIR)
-        if os.path.islink(directory):
-            os.unlink(directory)
-        elif os.path.isdir(directory):
-            shutil.rmtree(directory, ignore_errors=True)
+        """Remove the credential files, and what ansible-runner keeps of the run's
+        environment, extra vars and raw output (env/, artifacts/), since the private dir
+        may outlive the run (DEBUG_DEV) and those are not masked."""
+        for name in (CREDENTIALS_DIR, 'artifacts'):
+            directory = os.path.join(private_dir, name)
+            if os.path.islink(directory):
+                os.unlink(directory)
+            elif os.path.isdir(directory):
+                shutil.rmtree(directory, ignore_errors=True)
+        for name in ('envvars', 'extravars'):
+            path = os.path.join(private_dir, 'env', name)
+            if os.path.lexists(path) and not os.path.isdir(path):
+                os.unlink(path)
 
 
 def _fetch_in_order(model: type, ids: list[str], label: str) -> list:

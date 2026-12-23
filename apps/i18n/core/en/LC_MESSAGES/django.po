@@ -25166,3 +25166,7 @@ msgstr "The variables the bound variable sets provide, and which set wins (detai
 #: ops/models/job.py
 msgid "Bindings"
 msgstr "Bindings"
+
+#: ops/serializers/job.py
+msgid "The credentials and variable sets the run used: ids, names and kinds"
+msgstr "The credentials and variable sets the run used: ids, names and kinds"

@@ -25161,3 +25161,7 @@ msgstr "割り当てた変数セットが提供する変数と、優先される
 #: ops/models/job.py
 msgid "Bindings"
 msgstr "割り当て"
+
+#: ops/serializers/job.py
+msgid "The credentials and variable sets the run used: ids, names and kinds"
+msgstr "この実行で使用した認証情報と変数セット（ID、名前、種類）"

@@ -25759,3 +25759,7 @@ msgstr "Las variables que aportan los conjuntos vinculados y qué conjunto preva
 #: ops/models/job.py
 msgid "Bindings"
 msgstr "Vínculos"
+
+#: ops/serializers/job.py
+msgid "The credentials and variable sets the run used: ids, names and kinds"
+msgstr "Las credenciales y conjuntos de variables que usó la ejecución: ID, nombres y tipos"

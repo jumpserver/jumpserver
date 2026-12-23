@@ -4,6 +4,7 @@ import os
 import re
 import shlex
 import sys
+import traceback
 import uuid
 from collections import defaultdict
 from datetime import timedelta, datetime
@@ -1086,7 +1087,8 @@ class JobExecution(JMSOrgBaseModel):
             print(e)
             self.set_error(e)
         except Exception as e:
-            logging.error(e, exc_info=True)
+            # The traceback may quote secret values.
+            logging.error(self.secret_masker.text(traceback.format_exc()))
             self.set_error(e)
         finally:
             close_callback = getattr(runner.cb, 'close', None)

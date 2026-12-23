@@ -24468,3 +24468,7 @@ msgstr "綁定的變數組提供的變數，以及最終生效的變數組（僅
 #: ops/models/job.py
 msgid "Bindings"
 msgstr "綁定資源"
+
+#: ops/serializers/job.py
+msgid "The credentials and variable sets the run used: ids, names and kinds"
+msgstr "本次執行使用的憑據和變數組：ID、名稱和類型"

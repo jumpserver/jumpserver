@@ -79,6 +79,15 @@ class EncryptionAndAPITests(CredentialTestCase):
         self.assertNotIn('vs-secret-pw', str(raw_variables))
         credential.refresh_from_db()
         self.assertEqual(credential.inputs, {'token': 'tok-secret-1'})
+        # The operate log diffs fingerprints and shows ******.
+        from audits.handler import OperatorLogHandler
+        from audits.utils import model_to_dict_for_operate_log
+        handler = OperatorLogHandler.__new__(OperatorLogHandler)
+        for instance in (credential, variable_set):
+            _before, after = handler.data_processing(None, model_to_dict_for_operate_log(instance))
+            self.assertNotIn('tok-secret-1', json.dumps(after, default=str))
+            self.assertNotIn('vs-secret-pw', json.dumps(after, default=str))
+            self.assertIn('******', after.values())
 
     def test_credential_inputs_are_write_only(self) -> None:
         self.use(self.bob, self.team, ALL_PERMS)
@@ -408,6 +417,11 @@ class InjectionTests(CredentialTestCase):
                 self.envs = {}
 
             def run(self, **kwargs):
+                # What ansible-runner leaves behind.
+                Path(execution.private_dir, 'env').mkdir(parents=True, exist_ok=True)
+                Path(execution.private_dir, 'env', 'envvars').write_text(json.dumps(seen['env']))
+                Path(execution.private_dir, 'artifacts', 'run').mkdir(parents=True, exist_ok=True)
+                Path(execution.private_dir, 'artifacts', 'run', 'command').write_text(json.dumps(seen['env']))
                 path = Path(execution.private_dir, seen['env']['TOKEN_FILE'])
                 seen['file'] = path.read_text()
                 print('token is tok-secret-1')
@@ -420,6 +434,7 @@ class InjectionTests(CredentialTestCase):
             return runner
 
         from assets.automations.base.manager import SSHTunnelManager
+        logged = self.enterContext(self.assertLogs(level='ERROR'))
         with patch.object(JobExecution, 'get_runner', side_effect=get_runner), \
                 patch.object(JobExecution, 'before_start', side_effect=execution.record_bindings), \
                 patch.object(SSHTunnelManager, 'local_gateway_prepare'), \
@@ -429,8 +444,11 @@ class InjectionTests(CredentialTestCase):
         self.assertEqual(seen['env']['API_TOKEN'], 'tok-secret-1')
         self.assertEqual(seen['file'], 'tok-secret-1')
         self.assertFalse(Path(execution.private_dir, 'credentials').exists())
+        self.assertFalse(Path(execution.private_dir, 'env', 'envvars').exists())
+        self.assertFalse(Path(execution.private_dir, 'artifacts', 'run', 'command').exists())
         execution.refresh_from_db()
         self.assertEqual(execution.summary['error'], f'boom {SECRET_MASK}')
+        self.assertNotIn('tok-secret-1', '\n'.join(logged.output))
         self.assertEqual(execution.bindings['credentials'][0]['name'], 'api')
 
     def test_vault_env_and_files_work_with_ansible(self) -> None:

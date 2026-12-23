@@ -23,6 +23,8 @@ class CredentialKind(models.TextChoices):
 
 
 class Credential(JMSBaseModel):
+    # The operate log diffs a fingerprint of these and shows ****** instead.
+    _OPERATE_LOG_SECRET_FIELDS = ('inputs',)
     name = models.CharField(max_length=128, verbose_name=_('Name'))
     kind = models.CharField(max_length=32, choices=CredentialKind.choices, verbose_name=_('Kind'))
     # Every input, secret or not, is encrypted; see ops.credentials for the fields of each kind.
@@ -48,6 +50,7 @@ class Credential(JMSBaseModel):
 
 
 class VariableSet(JMSBaseModel):
+    _OPERATE_LOG_SECRET_FIELDS = ('secret_values',)
     name = models.CharField(max_length=128, verbose_name=_('Name'))
     # Ordered [{'name', 'value', 'secret'}]; secret items keep '' here and their value in `secret_values`.
     variables = models.JSONField(default=list, blank=True, verbose_name=_('Variables'))

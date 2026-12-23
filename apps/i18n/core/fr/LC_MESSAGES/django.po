@@ -25840,3 +25840,7 @@ msgstr "Les variables fournies par les jeux liés et le jeu qui l’emporte (dé
 #: ops/models/job.py
 msgid "Bindings"
 msgstr "Liaisons"
+
+#: ops/serializers/job.py
+msgid "The credentials and variable sets the run used: ids, names and kinds"
+msgstr "Les identifiants et jeux de variables utilisés par l’exécution : ID, noms et types"

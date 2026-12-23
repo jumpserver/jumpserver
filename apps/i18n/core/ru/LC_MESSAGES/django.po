@@ -25512,3 +25512,7 @@ msgstr "Переменные из привязанных наборов и ка�
 #: ops/models/job.py
 msgid "Bindings"
 msgstr "Привязки"
+
+#: ops/serializers/job.py
+msgid "The credentials and variable sets the run used: ids, names and kinds"
+msgstr "Учетные данные и наборы переменных, использованные запуском: ID, имена и типы"

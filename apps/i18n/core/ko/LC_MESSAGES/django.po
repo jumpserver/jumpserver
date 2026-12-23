@@ -24915,3 +24915,7 @@ msgstr "연결된 변수 세트가 제공하는 변수와 우선하는 세트(�
 #: ops/models/job.py
 msgid "Bindings"
 msgstr "연결 항목"
+
+#: ops/serializers/job.py
+msgid "The credentials and variable sets the run used: ids, names and kinds"
+msgstr "이 실행에서 사용한 자격 증명과 변수 세트: ID, 이름, 종류"

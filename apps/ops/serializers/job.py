@@ -376,13 +376,17 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
                             'date_created', 'is_success', 'job_type',
                             'summary', 'material', 'creator_display', 'trigger',
                             'retry_of', 'retry_scope', 'host_counts', 'rerun', 'playbook_entry',
-                            'template_revision', 'script_revision', 'project_revision', 'is_draft_run']
+                            'template_revision', 'script_revision', 'project_revision', 'is_draft_run',
+                            'bindings']
         fields = read_only_fields + [
             "job_template", "parameters", "creator", "run_options", "draft", "revision",
         ]
         extra_kwargs = {
             "task_id": {
                 "label": _("Task id"),
+            },
+            "bindings": {
+                "help_text": _('The credentials and variable sets the run used: ids, names and kinds'),
             },
             "job_template": {
                 "label": _("Job template"),

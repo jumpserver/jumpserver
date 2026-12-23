@@ -25323,3 +25323,7 @@ msgstr "Các biến do bộ biến đã gắn cung cấp và bộ nào được 
 #: ops/models/job.py
 msgid "Bindings"
 msgstr "Liên kết"
+
+#: ops/serializers/job.py
+msgid "The credentials and variable sets the run used: ids, names and kinds"
+msgstr "Thông tin xác thực và bộ biến mà lần chạy đã dùng: ID, tên và loại"
