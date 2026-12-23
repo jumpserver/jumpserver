@@ -25931,3 +25931,279 @@ msgstr "La extra var {name} de la credencial {credential} también es un paráme
 #: ops/run_options.py
 msgid "Only run on the job hosts whose name or address matches, or on target groups (@web); * and ? are wildcards"
 msgstr "Ejecutar solo en los hosts del trabajo cuyo nombre o dirección coincida, o en grupos de destino (@web); * y ? son comodines"
+
+#: ops/const.py
+msgid "Built-in files"
+msgstr "Archivos integrados"
+
+#: ops/const.py
+msgid "Git repository"
+msgstr "Repositorio Git"
+
+#: ops/const.py
+msgid "Branch"
+msgstr "Rama"
+
+#: ops/const.py
+msgid "Commit"
+msgstr "Commit"
+
+#: ops/const.py
+msgid "Never synced"
+msgstr "Nunca sincronizado"
+
+#: ops/const.py
+msgid "Syncing"
+msgstr "Sincronizando"
+
+#: ops/const.py
+msgid "Sync failed"
+msgstr "Error de sincronización"
+
+#: ops/models/project.py
+msgid "Source type"
+msgstr "Tipo de origen"
+
+#: ops/models/project.py
+msgid "Git URL"
+msgstr "URL de Git"
+
+#: ops/models/project.py
+msgid "Git ref type"
+msgstr "Tipo de referencia Git"
+
+#: ops/models/project.py
+msgid "Git ref"
+msgstr "Referencia Git"
+
+#: ops/models/project.py
+msgid "Git credential"
+msgstr "Credencial Git"
+
+#: ops/models/project.py
+msgid "Sync before run"
+msgstr "Sincronizar antes de ejecutar"
+
+#: ops/models/project.py
+msgid "Git commit"
+msgstr "Commit de Git"
+
+#: ops/models/project.py
+msgid "Last synced at"
+msgstr "Última sincronización"
+
+#: ops/models/project.py
+msgid "Git host key"
+msgstr "Clave de host Git"
+
+#: ops/api/project.py
+msgid "Only Git projects can be synced"
+msgstr "Solo se pueden sincronizar los proyectos Git"
+
+#: ops/api/project.py
+msgid "The credential is not in this workspace"
+msgstr "La credencial no está en este espacio de trabajo"
+
+#: ops/api/project.py
+msgid "The files of a Git project come from its repository; change them there and sync"
+msgstr "Los archivos de un proyecto Git vienen de su repositorio; cámbielos allí y sincronice"
+
+#: ops/api/revision.py
+msgid "Git projects are published by syncing, not by hand"
+msgstr "Los proyectos Git se publican al sincronizar, no a mano"
+
+#: ops/git_sync.py
+msgid "Use an https://, ssh:// or user@host:path URL"
+msgstr "Use una URL https://, ssh:// o user@host:path"
+
+#: ops/git_sync.py
+msgid "Enter the URL of the repository"
+msgstr "Introduzca la URL del repositorio"
+
+#: ops/git_sync.py
+msgid "Put user names and passwords in a Git credential, not in the URL"
+msgstr "Ponga los usuarios y contraseñas en una credencial Git, no en la URL"
+
+#: ops/git_sync.py
+msgid "Enter the full 40-character commit SHA"
+msgstr "Introduzca el SHA completo de 40 caracteres del commit"
+
+#: ops/git_sync.py
+msgid "Choose a branch, tag or commit"
+msgstr "Elija una rama, etiqueta o commit"
+
+#: ops/git_sync.py
+msgid "Enter a branch or tag"
+msgstr "Introduzca una rama o etiqueta"
+
+#: ops/git_sync.py
+msgid "Invalid branch or tag name"
+msgstr "Nombre de rama o etiqueta no válido"
+
+#: ops/git_sync.py
+msgid "The host {host} is not one of the allowed Git hosts"
+msgstr "El host {host} no es uno de los hosts Git permitidos"
+
+#: ops/git_sync.py
+msgid "Cannot resolve the host {host}"
+msgstr "No se puede resolver el host {host}"
+
+#: ops/git_sync.py
+msgid "The host {host} resolves to a local address; add it to OPS_GIT_ALLOWED_HOSTS to allow it"
+msgstr "El host {host} resuelve a una dirección local; añádalo a OPS_GIT_ALLOWED_HOSTS para permitirlo"
+
+#: ops/git_sync.py
+msgid "Git timed out after {seconds} seconds"
+msgstr "Git agotó el tiempo de espera tras {seconds} segundos"
+
+#: ops/git_sync.py
+msgid "Cannot run git: {error}"
+msgstr "No se puede ejecutar git: {error}"
+
+#: ops/git_sync.py
+msgid "Git exited with status {code}"
+msgstr "Git terminó con el estado {code}"
+
+#: ops/git_sync.py
+msgid "The SSH host key of the server changed. Check the server; if the change is expected, reset the host key of the project and sync again"
+msgstr "La clave de host SSH del servidor cambió. Revise el servidor; si el cambio es esperado, restablezca la clave de host del proyecto y vuelva a sincronizar"
+
+#: ops/git_sync.py
+msgid "Commit {commit} is not in the repository"
+msgstr "El commit {commit} no está en el repositorio"
+
+#: ops/git_sync.py
+msgid "Invalid file path in the repository: {path}"
+msgstr "Ruta de archivo no válida en el repositorio: {path}"
+
+#: ops/git_sync.py
+msgid "Projects with symbolic links cannot be synced: {path}"
+msgstr "Los proyectos con enlaces simbólicos no se pueden sincronizar: {path}"
+
+#: ops/git_sync.py
+msgid "The repository has more than {count} files"
+msgstr "El repositorio tiene más de {count} archivos"
+
+#: ops/git_sync.py
+msgid "The repository is larger than {size} MB"
+msgstr "El repositorio ocupa más de {size} MB"
+
+#: ops/git_sync.py
+msgid "Another sync of this project is still running"
+msgstr "Otra sincronización de este proyecto sigue en curso"
+
+#: ops/git_sync.py
+msgid "The sync failed: {error}"
+msgstr "La sincronización falló: {error}"
+
+#: ops/git_sync.py
+msgid "The credential of a Git project must be a Git credential"
+msgstr "La credencial de un proyecto Git debe ser de tipo Git"
+
+#: ops/git_sync.py
+msgid "Fetching {ref} from {url}"
+msgstr "Obteniendo {ref} de {url}"
+
+#: ops/git_sync.py
+msgid "Recorded the SSH host key: {keys}"
+msgstr "Clave de host SSH registrada: {keys}"
+
+#: ops/git_sync.py
+msgid "Commit {commit}"
+msgstr "Commit {commit}"
+
+#: ops/git_sync.py
+msgid "Submodules are not synced: {paths}"
+msgstr "Los submódulos no se sincronizan: {paths}"
+
+#: ops/git_sync.py
+msgid "The repository has no playbook entry at its top level"
+msgstr "El repositorio no tiene ninguna entrada de playbook en su nivel superior"
+
+#: ops/git_sync.py
+msgid "Line {line} of {file} contains the dangerous keyword '{keyword}'"
+msgstr "La línea {line} de {file} contiene la palabra clave peligrosa '{keyword}'"
+
+#: ops/git_sync.py
+msgid "Published revision {version}"
+msgstr "Versión {version} publicada"
+
+#: ops/git_sync.py
+msgid "No new commit; revision {version} is current"
+msgstr "No hay commits nuevos; la versión {version} es la actual"
+
+#: ops/git_sync.py
+msgid "Syncing Git project {name} before the run"
+msgstr "Sincronizando el proyecto Git {name} antes de ejecutar"
+
+#: ops/git_sync.py
+msgid "Syncing the Git project failed: {error}"
+msgstr "Error al sincronizar el proyecto Git: {error}"
+
+#: ops/git_sync.py
+msgid "The run uses revision {version} ({commit})"
+msgstr "La ejecución usa la versión {version} ({commit})"
+
+#: ops/serializers/job.py
+msgid "The Git project has not been synced yet"
+msgstr "El proyecto Git aún no se ha sincronizado"
+
+#: ops/serializers/project.py
+msgid "Built-in files or a Git repository; chosen at creation"
+msgstr "Archivos integrados o un repositorio Git; se elige al crear"
+
+#: ops/serializers/project.py
+msgid "Host key fingerprints"
+msgstr "Huellas de la clave de host"
+
+#: ops/serializers/project.py
+msgid "SSH host keys recorded by the first sync"
+msgstr "Claves de host SSH registradas en la primera sincronización"
+
+#: ops/serializers/project.py
+msgid "The source of a project cannot change"
+msgstr "El origen de un proyecto no puede cambiar"
+
+#: ops/serializers/project.py
+msgid "Only Git projects have this field"
+msgstr "Solo los proyectos Git tienen este campo"
+
+#: ops/serializers/project.py
+msgid "Git projects take their files from the repository"
+msgstr "Los proyectos Git toman sus archivos del repositorio"
+
+#: ops/serializers/project.py
+msgid "https://, ssh:// or user@host:path; credentials go in git_credential"
+msgstr "https://, ssh:// o user@host:path; las credenciales van en git_credential"
+
+#: ops/serializers/project.py
+msgid "A branch or tag name, or a full commit SHA"
+msgstr "Un nombre de rama o etiqueta, o un SHA de commit completo"
+
+#: ops/serializers/project.py
+msgid "Sync before runs of job templates that use the latest revision"
+msgstr "Sincronizar antes de las ejecuciones de plantillas que usan la última versión"
+
+#: ops/serializers/project.py
+msgid "The commit of the last successful sync"
+msgstr "El commit de la última sincronización correcta"
+
+#: ops/serializers/project.py
+msgid "Branches"
+msgstr "Ramas"
+
+#: ops/serializers/project.py
+msgid "Truncated"
+msgstr "Truncado"
+
+#: ops/serializers/revision.py
+msgid "The commit of a Git project revision"
+msgstr "El commit de una versión de proyecto Git"
+
+#: ops/tasks.py
+msgid "Sync Git project"
+msgstr "Sincronizar proyecto Git"
+
+#: ops/tasks.py
+msgid "Fetch the files of a Git project and publish a new commit as a revision"
+msgstr "Obtiene los archivos de un proyecto Git y publica un commit nuevo como versión"

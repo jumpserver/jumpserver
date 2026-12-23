@@ -25333,3 +25333,279 @@ msgstr "認証情報 {credential} の extra var {name} がパラメーター、�
 #: ops/run_options.py
 msgid "Only run on the job hosts whose name or address matches, or on target groups (@web); * and ? are wildcards"
 msgstr "名前またはアドレスが一致するジョブホスト、またはターゲットグループ（@web）でのみ実行します。* と ? はワイルドカードです"
+
+#: ops/const.py
+msgid "Built-in files"
+msgstr "組み込みファイル"
+
+#: ops/const.py
+msgid "Git repository"
+msgstr "Git リポジトリ"
+
+#: ops/const.py
+msgid "Branch"
+msgstr "ブランチ"
+
+#: ops/const.py
+msgid "Commit"
+msgstr "コミット"
+
+#: ops/const.py
+msgid "Never synced"
+msgstr "未同期"
+
+#: ops/const.py
+msgid "Syncing"
+msgstr "同期中"
+
+#: ops/const.py
+msgid "Sync failed"
+msgstr "同期に失敗しました"
+
+#: ops/models/project.py
+msgid "Source type"
+msgstr "ソースタイプ"
+
+#: ops/models/project.py
+msgid "Git URL"
+msgstr "Git URL"
+
+#: ops/models/project.py
+msgid "Git ref type"
+msgstr "Git 参照タイプ"
+
+#: ops/models/project.py
+msgid "Git ref"
+msgstr "Git 参照"
+
+#: ops/models/project.py
+msgid "Git credential"
+msgstr "Git 認証情報"
+
+#: ops/models/project.py
+msgid "Sync before run"
+msgstr "実行前に同期"
+
+#: ops/models/project.py
+msgid "Git commit"
+msgstr "Git コミット"
+
+#: ops/models/project.py
+msgid "Last synced at"
+msgstr "最終同期日時"
+
+#: ops/models/project.py
+msgid "Git host key"
+msgstr "Git ホスト鍵"
+
+#: ops/api/project.py
+msgid "Only Git projects can be synced"
+msgstr "同期できるのは Git プロジェクトだけです"
+
+#: ops/api/project.py
+msgid "The credential is not in this workspace"
+msgstr "認証情報がこのワークスペースにありません"
+
+#: ops/api/project.py
+msgid "The files of a Git project come from its repository; change them there and sync"
+msgstr "Git プロジェクトのファイルはリポジトリから取得されます。リポジトリで変更してから同期してください"
+
+#: ops/api/revision.py
+msgid "Git projects are published by syncing, not by hand"
+msgstr "Git プロジェクトは同期で公開されます。手動では公開できません"
+
+#: ops/git_sync.py
+msgid "Use an https://, ssh:// or user@host:path URL"
+msgstr "https://、ssh:// または user@host:path 形式の URL を使用してください"
+
+#: ops/git_sync.py
+msgid "Enter the URL of the repository"
+msgstr "リポジトリの URL を入力してください"
+
+#: ops/git_sync.py
+msgid "Put user names and passwords in a Git credential, not in the URL"
+msgstr "ユーザー名とパスワードは URL ではなく Git 認証情報に設定してください"
+
+#: ops/git_sync.py
+msgid "Enter the full 40-character commit SHA"
+msgstr "40 文字の完全なコミット SHA を入力してください"
+
+#: ops/git_sync.py
+msgid "Choose a branch, tag or commit"
+msgstr "ブランチ、タグまたはコミットを選択してください"
+
+#: ops/git_sync.py
+msgid "Enter a branch or tag"
+msgstr "ブランチまたはタグを入力してください"
+
+#: ops/git_sync.py
+msgid "Invalid branch or tag name"
+msgstr "無効なブランチ名またはタグ名です"
+
+#: ops/git_sync.py
+msgid "The host {host} is not one of the allowed Git hosts"
+msgstr "ホスト {host} は許可された Git ホストではありません"
+
+#: ops/git_sync.py
+msgid "Cannot resolve the host {host}"
+msgstr "ホスト {host} を名前解決できません"
+
+#: ops/git_sync.py
+msgid "The host {host} resolves to a local address; add it to OPS_GIT_ALLOWED_HOSTS to allow it"
+msgstr "ホスト {host} はローカルアドレスに解決されます。許可するには OPS_GIT_ALLOWED_HOSTS に追加してください"
+
+#: ops/git_sync.py
+msgid "Git timed out after {seconds} seconds"
+msgstr "Git が {seconds} 秒でタイムアウトしました"
+
+#: ops/git_sync.py
+msgid "Cannot run git: {error}"
+msgstr "git を実行できません: {error}"
+
+#: ops/git_sync.py
+msgid "Git exited with status {code}"
+msgstr "Git がステータス {code} で終了しました"
+
+#: ops/git_sync.py
+msgid "The SSH host key of the server changed. Check the server; if the change is expected, reset the host key of the project and sync again"
+msgstr "サーバーの SSH ホスト鍵が変わりました。サーバーを確認し、想定どおりの変更であればプロジェクトのホスト鍵をリセットしてから再度同期してください"
+
+#: ops/git_sync.py
+msgid "Commit {commit} is not in the repository"
+msgstr "コミット {commit} はリポジトリにありません"
+
+#: ops/git_sync.py
+msgid "Invalid file path in the repository: {path}"
+msgstr "リポジトリに無効なファイルパスがあります: {path}"
+
+#: ops/git_sync.py
+msgid "Projects with symbolic links cannot be synced: {path}"
+msgstr "シンボリックリンクを含むプロジェクトは同期できません: {path}"
+
+#: ops/git_sync.py
+msgid "The repository has more than {count} files"
+msgstr "リポジトリのファイルが {count} 個を超えています"
+
+#: ops/git_sync.py
+msgid "The repository is larger than {size} MB"
+msgstr "リポジトリが {size} MB を超えています"
+
+#: ops/git_sync.py
+msgid "Another sync of this project is still running"
+msgstr "このプロジェクトの別の同期がまだ実行中です"
+
+#: ops/git_sync.py
+msgid "The sync failed: {error}"
+msgstr "同期に失敗しました: {error}"
+
+#: ops/git_sync.py
+msgid "The credential of a Git project must be a Git credential"
+msgstr "Git プロジェクトの認証情報は Git タイプである必要があります"
+
+#: ops/git_sync.py
+msgid "Fetching {ref} from {url}"
+msgstr "{url} から {ref} を取得しています"
+
+#: ops/git_sync.py
+msgid "Recorded the SSH host key: {keys}"
+msgstr "SSH ホスト鍵を記録しました: {keys}"
+
+#: ops/git_sync.py
+msgid "Commit {commit}"
+msgstr "コミット {commit}"
+
+#: ops/git_sync.py
+msgid "Submodules are not synced: {paths}"
+msgstr "サブモジュールは同期されません: {paths}"
+
+#: ops/git_sync.py
+msgid "The repository has no playbook entry at its top level"
+msgstr "リポジトリの最上位に Playbook のエントリがありません"
+
+#: ops/git_sync.py
+msgid "Line {line} of {file} contains the dangerous keyword '{keyword}'"
+msgstr "{file} の {line} 行目に危険なキーワード '{keyword}' が含まれています"
+
+#: ops/git_sync.py
+msgid "Published revision {version}"
+msgstr "バージョン {version} を公開しました"
+
+#: ops/git_sync.py
+msgid "No new commit; revision {version} is current"
+msgstr "新しいコミットはありません。現在のバージョンは {version} です"
+
+#: ops/git_sync.py
+msgid "Syncing Git project {name} before the run"
+msgstr "実行前に Git プロジェクト {name} を同期しています"
+
+#: ops/git_sync.py
+msgid "Syncing the Git project failed: {error}"
+msgstr "Git プロジェクトの同期に失敗しました: {error}"
+
+#: ops/git_sync.py
+msgid "The run uses revision {version} ({commit})"
+msgstr "この実行ではバージョン {version}（{commit}）を使用します"
+
+#: ops/serializers/job.py
+msgid "The Git project has not been synced yet"
+msgstr "Git プロジェクトはまだ同期されていません"
+
+#: ops/serializers/project.py
+msgid "Built-in files or a Git repository; chosen at creation"
+msgstr "組み込みファイルまたは Git リポジトリ。作成時に選択します"
+
+#: ops/serializers/project.py
+msgid "Host key fingerprints"
+msgstr "ホスト鍵のフィンガープリント"
+
+#: ops/serializers/project.py
+msgid "SSH host keys recorded by the first sync"
+msgstr "最初の同期で記録された SSH ホスト鍵"
+
+#: ops/serializers/project.py
+msgid "The source of a project cannot change"
+msgstr "プロジェクトのソースは変更できません"
+
+#: ops/serializers/project.py
+msgid "Only Git projects have this field"
+msgstr "このフィールドは Git プロジェクトにのみあります"
+
+#: ops/serializers/project.py
+msgid "Git projects take their files from the repository"
+msgstr "Git プロジェクトのファイルはリポジトリから取得されます"
+
+#: ops/serializers/project.py
+msgid "https://, ssh:// or user@host:path; credentials go in git_credential"
+msgstr "https://、ssh:// または user@host:path。認証情報は git_credential に設定します"
+
+#: ops/serializers/project.py
+msgid "A branch or tag name, or a full commit SHA"
+msgstr "ブランチ名、タグ名、または完全なコミット SHA"
+
+#: ops/serializers/project.py
+msgid "Sync before runs of job templates that use the latest revision"
+msgstr "最新バージョンを使うジョブテンプレートの実行前に同期します"
+
+#: ops/serializers/project.py
+msgid "The commit of the last successful sync"
+msgstr "最後に成功した同期のコミット"
+
+#: ops/serializers/project.py
+msgid "Branches"
+msgstr "ブランチ"
+
+#: ops/serializers/project.py
+msgid "Truncated"
+msgstr "切り詰め"
+
+#: ops/serializers/revision.py
+msgid "The commit of a Git project revision"
+msgstr "Git プロジェクトのバージョンのコミット"
+
+#: ops/tasks.py
+msgid "Sync Git project"
+msgstr "Git プロジェクトを同期"
+
+#: ops/tasks.py
+msgid "Fetch the files of a Git project and publish a new commit as a revision"
+msgstr "Git プロジェクトのファイルを取得し、新しいコミットをバージョンとして公開します"

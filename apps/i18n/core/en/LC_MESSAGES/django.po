@@ -25338,3 +25338,279 @@ msgstr "The extra var {name} of credential {credential} is also a parameter, a v
 #: ops/run_options.py
 msgid "Only run on the job hosts whose name or address matches, or on target groups (@web); * and ? are wildcards"
 msgstr "Only run on the job hosts whose name or address matches, or on target groups (@web); * and ? are wildcards"
+
+#: ops/const.py
+msgid "Built-in files"
+msgstr "Built-in files"
+
+#: ops/const.py
+msgid "Git repository"
+msgstr "Git repository"
+
+#: ops/const.py
+msgid "Branch"
+msgstr "Branch"
+
+#: ops/const.py
+msgid "Commit"
+msgstr "Commit"
+
+#: ops/const.py
+msgid "Never synced"
+msgstr "Never synced"
+
+#: ops/const.py
+msgid "Syncing"
+msgstr "Syncing"
+
+#: ops/const.py
+msgid "Sync failed"
+msgstr "Sync failed"
+
+#: ops/models/project.py
+msgid "Source type"
+msgstr "Source type"
+
+#: ops/models/project.py
+msgid "Git URL"
+msgstr "Git URL"
+
+#: ops/models/project.py
+msgid "Git ref type"
+msgstr "Git ref type"
+
+#: ops/models/project.py
+msgid "Git ref"
+msgstr "Git ref"
+
+#: ops/models/project.py
+msgid "Git credential"
+msgstr "Git credential"
+
+#: ops/models/project.py
+msgid "Sync before run"
+msgstr "Sync before run"
+
+#: ops/models/project.py
+msgid "Git commit"
+msgstr "Git commit"
+
+#: ops/models/project.py
+msgid "Last synced at"
+msgstr "Last synced at"
+
+#: ops/models/project.py
+msgid "Git host key"
+msgstr "Git host key"
+
+#: ops/api/project.py
+msgid "Only Git projects can be synced"
+msgstr "Only Git projects can be synced"
+
+#: ops/api/project.py
+msgid "The credential is not in this workspace"
+msgstr "The credential is not in this workspace"
+
+#: ops/api/project.py
+msgid "The files of a Git project come from its repository; change them there and sync"
+msgstr "The files of a Git project come from its repository; change them there and sync"
+
+#: ops/api/revision.py
+msgid "Git projects are published by syncing, not by hand"
+msgstr "Git projects are published by syncing, not by hand"
+
+#: ops/git_sync.py
+msgid "Use an https://, ssh:// or user@host:path URL"
+msgstr "Use an https://, ssh:// or user@host:path URL"
+
+#: ops/git_sync.py
+msgid "Enter the URL of the repository"
+msgstr "Enter the URL of the repository"
+
+#: ops/git_sync.py
+msgid "Put user names and passwords in a Git credential, not in the URL"
+msgstr "Put user names and passwords in a Git credential, not in the URL"
+
+#: ops/git_sync.py
+msgid "Enter the full 40-character commit SHA"
+msgstr "Enter the full 40-character commit SHA"
+
+#: ops/git_sync.py
+msgid "Choose a branch, tag or commit"
+msgstr "Choose a branch, tag or commit"
+
+#: ops/git_sync.py
+msgid "Enter a branch or tag"
+msgstr "Enter a branch or tag"
+
+#: ops/git_sync.py
+msgid "Invalid branch or tag name"
+msgstr "Invalid branch or tag name"
+
+#: ops/git_sync.py
+msgid "The host {host} is not one of the allowed Git hosts"
+msgstr "The host {host} is not one of the allowed Git hosts"
+
+#: ops/git_sync.py
+msgid "Cannot resolve the host {host}"
+msgstr "Cannot resolve the host {host}"
+
+#: ops/git_sync.py
+msgid "The host {host} resolves to a local address; add it to OPS_GIT_ALLOWED_HOSTS to allow it"
+msgstr "The host {host} resolves to a local address; add it to OPS_GIT_ALLOWED_HOSTS to allow it"
+
+#: ops/git_sync.py
+msgid "Git timed out after {seconds} seconds"
+msgstr "Git timed out after {seconds} seconds"
+
+#: ops/git_sync.py
+msgid "Cannot run git: {error}"
+msgstr "Cannot run git: {error}"
+
+#: ops/git_sync.py
+msgid "Git exited with status {code}"
+msgstr "Git exited with status {code}"
+
+#: ops/git_sync.py
+msgid "The SSH host key of the server changed. Check the server; if the change is expected, reset the host key of the project and sync again"
+msgstr "The SSH host key of the server changed. Check the server; if the change is expected, reset the host key of the project and sync again"
+
+#: ops/git_sync.py
+msgid "Commit {commit} is not in the repository"
+msgstr "Commit {commit} is not in the repository"
+
+#: ops/git_sync.py
+msgid "Invalid file path in the repository: {path}"
+msgstr "Invalid file path in the repository: {path}"
+
+#: ops/git_sync.py
+msgid "Projects with symbolic links cannot be synced: {path}"
+msgstr "Projects with symbolic links cannot be synced: {path}"
+
+#: ops/git_sync.py
+msgid "The repository has more than {count} files"
+msgstr "The repository has more than {count} files"
+
+#: ops/git_sync.py
+msgid "The repository is larger than {size} MB"
+msgstr "The repository is larger than {size} MB"
+
+#: ops/git_sync.py
+msgid "Another sync of this project is still running"
+msgstr "Another sync of this project is still running"
+
+#: ops/git_sync.py
+msgid "The sync failed: {error}"
+msgstr "The sync failed: {error}"
+
+#: ops/git_sync.py
+msgid "The credential of a Git project must be a Git credential"
+msgstr "The credential of a Git project must be a Git credential"
+
+#: ops/git_sync.py
+msgid "Fetching {ref} from {url}"
+msgstr "Fetching {ref} from {url}"
+
+#: ops/git_sync.py
+msgid "Recorded the SSH host key: {keys}"
+msgstr "Recorded the SSH host key: {keys}"
+
+#: ops/git_sync.py
+msgid "Commit {commit}"
+msgstr "Commit {commit}"
+
+#: ops/git_sync.py
+msgid "Submodules are not synced: {paths}"
+msgstr "Submodules are not synced: {paths}"
+
+#: ops/git_sync.py
+msgid "The repository has no playbook entry at its top level"
+msgstr "The repository has no playbook entry at its top level"
+
+#: ops/git_sync.py
+msgid "Line {line} of {file} contains the dangerous keyword '{keyword}'"
+msgstr "Line {line} of {file} contains the dangerous keyword '{keyword}'"
+
+#: ops/git_sync.py
+msgid "Published revision {version}"
+msgstr "Published revision {version}"
+
+#: ops/git_sync.py
+msgid "No new commit; revision {version} is current"
+msgstr "No new commit; revision {version} is current"
+
+#: ops/git_sync.py
+msgid "Syncing Git project {name} before the run"
+msgstr "Syncing Git project {name} before the run"
+
+#: ops/git_sync.py
+msgid "Syncing the Git project failed: {error}"
+msgstr "Syncing the Git project failed: {error}"
+
+#: ops/git_sync.py
+msgid "The run uses revision {version} ({commit})"
+msgstr "The run uses revision {version} ({commit})"
+
+#: ops/serializers/job.py
+msgid "The Git project has not been synced yet"
+msgstr "The Git project has not been synced yet"
+
+#: ops/serializers/project.py
+msgid "Built-in files or a Git repository; chosen at creation"
+msgstr "Built-in files or a Git repository; chosen at creation"
+
+#: ops/serializers/project.py
+msgid "Host key fingerprints"
+msgstr "Host key fingerprints"
+
+#: ops/serializers/project.py
+msgid "SSH host keys recorded by the first sync"
+msgstr "SSH host keys recorded by the first sync"
+
+#: ops/serializers/project.py
+msgid "The source of a project cannot change"
+msgstr "The source of a project cannot change"
+
+#: ops/serializers/project.py
+msgid "Only Git projects have this field"
+msgstr "Only Git projects have this field"
+
+#: ops/serializers/project.py
+msgid "Git projects take their files from the repository"
+msgstr "Git projects take their files from the repository"
+
+#: ops/serializers/project.py
+msgid "https://, ssh:// or user@host:path; credentials go in git_credential"
+msgstr "https://, ssh:// or user@host:path; credentials go in git_credential"
+
+#: ops/serializers/project.py
+msgid "A branch or tag name, or a full commit SHA"
+msgstr "A branch or tag name, or a full commit SHA"
+
+#: ops/serializers/project.py
+msgid "Sync before runs of job templates that use the latest revision"
+msgstr "Sync before runs of job templates that use the latest revision"
+
+#: ops/serializers/project.py
+msgid "The commit of the last successful sync"
+msgstr "The commit of the last successful sync"
+
+#: ops/serializers/project.py
+msgid "Branches"
+msgstr "Branches"
+
+#: ops/serializers/project.py
+msgid "Truncated"
+msgstr "Truncated"
+
+#: ops/serializers/revision.py
+msgid "The commit of a Git project revision"
+msgstr "The commit of a Git project revision"
+
+#: ops/tasks.py
+msgid "Sync Git project"
+msgstr "Sync Git project"
+
+#: ops/tasks.py
+msgid "Fetch the files of a Git project and publish a new commit as a revision"
+msgstr "Fetch the files of a Git project and publish a new commit as a revision"

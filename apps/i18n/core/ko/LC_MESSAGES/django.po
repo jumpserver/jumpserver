@@ -25087,3 +25087,279 @@ msgstr "자격 증명 {credential}의 extra var {name}이(가) 매개변수, 변
 #: ops/run_options.py
 msgid "Only run on the job hosts whose name or address matches, or on target groups (@web); * and ? are wildcards"
 msgstr "이름 또는 주소가 일치하는 작업 호스트나 대상 그룹(@web)에서만 실행합니다. *와 ?는 와일드카드입니다"
+
+#: ops/const.py
+msgid "Built-in files"
+msgstr "내장 파일"
+
+#: ops/const.py
+msgid "Git repository"
+msgstr "Git 저장소"
+
+#: ops/const.py
+msgid "Branch"
+msgstr "브랜치"
+
+#: ops/const.py
+msgid "Commit"
+msgstr "커밋"
+
+#: ops/const.py
+msgid "Never synced"
+msgstr "동기화한 적 없음"
+
+#: ops/const.py
+msgid "Syncing"
+msgstr "동기화 중"
+
+#: ops/const.py
+msgid "Sync failed"
+msgstr "동기화 실패"
+
+#: ops/models/project.py
+msgid "Source type"
+msgstr "소스 유형"
+
+#: ops/models/project.py
+msgid "Git URL"
+msgstr "Git URL"
+
+#: ops/models/project.py
+msgid "Git ref type"
+msgstr "Git 참조 유형"
+
+#: ops/models/project.py
+msgid "Git ref"
+msgstr "Git 참조"
+
+#: ops/models/project.py
+msgid "Git credential"
+msgstr "Git 자격 증명"
+
+#: ops/models/project.py
+msgid "Sync before run"
+msgstr "실행 전 동기화"
+
+#: ops/models/project.py
+msgid "Git commit"
+msgstr "Git 커밋"
+
+#: ops/models/project.py
+msgid "Last synced at"
+msgstr "마지막 동기화 시간"
+
+#: ops/models/project.py
+msgid "Git host key"
+msgstr "Git 호스트 키"
+
+#: ops/api/project.py
+msgid "Only Git projects can be synced"
+msgstr "Git 프로젝트만 동기화할 수 있습니다"
+
+#: ops/api/project.py
+msgid "The credential is not in this workspace"
+msgstr "자격 증명이 이 작업 공간에 없습니다"
+
+#: ops/api/project.py
+msgid "The files of a Git project come from its repository; change them there and sync"
+msgstr "Git 프로젝트의 파일은 저장소에서 가져옵니다. 저장소에서 변경한 후 동기화하세요"
+
+#: ops/api/revision.py
+msgid "Git projects are published by syncing, not by hand"
+msgstr "Git 프로젝트는 동기화로 게시되며 수동으로 게시할 수 없습니다"
+
+#: ops/git_sync.py
+msgid "Use an https://, ssh:// or user@host:path URL"
+msgstr "https://, ssh:// 또는 user@host:path 형식의 URL을 사용하세요"
+
+#: ops/git_sync.py
+msgid "Enter the URL of the repository"
+msgstr "저장소 URL을 입력하세요"
+
+#: ops/git_sync.py
+msgid "Put user names and passwords in a Git credential, not in the URL"
+msgstr "사용자 이름과 비밀번호는 URL이 아니라 Git 자격 증명에 넣으세요"
+
+#: ops/git_sync.py
+msgid "Enter the full 40-character commit SHA"
+msgstr "40자 전체 커밋 SHA를 입력하세요"
+
+#: ops/git_sync.py
+msgid "Choose a branch, tag or commit"
+msgstr "브랜치, 태그 또는 커밋을 선택하세요"
+
+#: ops/git_sync.py
+msgid "Enter a branch or tag"
+msgstr "브랜치 또는 태그를 입력하세요"
+
+#: ops/git_sync.py
+msgid "Invalid branch or tag name"
+msgstr "잘못된 브랜치 또는 태그 이름"
+
+#: ops/git_sync.py
+msgid "The host {host} is not one of the allowed Git hosts"
+msgstr "호스트 {host}은(는) 허용된 Git 호스트가 아닙니다"
+
+#: ops/git_sync.py
+msgid "Cannot resolve the host {host}"
+msgstr "호스트 {host}을(를) 확인할 수 없습니다"
+
+#: ops/git_sync.py
+msgid "The host {host} resolves to a local address; add it to OPS_GIT_ALLOWED_HOSTS to allow it"
+msgstr "호스트 {host}이(가) 로컬 주소로 확인됩니다. 허용하려면 OPS_GIT_ALLOWED_HOSTS에 추가하세요"
+
+#: ops/git_sync.py
+msgid "Git timed out after {seconds} seconds"
+msgstr "Git이 {seconds}초 후 시간 초과되었습니다"
+
+#: ops/git_sync.py
+msgid "Cannot run git: {error}"
+msgstr "git을 실행할 수 없습니다: {error}"
+
+#: ops/git_sync.py
+msgid "Git exited with status {code}"
+msgstr "Git이 상태 {code}(으)로 종료되었습니다"
+
+#: ops/git_sync.py
+msgid "The SSH host key of the server changed. Check the server; if the change is expected, reset the host key of the project and sync again"
+msgstr "서버의 SSH 호스트 키가 변경되었습니다. 서버를 확인하고, 예상된 변경이면 프로젝트의 호스트 키를 재설정한 후 다시 동기화하세요"
+
+#: ops/git_sync.py
+msgid "Commit {commit} is not in the repository"
+msgstr "커밋 {commit}이(가) 저장소에 없습니다"
+
+#: ops/git_sync.py
+msgid "Invalid file path in the repository: {path}"
+msgstr "저장소에 잘못된 파일 경로가 있습니다: {path}"
+
+#: ops/git_sync.py
+msgid "Projects with symbolic links cannot be synced: {path}"
+msgstr "심볼릭 링크가 있는 프로젝트는 동기화할 수 없습니다: {path}"
+
+#: ops/git_sync.py
+msgid "The repository has more than {count} files"
+msgstr "저장소의 파일이 {count}개를 넘습니다"
+
+#: ops/git_sync.py
+msgid "The repository is larger than {size} MB"
+msgstr "저장소가 {size}MB보다 큽니다"
+
+#: ops/git_sync.py
+msgid "Another sync of this project is still running"
+msgstr "이 프로젝트의 다른 동기화가 아직 진행 중입니다"
+
+#: ops/git_sync.py
+msgid "The sync failed: {error}"
+msgstr "동기화에 실패했습니다: {error}"
+
+#: ops/git_sync.py
+msgid "The credential of a Git project must be a Git credential"
+msgstr "Git 프로젝트의 자격 증명은 Git 유형이어야 합니다"
+
+#: ops/git_sync.py
+msgid "Fetching {ref} from {url}"
+msgstr "{url}에서 {ref}을(를) 가져오는 중"
+
+#: ops/git_sync.py
+msgid "Recorded the SSH host key: {keys}"
+msgstr "SSH 호스트 키를 기록했습니다: {keys}"
+
+#: ops/git_sync.py
+msgid "Commit {commit}"
+msgstr "커밋 {commit}"
+
+#: ops/git_sync.py
+msgid "Submodules are not synced: {paths}"
+msgstr "하위 모듈은 동기화되지 않습니다: {paths}"
+
+#: ops/git_sync.py
+msgid "The repository has no playbook entry at its top level"
+msgstr "저장소 최상위에 Playbook 진입점이 없습니다"
+
+#: ops/git_sync.py
+msgid "Line {line} of {file} contains the dangerous keyword '{keyword}'"
+msgstr "{file}의 {line}번째 줄에 위험한 키워드 '{keyword}'가 있습니다"
+
+#: ops/git_sync.py
+msgid "Published revision {version}"
+msgstr "버전 {version}을(를) 게시했습니다"
+
+#: ops/git_sync.py
+msgid "No new commit; revision {version} is current"
+msgstr "새 커밋이 없습니다. 현재 버전은 {version}입니다"
+
+#: ops/git_sync.py
+msgid "Syncing Git project {name} before the run"
+msgstr "실행 전에 Git 프로젝트 {name}을(를) 동기화하는 중"
+
+#: ops/git_sync.py
+msgid "Syncing the Git project failed: {error}"
+msgstr "Git 프로젝트 동기화에 실패했습니다: {error}"
+
+#: ops/git_sync.py
+msgid "The run uses revision {version} ({commit})"
+msgstr "이번 실행은 버전 {version}({commit})을(를) 사용합니다"
+
+#: ops/serializers/job.py
+msgid "The Git project has not been synced yet"
+msgstr "Git 프로젝트가 아직 동기화되지 않았습니다"
+
+#: ops/serializers/project.py
+msgid "Built-in files or a Git repository; chosen at creation"
+msgstr "내장 파일 또는 Git 저장소이며 생성할 때 선택합니다"
+
+#: ops/serializers/project.py
+msgid "Host key fingerprints"
+msgstr "호스트 키 지문"
+
+#: ops/serializers/project.py
+msgid "SSH host keys recorded by the first sync"
+msgstr "첫 동기화에서 기록된 SSH 호스트 키"
+
+#: ops/serializers/project.py
+msgid "The source of a project cannot change"
+msgstr "프로젝트의 소스는 변경할 수 없습니다"
+
+#: ops/serializers/project.py
+msgid "Only Git projects have this field"
+msgstr "Git 프로젝트에만 이 필드가 있습니다"
+
+#: ops/serializers/project.py
+msgid "Git projects take their files from the repository"
+msgstr "Git 프로젝트의 파일은 저장소에서 가져옵니다"
+
+#: ops/serializers/project.py
+msgid "https://, ssh:// or user@host:path; credentials go in git_credential"
+msgstr "https://, ssh:// 또는 user@host:path이며 인증 정보는 git_credential에 넣습니다"
+
+#: ops/serializers/project.py
+msgid "A branch or tag name, or a full commit SHA"
+msgstr "브랜치 이름, 태그 이름 또는 전체 커밋 SHA"
+
+#: ops/serializers/project.py
+msgid "Sync before runs of job templates that use the latest revision"
+msgstr "최신 버전을 사용하는 작업 템플릿을 실행하기 전에 동기화합니다"
+
+#: ops/serializers/project.py
+msgid "The commit of the last successful sync"
+msgstr "마지막으로 성공한 동기화의 커밋"
+
+#: ops/serializers/project.py
+msgid "Branches"
+msgstr "브랜치"
+
+#: ops/serializers/project.py
+msgid "Truncated"
+msgstr "잘림"
+
+#: ops/serializers/revision.py
+msgid "The commit of a Git project revision"
+msgstr "Git 프로젝트 버전의 커밋"
+
+#: ops/tasks.py
+msgid "Sync Git project"
+msgstr "Git 프로젝트 동기화"
+
+#: ops/tasks.py
+msgid "Fetch the files of a Git project and publish a new commit as a revision"
+msgstr "Git 프로젝트의 파일을 가져오고 새 커밋을 버전으로 게시합니다"

@@ -25495,3 +25495,279 @@ msgstr "Extra var {name} của thông tin xác thực {credential} trùng tên v
 #: ops/run_options.py
 msgid "Only run on the job hosts whose name or address matches, or on target groups (@web); * and ? are wildcards"
 msgstr "Chỉ chạy trên các máy chủ của tác vụ có tên hoặc địa chỉ khớp, hoặc trên nhóm mục tiêu (@web); * và ? là ký tự đại diện"
+
+#: ops/const.py
+msgid "Built-in files"
+msgstr "Tệp tích hợp"
+
+#: ops/const.py
+msgid "Git repository"
+msgstr "Kho Git"
+
+#: ops/const.py
+msgid "Branch"
+msgstr "Nhánh"
+
+#: ops/const.py
+msgid "Commit"
+msgstr "Commit"
+
+#: ops/const.py
+msgid "Never synced"
+msgstr "Chưa từng đồng bộ"
+
+#: ops/const.py
+msgid "Syncing"
+msgstr "Đang đồng bộ"
+
+#: ops/const.py
+msgid "Sync failed"
+msgstr "Đồng bộ thất bại"
+
+#: ops/models/project.py
+msgid "Source type"
+msgstr "Loại nguồn"
+
+#: ops/models/project.py
+msgid "Git URL"
+msgstr "URL Git"
+
+#: ops/models/project.py
+msgid "Git ref type"
+msgstr "Loại tham chiếu Git"
+
+#: ops/models/project.py
+msgid "Git ref"
+msgstr "Tham chiếu Git"
+
+#: ops/models/project.py
+msgid "Git credential"
+msgstr "Thông tin xác thực Git"
+
+#: ops/models/project.py
+msgid "Sync before run"
+msgstr "Đồng bộ trước khi chạy"
+
+#: ops/models/project.py
+msgid "Git commit"
+msgstr "Commit Git"
+
+#: ops/models/project.py
+msgid "Last synced at"
+msgstr "Lần đồng bộ cuối"
+
+#: ops/models/project.py
+msgid "Git host key"
+msgstr "Khóa máy chủ Git"
+
+#: ops/api/project.py
+msgid "Only Git projects can be synced"
+msgstr "Chỉ có thể đồng bộ dự án Git"
+
+#: ops/api/project.py
+msgid "The credential is not in this workspace"
+msgstr "Thông tin xác thực không thuộc không gian làm việc này"
+
+#: ops/api/project.py
+msgid "The files of a Git project come from its repository; change them there and sync"
+msgstr "Tệp của dự án Git lấy từ kho của nó; hãy sửa trong kho rồi đồng bộ"
+
+#: ops/api/revision.py
+msgid "Git projects are published by syncing, not by hand"
+msgstr "Dự án Git được phát hành bằng đồng bộ, không phát hành thủ công"
+
+#: ops/git_sync.py
+msgid "Use an https://, ssh:// or user@host:path URL"
+msgstr "Hãy dùng URL dạng https://, ssh:// hoặc user@host:path"
+
+#: ops/git_sync.py
+msgid "Enter the URL of the repository"
+msgstr "Nhập URL của kho"
+
+#: ops/git_sync.py
+msgid "Put user names and passwords in a Git credential, not in the URL"
+msgstr "Hãy đặt tên người dùng và mật khẩu trong thông tin xác thực Git, không đặt trong URL"
+
+#: ops/git_sync.py
+msgid "Enter the full 40-character commit SHA"
+msgstr "Nhập đầy đủ SHA commit 40 ký tự"
+
+#: ops/git_sync.py
+msgid "Choose a branch, tag or commit"
+msgstr "Chọn nhánh, thẻ hoặc commit"
+
+#: ops/git_sync.py
+msgid "Enter a branch or tag"
+msgstr "Nhập nhánh hoặc thẻ"
+
+#: ops/git_sync.py
+msgid "Invalid branch or tag name"
+msgstr "Tên nhánh hoặc thẻ không hợp lệ"
+
+#: ops/git_sync.py
+msgid "The host {host} is not one of the allowed Git hosts"
+msgstr "Máy chủ {host} không nằm trong các máy chủ Git được phép"
+
+#: ops/git_sync.py
+msgid "Cannot resolve the host {host}"
+msgstr "Không thể phân giải máy chủ {host}"
+
+#: ops/git_sync.py
+msgid "The host {host} resolves to a local address; add it to OPS_GIT_ALLOWED_HOSTS to allow it"
+msgstr "Máy chủ {host} phân giải tới địa chỉ cục bộ; thêm nó vào OPS_GIT_ALLOWED_HOSTS để cho phép"
+
+#: ops/git_sync.py
+msgid "Git timed out after {seconds} seconds"
+msgstr "Git hết thời gian chờ sau {seconds} giây"
+
+#: ops/git_sync.py
+msgid "Cannot run git: {error}"
+msgstr "Không thể chạy git: {error}"
+
+#: ops/git_sync.py
+msgid "Git exited with status {code}"
+msgstr "Git thoát với mã {code}"
+
+#: ops/git_sync.py
+msgid "The SSH host key of the server changed. Check the server; if the change is expected, reset the host key of the project and sync again"
+msgstr "Khóa máy chủ SSH của máy chủ đã thay đổi. Hãy kiểm tra máy chủ; nếu thay đổi là dự kiến, đặt lại khóa máy chủ của dự án rồi đồng bộ lại"
+
+#: ops/git_sync.py
+msgid "Commit {commit} is not in the repository"
+msgstr "Commit {commit} không có trong kho"
+
+#: ops/git_sync.py
+msgid "Invalid file path in the repository: {path}"
+msgstr "Đường dẫn tệp không hợp lệ trong kho: {path}"
+
+#: ops/git_sync.py
+msgid "Projects with symbolic links cannot be synced: {path}"
+msgstr "Không thể đồng bộ dự án có liên kết tượng trưng: {path}"
+
+#: ops/git_sync.py
+msgid "The repository has more than {count} files"
+msgstr "Kho có hơn {count} tệp"
+
+#: ops/git_sync.py
+msgid "The repository is larger than {size} MB"
+msgstr "Kho lớn hơn {size} MB"
+
+#: ops/git_sync.py
+msgid "Another sync of this project is still running"
+msgstr "Một lần đồng bộ khác của dự án này vẫn đang chạy"
+
+#: ops/git_sync.py
+msgid "The sync failed: {error}"
+msgstr "Đồng bộ thất bại: {error}"
+
+#: ops/git_sync.py
+msgid "The credential of a Git project must be a Git credential"
+msgstr "Thông tin xác thực của dự án Git phải thuộc loại Git"
+
+#: ops/git_sync.py
+msgid "Fetching {ref} from {url}"
+msgstr "Đang lấy {ref} từ {url}"
+
+#: ops/git_sync.py
+msgid "Recorded the SSH host key: {keys}"
+msgstr "Đã ghi lại khóa máy chủ SSH: {keys}"
+
+#: ops/git_sync.py
+msgid "Commit {commit}"
+msgstr "Commit {commit}"
+
+#: ops/git_sync.py
+msgid "Submodules are not synced: {paths}"
+msgstr "Không đồng bộ submodule: {paths}"
+
+#: ops/git_sync.py
+msgid "The repository has no playbook entry at its top level"
+msgstr "Kho không có tệp playbook đầu vào ở cấp cao nhất"
+
+#: ops/git_sync.py
+msgid "Line {line} of {file} contains the dangerous keyword '{keyword}'"
+msgstr "Dòng {line} của {file} chứa từ khóa nguy hiểm '{keyword}'"
+
+#: ops/git_sync.py
+msgid "Published revision {version}"
+msgstr "Đã phát hành phiên bản {version}"
+
+#: ops/git_sync.py
+msgid "No new commit; revision {version} is current"
+msgstr "Không có commit mới; phiên bản hiện tại là {version}"
+
+#: ops/git_sync.py
+msgid "Syncing Git project {name} before the run"
+msgstr "Đang đồng bộ dự án Git {name} trước khi chạy"
+
+#: ops/git_sync.py
+msgid "Syncing the Git project failed: {error}"
+msgstr "Đồng bộ dự án Git thất bại: {error}"
+
+#: ops/git_sync.py
+msgid "The run uses revision {version} ({commit})"
+msgstr "Lần chạy này dùng phiên bản {version} ({commit})"
+
+#: ops/serializers/job.py
+msgid "The Git project has not been synced yet"
+msgstr "Dự án Git chưa được đồng bộ"
+
+#: ops/serializers/project.py
+msgid "Built-in files or a Git repository; chosen at creation"
+msgstr "Tệp tích hợp hoặc kho Git; chọn khi tạo"
+
+#: ops/serializers/project.py
+msgid "Host key fingerprints"
+msgstr "Dấu vân tay khóa máy chủ"
+
+#: ops/serializers/project.py
+msgid "SSH host keys recorded by the first sync"
+msgstr "Khóa máy chủ SSH được ghi lại ở lần đồng bộ đầu tiên"
+
+#: ops/serializers/project.py
+msgid "The source of a project cannot change"
+msgstr "Không thể thay đổi nguồn của dự án"
+
+#: ops/serializers/project.py
+msgid "Only Git projects have this field"
+msgstr "Chỉ dự án Git có trường này"
+
+#: ops/serializers/project.py
+msgid "Git projects take their files from the repository"
+msgstr "Dự án Git lấy tệp từ kho"
+
+#: ops/serializers/project.py
+msgid "https://, ssh:// or user@host:path; credentials go in git_credential"
+msgstr "https://, ssh:// hoặc user@host:path; thông tin xác thực đặt trong git_credential"
+
+#: ops/serializers/project.py
+msgid "A branch or tag name, or a full commit SHA"
+msgstr "Tên nhánh hoặc thẻ, hoặc SHA commit đầy đủ"
+
+#: ops/serializers/project.py
+msgid "Sync before runs of job templates that use the latest revision"
+msgstr "Đồng bộ trước khi chạy các mẫu công việc dùng phiên bản mới nhất"
+
+#: ops/serializers/project.py
+msgid "The commit of the last successful sync"
+msgstr "Commit của lần đồng bộ thành công gần nhất"
+
+#: ops/serializers/project.py
+msgid "Branches"
+msgstr "Các nhánh"
+
+#: ops/serializers/project.py
+msgid "Truncated"
+msgstr "Bị cắt bớt"
+
+#: ops/serializers/revision.py
+msgid "The commit of a Git project revision"
+msgstr "Commit của một phiên bản dự án Git"
+
+#: ops/tasks.py
+msgid "Sync Git project"
+msgstr "Đồng bộ dự án Git"
+
+#: ops/tasks.py
+msgid "Fetch the files of a Git project and publish a new commit as a revision"
+msgstr "Lấy tệp của dự án Git và phát hành commit mới thành phiên bản"

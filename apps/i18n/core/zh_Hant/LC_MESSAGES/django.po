@@ -24640,3 +24640,279 @@ msgstr "憑證 {credential} 的 extra var {name} 與參數、變數組變數或�
 #: ops/run_options.py
 msgid "Only run on the job hosts whose name or address matches, or on target groups (@web); * and ? are wildcards"
 msgstr "只在名稱或位址相符的作業主機上執行，或在目標分組上執行（@web）；* 和 ? 是萬用字元"
+
+#: ops/const.py
+msgid "Built-in files"
+msgstr "內建檔案"
+
+#: ops/const.py
+msgid "Git repository"
+msgstr "Git 倉庫"
+
+#: ops/const.py
+msgid "Branch"
+msgstr "分支"
+
+#: ops/const.py
+msgid "Commit"
+msgstr "提交"
+
+#: ops/const.py
+msgid "Never synced"
+msgstr "從未同步"
+
+#: ops/const.py
+msgid "Syncing"
+msgstr "同步中"
+
+#: ops/const.py
+msgid "Sync failed"
+msgstr "同步失敗"
+
+#: ops/models/project.py
+msgid "Source type"
+msgstr "來源類型"
+
+#: ops/models/project.py
+msgid "Git URL"
+msgstr "Git 位址"
+
+#: ops/models/project.py
+msgid "Git ref type"
+msgstr "Git 參照類型"
+
+#: ops/models/project.py
+msgid "Git ref"
+msgstr "Git 參照"
+
+#: ops/models/project.py
+msgid "Git credential"
+msgstr "Git 憑據"
+
+#: ops/models/project.py
+msgid "Sync before run"
+msgstr "執行前同步"
+
+#: ops/models/project.py
+msgid "Git commit"
+msgstr "Git 提交"
+
+#: ops/models/project.py
+msgid "Last synced at"
+msgstr "最近同步時間"
+
+#: ops/models/project.py
+msgid "Git host key"
+msgstr "Git 主機公鑰"
+
+#: ops/api/project.py
+msgid "Only Git projects can be synced"
+msgstr "只有 Git 專案可以同步"
+
+#: ops/api/project.py
+msgid "The credential is not in this workspace"
+msgstr "憑據不在這個工作空間裡"
+
+#: ops/api/project.py
+msgid "The files of a Git project come from its repository; change them there and sync"
+msgstr "Git 專案的檔案來自它的倉庫，請在倉庫裡修改後同步"
+
+#: ops/api/revision.py
+msgid "Git projects are published by syncing, not by hand"
+msgstr "Git 專案透過同步發布，不能手動發布"
+
+#: ops/git_sync.py
+msgid "Use an https://, ssh:// or user@host:path URL"
+msgstr "請使用 https://、ssh:// 或 user@host:path 形式的位址"
+
+#: ops/git_sync.py
+msgid "Enter the URL of the repository"
+msgstr "請輸入倉庫位址"
+
+#: ops/git_sync.py
+msgid "Put user names and passwords in a Git credential, not in the URL"
+msgstr "使用者名稱和密碼請放在 Git 憑據裡，不要寫在位址裡"
+
+#: ops/git_sync.py
+msgid "Enter the full 40-character commit SHA"
+msgstr "請輸入完整的 40 位 commit SHA"
+
+#: ops/git_sync.py
+msgid "Choose a branch, tag or commit"
+msgstr "請選擇分支、標籤或提交"
+
+#: ops/git_sync.py
+msgid "Enter a branch or tag"
+msgstr "請輸入分支或標籤"
+
+#: ops/git_sync.py
+msgid "Invalid branch or tag name"
+msgstr "無效的分支或標籤名稱"
+
+#: ops/git_sync.py
+msgid "The host {host} is not one of the allowed Git hosts"
+msgstr "主機 {host} 不在允許的 Git 主機裡"
+
+#: ops/git_sync.py
+msgid "Cannot resolve the host {host}"
+msgstr "無法解析主機 {host}"
+
+#: ops/git_sync.py
+msgid "The host {host} resolves to a local address; add it to OPS_GIT_ALLOWED_HOSTS to allow it"
+msgstr "主機 {host} 解析到本機位址；如需允許，請把它加入 OPS_GIT_ALLOWED_HOSTS"
+
+#: ops/git_sync.py
+msgid "Git timed out after {seconds} seconds"
+msgstr "Git 在 {seconds} 秒後逾時"
+
+#: ops/git_sync.py
+msgid "Cannot run git: {error}"
+msgstr "無法執行 git：{error}"
+
+#: ops/git_sync.py
+msgid "Git exited with status {code}"
+msgstr "Git 結束，狀態碼 {code}"
+
+#: ops/git_sync.py
+msgid "The SSH host key of the server changed. Check the server; if the change is expected, reset the host key of the project and sync again"
+msgstr "伺服器的 SSH 主機公鑰變了。請檢查伺服器；如果這個變化是預期的，重設專案的主機公鑰後再同步"
+
+#: ops/git_sync.py
+msgid "Commit {commit} is not in the repository"
+msgstr "倉庫裡沒有提交 {commit}"
+
+#: ops/git_sync.py
+msgid "Invalid file path in the repository: {path}"
+msgstr "倉庫裡有無效的檔案路徑：{path}"
+
+#: ops/git_sync.py
+msgid "Projects with symbolic links cannot be synced: {path}"
+msgstr "包含符號連結的專案不能同步：{path}"
+
+#: ops/git_sync.py
+msgid "The repository has more than {count} files"
+msgstr "倉庫的檔案超過 {count} 個"
+
+#: ops/git_sync.py
+msgid "The repository is larger than {size} MB"
+msgstr "倉庫大於 {size} MB"
+
+#: ops/git_sync.py
+msgid "Another sync of this project is still running"
+msgstr "這個專案的另一次同步還在進行"
+
+#: ops/git_sync.py
+msgid "The sync failed: {error}"
+msgstr "同步失敗：{error}"
+
+#: ops/git_sync.py
+msgid "The credential of a Git project must be a Git credential"
+msgstr "Git 專案的憑據必須是 Git 類型"
+
+#: ops/git_sync.py
+msgid "Fetching {ref} from {url}"
+msgstr "正在從 {url} 取得 {ref}"
+
+#: ops/git_sync.py
+msgid "Recorded the SSH host key: {keys}"
+msgstr "已記錄 SSH 主機公鑰：{keys}"
+
+#: ops/git_sync.py
+msgid "Commit {commit}"
+msgstr "提交 {commit}"
+
+#: ops/git_sync.py
+msgid "Submodules are not synced: {paths}"
+msgstr "不同步子模組：{paths}"
+
+#: ops/git_sync.py
+msgid "The repository has no playbook entry at its top level"
+msgstr "倉庫頂層沒有可用的 Playbook 入口"
+
+#: ops/git_sync.py
+msgid "Line {line} of {file} contains the dangerous keyword '{keyword}'"
+msgstr "{file} 第 {line} 行包含危險關鍵字 '{keyword}'"
+
+#: ops/git_sync.py
+msgid "Published revision {version}"
+msgstr "已發布版本 {version}"
+
+#: ops/git_sync.py
+msgid "No new commit; revision {version} is current"
+msgstr "沒有新提交；目前是版本 {version}"
+
+#: ops/git_sync.py
+msgid "Syncing Git project {name} before the run"
+msgstr "執行前同步 Git 專案 {name}"
+
+#: ops/git_sync.py
+msgid "Syncing the Git project failed: {error}"
+msgstr "同步 Git 專案失敗：{error}"
+
+#: ops/git_sync.py
+msgid "The run uses revision {version} ({commit})"
+msgstr "這次執行使用版本 {version}（{commit}）"
+
+#: ops/serializers/job.py
+msgid "The Git project has not been synced yet"
+msgstr "Git 專案還沒有同步過"
+
+#: ops/serializers/project.py
+msgid "Built-in files or a Git repository; chosen at creation"
+msgstr "內建檔案或 Git 倉庫，建立時選定"
+
+#: ops/serializers/project.py
+msgid "Host key fingerprints"
+msgstr "主機公鑰指紋"
+
+#: ops/serializers/project.py
+msgid "SSH host keys recorded by the first sync"
+msgstr "首次同步時記錄的 SSH 主機公鑰"
+
+#: ops/serializers/project.py
+msgid "The source of a project cannot change"
+msgstr "專案的來源不能修改"
+
+#: ops/serializers/project.py
+msgid "Only Git projects have this field"
+msgstr "只有 Git 專案有這個欄位"
+
+#: ops/serializers/project.py
+msgid "Git projects take their files from the repository"
+msgstr "Git 專案的檔案來自倉庫"
+
+#: ops/serializers/project.py
+msgid "https://, ssh:// or user@host:path; credentials go in git_credential"
+msgstr "https://、ssh:// 或 user@host:path；認證資訊放在 git_credential"
+
+#: ops/serializers/project.py
+msgid "A branch or tag name, or a full commit SHA"
+msgstr "分支名稱、標籤名稱或完整的 commit SHA"
+
+#: ops/serializers/project.py
+msgid "Sync before runs of job templates that use the latest revision"
+msgstr "使用最新版本的作業範本執行前先同步"
+
+#: ops/serializers/project.py
+msgid "The commit of the last successful sync"
+msgstr "最近一次成功同步的提交"
+
+#: ops/serializers/project.py
+msgid "Branches"
+msgstr "分支"
+
+#: ops/serializers/project.py
+msgid "Truncated"
+msgstr "已截斷"
+
+#: ops/serializers/revision.py
+msgid "The commit of a Git project revision"
+msgstr "Git 專案版本對應的提交"
+
+#: ops/tasks.py
+msgid "Sync Git project"
+msgstr "同步 Git 專案"
+
+#: ops/tasks.py
+msgid "Fetch the files of a Git project and publish a new commit as a revision"
+msgstr "取得 Git 專案的檔案，有新提交時發布為新版本"
