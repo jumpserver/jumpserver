@@ -1,6 +1,5 @@
 - hosts: demo
   gather_facts: no
-  strategy: free
   tasks:
     - name: Gather Active Directory accounts as JSON
       win_shell: |

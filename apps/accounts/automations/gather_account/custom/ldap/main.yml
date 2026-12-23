@@ -1,6 +1,5 @@
 - hosts: custom
   gather_facts: no
-  strategy: free
   vars:
     ansible_connection: local
     ansible_python_interpreter: "{{ local_python_interpreter }}"

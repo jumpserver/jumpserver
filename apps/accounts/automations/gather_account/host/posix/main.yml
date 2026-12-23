@@ -1,6 +1,5 @@
 - hosts: demo
   gather_facts: no
-  strategy: free
   tasks:
     - name: Get users
       ansible.builtin.shell:
