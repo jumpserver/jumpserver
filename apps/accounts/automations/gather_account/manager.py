@@ -10,7 +10,7 @@ from django.utils.translation import gettext as _
 from accounts.const import AutomationTypes
 from accounts.models import GatheredAccount, Account, AccountRisk, RiskChoice
 from accounts.utils import is_account_username_valid
-from assets.automations.base.manager import BasePlaybookManager
+from assets.automations.base.manager import AUTHENTICATION_ERRORS, BasePlaybookManager
 from assets.models import Asset
 from common.const import ConfirmOrIgnore
 from common.db.utils import safe_atomic_db_connection
@@ -22,6 +22,11 @@ from .filter import GatherAccountsFilter
 from ..base.manager import AccountBasePlaybookManager
 
 logger = get_logger(__name__)
+
+GATHER_AUTHENTICATION_ERRORS = AUTHENTICATION_ERRORS + (
+    'permission denied (', 'access denied for user', 'login failed for user',
+    'invalid_credentials', 'ldap bind failed',
+)
 
 risk_items = [
     "authorized_keys",
@@ -297,8 +302,6 @@ class AnalyseAccountRisk:
 
 
 class GatherAccountsManager(AccountBasePlaybookManager):
-    usernames_per_line = 50
-
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.host_asset_mapper = {}
@@ -348,26 +351,23 @@ class GatherAccountsManager(AccountBasePlaybookManager):
         if response.get('_ansible_no_log') or 'censored' in response:
             return _("Account collection failed. Ansible has hidden the task output.")
         reason = response.get('reason_code') or ''
+        rc = detail['rc']
         error = f"{detail['stderr']} {reason}".lower()
-        if any(key in error for key in (
-            'authentication failed', 'invalid/incorrect password', 'credentials rejected',
-            'logon failure', 'permission denied (', 'access denied for user',
-            'login failed for user', 'invalid_credentials', 'ldap bind failed',
-        )):
+        if any(key in error for key in GATHER_AUTHENTICATION_ERRORS):
             message = _("Authentication failed. Check the execution account credentials.")
         elif 'permission denied' in error or 'insufficient_access_rights' in error:
             message = _("The execution account does not have permission to collect accounts.")
         elif connection_error := cls.get_connection_error_message(error):
             message = connection_error
-        elif response.get('unreachable') or detail['rc'] == 255:
+        elif response.get('unreachable') or rc == 255:
             message = _("Unable to connect; check the network, port, and service")
         else:
             message = _("Account collection failed. Check the Ansible log for details.")
         context = [repr(task)[1:-1]] if task else []
         if isinstance(reason, str) and re.fullmatch(r'[A-Z][A-Z0-9_]{1,63}', reason):
             context.append(reason)
-        if isinstance(detail['rc'], int) and detail['rc']:
-            context.append(f"rc={detail['rc']}")
+        if isinstance(rc, int) and rc:
+            context.append(f"rc={rc}")
         return f"[{', '.join(context)}] {message}" if context else message
 
     @staticmethod
@@ -397,30 +397,30 @@ class GatherAccountsManager(AccountBasePlaybookManager):
         )
         # The POSIX filter pops fields. Keep the original Ansible event intact.
         result = self._filter_success_result(asset.type, info.copy(), method_id=method_id)
-        accounts = {}
+        accounts = []
+        usernames = []
         for username, fields in result.items():
             # Reject template syntax before logging or persisting remote names.
             if not isinstance(username, str) or not is_account_username_valid(username):
                 logger.warning("Drop gathered account with illegal username: asset=%s", asset.id)
                 continue
-            accounts[username] = {"asset": asset, "username": username, "remote_present": True, **fields}
-        self.asset_account_info[asset] = list(accounts.values())
-        if accounts:
-            self.asset_usernames_mapper[str(asset.id)].update(accounts)
+            accounts.append({"asset": asset, "username": username, "remote_present": True, **fields})
+            usernames.append(username)
+        self.asset_account_info[asset] = accounts
+        if usernames:
+            self.asset_usernames_mapper[str(asset.id)].update(usernames)
 
     def _log_accounts(self, host: str, usernames: set[str]) -> None:
         label = self.get_host_display_label(host)
-        message = _("✓ %(host)s: collected %(count)s account(s)") % {
+        prefix = _("✓ %(host)s: collected %(count)s account(s)") % {
             'host': label, 'count': len(usernames),
         }
         if not usernames:
-            self.print_log(message, 'success')
-        for index, group in enumerate(batched(sorted(usernames), self.usernames_per_line)):
-            if index:
-                offset = index * self.usernames_per_line
-                message = f'  {label} [{offset + 1}–{offset + len(group)}]'
+            self.print_log(prefix, 'success')
+        for group in batched(sorted(usernames), 50):
             # Quote each name so commas and terminal control characters stay literal.
-            self.print_log(f"{message}: {', '.join(map(repr, group))}", 'success')
+            self.print_log(f"{prefix}: {', '.join(map(repr, group))}", 'success')
+            prefix = f'  {label}'
 
     def on_host_success(self, host: str, result: dict | str) -> None:
         response, info = self._get_gathered_info(result)
