@@ -101,6 +101,54 @@ class LabelBindingTests(APITestCase):
                 self.assertEqual(response.json(), {'total': len(ids)})
                 self.assert_bound(*ids)
 
+    def test_asset_label_edits_preserve_unchanged_bindings(self) -> None:
+        url = f'/api/v1/assets/assets/{self.first}/'
+        owner = Label.objects.create(name='owner', value='ops')
+        links = LabeledResource.objects.filter(res_type=self.res_type, res_id=self.first)
+        labels = [{'id': str(self.label.pk)}, {'id': str(owner.pk)}]
+        response = self.client.patch(url, {'labels': labels}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(links.get(label=self.label).pk, self.binding.pk)
+        owner_pk = links.get(label=owner).pk
+
+        response = self.client.patch(url, {'labels': ['owner:ops', 'env:qa']}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertCountEqual(links.values_list('pk', flat=True), [self.binding.pk, owner_pk])
+
+        response = self.client.patch(url, {'labels': [str(owner.pk)]}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(links.get().pk, owner_pk)
+        response = self.client.patch(url, {'labels': [str(self.label.pk), str(owner.pk)]}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertNotEqual(links.get(label=self.label).pk, self.binding.pk)
+        self.assertEqual(links.get(label=owner).pk, owner_pk)
+
+    def test_asset_label_clear_keeps_other_asset_bindings(self) -> None:
+        keep = LabeledResource.objects.create(label=self.label, res_type=self.res_type, res_id=self.second)
+        url = f'/api/v1/assets/assets/{self.first}/'
+        response = self.client.patch(url, {'comment': 'edited'}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(LabeledResource.objects.filter(pk=self.binding.pk).exists())
+        with patch('labels.mixins.label_bindings_changed.send') as changed:
+            response = self.client.patch(url, {'labels': []}, format='json')
+        changed.assert_called_once()
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(LabeledResource.objects.get(label=self.label).pk, keep.pk)
+
+    def test_bulk_label_edits_keep_bindings_per_asset(self) -> None:
+        keep = LabeledResource.objects.create(label=self.label, res_type=self.res_type, res_id=self.second)
+        data = [
+            {'id': self.first, 'labels': ['env:qa', 'owner:ops']},
+            {'id': self.second, 'labels': ['env:qa']},
+        ]
+        response = self.client.patch('/api/v1/assets/assets/', data, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertCountEqual(
+            LabeledResource.objects.filter(label=self.label).values_list('pk', flat=True),
+            [self.binding.pk, keep.pk],
+        )
+        self.assertEqual(LabeledResource.objects.get(label__name='owner').res_id, self.first)
+
     def test_integer_resource_keys_are_independent_of_asset_bindings(self) -> None:
         res_type = ContentType.objects.get_for_model(Platform)
         url = f'/api/v1/labels/labels/{self.label.pk}/resource-types/{res_type.pk}/resources/'

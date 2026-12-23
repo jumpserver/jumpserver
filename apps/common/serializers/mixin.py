@@ -1,5 +1,6 @@
 import sys
 from collections import defaultdict, OrderedDict
+from typing import TYPE_CHECKING
 
 if sys.version_info.major >= 3 and sys.version_info.minor >= 10:
     from collections.abc import Iterable
@@ -23,6 +24,9 @@ from common.serializers.fields import (
     ObjectRelatedField,
     LabelRelatedField,
 )
+
+if TYPE_CHECKING:
+    from labels.mixins import LabeledMixin
 
 __all__ = [
     "BulkSerializerMixin",
@@ -573,18 +577,18 @@ class ResourceLabelsMixin(serializers.Serializer):
         many=True, label=_("Tags"), required=False, allow_null=True, source="res_labels"
     )
 
-    def update(self, instance, validated_data):
+    def update(self, instance: 'LabeledMixin', validated_data: dict) -> 'LabeledMixin':
         labels = validated_data.pop("res_labels", None)
         res = super().update(instance, validated_data)
         if labels is not None:
-            instance.res_labels.set(labels, bulk=False)
+            instance.res_labels = labels
         return res
 
-    def create(self, validated_data):
+    def create(self, validated_data: dict) -> 'LabeledMixin':
         labels = validated_data.pop("res_labels", None)
         instance = super().create(validated_data)
         if labels is not None:
-            instance.res_labels.set(labels, bulk=False)
+            instance.res_labels = labels
         return instance
 
     @classmethod
