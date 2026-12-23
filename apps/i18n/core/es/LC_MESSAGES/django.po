@@ -25103,3 +25103,75 @@ msgstr "Opciones de Ansible predeterminadas de las ejecuciones: paralelismo, sim
 #: ops/serializers/job.py
 msgid "Options of this run; the keys given replace the job defaults"
 msgstr "Opciones de esta ejecución; las claves indicadas sustituyen a los valores predeterminados del trabajo"
+
+#: ops/const.py
+msgid "All hosts"
+msgstr "Todos los hosts"
+
+#: ops/const.py
+msgid "Failed hosts"
+msgstr "Hosts fallidos"
+
+#: ops/const.py
+msgid "Unreachable"
+msgstr "Inaccesible"
+
+#: ops/models/job.py
+msgid "Rescued"
+msgstr "Rescatado"
+
+#: ops/models/job.py
+msgid "Tasks"
+msgstr "Tareas"
+
+#: ops/models/job.py
+msgid "Tasks not recorded"
+msgstr "Tareas no registradas"
+
+#: ops/models/job.py
+msgid "Job execution host"
+msgstr "Host de ejecución de trabajo"
+
+#: ops/models/job.py
+msgid "Retry of"
+msgstr "Reintento de"
+
+#: ops/models/job.py
+msgid "Retry scope"
+msgstr "Alcance del reintento"
+
+#: ops/serializers/job.py
+msgid "Host counts"
+msgstr "Recuento de hosts"
+
+#: ops/serializers/job.py
+msgid "Hosts per result status (detail only)"
+msgstr "Hosts por estado de resultado (solo detalle)"
+
+#: ops/serializers/job.py
+msgid "Rerun"
+msgstr "Volver a ejecutar"
+
+#: ops/serializers/job.py
+msgid "Which reruns the current user may start (detail only)"
+msgstr "Reejecuciones que el usuario actual puede iniciar (solo detalle)"
+
+#: ops/serializers/job.py
+msgid "Rerun on all hosts with the original parameters, or only on the failed ones"
+msgstr "Volver a ejecutar en todos los hosts con los parámetros originales, o solo en los fallidos"
+
+#: ops/filters.py
+msgid "One status, or several separated by commas"
+msgstr "Un estado, o varios separados por comas"
+
+#: ops/api/job.py
+msgid "The job of this execution no longer exists"
+msgstr "El trabajo de esta ejecución ya no existe"
+
+#: ops/api/job.py
+msgid "Only command and playbook executions can be retried"
+msgstr "Solo se pueden reintentar las ejecuciones de comandos y playbooks"
+
+#: ops/api/job.py
+msgid "No host failed in this execution"
+msgstr "Ningún host falló en esta ejecución"

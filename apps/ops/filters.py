@@ -2,8 +2,8 @@ from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as filters
 
 from common.drf.filters import BaseFilterSet
-from ops.const import AdHocModules, CreateMethods, JobStatus, Scope, Types
-from ops.models import AdHoc, Job, JobExecution, Playbook
+from ops.const import AdHocModules, CreateMethods, JobHostStatus, JobStatus, Scope, Types
+from ops.models import AdHoc, Job, JobExecution, JobExecutionHost, Playbook
 
 
 class JobFilterSet(BaseFilterSet):
@@ -66,3 +66,19 @@ class JobExecutionFilterSet(BaseFilterSet):
             'id', 'task_id', 'job_id', 'material', 'job_type', 'status',
             'creator',
         ]
+
+
+class JobExecutionHostFilterSet(BaseFilterSet):
+    execution = filters.UUIDFilter(field_name='execution_id', label=_('Execution ID'))
+    status = filters.CharFilter(
+        method='filter_status', label=_('Status'), help_text=_('One status, or several separated by commas'),
+    )
+
+    class Meta:
+        model = JobExecutionHost
+        fields = ['execution', 'status', 'host', 'asset']
+
+    @staticmethod
+    def filter_status(queryset, name, value):
+        statuses = [item for item in (value or '').split(',') if item in JobHostStatus.values]
+        return queryset.filter(status__in=statuses) if statuses else queryset

@@ -118,6 +118,19 @@ class JobTrigger(models.TextChoices):
     scheduled = 'scheduled', _('Scheduled')
 
 
+class JobHostStatus(models.TextChoices):
+    ok = 'ok', _('OK')
+    changed = 'changed', _('Changed')
+    failed = 'failed', _('Failed')
+    unreachable = 'unreachable', _('Unreachable')
+    skipped = 'skipped', _('Skipped')
+
+
+class JobRetryScope(models.TextChoices):
+    all = 'all', _('All hosts')
+    failed = 'failed', _('Failed hosts')
+
+
 class LibraryResourceType(models.TextChoices):
     adhoc = 'adhoc', _('Command')
     playbook = 'playbook', _('Playbook')

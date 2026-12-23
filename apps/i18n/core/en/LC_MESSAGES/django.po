@@ -24510,3 +24510,75 @@ msgstr "Default Ansible options of runs: forks, dry run, diff, tags, host limit"
 #: ops/serializers/job.py
 msgid "Options of this run; the keys given replace the job defaults"
 msgstr "Options of this run; the keys given replace the job defaults"
+
+#: ops/const.py
+msgid "All hosts"
+msgstr "All hosts"
+
+#: ops/const.py
+msgid "Failed hosts"
+msgstr "Failed hosts"
+
+#: ops/const.py
+msgid "Unreachable"
+msgstr "Unreachable"
+
+#: ops/models/job.py
+msgid "Rescued"
+msgstr "Rescued"
+
+#: ops/models/job.py
+msgid "Tasks"
+msgstr "Tasks"
+
+#: ops/models/job.py
+msgid "Tasks not recorded"
+msgstr "Tasks not recorded"
+
+#: ops/models/job.py
+msgid "Job execution host"
+msgstr "Job execution host"
+
+#: ops/models/job.py
+msgid "Retry of"
+msgstr "Retry of"
+
+#: ops/models/job.py
+msgid "Retry scope"
+msgstr "Retry scope"
+
+#: ops/serializers/job.py
+msgid "Host counts"
+msgstr "Host counts"
+
+#: ops/serializers/job.py
+msgid "Hosts per result status (detail only)"
+msgstr "Hosts per result status (detail only)"
+
+#: ops/serializers/job.py
+msgid "Rerun"
+msgstr "Rerun"
+
+#: ops/serializers/job.py
+msgid "Which reruns the current user may start (detail only)"
+msgstr "Which reruns the current user may start (detail only)"
+
+#: ops/serializers/job.py
+msgid "Rerun on all hosts with the original parameters, or only on the failed ones"
+msgstr "Rerun on all hosts with the original parameters, or only on the failed ones"
+
+#: ops/filters.py
+msgid "One status, or several separated by commas"
+msgstr "One status, or several separated by commas"
+
+#: ops/api/job.py
+msgid "The job of this execution no longer exists"
+msgstr "The job of this execution no longer exists"
+
+#: ops/api/job.py
+msgid "Only command and playbook executions can be retried"
+msgstr "Only command and playbook executions can be retried"
+
+#: ops/api/job.py
+msgid "No host failed in this execution"
+msgstr "No host failed in this execution"

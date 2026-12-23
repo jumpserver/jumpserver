@@ -29,14 +29,17 @@ from common.drf.throttling import FileTransferThrottle
 from common.permissions import IsValidUser
 from common.utils import get_request_ip_or_data
 from ops.celery import app
-from ops.const import Types
-from ops.filters import JobExecutionFilterSet, JobFilterSet
-from ops.models import Job, JobExecution, JMSPermedInventory
+from ops.ansible.host_events import exact_host_patterns
+from ops.const import JobRetryScope, Types
+from ops.filters import JobExecutionFilterSet, JobExecutionHostFilterSet, JobFilterSet
+from ops.models import Job, JobExecution, JobExecutionHost, JMSPermedInventory
 from ops.models.job import check_upload_permission, match_rejected_login_asset_acl
 from ops.serializers.job import (
     JobSerializer, JobExecutionSerializer, JobExecutionResultSerializer, FileSerializer, JobTaskStopSerializer,
-    FileUploadCancelSerializer,
+    FileUploadCancelSerializer, JobExecutionHostSerializer, JobExecutionHostDetailSerializer,
+    JobExecutionRetrySerializer,
 )
+from ops.run_options import clean_run_options
 from ops.utils import merge_nodes_and_assets
 from ops.workspace_inventory import WorkspaceInventory, check_workspace_upload_protocols, expand_job_targets
 from ops.workspace_scope import (
@@ -50,7 +53,7 @@ from users.models import User
 
 __all__ = [
     'JobViewSet', 'JobExecutionViewSet', 'JobRunVariableHelpAPIView', 'JobExecutionTaskDetail', 'UsernameHintsAPI',
-    'ClassifiedHostsAPI', 'JobExecutionResultViewSet'
+    'ClassifiedHostsAPI', 'JobExecutionResultViewSet', 'JobExecutionHostViewSet',
 ]
 
 from ops.tasks import run_ops_job_execution
@@ -273,6 +276,7 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
     schema_included_actions = ('list', 'retrieve')
     http_method_names = ('get', 'post', 'head', 'options',)
     model = JobExecution
+    rbac_perms = {'retry': 'ops.add_jobexecution'}
     search_fields = ('material',)
     filterset_class = JobExecutionFilterSet
     ordering_fields = (
@@ -309,6 +313,43 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
             return queryset.none()
         workspace = get_request_workspace(self.request)
         return queryset.filter(execution_scope_q(workspace, cast(User, self.request.user)))
+
+    @action(methods=[POST], detail=True, serializer_class=JobExecutionRetrySerializer, url_path='retry')
+    def retry(self, request, *args, **kwargs):
+        """Run the job again with the parameters and options of this execution, on all its
+        hosts or only on the ones that failed or were unreachable."""
+        source = cast(JobExecution, self.get_object())
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        scope = serializer.validated_data['scope']
+        job = source.job
+        if job is None:
+            return Response({'error': _('The job of this execution no longer exists')}, status=400)
+        if job.type not in (Types.adhoc, Types.playbook):
+            return Response({'error': _('Only command and playbook executions can be retried')}, status=400)
+        creator = cast(User, request.user)
+        if job.team_workspace is None and job.creator_id != creator.id:
+            raise PermissionDenied(_("You do not have permission for the current job."))
+        self.check_job_run_perms(creator, job, get_request_ip_or_data(request))
+
+        run_options = dict(source.run_options or {})
+        if scope == JobRetryScope.failed:
+            hosts = source.failed_host_names()
+            if not hosts:
+                return Response({'error': _('No host failed in this execution')}, status=400)
+            run_options['limit'] = exact_host_patterns(hosts)
+        execution = JobExecution.objects.create(
+            job=job, job_version=job.version, material=job.material, job_type=Types[job.type].value,
+            parameters=source.parameters or {}, run_options=clean_run_options(run_options, job.type),
+            creator=creator, creator_display=str(creator), retry_of=source, retry_scope=scope,
+            org_id=job.org_id,
+        )
+        transaction.on_commit(
+            lambda: run_ops_job_execution.apply_async((str(execution.id),), task_id=str(execution.id))
+        )
+        data = JobExecutionSerializer(execution, context=self.get_serializer_context()).data
+        data['task_id'] = str(execution.id)
+        return Response(data, status=201)
 
     @action(methods=[POST], detail=False, serializer_class=JobTaskStopSerializer, permission_classes=[IsValidUser, ],
             url_path='stop')
@@ -373,6 +414,35 @@ class JobExecutionTaskDetail(APIView):
             'job_id': execution.job.id,
             'summary': execution.summary
         })
+
+
+class JobExecutionHostViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, JMSGenericViewSet):
+    """Per-host results of the executions the user may see (`?execution=` to pick one)."""
+    serializer_class = JobExecutionHostSerializer
+    filterset_class = JobExecutionHostFilterSet
+    search_fields = ('host', 'address')
+    http_method_names = ['get', 'head', 'options']
+    rbac_perms = {
+        'list': 'ops.view_jobexecution',
+        'retrieve': 'ops.view_jobexecution',
+    }
+
+    def check_permissions(self, request):
+        if not settings.SECURITY_COMMAND_EXECUTION:
+            return self.permission_denied(request, str(COMMAND_EXECUTION_DISABLED))
+        return super().check_permissions(request)
+
+    def get_serializer_class(self):
+        if self.action == 'retrieve':
+            return JobExecutionHostDetailSerializer
+        return super().get_serializer_class()
+
+    def get_queryset(self):
+        if getattr(self, 'swagger_fake_view', False):
+            return JobExecutionHost.objects.none()
+        workspace = get_request_workspace(self.request)
+        executions = JobExecution.objects.filter(execution_scope_q(workspace, cast(User, self.request.user)))
+        return JobExecutionHost.objects.filter(execution__in=executions).select_related('asset')
 
 
 class JobExecutionResultViewSet(mixins.RetrieveModelMixin, JMSGenericViewSet):

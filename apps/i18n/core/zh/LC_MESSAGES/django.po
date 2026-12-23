@@ -23979,3 +23979,75 @@ msgstr "运行时的默认 Ansible 选项：并发数、演练、差异、标签
 #: ops/serializers/job.py
 msgid "Options of this run; the keys given replace the job defaults"
 msgstr "本次运行的选项；提供的项会替换作业的默认值"
+
+#: ops/const.py
+msgid "All hosts"
+msgstr "全部主机"
+
+#: ops/const.py
+msgid "Failed hosts"
+msgstr "失败的主机"
+
+#: ops/const.py
+msgid "Unreachable"
+msgstr "不可达"
+
+#: ops/models/job.py
+msgid "Rescued"
+msgstr "已恢复"
+
+#: ops/models/job.py
+msgid "Tasks"
+msgstr "任务"
+
+#: ops/models/job.py
+msgid "Tasks not recorded"
+msgstr "未记录的任务数"
+
+#: ops/models/job.py
+msgid "Job execution host"
+msgstr "作业执行主机"
+
+#: ops/models/job.py
+msgid "Retry of"
+msgstr "重跑自"
+
+#: ops/models/job.py
+msgid "Retry scope"
+msgstr "重跑范围"
+
+#: ops/serializers/job.py
+msgid "Host counts"
+msgstr "主机统计"
+
+#: ops/serializers/job.py
+msgid "Hosts per result status (detail only)"
+msgstr "按结果状态统计的主机数（仅详情）"
+
+#: ops/serializers/job.py
+msgid "Rerun"
+msgstr "重跑"
+
+#: ops/serializers/job.py
+msgid "Which reruns the current user may start (detail only)"
+msgstr "当前用户可发起的重跑（仅详情）"
+
+#: ops/serializers/job.py
+msgid "Rerun on all hosts with the original parameters, or only on the failed ones"
+msgstr "按原参数在全部主机上重跑，或只重跑失败的主机"
+
+#: ops/filters.py
+msgid "One status, or several separated by commas"
+msgstr "一个状态，或用逗号分隔的多个状态"
+
+#: ops/api/job.py
+msgid "The job of this execution no longer exists"
+msgstr "该执行对应的作业已不存在"
+
+#: ops/api/job.py
+msgid "Only command and playbook executions can be retried"
+msgstr "只有命令和 Playbook 的执行可以重跑"
+
+#: ops/api/job.py
+msgid "No host failed in this execution"
+msgstr "本次执行没有失败的主机"

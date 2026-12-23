@@ -7,8 +7,8 @@ from assets.models import Asset, Node
 from common.serializers import WritableNestedModelSerializer
 from common.serializers.fields import LabeledChoiceField, ReadableHiddenField, ObjectRelatedField
 from ops.mixin import PeriodTaskSerializerMixin
-from ops.const import JobRunAs, JobTrigger, Types
-from ops.models import Job, JobExecution, Playbook
+from ops.const import JobHostStatus, JobRetryScope, JobRunAs, JobTrigger, Types
+from ops.models import Job, JobExecution, JobExecutionHost, Playbook
 from ops.run_options import RunOptionsField, clean_run_options, merge_run_options
 from ops.serializers import JobVariableSerializer
 from ops.workspace_scope import WorkspaceResourceSerializerMixin, workspace_scope_q
@@ -183,13 +183,26 @@ class JobExecutionSerializer(BulkOrgResourceModelSerializer):
     time_cost = serializers.ReadOnlyField(label=_("Duration"))
     trigger = LabeledChoiceField(choices=JobTrigger.choices, read_only=True, label=_('Trigger'))
     run_options = RunOptionsField(help_text=_('Options of this run; the keys given replace the job defaults'))
+    retry_of = ObjectRelatedField(
+        read_only=True, attrs=('id', 'date_created', 'status'), label=_('Retry of'),
+    )
+    retry_scope = LabeledChoiceField(
+        choices=JobRetryScope.choices, read_only=True, allow_blank=True, label=_('Retry scope'),
+    )
+    host_counts = serializers.SerializerMethodField(
+        label=_('Host counts'), help_text=_('Hosts per result status (detail only)'),
+    )
+    rerun = serializers.SerializerMethodField(
+        label=_('Rerun'), help_text=_('Which reruns the current user may start (detail only)'),
+    )
 
     class Meta:
         model = JobExecution
         read_only_fields = ["id", "task_id", "timedelta", "time_cost",
                             'is_finished', 'date_start', 'date_finished',
                             'date_created', 'is_success', 'job_type',
-                            'summary', 'material', 'creator_display', 'trigger']
+                            'summary', 'material', 'creator_display', 'trigger',
+                            'retry_of', 'retry_scope', 'host_counts', 'rerun']
         fields = read_only_fields + [
             "job", "parameters", "creator", "run_options",
         ]
@@ -203,6 +216,24 @@ class JobExecutionSerializer(BulkOrgResourceModelSerializer):
                 "allow_null": False,
             }
         }
+
+    def get_host_counts(self, obj) -> dict | None:
+        view = self.context.get('view')
+        if getattr(view, 'action', None) != 'retrieve':
+            return None
+        counts = dict.fromkeys(JobHostStatus.values, 0)
+        for status in obj.hosts.values_list('status', flat=True):
+            counts[status] = counts.get(status, 0) + 1
+        return counts
+
+    def get_rerun(self, obj) -> dict | None:
+        view = self.context.get('view')
+        request = self.context.get('request')
+        if getattr(view, 'action', None) != 'retrieve' or request is None:
+            return None
+        failed = len(obj.failed_host_names())
+        allowed = obj.is_finished and can_rerun_execution(obj, request.user)
+        return {'all': allowed, 'failed': allowed and failed > 0, 'failed_hosts': failed}
 
     def validate_job(self, job_obj):
         # Team workspace jobs are shared: the view checks the workspace run role.
@@ -243,3 +274,42 @@ class JobExecutionSerializer(BulkOrgResourceModelSerializer):
         if job is not None:
             attrs['run_options'] = merge_run_options(job.run_options, attrs.get('run_options'), job.type)
         return super().validate(attrs)
+
+
+class JobExecutionHostSerializer(serializers.ModelSerializer):
+    status = LabeledChoiceField(choices=JobHostStatus.choices, read_only=True, label=_('Status'))
+    asset = ObjectRelatedField(read_only=True, attrs=('id', 'name', 'address'), label=_('Asset'))
+
+    class Meta:
+        model = JobExecutionHost
+        fields = read_only_fields = [
+            'id', 'execution', 'asset', 'host', 'address', 'status',
+            'ok', 'changed', 'failures', 'dark', 'skipped', 'rescued', 'ignored',
+            'date_start', 'date_finished', 'duration', 'error', 'tasks_dropped',
+        ]
+
+
+class JobExecutionHostDetailSerializer(JobExecutionHostSerializer):
+    class Meta(JobExecutionHostSerializer.Meta):
+        fields = read_only_fields = JobExecutionHostSerializer.Meta.fields + ['tasks']
+
+
+class JobExecutionRetrySerializer(serializers.Serializer):
+    scope = serializers.ChoiceField(
+        choices=JobRetryScope.choices, default=JobRetryScope.failed, label=_('Retry scope'),
+        help_text=_('Rerun on all hosts with the original parameters, or only on the failed ones'),
+    )
+
+
+def can_rerun_execution(execution: JobExecution, user) -> bool:
+    """Whether the user may run the job of the execution again (the retry API checks
+    the same and the login ACLs of personal jobs)."""
+    job = execution.job
+    if job is None or job.type not in (Types.adhoc, Types.playbook):
+        return False
+    if not user.has_perm('ops.add_jobexecution'):
+        return False
+    workspace = job.team_workspace
+    if workspace is not None:
+        return has_workspace_perm(workspace, user, WorkspaceAction.run)
+    return job.creator_id == user.id

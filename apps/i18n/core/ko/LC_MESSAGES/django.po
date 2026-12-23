@@ -24259,3 +24259,75 @@ msgstr "실행 시 기본 Ansible 옵션: 병렬 수, 모의 실행, 차이, 태
 #: ops/serializers/job.py
 msgid "Options of this run; the keys given replace the job defaults"
 msgstr "이번 실행의 옵션. 지정한 항목이 작업 기본값을 대체합니다"
+
+#: ops/const.py
+msgid "All hosts"
+msgstr "모든 호스트"
+
+#: ops/const.py
+msgid "Failed hosts"
+msgstr "실패한 호스트"
+
+#: ops/const.py
+msgid "Unreachable"
+msgstr "연결 불가"
+
+#: ops/models/job.py
+msgid "Rescued"
+msgstr "복구됨"
+
+#: ops/models/job.py
+msgid "Tasks"
+msgstr "작업"
+
+#: ops/models/job.py
+msgid "Tasks not recorded"
+msgstr "기록되지 않은 작업 수"
+
+#: ops/models/job.py
+msgid "Job execution host"
+msgstr "작업 실행 호스트"
+
+#: ops/models/job.py
+msgid "Retry of"
+msgstr "재실행 원본"
+
+#: ops/models/job.py
+msgid "Retry scope"
+msgstr "재실행 범위"
+
+#: ops/serializers/job.py
+msgid "Host counts"
+msgstr "호스트 통계"
+
+#: ops/serializers/job.py
+msgid "Hosts per result status (detail only)"
+msgstr "결과 상태별 호스트 수(상세에서만)"
+
+#: ops/serializers/job.py
+msgid "Rerun"
+msgstr "재실행"
+
+#: ops/serializers/job.py
+msgid "Which reruns the current user may start (detail only)"
+msgstr "현재 사용자가 시작할 수 있는 재실행(상세에서만)"
+
+#: ops/serializers/job.py
+msgid "Rerun on all hosts with the original parameters, or only on the failed ones"
+msgstr "원래 매개변수로 모든 호스트에서 재실행하거나 실패한 호스트만 재실행합니다"
+
+#: ops/filters.py
+msgid "One status, or several separated by commas"
+msgstr "상태 하나 또는 쉼표로 구분된 여러 상태"
+
+#: ops/api/job.py
+msgid "The job of this execution no longer exists"
+msgstr "이 실행의 작업이 더 이상 존재하지 않습니다"
+
+#: ops/api/job.py
+msgid "Only command and playbook executions can be retried"
+msgstr "명령과 Playbook 실행만 재실행할 수 있습니다"
+
+#: ops/api/job.py
+msgid "No host failed in this execution"
+msgstr "이 실행에서 실패한 호스트가 없습니다"

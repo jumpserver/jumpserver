@@ -6,6 +6,7 @@ from functools import reduce
 
 from django.conf import settings
 
+from .host_events import HostEventRecorder, collect_host_stats
 from .utils import get_ansible_task_log_path
 
 
@@ -43,6 +44,10 @@ class DefaultCallback:
         # terminal event for the current task. This makes slow or blocked
         # connections observable while ansible-runner is still waiting.
         self.running_hosts = {}
+        # Per-host task outcomes and timing, kept bounded, for per-host results.
+        self.host_events = HostEventRecorder()
+        # Per-host counts from playbook_on_stats: ok, changed, failures, dark, ...
+        self.host_stats = {}
 
     @property
     def host_results(self):
@@ -121,6 +126,7 @@ class DefaultCallback:
     def runner_on_ok(self, event_data, host=None, task=None, res=None):
         self._finish_host_task(host, task)
         res = res or {}
+        self.host_events.record(host, 'ok', event_data, res)
         detail = {
             "action": event_data.get("task_action", ""),
             "res": res,
@@ -131,6 +137,7 @@ class DefaultCallback:
 
     def runner_on_skipped(self, event_data, host=None, task=None, **kwargs):
         self._finish_host_task(host, task)
+        self.host_events.record(host, 'skipped', event_data, {})
         detail = {
             "action": event_data.get("task_action", ""),
             "res": {},
@@ -149,6 +156,7 @@ class DefaultCallback:
             "stderr": ";".join([res.get("stderr", ""), res.get("msg", "")]).strip(";"),
         }
         ignore_errors = event_data.get("ignore_errors", False)
+        self.host_events.record(host, 'ignored' if ignore_errors else 'failed', event_data, res)
         error_key = "ignored" if ignore_errors else "failures"
         self.result[error_key][host][task] = detail
 
@@ -168,6 +176,9 @@ class DefaultCallback:
             ignore_unreachable = self._task_path_ignores_unreachable(
                 event_data.get("task_path", "")
             )
+        self.host_events.record(
+            host, 'ignored' if ignore_unreachable else 'unreachable', event_data, res
+        )
         error_key = "ignored" if ignore_unreachable else "dark"
         self.result[error_key][host][task] = detail
 
@@ -221,6 +232,7 @@ class DefaultCallback:
     ):
         if not host:
             return
+        self.host_events.started(host, event_data)
         self.running_hosts[host] = {
             'task': task or '',
             'started_at': time.monotonic(),
@@ -266,6 +278,7 @@ class DefaultCallback:
     def playbook_on_stats(self, event_data, **kwargs):
         self.finished = True
         self.running_hosts.clear()
+        self.host_stats = collect_host_stats(event_data)
         error_func = (
             lambda err, task_detail: err
                                      + f"{task_detail[0]}: {task_detail[1]['stderr']};"

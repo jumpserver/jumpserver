@@ -23812,3 +23812,75 @@ msgstr "執行時的預設 Ansible 選項：並行數、演練、差異、標籤
 #: ops/serializers/job.py
 msgid "Options of this run; the keys given replace the job defaults"
 msgstr "本次執行的選項；提供的項目會取代作業的預設值"
+
+#: ops/const.py
+msgid "All hosts"
+msgstr "全部主機"
+
+#: ops/const.py
+msgid "Failed hosts"
+msgstr "失敗的主機"
+
+#: ops/const.py
+msgid "Unreachable"
+msgstr "不可達"
+
+#: ops/models/job.py
+msgid "Rescued"
+msgstr "已恢復"
+
+#: ops/models/job.py
+msgid "Tasks"
+msgstr "任務"
+
+#: ops/models/job.py
+msgid "Tasks not recorded"
+msgstr "未記錄的任務數"
+
+#: ops/models/job.py
+msgid "Job execution host"
+msgstr "作業執行主機"
+
+#: ops/models/job.py
+msgid "Retry of"
+msgstr "重跑自"
+
+#: ops/models/job.py
+msgid "Retry scope"
+msgstr "重跑範圍"
+
+#: ops/serializers/job.py
+msgid "Host counts"
+msgstr "主機統計"
+
+#: ops/serializers/job.py
+msgid "Hosts per result status (detail only)"
+msgstr "按結果狀態統計的主機數（僅詳情）"
+
+#: ops/serializers/job.py
+msgid "Rerun"
+msgstr "重跑"
+
+#: ops/serializers/job.py
+msgid "Which reruns the current user may start (detail only)"
+msgstr "目前使用者可發起的重跑（僅詳情）"
+
+#: ops/serializers/job.py
+msgid "Rerun on all hosts with the original parameters, or only on the failed ones"
+msgstr "按原參數在全部主機上重跑，或只重跑失敗的主機"
+
+#: ops/filters.py
+msgid "One status, or several separated by commas"
+msgstr "一個狀態，或用逗號分隔的多個狀態"
+
+#: ops/api/job.py
+msgid "The job of this execution no longer exists"
+msgstr "該執行對應的作業已不存在"
+
+#: ops/api/job.py
+msgid "Only command and playbook executions can be retried"
+msgstr "只有命令和 Playbook 的執行可以重跑"
+
+#: ops/api/job.py
+msgid "No host failed in this execution"
+msgstr "本次執行沒有失敗的主機"

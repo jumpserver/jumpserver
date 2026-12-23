@@ -20,7 +20,8 @@ from .const import Types
 MAX_FORKS = 100
 MAX_VERBOSITY = 4
 MAX_TAGS = 32
-MAX_LIMIT_PATTERNS = 100
+# Retrying the failed hosts of a large execution limits the run to each of them by name.
+MAX_LIMIT_PATTERNS = 1000
 # Ansible tag names; commas separate tags on the command line, so they are refused.
 TAG_PATTERN = r'^[\w.\-]{1,64}$'
 
@@ -118,7 +119,8 @@ def runner_kwargs(options: dict | None, job_type: str) -> dict[str, Any]:
 
 
 def host_matches_limit(name: str, host: dict, patterns: list[str]) -> bool:
-    asset = host.get('jms_asset') if isinstance(host.get('jms_asset'), dict) else {}
+    jms_asset = host.get('jms_asset')
+    asset = jms_asset if isinstance(jms_asset, dict) else {}
     candidates = [name, asset.get('name'), asset.get('address'), host.get('ansible_host')]
     values = [str(value).lower() for value in candidates if value]
     return any(fnmatch.fnmatchcase(value, pattern.lower()) for pattern in patterns for value in values)

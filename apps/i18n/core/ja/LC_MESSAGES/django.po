@@ -24505,3 +24505,75 @@ msgstr "実行時の既定の Ansible オプション: 並列数、ドライラ�
 #: ops/serializers/job.py
 msgid "Options of this run; the keys given replace the job defaults"
 msgstr "今回の実行のオプション。指定した項目がジョブの既定値を置き換えます"
+
+#: ops/const.py
+msgid "All hosts"
+msgstr "すべてのホスト"
+
+#: ops/const.py
+msgid "Failed hosts"
+msgstr "失敗したホスト"
+
+#: ops/const.py
+msgid "Unreachable"
+msgstr "到達不能"
+
+#: ops/models/job.py
+msgid "Rescued"
+msgstr "レスキュー済み"
+
+#: ops/models/job.py
+msgid "Tasks"
+msgstr "タスク"
+
+#: ops/models/job.py
+msgid "Tasks not recorded"
+msgstr "記録されなかったタスク数"
+
+#: ops/models/job.py
+msgid "Job execution host"
+msgstr "ジョブ実行ホスト"
+
+#: ops/models/job.py
+msgid "Retry of"
+msgstr "再実行元"
+
+#: ops/models/job.py
+msgid "Retry scope"
+msgstr "再実行の範囲"
+
+#: ops/serializers/job.py
+msgid "Host counts"
+msgstr "ホスト集計"
+
+#: ops/serializers/job.py
+msgid "Hosts per result status (detail only)"
+msgstr "結果ステータスごとのホスト数（詳細のみ）"
+
+#: ops/serializers/job.py
+msgid "Rerun"
+msgstr "再実行"
+
+#: ops/serializers/job.py
+msgid "Which reruns the current user may start (detail only)"
+msgstr "現在のユーザーが開始できる再実行（詳細のみ）"
+
+#: ops/serializers/job.py
+msgid "Rerun on all hosts with the original parameters, or only on the failed ones"
+msgstr "元のパラメータですべてのホストで再実行するか、失敗したホストのみ再実行します"
+
+#: ops/filters.py
+msgid "One status, or several separated by commas"
+msgstr "1 つのステータス、またはカンマ区切りの複数のステータス"
+
+#: ops/api/job.py
+msgid "The job of this execution no longer exists"
+msgstr "この実行のジョブはもう存在しません"
+
+#: ops/api/job.py
+msgid "Only command and playbook executions can be retried"
+msgstr "再実行できるのはコマンドと Playbook の実行のみです"
+
+#: ops/api/job.py
+msgid "No host failed in this execution"
+msgstr "この実行で失敗したホストはありません"

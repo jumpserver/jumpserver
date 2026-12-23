@@ -24856,3 +24856,75 @@ msgstr "Параметры Ansible по умолчанию: параллельн
 #: ops/serializers/job.py
 msgid "Options of this run; the keys given replace the job defaults"
 msgstr "Параметры этого запуска; указанные ключи заменяют значения задания по умолчанию"
+
+#: ops/const.py
+msgid "All hosts"
+msgstr "Все узлы"
+
+#: ops/const.py
+msgid "Failed hosts"
+msgstr "Узлы с ошибкой"
+
+#: ops/const.py
+msgid "Unreachable"
+msgstr "Недоступен"
+
+#: ops/models/job.py
+msgid "Rescued"
+msgstr "Восстановлено"
+
+#: ops/models/job.py
+msgid "Tasks"
+msgstr "Задачи"
+
+#: ops/models/job.py
+msgid "Tasks not recorded"
+msgstr "Незаписанные задачи"
+
+#: ops/models/job.py
+msgid "Job execution host"
+msgstr "Узел выполнения задания"
+
+#: ops/models/job.py
+msgid "Retry of"
+msgstr "Повтор запуска"
+
+#: ops/models/job.py
+msgid "Retry scope"
+msgstr "Область повтора"
+
+#: ops/serializers/job.py
+msgid "Host counts"
+msgstr "Количество узлов"
+
+#: ops/serializers/job.py
+msgid "Hosts per result status (detail only)"
+msgstr "Узлы по статусу результата (только в деталях)"
+
+#: ops/serializers/job.py
+msgid "Rerun"
+msgstr "Перезапуск"
+
+#: ops/serializers/job.py
+msgid "Which reruns the current user may start (detail only)"
+msgstr "Какие перезапуски может начать текущий пользователь (только в деталях)"
+
+#: ops/serializers/job.py
+msgid "Rerun on all hosts with the original parameters, or only on the failed ones"
+msgstr "Перезапустить на всех узлах с исходными параметрами или только на узлах с ошибкой"
+
+#: ops/filters.py
+msgid "One status, or several separated by commas"
+msgstr "Один статус или несколько через запятую"
+
+#: ops/api/job.py
+msgid "The job of this execution no longer exists"
+msgstr "Задание этого запуска больше не существует"
+
+#: ops/api/job.py
+msgid "Only command and playbook executions can be retried"
+msgstr "Повторить можно только запуски команд и плейбуков"
+
+#: ops/api/job.py
+msgid "No host failed in this execution"
+msgstr "В этом запуске нет узлов с ошибкой"

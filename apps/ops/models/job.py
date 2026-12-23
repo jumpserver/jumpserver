@@ -17,7 +17,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext, gettext_lazy as _
 
-__all__ = ["Job", "JobExecution", "JMSPermedInventory"]
+__all__ = ["Job", "JobExecution", "JobExecutionHost", "JMSPermedInventory"]
 
 from simple_history.models import HistoricalRecords
 
@@ -35,11 +35,13 @@ from ops.mixin import PeriodTaskModelMixin
 from ops.variables import *
 from ops.const import (
     Types, RunasPolicies, JobStatus, JobModules, LOGIN_ASSET_ACL_DENIED, JobRunAs, JobTrigger,
+    JobHostStatus, JobRetryScope,
 )
 from ops.database import (
     DATABASE_JOB_MODULES, DATABASE_JOB_PROTOCOLS, NATIVE_DATABASE_JOB_MODULES,
     database_module_matches,
 )
+from ops.ansible.host_events import build_host_results, inventory_host_map
 from ops.run_options import apply_inventory_limit, clean_run_options, merge_run_options, runner_kwargs
 from ops.utils import merge_nodes_and_assets
 from orgs.mixins.models import JMSOrgBaseModel
@@ -398,6 +400,14 @@ class JobExecution(JMSOrgBaseModel):
     trigger = models.CharField(
         max_length=16, choices=JobTrigger.choices, default=JobTrigger.manual, verbose_name=_('Trigger'),
     )
+    # A rerun of an earlier execution: of all its hosts, or only the failed ones.
+    retry_of = models.ForeignKey(
+        'self', on_delete=models.SET_NULL, null=True, blank=True, related_name='retries',
+        verbose_name=_('Retry of'),
+    )
+    retry_scope = models.CharField(
+        max_length=16, choices=JobRetryScope.choices, default='', blank=True, verbose_name=_('Retry scope'),
+    )
 
     creator_id: 'uuid.UUID | None'
     date_created = models.DateTimeField(auto_now_add=True, verbose_name=_('Date created'))
@@ -550,6 +560,8 @@ class JobExecution(JMSOrgBaseModel):
                 print(_('Hosts outside the host limit: {hosts}').format(hosts=', '.join(skipped)))
                 self.summary['limit_skipped'] = skipped
                 self.save(update_fields=['summary', 'result'])
+        # The callback deletes the inventory once Ansible starts; keep what links hosts to assets.
+        self.inventory_hosts = read_inventory_hosts(self.inventory_path)
         option_kwargs = runner_kwargs(run_options, self.current_job.type)
 
         extra_vars = self.extra_vars
@@ -660,12 +672,47 @@ class JobExecution(JMSOrgBaseModel):
         else:
             this.result = cb.result
         this.result = json.loads(json.dumps(this.result).replace('\\u0000', ''))
+        try:
+            self.save_host_results(cb)
+        except Exception as e:  # The summary and the log still tell the outcome.
+            logging.error('Failed to save the host results of execution %s: %s', self.id, e, exc_info=True)
         # Ansible may preserve non-UTF-8 bytes as surrogates, which PostgreSQL JSON rejects.
         for field in ('result', 'summary'):
             value = json.dumps(getattr(this, field), ensure_ascii=False)
             value = value.encode('utf-8', errors='replace').decode('utf-8')
             setattr(this, field, json.loads(value))
         this.finish_task()
+
+    def save_host_results(self, cb) -> None:
+        """Per-host results of the run, from the callback's bounded per-host records."""
+        recorder = getattr(cb, 'host_events', None)
+        if recorder is None:
+            return
+        rows = build_host_results(recorder, getattr(cb, 'host_stats', {}) or {},
+                                  getattr(self, 'inventory_hosts', {}) or {})
+        asset_ids = {str(row['asset_id']) for row in rows if row['asset_id']}
+        existing = {str(pk) for pk in Asset.objects.filter(id__in=asset_ids).values_list('id', flat=True)}
+        hosts = []
+        for row in rows:
+            asset_id = str(row.pop('asset_id') or '')
+            hosts.append(JobExecutionHost(
+                execution=self, asset_id=asset_id if asset_id in existing else None,
+                **clean_host_result(row),
+            ))
+        JobExecutionHost.objects.filter(execution=self).delete()
+        JobExecutionHost.objects.bulk_create(hosts, batch_size=500)
+
+    def failed_host_names(self) -> list[str]:
+        """Hosts that failed or were unreachable, from per-host results or, for executions
+        recorded before them, from the summary."""
+        hosts = JobExecutionHost.objects.filter(execution=self)
+        names = list(hosts.filter(
+            status__in=(JobHostStatus.failed, JobHostStatus.unreachable)
+        ).values_list('host', flat=True))
+        if names or hosts.exists():
+            return names
+        summary = self.summary or {}
+        return sorted(set(summary.get('failures') or {}) | set(summary.get('dark') or {}))
 
     def finish_task(self):
         self.date_finished = timezone.now()
@@ -911,3 +958,61 @@ class JobExecution(JMSOrgBaseModel):
     class Meta:
         verbose_name = _("Job Execution")
         ordering = ['-date_created']
+
+
+def read_inventory_hosts(path: str) -> dict[str, dict]:
+    try:
+        with open(path) as stream:
+            return inventory_host_map(json.load(stream))
+    except (OSError, ValueError):
+        return {}
+
+
+def clean_host_result(row: dict) -> dict:
+    """Host result values that PostgreSQL accepts (Ansible may keep NUL or surrogates)."""
+    data = json.loads(
+        json.dumps(row, default=str, ensure_ascii=False).replace('\\u0000', '')
+        .encode('utf-8', errors='replace').decode('utf-8')
+    )
+    for key in ('date_start', 'date_finished'):
+        data[key] = row[key]
+    return data
+
+
+class JobExecutionHost(models.Model):
+    """How one host fared in an execution: counts, timing and its task outcomes (bounded;
+    the task log keeps the full output)."""
+    id = models.UUIDField(default=uuid.uuid4, primary_key=True)
+    execution = models.ForeignKey(
+        JobExecution, on_delete=models.CASCADE, related_name='hosts', verbose_name=_('Execution'),
+    )
+    asset = models.ForeignKey(
+        'assets.Asset', on_delete=models.SET_NULL, null=True, blank=True, db_constraint=False,
+        verbose_name=_('Asset'),
+    )
+    host = models.CharField(max_length=255, verbose_name=_('Host'))
+    address = models.CharField(max_length=1024, default='', blank=True, verbose_name=_('Address'))
+    status = models.CharField(
+        max_length=16, choices=JobHostStatus.choices, default=JobHostStatus.ok, verbose_name=_('Status'),
+    )
+    ok = models.PositiveIntegerField(default=0, verbose_name=_('OK'))
+    changed = models.PositiveIntegerField(default=0, verbose_name=_('Changed'))
+    failures = models.PositiveIntegerField(default=0, verbose_name=_('Failed'))
+    dark = models.PositiveIntegerField(default=0, verbose_name=_('Unreachable'))
+    skipped = models.PositiveIntegerField(default=0, verbose_name=_('Skipped'))
+    rescued = models.PositiveIntegerField(default=0, verbose_name=_('Rescued'))
+    ignored = models.PositiveIntegerField(default=0, verbose_name=_('Ignored'))
+    date_start = models.DateTimeField(null=True, blank=True, verbose_name=_('Date start'))
+    date_finished = models.DateTimeField(null=True, blank=True, verbose_name=_('Date finished'))
+    duration = models.FloatField(null=True, blank=True, verbose_name=_('Duration'))
+    error = models.TextField(default='', blank=True, verbose_name=_('Error'))
+    tasks = models.JSONField(default=list, blank=True, verbose_name=_('Tasks'))
+    tasks_dropped = models.PositiveIntegerField(default=0, verbose_name=_('Tasks not recorded'))
+
+    class Meta:
+        ordering = ('host',)
+        verbose_name = _('Job execution host')
+        indexes = [models.Index(fields=['execution', 'status'])]
+
+    def __str__(self):
+        return f'{self.host}: {self.status}'

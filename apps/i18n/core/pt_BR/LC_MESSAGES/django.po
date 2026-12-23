@@ -24923,3 +24923,75 @@ msgstr "Opções padrão do Ansible nas execuções: paralelismo, simulação, d
 #: ops/serializers/job.py
 msgid "Options of this run; the keys given replace the job defaults"
 msgstr "Opções desta execução; as chaves informadas substituem os padrões do job"
+
+#: ops/const.py
+msgid "All hosts"
+msgstr "Todos os hosts"
+
+#: ops/const.py
+msgid "Failed hosts"
+msgstr "Hosts com falha"
+
+#: ops/const.py
+msgid "Unreachable"
+msgstr "Inacessível"
+
+#: ops/models/job.py
+msgid "Rescued"
+msgstr "Recuperado"
+
+#: ops/models/job.py
+msgid "Tasks"
+msgstr "Tarefas"
+
+#: ops/models/job.py
+msgid "Tasks not recorded"
+msgstr "Tarefas não registradas"
+
+#: ops/models/job.py
+msgid "Job execution host"
+msgstr "Host de execução de tarefa"
+
+#: ops/models/job.py
+msgid "Retry of"
+msgstr "Nova execução de"
+
+#: ops/models/job.py
+msgid "Retry scope"
+msgstr "Escopo da nova execução"
+
+#: ops/serializers/job.py
+msgid "Host counts"
+msgstr "Contagem de hosts"
+
+#: ops/serializers/job.py
+msgid "Hosts per result status (detail only)"
+msgstr "Hosts por status de resultado (somente detalhe)"
+
+#: ops/serializers/job.py
+msgid "Rerun"
+msgstr "Executar novamente"
+
+#: ops/serializers/job.py
+msgid "Which reruns the current user may start (detail only)"
+msgstr "Novas execuções que o usuário atual pode iniciar (somente detalhe)"
+
+#: ops/serializers/job.py
+msgid "Rerun on all hosts with the original parameters, or only on the failed ones"
+msgstr "Executar novamente em todos os hosts com os parâmetros originais, ou apenas nos que falharam"
+
+#: ops/filters.py
+msgid "One status, or several separated by commas"
+msgstr "Um status, ou vários separados por vírgulas"
+
+#: ops/api/job.py
+msgid "The job of this execution no longer exists"
+msgstr "A tarefa desta execução não existe mais"
+
+#: ops/api/job.py
+msgid "Only command and playbook executions can be retried"
+msgstr "Somente execuções de comandos e playbooks podem ser executadas novamente"
+
+#: ops/api/job.py
+msgid "No host failed in this execution"
+msgstr "Nenhum host falhou nesta execução"

@@ -25184,3 +25184,75 @@ msgstr "Options Ansible par défaut des exécutions : parallélisme, simulation,
 #: ops/serializers/job.py
 msgid "Options of this run; the keys given replace the job defaults"
 msgstr "Options de cette exécution ; les clés fournies remplacent les valeurs par défaut du job"
+
+#: ops/const.py
+msgid "All hosts"
+msgstr "Tous les hôtes"
+
+#: ops/const.py
+msgid "Failed hosts"
+msgstr "Hôtes en échec"
+
+#: ops/const.py
+msgid "Unreachable"
+msgstr "Injoignable"
+
+#: ops/models/job.py
+msgid "Rescued"
+msgstr "Récupéré"
+
+#: ops/models/job.py
+msgid "Tasks"
+msgstr "Tâches"
+
+#: ops/models/job.py
+msgid "Tasks not recorded"
+msgstr "Tâches non enregistrées"
+
+#: ops/models/job.py
+msgid "Job execution host"
+msgstr "Hôte d’exécution de tâche"
+
+#: ops/models/job.py
+msgid "Retry of"
+msgstr "Relance de"
+
+#: ops/models/job.py
+msgid "Retry scope"
+msgstr "Portée de la relance"
+
+#: ops/serializers/job.py
+msgid "Host counts"
+msgstr "Nombre d’hôtes"
+
+#: ops/serializers/job.py
+msgid "Hosts per result status (detail only)"
+msgstr "Hôtes par statut de résultat (détail uniquement)"
+
+#: ops/serializers/job.py
+msgid "Rerun"
+msgstr "Relancer"
+
+#: ops/serializers/job.py
+msgid "Which reruns the current user may start (detail only)"
+msgstr "Relances que l’utilisateur actuel peut lancer (détail uniquement)"
+
+#: ops/serializers/job.py
+msgid "Rerun on all hosts with the original parameters, or only on the failed ones"
+msgstr "Relancer sur tous les hôtes avec les paramètres d’origine, ou seulement sur ceux en échec"
+
+#: ops/filters.py
+msgid "One status, or several separated by commas"
+msgstr "Un statut, ou plusieurs séparés par des virgules"
+
+#: ops/api/job.py
+msgid "The job of this execution no longer exists"
+msgstr "La tâche de cette exécution n’existe plus"
+
+#: ops/api/job.py
+msgid "Only command and playbook executions can be retried"
+msgstr "Seules les exécutions de commandes et de playbooks peuvent être relancées"
+
+#: ops/api/job.py
+msgid "No host failed in this execution"
+msgstr "Aucun hôte n’a échoué lors de cette exécution"

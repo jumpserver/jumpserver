@@ -24667,3 +24667,75 @@ msgstr "Tùy chọn Ansible mặc định khi chạy: song song, chạy thử, k
 #: ops/serializers/job.py
 msgid "Options of this run; the keys given replace the job defaults"
 msgstr "Tùy chọn của lần chạy này; các khóa được cung cấp thay thế giá trị mặc định của tác vụ"
+
+#: ops/const.py
+msgid "All hosts"
+msgstr "Tất cả máy chủ"
+
+#: ops/const.py
+msgid "Failed hosts"
+msgstr "Máy chủ thất bại"
+
+#: ops/const.py
+msgid "Unreachable"
+msgstr "Không thể kết nối"
+
+#: ops/models/job.py
+msgid "Rescued"
+msgstr "Đã khôi phục"
+
+#: ops/models/job.py
+msgid "Tasks"
+msgstr "Tác vụ"
+
+#: ops/models/job.py
+msgid "Tasks not recorded"
+msgstr "Tác vụ không được ghi lại"
+
+#: ops/models/job.py
+msgid "Job execution host"
+msgstr "Máy chủ thực thi tác vụ"
+
+#: ops/models/job.py
+msgid "Retry of"
+msgstr "Chạy lại từ"
+
+#: ops/models/job.py
+msgid "Retry scope"
+msgstr "Phạm vi chạy lại"
+
+#: ops/serializers/job.py
+msgid "Host counts"
+msgstr "Thống kê máy chủ"
+
+#: ops/serializers/job.py
+msgid "Hosts per result status (detail only)"
+msgstr "Số máy chủ theo trạng thái kết quả (chỉ chi tiết)"
+
+#: ops/serializers/job.py
+msgid "Rerun"
+msgstr "Chạy lại"
+
+#: ops/serializers/job.py
+msgid "Which reruns the current user may start (detail only)"
+msgstr "Các lần chạy lại người dùng hiện tại có thể bắt đầu (chỉ chi tiết)"
+
+#: ops/serializers/job.py
+msgid "Rerun on all hosts with the original parameters, or only on the failed ones"
+msgstr "Chạy lại trên tất cả máy chủ với tham số ban đầu, hoặc chỉ trên các máy chủ thất bại"
+
+#: ops/filters.py
+msgid "One status, or several separated by commas"
+msgstr "Một trạng thái, hoặc nhiều trạng thái cách nhau bằng dấu phẩy"
+
+#: ops/api/job.py
+msgid "The job of this execution no longer exists"
+msgstr "Tác vụ của lần thực thi này không còn tồn tại"
+
+#: ops/api/job.py
+msgid "Only command and playbook executions can be retried"
+msgstr "Chỉ có thể chạy lại các lần thực thi lệnh và playbook"
+
+#: ops/api/job.py
+msgid "No host failed in this execution"
+msgstr "Không có máy chủ nào thất bại trong lần thực thi này"
