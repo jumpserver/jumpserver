@@ -35,7 +35,7 @@ __all__ = [
     'script_content', 'project_content', 'job_template_content', 'draft_content',
     'has_unpublished_changes', 'publish', 'revert_draft', 'get_revision', 'diff_revisions',
     'resolve_run_revisions', 'revision_job', 'execution_job', 'run_parameter_definitions',
-    'execution_parameter_definitions', 'snapshot_project_files', 'project_view',
+    'execution_parameter_definitions', 'merge_parameter_definitions', 'snapshot_project_files', 'project_view',
 ]
 
 PARAMETER_FIELDS = ('name', 'var_name', 'type', 'required', 'default_value', 'tips', 'group', 'extra_args')
@@ -559,29 +559,82 @@ def execution_job(execution: 'JobExecution') -> Any:
     return current
 
 
-def _secret_defaults(job: JobTemplate) -> dict[str, str | None]:
+def _secret_defaults(**owner: Any) -> dict[str, str | None]:
     return {
         v.var_name: v.secret_default
-        for v in Variable.objects.filter(job_template=job, type=FieldType.secret).only('var_name', 'secret_default')
+        for v in Variable.objects.filter(type=FieldType.secret, **owner).only('var_name', 'secret_default')
     }
 
 
+def _published_definitions(revision: ResourceRevision, **owner: Any) -> list:
+    secrets = _secret_defaults(**owner)
+    return [
+        ParameterDefinition.from_dict(item, secrets.get(item.get('var_name')))
+        for item in (revision.content or {}).get('parameters', [])
+    ]
+
+
+def _source_parameter_definitions(job: JobTemplate, revisions: dict) -> list:
+    """The parameters of the script or project the run uses, at its revision.
+
+    Normal runs read the script or project revision the run resolved; draft runs (and
+    runs without a resolved revision) read the source's draft parameter rows.
+    """
+    template_revision = revisions.get('template_revision')
+    content = (template_revision.content or {}) if template_revision is not None else None
+    job_type = content.get('type') if content is not None else job.type
+    if job_type == Types.adhoc:
+        source_id = content.get('script') if content is not None else job.script_id
+        revision, owner = revisions.get('script_revision'), 'script_id'
+    elif job_type == Types.playbook:
+        source_id = content.get('project') if content is not None else job.project_id
+        revision, owner = revisions.get('project_revision'), 'project_id'
+    else:
+        return []
+    if not source_id:
+        return []
+    if revision is not None:
+        return _published_definitions(revision, **{owner: source_id})
+    return list(Variable.objects.filter(**{owner: source_id}))
+
+
+def merge_parameter_definitions(inherited: Iterable[Any], own: Iterable[Any]) -> list:
+    """Inherited definitions overridden by the template's own ones of the same name.
+
+    An override replaces the whole definition (label, default, rules). Inherited ones
+    keep their order; the template's other parameters follow.
+    """
+    own = list(own)
+    by_name = {item.var_name: item for item in own}
+    merged, overridden = [], set()
+    for item in inherited:
+        override = by_name.get(item.var_name)
+        merged.append(override or item)
+        if override is not None:
+            overridden.add(item.var_name)
+    merged.extend(item for item in own if item.var_name not in overridden)
+    return merged
+
+
 def run_parameter_definitions(job: JobTemplate | None, revisions: dict) -> list:
-    """The parameter definitions a run with `revisions` checks its values against."""
+    """The parameter definitions a run with `revisions` checks its values against:
+    the referenced script's or project's, overridden by the template's own."""
     if job is None or job.pk is None:
         return []
     template_revision = revisions.get('template_revision')
     if template_revision is None:
-        return list(Variable.objects.filter(job_template=job))
-    secrets = _secret_defaults(job)
-    return [
-        ParameterDefinition.from_dict(item, secrets.get(item.get('var_name')))
-        for item in (template_revision.content or {}).get('parameters', [])
-    ]
+        own = list(Variable.objects.filter(job_template=job))
+    else:
+        own = _published_definitions(template_revision, job_template=job)
+    return merge_parameter_definitions(_source_parameter_definitions(job, revisions), own)
 
 
 def execution_parameter_definitions(execution: 'JobExecution') -> list:
-    return run_parameter_definitions(execution.job_template, {'template_revision': execution.template_revision})
+    return run_parameter_definitions(execution.job_template, {
+        'template_revision': execution.template_revision,
+        'script_revision': execution.script_revision,
+        'project_revision': execution.project_revision,
+    })
 
 
 def revision_data(revision: ResourceRevision | None) -> dict | None:

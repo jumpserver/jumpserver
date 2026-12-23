@@ -192,11 +192,17 @@ class VariableFormDataSerializer(serializers.Serializer):
 
         template = JobTemplate.objects.filter(id=job).select_related('latest_revision').first() \
             if job and is_uuid(job) else None
-        if template is not None and template.is_revisioned and template.latest_revision \
-                and not is_true(params.get('draft')):
-            # Runs use the published revision unless the draft is asked for.
-            from ops.revisions import run_parameter_definitions
-            variables = run_parameter_definitions(template, {'template_revision': template.latest_revision})
+        if template is not None:
+            # Runs use the published revision unless the draft is asked for, with the
+            # parameters of the script or project the template references.
+            from ops.revisions import RevisionError, resolve_run_revisions, run_parameter_definitions
+            revisions: dict = {}
+            if template.is_revisioned and template.latest_revision and not is_true(params.get('draft')):
+                try:
+                    revisions = resolve_run_revisions(template)
+                except RevisionError:
+                    revisions = {'template_revision': template.latest_revision}
+            variables = run_parameter_definitions(template, revisions)
 
         dynamic_fields = [var.form_data for var in variables]
 

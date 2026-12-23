@@ -2,14 +2,17 @@ import importlib
 import os
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.apps import apps as django_apps
+from django.http import QueryDict
 from django.test import override_settings
 
 from ops.const import JobStatus, Types
 from ops.models import JobExecution, Project, ResourceRevision, Script, Variable
 from ops.models.revision import project_revision_dir
+from ops.serializers import VariableFormDataSerializer
 from ops.revisions import (
     content_hash, draft_content, execution_job, has_unpublished_changes, publish, revert_draft,
 )
@@ -196,6 +199,54 @@ class RunRevisionTests(RevisionTestCase):
                                     format='json')
         retry = JobExecution.objects.get(id=response.data['id'])
         self.assertEqual((retry.script_revision.version, retry.current_job.args), (2, 'df -i'))
+
+    def test_templates_inherit_the_script_parameters_of_the_resolved_revision(self) -> None:
+        Variable.objects.create(name='Path', var_name='path', default_value='/', script=self.script,
+                                creator=self.alice)
+        Variable.objects.create(name='Depth', var_name='depth', default_value='1', script=self.script,
+                                creator=self.alice)
+        publish(self.script, self.alice)
+        self.use(self.dave, self.team, JOB_PERMS)
+        execution = self.start(self.job)
+        self.assertEqual(execution.parameters, {'jms_path': '/', 'jms_depth': '1'})
+
+        # The template's own definition of the same name replaces the inherited one.
+        Variable.objects.create(name='Mount', var_name='path', default_value='/var', job_template=self.job,
+                                creator=self.bob)
+        Variable.objects.create(name='Unit', var_name='unit', default_value='G', job_template=self.job,
+                                creator=self.bob)
+        publish(self.job, self.alice)
+        execution = self.start(self.job)
+        self.assertEqual(execution.parameters, {'jms_path': '/var', 'jms_depth': '1', 'jms_unit': 'G'})
+
+        request = SimpleNamespace(query_params=QueryDict(f'job={self.job.id}'))
+        fields = VariableFormDataSerializer(context={'request': request}).fields
+        self.assertEqual(list(fields), ['path', 'depth', 'unit'])
+        self.assertEqual(fields['path'].label, 'Mount')
+
+        # Pinned to revision 1, the script had no parameters.
+        self.job.script_revision = 1
+        self.job.save()
+        publish(self.job, self.alice)
+        execution = self.start(self.job)
+        self.assertEqual(execution.parameters, {'jms_path': '/var', 'jms_unit': 'G'})
+
+    def test_inherited_secret_parameters_use_the_script_default(self) -> None:
+        Variable.objects.create(name='Token', var_name='token', type='secret', script=self.script,
+                                secret_default='s3cret-token', creator=self.alice)
+        publish(self.script, self.alice)
+        self.use(self.dave, self.team, JOB_PERMS)
+        execution = self.start(self.job)
+        self.assertEqual(execution.parameters, {'jms_token': '******'})
+        self.assertNotIn('s3cret-token', str(execution.parameters))
+        self.assertTrue(execution.secret_parameters)
+
+    def test_draft_runs_inherit_the_script_draft_parameters(self) -> None:
+        Variable.objects.create(name='Path', var_name='path', default_value='/tmp', script=self.script,
+                                creator=self.alice)
+        self.use(self.bob, self.team, JOB_PERMS)
+        execution = self.start(self.job, draft=True)
+        self.assertEqual(execution.parameters, {'jms_path': '/tmp'})
 
     def test_scheduled_runs_skip_unpublished_templates(self) -> None:
         from ops.job_execution import run_scheduled_job
