@@ -66,7 +66,8 @@ def in_ip_segment(ip, ip_segment):
         return False
     if ip1.version != ip2.version or ip_obj.version != ip1.version:
         return False
-    return min(ip1, ip2) <= ip_obj <= max(ip1, ip2)
+    start, end, value = int(ip1), int(ip2), int(ip_obj)
+    return min(start, end) <= value <= max(start, end)
 
 
 def contains_ip(ip, ip_group):
