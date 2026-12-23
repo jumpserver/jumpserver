@@ -1,7 +1,7 @@
 import re
 from collections import defaultdict
 from itertools import batched
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from django.db import transaction
 from django.utils import timezone
@@ -11,8 +11,9 @@ from accounts.const import AutomationTypes
 from accounts.models import GatheredAccount, Account, AccountRisk, RiskChoice
 from accounts.utils import is_account_username_valid
 from assets.automations.base.manager import AUTHENTICATION_ERRORS, BasePlaybookManager
+from assets.automations.base.report import INVENTORY_ASSET_ID
 from assets.models import Asset
-from common.const import ConfirmOrIgnore
+from common.const import ConfirmOrIgnore, Status
 from common.db.utils import safe_atomic_db_connection
 from common.utils import get_logger
 from notifications.webhooks import triggers
@@ -20,6 +21,9 @@ from common.utils.strings import get_text_diff
 from orgs.utils import tmp_to_org
 from .filter import GatherAccountsFilter
 from ..base.manager import AccountBasePlaybookManager
+
+if TYPE_CHECKING:
+    from users.models import User
 
 logger = get_logger(__name__)
 
@@ -308,8 +312,7 @@ class GatherAccountsManager(AccountBasePlaybookManager):
         self.asset_account_info = {}
         self.asset_usernames_mapper = defaultdict(set)
         self.ori_asset_usernames = defaultdict(set)
-        self.ori_gathered_usernames = defaultdict(set)
-        self.ori_gathered_accounts_mapper = dict()
+        self.ori_gathered_accounts: dict[str, dict[str, GatheredAccount]] = defaultdict(dict)
         self.is_sync_account = self.execution.snapshot.get("is_sync_account")
         self.check_risk = self.execution.snapshot.get("check_risk", False)
         self.risk_analyser = None
@@ -317,6 +320,18 @@ class GatherAccountsManager(AccountBasePlaybookManager):
     @classmethod
     def method_type(cls):
         return AutomationTypes.gather_accounts
+
+    def print_summary(self) -> None:
+        level = "error" if self.status in (Status.failed, Status.error) or self.summary.get("fail_assets") else "success"
+        self.print_log(_("Task execution completed"), level)
+        self.print_log(_(
+            "Assets: %(ok_assets)s successful  |  %(fail_assets)s failed  |  %(error_assets)s unsupported"
+        ) % self.summary, level)
+        self.print_log(_(
+            "Accounts: %(gathered_accounts)s gathered  |  %(new_accounts)s new  |  "
+            "%(rediscovered_accounts)s rediscovered  |  %(lost_accounts)s lost this run"
+        ) % self.summary, "info")
+        self.print_log(_("Duration: %(duration)s seconds") % {"duration": self.duration}, "info")
 
     def host_callback(self, host, asset=None, **kwargs):
         super().host_callback(host, asset=asset, **kwargs)
@@ -331,6 +346,9 @@ class GatherAccountsManager(AccountBasePlaybookManager):
 
     def get_target_summary(self) -> str:
         # Discovery targets assets. The number of accounts is not known yet.
+        if self.execution.snapshot.get("nodes"):
+            count = len(set(map(str, self.execution.get_all_asset_ids())))
+            return _("Targets: %(assets)s asset(s)") % {"assets": count}
         return BasePlaybookManager.get_target_summary(self)
 
     def get_host_success_log(self, host: str) -> tuple[None, None]:
@@ -440,7 +458,7 @@ class GatherAccountsManager(AccountBasePlaybookManager):
             self._log_accounts(host, self.asset_usernames_mapper.get(str(asset.id), set()))
         super().on_host_success(host, result)
 
-    def prefetch_origin_account_usernames(self):
+    def prefetch_origin_account_usernames(self) -> None:
         """
         提起查出来，避免每次 sql 查询
         :return:
@@ -455,11 +473,9 @@ class GatherAccountsManager(AccountBasePlaybookManager):
 
         ga_accounts = GatheredAccount.objects.filter(asset__in=assets)
         for account in ga_accounts:
-            self.ori_gathered_usernames[str(account.asset_id)].add(account.username)
-            key = "{}_{}".format(account.asset_id, account.username)
-            self.ori_gathered_accounts_mapper[key] = account
+            self.ori_gathered_accounts[str(account.asset_id)][account.username] = account
 
-    def update_gather_accounts_status(self, asset):
+    def update_gather_accounts_status(self, asset: Asset) -> None:
         """
         远端账号，收集中的账号，vault 中的账号。
         要根据账号新增见啥，标识 收集账号的状态, 让管理员关注
@@ -468,45 +484,39 @@ class GatherAccountsManager(AccountBasePlaybookManager):
         """
         remote_users = self.asset_usernames_mapper[str(asset.id)]
         ori_users = self.ori_asset_usernames[str(asset.id)]
-        ori_ga_users = self.ori_gathered_usernames[str(asset.id)]
+        previous = self.ori_gathered_accounts[str(asset.id)]
+        ori_ga_users = previous.keys()
 
         queryset = GatheredAccount.objects.filter(asset=asset).exclude(
             status=ConfirmOrIgnore.ignored
         )
 
-        # 远端账号 比 收集账号多的
-        # 新增创建，不用处理状态
-        new_found_users = remote_users - ori_ga_users
-        if new_found_users:
-            self.summary["new_accounts"] += len(new_found_users)
-            for username in new_found_users:
-                self.result["new_accounts"].append(
-                    {
-                        **self.get_asset_result_metadata(asset),
-                        "asset": str(asset),
-                        "username": username,
-                    }
-                )
-
-        # 远端上 比 收集账号少的
-        # 标识 remote_present=False, 标记为待处理
-        # 远端资产上不存在的，标识为待处理，需要管理员介入
         # Db2 catalog views cannot enumerate OS/LDAP users (including users
         # authorized solely through a directory group). Absence is not deletion.
         lost_users = ori_ga_users - remote_users if asset.type != 'db2' else set()
+
+        # Report transitions only. Risk analysis still needs every absent account.
+        changes = {
+            "new_accounts": remote_users - ori_ga_users,
+            "rediscovered_accounts": {
+                name for name, account in previous.items()
+                if not account.remote_present and account.status != ConfirmOrIgnore.ignored and name in remote_users
+            },
+            "lost_accounts": {
+                name for name in lost_users
+                if previous[name].remote_present and previous[name].status != ConfirmOrIgnore.ignored
+            },
+        }
+        for key, usernames in changes.items():
+            self.summary[key] += len(usernames)
+            if usernames:
+                metadata = {**self.get_asset_result_metadata(asset), "asset": str(asset)}
+                self.result[key].extend({**metadata, "username": name} for name in sorted(usernames))
+
         if lost_users:
             queryset.filter(username__in=lost_users).update(
                 status=ConfirmOrIgnore.pending, remote_present=False
             )
-            self.summary["lost_accounts"] += len(lost_users)
-            for username in lost_users:
-                self.result["lost_accounts"].append(
-                    {
-                        **self.get_asset_result_metadata(asset),
-                        "asset": str(asset),
-                        "username": username,
-                    }
-                )
             self.risk_analyser.lost_accounts(asset, lost_users)
 
         # 收集的账号 比 账号列表多的, 有可能是账号中删掉了, 但这时候状态已经是 confirm 了
@@ -573,7 +583,7 @@ class GatherAccountsManager(AccountBasePlaybookManager):
         to_create = []
         to_update = []
         for data in batch:
-            account = self.ori_gathered_accounts_mapper.get(f"{asset.id}_{data['username']}")
+            account = self.ori_gathered_accounts[str(asset.id)].get(data["username"])
             if account is None:
                 account = self.create_gathered_account(data)
                 to_create.append(account)
@@ -603,6 +613,18 @@ class GatherAccountsManager(AccountBasePlaybookManager):
 
     def do_run(self, *args: Any, **kwargs: Any) -> None:
         super().do_run(*args, **kwargs)
+        # Snapshot only validated usernames, once after all playbook batches.
+        gathered = [
+            {
+                **self.get_asset_result_metadata(asset),
+                "usernames": sorted(self.asset_usernames_mapper.get(str(asset.id), ())),
+            }
+            for asset in self.asset_account_info
+        ]
+        self.result["gathered_accounts"] = gathered
+        self.summary["gathered_accounts"] = sum(len(row["usernames"]) for row in gathered)
+        self.summary["rediscovered_accounts"] = 0
+
         self.prefetch_origin_account_usernames()
         self.risk_analyser = AnalyseAccountRisk(
             self.check_risk,
@@ -633,3 +655,29 @@ class GatherAccountsManager(AccountBasePlaybookManager):
 
     def get_report_template(self):
         return "accounts/gather_account_report.html"
+
+    def get_report_context(self, *, user: "User | None" = None) -> dict[str, Any]:
+        context = super().get_report_context(user=user)
+        result = context["result"] or {}
+        # Old executions have only changes. Email reports have no viewing user.
+        if "gathered_accounts" not in result or not user or not user.has_perm("accounts.view_gatheredaccount"):
+            return context
+
+        details = result.get("asset_details", {})
+
+        def unavailable(host: str, status: str) -> dict[str, str]:
+            asset = details.get(host, {})
+            return {
+                **asset,
+                "asset_name": asset.get("asset_name") or INVENTORY_ASSET_ID.sub("", host, count=1),
+                "status": status,
+            }
+
+        rows = list(result["gathered_accounts"])
+        rows.extend(unavailable(host, "failed") for host, _ in result.get("fail_assets", []))
+        rows.extend(unavailable(host, "unsupported") for host in result.get("error_assets", []))
+        context["gathered_rows"] = rows
+        context["change_count"] = sum(
+            len(result.get(key, [])) for key in ("new_accounts", "rediscovered_accounts", "lost_accounts")
+        )
+        return context

@@ -1,6 +1,10 @@
 import re
+from typing import Any, TYPE_CHECKING
 
 from django.utils.translation import gettext as _
+
+if TYPE_CHECKING:
+    from users.models import User
 
 
 INVENTORY_UUID = r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
@@ -17,7 +21,7 @@ class ConnectivityReportMixin:
     def get_report_failure_labels(self, result):
         return {}
 
-    def get_report_context(self):
+    def get_report_context(self, *, user: "User | None" = None) -> dict[str, Any]:
         context = super().get_report_context()
         result = context['result'] or {}
         asset_details = result.get('asset_details', {})

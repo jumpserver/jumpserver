@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
@@ -6,6 +8,7 @@ from drf_spectacular.utils import extend_schema, OpenApiParameter
 from rest_framework import status, mixins, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from accounts.filters import AutomationAssetFilterSet, AutomationExecutionFilterSet
@@ -188,7 +191,7 @@ class AutomationExecutionViewSet(
 
     @xframe_options_sameorigin
     @action(methods=['get'], detail=True, url_path='report')
-    def report(self, request, *args, **kwargs):
+    def report(self, request: Request, *args: Any, **kwargs: Any) -> HttpResponse:
         execution = self.get_object()
-        report = execution.manager.gen_report()
+        report = execution.manager.gen_report(user=request.user)
         return HttpResponse(report)

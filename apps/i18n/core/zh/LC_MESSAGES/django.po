@@ -2316,7 +2316,8 @@ msgid "Can add check account execution"
 msgstr "可以添加检查账号执行情况"
 
 #: accounts/models/automations/check_account.py:44
-#: accounts/templates/accounts/gather_account_report.html:20
+#: accounts/templates/accounts/gather_account_report.html:17
+#: accounts/templates/accounts/gather_account_report.html:40
 msgid "New found"
 msgstr "新发现"
 
@@ -4272,24 +4273,70 @@ msgstr "正常"
 msgid "No secret"
 msgstr "无密码"
 
-#: accounts/templates/accounts/gather_account_report.html:8
-msgid "New found accounts"
-msgstr "新发现的帐户"
-
 #: accounts/templates/accounts/gather_account_report.html:9
-#: accounts/templates/accounts/gather_account_report.html:19
+msgid "Lost this run"
+msgstr "本次丢失"
+
+#: accounts/templates/accounts/gather_account_report.html:11
 msgid "Lost accounts"
 msgstr "丢失的账号"
 
-#: accounts/templates/accounts/gather_account_report.html:14
+#: accounts/templates/accounts/gather_account_report.html:15
+msgid "Accounts gathered this run"
+msgstr "本次收集"
+
+#: accounts/templates/accounts/gather_account_report.html:19
+#: accounts/templates/accounts/gather_account_report.html:41
+msgid "Rediscovered"
+msgstr "重新发现"
+
+#: accounts/templates/accounts/gather_account_report.html:25
+#: accounts/templates/accounts/gather_account_report.html:33
 #: accounts/templates/accounts/reports/account_results.html:13
 #: assets/templates/assets/connectivity_report.html:14
 msgid "Execution results"
 msgstr "执行结果"
 
-#: accounts/templates/accounts/gather_account_report.html:22
+#: accounts/templates/accounts/gather_account_report.html:28
+msgid "Gathered accounts"
+msgstr "本次收集账号"
+
+#: accounts/templates/accounts/gather_account_report.html:30
+msgid "Account changes"
+msgstr "账号变更"
+
+#: accounts/templates/accounts/gather_account_report.html:43
 msgid "No account changes"
 msgstr "暂无账号变化"
+
+#: accounts/templates/accounts/reports/gathered_accounts.html:7
+msgid "Gathering status"
+msgstr "收集状态"
+
+#: accounts/templates/accounts/reports/gathered_accounts.html:22
+msgid "See the execution log for details"
+msgstr "请查看执行日志"
+
+#: accounts/templates/accounts/reports/gathered_accounts.html:26
+msgid "Account gathering is not supported"
+msgstr "平台不支持账号收集"
+
+#: accounts/templates/accounts/reports/gathered_accounts.html:32
+msgid "No accounts gathered"
+msgstr "未收集到账号"
+
+#: accounts/templates/accounts/reports/gathered_accounts.html:37
+#, python-format
+msgid "Show %(count)s more"
+msgstr "展开其余 %(count)s 个"
+
+#: accounts/templates/accounts/reports/gathered_accounts.html:38
+msgid "Collapse"
+msgstr "收起"
+
+#: accounts/templates/accounts/reports/gathered_accounts.html:47
+msgid "No assets"
+msgstr "暂无资产"
 
 #: accounts/templates/accounts/reports/account_results.html:3
 msgid "Success accounts"
@@ -5433,7 +5480,8 @@ msgstr "账号改密"
 msgid "Verify account credentials"
 msgstr "验证账号凭据"
 
-#: assets/automations/base/manager.py:720
+#: accounts/automations/gather_account/manager.py:351
+#: assets/automations/base/manager.py:758
 #, python-format
 msgid "Targets: %(assets)s asset(s)"
 msgstr "目标：%(assets)s 台资产"
@@ -5453,6 +5501,22 @@ msgstr "凭据验证通过"
 #: assets/automations/base/manager.py:727
 msgid "account information collected"
 msgstr "账号信息收集完成"
+
+#: accounts/automations/gather_account/manager.py:328
+#, python-format
+msgid ""
+"Assets: %(ok_assets)s successful  |  %(fail_assets)s failed  |  "
+"%(error_assets)s unsupported"
+msgstr "资产：成功 %(ok_assets)s  |  失败 %(fail_assets)s  |  不支持 %(error_assets)s"
+
+#: accounts/automations/gather_account/manager.py:331
+#, python-format
+msgid ""
+"Accounts: %(gathered_accounts)s gathered  |  %(new_accounts)s new  |  "
+"%(rediscovered_accounts)s rediscovered  |  %(lost_accounts)s lost this run"
+msgstr ""
+"本次收集 %(gathered_accounts)s 个账号  |  新发现 %(new_accounts)s  |  "
+"重新发现 %(rediscovered_accounts)s  |  本次丢失 %(lost_accounts)s"
 
 #: assets/automations/base/manager.py:728
 msgid "account removed"
