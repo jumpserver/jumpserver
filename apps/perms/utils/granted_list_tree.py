@@ -17,6 +17,8 @@ from .user_perm import UserPermAssetUtil
 class GrantedListTreeQuerySerializer(ListTreeQuerySerializer):
     tree_view = serializers.ChoiceField(choices=('authorization', 'favorites', 'types'))
     tree_parent = serializers.CharField(default='', allow_blank=True, max_length=64)
+    tree_target = serializers.ChoiceField(choices=('node', 'asset', 'all'), default='all')
+    tree_counts = serializers.BooleanField(default=True)
 
     def validate_tree_parent(self, value: str) -> str:
         if value in ('', FAVORITE_ROOT_ID, PermNode.UNGROUPED_NODE_KEY):

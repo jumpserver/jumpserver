@@ -10,6 +10,7 @@ from rest_framework.generics import get_object_or_404
 
 from assets.const import AllTypes
 from assets.models import Asset, Node
+from common.tree import TREE_SEARCH_LIMIT
 from orgs.utils import current_org
 from .category_tree import _category_platform_targets
 from .node_asset_tree import _serialize_search_asset, _serialize_search_node, search_node_asset_tree
@@ -40,6 +41,9 @@ class ListTreeQuerySerializer(serializers.Serializer):
     )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if attrs['tree_search']:
+            requested = attrs['tree_limit'] if 'tree_limit' in self.initial_data else TREE_SEARCH_LIMIT
+            attrs['tree_limit'] = min(requested, TREE_SEARCH_LIMIT)
         user_tree = attrs['tree_view'] == 'users'
         displays = ('groups', 'users', 'all') if user_tree else ('nodes', 'assets', 'all')
         if attrs['tree_display'] not in displays:
@@ -126,7 +130,7 @@ class FilteredListTree:
             for node in nodes if totals[str(node['id'])]
         ]
         if self.options['tree_search']:
-            rows = CategoryTreeApi.filter_tree_nodes(rows, self.options['tree_search'])
+            rows = CategoryTreeApi.filter_tree_nodes(rows, self.options['tree_search'], self.limit)
         return {'results': rows}
 
     def _rollup_page(self, parent: Node | None, counts: TreeCounts) -> tuple[dict[str, int], set[str]]:

@@ -10,6 +10,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.db import connections, transaction
 from django.db.models import CharField, Count, Exists, F, FilteredRelation, OuterRef, Q, QuerySet, Subquery
+from django.db.models.fields.tuple_lookups import Tuple, TupleIn
 from django.db.models.functions import Cast
 from django.utils import timezone
 
@@ -36,6 +37,11 @@ MAX_CACHED_PATHS = 4096
 # to cardinality estimates after bulk permission changes.
 MYSQL_LARGE_GRANT_THRESHOLD = 1000
 MYSQL_SMALL_DIRECT_SET = 4096
+
+
+def _global_scope() -> bool:
+    org = get_current_org()
+    return org is None or org.is_root()
 
 
 @contextmanager
@@ -86,9 +92,12 @@ class AssetPermissionPermAssetUtil:
 
     def get_perm_nodes(self) -> QuerySet[Node]:
         """ 获取所有授权节点 """
-        node_ids = AssetPermission.nodes.through.objects.filter(
-            assetpermission_id__in=self.perm_ids
-        ).values('node_id').distinct()
+        links = AssetPermission.nodes.through.objects.filter(assetpermission_id__in=self.perm_ids)
+        if _global_scope():
+            # A global query must not promote a stale foreign root link to
+            # a grant on the entire other organization.
+            links = links.filter(assetpermission__org_id=F('node__org_id'))
+        node_ids = links.values('node_id').distinct()
         # A few direct-only grants need no lookup in the node inventory.
         # Keep a subquery for large grants instead of expanding unbounded INs.
         if len(self.perm_ids) <= SUBTREE_QUERY_KEY_LIMIT:
@@ -165,9 +174,10 @@ class AssetPermissionPermAssetUtil:
     def direct_asset_grants(self) -> QuerySet:
         # IN/EXISTS already have set semantics. An explicit DISTINCT inside
         # the subquery can force a roll-up over every grant for a single leaf.
-        return AssetPermission.assets.through.objects.filter(
-            assetpermission_id__in=self.perm_ids
-        ).values('asset_id')
+        links = AssetPermission.assets.through.objects.filter(assetpermission_id__in=self.perm_ids)
+        if _global_scope():
+            links = links.filter(assetpermission__org_id=F('asset__org_id'))
+        return links.values('asset_id')
 
     @timeit
     def get_direct_assets(self):
@@ -189,6 +199,14 @@ class AssetPermissionPermAssetUtil:
         selected = set(ids.iterator(chunk_size=5000))
         return selected if len(selected) <= limit else None
 
+    @staticmethod
+    def asset_mounts() -> QuerySet:
+        """Keep the same organization boundary for global pages and tree totals."""
+        links = Asset.nodes.through.objects.order_by()
+        if _global_scope():
+            links = links.filter(node__org_id=F('asset__org_id'))
+        return links
+
     def get_list_assets(self, *, for_page: bool = False) -> QuerySet[Asset]:
         """Return each permitted asset once without joining wide inventory rows."""
         # Node keys are cached separately and can outlive the last permission.
@@ -199,9 +217,8 @@ class AssetPermissionPermAssetUtil:
         if self.is_current_org_root_fully_granted():
             return assets
 
-        direct = AssetPermission.assets.through.objects.filter(assetpermission_id__in=self.perm_ids)
         if not self.direct_node_keys:
-            return assets.filter(pk__in=direct.values('asset_id'))
+            return assets.filter(pk__in=self.direct_asset_grants)
 
         keys = self.direct_node_keys
         full_orgs = Q()
@@ -218,15 +235,26 @@ class AssetPermissionPermAssetUtil:
         else:
             node_ids = list(self.get_descendant_nodes(keys).values_list('pk', flat=True))
         memberships = Asset.nodes.through.objects.filter(node_id__in=node_ids)
+        direct = AssetPermission.assets.through.objects.filter(assetpermission_id__in=self.perm_ids)
         if for_page and connections[assets.db].vendor == 'postgresql':
             # Pagination needs the exact size of the whole result. Let PostgreSQL
             # join two narrow streams of IDs once, without probing every asset.
-            permitted = memberships.values('asset_id').union(direct.values('asset_id'))
+            if not _global_scope():
+                permitted = memberships.values('asset_id').union(direct.values('asset_id'))
+                return assets.filter(pk__in=permitted)
+            # Compare the grant owner to the outer asset, without joining
+            # the entire inventory again for each source of permissions.
+            pairs = memberships.values('asset_id', 'node__org_id').union(
+                direct.values('asset_id', 'assetpermission__org_id')
+            )
             if full_orgs:
-                permitted = permitted.union(assets.filter(full_orgs).values('pk'))
-            return assets.filter(pk__in=permitted)
+                pairs = pairs.union(assets.filter(full_orgs).values('pk', 'org_id'))
+            return assets.filter(TupleIn(Tuple('pk', 'org_id'), Subquery(pairs)))
         # Correlate both routes to the outer asset to avoid a full membership
         # scan per favorite when hash memory is exhausted.
+        if _global_scope():
+            memberships = memberships.filter(node__org_id=OuterRef('org_id'))
+            direct = direct.filter(assetpermission__org_id=OuterRef('org_id'))
         return assets.filter(
             full_orgs | Exists(memberships.filter(asset_id=OuterRef('pk'))) |
             Exists(direct.filter(asset_id=OuterRef('pk')))
@@ -560,7 +588,16 @@ class UserPermNodeUtil:
             if sparse is not None:
                 direct = sparse
                 probe_by_node = False
-        related = Asset.nodes.through.objects.filter(node_id=OuterRef('pk'), asset_id__in=direct)
+        related = Asset.nodes.through.objects.filter(node_id=OuterRef('pk'))
+        if _global_scope() and connections[nodes.db].vendor == 'postgresql':
+            # The direct grant query already checks the asset's owner.
+            # Compare it to the outer node without a second asset join.
+            pairs = self.asset_util.direct_asset_grants.values('asset_id', 'asset__org_id')
+            related = related.filter(TupleIn(Tuple('asset_id', OuterRef('org_id')), Subquery(pairs)))
+        else:
+            related = related.filter(asset_id__in=direct)
+            if _global_scope():
+                related = related.filter(asset__org_id=OuterRef('org_id'))
         if probe_by_node:
             # Stop at the first authorized mount per node. An EXISTS semijoin
             # may instead visit every mount in every organization.
@@ -663,19 +700,24 @@ class UserPermNodeUtil:
             children = self._visible_children(key, mode)
         return nodes.filter(key__in=children)
 
-    @timeit
-    def get_whole_tree_nodes(
-        self, with_special: bool = True, *, include_favorites: bool = True,
-    ) -> list[PermNode]:
+    def visible_nodes(self) -> QuerySet[PermNode]:
+        """Real nodes visible in this user's tree, before display or search limits."""
+        if not self.asset_util.perm_ids:
+            return PermNode.objects.none()
+        if self.asset_util.is_current_org_root_fully_granted():
+            return PermNode.objects.all()
         query = Q(key__in=self.visible_ancestor_keys)
         if len(self.asset_util.direct_node_keys) > SUBTREE_QUERY_KEY_LIMIT:
             query |= Q(pk__in=self.asset_util.get_descendant_nodes().values('pk'))
         else:
             query |= _descendant_filter(self.asset_util.direct_node_keys)
-        real_nodes = list(
-            PermNode.objects.filter(query).only(*self.node_only_fields)
-            if query else PermNode.objects.none()
-        )
+        return PermNode.objects.filter(query) if query else PermNode.objects.none()
+
+    @timeit
+    def get_whole_tree_nodes(
+        self, with_special: bool = True, *, include_favorites: bool = True,
+    ) -> list[PermNode]:
+        real_nodes = list(self.visible_nodes().only(*self.node_only_fields))
         nodes = []
         if with_special:
             nodes.extend(self.get_special_nodes(include_favorites=include_favorites))

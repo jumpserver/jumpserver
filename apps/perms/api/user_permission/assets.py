@@ -13,6 +13,7 @@ from rest_framework.serializers import ListSerializer
 
 from assets.models import Asset, FavoriteAsset, FavoriteFolder, MyAsset, Node, Protocol
 from common.api.mixin import ExtraFilterFieldsMixin
+from common.drf.filters import SearchFilter
 from common.utils import get_logger, lazyproperty, is_uuid
 from orgs.utils import tmp_to_root_org
 from perms import serializers
@@ -23,6 +24,7 @@ from perms.utils import UserPermAssetUtil, PermAssetDetailUtil
 from perms.utils.granted_list_tree import (
     GrantedListTreeQuerySerializer, favorite_list_tree, granted_list_tree,
 )
+from perms.utils.granted_tree_search import search_granted_tree
 from .mixin import SelfOrPKUserMixin
 
 __all__ = [
@@ -158,10 +160,10 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
             self.request.query_params.get(k) for k in ('q', 'search', 'search__icontains_any', 'search__icontains_all')
         )
 
-    def with_search_values(self, assets: QuerySet[Asset]) -> QuerySet[Asset]:
+    def with_search_values(self, assets: QuerySet[Asset], *, tree_search: bool = False) -> QuerySet[Asset]:
         # A user has at most one MyAsset row per asset. Use scalar aliases so
         # SearchFilter does not rebuild the wide list query to deduplicate it.
-        if self.has_search:
+        if self.has_search or tree_search:
             assets = assets.alias(
                 custom_name=F('user_custom__name'), custom_comment=F('user_custom__comment'),
             )
@@ -231,6 +233,13 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
         return response
 
 
+class TreeAssetSearchFilter(SearchFilter):
+    """Use the asset list's search syntax independently of its current filters."""
+
+    def get_search_condition_groups(self, request: Request) -> list[tuple[str, bool, bool]]:
+        return [(request.query_params['tree_search'], False, True)]
+
+
 class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
     _tree_search_limit = 1000
 
@@ -249,6 +258,9 @@ class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
             # The tree applies grants to each specific node membership. Applying
             # the flat list's asset grants as well repeats both permission joins.
             assets = Asset.objects.order_by() if util.perm_ids else Asset.objects.none()
+        elif view == 'favorites' and options['tree_search']:
+            saved = FavoriteAsset.objects.filter(user=util.user).order_by().values('asset_id')
+            assets = util.get_list_assets(for_page=True).filter(is_active=True, pk__in=saved)
         elif view == 'favorites':
             # favorite_list_tree joins the owner's favorites after filtering.
             assets = util.favorite_candidates
@@ -257,6 +269,20 @@ class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
         assets = self.with_user_values(assets)
         assets = self.with_search_values(assets)
         matched = self.filter_queryset(assets)
+        if options['tree_search'] and view in ('authorization', 'favorites'):
+            # Without list filters even an empty, explicitly granted node is visible.
+            filtered = matched if matched.query.where != assets.query.where else None
+            hits = Asset.objects.none()
+            if options['tree_target'] != 'node':
+                allowed = matched if view == 'favorites' else util.get_list_assets(for_page=True)
+                if view == 'authorization' and filtered is not None:
+                    allowed = allowed.filter(pk__in=filtered.order_by().values('pk'))
+                if view == 'authorization':
+                    allowed = self.with_user_values(allowed)
+                allowed = self.with_search_values(allowed, tree_search=True)
+                hits = TreeAssetSearchFilter().filter_queryset(request, allowed, self)
+            result = search_granted_tree(util, options, hits, matched, filtered is not None)
+            return Response({'tree_view': view, **result})
         if self.has_search and view == 'authorization':
             # A selective search can use the asset index on the through table
             # instead of repeating text comparisons for every mount.

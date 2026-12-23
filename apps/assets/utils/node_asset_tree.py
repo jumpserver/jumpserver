@@ -5,12 +5,12 @@ from uuid import UUID
 
 from django.db.models import Q, QuerySet
 
+from common.tree import TREE_SEARCH_LIMIT
 from ..models import Asset, Node
 from .node import _compute_nodes_assets_amount, get_nodes_realtime_assets_amount, metric_node_batches
 
 
 MAX_SEARCH_ASSET_RELATIONS = 5000
-MAX_ASSET_SEARCH_RESULTS = 100
 MAX_SEARCH_TREE_ROWS = 5000
 
 
@@ -154,8 +154,8 @@ def _search_nodes(
     matches = matches.filter(value__icontains=search)
     matched_nodes = list(matches.order_by('key')[:limit + 1])
     matches_truncated = len(matched_nodes) > limit
-    matched_count = len(matched_nodes)
     matched_nodes = matched_nodes[:limit]
+    matched_count = len(matched_nodes)
     matched_nodes, ancestor_keys, tree_budget_truncated = (
         _select_nodes_within_tree_budget(
             matched_nodes, max_tree_rows=max_tree_rows,
@@ -209,8 +209,8 @@ def _search_assets(
         .order_by('name', 'address', 'id')[:limit + 1]
     )
     matches_truncated = len(assets) > limit
-    matched_count = len(assets)
     assets = assets[:limit]
+    matched_count = len(assets)
 
     if not include_ancestors:
         tree = [
@@ -341,18 +341,19 @@ def search_node_asset_tree(
         *, nodes: QuerySet[Node] | None = None, assets: QuerySet[Asset] | None = None,
 ) -> dict[str, Any]:
     """Search nodes/assets and return only their complete tree paths."""
+    limit = min(limit, TREE_SEARCH_LIMIT)
     if target == 'node':
         return _search_nodes(search, limit, candidates=nodes)
     if target == 'asset':
         return _search_assets(
-            search, min(limit, MAX_ASSET_SEARCH_RESULTS),
+            search, limit,
             include_ancestors=include_ancestors, candidates=assets,
         )
     if target != 'all':
         raise ValueError(f'Unsupported node asset tree search target: {target}')
 
     # Bound the complete mixed response to the same budget as a single-target
-    # search. Each half still has an independent match limit of at most 1000.
+    # search. Each half has an independent match limit.
     node_budget = MAX_SEARCH_TREE_ROWS // 2
     node_result = _search_nodes(
         search, limit, max_tree_rows=node_budget, candidates=nodes,

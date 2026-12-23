@@ -42,7 +42,7 @@ def _uuid_values(values: Iterable[str | UUID]) -> list[UUID]:
 def _direct_memberships(util: UserPermAssetUtil, node_ids: list[UUID]) -> Iterator[tuple[str, str]]:
     # Filter the through table by node_id. Filtering the joined key here
     # can cause a new node range scan for every direct grant on MySQL.
-    links = Asset.nodes.through.objects.order_by()
+    links = util.asset_mounts()
     asset_id = Cast('asset_id', CharField(max_length=36))
     postgres = connections[links.db].vendor == 'postgresql'
     direct = util.direct_asset_ids
@@ -80,7 +80,7 @@ def _permitted_memberships(
         yield from _direct_memberships(util, [covered[key][0] for key in remaining])
 
     asset_id = Cast('asset_id', CharField(max_length=36))
-    granted_links = Asset.nodes.through.objects.order_by().filter(node_id__in=[covered[k][0] for k in granted])
+    granted_links = util.asset_mounts().filter(node_id__in=[covered[k][0] for k in granted])
     pairs = granted_links.values_list(asset_id, 'node__key')
     if connections[pairs.db].vendor == 'postgresql':
         yield from projected_pairs(pairs)
@@ -111,7 +111,7 @@ def _subtree_counts(
         # if it holds the entire inventory. Only direct grants can make an
         # asset visible on a leaf without a node grant.
         key, (node_id, _) = next(iter(covered.items()))
-        links = Asset.nodes.through.objects.filter(node_id=node_id)
+        links = util.asset_mounts().filter(node_id=node_id)
         if key in granted_roots:
             total = links.count()
         elif direct:
