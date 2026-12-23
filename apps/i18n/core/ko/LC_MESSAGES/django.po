@@ -24683,3 +24683,235 @@ msgstr "{resource} \"{name}\"의 버전 {version}이(가) 없습니다"
 #: ops/revisions.py
 msgid "{resource} \"{name}\" has no published revision"
 msgstr "{resource} \"{name}\"에 게시된 버전이 없습니다"
+
+#: ops/credentials.py
+msgid "Add at least one field"
+msgstr "필드를 하나 이상 추가하세요"
+
+#: ops/credentials.py
+msgid "Variable set"
+msgstr "변수 세트"
+
+#: ops/credentials.py
+msgid "Credential"
+msgstr "자격 증명"
+
+#: ops/credentials.py
+msgid "A user name and password, or an SSH private key with an optional passphrase"
+msgstr "사용자 이름과 비밀번호 또는 SSH 개인 키(암호 문구 선택)"
+
+#: ops/credentials.py
+msgid "A token for HTTP APIs, with the name of the header that carries it"
+msgstr "HTTP API용 토큰과 이를 전달하는 헤더 이름"
+
+#: ops/credentials.py
+msgid "Lets playbooks read files encrypted with ansible-vault; set a vault ID to use several"
+msgstr "Playbook이 ansible-vault로 암호화된 파일을 읽을 수 있게 합니다. 여러 개를 쓰려면 Vault ID를 설정하세요"
+
+#: ops/credentials.py
+msgid "Secret fields of your own, injected as you choose"
+msgstr "직접 정의한 비밀 필드를 원하는 방식으로 주입합니다"
+
+#: ops/credentials.py
+msgid "Enter a password or an SSH private key"
+msgstr "비밀번호 또는 SSH 개인 키를 입력하세요"
+
+#: ops/credentials.py
+msgid "A passphrase needs an SSH private key"
+msgstr "암호 문구에는 SSH 개인 키가 필요합니다"
+
+#: ops/credentials.py
+msgid "File transfers cannot use credentials or variable sets"
+msgstr "파일 전송에는 자격 증명이나 변수 세트를 사용할 수 없습니다"
+
+#: ops/credentials.py
+msgid "Each one can be bound once"
+msgstr "각 항목은 한 번만 연결할 수 있습니다"
+
+#: ops/credentials.py
+msgid "Invalid injectors"
+msgstr "주입 설정이 올바르지 않습니다"
+
+#: ops/credentials.py
+msgid "Invalid variables"
+msgstr "변수가 올바르지 않습니다"
+
+#: ops/credentials.py
+msgid "Vault credentials of one job need different vault IDs"
+msgstr "한 작업의 Vault 자격 증명에는 서로 다른 Vault ID가 필요합니다"
+
+#: ops/credentials.py
+msgid "SSH key passphrase"
+msgstr "SSH 키 암호 문구"
+
+#: ops/credentials.py
+msgid "Header name"
+msgstr "헤더 이름"
+
+#: ops/credentials.py
+msgid "Vault password"
+msgstr "Vault 비밀번호"
+
+#: ops/credentials.py
+msgid "Vault ID"
+msgstr "Vault ID"
+
+#: ops/credentials.py
+msgid "The environment variable {name} cannot be set by a credential"
+msgstr "자격 증명으로 환경 변수 {name}을(를) 설정할 수 없습니다"
+
+#: ops/credentials.py
+msgid "{name} is a variable of JumpServer"
+msgstr "{name}은(는) JumpServer 변수입니다"
+
+#: ops/credentials.py
+msgid "The value is longer than {count} characters"
+msgstr "값이 {count}자를 초과합니다"
+
+#: ops/credentials.py
+msgid "Vault credentials are always used as the vault password"
+msgstr "Vault 자격 증명은 항상 Vault 비밀번호로 사용됩니다"
+
+#: ops/credentials.py
+msgid "{name} is set twice"
+msgstr "{name}이(가) 두 번 설정되었습니다"
+
+#: ops/credentials.py
+msgid "{label} {ids} no longer exists; bind another one to the job and publish it"
+msgstr "{label} {ids}이(가) 더 이상 없습니다. 작업에 다른 항목을 연결하고 게시하세요"
+
+#: ops/credentials.py
+msgid "Unknown injector type: {name}"
+msgstr "알 수 없는 주입 방식: {name}"
+
+#: ops/credentials.py
+msgid "Add at most {count} injectors"
+msgstr "주입 항목은 최대 {count}개까지 추가할 수 있습니다"
+
+#: ops/credentials.py
+msgid "Add at most {count} variables"
+msgstr "변수는 최대 {count}개까지 추가할 수 있습니다"
+
+#: ops/credentials.py
+msgid "Enter the value of the secret {name}"
+msgstr "비밀 {name}의 값을 입력하세요"
+
+#: ops/credentials.py
+msgid "{name} is not in the workspace of the job"
+msgstr "{name}이(가) 작업의 워크스페이스에 없습니다"
+
+#: ops/credentials.py
+msgid "Add at most {count} fields"
+msgstr "필드는 최대 {count}개까지 추가할 수 있습니다"
+
+#: ops/credentials.py
+msgid "{name}: unknown field {field}"
+msgstr "{name}: 알 수 없는 필드 {field}"
+
+#: ops/credentials.py
+msgid "The extra var {name} of credential {credential} is also a parameter or a variable set variable; rename one of them"
+msgstr "자격 증명 {credential}의 추가 변수 {name}이(가) 매개변수 또는 변수 세트 변수와 같습니다. 둘 중 하나의 이름을 바꾸세요"
+
+#: ops/credentials.py
+msgid "Credentials {a} and {b} both set {name}"
+msgstr "자격 증명 {a}와(과) {b}가 모두 {name}을(를) 설정합니다"
+
+#: ops/models/credential.py
+msgid "Git"
+msgstr "Git"
+
+#: ops/models/credential.py
+msgid "HTTP token"
+msgstr "HTTP 토큰"
+
+#: ops/models/credential.py
+msgid "Ansible Vault"
+msgstr "Ansible Vault"
+
+#: ops/models/credential.py
+msgid "Generic"
+msgstr "일반"
+
+#: ops/models/credential.py
+msgid "Kind"
+msgstr "종류"
+
+#: ops/models/credential.py
+msgid "Inputs"
+msgstr "입력"
+
+#: ops/models/credential.py
+msgid "Injectors"
+msgstr "주입 방식"
+
+#: ops/models/credential.py
+msgid "Variables"
+msgstr "변수"
+
+#: ops/models/credential.py
+msgid "Secret values"
+msgstr "비밀 값"
+
+#: ops/serializers/credential.py
+msgid "Used by"
+msgstr "사용처"
+
+#: ops/serializers/credential.py
+msgid "Job templates whose draft binds it (detail only)"
+msgstr "초안에서 이를 연결한 작업 템플릿(상세에서만)"
+
+#: ops/serializers/credential.py
+msgid "Field values; secret fields left empty keep their value. Secret values are never returned"
+msgstr "필드 값입니다. 비밀 필드를 비워 두면 기존 값을 유지합니다. 비밀 값은 반환되지 않습니다"
+
+#: ops/serializers/credential.py
+msgid "Clear fields"
+msgstr "지울 필드"
+
+#: ops/serializers/credential.py
+msgid "Fields to remove"
+msgstr "제거할 필드"
+
+#: ops/serializers/credential.py
+msgid "How runs receive the inputs: env, extra_vars, file_env, file_extra_vars, each {name: field}"
+msgstr "실행 시 입력을 받는 방식: env, extra_vars, file_env, file_extra_vars, 각각 {이름: 필드}"
+
+#: ops/serializers/credential.py
+msgid "Ordered [{name, value, secret}]; secret values are never returned, and left empty they keep their value"
+msgstr "순서가 있는 [{name, value, secret}]입니다. 비밀 값은 반환되지 않으며 비워 두면 기존 값을 유지합니다"
+
+#: ops/serializers/credential.py
+msgid "The kind of a credential cannot change"
+msgstr "자격 증명의 종류는 변경할 수 없습니다"
+
+#: ops/api/credential.py
+msgid "{name} (used by {jobs})"
+msgstr "{name}({jobs}에서 사용 중)"
+
+#: ops/api/credential.py
+msgid "Remove these from the jobs that use them first: {names}"
+msgstr "먼저 이를 사용하는 작업에서 제거하세요: {names}"
+
+#: ops/serializers/job.py
+msgid "Variable sets"
+msgstr "변수 세트"
+
+#: ops/serializers/job.py
+msgid "Variable sets of the workspace, in order; later ones win"
+msgstr "워크스페이스의 변수 세트(순서대로, 뒤의 것이 우선)"
+
+#: ops/serializers/job.py
+msgid "Credentials"
+msgstr "자격 증명"
+
+#: ops/serializers/job.py
+msgid "Variables of variable sets"
+msgstr "변수 세트의 변수"
+
+#: ops/serializers/job.py
+msgid "The variables the bound variable sets provide, and which set wins (detail only)"
+msgstr "연결된 변수 세트가 제공하는 변수와 우선하는 세트(상세에서만)"
+
+#: ops/models/job.py
+msgid "Bindings"
+msgstr "연결 항목"

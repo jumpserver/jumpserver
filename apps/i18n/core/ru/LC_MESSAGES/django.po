@@ -25280,3 +25280,235 @@ msgstr "Версия {version} ({resource} «{name}») не существует
 #: ops/revisions.py
 msgid "{resource} \"{name}\" has no published revision"
 msgstr "У {resource} «{name}» нет опубликованной версии"
+
+#: ops/credentials.py
+msgid "Add at least one field"
+msgstr "Добавьте хотя бы одно поле"
+
+#: ops/credentials.py
+msgid "Variable set"
+msgstr "Набор переменных"
+
+#: ops/credentials.py
+msgid "Credential"
+msgstr "Учетные данные"
+
+#: ops/credentials.py
+msgid "A user name and password, or an SSH private key with an optional passphrase"
+msgstr "Имя пользователя и пароль или закрытый ключ SSH с необязательной парольной фразой"
+
+#: ops/credentials.py
+msgid "A token for HTTP APIs, with the name of the header that carries it"
+msgstr "Токен для HTTP API и имя заголовка, в котором он передается"
+
+#: ops/credentials.py
+msgid "Lets playbooks read files encrypted with ansible-vault; set a vault ID to use several"
+msgstr "Позволяет плейбукам читать файлы, зашифрованные ansible-vault; чтобы использовать несколько, задайте Vault ID"
+
+#: ops/credentials.py
+msgid "Secret fields of your own, injected as you choose"
+msgstr "Собственные секретные поля, внедряемые выбранным способом"
+
+#: ops/credentials.py
+msgid "Enter a password or an SSH private key"
+msgstr "Введите пароль или закрытый ключ SSH"
+
+#: ops/credentials.py
+msgid "A passphrase needs an SSH private key"
+msgstr "Для парольной фразы нужен закрытый ключ SSH"
+
+#: ops/credentials.py
+msgid "File transfers cannot use credentials or variable sets"
+msgstr "Передача файлов не может использовать учетные данные или наборы переменных"
+
+#: ops/credentials.py
+msgid "Each one can be bound once"
+msgstr "Каждый можно привязать только один раз"
+
+#: ops/credentials.py
+msgid "Invalid injectors"
+msgstr "Недопустимые способы внедрения"
+
+#: ops/credentials.py
+msgid "Invalid variables"
+msgstr "Недопустимые переменные"
+
+#: ops/credentials.py
+msgid "Vault credentials of one job need different vault IDs"
+msgstr "Учетным данным Vault одного задания нужны разные Vault ID"
+
+#: ops/credentials.py
+msgid "SSH key passphrase"
+msgstr "Парольная фраза ключа SSH"
+
+#: ops/credentials.py
+msgid "Header name"
+msgstr "Имя заголовка"
+
+#: ops/credentials.py
+msgid "Vault password"
+msgstr "Пароль Vault"
+
+#: ops/credentials.py
+msgid "Vault ID"
+msgstr "Vault ID"
+
+#: ops/credentials.py
+msgid "The environment variable {name} cannot be set by a credential"
+msgstr "Учетные данные не могут задавать переменную окружения {name}"
+
+#: ops/credentials.py
+msgid "{name} is a variable of JumpServer"
+msgstr "{name} — переменная JumpServer"
+
+#: ops/credentials.py
+msgid "The value is longer than {count} characters"
+msgstr "Значение длиннее {count} символов"
+
+#: ops/credentials.py
+msgid "Vault credentials are always used as the vault password"
+msgstr "Учетные данные Vault всегда используются как пароль Vault"
+
+#: ops/credentials.py
+msgid "{name} is set twice"
+msgstr "{name} задано дважды"
+
+#: ops/credentials.py
+msgid "{label} {ids} no longer exists; bind another one to the job and publish it"
+msgstr "{label} {ids} больше не существует; привяжите к заданию другой и опубликуйте его"
+
+#: ops/credentials.py
+msgid "Unknown injector type: {name}"
+msgstr "Неизвестный способ внедрения: {name}"
+
+#: ops/credentials.py
+msgid "Add at most {count} injectors"
+msgstr "Добавьте не более {count} способов внедрения"
+
+#: ops/credentials.py
+msgid "Add at most {count} variables"
+msgstr "Добавьте не более {count} переменных"
+
+#: ops/credentials.py
+msgid "Enter the value of the secret {name}"
+msgstr "Введите значение секрета {name}"
+
+#: ops/credentials.py
+msgid "{name} is not in the workspace of the job"
+msgstr "{name} не находится в рабочем пространстве задания"
+
+#: ops/credentials.py
+msgid "Add at most {count} fields"
+msgstr "Добавьте не более {count} полей"
+
+#: ops/credentials.py
+msgid "{name}: unknown field {field}"
+msgstr "{name}: неизвестное поле {field}"
+
+#: ops/credentials.py
+msgid "The extra var {name} of credential {credential} is also a parameter or a variable set variable; rename one of them"
+msgstr "Дополнительная переменная {name} учетных данных {credential} совпадает с параметром или переменной набора; переименуйте одну из них"
+
+#: ops/credentials.py
+msgid "Credentials {a} and {b} both set {name}"
+msgstr "Учетные данные {a} и {b} обе задают {name}"
+
+#: ops/models/credential.py
+msgid "Git"
+msgstr "Git"
+
+#: ops/models/credential.py
+msgid "HTTP token"
+msgstr "HTTP-токен"
+
+#: ops/models/credential.py
+msgid "Ansible Vault"
+msgstr "Ansible Vault"
+
+#: ops/models/credential.py
+msgid "Generic"
+msgstr "Общие"
+
+#: ops/models/credential.py
+msgid "Kind"
+msgstr "Тип"
+
+#: ops/models/credential.py
+msgid "Inputs"
+msgstr "Входные данные"
+
+#: ops/models/credential.py
+msgid "Injectors"
+msgstr "Способы внедрения"
+
+#: ops/models/credential.py
+msgid "Variables"
+msgstr "Переменные"
+
+#: ops/models/credential.py
+msgid "Secret values"
+msgstr "Секретные значения"
+
+#: ops/serializers/credential.py
+msgid "Used by"
+msgstr "Используется в"
+
+#: ops/serializers/credential.py
+msgid "Job templates whose draft binds it (detail only)"
+msgstr "Шаблоны заданий, черновик которых его привязывает (только в подробностях)"
+
+#: ops/serializers/credential.py
+msgid "Field values; secret fields left empty keep their value. Secret values are never returned"
+msgstr "Значения полей; пустые секретные поля сохраняют значение. Секретные значения никогда не возвращаются"
+
+#: ops/serializers/credential.py
+msgid "Clear fields"
+msgstr "Очистить поля"
+
+#: ops/serializers/credential.py
+msgid "Fields to remove"
+msgstr "Поля для удаления"
+
+#: ops/serializers/credential.py
+msgid "How runs receive the inputs: env, extra_vars, file_env, file_extra_vars, each {name: field}"
+msgstr "Как запуски получают входные данные: env, extra_vars, file_env, file_extra_vars, каждое {имя: поле}"
+
+#: ops/serializers/credential.py
+msgid "Ordered [{name, value, secret}]; secret values are never returned, and left empty they keep their value"
+msgstr "Упорядоченный список [{name, value, secret}]; секретные значения не возвращаются, а пустые сохраняют прежнее значение"
+
+#: ops/serializers/credential.py
+msgid "The kind of a credential cannot change"
+msgstr "Тип учетных данных нельзя изменить"
+
+#: ops/api/credential.py
+msgid "{name} (used by {jobs})"
+msgstr "{name} (используется в {jobs})"
+
+#: ops/api/credential.py
+msgid "Remove these from the jobs that use them first: {names}"
+msgstr "Сначала уберите их из заданий, которые их используют: {names}"
+
+#: ops/serializers/job.py
+msgid "Variable sets"
+msgstr "Наборы переменных"
+
+#: ops/serializers/job.py
+msgid "Variable sets of the workspace, in order; later ones win"
+msgstr "Наборы переменных рабочего пространства по порядку; последующие имеют приоритет"
+
+#: ops/serializers/job.py
+msgid "Credentials"
+msgstr "Учетные данные"
+
+#: ops/serializers/job.py
+msgid "Variables of variable sets"
+msgstr "Переменные наборов"
+
+#: ops/serializers/job.py
+msgid "The variables the bound variable sets provide, and which set wins (detail only)"
+msgstr "Переменные из привязанных наборов и какой набор имеет приоритет (только в подробностях)"
+
+#: ops/models/job.py
+msgid "Bindings"
+msgstr "Привязки"

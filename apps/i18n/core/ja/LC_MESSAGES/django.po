@@ -24929,3 +24929,235 @@ msgstr "{resource}「{name}」のバージョン {version} は存在しません
 #: ops/revisions.py
 msgid "{resource} \"{name}\" has no published revision"
 msgstr "{resource}「{name}」には公開済みのバージョンがありません"
+
+#: ops/credentials.py
+msgid "Add at least one field"
+msgstr "フィールドを 1 つ以上追加してください"
+
+#: ops/credentials.py
+msgid "Variable set"
+msgstr "変数セット"
+
+#: ops/credentials.py
+msgid "Credential"
+msgstr "認証情報"
+
+#: ops/credentials.py
+msgid "A user name and password, or an SSH private key with an optional passphrase"
+msgstr "ユーザー名とパスワード、または SSH 秘密鍵（パスフレーズは任意）"
+
+#: ops/credentials.py
+msgid "A token for HTTP APIs, with the name of the header that carries it"
+msgstr "HTTP API 用のトークンと、それを送るヘッダー名"
+
+#: ops/credentials.py
+msgid "Lets playbooks read files encrypted with ansible-vault; set a vault ID to use several"
+msgstr "Playbook が ansible-vault で暗号化されたファイルを読めるようにします。複数使う場合は Vault ID を設定してください"
+
+#: ops/credentials.py
+msgid "Secret fields of your own, injected as you choose"
+msgstr "独自の秘密フィールドを、選んだ方法で注入します"
+
+#: ops/credentials.py
+msgid "Enter a password or an SSH private key"
+msgstr "パスワードまたは SSH 秘密鍵を入力してください"
+
+#: ops/credentials.py
+msgid "A passphrase needs an SSH private key"
+msgstr "パスフレーズには SSH 秘密鍵が必要です"
+
+#: ops/credentials.py
+msgid "File transfers cannot use credentials or variable sets"
+msgstr "ファイル転送では認証情報や変数セットを使用できません"
+
+#: ops/credentials.py
+msgid "Each one can be bound once"
+msgstr "それぞれ 1 回だけ割り当てられます"
+
+#: ops/credentials.py
+msgid "Invalid injectors"
+msgstr "注入設定が無効です"
+
+#: ops/credentials.py
+msgid "Invalid variables"
+msgstr "変数が無効です"
+
+#: ops/credentials.py
+msgid "Vault credentials of one job need different vault IDs"
+msgstr "同じジョブの Vault 認証情報には異なる Vault ID が必要です"
+
+#: ops/credentials.py
+msgid "SSH key passphrase"
+msgstr "SSH 鍵のパスフレーズ"
+
+#: ops/credentials.py
+msgid "Header name"
+msgstr "ヘッダー名"
+
+#: ops/credentials.py
+msgid "Vault password"
+msgstr "Vault パスワード"
+
+#: ops/credentials.py
+msgid "Vault ID"
+msgstr "Vault ID"
+
+#: ops/credentials.py
+msgid "The environment variable {name} cannot be set by a credential"
+msgstr "認証情報で環境変数 {name} は設定できません"
+
+#: ops/credentials.py
+msgid "{name} is a variable of JumpServer"
+msgstr "{name} は JumpServer の変数です"
+
+#: ops/credentials.py
+msgid "The value is longer than {count} characters"
+msgstr "値が {count} 文字を超えています"
+
+#: ops/credentials.py
+msgid "Vault credentials are always used as the vault password"
+msgstr "Vault 認証情報は常に Vault パスワードとして使われます"
+
+#: ops/credentials.py
+msgid "{name} is set twice"
+msgstr "{name} が 2 回設定されています"
+
+#: ops/credentials.py
+msgid "{label} {ids} no longer exists; bind another one to the job and publish it"
+msgstr "{label} {ids} は存在しません。ジョブに別のものを割り当てて公開してください"
+
+#: ops/credentials.py
+msgid "Unknown injector type: {name}"
+msgstr "不明な注入方式: {name}"
+
+#: ops/credentials.py
+msgid "Add at most {count} injectors"
+msgstr "注入は最大 {count} 個までです"
+
+#: ops/credentials.py
+msgid "Add at most {count} variables"
+msgstr "変数は最大 {count} 個までです"
+
+#: ops/credentials.py
+msgid "Enter the value of the secret {name}"
+msgstr "秘密 {name} の値を入力してください"
+
+#: ops/credentials.py
+msgid "{name} is not in the workspace of the job"
+msgstr "{name} はジョブのワークスペースにありません"
+
+#: ops/credentials.py
+msgid "Add at most {count} fields"
+msgstr "フィールドは最大 {count} 個までです"
+
+#: ops/credentials.py
+msgid "{name}: unknown field {field}"
+msgstr "{name}: 不明なフィールド {field}"
+
+#: ops/credentials.py
+msgid "The extra var {name} of credential {credential} is also a parameter or a variable set variable; rename one of them"
+msgstr "認証情報 {credential} の追加変数 {name} がパラメーターまたは変数セットの変数と重複しています。どちらかの名前を変更してください"
+
+#: ops/credentials.py
+msgid "Credentials {a} and {b} both set {name}"
+msgstr "認証情報 {a} と {b} の両方が {name} を設定しています"
+
+#: ops/models/credential.py
+msgid "Git"
+msgstr "Git"
+
+#: ops/models/credential.py
+msgid "HTTP token"
+msgstr "HTTP トークン"
+
+#: ops/models/credential.py
+msgid "Ansible Vault"
+msgstr "Ansible Vault"
+
+#: ops/models/credential.py
+msgid "Generic"
+msgstr "汎用"
+
+#: ops/models/credential.py
+msgid "Kind"
+msgstr "種類"
+
+#: ops/models/credential.py
+msgid "Inputs"
+msgstr "入力"
+
+#: ops/models/credential.py
+msgid "Injectors"
+msgstr "注入方式"
+
+#: ops/models/credential.py
+msgid "Variables"
+msgstr "変数"
+
+#: ops/models/credential.py
+msgid "Secret values"
+msgstr "秘密の値"
+
+#: ops/serializers/credential.py
+msgid "Used by"
+msgstr "使用元"
+
+#: ops/serializers/credential.py
+msgid "Job templates whose draft binds it (detail only)"
+msgstr "下書きでこれを割り当てているジョブテンプレート（詳細のみ）"
+
+#: ops/serializers/credential.py
+msgid "Field values; secret fields left empty keep their value. Secret values are never returned"
+msgstr "フィールドの値。秘密フィールドを空にすると元の値を保持します。秘密の値は返されません"
+
+#: ops/serializers/credential.py
+msgid "Clear fields"
+msgstr "クリアするフィールド"
+
+#: ops/serializers/credential.py
+msgid "Fields to remove"
+msgstr "削除するフィールド"
+
+#: ops/serializers/credential.py
+msgid "How runs receive the inputs: env, extra_vars, file_env, file_extra_vars, each {name: field}"
+msgstr "実行時に入力を受け取る方法: env、extra_vars、file_env、file_extra_vars（それぞれ {名前: フィールド}）"
+
+#: ops/serializers/credential.py
+msgid "Ordered [{name, value, secret}]; secret values are never returned, and left empty they keep their value"
+msgstr "順序付きの [{name, value, secret}]。秘密の値は返されず、空にすると元の値を保持します"
+
+#: ops/serializers/credential.py
+msgid "The kind of a credential cannot change"
+msgstr "認証情報の種類は変更できません"
+
+#: ops/api/credential.py
+msgid "{name} (used by {jobs})"
+msgstr "{name}（{jobs} が使用中）"
+
+#: ops/api/credential.py
+msgid "Remove these from the jobs that use them first: {names}"
+msgstr "先にこれらを使用しているジョブから外してください: {names}"
+
+#: ops/serializers/job.py
+msgid "Variable sets"
+msgstr "変数セット"
+
+#: ops/serializers/job.py
+msgid "Variable sets of the workspace, in order; later ones win"
+msgstr "ワークスペースの変数セット（順序あり、後のものが優先）"
+
+#: ops/serializers/job.py
+msgid "Credentials"
+msgstr "認証情報"
+
+#: ops/serializers/job.py
+msgid "Variables of variable sets"
+msgstr "変数セットの変数"
+
+#: ops/serializers/job.py
+msgid "The variables the bound variable sets provide, and which set wins (detail only)"
+msgstr "割り当てた変数セットが提供する変数と、優先されるセット（詳細のみ）"
+
+#: ops/models/job.py
+msgid "Bindings"
+msgstr "割り当て"

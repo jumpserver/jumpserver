@@ -24236,3 +24236,235 @@ msgstr "{resource}「{name}」的版本 {version} 不存在"
 #: ops/revisions.py
 msgid "{resource} \"{name}\" has no published revision"
 msgstr "{resource}「{name}」沒有已發佈的版本"
+
+#: ops/credentials.py
+msgid "Add at least one field"
+msgstr "至少新增一個欄位"
+
+#: ops/credentials.py
+msgid "Variable set"
+msgstr "變數組"
+
+#: ops/credentials.py
+msgid "Credential"
+msgstr "憑據"
+
+#: ops/credentials.py
+msgid "A user name and password, or an SSH private key with an optional passphrase"
+msgstr "使用者名稱和密碼，或 SSH 私鑰（可帶密碼短語）"
+
+#: ops/credentials.py
+msgid "A token for HTTP APIs, with the name of the header that carries it"
+msgstr "用於 HTTP API 的權杖，以及攜帶它的請求標頭名稱"
+
+#: ops/credentials.py
+msgid "Lets playbooks read files encrypted with ansible-vault; set a vault ID to use several"
+msgstr "讓 Playbook 讀取 ansible-vault 加密的檔案；使用多個時需設定 Vault ID"
+
+#: ops/credentials.py
+msgid "Secret fields of your own, injected as you choose"
+msgstr "自訂的機密欄位，依你的選擇注入"
+
+#: ops/credentials.py
+msgid "Enter a password or an SSH private key"
+msgstr "請輸入密碼或 SSH 私鑰"
+
+#: ops/credentials.py
+msgid "A passphrase needs an SSH private key"
+msgstr "密碼短語需要搭配 SSH 私鑰"
+
+#: ops/credentials.py
+msgid "File transfers cannot use credentials or variable sets"
+msgstr "檔案傳輸不能使用憑據或變數組"
+
+#: ops/credentials.py
+msgid "Each one can be bound once"
+msgstr "每個只能綁定一次"
+
+#: ops/credentials.py
+msgid "Invalid injectors"
+msgstr "注入設定無效"
+
+#: ops/credentials.py
+msgid "Invalid variables"
+msgstr "變數無效"
+
+#: ops/credentials.py
+msgid "Vault credentials of one job need different vault IDs"
+msgstr "同一作業的 Vault 憑據需要不同的 Vault ID"
+
+#: ops/credentials.py
+msgid "SSH key passphrase"
+msgstr "SSH 私鑰密碼短語"
+
+#: ops/credentials.py
+msgid "Header name"
+msgstr "請求標頭名稱"
+
+#: ops/credentials.py
+msgid "Vault password"
+msgstr "Vault 密碼"
+
+#: ops/credentials.py
+msgid "Vault ID"
+msgstr "Vault ID"
+
+#: ops/credentials.py
+msgid "The environment variable {name} cannot be set by a credential"
+msgstr "憑據不能設定環境變數 {name}"
+
+#: ops/credentials.py
+msgid "{name} is a variable of JumpServer"
+msgstr "{name} 是 JumpServer 的內建變數"
+
+#: ops/credentials.py
+msgid "The value is longer than {count} characters"
+msgstr "值超過 {count} 個字元"
+
+#: ops/credentials.py
+msgid "Vault credentials are always used as the vault password"
+msgstr "Vault 憑據一律作為 Vault 密碼使用"
+
+#: ops/credentials.py
+msgid "{name} is set twice"
+msgstr "{name} 被設定了兩次"
+
+#: ops/credentials.py
+msgid "{label} {ids} no longer exists; bind another one to the job and publish it"
+msgstr "{label} {ids} 已不存在；請為作業綁定其他的並發布"
+
+#: ops/credentials.py
+msgid "Unknown injector type: {name}"
+msgstr "未知的注入方式：{name}"
+
+#: ops/credentials.py
+msgid "Add at most {count} injectors"
+msgstr "最多新增 {count} 個注入項"
+
+#: ops/credentials.py
+msgid "Add at most {count} variables"
+msgstr "最多新增 {count} 個變數"
+
+#: ops/credentials.py
+msgid "Enter the value of the secret {name}"
+msgstr "請輸入機密變數 {name} 的值"
+
+#: ops/credentials.py
+msgid "{name} is not in the workspace of the job"
+msgstr "{name} 不在作業所在的工作空間中"
+
+#: ops/credentials.py
+msgid "Add at most {count} fields"
+msgstr "最多新增 {count} 個欄位"
+
+#: ops/credentials.py
+msgid "{name}: unknown field {field}"
+msgstr "{name}：未知欄位 {field}"
+
+#: ops/credentials.py
+msgid "The extra var {name} of credential {credential} is also a parameter or a variable set variable; rename one of them"
+msgstr "憑據 {credential} 的額外變數 {name} 與參數或變數組中的變數同名；請重新命名其中一個"
+
+#: ops/credentials.py
+msgid "Credentials {a} and {b} both set {name}"
+msgstr "憑據 {a} 和 {b} 都設定了 {name}"
+
+#: ops/models/credential.py
+msgid "Git"
+msgstr "Git"
+
+#: ops/models/credential.py
+msgid "HTTP token"
+msgstr "HTTP 權杖"
+
+#: ops/models/credential.py
+msgid "Ansible Vault"
+msgstr "Ansible Vault"
+
+#: ops/models/credential.py
+msgid "Generic"
+msgstr "通用"
+
+#: ops/models/credential.py
+msgid "Kind"
+msgstr "類型"
+
+#: ops/models/credential.py
+msgid "Inputs"
+msgstr "輸入項"
+
+#: ops/models/credential.py
+msgid "Injectors"
+msgstr "注入方式"
+
+#: ops/models/credential.py
+msgid "Variables"
+msgstr "變數"
+
+#: ops/models/credential.py
+msgid "Secret values"
+msgstr "機密值"
+
+#: ops/serializers/credential.py
+msgid "Used by"
+msgstr "使用者"
+
+#: ops/serializers/credential.py
+msgid "Job templates whose draft binds it (detail only)"
+msgstr "草稿中綁定了它的作業範本（僅詳情）"
+
+#: ops/serializers/credential.py
+msgid "Field values; secret fields left empty keep their value. Secret values are never returned"
+msgstr "欄位值；機密欄位留空則保留原值。機密值永遠不會回傳"
+
+#: ops/serializers/credential.py
+msgid "Clear fields"
+msgstr "清除欄位"
+
+#: ops/serializers/credential.py
+msgid "Fields to remove"
+msgstr "要移除的欄位"
+
+#: ops/serializers/credential.py
+msgid "How runs receive the inputs: env, extra_vars, file_env, file_extra_vars, each {name: field}"
+msgstr "執行時如何接收輸入項：env、extra_vars、file_env、file_extra_vars，每項為 {名稱: 欄位}"
+
+#: ops/serializers/credential.py
+msgid "Ordered [{name, value, secret}]; secret values are never returned, and left empty they keep their value"
+msgstr "有序的 [{name, value, secret}]；機密值永遠不會回傳，留空則保留原值"
+
+#: ops/serializers/credential.py
+msgid "The kind of a credential cannot change"
+msgstr "憑據的類型不能修改"
+
+#: ops/api/credential.py
+msgid "{name} (used by {jobs})"
+msgstr "{name}（被 {jobs} 使用）"
+
+#: ops/api/credential.py
+msgid "Remove these from the jobs that use them first: {names}"
+msgstr "請先從使用它們的作業中移除：{names}"
+
+#: ops/serializers/job.py
+msgid "Variable sets"
+msgstr "變數組"
+
+#: ops/serializers/job.py
+msgid "Variable sets of the workspace, in order; later ones win"
+msgstr "工作空間中的變數組，依順序排列；靠後的優先"
+
+#: ops/serializers/job.py
+msgid "Credentials"
+msgstr "憑據"
+
+#: ops/serializers/job.py
+msgid "Variables of variable sets"
+msgstr "變數組提供的變數"
+
+#: ops/serializers/job.py
+msgid "The variables the bound variable sets provide, and which set wins (detail only)"
+msgstr "綁定的變數組提供的變數，以及最終生效的變數組（僅詳情）"
+
+#: ops/models/job.py
+msgid "Bindings"
+msgstr "綁定資源"

@@ -25527,3 +25527,235 @@ msgstr "La versión {version} de {resource} \"{name}\" no existe"
 #: ops/revisions.py
 msgid "{resource} \"{name}\" has no published revision"
 msgstr "{resource} \"{name}\" no tiene una versión publicada"
+
+#: ops/credentials.py
+msgid "Add at least one field"
+msgstr "Añada al menos un campo"
+
+#: ops/credentials.py
+msgid "Variable set"
+msgstr "Conjunto de variables"
+
+#: ops/credentials.py
+msgid "Credential"
+msgstr "Credencial"
+
+#: ops/credentials.py
+msgid "A user name and password, or an SSH private key with an optional passphrase"
+msgstr "Un usuario y contraseña, o una clave privada SSH con frase de contraseña opcional"
+
+#: ops/credentials.py
+msgid "A token for HTTP APIs, with the name of the header that carries it"
+msgstr "Un token para API HTTP, con el nombre de la cabecera que lo lleva"
+
+#: ops/credentials.py
+msgid "Lets playbooks read files encrypted with ansible-vault; set a vault ID to use several"
+msgstr "Permite a los playbooks leer archivos cifrados con ansible-vault; defina un ID de vault para usar varios"
+
+#: ops/credentials.py
+msgid "Secret fields of your own, injected as you choose"
+msgstr "Campos secretos propios, inyectados como elija"
+
+#: ops/credentials.py
+msgid "Enter a password or an SSH private key"
+msgstr "Introduzca una contraseña o una clave privada SSH"
+
+#: ops/credentials.py
+msgid "A passphrase needs an SSH private key"
+msgstr "Una frase de contraseña necesita una clave privada SSH"
+
+#: ops/credentials.py
+msgid "File transfers cannot use credentials or variable sets"
+msgstr "Las transferencias de archivos no pueden usar credenciales ni conjuntos de variables"
+
+#: ops/credentials.py
+msgid "Each one can be bound once"
+msgstr "Cada uno solo puede vincularse una vez"
+
+#: ops/credentials.py
+msgid "Invalid injectors"
+msgstr "Inyectores no válidos"
+
+#: ops/credentials.py
+msgid "Invalid variables"
+msgstr "Variables no válidas"
+
+#: ops/credentials.py
+msgid "Vault credentials of one job need different vault IDs"
+msgstr "Las credenciales de vault de un trabajo necesitan ID de vault distintos"
+
+#: ops/credentials.py
+msgid "SSH key passphrase"
+msgstr "Frase de contraseña de la clave SSH"
+
+#: ops/credentials.py
+msgid "Header name"
+msgstr "Nombre de la cabecera"
+
+#: ops/credentials.py
+msgid "Vault password"
+msgstr "Contraseña de vault"
+
+#: ops/credentials.py
+msgid "Vault ID"
+msgstr "ID de vault"
+
+#: ops/credentials.py
+msgid "The environment variable {name} cannot be set by a credential"
+msgstr "Una credencial no puede definir la variable de entorno {name}"
+
+#: ops/credentials.py
+msgid "{name} is a variable of JumpServer"
+msgstr "{name} es una variable de JumpServer"
+
+#: ops/credentials.py
+msgid "The value is longer than {count} characters"
+msgstr "El valor supera los {count} caracteres"
+
+#: ops/credentials.py
+msgid "Vault credentials are always used as the vault password"
+msgstr "Las credenciales de vault siempre se usan como contraseña de vault"
+
+#: ops/credentials.py
+msgid "{name} is set twice"
+msgstr "{name} está definido dos veces"
+
+#: ops/credentials.py
+msgid "{label} {ids} no longer exists; bind another one to the job and publish it"
+msgstr "{label} {ids} ya no existe; vincule otro al trabajo y publíquelo"
+
+#: ops/credentials.py
+msgid "Unknown injector type: {name}"
+msgstr "Tipo de inyector desconocido: {name}"
+
+#: ops/credentials.py
+msgid "Add at most {count} injectors"
+msgstr "Añada como máximo {count} inyectores"
+
+#: ops/credentials.py
+msgid "Add at most {count} variables"
+msgstr "Añada como máximo {count} variables"
+
+#: ops/credentials.py
+msgid "Enter the value of the secret {name}"
+msgstr "Introduzca el valor del secreto {name}"
+
+#: ops/credentials.py
+msgid "{name} is not in the workspace of the job"
+msgstr "{name} no está en el espacio de trabajo del trabajo"
+
+#: ops/credentials.py
+msgid "Add at most {count} fields"
+msgstr "Añada como máximo {count} campos"
+
+#: ops/credentials.py
+msgid "{name}: unknown field {field}"
+msgstr "{name}: campo desconocido {field}"
+
+#: ops/credentials.py
+msgid "The extra var {name} of credential {credential} is also a parameter or a variable set variable; rename one of them"
+msgstr "La variable extra {name} de la credencial {credential} también es un parámetro o una variable de un conjunto; cambie el nombre de una de ellas"
+
+#: ops/credentials.py
+msgid "Credentials {a} and {b} both set {name}"
+msgstr "Las credenciales {a} y {b} definen ambas {name}"
+
+#: ops/models/credential.py
+msgid "Git"
+msgstr "Git"
+
+#: ops/models/credential.py
+msgid "HTTP token"
+msgstr "Token HTTP"
+
+#: ops/models/credential.py
+msgid "Ansible Vault"
+msgstr "Ansible Vault"
+
+#: ops/models/credential.py
+msgid "Generic"
+msgstr "Genérico"
+
+#: ops/models/credential.py
+msgid "Kind"
+msgstr "Tipo"
+
+#: ops/models/credential.py
+msgid "Inputs"
+msgstr "Entradas"
+
+#: ops/models/credential.py
+msgid "Injectors"
+msgstr "Inyectores"
+
+#: ops/models/credential.py
+msgid "Variables"
+msgstr "Variables"
+
+#: ops/models/credential.py
+msgid "Secret values"
+msgstr "Valores secretos"
+
+#: ops/serializers/credential.py
+msgid "Used by"
+msgstr "Usado por"
+
+#: ops/serializers/credential.py
+msgid "Job templates whose draft binds it (detail only)"
+msgstr "Plantillas de trabajo cuyo borrador lo vincula (solo detalle)"
+
+#: ops/serializers/credential.py
+msgid "Field values; secret fields left empty keep their value. Secret values are never returned"
+msgstr "Valores de los campos; los campos secretos vacíos conservan su valor. Los valores secretos nunca se devuelven"
+
+#: ops/serializers/credential.py
+msgid "Clear fields"
+msgstr "Campos a borrar"
+
+#: ops/serializers/credential.py
+msgid "Fields to remove"
+msgstr "Campos que eliminar"
+
+#: ops/serializers/credential.py
+msgid "How runs receive the inputs: env, extra_vars, file_env, file_extra_vars, each {name: field}"
+msgstr "Cómo reciben las ejecuciones las entradas: env, extra_vars, file_env, file_extra_vars, cada uno {nombre: campo}"
+
+#: ops/serializers/credential.py
+msgid "Ordered [{name, value, secret}]; secret values are never returned, and left empty they keep their value"
+msgstr "Lista ordenada [{name, value, secret}]; los valores secretos nunca se devuelven y, vacíos, conservan su valor"
+
+#: ops/serializers/credential.py
+msgid "The kind of a credential cannot change"
+msgstr "El tipo de una credencial no puede cambiar"
+
+#: ops/api/credential.py
+msgid "{name} (used by {jobs})"
+msgstr "{name} (usado por {jobs})"
+
+#: ops/api/credential.py
+msgid "Remove these from the jobs that use them first: {names}"
+msgstr "Quítelos primero de los trabajos que los usan: {names}"
+
+#: ops/serializers/job.py
+msgid "Variable sets"
+msgstr "Conjuntos de variables"
+
+#: ops/serializers/job.py
+msgid "Variable sets of the workspace, in order; later ones win"
+msgstr "Conjuntos de variables del espacio de trabajo, en orden; los últimos prevalecen"
+
+#: ops/serializers/job.py
+msgid "Credentials"
+msgstr "Credenciales"
+
+#: ops/serializers/job.py
+msgid "Variables of variable sets"
+msgstr "Variables de los conjuntos"
+
+#: ops/serializers/job.py
+msgid "The variables the bound variable sets provide, and which set wins (detail only)"
+msgstr "Las variables que aportan los conjuntos vinculados y qué conjunto prevalece (solo detalle)"
+
+#: ops/models/job.py
+msgid "Bindings"
+msgstr "Vínculos"
