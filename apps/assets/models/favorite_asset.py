@@ -2,12 +2,16 @@
 #
 from collections import defaultdict
 from collections.abc import Iterable
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from common.db.models import JMSBaseModel
+
+if TYPE_CHECKING:
+    from users.models import User
 
 __all__ = ['FavoriteAsset', 'FavoriteFolder']
 
@@ -48,6 +52,8 @@ class FavoriteFolder(JMSBaseModel):
 
 
 class FavoriteAsset(JMSBaseModel):
+    # Unix seconds of the first failed check. NULL means visible.
+    removed_at = models.BigIntegerField(null=True, editable=False)
     user = models.ForeignKey('users.User', on_delete=models.CASCADE)
     asset = models.ForeignKey('assets.Asset', on_delete=models.CASCADE)
     folder = models.ForeignKey(
@@ -60,8 +66,12 @@ class FavoriteAsset(JMSBaseModel):
         verbose_name = _("Favorite asset")
 
     @classmethod
-    def get_user_favorite_asset_ids(cls, user):
-        return cls.objects.filter(user=user).values_list('asset', flat=True)
+    def saved_for(cls, user: 'User') -> models.QuerySet['FavoriteAsset']:
+        return cls.objects.filter(user=user, removed_at__isnull=True)
+
+    @classmethod
+    def get_user_favorite_asset_ids(cls, user: 'User') -> models.QuerySet:
+        return cls.saved_for(user).values_list('asset', flat=True)
 
     def __str__(self):
         return '%s' % self.asset

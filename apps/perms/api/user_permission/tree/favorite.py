@@ -10,7 +10,7 @@ from perms import serializers
 from perms.utils import (
     FAVORITE_ROOT_ID,
     TREE_COUNTS_HEADER,
-    UserPermAssetUtil,
+    FavoriteAssetQuery,
     favorite_folder_counts,
     get_favorite_tree_counts,
     get_user_asset_tree_metrics,
@@ -29,7 +29,7 @@ class UserFavoriteTreeApi(SelfOrPKUserMixin, ListAPIView):
     """List a folder's direct children and assets.
 
     Set asset_page_size and asset_offset to page assets. Only the first page
-    includes folders. Set include_asset_count=true for authorized subtree totals.
+    includes folders. Set include_asset_count=true for saved subtree totals.
     At the root, recursive=true and include_assets=false return all folders
     linked by pId. An optional asset_id also identifies its current folder.
     """
@@ -125,8 +125,7 @@ class UserFavoriteTreeApi(SelfOrPKUserMixin, ListAPIView):
         if not (include_counts or include_assets or asset_id):
             return Response(data)
 
-        # Reuse the same live grants for counts, folder selection and asset rows.
-        util = UserPermAssetUtil(user)
+        util = FavoriteAssetQuery(user, authorized_only=self.authorized_favorites_only)
         if include_counts:
             if recursive:
                 parents = {folder.id: folder.parent_id for folder in folders}
@@ -140,7 +139,7 @@ class UserFavoriteTreeApi(SelfOrPKUserMixin, ListAPIView):
                 for row, resource_id in zip(results, ids):
                     row['assets_amount'] = counts.get(resource_id, 0)
         if asset_id:
-            # An unfiled favorite is distinct from an absent or revoked favorite.
+            # An unfiled favorite is distinct from an absent or removed favorite.
             match = util.get_favorites().filter(asset_id=asset_id).values('folder_id').first()
             if match and (match['folder_id'] is None or match['folder_id'] in reachable):
                 data['current_folder_id'] = str(match['folder_id']) if match['folder_id'] else None
@@ -184,6 +183,6 @@ class UserAssetTreeMetricsApi(SelfOrPKUserMixin, CreateAPIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         results = get_user_asset_tree_metrics(
-            self.user, data['resources'], data['tree'],
+            self.user, data['resources'], data['tree'], authorized_only=self.authorized_favorites_only,
         )
         return Response({'results': results})

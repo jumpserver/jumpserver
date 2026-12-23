@@ -15,7 +15,7 @@ from orgs.utils import get_current_org_id, tmp_to_org
 from perms.models import PermNode
 from perms.utils.permission_tree_cache import user_tree_scope
 from perms.utils.tree_metrics import projected_pairs
-from perms.utils.user_perm import MYSQL_SMALL_DIRECT_SET, SUBTREE_QUERY_KEY_LIMIT, UserPermAssetUtil
+from perms.utils.user_perm import MYSQL_SMALL_DIRECT_SET, SUBTREE_QUERY_KEY_LIMIT, FavoriteAssetQuery, UserPermAssetUtil
 from users.models import User
 
 
@@ -273,7 +273,7 @@ def favorite_folder_counts(
     return total, amounts
 
 
-def get_favorite_tree_counts(util: UserPermAssetUtil, resource_ids: Sequence[str | UUID]) -> dict[str, int]:
+def get_favorite_tree_counts(util: FavoriteAssetQuery, resource_ids: Sequence[str | UUID]) -> dict[str, int]:
     requested = set(_uuid_values(resource_ids))
     if not requested:
         return {FAVORITE_ROOT_ID: util.get_favorites().count()} if FAVORITE_ROOT_ID in resource_ids else {}
@@ -291,16 +291,16 @@ def get_favorite_tree_counts(util: UserPermAssetUtil, resource_ids: Sequence[str
 
 
 def get_user_asset_tree_metrics(
-    user: User, resources: Sequence[Mapping[str, str]], tree: str,
+    user: User, resources: Sequence[Mapping[str, str]], tree: str, *, authorized_only: bool = False,
 ) -> list[dict[str, str | int]]:
     node_ids = [item['id'] for item in resources if item['type'] == 'node']
     asset_ids = _uuid_values(item['id'] for item in resources if item['type'] == 'asset')
     visible_asset_ids: set[UUID] = set()
     if tree == 'favorite':
-        util = UserPermAssetUtil(user)
-        node_counts = get_favorite_tree_counts(util, node_ids)
+        favorites_query = FavoriteAssetQuery(user, authorized_only=authorized_only)
+        node_counts = get_favorite_tree_counts(favorites_query, node_ids)
         if asset_ids:
-            favorites = util.get_favorites().filter(asset_id__in=asset_ids)
+            favorites = favorites_query.get_favorites().filter(asset_id__in=asset_ids)
             visible_asset_ids = set(favorites.values_list('asset_id', flat=True))
     else:
         requested = PermNode.objects.filter(id__in=_uuid_values(node_ids)).values_list('key', 'id', 'org_id')

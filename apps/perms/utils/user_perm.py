@@ -4,6 +4,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import timedelta
 from functools import cached_property
+from itertools import batched
 from uuid import UUID
 
 from django.conf import settings
@@ -24,7 +25,7 @@ from perms.models import PermNode, AssetPermission
 from perms.utils.permission_tree_cache import user_tree_scope
 from users.models import User
 
-__all__ = ['AssetPermissionPermAssetUtil', 'UserPermAssetUtil', 'UserPermNodeUtil']
+__all__ = ['AssetPermissionPermAssetUtil', 'UserPermAssetUtil', 'UserPermNodeUtil', 'FavoriteAssetQuery']
 
 logger = get_logger(__name__)
 USER_PERMISSION_IDS_CACHE_TIMEOUT = 15
@@ -161,10 +162,13 @@ class AssetPermissionPermAssetUtil:
         return Node.objects.filter(Q(key__in=keys) | _descendant_filter(keys)).order_by()
 
     @timeit
-    def get_perm_nodes_assets(self):
+    def get_perm_nodes_assets(self) -> QuerySet[Asset]:
         """ 获取所有授权节点下的资产 """
         node_ids = self.get_descendant_nodes().values('id')
-        return Asset.objects.filter(nodes__id__in=node_ids).order_by()
+        mounts = Q(nodes__id__in=node_ids)
+        if _global_scope():
+            mounts &= Q(nodes__org_id=F('org_id'))
+        return Asset.objects.filter(mounts).order_by()
 
     @lazyproperty
     def direct_asset_ids(self):
@@ -184,9 +188,11 @@ class AssetPermissionPermAssetUtil:
         """ 获取直接授权的资产 """
         return Asset.objects.filter(id__in=self.direct_asset_ids).order_by()
 
-    def get_direct_assets_count(self):
-        """Count direct grants without joining the full asset table."""
-        return self.direct_asset_ids.count()
+    def get_direct_assets_count(self) -> int:
+        """Use the same asset scope as the ungrouped list."""
+        if _global_scope():
+            return self.direct_asset_ids.count()
+        return self.get_direct_assets().count()
 
     @property
     def large_mysql_grant_set(self) -> bool:
@@ -204,8 +210,9 @@ class AssetPermissionPermAssetUtil:
         """Keep the same organization boundary for global pages and tree totals."""
         links = Asset.nodes.through.objects.order_by()
         if _global_scope():
-            links = links.filter(node__org_id=F('asset__org_id'))
-        return links
+            return links.filter(node__org_id=F('asset__org_id'))
+        # Node IDs are already scoped, but the through model has no organization manager.
+        return links.filter(asset__org_id=get_current_org_id())
 
     def get_list_assets(self, *, for_page: bool = False) -> QuerySet[Asset]:
         """Return each permitted asset once without joining wide inventory rows."""
@@ -356,28 +363,9 @@ class UserPermAssetUtil(AssetPermissionPermAssetUtil):
         grants = AssetPermissionPermAssetUtil(self._current_permission_ids)
         return grants.get_list_assets().filter(is_active=True)
 
-    def get_favorites(self, candidates: QuerySet[Asset] | None = None) -> QuerySet[FavoriteAsset]:
-        """Match the owner's favorites to live, optionally filtered grant candidates."""
-        if candidates is None:
-            candidates = self.favorite_candidates
-        # Start at the selected favorites. An IN semijoin can make MySQL scan
-        # the entire inventory and check grants before it considers the owner.
-        visible = candidates.filter(pk=OuterRef('asset_id')).order_by().values('is_active')[:1]
-        return FavoriteAsset.objects.filter(Subquery(visible), user=self.user)
-
-    def get_favorites_for_display(self) -> QuerySet[FavoriteAsset]:
-        # Many favorites share the same platform. Load it once per platform,
-        # and skip the wide inventory fields on each asset.
-        return self.get_favorites().alias(
-            custom=FilteredRelation('asset__my_assets', condition=Q(asset__my_assets__user=self.user)),
-        ).annotate(custom_name=F('custom__name')).select_related('asset').only(
-            'id', 'asset', 'user', 'folder', 'asset__org_id', 'asset__name',
-            'asset__address', 'asset__is_active', 'asset__platform',
-        ).prefetch_related('asset__platform')
-
     @timeit
     def get_favorite_assets(self) -> QuerySet[Asset]:
-        favorites = FavoriteAsset.objects.filter(user=self.user).order_by().values('asset_id')
+        favorites = FavoriteAsset.saved_for(self.user).order_by().values('asset_id')
         return self.favorite_candidates.filter(pk__in=favorites)
 
     def get_type_nodes_tree(self, *, use_cache: bool = False) -> list[dict]:
@@ -428,21 +416,49 @@ class UserPermAssetUtil(AssetPermissionPermAssetUtil):
             key = f'perms:type-nodes-tree:{user_id}:{org_id}*'
             cache.delete_pattern(key)
 
-    def refresh_favorite_assets(self) -> None:
-        # Folders span organizations. Only remove a saved association if the
-        # asset is in this grant query's scope and access has actually ended.
-        saved = FavoriteAsset.objects.filter(user=self.user, asset__in=Asset.objects.all())
-        grants = AssetPermissionPermAssetUtil(self._current_permission_ids)
-        saved.exclude(asset_id__in=grants.get_list_assets().values('pk')).delete()
+    @transaction.atomic
+    def refresh_favorite_assets(self) -> dict[str, int]:
+        """Reconcile this user's saved rows against current grants only on explicit refresh."""
+        favorites = FavoriteAsset.objects.filter(user=self.user)
+        if not _global_scope():
+            favorites = favorites.filter(asset__org_id=get_current_org_id())
+        allowed = self.favorite_candidates.filter(pk=OuterRef('asset_id'))
+        rows = favorites.select_for_update().order_by('pk').annotate(
+            authorized=Exists(allowed),
+        ).values_list('pk', 'removed_at', 'authorized')
+        now = int(timezone.now().timestamp())
+        cutoff = now - 30 * 86400
+        remove, restore, delete = [], [], []
+        for pk, removed_at, authorized in rows.iterator(chunk_size=1000):
+            if authorized:
+                if removed_at is not None:
+                    restore.append(pk)
+            elif removed_at is None:
+                remove.append(pk)
+            elif removed_at < cutoff:
+                delete.append(pk)
+
+        for batch in batched(restore, 1000):
+            favorites.filter(pk__in=batch).update(removed_at=None)
+        for batch in batched(remove, 1000):
+            favorites.filter(pk__in=batch).update(removed_at=now)
+        for batch in batched(delete, 1000):
+            favorites.filter(pk__in=batch).delete()
+        return {'removed': len(remove), 'restored': len(restore), 'deleted': len(delete)}
 
     def get_node_assets(self, key: str) -> QuerySet[Asset]:
         if not self.perm_ids:
             return Asset.objects.none()
         # Only this node and its exact ancestors can grant every direct mount.
         # Avoid loading the user's other granted paths for a single expansion.
-        members = Asset.objects.filter(nodes__key=key).order_by()
+        mounts = Q(nodes__key=key)
+        grants = Q(granted_by_permissions__in=self.perm_ids)
+        if _global_scope():
+            mounts &= Q(nodes__org_id=F('org_id'))
+            grants &= Q(granted_by_permissions__org_id=F('org_id'))
+        members = Asset.objects.filter(mounts).order_by()
         ancestors = Node.get_node_ancestor_keys(key, with_self=True)
-        if Node.objects.filter(key__in=ancestors, granted_by_permissions__in=self.perm_ids).exists():
+        if Node.objects.filter(grants, key__in=ancestors).exists():
             return members
         if settings.PERM_SINGLE_ASSET_TO_UNGROUP_NODE:
             return Asset.objects.none()
@@ -470,10 +486,15 @@ class UserPermAssetUtil(AssetPermissionPermAssetUtil):
             elif not settings.PERM_SINGLE_ASSET_TO_UNGROUP_NODE:
                 remaining.append(pk)
 
+        # In the all-organizations view a branch still has a single owner.
+        # Scope the outer rows and both grant paths to that owner.
+        assets = Asset.objects.filter(org_id=node.org_id).order_by()
         links = Asset.nodes.through.objects.order_by()
         members = links.filter(node_id__in=granted)
         if remaining:
             grants = AssetPermission.assets.through.objects.filter(assetpermission_id__in=self.perm_ids)
+            if _global_scope():
+                grants = grants.filter(assetpermission__org_id=node.org_id)
             direct = links.filter(node_id__in=remaining, asset_id__in=grants.values('asset_id'))
             if not granted:
                 members = direct
@@ -481,10 +502,10 @@ class UserPermAssetUtil(AssetPermissionPermAssetUtil):
                 # The two paths overlap. Deduplicate IDs before joining assets
                 # to avoid a wide DISTINCT and a repeated direct-grant lookup.
                 ids = members.values('asset_id').union(direct.values('asset_id'))
-                return node, Asset.objects.filter(pk__in=ids).order_by()
+                return node, assets.filter(pk__in=ids)
             else:
                 members = members | direct
-        return node, Asset.objects.filter(pk__in=members.values('asset_id')).order_by()
+        return node, assets.filter(pk__in=members.values('asset_id'))
 
     def is_node_fully_granted(self, key):
         return self.is_key_in_subtrees(
@@ -510,7 +531,7 @@ class UserPermNodeUtil:
         return self._asset_util
 
     def get_favorite_node(self, with_asset_count: bool = True) -> PermNode:
-        amount = self.asset_util.get_favorites().count() if with_asset_count else 0
+        amount = self.asset_util.get_favorite_assets().count() if with_asset_count else 0
         return PermNode.get_favorite_node(amount)
 
     def get_ungrouped_node(self, with_asset_count=True):
@@ -599,9 +620,8 @@ class UserPermNodeUtil:
             pairs = self.asset_util.direct_asset_grants.values('asset_id', 'asset__org_id')
             related = related.filter(TupleIn(Tuple('asset_id', OuterRef('org_id')), Subquery(pairs)))
         else:
-            related = related.filter(asset_id__in=direct)
-            if _global_scope():
-                related = related.filter(asset__org_id=OuterRef('org_id'))
+            owner = OuterRef('org_id') if _global_scope() else get_current_org_id()
+            related = related.filter(asset_id__in=direct, asset__org_id=owner)
         if probe_by_node:
             # Stop at the first authorized mount per node. An EXISTS semijoin
             # may instead visit every mount in every organization.
@@ -729,3 +749,40 @@ class UserPermNodeUtil:
         # first so later batches can reuse their descendants' counts.
         nodes.extend(sorted(real_nodes, key=lambda node: bool(node.parent_key)))
         return nodes
+
+
+class FavoriteAssetQuery:
+    """Read a user's saved tree without treating a favorite as a live grant."""
+
+    def __init__(self, user: User, *, authorized_only: bool = False) -> None:
+        self.user = user
+        self.authorized_only = authorized_only
+
+    @cached_property
+    def candidates(self) -> QuerySet[Asset]:
+        if self.authorized_only:
+            return UserPermAssetUtil(self.user).favorite_candidates
+        # Keep the request's organization scope and exclude organizations the
+        # owner has left, even when the sidebar reads all organizations.
+        org_ids = [str(pk) for pk in self.user.orgs.values_list('pk', flat=True)]
+        return Asset.objects.filter(org_id__in=org_ids).order_by()
+
+    def get_favorites(self, candidates: QuerySet[Asset] | None = None) -> QuerySet[FavoriteAsset]:
+        assets = self.candidates if candidates is None else candidates
+        return FavoriteAsset.saved_for(self.user).filter(Exists(assets.filter(pk=OuterRef('asset_id'))))
+
+    def get_assets(self, folders: set[UUID] | None = None) -> QuerySet[Asset]:
+        saved = FavoriteAsset.saved_for(self.user)
+        if folders is not None:
+            saved = saved.filter(folder_id__in=folders)
+        return self.candidates.filter(pk__in=saved.order_by().values('asset_id'))
+
+    def get_favorites_for_display(self) -> QuerySet[FavoriteAsset]:
+        # Many favorites share the same platform. Load it once per platform,
+        # and skip the wide inventory fields on each asset.
+        return self.get_favorites().alias(
+            custom=FilteredRelation('asset__my_assets', condition=Q(asset__my_assets__user=self.user)),
+        ).annotate(custom_name=F('custom__name')).select_related('asset').only(
+            'id', 'asset', 'user', 'folder', 'asset__org_id', 'asset__name',
+            'asset__address', 'asset__is_active', 'asset__platform',
+        ).prefetch_related('asset__platform')

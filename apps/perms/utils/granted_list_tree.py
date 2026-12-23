@@ -11,7 +11,7 @@ from assets.utils.list_tree import FilteredListTree, ListTreeQuerySerializer, li
 from common.utils import is_uuid
 from perms.models import PermNode
 from .user_asset_tree import FAVORITE_ROOT_ID, favorite_folder_counts
-from .user_perm import UserPermAssetUtil
+from .user_perm import FavoriteAssetQuery, UserPermAssetUtil
 
 
 class GrantedListTreeQuerySerializer(ListTreeQuerySerializer):
@@ -79,7 +79,7 @@ def granted_list_tree(
 
 
 def favorite_list_tree(
-        assets: QuerySet[Asset], util: UserPermAssetUtil, options: dict[str, Any],
+        assets: QuerySet[Asset], util: FavoriteAssetQuery, options: dict[str, Any],
 ) -> dict:
     from perms.api.user_permission.tree.favorite import UserFavoriteTreeApi
 

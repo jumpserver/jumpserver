@@ -15,7 +15,7 @@ from common.drf.filters import SearchFilter
 from perms.models import PermNode
 from .tree_metrics import projected_pairs
 from .user_asset_tree import FAVORITE_ROOT_ID, favorite_folder_counts, get_authorization_node_counts
-from .user_perm import UserPermAssetUtil, UserPermNodeUtil
+from .user_perm import FavoriteAssetQuery, UserPermAssetUtil, UserPermNodeUtil
 
 
 def _filtered_counts(util: UserPermAssetUtil, assets: QuerySet[Asset]) -> Counter[str]:
@@ -46,7 +46,7 @@ def _filtered_counts(util: UserPermAssetUtil, assets: QuerySet[Asset]) -> Counte
     return counts
 
 
-def _apply_custom_values(util: UserPermAssetUtil, page: list[Asset], keyword: str) -> dict[str, str]:
+def _apply_custom_values(util: UserPermAssetUtil | FavoriteAssetQuery, page: list[Asset], keyword: str) -> dict[str, str]:
     """Keep a short display hint if a personal override hides the matching text."""
     originals = {a.pk: (a.name, a.comment) for a in page}
     MyAsset.set_asset_custom_value(page, util.user)
@@ -179,7 +179,7 @@ def _authorization_rows(
 
 
 def _favorite_rows(
-    util: UserPermAssetUtil, options: dict[str, Any], hits: list[Asset], eligible: QuerySet[Asset], linked: bool,
+    util: FavoriteAssetQuery, options: dict[str, Any], hits: list[Asset], eligible: QuerySet[Asset], linked: bool,
 ) -> tuple[list[dict], int, bool]:
     from perms.api.user_permission.tree.favorite import UserFavoriteTreeApi, _folder_key
 
@@ -196,7 +196,7 @@ def _favorite_rows(
     if len(reachable) < len(parent_ids):
         folders = folders.filter(pk__in=reachable)
     if linked or options['tree_counts']:
-        favorites = FavoriteAsset.objects.filter(user=util.user, asset_id__in=eligible.order_by().values('id'))
+        favorites = util.get_favorites(eligible)
         _, counts = favorite_folder_counts(favorites, parent_ids)
         if linked:
             folders = folders.filter(pk__in=counts.keys())
@@ -206,7 +206,7 @@ def _favorite_rows(
             folders.filter(name__icontains=options['tree_search']).order_by('name', 'id')
             .values_list('pk', flat=True)[:limit + 1]
         )
-    locations = dict(FavoriteAsset.objects.filter(user=util.user, asset_id__in=[a.pk for a in hits])
+    locations = dict(FavoriteAsset.saved_for(util.user).filter(asset_id__in=[a.pk for a in hits])
                      .values_list('asset_id', 'folder_id'))
     matched = set(matches[:limit])
     by_id = {f.id: f for f in folders.order_by('name', 'id')} if matched or locations else {}
@@ -289,7 +289,8 @@ def _type_rows(
 
 
 def search_granted_tree(
-    util: UserPermAssetUtil, options: dict[str, Any], assets: QuerySet[Asset], eligible: QuerySet[Asset], linked: bool,
+    util: UserPermAssetUtil | FavoriteAssetQuery, options: dict[str, Any], assets: QuerySet[Asset],
+    eligible: QuerySet[Asset], linked: bool,
 ) -> dict[str, Any]:
     """Limit each target independently. Ancestors and extra mounts never consume a match slot."""
     limit = options['tree_limit']
@@ -309,7 +310,7 @@ def search_granted_tree(
             ).prefetch_related('platform').in_bulk(ids[:limit])
             page = [by_id[pk] for pk in ids[:limit] if pk in by_id]
             hints = _apply_custom_values(util, page, options['tree_search'])
-    if options['tree_view'] == 'favorites':
+    if isinstance(util, FavoriteAssetQuery):
         rows, nodes, more = _favorite_rows(util, options, page, eligible, linked)
     elif options['tree_view'] == 'types':
         rows, nodes, more = _type_rows(util, options, page, eligible if linked else None)

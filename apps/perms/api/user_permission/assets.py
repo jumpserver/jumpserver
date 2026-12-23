@@ -20,7 +20,7 @@ from perms import serializers
 from perms.filters import PermedAssetFilterSet
 from perms.pagination import AllPermedAssetPagination, LimitedPermedAssetPagination
 from perms.serializers.asset_page import GrantedAssetPageSerializer
-from perms.utils import UserPermAssetUtil, PermAssetDetailUtil
+from perms.utils import FavoriteAssetQuery, UserPermAssetUtil, PermAssetDetailUtil
 from perms.utils.granted_list_tree import (
     GrantedListTreeQuerySerializer, favorite_list_tree, granted_list_tree,
 )
@@ -115,13 +115,8 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
 
     def get_paginated_response(self, data: list[dict[str, Any]]) -> Response:
         if self.include_favorite and data and 'id' in data[0]:
-            # Projected workbench pages have already checked live grants. Other
-            # paths (including explicit IDs) still need the full visibility check.
-            if self._project_page:
-                saved = FavoriteAsset.objects.filter(user=self.user, asset__is_active=True)
-            else:
-                saved = self.query_asset_util.get_favorites()
-            saved = saved.filter(asset_id__in=[row['id'] for row in data])
+            # The page already determines which assets may be displayed.
+            saved = FavoriteAsset.saved_for(self.user).filter(asset_id__in=[row['id'] for row in data])
             by_asset = {
                 str(pk): {'folder': folder}
                 for pk, folder in saved.values_list('asset_id', 'folder_id')
@@ -182,7 +177,7 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
         params = request.query_params
         allowed = self._page_params
         if type(self) is UserFavoriteAssetsApi:
-            allowed = allowed | {'folder_id'}
+            allowed = allowed | {'folder_id', 'authorized_only'}
         if not params.get('limit') or not allowed.issuperset(params):
             return False
         order = params.get('order')
@@ -255,19 +250,16 @@ class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
         view = options['tree_view']
         # A list-linked type tree without a target searches its node labels only.
         tree_search = bool(options['tree_search']) and (view != 'types' or 'tree_target' in request.query_params)
-        util = self.query_asset_util
-        if view == 'authorization':
-            # The tree applies grants to each specific node membership. Applying
-            # the flat list's asset grants as well repeats both permission joins.
-            assets = Asset.objects.order_by() if util.perm_ids else Asset.objects.none()
-        elif view == 'favorites' and tree_search:
-            saved = FavoriteAsset.objects.filter(user=util.user).order_by().values('asset_id')
-            assets = util.get_list_assets(for_page=True).filter(is_active=True, pk__in=saved)
-        elif view == 'favorites':
-            # favorite_list_tree joins the owner's favorites after filtering.
-            assets = util.favorite_candidates
+        if view == 'favorites':
+            util = FavoriteAssetQuery(self.user, authorized_only=self.authorized_favorites_only)
+            assets = util.get_assets() if tree_search else util.candidates
         else:
-            assets = util.get_list_assets(for_page=tree_search)
+            util = self.query_asset_util
+            if view == 'authorization':
+                # The tree applies grants to each specific node membership.
+                assets = Asset.objects.order_by() if util.perm_ids else Asset.objects.none()
+            else:
+                assets = util.get_list_assets(for_page=tree_search)
         assets = self.with_user_values(assets)
         assets = self.with_search_values(assets)
         matched = self.filter_queryset(assets)
@@ -278,7 +270,7 @@ class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
             if options['tree_target'] != 'node':
                 if options['tree_order'] not in ('name', 'address'):
                     raise ValidationError({'tree_order': options['tree_order']})
-                allowed = util.get_list_assets(for_page=True) if view == 'authorization' else matched
+                allowed = self.query_asset_util.get_list_assets(for_page=True) if view == 'authorization' else matched
                 if view == 'authorization' and filtered is not None:
                     allowed = allowed.filter(pk__in=filtered.order_by().values('pk'))
                 if view == 'authorization':
@@ -293,7 +285,7 @@ class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
             ids = list(matched.order_by().values_list('pk', flat=True)[:self._tree_search_limit + 1])
             if len(ids) <= self._tree_search_limit:
                 matched = Asset.objects.filter(pk__in=ids)
-        if view == 'favorites':
+        if isinstance(util, FavoriteAssetQuery):
             result = favorite_list_tree(matched, util, options)
         else:
             result = granted_list_tree(matched, util, options)
@@ -322,15 +314,13 @@ class UserFavoriteAssetsApi(BaseUserPermedAssetsApi):
     pagination_class = LimitedPermedAssetPagination
 
     def get_assets(self) -> QuerySet[Asset]:
+        query = FavoriteAssetQuery(self.user, authorized_only=self.authorized_favorites_only)
         folder_id = self.request.query_params.get('folder_id')
         if not is_uuid(folder_id):
-            return self.query_asset_util.get_favorite_assets()
+            return query.get_assets()
         folders = FavoriteFolder.objects.filter(user=self.user).values_list('id', 'parent_id')
         folder_ids = FavoriteFolder.subtree_ids([UUID(folder_id)], folders)
-        folder_asset_ids = FavoriteAsset.objects.filter(
-            user=self.user, folder_id__in=folder_ids,
-        ).values('asset_id')
-        return self.query_asset_util.favorite_candidates.filter(id__in=folder_asset_ids)
+        return query.get_assets(folder_ids)
 
 
 class UserPermedNodeAssetsApi(BaseUserPermedAssetsApi):
