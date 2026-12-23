@@ -12,7 +12,7 @@ from ops.const import Types
 from workspaces.const import WORKSPACE_ALL_ACCOUNTS, WorkspaceAssetAction, WorkspaceType
 from accounts.models import Account
 from ops.ansible import JMSInventory
-from ops.models import Job, JobExecution
+from ops.models import JobTemplate, JobExecution
 from workspaces.models import Workspace, WorkspaceAssetGrant
 from workspaces.tests.test_asset import WorkspaceAssetTestCase
 from ops.workspace_inventory import WorkspaceInventory
@@ -35,14 +35,14 @@ class WorkspaceExecutionTestCase(WorkspaceAssetTestCase):
             workspace=self.team, asset=asset, node=node, accounts=accounts or ['ops'], actions=actions, **kwargs,
         )
 
-    def make_job(self, assets: list[Asset], creator: User | None = None, team: bool = True, **kwargs) -> Job:
+    def make_job(self, assets: list[Asset], creator: User | None = None, team: bool = True, **kwargs) -> JobTemplate:
         data = {
             'name': None, 'instant': True, 'type': Types.adhoc, 'module': 'shell', 'args': 'uptime',
             'runas': 'ops', 'runas_policy': 'skip', 'creator': creator or self.bob,
             'workspace': self.team if team else None,
         }
         data.update(kwargs)
-        job = Job.objects.create(**data)
+        job = JobTemplate.objects.create(**data)
         job.assets.set(assets)
         return job
 
@@ -178,7 +178,7 @@ class WorkspaceExecutionChecksTests(WorkspaceExecutionTestCase):
 
     def test_team_playbooks_keep_the_dangerous_keyword_check(self) -> None:
         self.grant(self.web)
-        with patch.object(Job, 'playbook') as playbook:
+        with patch.object(JobTemplate, 'playbook') as playbook:
             playbook.check_dangerous_keywords.return_value = [{'line': 1, 'file': 'main.yml', 'keyword': 'shell'}]
             execution = self.make_job([self.web], type=Types.playbook, args='').create_execution()
             with self.assertRaisesMessage(Exception, 'dangerous keywords'):

@@ -21,14 +21,14 @@ from .celery.utils import (
     create_or_update_celery_periodic_tasks, get_celery_periodic_task,
     disable_celery_periodic_task, delete_celery_periodic_task
 )
-from .models import Job, JobExecution
+from .models import JobTemplate, JobExecution
 from .notifications import ServerPerformanceCheckUtil
 
 logger = get_logger(__file__)
 
 
 def job_task_activity_callback(self, job_id, *args, **kwargs):
-    job = get_object_or_none(Job, id=job_id)
+    job = get_object_or_none(JobTemplate, id=job_id)
     if not job:
         return
     resource_ids = [job.id]

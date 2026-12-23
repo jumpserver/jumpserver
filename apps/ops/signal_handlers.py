@@ -23,7 +23,7 @@ from jumpserver.utils import get_current_request
 from orgs.utils import get_current_org_id, set_current_org, tmp_to_root_org
 from .celery import NOTIFICATION_TASKS, app
 from users.models import User
-from .models import CeleryTaskExecution, CeleryTask, Job
+from .models import CeleryTaskExecution, CeleryTask, JobTemplate
 from workspaces.models import Workspace, WorkspaceMember
 
 logger = get_logger(__name__)
@@ -32,7 +32,7 @@ logger = get_logger(__name__)
 RUNNABLE_STATES = ('PENDING', 'RECEIVED', 'STARTED', 'RUNNING', 'RETRY')
 
 
-@receiver(pre_save, sender=Job)
+@receiver(pre_save, sender=JobTemplate)
 def on_account_pre_create(sender, instance, **kwargs):
     # 升级版本号
     instance.version += 1
@@ -279,7 +279,7 @@ def delete_workspace_job_schedules(sender: type[Workspace], instance: Workspace,
     from .celery.utils import delete_celery_periodic_task
 
     with tmp_to_root_org():
-        jobs = list(Job.objects.filter(workspace=instance, is_periodic=True))
+        jobs = list(JobTemplate.objects.filter(workspace=instance, is_periodic=True))
     for job in jobs:
         delete_celery_periodic_task(job.get_register_task()[0])
 

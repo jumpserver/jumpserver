@@ -8,7 +8,7 @@ from common.utils import get_logger, get_object_or_none
 from orgs.utils import tmp_to_org, tmp_to_root_org
 from .const import JobRunAs, JobTrigger, Types
 from .job_schedule import get_schedule_block_reason, pause_job_schedule
-from .models import Job, JobExecution, Variable
+from .models import JobTemplate, JobExecution, Variable
 from .parameters import resolve_run_parameters
 
 logger = get_logger(__file__)
@@ -28,7 +28,7 @@ def _run_ops_job_execution(execution: JobExecution) -> None:
 
 def run_scheduled_job(job_id: str | UUID) -> None:
     with tmp_to_root_org():
-        job = get_object_or_none(Job, id=job_id)
+        job = get_object_or_none(JobTemplate, id=job_id)
     if not job:
         logger.error("Did not get the execution: {}".format(job_id))
         return

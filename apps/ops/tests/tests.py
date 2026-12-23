@@ -65,14 +65,14 @@ class CheckUploadPermissionTestCase(SimpleTestCase):
 
 class JobExecutionACLTestCase(SimpleTestCase):
     def test_run_job_merges_direct_assets_and_node_assets(self):
-        from ops.api.job import JobViewSet
+        from ops.api.job import JobTemplateViewSet
 
         direct_asset = Mock(id='direct-asset')
         node_asset = Mock(id='node-asset')
         job = Mock(runas='root', team_workspace=None)
         job.nodes.all.return_value = ['node-id']
         job.assets.all.return_value = iter([direct_asset])
-        view = JobViewSet()
+        view = JobTemplateViewSet()
         view.request = Mock()
         view._parameters = None
         view.check_login_asset_acls = Mock()
@@ -82,6 +82,7 @@ class JobExecutionACLTestCase(SimpleTestCase):
             patch('ops.api.job.get_request_ip_or_data', return_value='192.0.2.1'),
             patch('ops.api.job.set_task_to_serializer_data'),
             patch('ops.api.job.transaction.on_commit'),
+            patch('ops.api.job.Variable'),
             patch('ops.api.job.resolve_run_parameters', return_value=({}, {})),
         ):
             node_assets = Mock()

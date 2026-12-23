@@ -3,18 +3,18 @@ from django_filters import rest_framework as filters
 
 from common.drf.filters import BaseFilterSet
 from ops.const import AdHocModules, CreateMethods, JobHostStatus, JobStatus, Scope, Types
-from ops.models import AdHoc, Job, JobExecution, JobExecutionHost, Playbook
+from ops.models import Script, JobTemplate, JobExecution, JobExecutionHost, Project
 
 
-class JobFilterSet(BaseFilterSet):
+class JobTemplateFilterSet(BaseFilterSet):
     class Meta:
-        model = Job
+        model = JobTemplate
         fields = [
             'id', 'name', 'type', 'module', 'is_periodic', 'comment',
         ]
 
 
-class AdHocFilterSet(BaseFilterSet):
+class ScriptFilterSet(BaseFilterSet):
     module = filters.ChoiceFilter(
         choices=AdHocModules.choices, label=_('Module')
     )
@@ -24,13 +24,13 @@ class AdHocFilterSet(BaseFilterSet):
     )
 
     class Meta:
-        model = AdHoc
+        model = Script
         fields = [
             'id', 'name', 'module', 'args', 'scope', 'creator', 'comment',
         ]
 
 
-class PlaybookFilterSet(BaseFilterSet):
+class ProjectFilterSet(BaseFilterSet):
     scope = filters.ChoiceFilter(choices=Scope.choices, label=_('Scope'))
     creator = filters.UUIDFilter(
         field_name='creator_id', label=_('Creator ID')
@@ -40,7 +40,7 @@ class PlaybookFilterSet(BaseFilterSet):
     )
 
     class Meta:
-        model = Playbook
+        model = Project
         fields = [
             'id', 'name', 'scope', 'creator', 'create_method',
             'vcs_url', 'comment',

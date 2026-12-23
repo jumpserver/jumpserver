@@ -6,10 +6,10 @@ from django.test import SimpleTestCase, override_settings
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from ops.api.job import JobExecutionViewSet
-from ops.api.playbook import PlaybookViewSet
-from ops.models import Job, JobExecution, Playbook
+from ops.api.project import ProjectViewSet
+from ops.models import JobTemplate, JobExecution, Project
 from ops.serializers.job import JobExecutionSerializer
-from ops.serializers.playbook import PlaybookSerializer
+from ops.serializers.project import ProjectSerializer
 from users.models import User
 
 
@@ -37,7 +37,7 @@ class CreateValidationTests(SimpleTestCase):
         for data, code in [({}, 'required'), ({'name': None}, 'null'),
                            ({'name': ''}, 'blank'), ({'name': '  '}, 'blank')]:
             with self.subTest(data=data):
-                self.assert_invalid_create(PlaybookViewSet, data, 'name', code)
+                self.assert_invalid_create(ProjectViewSet, data, 'name', code)
 
     def test_execution_requires_a_job(self):
         for data, code in [({}, 'required'), ({'job': None}, 'null'), ({'job': ''}, 'null')]:
@@ -51,20 +51,20 @@ class CreateValidationTests(SimpleTestCase):
             ({'name': '', 'path': SimpleUploadedFile('example.zip', b'archive')}, 'example'),
         ]:
             with self.subTest(data=data), patch('django.db.models.query.QuerySet.exists', return_value=False):
-                serializer = PlaybookSerializer(data=data, context=self.context)
+                serializer = ProjectSerializer(data=data, context=self.context)
                 self.assertTrue(serializer.is_valid(), serializer.errors)
                 self.assertEqual(serializer.validated_data['name'], name)
 
     def test_playbook_partial_update_keeps_existing_name(self):
-        playbook = Playbook(name='Example', creator=self.user)
-        serializer = PlaybookSerializer(
+        playbook = Project(name='Example', creator=self.user)
+        serializer = ProjectSerializer(
             playbook, data={'comment': 'Updated'}, partial=True, context=self.context,
         )
         self.assertTrue(serializer.is_valid(), serializer.errors)
         self.assertNotIn('name', serializer.validated_data)
 
     def test_execution_accepts_owned_job_and_rejects_other_users_job(self):
-        job = Job(creator=self.user)
+        job = JobTemplate(creator=self.user)
         with patch('django.db.models.query.QuerySet.get', return_value=job), \
                 patch.object(JobExecutionSerializer, 'get_job_variables', return_value=[]):
             serializer = JobExecutionSerializer(data={'job': str(job.id)}, context=self.context)

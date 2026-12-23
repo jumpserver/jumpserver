@@ -6,7 +6,7 @@ from django.apps import apps as django_apps
 from django.test import override_settings
 
 from ops.const import LibraryResourceType, Scope
-from ops.models import AdHoc, Job, LibraryItem, Playbook, Variable
+from ops.models import Script, JobTemplate, LibraryItem, Project, Variable
 from ops.tests.test_workspace_scope import WorkspaceScopeTestCase
 from workspaces.models import Workspace
 
@@ -22,8 +22,8 @@ class LibraryTestCase(WorkspaceScopeTestCase):
         self.data_dir = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(override_settings(DATA_DIR=self.data_dir))
 
-    def make_playbook(self, workspace: Workspace | None, **kwargs) -> Playbook:
-        playbook = Playbook.objects.create(name='deploy', creator=self.alice, workspace=workspace, **kwargs)
+    def make_playbook(self, workspace: Workspace | None, **kwargs) -> Project:
+        playbook = Project.objects.create(name='deploy', creator=self.alice, workspace=workspace, **kwargs)
         os.makedirs(playbook.work_dir)
         with open(os.path.join(playbook.work_dir, 'main.yml'), 'w') as f:
             f.write('- hosts: all\n')
@@ -32,7 +32,7 @@ class LibraryTestCase(WorkspaceScopeTestCase):
 
 class LibraryAPITests(LibraryTestCase):
     def test_admins_publish_snapshots_of_readable_templates(self) -> None:
-        adhoc = AdHoc.objects.create(name='check', module='shell', args='df -h', creator=self.alice,
+        adhoc = Script.objects.create(name='check', module='shell', args='df -h', creator=self.alice,
                                      workspace=self.team)
         Variable.objects.create(name='Path', var_name='path', default_value='/', adhoc=adhoc, creator=self.alice)
         data = {'resource_type': 'adhoc', 'resource_id': str(adhoc.id), 'comment': 'Disk usage'}
@@ -48,12 +48,12 @@ class LibraryAPITests(LibraryTestCase):
         self.assertEqual(item.content['variables'][0]['var_name'], 'path')
 
         # Later edits do not change the snapshot.
-        AdHoc.objects.filter(id=adhoc.id).update(args='rm -rf /tmp/x')
+        Script.objects.filter(id=adhoc.id).update(args='rm -rf /tmp/x')
         item.refresh_from_db()
         self.assertEqual(item.content['args'], 'df -h')
 
         # Templates the publisher cannot read cannot be published.
-        hidden = AdHoc.objects.create(name='hidden', args='id', creator=self.carol)
+        hidden = Script.objects.create(name='hidden', args='id', creator=self.carol)
         self.use(self.alice, self.team, LIBRARY_ADMIN_PERMS)
         response = self.client.post(self.url, {'resource_type': 'adhoc', 'resource_id': str(hidden.id)},
                                     format='json')
@@ -73,7 +73,7 @@ class LibraryAPITests(LibraryTestCase):
         self.use(self.bob, self.team)
         response = self.client.post(copy_url, {}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
-        adhoc = AdHoc.objects.get(id=response.data['id'])
+        adhoc = Script.objects.get(id=response.data['id'])
         self.assertEqual((adhoc.workspace, adhoc.creator, adhoc.args), (self.team, self.bob, 'uptime'))
         self.assertEqual(list(Variable.objects.filter(adhoc=adhoc).values_list('var_name', flat=True)), ['n'])
         self.assertEqual(LibraryItem.objects.get(id=item.id).copies, 1)
@@ -94,7 +94,7 @@ class LibraryAPITests(LibraryTestCase):
         self.use(self.carol)
         response = self.client.post(f'{self.url}{item.id}/copy/', {}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
-        copied = Playbook.objects.get(id=response.data['id'])
+        copied = Project.objects.get(id=response.data['id'])
         self.assertEqual(copied.workspace, Workspace.objects.get(user=self.carol))
         self.assertTrue(os.path.isfile(os.path.join(copied.work_dir, 'main.yml')))
 
@@ -114,22 +114,25 @@ class LibraryAPITests(LibraryTestCase):
 
 
 class MigrationApps:
-    """The current apps as ops.0019 saw them: Workspace was still an ops model."""
+    """The current apps as ops.0019 saw them: Workspace was still an ops model, and the
+    resources still had their old names."""
 
     @staticmethod
     def get_model(app_label: str, model_name: str):
         if (app_label, model_name) == ('ops', 'Workspace'):
             app_label = 'workspaces'
+        # ops.0026 renamed the resources.
+        model_name = {'AdHoc': 'Script', 'Playbook': 'Project', 'Job': 'JobTemplate'}.get(model_name, model_name)
         return django_apps.get_model(app_label, model_name)
 
 
 class WorkspaceDataMigrationTests(LibraryTestCase):
     def test_legacy_rows_move_to_personal_workspaces(self) -> None:
-        adhoc = AdHoc.objects.create(name='mine', args='id', creator=self.carol, scope=Scope.private)
-        playbook = Playbook.objects.create(name='mine', creator=self.carol, scope=Scope.private)
+        adhoc = Script.objects.create(name='mine', args='id', creator=self.carol, scope=Scope.private)
+        playbook = Project.objects.create(name='mine', creator=self.carol, scope=Scope.private)
         job = self.make_job(self.carol, None)
-        orphan = AdHoc.objects.create(name='orphan', args='id', creator=None, scope=Scope.private)
-        team = AdHoc.objects.create(name='team', args='id', creator=self.carol, workspace=self.team)
+        orphan = Script.objects.create(name='orphan', args='id', creator=None, scope=Scope.private)
+        team = Script.objects.create(name='team', args='id', creator=self.carol, workspace=self.team)
         version = job.version
 
         workspace_data.forwards(MigrationApps(), None)
@@ -138,17 +141,17 @@ class WorkspaceDataMigrationTests(LibraryTestCase):
         for obj in (adhoc, playbook, job):
             obj.refresh_from_db()
             self.assertEqual(obj.workspace, personal)
-        self.assertEqual(Job.objects.get(id=job.id).version, version)
+        self.assertEqual(JobTemplate.objects.get(id=job.id).version, version)
         orphan.refresh_from_db()
         team.refresh_from_db()
         self.assertIsNone(orphan.workspace)
         self.assertEqual(team.workspace, self.team)
 
     def test_public_templates_are_published_once(self) -> None:
-        AdHoc.objects.create(name='check', args='df', creator=self.alice, scope=Scope.public)
-        AdHoc.objects.create(name='check', args='du', creator=self.carol, scope=Scope.public)
+        Script.objects.create(name='check', args='df', creator=self.alice, scope=Scope.public)
+        Script.objects.create(name='check', args='du', creator=self.carol, scope=Scope.public)
         self.make_playbook(None, scope=Scope.public)
-        Playbook.objects.create(name='no files', creator=self.alice, scope=Scope.public)
+        Project.objects.create(name='no files', creator=self.alice, scope=Scope.public)
 
         workspace_data.forwards(MigrationApps(), None)
         workspace_data.forwards(MigrationApps(), None)

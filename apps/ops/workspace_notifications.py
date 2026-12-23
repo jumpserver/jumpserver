@@ -7,14 +7,14 @@ from django.utils.translation import gettext
 from workspaces.notifications import WorkspaceSiteMessage, link_html
 
 if TYPE_CHECKING:
-    from ops.models import Job
+    from ops.models import JobTemplate
     from users.models import User
 
 __all__ = ['JobSchedulePausedMsg']
 
 
 class JobSchedulePausedMsg(WorkspaceSiteMessage):
-    def __init__(self, user: 'User', job: 'Job', reason: str) -> None:
+    def __init__(self, user: 'User', job: 'JobTemplate', reason: str) -> None:
         super().__init__(user)
         self.job = job
         self.reason = reason
@@ -42,8 +42,8 @@ class JobSchedulePausedMsg(WorkspaceSiteMessage):
 
     @classmethod
     def gen_test_msg(cls) -> 'JobSchedulePausedMsg':
-        from ops.models import Job
-        job = Job.objects.filter(creator__isnull=False).first()
+        from ops.models import JobTemplate
+        job = JobTemplate.objects.filter(creator__isnull=False).first()
         if job is None or job.creator is None:
             raise NotImplementedError
         return cls(job.creator, job, gettext('The job has no owner'))

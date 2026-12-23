@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 from django.test import SimpleTestCase
 
-from ops.api.job import JobViewSet
+from ops.api.job import JobTemplateViewSet
 
 
 class JobCreateTestCase(SimpleTestCase):
@@ -14,7 +14,7 @@ class JobCreateTestCase(SimpleTestCase):
             save=Mock(return_value=SimpleNamespace(instant=False)),
         )
 
-        JobViewSet().perform_create(serializer)
+        JobTemplateViewSet().perform_create(serializer)
 
         self.assertEqual(serializer.validated_data['nodes'], selected_nodes)
         serializer.save.assert_called_once_with()

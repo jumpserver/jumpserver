@@ -110,7 +110,7 @@ exclude_permissions = (
     ('rbac', 'menupermission', '*', 'menupermission'),
     ('ops', 'adhocexecution', 'view,add,delete,change', '*'),
     ('ops', 'jobexecution', 'change,delete', 'jobexecution'),
-    ('ops', 'historicaljob', '*', '*'),
+    ('ops', 'historicaljobtemplate', '*', '*'),
     ('workspaces', 'workspacemember', '*', '*'),
     ('workspaces', 'workspaceassetrequest', 'add,change,delete', 'workspaceassetrequest'),
     ('ops', 'celerytask', 'add,change,delete', 'celerytask'),

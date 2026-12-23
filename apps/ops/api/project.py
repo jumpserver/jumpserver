@@ -22,21 +22,21 @@ from common.utils import is_uuid
 from common.utils.http import is_true
 from common.utils.yml import atomic_dump_text
 from common.utils.zip import safe_extract_zip
-from ops.filters import PlaybookFilterSet
+from ops.filters import ProjectFilterSet
 from rbac.permissions import RBACPermission
 from users.models import User
 from ..exception import PlaybookNoValidEntry
-from ..models import Playbook
+from ..models import Project
 from ..workspace_scope import WorkspaceResourcePermission, has_resource_perm, workspace_scope_q
 from workspaces.const import WorkspaceAction
 from workspaces.utils import get_request_workspace
 from ..playbook_entry import default_entry, list_entries, project_layout
-from ..serializers.playbook import (
-    PlaybookFileCreateSerializer, PlaybookFileDeleteResponseSerializer, PlaybookFileNodeSerializer,
-    PlaybookFileUpdateSerializer, PlaybookLayoutSerializer, PlaybookSerializer,
+from ..serializers.project import (
+    ProjectFileCreateSerializer, ProjectFileDeleteResponseSerializer, ProjectFileNodeSerializer,
+    ProjectFileUpdateSerializer, ProjectLayoutSerializer, ProjectSerializer,
 )
 
-__all__ = ["PlaybookViewSet", "PlaybookFileViewSet"]
+__all__ = ["ProjectViewSet", "ProjectFileViewSet"]
 
 from rest_framework.response import Response
 from django.utils._os import safe_join
@@ -47,12 +47,12 @@ def unzip_playbook(src, dest):
     safe_extract_zip(src, dest)
 
 
-class PlaybookViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewSet):
-    serializer_class = PlaybookSerializer
+class ProjectViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewSet):
+    serializer_class = ProjectSerializer
     permission_classes = (RBACPermission, WorkspaceResourcePermission)
-    queryset = Playbook.objects.all()
+    queryset = Project.objects.all()
     search_fields = ('name', 'comment')
-    filterset_class = PlaybookFilterSet
+    filterset_class = ProjectFilterSet
     custom_filter_fields = [
         {'name': 'only_mine', 'type': 'boolean', 'methods': ['GET']},
         {'name': 'clone_from', 'schema': {'type': 'string', 'format': 'uuid'}, 'methods': ['POST']},
@@ -63,10 +63,10 @@ class PlaybookViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewS
     )
 
     rbac_perms = {
-        'layout': 'ops.view_playbook',
+        'layout': 'ops.view_project',
     }
 
-    @extend_schema(responses=PlaybookLayoutSerializer)
+    @extend_schema(responses=ProjectLayoutSerializer)
     @action(methods=['get'], detail=True, url_path='layout')
     def layout(self, request, *args, **kwargs):
         """Entry files and directories of the project, and what runs leave out."""
@@ -78,7 +78,7 @@ class PlaybookViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewS
             'entries': list_entries(work_dir),
             **project_layout(work_dir, UNSAFE_PLAYBOOK_PATTERNS),
         }
-        return Response(PlaybookLayoutSerializer(data).data)
+        return Response(ProjectLayoutSerializer(data).data)
 
     def allow_bulk_destroy(self, qs, filtered):
         for obj in filtered:
@@ -111,7 +111,7 @@ class PlaybookViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewS
 
         if clone_id:
             # Any playbook the user can read may be cloned into the current workspace.
-            clone_from = Playbook.objects.filter(id=clone_id).first() if is_uuid(clone_id) else None
+            clone_from = Project.objects.filter(id=clone_id).first() if is_uuid(clone_id) else None
             if clone_from and not has_resource_perm(clone_from, cast(User, self.request.user), WorkspaceAction.view):
                 clone_from = None
             if not clone_from:
@@ -168,12 +168,12 @@ class PlaybookViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewS
                 f.write('## write your playbook here')
 
 
-class PlaybookFileViewSet(JMSGenericViewSet):
+class ProjectFileViewSet(JMSGenericViewSet):
     permission_classes = (RBACPermission,)
     serializer_classes = {
         'default': EmptySerializer,
-        'create': PlaybookFileCreateSerializer,
-        'partial_update': PlaybookFileUpdateSerializer,
+        'create': ProjectFileCreateSerializer,
+        'partial_update': ProjectFileUpdateSerializer,
     }
     custom_filter_fields = [
         {'name': 'key', 'methods': ['GET']},
@@ -181,12 +181,12 @@ class PlaybookFileViewSet(JMSGenericViewSet):
         {'name': 'key', 'required': True, 'methods': ['DELETE']},
     ]
     rbac_perms = {
-        'retrieve': 'ops.view_playbook',
-        'create': 'ops.change_playbook',
-        'destroy': 'ops.change_playbook',
-        'partial_update': 'ops.change_playbook',
+        'retrieve': 'ops.view_project',
+        'create': 'ops.change_project',
+        'destroy': 'ops.change_project',
+        'partial_update': 'ops.change_project',
     }
-    protected_files = Playbook.entry_filenames
+    protected_files = Project.entry_filenames
 
     @staticmethod
     def resolve_file_path(work_path, key, allow_root=False):
@@ -227,13 +227,13 @@ class PlaybookFileViewSet(JMSGenericViewSet):
 
     def get_response_serializer(self) -> dict[int, BaseSerializer] | BaseSerializer:
         if self.action == 'create':
-            return {200: PlaybookFileNodeSerializer()}
+            return {200: ProjectFileNodeSerializer()}
         if self.action == 'destroy':
-            return {200: PlaybookFileDeleteResponseSerializer()}
+            return {200: ProjectFileDeleteResponseSerializer()}
         return self.get_serializer()
 
     def get_playbook(self, playbook_id):
-        playbook = get_object_or_404(Playbook, id=playbook_id)
+        playbook = get_object_or_404(Project, id=playbook_id)
         if not has_resource_perm(playbook, cast(User, self.request.user), WorkspaceAction.edit):
             raise Http404
         return playbook
@@ -241,7 +241,7 @@ class PlaybookFileViewSet(JMSGenericViewSet):
     def retrieve(self, request, **kwargs):
         playbook_id = kwargs.get('pk')
         user = cast(User, self.request.user)
-        playbook = get_object_or_404(Playbook, id=playbook_id)
+        playbook = get_object_or_404(Project, id=playbook_id)
         if not has_resource_perm(playbook, user, WorkspaceAction.view):
             raise Http404
         work_path = playbook.work_dir
@@ -314,7 +314,7 @@ class PlaybookFileViewSet(JMSGenericViewSet):
         }
         if not is_directory:
             new_node['iconSkin'] = 'file'
-        return Response(PlaybookFileNodeSerializer(new_node).data)
+        return Response(ProjectFileNodeSerializer(new_node).data)
 
     @extend_schema(
         description=(
@@ -391,7 +391,7 @@ class PlaybookFileViewSet(JMSGenericViewSet):
         return Response({'msg': 'ok'})
 
     @staticmethod
-    def generate_tree(playbook: Playbook, root_path: str, expand_key: str | None = None) -> list[dict[str, Any]]:
+    def generate_tree(playbook: Project, root_path: str, expand_key: str | None = None) -> list[dict[str, Any]]:
         nodes = [{
             "name": playbook.name,
             "title": playbook.name,

@@ -46,7 +46,7 @@ def expires_at(ticket):
 
 
 def validate_context(ticket, *, approved=False, user=None, remote_addr=None):
-    from ops.models.job import match_rejected_login_asset_acl
+    from ops.acl import match_rejected_login_asset_acl
     from perms.const import ActionChoices
     from perms.utils.asset_perm import PermAssetDetailUtil
     from perms.utils.permission import AssetPermissionUtil

@@ -6,17 +6,17 @@ from rest_framework import serializers
 from common.serializers import WritableNestedModelSerializer
 from common.serializers.fields import ReadableHiddenField
 from common.serializers.mixin import CommonBulkModelSerializer
-from ..models import AdHoc
-from ops.serializers import AdhocVariableSerializer
+from ..models import Script
+from ops.serializers import ScriptVariableSerializer
 from ops.workspace_scope import WorkspaceResourceSerializerMixin
 
 
-class AdHocSerializer(WorkspaceResourceSerializerMixin, CommonBulkModelSerializer, WritableNestedModelSerializer):
+class ScriptSerializer(WorkspaceResourceSerializerMixin, CommonBulkModelSerializer, WritableNestedModelSerializer):
     creator = ReadableHiddenField(default=serializers.CreateOnlyDefault(serializers.CurrentUserDefault()))
-    variable = AdhocVariableSerializer(many=True, required=False, allow_null=True, label=_('Variable'))
+    variable = ScriptVariableSerializer(many=True, required=False, allow_null=True, label=_('Variable'))
 
     class Meta:
-        model = AdHoc
+        model = Script
         read_only_field = ["id", "creator", "date_created", "date_updated", "created_by"]
         fields_m2m = ['variable']
         fields = read_only_field + fields_m2m + [

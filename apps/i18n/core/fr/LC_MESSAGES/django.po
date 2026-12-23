@@ -25456,3 +25456,11 @@ msgstr "La valeur est trop longue pour être vérifiée avec le motif"
 #: ops/parameters.py
 msgid "Use letters, digits and underscores, starting with a letter or underscore"
 msgstr "Utilisez des lettres, chiffres et traits de soulignement, en commençant par une lettre ou un trait de soulignement"
+
+#: ops/models/project.py
+msgid "Playbook project"
+msgstr "Projet de playbook"
+
+#: ops/models/job.py
+msgid "Job template"
+msgstr "Modèle de tâche"

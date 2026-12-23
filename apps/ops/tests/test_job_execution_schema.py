@@ -9,7 +9,7 @@ from rest_framework.routers import SimpleRouter
 from rest_framework.test import APIRequestFactory
 
 from jumpserver.views.schema import CustomAutoSchema
-from ops.api.job import JobExecutionViewSet, JobViewSet
+from ops.api.job import JobExecutionViewSet, JobTemplateViewSet
 
 
 class JobExecutionSchemaTests(SimpleTestCase):
@@ -21,8 +21,8 @@ class JobExecutionSchemaTests(SimpleTestCase):
         patterns = [
             path('api/v1/ops/', include(router.urls)),
             path(
-                'api/v1/ops/jobs/<uuid:pk>/executions/',
-                JobViewSet.as_view({'get': 'list'}),
+                'api/v1/ops/job-templates/<uuid:pk>/executions/',
+                JobTemplateViewSet.as_view({'get': 'list'}),
             ),
         ]
         headers = {'HTTP_X_JMS_AI_SCHEMA': '1'} if ai else {}
@@ -72,7 +72,7 @@ class JobExecutionSchemaTests(SimpleTestCase):
         for route in (
             '/api/v1/ops/task-executions/',
             '/api/v1/accounts/change-secret-executions/',
-            '/api/v1/ops/jobs/{id}/executions/',
+            '/api/v1/ops/job-templates/{id}/executions/',
         ):
             with self.subTest(route=route):
                 schema.path = route

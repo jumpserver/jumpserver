@@ -5,26 +5,26 @@ from rest_framework_bulk.mixins import BulkCreateModelMixin, BulkDestroyModelMix
 
 from common.api.generic import JMSModelViewSet
 from common.utils.http import is_true
-from ops.filters import AdHocFilterSet
+from ops.filters import ScriptFilterSet
 from rbac.permissions import RBACPermission
 from users.models import User
-from ..models import AdHoc
-from ..serializers import AdHocSerializer
+from ..models import Script
+from ..serializers import ScriptSerializer
 from ..workspace_scope import WorkspaceResourcePermission, workspace_scope_q
 from workspaces.utils import get_request_workspace
 
 __all__ = [
-    'AdHocViewSet'
+    'ScriptViewSet'
 ]
 
 
-class AdHocViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewSet):
-    queryset = AdHoc.objects.all()
-    serializer_class = AdHocSerializer
+class ScriptViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewSet):
+    queryset = Script.objects.all()
+    serializer_class = ScriptSerializer
     permission_classes = (RBACPermission, WorkspaceResourcePermission)
     search_fields = ('name', 'comment')
-    filterset_class = AdHocFilterSet
-    ordering_fields = (
+    filterset_class = ScriptFilterSet
+    ordering_fields = (  # pyright: ignore[reportAssignmentType]
         'name', 'module', 'scope', 'created_by', 'date_created',
         'date_updated',
     )

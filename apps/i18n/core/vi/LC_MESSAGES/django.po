@@ -24939,3 +24939,11 @@ msgstr "Giá trị quá dài để kiểm tra theo mẫu"
 #: ops/parameters.py
 msgid "Use letters, digits and underscores, starting with a letter or underscore"
 msgstr "Dùng chữ, số và dấu gạch dưới, bắt đầu bằng chữ hoặc dấu gạch dưới"
+
+#: ops/models/project.py
+msgid "Playbook project"
+msgstr "Dự án playbook"
+
+#: ops/models/job.py
+msgid "Job template"
+msgstr "Mẫu tác vụ"

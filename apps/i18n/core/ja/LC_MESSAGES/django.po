@@ -24777,3 +24777,11 @@ msgstr "値が長すぎてパターンで検証できません"
 #: ops/parameters.py
 msgid "Use letters, digits and underscores, starting with a letter or underscore"
 msgstr "英字・数字・アンダースコアを使用し、英字またはアンダースコアで始めてください"
+
+#: ops/models/project.py
+msgid "Playbook project"
+msgstr "Playbook プロジェクト"
+
+#: ops/models/job.py
+msgid "Job template"
+msgstr "ジョブテンプレート"

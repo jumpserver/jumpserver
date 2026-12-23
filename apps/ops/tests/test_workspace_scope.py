@@ -6,15 +6,15 @@ from django.test import override_settings
 
 from assets.models import PlatformAutomation
 from ops.const import Scope, Types
-from ops.models import AdHoc, Job, JobExecution, Playbook
+from ops.models import Script, JobTemplate, JobExecution, Project
 from workspaces.const import WorkspaceRole, WorkspaceType
 from workspaces.models import Workspace, WorkspaceAssetGrant, WorkspaceMember
 from workspaces.tests.test_asset import WorkspaceAssetTestCase
 from users.models import User
 
-ADHOC_PERMS = ('ops.view_adhoc', 'ops.add_adhoc', 'ops.change_adhoc', 'ops.delete_adhoc')
+ADHOC_PERMS = ('ops.view_script', 'ops.add_script', 'ops.change_script', 'ops.delete_script')
 JOB_PERMS = (
-    'ops.view_job', 'ops.add_job', 'ops.change_job', 'ops.delete_job',
+    'ops.view_jobtemplate', 'ops.add_jobtemplate', 'ops.change_jobtemplate', 'ops.delete_jobtemplate',
     'ops.view_jobexecution', 'ops.add_jobexecution',
 )
 
@@ -37,42 +37,42 @@ class WorkspaceScopeTestCase(WorkspaceAssetTestCase):
             headers['HTTP_X_JMS_WORKSPACE'] = str(workspace.id)
         self.client.credentials(**headers)
 
-    def make_job(self, creator: User, workspace: Workspace | None, **kwargs) -> Job:
+    def make_job(self, creator: User, workspace: Workspace | None, **kwargs) -> JobTemplate:
         data = {
             'name': 'uptime', 'type': Types.adhoc, 'module': 'shell', 'args': 'uptime',
             'runas': 'ops', 'runas_policy': 'skip', 'creator': creator, 'workspace': workspace,
         }
         data.update(kwargs)
-        job = Job.objects.create(**data)
+        job = JobTemplate.objects.create(**data)
         job.assets.set([self.web])
         return job
 
 
 class AdHocScopeTests(WorkspaceScopeTestCase):
-    url = '/api/v1/ops/adhocs/'
+    url = '/api/v1/ops/scripts/'
 
     def test_templates_are_created_in_the_request_workspace(self) -> None:
         self.use(self.alice, self.team, ADHOC_PERMS)
         response = self.client.post(self.url, {'name': 'check', 'args': 'df -h'}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(response.data['workspace_id'], str(self.team.id))
-        self.assertEqual(AdHoc.objects.get(id=response.data['id']).workspace, self.team)
+        self.assertEqual(Script.objects.get(id=response.data['id']).workspace, self.team)
 
         # Without a workspace header the personal workspace is used.
         self.use(self.alice, perms=ADHOC_PERMS)
         response = self.client.post(self.url, {'name': 'check', 'args': 'df -h'}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         personal = Workspace.objects.get(user=self.alice)
-        self.assertEqual(AdHoc.objects.get(id=response.data['id']).workspace, personal)
+        self.assertEqual(Script.objects.get(id=response.data['id']).workspace, personal)
 
     def test_names_are_unique_within_a_workspace(self) -> None:
-        AdHoc.objects.create(name='check', args='df', creator=self.bob, workspace=self.team)
+        Script.objects.create(name='check', args='df', creator=self.bob, workspace=self.team)
         self.use(self.alice, self.team, ADHOC_PERMS)
         response = self.client.post(self.url, {'name': 'check', 'args': 'df -h'}, format='json')
         self.assertEqual(response.status_code, 400, response.data)
 
     def test_members_see_team_templates_by_role(self) -> None:
-        adhoc = AdHoc.objects.create(name='check', args='df', creator=self.alice, workspace=self.team)
+        adhoc = Script.objects.create(name='check', args='df', creator=self.alice, workspace=self.team)
         detail = f'{self.url}{adhoc.id}/'
 
         self.use(self.erin, self.team, ADHOC_PERMS)
@@ -90,10 +90,10 @@ class AdHocScopeTests(WorkspaceScopeTestCase):
         self.assertEqual(self.client.get(self.url).status_code, 404)
 
     def test_personal_workspace_shows_own_unmigrated_templates(self) -> None:
-        team = AdHoc.objects.create(name='team', args='id', creator=self.alice, workspace=self.team)
-        mine = AdHoc.objects.create(name='mine', args='id', creator=self.alice, scope=Scope.private)
+        team = Script.objects.create(name='team', args='id', creator=self.alice, workspace=self.team)
+        mine = Script.objects.create(name='mine', args='id', creator=self.alice, scope=Scope.private)
         # Public templates are shared through the template market, not here.
-        public = AdHoc.objects.create(name='public', args='id', creator=self.carol, scope=Scope.public)
+        public = Script.objects.create(name='public', args='id', creator=self.carol, scope=Scope.public)
 
         self.use(self.alice, perms=ADHOC_PERMS)
         ids = {a['id'] for a in self.client.get(self.url).data}
@@ -104,20 +104,20 @@ class AdHocScopeTests(WorkspaceScopeTestCase):
 
 
 class PlaybookScopeTests(WorkspaceScopeTestCase):
-    url = '/api/v1/ops/playbooks/'
+    url = '/api/v1/ops/projects/'
 
     def test_playbooks_are_scoped_by_workspace(self) -> None:
-        team = Playbook.objects.create(name='deploy', creator=self.alice, workspace=self.team)
-        Playbook.objects.create(name='mine', creator=self.alice, scope=Scope.private)
-        self.use(self.dave, self.team, ('ops.view_playbook', 'ops.change_playbook'))
+        team = Project.objects.create(name='deploy', creator=self.alice, workspace=self.team)
+        Project.objects.create(name='mine', creator=self.alice, scope=Scope.private)
+        self.use(self.dave, self.team, ('ops.view_project', 'ops.change_project'))
         self.assertEqual([p['id'] for p in self.client.get(self.url).data], [str(team.id)])
-        file_url = f'/api/v1/ops/playbook/{team.id}/file/'
+        file_url = f'/api/v1/ops/project/{team.id}/file/'
         self.assertEqual(self.client.post(file_url, {'name': 'x.yml'}, format='json').status_code, 404)
 
 
 @override_settings(SECURITY_COMMAND_EXECUTION=True)
 class JobScopeTests(WorkspaceScopeTestCase):
-    url = '/api/v1/ops/jobs/'
+    url = '/api/v1/ops/job-templates/'
     executions_url = '/api/v1/ops/job-executions/'
 
     def setUp(self) -> None:
@@ -137,7 +137,7 @@ class JobScopeTests(WorkspaceScopeTestCase):
         self.use(self.bob, self.team, JOB_PERMS)
         response = self.client.post(self.url, self.job_data(), format='json')
         self.assertEqual(response.status_code, 201, response.data)
-        job = Job.objects.get(id=response.data['id'])
+        job = JobTemplate.objects.get(id=response.data['id'])
         self.assertEqual((job.workspace, job.creator), (self.team, self.bob))
 
         # An operator sees and runs the job, but cannot change it.
@@ -161,7 +161,7 @@ class JobScopeTests(WorkspaceScopeTestCase):
         self.assertEqual(response.status_code, 403, response.data)
         response = self.client.delete(f'{self.url}?id={job.id}')
         self.assertEqual(response.status_code, 403)
-        self.assertTrue(Job.objects.filter(id=job.id).exists())
+        self.assertTrue(JobTemplate.objects.filter(id=job.id).exists())
 
     def test_personal_jobs_stay_private(self) -> None:
         personal = Workspace.objects.get_or_create_personal(self.alice)
@@ -192,8 +192,8 @@ class JobScopeTests(WorkspaceScopeTestCase):
         self.assertEqual((execution.job.workspace, execution.creator), (self.team, self.dave))
 
     def test_team_jobs_only_use_team_playbooks(self) -> None:
-        personal = Playbook.objects.create(name='mine', creator=self.alice, scope=Scope.private)
-        team = Playbook.objects.create(name='deploy', creator=self.alice, workspace=self.team)
+        personal = Project.objects.create(name='mine', creator=self.alice, scope=Scope.private)
+        team = Project.objects.create(name='deploy', creator=self.alice, workspace=self.team)
         self.use(self.alice, self.team, JOB_PERMS)
         data = self.job_data(type='playbook', args='', playbook=str(personal.id))
         response = self.client.post(self.url, data, format='json')
@@ -280,11 +280,11 @@ class WorkspacePoolHelpersTests(WorkspaceScopeTestCase):
 class WorkspaceLifecycleTests(WorkspaceScopeTestCase):
     def test_deleting_a_team_workspace_removes_its_jobs_and_schedules(self) -> None:
         job = self.make_job(self.alice, self.team)
-        Job.objects.filter(id=job.id).update(is_periodic=True)
+        JobTemplate.objects.filter(id=job.id).update(is_periodic=True)
         with patch('ops.celery.utils.delete_celery_periodic_task') as delete_task:
             self.team.delete()
         delete_task.assert_called_once_with(job.get_register_task()[0])
-        self.assertFalse(Job.objects.filter(id=job.id).exists())
+        self.assertFalse(JobTemplate.objects.filter(id=job.id).exists())
 
     def test_owner_updates_workspace_settings(self) -> None:
         self.team.settings = {'unknown': 1}

@@ -30,7 +30,7 @@ from common.sessions.cache import user_session_manager
 from common.storage.ftp_file import FTPFileStorageHandler
 from common.utils import is_uuid, get_logger, lazyproperty
 from ops.const import Types
-from ops.models import Job
+from ops.models import JobTemplate
 from orgs.mixins.api import OrgReadonlyModelViewSet, OrgModelViewSet
 from orgs.models import Organization
 from orgs.utils import current_org, tmp_to_root_org
@@ -113,7 +113,7 @@ class JobLogAuditViewSet(ReportExportMixin, OrgReadonlyModelViewSet):
 
 
 class JobsAuditViewSet(ReportExportMixin, OrgModelViewSet):
-    model = Job
+    model = JobTemplate
     search_fields = ['creator__name', 'args', 'name']
     filterset_class = JobsAuditFilterSet
     serializer_class = JobsAuditSerializer

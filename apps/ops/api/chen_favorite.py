@@ -56,7 +56,7 @@ class ChenFavoriteViewSet(ModelViewSet):
             favorites = favorites.exclude(module=ChenFavorite.Module.mongodb_filter)
 
         organizations = Q(org_id=self.org_id)
-        if isinstance(user, User) and user.has_perm('ops.view_adhoc'):
+        if isinstance(user, User) and user.has_perm('ops.view_script'):
             organizations |= Q(org_id__isnull=True)
         if 'is_legacy' in params:
             favorites = favorites.filter(org_id__isnull=is_true(params['is_legacy']))

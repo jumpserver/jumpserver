@@ -17,12 +17,13 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext, gettext_lazy as _
 
-__all__ = ["Job", "JobExecution", "JobExecutionHost", "JMSPermedInventory"]
+__all__ = ["JobTemplate", "JobExecution", "JobExecutionHost", "JMSPermedInventory"]
 
 from simple_history.models import HistoricalRecords
 
 from accounts.models import Account
-from acls.models import CommandFilterACL, DataMaskingRule, LoginAssetACL
+from acls.models import CommandFilterACL, DataMaskingRule
+from ops.acl import match_rejected_login_asset_acl
 from assets.const import Protocol
 from assets.models import Asset
 from common.db.encoder import ModelJSONFieldEncoder
@@ -87,19 +88,6 @@ def check_upload_permission(host, *, user, asset, account, **kwargs):
             'Asset ({asset}) authorization lacks upload permissions'
         ).format(asset=asset.name)
     return host
-
-
-def match_rejected_login_asset_acl(user, assets, account, ip=None):
-    for asset in assets:
-        acls = LoginAssetACL.filter_queryset(
-            user=user, asset=asset, account_username=account
-        )
-        acl = LoginAssetACL.get_match_rule_acls(user, ip, acls)
-        if not acl:
-            continue
-        if not acl.allows_noninteractive_for(user, account, asset):
-            return asset, acl
-    return None, None
 
 
 def get_parent_keys(key, include_self=True):
@@ -233,14 +221,17 @@ class JMSPermedInventory(JMSInventory):
         return mapper
 
 
-class JobHistoricalRecords(HistoricalRecords):
+class JobTemplateHistoricalRecords(HistoricalRecords):
     def create_history_model(self, model, inherited):
         history_model = super().create_history_model(model, inherited)
         history_model.__module__ = model.__module__
         return history_model
 
 
-class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
+class JobTemplate(JMSOrgBaseModel, PeriodTaskModelMixin):
+    if TYPE_CHECKING:
+        executions: models.Manager['JobExecution']
+
     name = models.CharField(max_length=128, null=True, verbose_name=_('Name'))
     instant = models.BooleanField(default=False)
     args = models.TextField(max_length=65536, default='', verbose_name=_('Args'), null=True, blank=True)
@@ -248,7 +239,7 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
                               verbose_name=_('Module'), null=True)
     chdir = models.CharField(default="", max_length=1024, verbose_name=_('Run dir'), null=True, blank=True)
     timeout = models.IntegerField(default=-1, verbose_name=_('Timeout (Seconds)'))
-    playbook = models.ForeignKey('ops.Playbook', verbose_name=_("Playbook"), null=True, on_delete=models.SET_NULL)
+    playbook = models.ForeignKey('ops.Project', verbose_name=_("Playbook"), null=True, on_delete=models.SET_NULL)
     type = models.CharField(max_length=128, choices=Types.choices, default=Types.adhoc, verbose_name=_("Type"))
     creator = models.ForeignKey('users.User', verbose_name=_("Creator"), on_delete=models.SET_NULL, null=True)
     assets = models.ManyToManyField('assets.Asset', blank=True, verbose_name=_("Assets"))
@@ -261,7 +252,7 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
                                     verbose_name=_('Run as policy'))
     comment = models.CharField(max_length=1024, default='', verbose_name=_('Comment'), null=True, blank=True)
     workspace = models.ForeignKey(
-        'workspaces.Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='jobs',
+        'workspaces.Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='job_templates',
         verbose_name=_('Workspace'),
     )
     run_as = models.CharField(
@@ -279,7 +270,7 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
     # The playbook file a playbook job runs; empty runs the project's main.yml (ops.playbook_entry).
     playbook_entry = models.CharField(max_length=128, default='', blank=True, verbose_name=_('Entry file'))
     version = models.IntegerField(default=0)
-    history = JobHistoricalRecords()
+    history = JobTemplateHistoricalRecords()
 
     workspace_id: 'uuid.UUID | None'
     owner_id: 'uuid.UUID | None'
@@ -380,7 +371,7 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
         )
 
     class Meta:
-        verbose_name = _("Job")
+        verbose_name = _("Job template")
         unique_together = [('name', 'org_id', 'workspace', 'type')]
         ordering = ['date_created']
 
@@ -390,10 +381,13 @@ zombie_task_exception = Exception(
 
 
 class JobExecution(JMSOrgBaseModel):
+    if TYPE_CHECKING:
+        job_id: uuid.UUID | None
+
     id = models.UUIDField(default=uuid.uuid4, primary_key=True)
     task_id = models.UUIDField(null=True)
     status = models.CharField(max_length=16, verbose_name=_('Status'), default=JobStatus.running)
-    job = models.ForeignKey(Job, on_delete=models.SET_NULL, related_name='executions', null=True)
+    job = models.ForeignKey(JobTemplate, on_delete=models.SET_NULL, related_name='executions', null=True)
     job_version = models.IntegerField(default=0)
     parameters = models.JSONField(default=dict, verbose_name=_('Parameters'))
     # Values of secret parameters for this run, encrypted; `parameters` holds a mask
@@ -919,7 +913,7 @@ class JobExecution(JMSOrgBaseModel):
     def is_upload_cancelled(self):
         if self.job_type != Types.upload_file:
             return False
-        args = Job.objects.filter(pk=self.job_id).values_list('args', flat=True).first()
+        args = JobTemplate.objects.filter(pk=self.job_id).values_list('args', flat=True).first()
         return bool(json.loads(args or '{}').get('upload_cancelled'))
 
     def before_start(self):

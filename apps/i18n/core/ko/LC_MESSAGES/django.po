@@ -24531,3 +24531,11 @@ msgstr "값이 너무 길어 패턴으로 확인할 수 없습니다"
 #: ops/parameters.py
 msgid "Use letters, digits and underscores, starting with a letter or underscore"
 msgstr "문자, 숫자, 밑줄을 사용하고 문자 또는 밑줄로 시작하세요"
+
+#: ops/models/project.py
+msgid "Playbook project"
+msgstr "Playbook 프로젝트"
+
+#: ops/models/job.py
+msgid "Job template"
+msgstr "작업 템플릿"

@@ -6,7 +6,7 @@ from django.utils.translation import gettext_lazy as _
 
 from common.utils import get_logger
 
-__all__ = ["AdHoc"]
+__all__ = ["Script"]
 
 from common.db.models import JMSBaseModel
 from ops.const import AdHocModules, Scope
@@ -14,7 +14,7 @@ from ops.const import AdHocModules, Scope
 logger = get_logger(__file__)
 
 
-class AdHoc(JMSBaseModel):
+class Script(JMSBaseModel):
     id = models.UUIDField(default=uuid.uuid4, primary_key=True)
     name = models.CharField(max_length=128, verbose_name=_('Name'))
     pattern = models.CharField(max_length=1024, verbose_name=_("Pattern"), default='all')
@@ -25,7 +25,7 @@ class AdHoc(JMSBaseModel):
     comment = models.CharField(max_length=1024, default='', verbose_name=_('Comment'), null=True, blank=True)
     scope = models.CharField(max_length=64, default=Scope.public, verbose_name=_('Scope'))
     workspace = models.ForeignKey(
-        'workspaces.Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='adhocs',
+        'workspaces.Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='scripts',
         verbose_name=_('Workspace'),
     )
 
@@ -45,4 +45,4 @@ class AdHoc(JMSBaseModel):
 
     class Meta:
         unique_together = [('workspace', 'name')]
-        verbose_name = _("Adhoc")
+        verbose_name = _("Script")

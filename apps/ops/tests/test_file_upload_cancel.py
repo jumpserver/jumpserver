@@ -12,7 +12,7 @@ from django.utils.datastructures import MultiValueDict
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
-from ops.api.job import JobViewSet
+from ops.api.job import JobTemplateViewSet
 from ops.const import Types
 from ops.models import JobExecution
 from ops.serializers.job import FileSerializer, FileUploadCancelSerializer
@@ -26,14 +26,14 @@ class FileUploadCancelTests(TestCase):
             id=self.job_id, args=json.dumps({'dst_path': 'test'}), save=Mock(), executions=Mock(),
         )
         self.job.executions.all.return_value = []
-        self.view = JobViewSet()
+        self.view = JobTemplateViewSet()
         self.run_job = self.enterContext(patch.object(self.view, 'run_job'))
         self.view.get_serializer = FileUploadCancelSerializer
         self.request = SimpleNamespace(user=self.user, data={'job_id': str(self.job_id)})
         lookup = patch('ops.api.job.get_object_or_404', return_value=self.job)
         self.lookup = lookup.start()
         self.addCleanup(lookup.stop)
-        lock = patch('ops.api.job.Job.objects.select_for_update')
+        lock = patch('ops.api.job.JobTemplate.objects.select_for_update')
         self.lock = lock.start()
         self.addCleanup(lock.stop)
 
@@ -125,7 +125,7 @@ class FileUploadCancelTests(TestCase):
         execution.runs_in_team_workspace = False
         execution.check_assets_perms = Mock()
         execution.check_assets_acls = Mock()
-        with patch('ops.models.job.Job.objects.filter') as jobs:
+        with patch('ops.models.job.JobTemplate.objects.filter') as jobs:
             jobs.return_value.values_list.return_value.first.return_value = json.dumps(
                 {'upload_cancelled': True}
             )
@@ -140,7 +140,7 @@ class FileUploadCancelTests(TestCase):
         execution.runs_in_team_workspace = False
         execution.check_assets_perms = Mock()
         execution.check_assets_acls = Mock()
-        with patch('ops.models.job.Job.objects.filter') as jobs:
+        with patch('ops.models.job.JobTemplate.objects.filter') as jobs:
             JobExecution.before_start(execution)
             jobs.assert_not_called()
         execution.check_assets_perms.assert_called_once_with()
@@ -155,7 +155,7 @@ class FileUploadCancelTests(TestCase):
         execution.check_assets_acls = Mock()
         execution.set_result = Mock()
         runner = Mock()
-        with patch('ops.models.job.Job.objects.filter') as jobs, \
+        with patch('ops.models.job.JobTemplate.objects.filter') as jobs, \
                 patch('assets.automations.base.manager.SSHTunnelManager'), patch('ops.models.job.TaskLogCallback'):
             args = jobs.return_value.values_list.return_value.first
             args.return_value = '{}'

@@ -4,7 +4,7 @@ from django.test import override_settings
 
 from ops.const import JobRunAs, JobTrigger, Types
 from ops.job_execution import run_scheduled_job
-from ops.models import Job, JobExecution
+from ops.models import JobTemplate, JobExecution
 from ops.tests.test_workspace_scope import JOB_PERMS, WorkspaceScopeTestCase
 from users.models import User
 from workspaces.models import Workspace, WorkspaceMember
@@ -18,17 +18,17 @@ class JobRunAsTestCase(WorkspaceScopeTestCase):
         self.disable_task = self.enterContext(patch('ops.job_schedule.disable_celery_periodic_task'))
         self.paused_msg = self.enterContext(patch('ops.workspace_notifications.JobSchedulePausedMsg'))
 
-    def make_scheduled_job(self, creator: User, workspace: Workspace | None, **kwargs) -> Job:
+    def make_scheduled_job(self, creator: User, workspace: Workspace | None, **kwargs) -> JobTemplate:
         kwargs.setdefault('owner', creator)
         return self.make_job(creator, workspace, is_periodic=True, interval=1, **kwargs)
 
-    def refresh(self, job: Job) -> Job:
-        return Job.objects.get(id=job.id)
+    def refresh(self, job: JobTemplate) -> JobTemplate:
+        return JobTemplate.objects.get(id=job.id)
 
 
 @override_settings(SECURITY_COMMAND_EXECUTION=True)
 class JobRunIdentityAPITests(JobRunAsTestCase):
-    url = '/api/v1/ops/jobs/'
+    url = '/api/v1/ops/job-templates/'
 
     def job_data(self, **kwargs) -> dict:
         data = {
@@ -42,7 +42,7 @@ class JobRunIdentityAPITests(JobRunAsTestCase):
         self.use(self.bob, self.team, JOB_PERMS)
         response = self.client.post(self.url, self.job_data(), format='json')
         self.assertEqual(response.status_code, 201, response.data)
-        job = Job.objects.get(id=response.data['id'])
+        job = JobTemplate.objects.get(id=response.data['id'])
         self.assertEqual((job.run_as, job.owner), (JobRunAs.owner, self.bob))
 
     def test_only_workspace_owners_choose_system(self) -> None:
@@ -54,7 +54,7 @@ class JobRunIdentityAPITests(JobRunAsTestCase):
         self.use(self.alice, self.team, JOB_PERMS)
         response = self.client.post(self.url, self.job_data(run_as='system'), format='json')
         self.assertEqual(response.status_code, 201, response.data)
-        job = Job.objects.get(id=response.data['id'])
+        job = JobTemplate.objects.get(id=response.data['id'])
         self.assertEqual(job.run_as, JobRunAs.system)
 
         # A maintainer may still edit a System job without changing its identity.
@@ -84,7 +84,7 @@ class JobRunIdentityAPITests(JobRunAsTestCase):
 
         response = self.client.post(self.url, self.job_data(owner=str(self.alice.id)), format='json')
         self.assertEqual(response.status_code, 201, response.data)
-        self.assertEqual(Job.objects.get(id=response.data['id']).owner, self.carol)
+        self.assertEqual(JobTemplate.objects.get(id=response.data['id']).owner, self.carol)
 
     def test_enabling_the_schedule_clears_the_pause_reason(self) -> None:
         job = self.make_job(self.bob, self.team, owner=self.bob, schedule_paused_reason='old reason')
@@ -102,7 +102,7 @@ class ScheduledRunTests(JobRunAsTestCase):
         super().setUp()
         self.start_execution = self.enterContext(patch('ops.job_execution._run_ops_job_execution'))
 
-    def last_execution(self, job: Job) -> JobExecution:
+    def last_execution(self, job: JobTemplate) -> JobExecution:
         return JobExecution.objects.filter(job=job).latest('date_created')
 
     def test_owner_mode_runs_as_the_owner(self) -> None:

@@ -25375,3 +25375,11 @@ msgstr "El valor es demasiado largo para comprobarlo con el patrón"
 #: ops/parameters.py
 msgid "Use letters, digits and underscores, starting with a letter or underscore"
 msgstr "Use letras, dígitos y guiones bajos, empezando por una letra o un guion bajo"
+
+#: ops/models/project.py
+msgid "Playbook project"
+msgstr "Proyecto de playbook"
+
+#: ops/models/job.py
+msgid "Job template"
+msgstr "Plantilla de trabajo"

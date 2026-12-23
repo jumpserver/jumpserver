@@ -13,7 +13,7 @@ from common.api.generic import JMSGenericViewSet
 from common.permissions import IsValidUser
 from ops.const import LibraryResourceType
 from ops.library import copy_library_item, publish_library_item
-from ops.models import AdHoc, LibraryItem, Playbook
+from ops.models import Script, LibraryItem, Project
 from ops.serializers.library import LibraryCopySerializer, LibraryItemSerializer, LibraryPublishSerializer
 from ops.workspace_scope import has_resource_perm
 from workspaces.const import WorkspaceAction
@@ -58,7 +58,7 @@ class LibraryItemViewSet(
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        model = AdHoc if data['resource_type'] == LibraryResourceType.adhoc else Playbook
+        model = Script if data['resource_type'] == LibraryResourceType.adhoc else Project
         resource = get_object_or_404(model, id=data['resource_id'])
         user = cast(User, request.user)
         if not has_resource_perm(resource, user, WorkspaceAction.view):

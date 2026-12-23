@@ -5,8 +5,8 @@ from rest_framework import serializers
 from common.serializers import WritableNestedModelSerializer
 from common.serializers.fields import ReadableHiddenField
 from common.serializers.mixin import CommonBulkModelSerializer
-from ops.models import Playbook
-from ops.serializers.variable import PlaybookVariableSerializer
+from ops.models import Project
+from ops.serializers.variable import ProjectVariableSerializer
 from ops.workspace_scope import WorkspaceResourceSerializerMixin
 
 
@@ -15,11 +15,11 @@ def parse_playbook_name(path):
     return file_name.split(".")[-2]
 
 
-class PlaybookSerializer(WorkspaceResourceSerializerMixin, CommonBulkModelSerializer, WritableNestedModelSerializer):
+class ProjectSerializer(WorkspaceResourceSerializerMixin, CommonBulkModelSerializer, WritableNestedModelSerializer):
     name = serializers.CharField(max_length=128, label=_('Name'))
     creator = ReadableHiddenField(default=serializers.CreateOnlyDefault(serializers.CurrentUserDefault()))
     path = serializers.FileField(required=False)
-    variable = PlaybookVariableSerializer(many=True, required=False, allow_null=True, label=_('Variable'))
+    variable = ProjectVariableSerializer(many=True, required=False, allow_null=True, label=_('Variable'))
    
     def to_internal_value(self, data):
         name = data.get('name', False)
@@ -28,7 +28,7 @@ class PlaybookSerializer(WorkspaceResourceSerializerMixin, CommonBulkModelSerial
         return super().to_internal_value(data)
 
     class Meta:
-        model = Playbook
+        model = Project
         read_only_fields = ["id", "date_created", "date_updated", "created_by"]
         fields_m2m = ['variable']
         fields = read_only_fields + fields_m2m + [
@@ -43,7 +43,7 @@ class PlaybookEntrySerializer(serializers.Serializer):
     is_default = serializers.BooleanField(read_only=True, label=_('Default entry'))
 
 
-class PlaybookLayoutSerializer(serializers.Serializer):
+class ProjectLayoutSerializer(serializers.Serializer):
     default = serializers.CharField(
         read_only=True, label=_('Default entry'), help_text=_('The entry of jobs that name none'),
     )
@@ -58,14 +58,14 @@ class PlaybookLayoutSerializer(serializers.Serializer):
     )
 
 
-class PlaybookFileCreateSerializer(serializers.Serializer):
+class ProjectFileCreateSerializer(serializers.Serializer):
     key = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False, write_only=True)
     name = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
     is_directory = serializers.BooleanField(required=False, write_only=True)
     content = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False, write_only=True)
 
 
-class PlaybookFileNodeSerializer(serializers.Serializer):
+class ProjectFileNodeSerializer(serializers.Serializer):
     name = serializers.CharField(read_only=True)
     id = serializers.CharField(read_only=True)
     title = serializers.CharField(read_only=True)
@@ -75,11 +75,11 @@ class PlaybookFileNodeSerializer(serializers.Serializer):
     iconSkin = serializers.CharField(required=False)
 
 
-class PlaybookFileDeleteResponseSerializer(serializers.Serializer):
+class ProjectFileDeleteResponseSerializer(serializers.Serializer):
     msg = serializers.ChoiceField(choices=['ok'], read_only=True)
 
 
-class PlaybookFileUpdateSerializer(serializers.Serializer):
+class ProjectFileUpdateSerializer(serializers.Serializer):
     key = serializers.CharField(trim_whitespace=False, write_only=True)
     new_name = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False, write_only=True)
     is_directory = serializers.BooleanField(required=False, write_only=True)

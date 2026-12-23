@@ -24084,3 +24084,11 @@ msgstr "值過長，無法按正規表示式校驗"
 #: ops/parameters.py
 msgid "Use letters, digits and underscores, starting with a letter or underscore"
 msgstr "只能使用字母、數字和底線，並以字母或底線開頭"
+
+#: ops/models/project.py
+msgid "Playbook project"
+msgstr "Playbook 專案"
+
+#: ops/models/job.py
+msgid "Job template"
+msgstr "作業範本"

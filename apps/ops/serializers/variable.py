@@ -10,10 +10,10 @@ from ops.const import FieldType
 from ops.parameters import (
     ParameterError, check_definition, check_var_name, coerce_value, parse_options, stored_default, typed_default,
 )
-from ops.models import Variable, AdHoc, Job, Playbook
+from ops.models import Variable, Script, JobTemplate, Project
 
 __all__ = [
-    'VariableSerializer', 'AdhocVariableSerializer', 'JobVariableSerializer', 'PlaybookVariableSerializer',
+    'VariableSerializer', 'ScriptVariableSerializer', 'JobTemplateVariableSerializer', 'ProjectVariableSerializer',
     'VariableFormDataSerializer'
 ]
 
@@ -134,22 +134,22 @@ class VariableSerializer(CommonBulkModelSerializer):
         return queryset
 
 
-class AdhocVariableSerializer(VariableSerializer):
-    adhoc = serializers.PrimaryKeyRelatedField(queryset=AdHoc.objects, required=False)
+class ScriptVariableSerializer(VariableSerializer):
+    adhoc = serializers.PrimaryKeyRelatedField(queryset=Script.objects, required=False)
 
     class Meta(VariableSerializer.Meta):
         fields = VariableSerializer.Meta.fields
 
 
-class JobVariableSerializer(VariableSerializer):
-    job = serializers.PrimaryKeyRelatedField(queryset=Job.objects, required=False)
+class JobTemplateVariableSerializer(VariableSerializer):
+    job = serializers.PrimaryKeyRelatedField(queryset=JobTemplate.objects, required=False)
 
     class Meta(VariableSerializer.Meta):
         fields = VariableSerializer.Meta.fields
 
 
-class PlaybookVariableSerializer(VariableSerializer):
-    playbook = serializers.PrimaryKeyRelatedField(queryset=Playbook.objects, required=False)
+class ProjectVariableSerializer(VariableSerializer):
+    playbook = serializers.PrimaryKeyRelatedField(queryset=Project.objects, required=False)
 
     class Meta(VariableSerializer.Meta):
         fields = VariableSerializer.Meta.fields
@@ -167,9 +167,11 @@ class VariableFormDataSerializer(serializers.Serializer):
         if params.get('format') == 'openapi':
             return
 
-        job = params.get('job')
-        adhoc = params.get('adhoc')
-        playbook = params.get('playbook')
+        # `script` / `project` / `job_template` are the current names; the old
+        # `adhoc` / `playbook` / `job` keep working (Luna command snippets use `adhoc`).
+        job = params.get('job_template') or params.get('job')
+        adhoc = params.get('script') or params.get('adhoc')
+        playbook = params.get('project') or params.get('playbook')
 
         if not any([job, adhoc, playbook]):
             raise ValidationError(gettext("One of 'job', 'adhoc', or 'playbook' is required."))

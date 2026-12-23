@@ -19,7 +19,7 @@ from audits.serializers import (
 )
 from audits.tasks import batch_delete, clean_celery_tasks_period, delete_expired_commands_by_day
 from ops.api.job import JobExecutionViewSet
-from ops.models import CeleryTaskExecution, Job
+from ops.models import CeleryTaskExecution, JobTemplate
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from tickets.models import Ticket
@@ -31,7 +31,7 @@ class JobLogCreatorTestCase(TestCase):
     def test_create_execution_api_records_the_authenticated_user(self) -> None:
         with tmp_to_org(Organization.default()):
             runner = User.objects.create(username='api-runner', name='API runner')
-            job = Job.objects.create(name='API job', creator=runner)
+            job = JobTemplate.objects.create(name='API job', creator=runner)
             request = APIRequestFactory().post('/', {'job': str(job.pk)}, format='json')
             force_authenticate(request, user=runner)
             view = JobExecutionViewSet.as_view({'post': 'create'}, permission_classes=[], throttle_classes=[])
@@ -45,7 +45,7 @@ class JobLogCreatorTestCase(TestCase):
         with tmp_to_org(Organization.default()):
             owner = User.objects.create(username='job-owner', name='Job owner')
             runner = User.objects.create(username='job-runner', name='Job runner')
-            job = Job.objects.create(name='Audit job', creator=owner)
+            job = JobTemplate.objects.create(name='Audit job', creator=owner)
             scheduled = job.create_execution()
             self.assertEqual(scheduled.creator_display, str(owner))
             execution = job.create_execution(creator=runner)
@@ -72,7 +72,7 @@ class JobLogCreatorTestCase(TestCase):
     def test_long_creator_display_preserves_both_name_and_username(self) -> None:
         with tmp_to_org(Organization.default()):
             runner = User.objects.create(username='u' * 128, name='n' * 128)
-            job = Job.objects.create(name='Long creator', creator=runner)
+            job = JobTemplate.objects.create(name='Long creator', creator=runner)
             execution = job.create_execution()
             self.assertEqual(JobLog.objects.get(pk=execution.pk).creator_display, str(runner))
 

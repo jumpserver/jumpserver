@@ -19,6 +19,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.serializers import BaseSerializer
 from rest_framework.views import APIView
 
 from assets.const import Protocol
@@ -31,11 +32,11 @@ from common.utils import get_request_ip_or_data
 from ops.celery import app
 from ops.ansible.host_events import exact_host_patterns
 from ops.const import JobRetryScope, Types
-from ops.filters import JobExecutionFilterSet, JobExecutionHostFilterSet, JobFilterSet
-from ops.models import Job, JobExecution, JobExecutionHost, JMSPermedInventory, Variable
+from ops.filters import JobExecutionFilterSet, JobExecutionHostFilterSet, JobTemplateFilterSet
+from ops.models import JobTemplate, JobExecution, JobExecutionHost, JMSPermedInventory, Variable
 from ops.models.job import check_upload_permission, match_rejected_login_asset_acl
 from ops.serializers.job import (
-    JobSerializer, JobExecutionSerializer, JobExecutionResultSerializer, FileSerializer, JobTaskStopSerializer,
+    JobTemplateSerializer, JobExecutionSerializer, JobExecutionResultSerializer, FileSerializer, JobTaskStopSerializer,
     FileUploadCancelSerializer, JobExecutionHostSerializer, JobExecutionHostDetailSerializer,
     JobExecutionRetrySerializer,
 )
@@ -53,7 +54,7 @@ from workspaces.utils import check_workspace_perm, get_request_team_workspace, g
 from users.models import User
 
 __all__ = [
-    'JobViewSet', 'JobExecutionViewSet', 'JobRunVariableHelpAPIView', 'JobExecutionTaskDetail', 'UsernameHintsAPI',
+    'JobTemplateViewSet', 'JobExecutionViewSet', 'JobRunVariableHelpAPIView', 'JobExecutionTaskDetail', 'UsernameHintsAPI',
     'ClassifiedHostsAPI', 'JobExecutionResultViewSet', 'JobExecutionHostViewSet',
 ]
 
@@ -85,7 +86,7 @@ class LoginAssetACLCheckMixin:
             asset=asset.name, address=asset.address
         ))
 
-    def check_job_run_perms(self, user: User, job: Job, ip: str) -> None:
+    def check_job_run_perms(self, user: User, job: JobTemplate, ip: str) -> None:
         workspace = job.team_workspace
         if workspace:
             # The asset pool authorizes team workspace jobs: members with the run
@@ -96,17 +97,17 @@ class LoginAssetACLCheckMixin:
         self.check_login_asset_acls(user, assets, job.runas, ip)
 
 
-class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
-    perm_model = Job
+class JobTemplateViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
+    perm_model = JobTemplate
     permission_classes = (RBACPermission, WorkspaceResourcePermission)
-    serializer_class = JobSerializer
-    filterset_class = JobFilterSet
+    serializer_class = JobTemplateSerializer
+    filterset_class = JobTemplateFilterSet
     search_fields = ('name', 'comment')
     ordering_fields = (
         'name', 'type', 'module', 'is_periodic', 'comment',
         'date_updated', 'date_created',
     )
-    model = Job
+    model = JobTemplate
     _parameters = None
 
     def allow_bulk_destroy(self, qs, filtered):
@@ -153,7 +154,7 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         if run_after_save:
             self.run_job(instance, serializer)
 
-    def run_job(self, job: Job, serializer: JobSerializer) -> None:
+    def run_job(self, job: JobTemplate, serializer: BaseSerializer) -> None:
         execution = job.create_execution(creator=cast(User, self.request.user))
         remote_addr = get_request_ip_or_data(self.request)
         if job.type != Types.upload_file:
@@ -225,7 +226,7 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         job_id = request.data.get('job_id', '')
         # Serialize upload finalization with cancellation, including after the client disconnects.
         job = get_object_or_404(
-            Job.objects.select_for_update(), pk=job_id, creator=request.user, type=Types.upload_file
+            JobTemplate.objects.select_for_update(), pk=job_id, creator=request.user, type=Types.upload_file
         )
         job_args = json.loads(job.args)
         if job_args.get('upload_cancelled'):
@@ -261,7 +262,7 @@ class JobViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         job = get_object_or_404(
-            Job.objects.select_for_update(), pk=serializer.validated_data['job_id'],
+            JobTemplate.objects.select_for_update(), pk=serializer.validated_data['job_id'],
             creator=request.user, type=Types.upload_file,
         )
         executions = list(job.executions.all())

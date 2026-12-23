@@ -8,11 +8,11 @@ from rest_framework.exceptions import ValidationError
 
 from ops.ansible.runner import AdHocRunner, PlaybookRunner
 from ops.const import Types
-from ops.models import Job, JobExecution
+from ops.models import JobTemplate, JobExecution
 from ops.run_options import (
     apply_inventory_limit, clean_run_options, limit_inventory_data, merge_run_options, runner_kwargs,
 )
-from ops.serializers.job import JobExecutionSerializer, JobSerializer
+from ops.serializers.job import JobExecutionSerializer, JobTemplateSerializer
 from workspaces.models import WorkspaceAssetGrant
 from .test_workspace_scope import JOB_PERMS, WorkspaceScopeTestCase
 
@@ -57,7 +57,7 @@ class RunOptionsValidationTests(SimpleTestCase):
             with self.assertRaises(ValidationError):
                 field.run_validation(value)
         with self.assertRaises(ValidationError):
-            JobSerializer().fields['run_options'].run_validation({'forks': 'many'})
+            JobTemplateSerializer().fields['run_options'].run_validation({'forks': 'many'})
 
 
 class RunnerArgumentTests(SimpleTestCase):
@@ -130,7 +130,7 @@ class InventoryLimitTests(SimpleTestCase):
 
 @override_settings(SECURITY_COMMAND_EXECUTION=True)
 class RunOptionsAPITests(WorkspaceScopeTestCase):
-    url = '/api/v1/ops/jobs/'
+    url = '/api/v1/ops/job-templates/'
     executions_url = '/api/v1/ops/job-executions/'
 
     def setUp(self) -> None:
@@ -147,7 +147,7 @@ class RunOptionsAPITests(WorkspaceScopeTestCase):
         }
         response = self.client.post(self.url, data, format='json')
         self.assertEqual(response.status_code, 201, response.data)
-        job = Job.objects.get(id=response.data['id'])
+        job = JobTemplate.objects.get(id=response.data['id'])
         self.assertEqual(job.run_options, {'forks': 4, 'check': True})
         self.assertEqual(response.data['run_options'], {'forks': 4, 'check': True})
 

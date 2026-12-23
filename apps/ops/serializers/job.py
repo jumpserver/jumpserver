@@ -8,11 +8,11 @@ from common.serializers import WritableNestedModelSerializer
 from common.serializers.fields import LabeledChoiceField, ReadableHiddenField, ObjectRelatedField
 from ops.mixin import PeriodTaskSerializerMixin
 from ops.const import FieldType, JobHostStatus, JobRetryScope, JobRunAs, JobTrigger, Types
-from ops.models import Job, JobExecution, JobExecutionHost, Playbook
+from ops.models import JobTemplate, JobExecution, JobExecutionHost, Project
 from ops.playbook_entry import PlaybookEntryError, check_entry_name, resolve_entry
 from ops.run_options import RunOptionsField, clean_run_options, merge_run_options
 from ops.parameters import ParameterError, prefixed, resolve_run_parameters, secret_names_to_ask
-from ops.serializers import JobVariableSerializer
+from ops.serializers import JobTemplateVariableSerializer
 from ops.workspace_scope import WorkspaceResourceSerializerMixin, workspace_scope_q
 from workspaces.const import WorkspaceAction
 from workspaces.models import Workspace
@@ -21,7 +21,7 @@ from users.models import User
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 
 
-class JobSerializer(
+class JobTemplateSerializer(
     WorkspaceResourceSerializerMixin, BulkOrgResourceModelSerializer, PeriodTaskSerializerMixin,
     WritableNestedModelSerializer,
 ):
@@ -33,7 +33,7 @@ class JobSerializer(
     name = serializers.CharField(label=_('Name'), max_length=128, allow_blank=True, required=False)
     assets = serializers.PrimaryKeyRelatedField(label=_('Assets'), queryset=Asset.objects, many=True, required=False)
     nodes = ObjectRelatedField(label=_('Nodes'), queryset=Node.objects, many=True, required=False)
-    variable = JobVariableSerializer(many=True, required=False, allow_null=True, label=_('Variable'))
+    variable = JobTemplateVariableSerializer(many=True, required=False, allow_null=True, label=_('Variable'))
     parameters = serializers.DictField(label=_('Parameters'), default=dict, write_only=True, required=False,
                                        allow_null=True)
     run_as = LabeledChoiceField(
@@ -78,12 +78,12 @@ class JobSerializer(
         playbook = attrs.get('playbook')
         if playbook is None or 'request' not in self.context:
             return
-        instance = self.instance if isinstance(self.instance, Job) else None
+        instance = self.instance if isinstance(self.instance, JobTemplate) else None
         workspace = attrs.get('workspace') or (instance.workspace if instance and instance.workspace_id else None)
         if not isinstance(workspace, Workspace):
             return
         visible = workspace_scope_q(workspace, self.get_workspace_user())
-        if not Playbook.objects.filter(visible, id=playbook.id).exists():
+        if not Project.objects.filter(visible, id=playbook.id).exists():
             raise serializers.ValidationError({'playbook': _('The playbook is not in this workspace')})
 
     def validate_run_identity(self, attrs: dict) -> None:
@@ -96,7 +96,7 @@ class JobSerializer(
         if 'request' not in self.context:
             return
         user = self.get_workspace_user()
-        instance = self.instance if isinstance(self.instance, Job) else None
+        instance = self.instance if isinstance(self.instance, JobTemplate) else None
         workspace = attrs.get('workspace') or (instance.workspace if instance and instance.workspace_id else None)
         team = workspace if isinstance(workspace, Workspace) and workspace.is_team else None
         run_as = attrs.get('run_as', instance.run_as if instance else JobRunAs.owner)
@@ -122,7 +122,7 @@ class JobSerializer(
         """The entry file must be a top-level playbook of the job's project."""
         if 'playbook_entry' not in attrs and 'playbook' not in attrs:
             return
-        instance = self.instance if isinstance(self.instance, Job) else None
+        instance = self.instance if isinstance(self.instance, JobTemplate) else None
         job_type = attrs.get('type') or (instance.type if instance else Types.adhoc)
         if job_type != Types.playbook:
             attrs['playbook_entry'] = ''
@@ -143,7 +143,7 @@ class JobSerializer(
         self.validate_entry(attrs)
         self.validate_run_identity(attrs)
         if 'run_options' in attrs:
-            instance = self.instance if isinstance(self.instance, Job) else None
+            instance = self.instance if isinstance(self.instance, JobTemplate) else None
             job_type = attrs.get('type') or (instance.type if instance else Types.adhoc)
             attrs['run_options'] = clean_run_options(attrs['run_options'], job_type)
         if attrs.get('is_periodic') is True:
@@ -153,7 +153,7 @@ class JobSerializer(
         return attrs
 
     class Meta:
-        model = Job
+        model = JobTemplate
         read_only_fields = [
             "id", "date_last_run", "date_created", "periodic_display",
             "date_updated", "average_time_cost", "created_by", "material", "schedule_paused_reason",

@@ -25128,3 +25128,11 @@ msgstr "Значение слишком длинное для проверки �
 #: ops/parameters.py
 msgid "Use letters, digits and underscores, starting with a letter or underscore"
 msgstr "Используйте буквы, цифры и подчёркивания, начиная с буквы или подчёркивания"
+
+#: ops/models/project.py
+msgid "Playbook project"
+msgstr "Проект playbook"
+
+#: ops/models/job.py
+msgid "Job template"
+msgstr "Шаблон задания"

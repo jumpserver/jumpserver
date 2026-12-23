@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, PropertyMock, patch
 from django.test import SimpleTestCase, override_settings
 
 from ops.ansible.runner import UNSAFE_PLAYBOOK_PATTERNS, PlaybookRunner
-from ops.models import Job, JobExecution, Playbook
+from ops.models import JobTemplate, JobExecution, Project
 from ops.playbook_entry import (
     PlaybookEntryError, check_entry_name, list_entries, project_layout, resolve_entry,
 )
@@ -91,7 +91,7 @@ class ProjectEntryTests(SimpleTestCase):
 class DangerousKeywordTests(SimpleTestCase):
     def test_scan_covers_roles_and_every_yaml_file(self) -> None:
         with TemporaryDirectory() as data_dir, override_settings(DATA_DIR=data_dir):
-            playbook = Playbook(name='deploy')
+            playbook = Project(name='deploy')
             root = Path(playbook.work_dir)
             write(root, 'site.yml')
             write(root, 'roles/hello/tasks/main.yml', '- shell: id\n  delegate_to: localhost\n')
@@ -125,14 +125,14 @@ class EntryStagingTests(SimpleTestCase):
 
 @override_settings(SECURITY_COMMAND_EXECUTION=True)
 class EntryAPITests(WorkspaceScopeTestCase):
-    url = '/api/v1/ops/jobs/'
+    url = '/api/v1/ops/job-templates/'
 
     def setUp(self) -> None:
         super().setUp()
         self.data_dir = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(override_settings(DATA_DIR=self.data_dir))
         self.enterContext(patch('ops.api.job.run_ops_job_execution'))
-        self.playbook = Playbook.objects.create(name='deploy', creator=self.alice, workspace=self.team)
+        self.playbook = Project.objects.create(name='deploy', creator=self.alice, workspace=self.team)
         root = Path(self.playbook.work_dir)
         write(root, 'main.yml', '## write your playbook here')
         write(root, 'site.yml')
@@ -148,22 +148,22 @@ class EntryAPITests(WorkspaceScopeTestCase):
         return data
 
     def test_layout_lists_the_entries(self) -> None:
-        self.use(self.erin, self.team, ('ops.view_playbook',))
-        response = self.client.get(f'/api/v1/ops/playbooks/{self.playbook.id}/layout/')
+        self.use(self.erin, self.team, ('ops.view_project',))
+        response = self.client.get(f'/api/v1/ops/projects/{self.playbook.id}/layout/')
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['default'], 'main.yml')
         self.assertEqual([item['name'] for item in response.data['entries']], ['main.yml', 'ping.yml', 'site.yml'])
         self.assertEqual(response.data['directories'], ['roles'])
 
-        self.use(self.carol, self.team, ('ops.view_playbook',))
-        response = self.client.get(f'/api/v1/ops/playbooks/{self.playbook.id}/layout/')
+        self.use(self.carol, self.team, ('ops.view_project',))
+        response = self.client.get(f'/api/v1/ops/projects/{self.playbook.id}/layout/')
         self.assertEqual(response.status_code, 404)
 
     def test_jobs_store_a_validated_entry(self) -> None:
         self.use(self.bob, self.team, JOB_PERMS)
         response = self.client.post(self.url, self.job_data(playbook_entry='site.yml'), format='json')
         self.assertEqual(response.status_code, 201, response.data)
-        job = Job.objects.get(id=response.data['id'])
+        job = JobTemplate.objects.get(id=response.data['id'])
         self.assertEqual(job.playbook_entry, 'site.yml')
 
         for entry in ['missing.yml', '../site.yml', 'roles/hello/tasks/main.yml', '/etc/passwd']:
@@ -179,7 +179,7 @@ class EntryAPITests(WorkspaceScopeTestCase):
             'playbook': None, 'playbook_entry': 'site.yml',
         }, format='json')
         self.assertEqual(response.status_code, 201, response.data)
-        self.assertEqual(Job.objects.get(id=response.data['id']).playbook_entry, '')
+        self.assertEqual(JobTemplate.objects.get(id=response.data['id']).playbook_entry, '')
 
     def test_executions_run_and_record_the_entry(self) -> None:
         job = self.make_job(self.bob, self.team, name='deploy', type='playbook', args='',

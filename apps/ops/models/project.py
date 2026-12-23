@@ -23,7 +23,7 @@ dangerous_keywords = (
 )
 
 
-class Playbook(JMSBaseModel):
+class Project(JMSBaseModel):
     entry_filenames = ('main.yml', 'main.yaml', 'main')
 
     id = models.UUIDField(default=uuid.uuid4, primary_key=True)
@@ -36,7 +36,7 @@ class Playbook(JMSBaseModel):
     scope = models.CharField(max_length=64, default=Scope.public, verbose_name=_('Scope'))
     vcs_url = models.CharField(max_length=1024, default='', verbose_name=_('VCS URL'), null=True, blank=True)
     workspace = models.ForeignKey(
-        'workspaces.Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='playbooks',
+        'workspaces.Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='projects',
         verbose_name=_('Workspace'),
     )
 
@@ -99,5 +99,5 @@ class Playbook(JMSBaseModel):
 
     class Meta:
         unique_together = [('workspace', 'name')]
-        verbose_name = _("Playbook")
+        verbose_name = _("Playbook project")
         ordering = ['date_created']

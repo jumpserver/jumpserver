@@ -25195,3 +25195,11 @@ msgstr "O valor é longo demais para ser verificado com o padrão"
 #: ops/parameters.py
 msgid "Use letters, digits and underscores, starting with a letter or underscore"
 msgstr "Use letras, dígitos e sublinhados, começando com letra ou sublinhado"
+
+#: ops/models/project.py
+msgid "Playbook project"
+msgstr "Projeto de playbook"
+
+#: ops/models/job.py
+msgid "Job template"
+msgstr "Modelo de tarefa"

@@ -12,7 +12,7 @@ path_perms_map = {
     'replay': 'terminal.view_sessionreplay',
     'applets': 'terminal.view_applet',
     'virtual_apps': 'terminal.view_virtualapp',
-    'playbooks': 'ops.view_playbook',
+    'playbooks': 'ops.view_project',
     'images': 'default'
 }
 
@@ -81,11 +81,11 @@ def allow_access(private_file: PrivateFile) -> bool:
     if path_base == 'playbooks':
         from django.db.models import Q
         from ops.const import Scope
-        from ops.models import Playbook
+        from ops.models import Project
 
         if not request.user.is_authenticated or not request.user.has_perms([path_perm]):
             return False
-        return Playbook.objects.filter(path=private_file.relative_name).filter(
+        return Project.objects.filter(path=private_file.relative_name).filter(
             Q(creator=request.user) | Q(scope=Scope.public)
         ).exists()
     if path_base == 'replay':

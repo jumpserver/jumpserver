@@ -1,5 +1,6 @@
 import io
 import sys
+from typing import Any, cast
 from unittest.mock import patch
 
 from django.test import SimpleTestCase
@@ -117,7 +118,7 @@ class SecretMaskingTests(SimpleTestCase):
         cb = TaskLogCallback()
         cb.masker = SecretMasker(['top-secret'])
         written = io.StringIO()
-        cb.task_log = written
+        cb.task_log = cast(Any, written)
         cb.write_task_output('token=top-secret')
         self.assertEqual(written.getvalue(), f'token={SECRET_MASK}\n')
 

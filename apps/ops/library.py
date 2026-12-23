@@ -8,7 +8,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import ValidationError
 
 from ops.const import LibraryResourceType, Scope
-from ops.models import AdHoc, LibraryItem, Playbook, Variable
+from ops.models import Script, LibraryItem, Project, Variable
 from workspaces.models import Workspace
 
 if TYPE_CHECKING:
@@ -54,13 +54,13 @@ def check_library_name(resource_type: str, name: str) -> None:
 
 
 def publish_library_item(
-        resource: AdHoc | Playbook, *, publisher: 'User', name: str = '', comment: str = '',
+        resource: Script | Project, *, publisher: 'User', name: str = '', comment: str = '',
 ) -> LibraryItem:
-    resource_type = LibraryResourceType.adhoc if isinstance(resource, AdHoc) else LibraryResourceType.playbook
+    resource_type = LibraryResourceType.adhoc if isinstance(resource, Script) else LibraryResourceType.playbook
     name = name or resource.name or ''
     check_library_name(resource_type, name)
     variables = snapshot_variables(Variable.objects.filter(**{resource_type: resource}))
-    if isinstance(resource, AdHoc):
+    if isinstance(resource, Script):
         content = {'module': resource.module, 'args': resource.args, 'variables': variables}
     else:
         content = {'variables': variables}
@@ -69,7 +69,7 @@ def publish_library_item(
         content=content, source_workspace_id=getattr(resource, 'workspace_id', None), source_id=resource.id,
         publisher=publisher, created_by=str(publisher), updated_by=str(publisher),
     )
-    if isinstance(resource, Playbook):
+    if isinstance(resource, Project):
         try:
             copy_tree(resource.work_dir, item.work_dir)
         except Exception:
@@ -78,7 +78,7 @@ def publish_library_item(
     return item
 
 
-def copy_library_item(item: LibraryItem, workspace: Workspace, user: 'User', name: str = '') -> AdHoc | Playbook:
+def copy_library_item(item: LibraryItem, workspace: Workspace, user: 'User', name: str = '') -> Script | Project:
     name = name or item.name
     content = item.content or {}
     variables = content.get('variables', [])
@@ -87,16 +87,16 @@ def copy_library_item(item: LibraryItem, workspace: Workspace, user: 'User', nam
         'scope': Scope.private, 'created_by': str(user), 'updated_by': str(user),
     }
     if item.resource_type == LibraryResourceType.adhoc:
-        if AdHoc.objects.filter(workspace=workspace, name=name).exists():
+        if Script.objects.filter(workspace=workspace, name=name).exists():
             raise ValidationError({'name': _('This name already exists in the workspace')})
-        resource: AdHoc | Playbook = AdHoc.objects.create(
+        resource: Script | Project = Script.objects.create(
             module=content.get('module', 'shell'), args=content.get('args', ''), **common,
         )
         create_variables(variables, user, adhoc=resource)
     else:
-        if Playbook.objects.filter(workspace=workspace, name=name).exists():
+        if Project.objects.filter(workspace=workspace, name=name).exists():
             raise ValidationError({'name': _('This name already exists in the workspace')})
-        resource = Playbook.objects.create(**common)
+        resource = Project.objects.create(**common)
         try:
             copy_tree(item.work_dir, resource.work_dir)
         except Exception:

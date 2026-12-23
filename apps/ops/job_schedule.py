@@ -14,7 +14,7 @@ from django.utils.translation import gettext
 from common.utils import get_logger
 from ops.celery.utils import disable_celery_periodic_task
 from ops.const import JobRunAs
-from ops.models import Job
+from ops.models import JobTemplate
 from workspaces.const import WorkspaceAction, WorkspaceRole
 from workspaces.models import Workspace, WorkspaceMember
 from workspaces.utils import has_workspace_perm
@@ -28,7 +28,7 @@ __all__ = [
 logger = get_logger(__file__)
 
 
-def get_schedule_block_reason(job: Job) -> str | None:
+def get_schedule_block_reason(job: JobTemplate) -> str | None:
     """Why the next scheduled run must not start, or None."""
     workspace = job.workspace if job.workspace_id else None
     if workspace is not None and not workspace.is_active:
@@ -58,11 +58,11 @@ def get_workspace_owners(workspace: Workspace) -> list[User]:
     return [user for user in users if user.is_valid]
 
 
-def notify_schedule_paused(job: Job, reason: str) -> None:
+def notify_schedule_paused(job: JobTemplate, reason: str) -> None:
     from ops.workspace_notifications import JobSchedulePausedMsg
 
     with tmp_to_root_org():
-        if not Job.objects.filter(id=job.id).exists():
+        if not JobTemplate.objects.filter(id=job.id).exists():
             # Deleted in the same transaction, e.g. with its workspace.
             return
     recipients: dict = {}
@@ -76,9 +76,9 @@ def notify_schedule_paused(job: Job, reason: str) -> None:
         JobSchedulePausedMsg(user, job, reason).publish_async()
 
 
-def pause_job_schedule(job: Job, reason: str) -> None:
+def pause_job_schedule(job: JobTemplate, reason: str) -> None:
     # Update the row directly: pausing is not an edit, so the version stays.
-    Job.objects.filter(id=job.id).update(is_periodic=False, schedule_paused_reason=reason[:512])
+    JobTemplate.objects.filter(id=job.id).update(is_periodic=False, schedule_paused_reason=reason[:512])
     job.is_periodic = False
     job.schedule_paused_reason = reason[:512]
     disable_celery_periodic_task(job.get_register_task()[0])
@@ -86,7 +86,7 @@ def pause_job_schedule(job: Job, reason: str) -> None:
     transaction.on_commit(lambda: notify_schedule_paused(job, reason))
 
 
-def pause_blocked_schedules(jobs: Iterable[Job]) -> list[Job]:
+def pause_blocked_schedules(jobs: Iterable[JobTemplate]) -> list[JobTemplate]:
     """Pause the scheduled jobs whose next run would be blocked."""
     paused = []
     for job in jobs:
@@ -99,18 +99,18 @@ def pause_blocked_schedules(jobs: Iterable[Job]) -> list[Job]:
     return paused
 
 
-def scheduled_jobs_owned_by(user: User) -> list[Job]:
+def scheduled_jobs_owned_by(user: User) -> list[JobTemplate]:
     with tmp_to_root_org():
         return list(
-            Job.objects.filter(is_periodic=True, run_as=JobRunAs.owner)
+            JobTemplate.objects.filter(is_periodic=True, run_as=JobRunAs.owner)
             .filter(Q(owner=user) | Q(owner__isnull=True, creator=user))
             .select_related('workspace', 'owner', 'creator')
         )
 
 
-def scheduled_jobs_of_workspace(workspace: Workspace) -> list[Job]:
+def scheduled_jobs_of_workspace(workspace: Workspace) -> list[JobTemplate]:
     with tmp_to_root_org():
         return list(
-            Job.objects.filter(is_periodic=True, workspace=workspace)
+            JobTemplate.objects.filter(is_periodic=True, workspace=workspace)
             .select_related('workspace', 'owner', 'creator')
         )

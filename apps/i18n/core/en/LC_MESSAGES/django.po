@@ -24782,3 +24782,11 @@ msgstr "The value is too long to check against the pattern"
 #: ops/parameters.py
 msgid "Use letters, digits and underscores, starting with a letter or underscore"
 msgstr "Use letters, digits and underscores, starting with a letter or underscore"
+
+#: ops/models/project.py
+msgid "Playbook project"
+msgstr "Playbook project"
+
+#: ops/models/job.py
+msgid "Job template"
+msgstr "Job template"

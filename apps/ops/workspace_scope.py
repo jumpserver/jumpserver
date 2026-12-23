@@ -14,7 +14,7 @@ from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
 
 from common.permissions import IsValidUser
-from ops.models import Job, JobExecution
+from ops.models import JobTemplate, JobExecution
 from ops.workspace_feature import check_quick_run_perm
 from workspaces.const import WorkspaceAction
 from workspaces.models import Workspace
@@ -138,7 +138,7 @@ def execution_scope_q(workspace: Workspace, user: 'User') -> Q:
 
 
 def _team_workspace_of(execution: JobExecution) -> Workspace | None:
-    job = cast(Job | None, execution.job)
+    job = cast(JobTemplate | None, execution.job)
     return job.team_workspace if job else None
 
 
