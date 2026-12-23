@@ -9,6 +9,7 @@ from common.serializers.fields import LabeledChoiceField, ReadableHiddenField, O
 from ops.mixin import PeriodTaskSerializerMixin
 from ops.const import JobRunAs, JobTrigger, Types
 from ops.models import Job, JobExecution, Playbook
+from ops.run_options import RunOptionsField, clean_run_options, merge_run_options
 from ops.serializers import JobVariableSerializer
 from ops.workspace_scope import WorkspaceResourceSerializerMixin, workspace_scope_q
 from workspaces.const import WorkspaceAction
@@ -40,6 +41,7 @@ class JobSerializer(
         queryset=User.objects, required=False, allow_null=True, default=None, attrs=('id', 'name', 'username'),
         label=_('Owner'), help_text=_('Scheduled runs use this identity when they run as the owner'),
     )
+    run_options = RunOptionsField(help_text=_('Default Ansible options of runs: forks, dry run, diff, tags, host limit'))
 
     def to_internal_value(self, data):
         instant = data.get('instant', False)
@@ -115,6 +117,10 @@ class JobSerializer(
         attrs = super().validate(attrs)
         self.validate_workspace_playbook(attrs)
         self.validate_run_identity(attrs)
+        if 'run_options' in attrs:
+            instance = self.instance if isinstance(self.instance, Job) else None
+            job_type = attrs.get('type') or (instance.type if instance else Types.adhoc)
+            attrs['run_options'] = clean_run_options(attrs['run_options'], job_type)
         if attrs.get('is_periodic') is True:
             attrs['schedule_paused_reason'] = ''
         if attrs.get('is_periodic') is True:
@@ -136,7 +142,7 @@ class JobSerializer(
             "timeout", "chdir", "comment", "summary",
             "is_periodic", "interval", "crontab", "nodes",
             "run_after_save", "parameters", "periodic_variable",
-            "workspace_id", "run_as", "owner",
+            "workspace_id", "run_as", "owner", "run_options",
         ] + fields_m2m
         extra_kwargs = {
             'average_time_cost': {'label': _('Duration')},
@@ -176,6 +182,7 @@ class JobExecutionSerializer(BulkOrgResourceModelSerializer):
     is_finished = serializers.ReadOnlyField(label=_("Is finished"))
     time_cost = serializers.ReadOnlyField(label=_("Duration"))
     trigger = LabeledChoiceField(choices=JobTrigger.choices, read_only=True, label=_('Trigger'))
+    run_options = RunOptionsField(help_text=_('Options of this run; the keys given replace the job defaults'))
 
     class Meta:
         model = JobExecution
@@ -184,7 +191,7 @@ class JobExecutionSerializer(BulkOrgResourceModelSerializer):
                             'date_created', 'is_success', 'job_type',
                             'summary', 'material', 'creator_display', 'trigger']
         fields = read_only_fields + [
-            "job", "parameters", "creator"
+            "job", "parameters", "creator", "run_options",
         ]
         extra_kwargs = {
             "task_id": {
@@ -232,4 +239,7 @@ class JobExecutionSerializer(BulkOrgResourceModelSerializer):
     
     def validate(self, attrs):
         self.update_parameters(attrs)
+        job = attrs.get('job')
+        if job is not None:
+            attrs['run_options'] = merge_run_options(job.run_options, attrs.get('run_options'), job.type)
         return super().validate(attrs)

@@ -23903,3 +23903,79 @@ msgstr "能力"
 #: workspaces/serializers/workspace.py
 msgid "What the current user may do in each feature of the workspace"
 msgstr "当前用户在工作空间各功能中可以执行的操作"
+
+#: ops/run_options.py
+msgid "Forks"
+msgstr "并发数"
+
+#: ops/run_options.py
+msgid "How many hosts run in parallel; empty uses the Ansible default (5)"
+msgstr "同时执行的主机数；留空使用 Ansible 默认值（5）"
+
+#: ops/run_options.py
+msgid "Dry run"
+msgstr "演练"
+
+#: ops/run_options.py
+msgid "Run in check mode: report what would change without changing anything"
+msgstr "以 check 模式运行：只报告会发生的变更，不做任何修改"
+
+#: ops/run_options.py
+msgid "Show diff"
+msgstr "显示差异"
+
+#: ops/run_options.py
+msgid "Show the changes made to files and templates"
+msgstr "显示对文件和模板所做的修改"
+
+#: ops/run_options.py
+msgid "Only run tasks with these tags (playbooks only)"
+msgstr "只运行带这些标签的任务（仅 Playbook）"
+
+#: ops/run_options.py
+msgid "Skip tags"
+msgstr "跳过标签"
+
+#: ops/run_options.py
+msgid "Skip tasks with these tags (playbooks only)"
+msgstr "跳过带这些标签的任务（仅 Playbook）"
+
+#: ops/run_options.py
+msgid "Limit hosts"
+msgstr "限定主机"
+
+#: ops/run_options.py
+msgid "Only run on the job hosts whose name or address matches; * and ? are wildcards"
+msgstr "只在名称或地址匹配的作业主机上运行；* 和 ? 是通配符"
+
+#: ops/run_options.py
+msgid "Verbosity"
+msgstr "日志详细程度"
+
+#: ops/run_options.py
+msgid "Ansible log detail, 0 to 4 (-v to -vvvv)"
+msgstr "Ansible 日志详细程度，0 到 4（-v 到 -vvvv）"
+
+#: ops/run_options.py
+msgid "No job host matches the host limit"
+msgstr "没有作业主机匹配限定主机"
+
+#: ops/run_options.py
+msgid "Run options"
+msgstr "执行选项"
+
+#: ops/run_options.py
+msgid "Run options must be an object"
+msgstr "执行选项必须是对象"
+
+#: ops/models/job.py
+msgid "Hosts outside the host limit: {hosts}"
+msgstr "不在限定主机范围内的主机：{hosts}"
+
+#: ops/serializers/job.py
+msgid "Default Ansible options of runs: forks, dry run, diff, tags, host limit"
+msgstr "运行时的默认 Ansible 选项：并发数、演练、差异、标签、限定主机"
+
+#: ops/serializers/job.py
+msgid "Options of this run; the keys given replace the job defaults"
+msgstr "本次运行的选项；提供的项会替换作业的默认值"

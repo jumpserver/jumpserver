@@ -24591,3 +24591,79 @@ msgstr "Khả năng"
 #: workspaces/serializers/workspace.py
 msgid "What the current user may do in each feature of the workspace"
 msgstr "Những gì người dùng hiện tại có thể làm trong từng tính năng của không gian làm việc"
+
+#: ops/run_options.py
+msgid "Forks"
+msgstr "Số luồng song song"
+
+#: ops/run_options.py
+msgid "How many hosts run in parallel; empty uses the Ansible default (5)"
+msgstr "Số máy chạy song song; để trống dùng mặc định của Ansible (5)"
+
+#: ops/run_options.py
+msgid "Dry run"
+msgstr "Chạy thử"
+
+#: ops/run_options.py
+msgid "Run in check mode: report what would change without changing anything"
+msgstr "Chạy ở chế độ check: chỉ báo cáo những gì sẽ thay đổi, không thay đổi gì"
+
+#: ops/run_options.py
+msgid "Show diff"
+msgstr "Hiển thị khác biệt"
+
+#: ops/run_options.py
+msgid "Show the changes made to files and templates"
+msgstr "Hiển thị các thay đổi trên tệp và mẫu"
+
+#: ops/run_options.py
+msgid "Only run tasks with these tags (playbooks only)"
+msgstr "Chỉ chạy các tác vụ có các thẻ này (chỉ playbook)"
+
+#: ops/run_options.py
+msgid "Skip tags"
+msgstr "Bỏ qua thẻ"
+
+#: ops/run_options.py
+msgid "Skip tasks with these tags (playbooks only)"
+msgstr "Bỏ qua các tác vụ có các thẻ này (chỉ playbook)"
+
+#: ops/run_options.py
+msgid "Limit hosts"
+msgstr "Giới hạn máy"
+
+#: ops/run_options.py
+msgid "Only run on the job hosts whose name or address matches; * and ? are wildcards"
+msgstr "Chỉ chạy trên các máy của tác vụ có tên hoặc địa chỉ khớp; * và ? là ký tự đại diện"
+
+#: ops/run_options.py
+msgid "Verbosity"
+msgstr "Mức chi tiết nhật ký"
+
+#: ops/run_options.py
+msgid "Ansible log detail, 0 to 4 (-v to -vvvv)"
+msgstr "Mức chi tiết nhật ký Ansible, 0 đến 4 (-v đến -vvvv)"
+
+#: ops/run_options.py
+msgid "No job host matches the host limit"
+msgstr "Không có máy nào của tác vụ khớp với giới hạn máy"
+
+#: ops/run_options.py
+msgid "Run options"
+msgstr "Tùy chọn chạy"
+
+#: ops/run_options.py
+msgid "Run options must be an object"
+msgstr "Tùy chọn chạy phải là một đối tượng"
+
+#: ops/models/job.py
+msgid "Hosts outside the host limit: {hosts}"
+msgstr "Các máy ngoài giới hạn máy: {hosts}"
+
+#: ops/serializers/job.py
+msgid "Default Ansible options of runs: forks, dry run, diff, tags, host limit"
+msgstr "Tùy chọn Ansible mặc định khi chạy: song song, chạy thử, khác biệt, thẻ, giới hạn máy"
+
+#: ops/serializers/job.py
+msgid "Options of this run; the keys given replace the job defaults"
+msgstr "Tùy chọn của lần chạy này; các khóa được cung cấp thay thế giá trị mặc định của tác vụ"

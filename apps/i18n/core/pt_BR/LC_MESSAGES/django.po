@@ -24847,3 +24847,79 @@ msgstr "Capacidades"
 #: workspaces/serializers/workspace.py
 msgid "What the current user may do in each feature of the workspace"
 msgstr "O que o usuário atual pode fazer em cada recurso do espaço de trabalho"
+
+#: ops/run_options.py
+msgid "Forks"
+msgstr "Paralelismo"
+
+#: ops/run_options.py
+msgid "How many hosts run in parallel; empty uses the Ansible default (5)"
+msgstr "Quantos hosts executam em paralelo; vazio usa o padrão do Ansible (5)"
+
+#: ops/run_options.py
+msgid "Dry run"
+msgstr "Simulação"
+
+#: ops/run_options.py
+msgid "Run in check mode: report what would change without changing anything"
+msgstr "Executar em modo check: informa o que mudaria sem alterar nada"
+
+#: ops/run_options.py
+msgid "Show diff"
+msgstr "Mostrar diferenças"
+
+#: ops/run_options.py
+msgid "Show the changes made to files and templates"
+msgstr "Mostra as alterações feitas em arquivos e modelos"
+
+#: ops/run_options.py
+msgid "Only run tasks with these tags (playbooks only)"
+msgstr "Executar apenas tarefas com estas tags (somente playbooks)"
+
+#: ops/run_options.py
+msgid "Skip tags"
+msgstr "Ignorar tags"
+
+#: ops/run_options.py
+msgid "Skip tasks with these tags (playbooks only)"
+msgstr "Ignorar tarefas com estas tags (somente playbooks)"
+
+#: ops/run_options.py
+msgid "Limit hosts"
+msgstr "Limitar hosts"
+
+#: ops/run_options.py
+msgid "Only run on the job hosts whose name or address matches; * and ? are wildcards"
+msgstr "Executar apenas nos hosts do job cujo nome ou endereço corresponda; * e ? são curingas"
+
+#: ops/run_options.py
+msgid "Verbosity"
+msgstr "Nível de detalhe"
+
+#: ops/run_options.py
+msgid "Ansible log detail, 0 to 4 (-v to -vvvv)"
+msgstr "Detalhe do log do Ansible, de 0 a 4 (-v a -vvvv)"
+
+#: ops/run_options.py
+msgid "No job host matches the host limit"
+msgstr "Nenhum host do job corresponde ao limite de hosts"
+
+#: ops/run_options.py
+msgid "Run options"
+msgstr "Opções de execução"
+
+#: ops/run_options.py
+msgid "Run options must be an object"
+msgstr "As opções de execução devem ser um objeto"
+
+#: ops/models/job.py
+msgid "Hosts outside the host limit: {hosts}"
+msgstr "Hosts fora do limite de hosts: {hosts}"
+
+#: ops/serializers/job.py
+msgid "Default Ansible options of runs: forks, dry run, diff, tags, host limit"
+msgstr "Opções padrão do Ansible nas execuções: paralelismo, simulação, diferenças, tags, limite de hosts"
+
+#: ops/serializers/job.py
+msgid "Options of this run; the keys given replace the job defaults"
+msgstr "Opções desta execução; as chaves informadas substituem os padrões do job"

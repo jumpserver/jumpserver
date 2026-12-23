@@ -24434,3 +24434,79 @@ msgstr "Capabilities"
 #: workspaces/serializers/workspace.py
 msgid "What the current user may do in each feature of the workspace"
 msgstr "What the current user may do in each feature of the workspace"
+
+#: ops/run_options.py
+msgid "Forks"
+msgstr "Forks"
+
+#: ops/run_options.py
+msgid "How many hosts run in parallel; empty uses the Ansible default (5)"
+msgstr "How many hosts run in parallel; empty uses the Ansible default (5)"
+
+#: ops/run_options.py
+msgid "Dry run"
+msgstr "Dry run"
+
+#: ops/run_options.py
+msgid "Run in check mode: report what would change without changing anything"
+msgstr "Run in check mode: report what would change without changing anything"
+
+#: ops/run_options.py
+msgid "Show diff"
+msgstr "Show diff"
+
+#: ops/run_options.py
+msgid "Show the changes made to files and templates"
+msgstr "Show the changes made to files and templates"
+
+#: ops/run_options.py
+msgid "Only run tasks with these tags (playbooks only)"
+msgstr "Only run tasks with these tags (playbooks only)"
+
+#: ops/run_options.py
+msgid "Skip tags"
+msgstr "Skip tags"
+
+#: ops/run_options.py
+msgid "Skip tasks with these tags (playbooks only)"
+msgstr "Skip tasks with these tags (playbooks only)"
+
+#: ops/run_options.py
+msgid "Limit hosts"
+msgstr "Limit hosts"
+
+#: ops/run_options.py
+msgid "Only run on the job hosts whose name or address matches; * and ? are wildcards"
+msgstr "Only run on the job hosts whose name or address matches; * and ? are wildcards"
+
+#: ops/run_options.py
+msgid "Verbosity"
+msgstr "Verbosity"
+
+#: ops/run_options.py
+msgid "Ansible log detail, 0 to 4 (-v to -vvvv)"
+msgstr "Ansible log detail, 0 to 4 (-v to -vvvv)"
+
+#: ops/run_options.py
+msgid "No job host matches the host limit"
+msgstr "No job host matches the host limit"
+
+#: ops/run_options.py
+msgid "Run options"
+msgstr "Run options"
+
+#: ops/run_options.py
+msgid "Run options must be an object"
+msgstr "Run options must be an object"
+
+#: ops/models/job.py
+msgid "Hosts outside the host limit: {hosts}"
+msgstr "Hosts outside the host limit: {hosts}"
+
+#: ops/serializers/job.py
+msgid "Default Ansible options of runs: forks, dry run, diff, tags, host limit"
+msgstr "Default Ansible options of runs: forks, dry run, diff, tags, host limit"
+
+#: ops/serializers/job.py
+msgid "Options of this run; the keys given replace the job defaults"
+msgstr "Options of this run; the keys given replace the job defaults"

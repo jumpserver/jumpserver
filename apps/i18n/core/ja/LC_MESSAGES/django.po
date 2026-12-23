@@ -24429,3 +24429,79 @@ msgstr "機能"
 #: workspaces/serializers/workspace.py
 msgid "What the current user may do in each feature of the workspace"
 msgstr "現在のユーザーがワークスペースの各機能で実行できる操作"
+
+#: ops/run_options.py
+msgid "Forks"
+msgstr "並列数"
+
+#: ops/run_options.py
+msgid "How many hosts run in parallel; empty uses the Ansible default (5)"
+msgstr "同時に実行するホスト数。空の場合は Ansible の既定値（5）"
+
+#: ops/run_options.py
+msgid "Dry run"
+msgstr "ドライラン"
+
+#: ops/run_options.py
+msgid "Run in check mode: report what would change without changing anything"
+msgstr "チェックモードで実行し、変更内容を報告するだけで何も変更しません"
+
+#: ops/run_options.py
+msgid "Show diff"
+msgstr "差分を表示"
+
+#: ops/run_options.py
+msgid "Show the changes made to files and templates"
+msgstr "ファイルとテンプレートへの変更を表示します"
+
+#: ops/run_options.py
+msgid "Only run tasks with these tags (playbooks only)"
+msgstr "これらのタグを持つタスクのみ実行します（Playbook のみ）"
+
+#: ops/run_options.py
+msgid "Skip tags"
+msgstr "スキップするタグ"
+
+#: ops/run_options.py
+msgid "Skip tasks with these tags (playbooks only)"
+msgstr "これらのタグを持つタスクをスキップします（Playbook のみ）"
+
+#: ops/run_options.py
+msgid "Limit hosts"
+msgstr "ホストを限定"
+
+#: ops/run_options.py
+msgid "Only run on the job hosts whose name or address matches; * and ? are wildcards"
+msgstr "名前またはアドレスが一致するジョブのホストでのみ実行します。* と ? はワイルドカードです"
+
+#: ops/run_options.py
+msgid "Verbosity"
+msgstr "ログの詳細度"
+
+#: ops/run_options.py
+msgid "Ansible log detail, 0 to 4 (-v to -vvvv)"
+msgstr "Ansible ログの詳細度、0〜4（-v〜-vvvv）"
+
+#: ops/run_options.py
+msgid "No job host matches the host limit"
+msgstr "ホストの限定に一致するジョブのホストがありません"
+
+#: ops/run_options.py
+msgid "Run options"
+msgstr "実行オプション"
+
+#: ops/run_options.py
+msgid "Run options must be an object"
+msgstr "実行オプションはオブジェクトである必要があります"
+
+#: ops/models/job.py
+msgid "Hosts outside the host limit: {hosts}"
+msgstr "ホストの限定外のホスト: {hosts}"
+
+#: ops/serializers/job.py
+msgid "Default Ansible options of runs: forks, dry run, diff, tags, host limit"
+msgstr "実行時の既定の Ansible オプション: 並列数、ドライラン、差分、タグ、ホストの限定"
+
+#: ops/serializers/job.py
+msgid "Options of this run; the keys given replace the job defaults"
+msgstr "今回の実行のオプション。指定した項目がジョブの既定値を置き換えます"

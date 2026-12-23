@@ -24183,3 +24183,79 @@ msgstr "기능"
 #: workspaces/serializers/workspace.py
 msgid "What the current user may do in each feature of the workspace"
 msgstr "현재 사용자가 워크스페이스의 각 기능에서 할 수 있는 작업"
+
+#: ops/run_options.py
+msgid "Forks"
+msgstr "병렬 수"
+
+#: ops/run_options.py
+msgid "How many hosts run in parallel; empty uses the Ansible default (5)"
+msgstr "동시에 실행할 호스트 수. 비워 두면 Ansible 기본값(5)을 사용합니다"
+
+#: ops/run_options.py
+msgid "Dry run"
+msgstr "모의 실행"
+
+#: ops/run_options.py
+msgid "Run in check mode: report what would change without changing anything"
+msgstr "체크 모드로 실행: 변경될 내용만 보고하고 아무것도 변경하지 않습니다"
+
+#: ops/run_options.py
+msgid "Show diff"
+msgstr "차이 표시"
+
+#: ops/run_options.py
+msgid "Show the changes made to files and templates"
+msgstr "파일과 템플릿에 대한 변경 사항을 표시합니다"
+
+#: ops/run_options.py
+msgid "Only run tasks with these tags (playbooks only)"
+msgstr "이 태그가 있는 작업만 실행합니다(Playbook 전용)"
+
+#: ops/run_options.py
+msgid "Skip tags"
+msgstr "건너뛸 태그"
+
+#: ops/run_options.py
+msgid "Skip tasks with these tags (playbooks only)"
+msgstr "이 태그가 있는 작업을 건너뜁니다(Playbook 전용)"
+
+#: ops/run_options.py
+msgid "Limit hosts"
+msgstr "호스트 제한"
+
+#: ops/run_options.py
+msgid "Only run on the job hosts whose name or address matches; * and ? are wildcards"
+msgstr "이름 또는 주소가 일치하는 작업 호스트에서만 실행합니다. *와 ?는 와일드카드입니다"
+
+#: ops/run_options.py
+msgid "Verbosity"
+msgstr "로그 상세 수준"
+
+#: ops/run_options.py
+msgid "Ansible log detail, 0 to 4 (-v to -vvvv)"
+msgstr "Ansible 로그 상세 수준, 0~4(-v~-vvvv)"
+
+#: ops/run_options.py
+msgid "No job host matches the host limit"
+msgstr "호스트 제한과 일치하는 작업 호스트가 없습니다"
+
+#: ops/run_options.py
+msgid "Run options"
+msgstr "실행 옵션"
+
+#: ops/run_options.py
+msgid "Run options must be an object"
+msgstr "실행 옵션은 객체여야 합니다"
+
+#: ops/models/job.py
+msgid "Hosts outside the host limit: {hosts}"
+msgstr "호스트 제한에 포함되지 않은 호스트: {hosts}"
+
+#: ops/serializers/job.py
+msgid "Default Ansible options of runs: forks, dry run, diff, tags, host limit"
+msgstr "실행 시 기본 Ansible 옵션: 병렬 수, 모의 실행, 차이, 태그, 호스트 제한"
+
+#: ops/serializers/job.py
+msgid "Options of this run; the keys given replace the job defaults"
+msgstr "이번 실행의 옵션. 지정한 항목이 작업 기본값을 대체합니다"

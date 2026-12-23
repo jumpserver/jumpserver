@@ -47,7 +47,7 @@ class AdHocRunner:
     need_local_connection_modules_choices = (*DATABASE_JOB_MODULES, 'huawei')
 
     def __init__(self, inventory, job_module, module, module_args='', pattern='*', project_dir='/tmp/', extra_vars=None,
-                 dry_run=False, timeout=-1):
+                 dry_run=False, timeout=-1, run_kwargs=None):
         if extra_vars is None:
             extra_vars = {}
         self.id = uuid.uuid4()
@@ -63,6 +63,8 @@ class AdHocRunner:
         self.dry_run = dry_run
         self.timeout = timeout
         self.envs = {}
+        # Validated ansible-runner options of the job (forks, cmdline flags); see ops.run_options.
+        self.run_kwargs = dict(run_kwargs or {})
 
     def check_module(self):
         if self.module not in self.cmd_modules_choices:
@@ -101,6 +103,7 @@ class AdHocRunner:
             'verbosity': verbosity,
             'event_handler': self.cb.event_handler,
             'status_handler': self.cb.status_handler,
+            **self.run_kwargs,
             **kwargs,
         }
         interface.run(**run_kwargs)
@@ -110,7 +113,7 @@ class AdHocRunner:
 class PlaybookRunner:
     def __init__(
             self, inventory, playbook, project_dir='/tmp/', callback=None, extra_vars=None,
-            safety_mode=None, inventory_safety=None,
+            safety_mode=None, inventory_safety=None, run_kwargs=None,
     ):
 
         self.id = uuid.uuid4()
@@ -127,6 +130,8 @@ class PlaybookRunner:
         self.extra_vars = extra_vars
         self.safety_mode = safety_mode
         self.inventory_safety = inventory_safety
+        # Validated ansible-runner options of the job (forks, tags, cmdline flags).
+        self.run_kwargs = dict(run_kwargs or {})
 
     def copy_playbook(self):
         entry = os.path.basename(self.playbook)
@@ -196,7 +201,7 @@ class PlaybookRunner:
         self.envs.update(prepare_isolated_ansible_runtime(self.project_dir))
         inventory = stage_inventory_for_docker(self.project_dir, self.inventory)
 
-        kwargs = dict(kwargs)
+        kwargs = {**self.run_kwargs, **kwargs}
         if self.isolate and not is_macos() and not use_ansible_ssh_executor():
             kwargs['process_isolation'] = True
             kwargs['process_isolation_executable'] = 'bwrap'

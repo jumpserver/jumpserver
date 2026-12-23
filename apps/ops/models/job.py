@@ -40,6 +40,7 @@ from ops.database import (
     DATABASE_JOB_MODULES, DATABASE_JOB_PROTOCOLS, NATIVE_DATABASE_JOB_MODULES,
     database_module_matches,
 )
+from ops.run_options import apply_inventory_limit, clean_run_options, merge_run_options, runner_kwargs
 from ops.utils import merge_nodes_and_assets
 from orgs.mixins.models import JMSOrgBaseModel
 from perms.models import AssetPermission
@@ -268,6 +269,8 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
     schedule_paused_reason = models.CharField(
         max_length=512, default='', blank=True, verbose_name=_('Schedule paused reason'),
     )
+    # Default Ansible run options (see ops.run_options); runs may override them.
+    run_options = models.JSONField(default=dict, blank=True, verbose_name=_('Run options'))
     version = models.IntegerField(default=0)
     history = JobHistoricalRecords()
 
@@ -353,6 +356,7 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
 
     def create_execution(
             self, creator: 'User | None' = None, *, trigger: str = JobTrigger.manual, as_system: bool = False,
+            run_options: dict | None = None,
     ) -> 'JobExecution':
         if as_system:
             creator = None
@@ -365,6 +369,7 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
         return JobExecution.objects.create(
             job=self, job_version=self.version, material=self.material, job_type=Types[self.type].value,
             creator=creator, creator_display=creator_display, trigger=trigger,
+            run_options=merge_run_options(self.run_options, run_options, self.type),
         )
 
     class Meta:
@@ -384,6 +389,8 @@ class JobExecution(JMSOrgBaseModel):
     job = models.ForeignKey(Job, on_delete=models.SET_NULL, related_name='executions', null=True)
     job_version = models.IntegerField(default=0)
     parameters = models.JSONField(default=dict, verbose_name=_('Parameters'))
+    # The run options this execution used: the job defaults with run-time overrides.
+    run_options = models.JSONField(default=dict, blank=True, verbose_name=_('Run options'))
     result = models.JSONField(encoder=ModelJSONFieldEncoder, blank=True, null=True, verbose_name=_('Result'))
     summary = models.JSONField(encoder=ModelJSONFieldEncoder, default=dict, verbose_name=_('Summary'))
     creator = models.ForeignKey('users.User', verbose_name=_("Creator"), on_delete=models.SET_NULL, null=True)
@@ -529,11 +536,21 @@ class JobExecution(JMSOrgBaseModel):
 
         inv = self.inventory
         inv.write_to_file(self.inventory_path)
-        self.summary = self.result = {"excludes": {}}
+        summary: dict[str, Any] = {"excludes": {}}
+        self.summary = self.result = summary
         if len(inv.exclude_hosts) > 0:
             self.summary.update({"excludes": inv.exclude_hosts})
             self.result.update({"excludes": inv.exclude_hosts})
             self.save()
+
+        run_options = self.effective_run_options
+        if run_options.get('limit'):
+            skipped = apply_inventory_limit(self.inventory_path, run_options['limit'])
+            if skipped:
+                print(_('Hosts outside the host limit: {hosts}').format(hosts=', '.join(skipped)))
+                self.summary['limit_skipped'] = skipped
+                self.save(update_fields=['summary', 'result'])
+        option_kwargs = runner_kwargs(run_options, self.current_job.type)
 
         extra_vars = self.extra_vars
 
@@ -549,6 +566,7 @@ class JobExecution(JMSOrgBaseModel):
                 pattern="all",
                 project_dir=self.private_dir,
                 extra_vars=extra_vars,
+                run_kwargs=option_kwargs,
             )
         elif self.current_job.type == Types.playbook:
             runner = PlaybookRunner(
@@ -556,6 +574,7 @@ class JobExecution(JMSOrgBaseModel):
                 self.current_job.playbook.entry,
                 self.private_dir,
                 extra_vars=extra_vars,
+                run_kwargs=option_kwargs,
             )
         elif self.current_job.type == Types.upload_file:
             job_id = self.current_job.id
@@ -570,6 +589,11 @@ class JobExecution(JMSOrgBaseModel):
         else:
             raise Exception("unsupported job type")
         return runner
+
+    @property
+    def effective_run_options(self) -> dict:
+        # Executions are not trusted to hold valid options (old rows, direct writes).
+        return clean_run_options(self.run_options, self.current_job.type)
 
     def gather_static_variables(self):
         default = {
@@ -835,6 +859,9 @@ class JobExecution(JMSOrgBaseModel):
             if self.job_type == Types.upload_file:
                 # Also catch cancellation while the runner is still preparing its transport.
                 kwargs['cancel_callback'] = self.is_upload_cancelled
+            else:
+                # get_ansible_log_verbosity still lets DEBUG_ANSIBLE override it.
+                kwargs.setdefault('verbosity', self.effective_run_options.get('verbosity', 0))
             cb = runner.run(**kwargs)
             self.set_result(cb)
             return cb
