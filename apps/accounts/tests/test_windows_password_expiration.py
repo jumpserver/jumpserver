@@ -42,13 +42,18 @@ class WindowsPasswordExpirationTests(SimpleTestCase):
                 self.assertEqual(field['label'], '密码过期策略')
                 self.assertEqual((field['type'], field['default']), ('choice', 'keep'))
                 is_ad = 'windows_ad' in method['type']
+                is_push = method['method'] == 'push_account'
                 self.assertEqual(field['choices'], [
-                    {'value': 'keep', 'label': '保持原设置'},
+                    {'value': 'keep', 'label': '不指定' if is_push else '保持原设置'},
                     {'value': 'policy', 'label': '遵循 AD 域策略' if is_ad else '遵循本地密码策略'},
                     {'value': 'never', 'label': '密码永不过期'},
                 ])
                 help_text = field['style']['choice_help_text']
-                self.assertIn('新建账号使用系统默认设置', help_text['keep'])
+                self.assertEqual(
+                    help_text['keep'],
+                    '新建账号使用系统默认的密码过期策略，已有账号保留原设置。' if is_push
+                    else '改密时保留账号原有的密码过期设置。',
+                )
                 self.assertIn('AD 域密码策略' if is_ad else 'Windows 本地密码策略', help_text['policy'])
                 self.assertIn('不受最长使用期限限制', help_text['never'])
 
