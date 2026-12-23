@@ -8,6 +8,7 @@ from django.test import SimpleTestCase
 from ansible.parsing.splitter import parse_kv
 
 from assets.const.database import DatabaseTypes
+from assets.models import Asset, Platform
 from assets.automations.methods import platform_automation_methods
 from accounts.automations.methods import platform_automation_methods as account_methods
 from ops.const import AdHocModules, JobModules
@@ -61,21 +62,25 @@ class DatabaseAutomationIntegrationTests(SimpleTestCase):
         self.assertEqual(task['login_user'], '{{ account.username }}')
         self.assertEqual(task['login_password'], '{{ account.secret }}')
 
-    def test_db2_partial_directory_visibility_is_not_account_deletion(self):
+    def test_db2_partial_directory_visibility_is_not_account_deletion(self) -> None:
         for kind in ('db2', 'dameng'):
-            asset = SimpleNamespace(id='asset-id', type=kind)
+            asset = Asset(id='asset-id', platform=Platform(type=kind))
             risk = MagicMock()
             context = SimpleNamespace(
                 asset_usernames_mapper={'asset-id': {'visible'}},
                 ori_asset_usernames={'asset-id': {'visible', 'not-visible'}},
-                ori_gathered_usernames={'asset-id': {'visible', 'not-visible'}},
-                summary={'new_accounts': 0, 'lost_accounts': 0}, result={'new_accounts': [], 'lost_accounts': []},
+                ori_gathered_accounts={'asset-id': {
+                    name: SimpleNamespace(remote_present=True, status='pending') for name in ('visible', 'not-visible')
+                }},
+                summary={'new_accounts': 0, 'rediscovered_accounts': 0, 'lost_accounts': 0},
+                result={'new_accounts': [], 'lost_accounts': []},
                 risk_analyser=risk, get_asset_result_metadata=lambda asset: {},
             )
             with patch('accounts.automations.gather_account.manager.GatheredAccount.objects.filter'):
                 GatherAccountsManager.update_gather_accounts_status(context, asset)
             with self.subTest(kind=kind):
                 self.assertEqual(risk.lost_accounts.called, kind != 'db2')
+                self.assertEqual(context.summary['lost_accounts'], 0 if kind == 'db2' else 1)
 
     def test_oceanbase_oracle_never_uses_a_mysql_job(self):
         for module in ('mysql', 'mariadb'):

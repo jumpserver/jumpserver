@@ -32,7 +32,9 @@ from users.utils import activate_user_language
 
 if TYPE_CHECKING:
     from assets.models import PlatformAutomation
+    from assets.models.automations import AutomationExecution
     from ops.ansible.runner import AdHocRunner, PlaybookRunner, UploadFileRunner
+    from users.models import User
 
 logger = get_logger(__name__)
 
@@ -357,7 +359,7 @@ class BaseManager:
         name = self.execution.snapshot.get("name") or getattr(self.execution.automation, "name", "")
         return _("Task: {} finished").format(name)
 
-    def get_report_context(self):
+    def get_report_context(self, *, user: "User | None" = None) -> dict[str, Any]:
         return {
             "execution": self.execution,
             "summary": self.execution.summary,
@@ -383,9 +385,9 @@ class BaseManager:
                 result = _('Success') if sent else _('Failed')
                 self.print_log(f"{_('Send')} {user.email}: {result}", 'success' if sent else 'error')
 
-    def gen_report(self):
+    def gen_report(self, *, user: "User | None" = None) -> str:
         template_path = self.get_report_template()
-        context = self.get_report_context()
+        context = self.get_report_context(user=user)
         data = render_to_string(template_path, context)
         return data
 
@@ -429,7 +431,7 @@ class PlaybookPrepareMixin:
     summary: dict
     result: dict
     params: dict
-    execution = None
+    execution: "AutomationExecution"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
