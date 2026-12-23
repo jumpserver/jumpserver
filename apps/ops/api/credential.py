@@ -33,6 +33,9 @@ class BoundResourceViewSetMixin:
         names = []
         for instance in instances:
             jobs = list(instance.job_templates.values_list('name', flat=True)[:5])
+            # Git projects that sync with a credential.
+            if hasattr(instance, 'git_projects'):
+                jobs += list(instance.git_projects.values_list('name', flat=True)[:5])
             if jobs:
                 names.append(gettext('{name} (used by {jobs})').format(name=instance.name, jobs=', '.join(jobs)))
         if names:

@@ -5,6 +5,7 @@ from typing import Any, TextIO, cast
 
 from django.conf import settings
 from django.core.exceptions import SuspiciousFileOperation
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiExample, extend_schema
@@ -26,6 +27,7 @@ from ops.filters import ProjectFilterSet
 from rbac.permissions import RBACPermission
 from users.models import User
 from ..exception import PlaybookNoValidEntry
+from ..const import CreateMethods, ProjectSourceType
 from ..models import Project
 from ..revisions import publish
 from .revision import RevisionViewSetMixin, revision_rbac_perms
@@ -34,9 +36,11 @@ from workspaces.const import WorkspaceAction
 from workspaces.utils import get_request_workspace
 from ..playbook_entry import default_entry, list_entries, project_layout
 from ..serializers.project import (
-    ProjectFileCreateSerializer, ProjectFileDeleteResponseSerializer, ProjectFileNodeSerializer,
-    ProjectFileUpdateSerializer, ProjectLayoutSerializer, ProjectSerializer,
+    GitRefsResponseSerializer, GitRefsSerializer, ProjectFileCreateSerializer, ProjectFileDeleteResponseSerializer,
+    ProjectFileNodeSerializer, ProjectFileUpdateSerializer, ProjectLayoutSerializer, ProjectSerializer,
+    TaskIdSerializer,
 )
+from workspaces.utils import check_workspace_perm
 
 __all__ = ["ProjectViewSet", "ProjectFileViewSet"]
 
@@ -47,6 +51,19 @@ from django.utils.translation import gettext, gettext_lazy as _
 
 def unzip_playbook(src, dest):
     safe_extract_zip(src, dest)
+
+
+GIT_SOURCE_FIELDS = ('git_url', 'git_ref_type', 'git_ref', 'git_credential_id')
+
+
+def queue_project_sync(project: Project, user: User | None) -> str:
+    """Sync a Git project in a celery task once the transaction commits; returns the task id."""
+    import uuid
+    from ..tasks import sync_project_task
+    task_id = str(uuid.uuid4())
+    args = (str(project.id), str(user.id) if user else None)
+    transaction.on_commit(lambda: sync_project_task.apply_async(args, task_id=task_id))
+    return task_id
 
 
 class ProjectViewSet(RevisionViewSetMixin, BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewSet):
@@ -66,8 +83,54 @@ class ProjectViewSet(RevisionViewSetMixin, BulkCreateModelMixin, BulkDestroyMode
 
     rbac_perms = {
         'layout': 'ops.view_project',
+        'sync': 'ops.change_project',
+        'reset_host_key': 'ops.change_project',
+        'git_refs': 'ops.change_project',
         **revision_rbac_perms('project'),
     }
+    workspace_actions = {
+        **RevisionViewSetMixin.workspace_actions,
+        'sync': WorkspaceAction.edit, 'reset_host_key': WorkspaceAction.edit,
+    }
+
+    @extend_schema(request=None, responses=TaskIdSerializer)
+    @action(methods=['post'], detail=True, url_path='sync')
+    def sync(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Sync a Git project in the background; a new commit is published as a revision."""
+        project = self.get_object()
+        if not project.is_git:
+            raise ValidationError({'detail': _('Only Git projects can be synced')})
+        return Response({'task_id': queue_project_sync(project, cast(User, request.user))})
+
+    @extend_schema(request=None, responses=ProjectSerializer)
+    @action(methods=['post'], detail=True, url_path='reset-host-key')
+    def reset_host_key(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Forget the recorded SSH host key; the next sync records the server's key."""
+        project = self.get_object()
+        if not project.is_git:
+            raise ValidationError({'detail': _('Only Git projects can be synced')})
+        Project.objects.filter(pk=project.pk).update(git_host_key='')
+        project.git_host_key = ''
+        return Response(self.get_serializer(project).data)
+
+    @extend_schema(request=GitRefsSerializer, responses=GitRefsResponseSerializer)
+    @action(methods=['post'], detail=False, url_path='git-refs')
+    def git_refs(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Branches and tags of a repository, for forms; also tests the connection."""
+        from ..git_sync import GitError, list_remote_refs
+        user = cast(User, request.user)
+        workspace = get_request_workspace(request)
+        check_workspace_perm(workspace, user, WorkspaceAction.edit)
+        serializer = GitRefsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        credential = serializer.validated_data.get('git_credential')
+        if credential is not None and credential.workspace_id != workspace.id:
+            raise ValidationError({'git_credential': _('The credential is not in this workspace')})
+        try:
+            data = list_remote_refs(serializer.validated_data['git_url'], credential)
+        except GitError as e:
+            raise ValidationError({'git_url': str(e)})
+        return Response(GitRefsResponseSerializer(data).data)
 
     @extend_schema(responses=ProjectLayoutSerializer)
     @action(methods=['get'], detail=True, url_path='layout')
@@ -96,6 +159,8 @@ class ProjectViewSet(RevisionViewSetMixin, BulkCreateModelMixin, BulkDestroyMode
         dest_path = safe_join(settings.DATA_DIR, "ops", "playbook", instance_id.__str__())
         if os.path.exists(dest_path):
             shutil.rmtree(dest_path)
+        from ..git_sync import remove_git_cache
+        remove_git_cache(instance_id)
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -109,9 +174,25 @@ class ProjectViewSet(RevisionViewSetMixin, BulkCreateModelMixin, BulkDestroyMode
         return queryset
 
     def perform_create(self, serializer):
+        user = cast(User, self.request.user)
+        if serializer.validated_data.get('source_type') == ProjectSourceType.git:
+            # The first sync publishes the first revision; until then templates cannot use it.
+            instance = serializer.save(create_method=CreateMethods.blank)
+            os.makedirs(instance.draft_dir, exist_ok=True)
+            queue_project_sync(instance, user)
+            return
         self.create_project(serializer)
         # New projects start published, so templates can run them right away.
-        publish(serializer.instance, cast(User, self.request.user), gettext('Initial revision'))
+        publish(serializer.instance, user, gettext('Initial revision'))
+
+    def perform_update(self, serializer):
+        instance = serializer.instance
+        before = [getattr(instance, name) for name in GIT_SOURCE_FIELDS]
+        super().perform_update(serializer)
+        instance = serializer.instance
+        changed = before != [getattr(instance, name) for name in GIT_SOURCE_FIELDS]
+        if isinstance(instance, Project) and instance.is_git and changed:
+            queue_project_sync(instance, cast(User, self.request.user))
 
     def create_project(self, serializer):
         base_path = safe_join(settings.DATA_DIR, "ops", "playbook")
@@ -244,6 +325,9 @@ class ProjectFileViewSet(JMSGenericViewSet):
         playbook = get_object_or_404(Project, id=playbook_id)
         if not has_resource_perm(playbook, cast(User, self.request.user), WorkspaceAction.edit):
             raise Http404
+        if playbook.is_git:
+            raise ValidationError({'detail': _('The files of a Git project come from its repository; '
+                                               'change them there and sync')})
         return playbook
 
     def retrieve(self, request, **kwargs):

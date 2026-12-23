@@ -27,12 +27,15 @@ class RevisionFieldsMixin(serializers.Serializer):
 
 class ResourceRevisionSerializer(serializers.ModelSerializer):
     creator = ObjectRelatedField(read_only=True, attrs=('id', 'name', 'username'), label=_('Creator'))
+    commit = serializers.CharField(
+        read_only=True, allow_null=True, label=_('Commit'), help_text=_('The commit of a Git project revision'),
+    )
 
     class Meta:
         model = ResourceRevision
         fields = read_only_fields = [
             'id', 'resource_type', 'resource_id', 'version', 'content_hash', 'changelog', 'creator',
-            'date_created',
+            'date_created', 'commit',
         ]
 
 

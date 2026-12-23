@@ -48,12 +48,17 @@ class RevisionViewSetMixin:
         if not getattr(resource, 'is_revisioned', True):
             raise ValidationError({'revision': _('Quick commands and file transfers have no revisions')})
 
+    def check_draft_editable(self, resource: Any) -> None:
+        if getattr(resource, 'is_git', False):
+            raise ValidationError({'detail': _('Git projects are published by syncing, not by hand')})
+
     @extend_schema(request=PublishSerializer, responses={201: ResourceRevisionSerializer, 200: ResourceRevisionSerializer})
     @action(methods=['post'], detail=True, url_path='publish')
     def publish(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Publish the draft as a new revision; returns the latest revision if nothing changed."""
         resource = self.get_object()
         self.check_revisioned(resource)
+        self.check_draft_editable(resource)
         serializer = PublishSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         revision, created = publish(resource, cast(User, request.user), serializer.validated_data['changelog'])
@@ -103,6 +108,7 @@ class RevisionViewSetMixin:
         """Discard the draft: replace it with the content of a revision (the latest by default)."""
         resource = self.get_object()
         self.check_revisioned(resource)
+        self.check_draft_editable(resource)
         serializer = RevertDraftSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         revision = get_revision(resource, serializer.validated_data.get('version'))

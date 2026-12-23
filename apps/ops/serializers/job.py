@@ -147,6 +147,8 @@ class JobTemplateSerializer(
         visible = workspace_scope_q(workspace, self.get_workspace_user())
         if not Project.objects.filter(visible, id=playbook.id).exists():
             raise serializers.ValidationError({'project': _('The playbook is not in this workspace')})
+        if playbook.is_git and playbook.latest_revision_id is None:
+            raise serializers.ValidationError({'project': _('The Git project has not been synced yet')})
 
     def validate_workspace_script(self, attrs: dict) -> None:
         script = attrs.get('script')
@@ -510,8 +512,9 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
     script_revision = ObjectRelatedField(
         read_only=True, attrs=('id', 'version', 'resource_id'), label=_('Script revision'),
     )
+    # `commit` is the commit of a Git project revision, else null.
     project_revision = ObjectRelatedField(
-        read_only=True, attrs=('id', 'version', 'resource_id'), label=_('Project revision'),
+        read_only=True, attrs=('id', 'version', 'resource_id', 'commit'), label=_('Project revision'),
     )
     inventory_revision = ObjectRelatedField(
         read_only=True, attrs=('id', 'version', 'resource_id'), label=_('Inventory revision'),
