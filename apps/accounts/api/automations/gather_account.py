@@ -59,11 +59,6 @@ class DiscoverAccountsExecutionViewSet(AutomationExecutionViewSet):
         return queryset
 
     @xframe_options_sameorigin
-    @action(methods=["get"], detail=True, url_path="report")
-    def report(self, request, *args, **kwargs):
-        return HttpResponse(self.get_object().manager.gen_report(user=request.user))
-
-    @xframe_options_sameorigin
     @action(methods=["get"], detail=False, url_path="adhoc")
     def adhoc(self, request, *args, **kwargs):
         asset_id = request.query_params.get("asset_id")
@@ -82,7 +77,8 @@ class DiscoverAccountsExecutionViewSet(AutomationExecutionViewSet):
         }
         execution.save()
         execution.start()
-        return HttpResponse(execution.manager.gen_report(user=request.user))
+        report = execution.manager.gen_report()
+        return HttpResponse(report)
 
 
 class GatheredAccountViewSet(OrgBulkModelViewSet):

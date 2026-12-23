@@ -2127,49 +2127,15 @@ msgstr "正常"
 msgid "No secret"
 msgstr "无密码"
 
-#: accounts/automations/gather_account/manager.py
-#, python-format
-msgid "✓ %(host)s: collected %(count)s account(s)"
-msgstr "✓ %(host)s：收集到 %(count)s 个账号"
-
-#: accounts/automations/gather_account/manager.py
-#, python-format
-msgid ""
-"Accounts: %(gathered_accounts)s gathered  |  %(new_accounts)s new  |  "
-"%(rediscovered_accounts)s rediscovered  |  %(lost_accounts)s lost this run"
-msgstr ""
-"本次收集 %(gathered_accounts)s 个账号  |  新发现 %(new_accounts)s  |  "
-"重新发现 %(rediscovered_accounts)s  |  本次丢失 %(lost_accounts)s"
-
-#: accounts/templates/accounts/gather_account_report.html
-msgid "Accounts collected this run"
-msgstr "本次收集账号"
-
-#: accounts/templates/accounts/gather_account_report.html
-msgid "No accounts gathered"
-msgstr "未收集到账号"
-
-#: accounts/automations/gather_account/manager.py
-msgid "Newly discovered"
-msgstr "新发现"
-
-#: accounts/automations/gather_account/manager.py
-msgid "Rediscovered"
-msgstr "重新发现"
-
-#: accounts/automations/gather_account/manager.py
-msgid "Lost this run"
-msgstr "本次丢失"
-
-#: accounts/automations/gather_account/manager.py
+#: accounts/templates/accounts/gather_account_report.html:65
 msgid "New found accounts"
 msgstr "新发现的帐户"
 
-#: accounts/automations/gather_account/manager.py
+#: accounts/templates/accounts/gather_account_report.html:105
 msgid "Lost accounts"
 msgstr "丢失的账号"
 
-#: accounts/templates/accounts/gather_account_report.html
+#: accounts/templates/accounts/gather_account_report.html:132
 msgid "No lost accounts found"
 msgstr "未找到丢失的账号"
 
