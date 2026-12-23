@@ -2,6 +2,7 @@ from collections import defaultdict
 
 from django.db import transaction
 from django.utils import timezone
+from django.utils.translation import gettext as _
 
 from accounts.const import AutomationTypes
 from accounts.models import GatheredAccount, Account, AccountRisk, RiskChoice
@@ -303,6 +304,10 @@ class GatherAccountsManager(AccountBasePlaybookManager):
     def method_type(cls):
         return AutomationTypes.gather_accounts
 
+    def get_target_summary(self):
+        count = len(set(map(str, self.execution.get_all_asset_ids())))
+        return _("Targets: %(assets)s asset(s)") % {"assets": count}
+
     def host_callback(self, host, asset=None, **kwargs):
         super().host_callback(host, asset=asset, **kwargs)
         self.host_asset_mapper[host["name"]] = asset
@@ -327,7 +332,7 @@ class GatherAccountsManager(AccountBasePlaybookManager):
         if task_results is None:
             task_results = result
         if not isinstance(task_results, dict):
-            return {}
+            return {}, {}
 
         for task_result in reversed(list(task_results.values())):
             if not isinstance(task_result, dict):
@@ -335,11 +340,12 @@ class GatherAccountsManager(AccountBasePlaybookManager):
             response = task_result.get("res", {})
             facts = response.get("ansible_facts", {})
             if "info" in facts:
-                return facts["info"]
+                return response, facts["info"]
 
         # Keep compatibility with older/custom gather methods which still
         # expose the final value through a debug task.
-        return cls._get_nested_info(result, "debug", "res", "info")
+        response = cls._get_nested_info(result, "debug", "res")
+        return response, response.get("info", {})
 
     def _collect_asset_account_info(self, asset, info):
         result = self._filter_success_result(asset.type, info)
@@ -353,7 +359,7 @@ class GatherAccountsManager(AccountBasePlaybookManager):
         self.asset_account_info[asset] = accounts
 
     def on_host_success(self, host, result):
-        info = self._get_gathered_info(result)
+        response, info = self._get_gathered_info(result)
         asset = self.host_asset_mapper.get(host)
 
         if asset and info:
@@ -368,6 +374,10 @@ class GatherAccountsManager(AccountBasePlaybookManager):
                     host, str(error), result
                 )
             super().on_host_success(host, result)
+            if not response.get("_ansible_no_log") and "censored" not in response:
+                names = sorted(map(str, self.asset_usernames_mapper.get(str(asset.id), ())))
+                # Quote names so commas and terminal control characters stay literal.
+                self.print_log(f"  {_('Accounts')} ({len(names)}): {', '.join(map(repr, names)) or '-'}")
         else:
             super().on_host_error(
                 host, 'Gathered account result is empty', result
