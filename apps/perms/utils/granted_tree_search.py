@@ -236,6 +236,58 @@ def _favorite_rows(
     return rows, len(matched), len(matches) > limit
 
 
+def _type_ids(nodes: list[dict]) -> dict[tuple[str, str], str]:
+    return {
+        (node['category'], node['type']): node['id']
+        for node in nodes if node['meta'].get('type') == 'type'
+    }
+
+
+def _type_rows(
+    util: UserPermAssetUtil, options: dict[str, Any], hits: list[Asset], filtered: QuerySet[Asset] | None,
+) -> tuple[list[dict], int, bool]:
+    """Group each asset once under its platform type, independent of its node mounts."""
+    if not util.perm_ids or (not hits and options['tree_target'] == 'asset'):
+        return [], 0, False
+    if filtered is None:
+        nodes = util.get_type_nodes_tree_or_cached(util.user)
+    else:
+        totals = filtered.order_by().values_list('platform_id').annotate(total=Count('pk', distinct=True))
+        nodes = util.build_type_nodes_tree(dict(totals))
+    types = _type_ids(nodes)
+    # Live asset grants can introduce a type not yet in the cached totals.
+    if filtered is None and any((a.platform.category, a.platform.type) not in types for a in hits):
+        nodes = util.get_type_nodes_tree()
+        types = _type_ids(nodes)
+    nodes = [node for node in nodes if node['id'] != 'ROOT']
+    assets = [
+        _asset_row(asset, types.get((asset.platform.category, asset.platform.type), ''))
+        for asset in hits
+    ]
+    matches = []
+    if options['tree_target'] != 'asset':
+        keyword = options['tree_search'].casefold()
+        # The display name includes the count. Match only the localized label.
+        matches = [node['id'] for node in nodes if keyword in str(node['title']).casefold()]
+    limit = options['tree_limit']
+    matched = set(matches[:limit])
+    parents = {row['pId'] for row in assets}
+    paths = matched | parents
+    parents.update(node['pId'] for node in nodes if node['id'] in paths)
+    # A category hit without any matching children must still expand into its
+    # permitted types. Only type nodes can fetch an asset page on expansion.
+    collapsed = matched - parents
+    rows = []
+    for node in nodes:
+        key = node['id']
+        if key not in matched and key not in parents and node['pId'] not in collapsed:
+            continue
+        node['open'] = key in parents
+        node['meta']['data']['matched'] = key in matched
+        rows.append(node)
+    return rows + assets, len(matched), len(matches) > limit
+
+
 def search_granted_tree(
     util: UserPermAssetUtil, options: dict[str, Any], assets: QuerySet[Asset], eligible: QuerySet[Asset], linked: bool,
 ) -> dict[str, Any]:
@@ -259,6 +311,8 @@ def search_granted_tree(
             hints = _apply_custom_values(util, page, options['tree_search'])
     if options['tree_view'] == 'favorites':
         rows, nodes, more = _favorite_rows(util, options, page, eligible, linked)
+    elif options['tree_view'] == 'types':
+        rows, nodes, more = _type_rows(util, options, page, eligible if linked else None)
     else:
         rows, nodes, more = _authorization_rows(util, options, page, eligible if linked else None)
     more = more or has_more

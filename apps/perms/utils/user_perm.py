@@ -391,6 +391,10 @@ class UserPermAssetUtil(AssetPermissionPermAssetUtil):
             counts = dict(self.get_list_assets().values_list('platform_id').annotate(total=Count('pk')))
             if key:
                 self.cache_tree_data({key: counts})
+        return self.build_type_nodes_tree(counts)
+
+    @staticmethod
+    def build_type_nodes_tree(counts: Mapping[int, int]) -> list[dict]:
         node_all = AllTypes.get_tree_nodes(counts, get_root=True)
         pattern = re.compile(r'\(0\)?')
         nodes = []

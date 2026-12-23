@@ -253,28 +253,32 @@ class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
         serializer.is_valid(raise_exception=True)
         options = serializer.validated_data
         view = options['tree_view']
+        # A list-linked type tree without a target searches its node labels only.
+        tree_search = bool(options['tree_search']) and (view != 'types' or 'tree_target' in request.query_params)
         util = self.query_asset_util
         if view == 'authorization':
             # The tree applies grants to each specific node membership. Applying
             # the flat list's asset grants as well repeats both permission joins.
             assets = Asset.objects.order_by() if util.perm_ids else Asset.objects.none()
-        elif view == 'favorites' and options['tree_search']:
+        elif view == 'favorites' and tree_search:
             saved = FavoriteAsset.objects.filter(user=util.user).order_by().values('asset_id')
             assets = util.get_list_assets(for_page=True).filter(is_active=True, pk__in=saved)
         elif view == 'favorites':
             # favorite_list_tree joins the owner's favorites after filtering.
             assets = util.favorite_candidates
         else:
-            assets = util.get_list_assets()
+            assets = util.get_list_assets(for_page=tree_search)
         assets = self.with_user_values(assets)
         assets = self.with_search_values(assets)
         matched = self.filter_queryset(assets)
-        if options['tree_search'] and view in ('authorization', 'favorites'):
+        if tree_search:
             # Without list filters even an empty, explicitly granted node is visible.
             filtered = matched if matched.query.where != assets.query.where else None
             hits = Asset.objects.none()
             if options['tree_target'] != 'node':
-                allowed = matched if view == 'favorites' else util.get_list_assets(for_page=True)
+                if options['tree_order'] not in ('name', 'address'):
+                    raise ValidationError({'tree_order': options['tree_order']})
+                allowed = util.get_list_assets(for_page=True) if view == 'authorization' else matched
                 if view == 'authorization' and filtered is not None:
                     allowed = allowed.filter(pk__in=filtered.order_by().values('pk'))
                 if view == 'authorization':

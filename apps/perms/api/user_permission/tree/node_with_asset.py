@@ -167,8 +167,8 @@ class UserPermedNodeChildrenWithAssetsAsTreeApi(BaseUserNodeWithAssetAsTreeApi):
         paginator.page_size_query_param = 'node_page_size'
         return paginator
 
-    def get_assets(self):
-        if not self.tree_query['include_assets']:
+    def get_assets(self, *, include_leaf_assets: bool = False) -> QuerySet[Asset]:
+        if not (self.tree_query['include_assets'] or include_leaf_assets):
             return Asset.objects.none()
         key = self.query_node_key
         if not key:
@@ -215,10 +215,20 @@ class UserPermedNodeChildrenWithAssetsAsTreeApi(BaseUserNodeWithAssetAsTreeApi):
             item['open'] = is_org_root
             item['meta']['data']['is_root'] = is_org_root
 
-        assets = self.get_assets() if valid_parent else Asset.objects.none()
-        assets = self._ordered_assets(assets.only(*self.asset_fields), self.tree_query['asset_order_by'])
         asset_page_size = self.tree_query.get('asset_page_size')
         asset_offset = self.tree_query['asset_offset']
+        # Only an empty first child page proves this branch has no visible
+        # subnodes. Keep branches with children on the fast, node-only path.
+        leaf_page_size = self.tree_query.get('leaf_asset_page_size')
+        include_leaf_assets = bool(
+            leaf_page_size and valid_parent and self.query_node_key and not nodes
+            and self.tree_query['include_nodes'] and not self.tree_query['include_assets']
+            and not request.query_params.get('node_cursor') and not asset_offset
+        )
+        if include_leaf_assets:
+            asset_page_size = leaf_page_size
+        assets = self.get_assets(include_leaf_assets=include_leaf_assets) if valid_parent else Asset.objects.none()
+        assets = self._ordered_assets(assets.only(*self.asset_fields), self.tree_query['asset_order_by'])
         assets_truncated = False
         if asset_page_size is not None:
             assets = list(assets[

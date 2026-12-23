@@ -273,7 +273,7 @@ def favorite_folder_counts(
     return total, amounts
 
 
-def _favorite_counts(util: UserPermAssetUtil, resource_ids: Sequence[str | UUID]) -> dict[str, int]:
+def get_favorite_tree_counts(util: UserPermAssetUtil, resource_ids: Sequence[str | UUID]) -> dict[str, int]:
     requested = set(_uuid_values(resource_ids))
     if not requested:
         return {FAVORITE_ROOT_ID: util.get_favorites().count()} if FAVORITE_ROOT_ID in resource_ids else {}
@@ -298,7 +298,7 @@ def get_user_asset_tree_metrics(
     visible_asset_ids: set[UUID] = set()
     if tree == 'favorite':
         util = UserPermAssetUtil(user)
-        node_counts = _favorite_counts(util, node_ids)
+        node_counts = get_favorite_tree_counts(util, node_ids)
         if asset_ids:
             favorites = util.get_favorites().filter(asset_id__in=asset_ids)
             visible_asset_ids = set(favorites.values_list('asset_id', flat=True))
