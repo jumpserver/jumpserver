@@ -22313,6 +22313,10 @@ msgstr "区域必须为 JSON 对象。"
 msgid "Access key id"
 msgstr "访问密钥 ID"
 
+#: xpack/plugins/cloud/serializers/account_attrs.py:40
+msgid "Sync cloud tags"
+msgstr "同步云标签"
+
 #: xpack/plugins/cloud/serializers/account_attrs.py:59
 msgid "Subscription ID"
 msgstr "订阅 ID"
