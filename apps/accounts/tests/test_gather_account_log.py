@@ -83,11 +83,12 @@ class GatherAccountLogTests(SimpleTestCase):
     def test_large_result_lists_all_names_in_groups(self) -> None:
         names = [f'user-{i:03}' for i in range(103)]
         self.publish('fast', {'users': names})
-        lines = self.finish_batch()
-        self.assertEqual(len(lines), 3)
-        self.assertIn('103 account(s)', lines[0])
-        for name in names:
-            self.assertEqual(''.join(lines).count(repr(name)), 1)
+        quoted = list(map(repr, names))
+        self.assertEqual(self.finish_batch(), [
+            "✓ fast[192.0.2.1]: collected 103 account(s): " + ', '.join(quoted[:50]),
+            "  fast[192.0.2.1]: " + ', '.join(quoted[50:100]),
+            "  fast[192.0.2.1]: " + ', '.join(quoted[100:]),
+        ])
 
     def test_valid_empty_list_is_distinct_from_missing_or_malformed_results(self) -> None:
         self.add_asset('missing', 'linux', 'posix')
@@ -131,13 +132,21 @@ class GatherAccountLogTests(SimpleTestCase):
         self.assertIn('DATABASE_AUTOMATION_FAILED', output)
         self.assertEqual(self.manager.summary['fail_assets'], 3)
 
+    def test_ssh_and_ldap_authentication_failures(self) -> None:
+        self.callback.runner_on_unreachable({}, 'ssh', 'Connect', {'msg': 'Permission denied (publickey,password)'})
+        self.callback.runner_on_failed({}, 'ad', 'Bind', {'msg': 'LDAP bind failed'})
+        lines = self.finish_batch()
+        self.assertEqual(len(lines), 2)
+        for line in lines:
+            self.assertIn('Authentication failed', line)
+
     def test_hidden_output_and_unknown_errors_do_not_echo_secrets(self) -> None:
         self.publish('fast', {'users': ['hidden-user']}, _ansible_no_log=True)
         self.callback.runner_on_failed({}, 'db', 'hidden-step', {'censored': 'hidden-data'})
         self.callback.runner_on_failed({}, 'ad', 'LDAP', {'msg': 'hidden-password', 'stderr': 'hidden-key'})
         output = '\n'.join(self.finish_batch())
         self.assertNotIn('hidden-', output)
-        self.assertIn('Ansible log', output)
+        self.assertIn('ad: [LDAP] Account collection failed. Check the Ansible log', output)
 
     def test_only_the_final_fact_is_logged_when_a_custom_playbook_also_uses_debug(self) -> None:
         self.callback.runner_on_ok({}, 'fast', 'Prepare', {'ansible_facts': {'info': {'users': ['partial']}}})

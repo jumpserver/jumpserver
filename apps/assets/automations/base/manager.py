@@ -46,6 +46,10 @@ AUTOMATION_LOG_COLORS = {
 }
 AUTOMATION_LOG_COLOR_RESET = '\033[0m'
 ANSI_ESCAPE_PATTERN = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
+AUTHENTICATION_ERRORS = (
+    'authentication failed', 'invalid/incorrect password', 'credentials rejected', 'logon failure',
+    'permission denied (publickey', 'permission denied (password', 'permission denied (keyboard-interactive',
+)
 
 
 def safe_runtime_dir_name(name):
@@ -794,16 +798,7 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
             error,
             re.IGNORECASE,
         )
-        is_authentication_error = identity or any(
-            item in normalized for item in (
-                'authentication failed', 'invalid/incorrect password',
-                'credentials rejected', 'logon failure',
-                'permission denied (publickey',
-                'permission denied (password',
-                'permission denied (keyboard-interactive',
-            )
-        )
-        if is_authentication_error:
+        if identity or any(item in normalized for item in AUTHENTICATION_ERRORS):
             step, task = cls.get_error_step(error)
             if 'verify ' in task or 'verification' in task:
                 return _(
