@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timedelta
 
 from django.utils import timezone as dj_timezone
@@ -57,6 +58,23 @@ def is_date_more_than(d1, d2, threshold='1d'):
     return d1 - d2 > delta
 
 
+_TIME_OF_DAY = re.compile(r'(?:[01]\d|2[0-3]):[0-5]\d')
+
+
+def parse_time_range(value: str) -> tuple[str, str] | None:
+    """
+    Parses "HH:MM~HH:MM" into comparable (start, end) strings, or returns None when malformed.
+    An end of "00:00" means midnight at the end of the day.
+    """
+    parts = value.split('~')
+    if len(parts) != 2:
+        return None
+    start, end = (part.strip() for part in parts)
+    if not _TIME_OF_DAY.fullmatch(start) or not _TIME_OF_DAY.fullmatch(end):
+        return None
+    return start, "24:00" if end == "00:00" else end
+
+
 def contains_time_period(time_periods: list[dict] | None, ctime: datetime | None = None) -> bool:
     """
     time_periods: [{"id": 1, "value": "00:00~07:30、10:00~13:00"}, {"id": 2, "value": "00:00~00:00"}]
@@ -77,11 +95,8 @@ def contains_time_period(time_periods: list[dict] | None, ctime: datetime | None
         return False
 
     for time in today_time_period.split('、'):
-        start, separator, end = time.partition('~')
-        if not separator:
-            continue
-        end = "24:00" if end == "00:00" else end
-        if start <= current_time <= end:
+        time_range = parse_time_range(time)
+        if time_range and time_range[0] <= current_time <= time_range[1]:
             return True
     return False
 

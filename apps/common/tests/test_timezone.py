@@ -21,6 +21,7 @@ class ContainsTimePeriodTest(SimpleTestCase):
 
     def test_midnight_end_covers_the_rest_of_the_day(self):
         self.assertTrue(contains_time_period(week(d1='22:00~00:00'), datetime(2026, 12, 21, 23, 30)))
+        self.assertTrue(contains_time_period(week(d1='00:00~00:00'), MONDAY_TEN))
 
     def test_rules_without_values_allow_any_time(self):
         self.assertTrue(contains_time_period([], MONDAY_TEN))
@@ -32,3 +33,12 @@ class ContainsTimePeriodTest(SimpleTestCase):
     def test_malformed_ranges_are_skipped(self):
         self.assertTrue(contains_time_period(week(d1='09:00、10:00~11:00'), MONDAY_TEN))
         self.assertFalse(contains_time_period(week(d1='always'), MONDAY_TEN))
+
+    def test_ranges_need_one_separator_and_two_valid_times(self):
+        for value in ('~12:00', '09:00~', '~', '09:00~12:00~13:00', '00:00~99:99', '09:00~1200', '9:00~12:00'):
+            with self.subTest(value=value):
+                self.assertFalse(contains_time_period(week(d1=value), MONDAY_TEN))
+
+    def test_valid_ranges_still_match_next_to_malformed_ones(self):
+        self.assertTrue(contains_time_period(week(d1='~12:00、09:00~12:00~13:00、09:30~10:30'), MONDAY_TEN))
+        self.assertFalse(contains_time_period(week(d1='~12:00、09:00~12:00~13:00、11:00~12:00'), MONDAY_TEN))
