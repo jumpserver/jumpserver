@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 #
 from collections import defaultdict
+from collections.abc import Sequence
 from contextlib import nullcontext
 from itertools import chain
-from typing import Callable
+from typing import Any, Callable
 
 from django.conf import settings
 from django.core.exceptions import FieldDoesNotExist
@@ -175,7 +176,27 @@ class QuerySetMixin:
             queryset = serializer_class.attach_relation_counts(queryset)
         return queryset
 
-    def paginate_queryset(self, queryset):
+    @staticmethod
+    def _preserve_queryset_annotations(
+        queryset: Any,
+        original_page: Sequence[models.Model],
+        refreshed_page: Sequence[models.Model],
+    ) -> None:
+        query = getattr(queryset, 'query', None)
+        raw_annotations: dict[str, Any] | None = getattr(query, 'annotations', None)
+        if not raw_annotations:
+            return
+        annotations = tuple(raw_annotations)
+        original_by_pk = {str(obj.pk): obj for obj in original_page}
+        for obj in refreshed_page:
+            original = original_by_pk.get(str(obj.pk))
+            if original is None:
+                continue
+            for alias in annotations:
+                if alias in original.__dict__ and alias not in obj.__dict__:
+                    setattr(obj, alias, original.__dict__[alias])
+
+    def paginate_queryset(self, queryset: Any) -> list[Any] | None:
         page = super().paginate_queryset(queryset)
         model = getattr(queryset, 'model', None)
         if not model or hasattr(queryset, 'custom'):
@@ -183,11 +204,13 @@ class QuerySetMixin:
 
         serializer_class = self.get_serializer_class()
         if page and serializer_class and isinstance(page[0], models.Model):
+            original_page = page
             # 必须要返回 ids，用于排序
-            queryset, ids = self._get_page_again(page, model)
-            page = self.setup_eager_loading(queryset, is_paginated=True)
+            refreshed_queryset, ids = self._get_page_again(page, model)
+            page = self.setup_eager_loading(refreshed_queryset, is_paginated=True)
             page_mapper = {str(obj.id): obj for obj in page}
-            page = [page_mapper.get(_id) for _id in ids if _id in page_mapper]
+            page = [page_mapper[_id] for _id in ids if _id in page_mapper]
+            self._preserve_queryset_annotations(queryset, original_page, page)
         return page
 
     def _get_page_again(self, page, model):

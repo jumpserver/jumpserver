@@ -1,11 +1,13 @@
 import os
 
 from django.db import transaction
+from django.db.models import QuerySet
 from django.utils.decorators import method_decorator
 from django.utils.translation import gettext
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.mixins import ListModelMixin, UpdateModelMixin, RetrieveModelMixin
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -14,10 +16,10 @@ from common.permissions import OnlySuperUser, IsValidUser
 from common.views.template import (
     _get_data_template_path, _get_edit_template_path, get_template_editable_source,
 )
+from notifications import webhooks
 from notifications.backends import BACKEND
 from notifications.models import SystemMsgSubscription, UserMsgSubscription
-from notifications.notifications import CustomMsgTemplateBase
-from notifications.notifications import system_msgs
+from notifications.notifications import CustomMsgTemplateBase, WebhookDisabledMessage, system_msgs
 from notifications.serializers import (
     SystemMsgSubscriptionSerializer, SystemMsgSubscriptionByCategorySerializer,
     UserMsgSubscriptionSerializer,
@@ -66,7 +68,13 @@ class SystemMsgSubscriptionViewSet(
         '*': 'settings.change_systemmsgsubscription'
     }
 
-    def list(self, request, *args, **kwargs):
+    def get_queryset(self) -> QuerySet[SystemMsgSubscription]:
+        queryset = super().get_queryset()
+        if not webhooks.is_enabled():
+            queryset = queryset.exclude(message_type=WebhookDisabledMessage.get_message_type())
+        return queryset
+
+    def list(self, request: Request, *args: object, **kwargs: object) -> Response:
         data = []
         category_children_mapper = {}
 
@@ -77,6 +85,9 @@ class SystemMsgSubscriptionViewSet(
 
         for msg in system_msgs:
             message_type = msg['message_type']
+            sub = msgtype_sub_mapper.get(message_type)
+            if sub is None:
+                continue
             message_type_label = msg['message_type_label']
             category = msg['category']
             category_label = msg['category_label']
@@ -91,7 +102,6 @@ class SystemMsgSubscriptionViewSet(
                 })
                 category_children_mapper[category] = children
 
-            sub = msgtype_sub_mapper[message_type]
             sub.message_type_label = message_type_label
             category_children_mapper[category].append(sub)
 

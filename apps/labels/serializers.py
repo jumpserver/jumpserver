@@ -1,5 +1,6 @@
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
+from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
@@ -121,9 +122,9 @@ class LabeledResourceSerializer(serializers.ModelSerializer):
         return attrs
 
     @classmethod
-    def setup_eager_loading(cls, queryset):
+    def setup_eager_loading(cls, queryset: QuerySet[LabeledResource]) -> QuerySet[LabeledResource]:
         """ Perform necessary eager loading of data. """
-        queryset = queryset.select_related('label', 'res_type')
+        queryset = queryset.select_related('label', 'res_type').prefetch_related('resource')
         return queryset
 
     def __init__(self, *args, **kwargs):
