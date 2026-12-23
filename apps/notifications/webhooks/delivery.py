@@ -47,6 +47,8 @@ class Claim:
 
 def enqueue_delivery(webhook: 'Webhook', envelope: EventEnvelope) -> 'WebhookDelivery | None':
     """Create a pending delivery and dispatch it after the current transaction commits."""
+    if not settings.XPACK_LICENSE_IS_VALID:
+        return None
     from notifications.models import WebhookDelivery
 
     now = timezone.now()
@@ -80,6 +82,8 @@ def matching_webhooks(event_type: str) -> list['Webhook']:
 
 
 def dispatch_delivery(delivery_id: UUID | str, countdown: int = 0) -> bool:
+    if not settings.XPACK_LICENSE_IS_VALID:
+        return False
     from notifications.tasks import deliver_webhook
 
     try:
@@ -138,7 +142,8 @@ def _finish(delivery: 'WebhookDelivery', status: str, reason: str = '') -> None:
     )
     if status == DeliveryStatus.SUCCESS:
         _record_success(delivery.webhook_id, now)
-    elif delivery.attempt_count:
+    # Losing the license during retries is not a failure of the receiver.
+    elif delivery.attempt_count and settings.XPACK_LICENSE_IS_VALID:
         _record_failure(delivery.webhook_id)
 
 
@@ -157,10 +162,10 @@ def claim_delivery(delivery_id: UUID | str) -> Claim | None:
             return None
         if delivery.available_at > now:
             return None
-        webhook = Webhook.objects.filter(id=delivery.webhook_id).first()
         if not settings.XPACK_LICENSE_IS_VALID:
             _finish(delivery, DeliveryStatus.FAILED, 'A valid license is required.')
             return None
+        webhook = Webhook.objects.filter(id=delivery.webhook_id).first()
         if not webhook or not webhook.is_active:
             _finish(delivery, DeliveryStatus.FAILED, 'Webhook is disabled.')
             return None
@@ -261,6 +266,8 @@ def deliver(delivery_id: UUID | str) -> None:
 
 def redeliver(delivery: 'WebhookDelivery') -> None:
     """Start a new delivery round for a finished delivery."""
+    if not settings.XPACK_LICENSE_IS_VALID:
+        return
     from notifications.models import WebhookDelivery
 
     now = timezone.now()
@@ -284,6 +291,8 @@ def redeliver(delivery: 'WebhookDelivery') -> None:
 
 def send_test(webhook: 'Webhook', envelope: EventEnvelope) -> dict[str, object]:
     """Send one request synchronously without recording a delivery."""
+    if not settings.XPACK_LICENSE_IS_VALID:
+        return {'success': False, 'status_code': None, 'reason': 'A valid license is required.'}
     payload = redact_envelope(envelope, webhook.include_details)
     try:
         request = prepare_request(webhook, payload)

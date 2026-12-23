@@ -256,6 +256,15 @@ class TriggerTests(WebhookEventTestCase):
         self.assertEqual(self.codes(), ['system.component.performance_alert'])
         self.assertIsNone(self.deliveries()[0].payload['org'])
 
+    @override_settings(XPACK_LICENSE_IS_VALID=False)
+    def test_unlicensed_secret_change_skips_execution_lookup(self) -> None:
+        from accounts.models import AutomationExecution, ChangeSecretRecord
+        from accounts.signal_handlers import on_change_secret_record_failed
+
+        record = ChangeSecretRecord(execution_id=AutomationExecution().pk, status='failed')
+        with self.assertNumQueries(0):
+            on_change_secret_record_failed(ChangeSecretRecord, record)
+
     def test_failed_secret_change_but_not_push(self):
         from accounts.models import AutomationExecution, ChangeSecretRecord
 

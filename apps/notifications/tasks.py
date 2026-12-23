@@ -1,6 +1,8 @@
+from collections.abc import Callable
 from datetime import timedelta
 
 from celery import shared_task
+from django.conf import settings
 from django.utils import timezone
 from django.utils.translation import gettext, gettext_lazy as _
 
@@ -12,6 +14,15 @@ from ops.celery.task_logging import TaskLog
 logger = get_logger(__name__)
 RECOVERY_BATCH_SIZE = 500
 CLEAN_BATCH_SIZE = 3000
+
+
+def _webhook_schedule(
+    *, interval: int | None = None, crontab: str | None = None,
+) -> Callable[[Callable[[], None]], Callable[[], None]]:
+    # X-Pack installation is fixed at startup. The license can change while workers run.
+    if not settings.XPACK_ENABLED:
+        return lambda task: task
+    return register_as_period_task(interval=interval, crontab=crontab)
 
 
 # Celery accepts custom task attributes such as verbose_name; its stubs omit them.
@@ -29,8 +40,11 @@ def deliver_webhook(delivery_id: str) -> None:
     verbose_name=_('Recover webhook deliveries'),
     description=_('Fail expired webhook deliveries and resend deliveries whose retry time has come.'),
 )
-@register_as_period_task(interval=60)
+@_webhook_schedule(interval=60)
 def recover_webhook_deliveries() -> None:
+    if not settings.XPACK_LICENSE_IS_VALID:
+        return
+
     from notifications.models import WebhookDelivery
     from notifications.webhooks.const import DeliveryStatus
     from notifications.webhooks.delivery import claim_delivery, dispatch_delivery
@@ -62,8 +76,11 @@ def recover_webhook_deliveries() -> None:
     verbose_name=_('Clean webhook delivery records'),
     description=_('Delete finished webhook deliveries older than the retention period.'),
 )
-@register_as_period_task(crontab=CRONTAB_AT_AM_THREE)
+@_webhook_schedule(crontab=CRONTAB_AT_AM_THREE)
 def clean_webhook_deliveries_period() -> None:
+    if not settings.XPACK_LICENSE_IS_VALID:
+        return
+
     from notifications.models import WebhookDelivery
     from notifications.webhooks.const import DeliveryStatus
 

@@ -6,22 +6,28 @@ from datetime import timedelta
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
+from django.conf import settings
 from django.db import connection, transaction
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from audits.const import MODELS_NEED_RECORD
 from audits.handler import OperatorLogHandler
 from audits.utils import model_to_dict_for_operate_log
+from notifications.api.notifications import SystemMsgSubscriptionViewSet
 from notifications.api.webhook import WebhookDeliveryViewSet, WebhookViewSet
 from notifications.models import Webhook, WebhookAttempt, WebhookDelivery
+from notifications.tasks import clean_webhook_deliveries_period, recover_webhook_deliveries
 from notifications.webhooks.client import WebhookRequestError, WebhookResponse
 from notifications.webhooks.const import (
     AUTO_DISABLE_FAILURES, MAX_ATTEMPTS, DeliveryStatus, WebhookFormat,
 )
-from notifications.webhooks.delivery import deliver, enqueue_delivery, matching_webhooks, redeliver
+from notifications.webhooks.delivery import (
+    deliver, dispatch_delivery, enqueue_delivery, matching_webhooks, redeliver, send_test,
+)
 from notifications.webhooks.events import (
     PING, WebhookEventType, build_envelope, get_event_type,
     register_event_type,
@@ -31,9 +37,12 @@ from notifications.webhooks.security import (
     WebhookValidationError, mask_webhook_url, render_body_template, validate_body_template,
     validate_webhook_headers, validate_webhook_url,
 )
+from ops.celery.decorator import get_register_period_tasks
 from orgs.models import Organization
 from orgs.utils import set_current_org
 from rbac.builtin import BuiltinRole
+from settings.api.search import search_fields
+from settings.serializers import CleaningSerializer, SettingsSerializer
 from users.models import User
 
 DETAIL_EVENT = get_event_type('test.command') or register_event_type(WebhookEventType(
@@ -314,7 +323,7 @@ class WebhookDeliveryTests(WebhookTestCase):
         delivery.refresh_from_db()
         self.assertEqual(delivery.status, DeliveryStatus.FAILED)
 
-    def test_expired_delivery_and_invalid_license_are_not_sent(self):
+    def test_expired_delivery_and_invalid_license_are_not_sent(self) -> None:
         delivery = self.enqueue()
         WebhookDelivery.objects.filter(id=delivery.id).update(expires_at=timezone.now())
         with patch(SEND) as sender:
@@ -325,9 +334,34 @@ class WebhookDeliveryTests(WebhookTestCase):
         self.assertEqual(delivery.last_reason, 'Delivery deadline reached.')
 
         delivery = self.enqueue()
+        WebhookDelivery.objects.filter(pk=delivery.pk).update(attempt_count=1)
         with override_settings(XPACK_LICENSE_IS_VALID=False), patch(SEND) as sender:
             deliver(delivery.id)
         sender.assert_not_called()
+        self.webhook.refresh_from_db()
+        self.assertEqual(self.webhook.consecutive_failures, 0)
+
+    @override_settings(WEBHOOK_DELIVERY_KEEP_DAYS=1)
+    def test_background_tasks_follow_license_changes(self) -> None:
+        pending = self.enqueue()
+        finished = self.enqueue()
+        WebhookDelivery.objects.filter(pk=finished.pk).update(
+            status=DeliveryStatus.SUCCESS, date_finished=timezone.now() - timedelta(days=2),
+        )
+        with patch('notifications.tasks.deliver_webhook.apply_async') as dispatch:
+            with override_settings(XPACK_LICENSE_IS_VALID=False), self.assertNumQueries(0), patch(SEND) as sender:
+                recover_webhook_deliveries()
+                clean_webhook_deliveries_period()
+                self.assertIsNone(enqueue_delivery(self.webhook, command_envelope()))
+                self.assertFalse(dispatch_delivery(pending.id))
+                redeliver(finished)
+                self.assertFalse(send_test(self.webhook, command_envelope())['success'])
+            sender.assert_not_called()
+            dispatch.assert_not_called()
+            recover_webhook_deliveries()
+            dispatch.assert_called_once_with(args=(str(pending.id),), countdown=0)
+            clean_webhook_deliveries_period()
+        self.assertFalse(WebhookDelivery.objects.filter(pk=finished.pk).exists())
 
     def test_interrupted_attempt_is_marked_failed_on_reclaim(self):
         delivery = self.enqueue()
@@ -452,6 +486,30 @@ class WebhookAPITests(WebhookTestCase):
         with transaction.atomic():
             self.assertEqual(view(self.request('get', self.path, user=user)).status_code, 403)
 
+    @override_settings(XPACK_LICENSE_IS_VALID=False)
+    def test_unlicensed_api_denies_test_and_redelivery(self) -> None:
+        with patch(SEND) as sender:
+            for viewset, action in (
+                (WebhookViewSet, 'test_new'), (WebhookViewSet, 'test'), (WebhookDeliveryViewSet, 'redeliver'),
+            ):
+                with self.subTest(action=action), transaction.atomic():
+                    view = viewset.as_view({'post': action})
+                    self.assertEqual(view(self.request('post', self.path)).status_code, 403)
+            sender.assert_not_called()
+
+    def test_disabled_message_subscription_requires_license(self) -> None:
+        path = '/api/v1/notifications/system-msg-subscription/'
+        view = SystemMsgSubscriptionViewSet.as_view({'get': 'list'})
+        update = SystemMsgSubscriptionViewSet.as_view({'patch': 'partial_update'})
+        categories = view(self.request('get', path)).data
+        self.assertIn('Webhook', [category['category'] for category in categories])
+        with override_settings(XPACK_LICENSE_IS_VALID=False):
+            visible = view(self.request('get', path)).data
+            self.assertEqual(visible, [category for category in categories if category['category'] != 'Webhook'])
+            with transaction.atomic():
+                response = update(self.request('patch', path), message_type='WebhookDisabledMessage')
+                self.assertEqual(response.status_code, 404)
+
     def test_matching_webhooks_are_global(self):
         response = self.create(name='Detail only')
         self.assertEqual(response.status_code, 201, response.data)
@@ -514,11 +572,40 @@ class WebhookAPITests(WebhookTestCase):
         self.assertNotIn('WebhookAttempt', MODELS_NEED_RECORD)
 
 
+class WebhookSettingsTests(SimpleTestCase):
+    def test_only_xpack_installations_schedule_webhook_tasks(self) -> None:
+        registered = {name for task in get_register_period_tasks() for name in task}
+        for task in (recover_webhook_deliveries, clean_webhook_deliveries_period):
+            self.assertEqual(task.name in registered, settings.XPACK_ENABLED, task.name)
+
+    def test_retention_requires_license_in_forms_and_search(self) -> None:
+        field = 'WEBHOOK_DELIVERY_KEEP_DAYS'
+        with override_settings(XPACK_LICENSE_IS_VALID=False):
+            self.assertNotIn(field, search_fields('clean', licensed=False))
+            for form in (CleaningSerializer, SettingsSerializer):
+                serializer = form(data={field: 7}, partial=True)
+                self.assertNotIn(field, serializer.fields)
+                with self.assertRaises(PermissionDenied):
+                    serializer.is_valid(raise_exception=True)
+            self.assertIn('LOGIN_LOG_KEEP_DAYS', CleaningSerializer().fields)
+        with override_settings(XPACK_LICENSE_IS_VALID=True):
+            self.assertIn(field, search_fields('clean', licensed=True))
+            serializer = CleaningSerializer(data={field: 7}, partial=True)
+            serializer.is_valid(raise_exception=True)
+            self.assertEqual(serializer.validated_data[field], 7)
+
+
 class WebhookPermissionTests(TestCase):
     def codenames(self, role) -> set[str]:
         return set(role.get_role().get_permissions().values_list('codename', flat=True))
 
-    def test_only_system_administrators_manage_webhooks(self):
+    @override_settings(XPACK_LICENSE_IS_VALID=False)
+    def test_unlicensed_admin_has_no_webhook_permissions(self) -> None:
+        admin = self.codenames(BuiltinRole.system_admin)
+        self.assertFalse({name for name in admin if name.endswith(('_webhook', '_webhookdelivery'))})
+
+    @override_settings(XPACK_LICENSE_IS_VALID=True)
+    def test_only_system_administrators_manage_webhooks(self) -> None:
         admin = self.codenames(BuiltinRole.system_admin)
         self.assertTrue({'view_webhook', 'add_webhook', 'change_webhook', 'delete_webhook',
                          'view_webhookdelivery', 'change_webhookdelivery'} <= admin)

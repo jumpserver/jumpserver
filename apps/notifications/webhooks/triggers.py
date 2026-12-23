@@ -289,16 +289,21 @@ def permission_expiring(perm: Any, days_left: int) -> None:
 
 @_safe
 def secret_change_failed(record: Any) -> None:
+    from accounts.const import AutomationTypes
+
+    # Push automations reuse these records. Resolve the relation only after the license check.
     execution = record.execution
+    if execution is None or execution.type != AutomationTypes.change_secret:
+        return
     account = record.account
     org_id = getattr(execution, 'org_id', None) or getattr(account, 'org_id', None)
-    path = f'/pam/security/account-change-secret/executions/{execution.id}' if execution else ''
+    path = f'/pam/security/account-change-secret/executions/{execution.id}'
     emit_event(
         catalog.ACCOUNT_SECRET_CHANGE_FAILED, org_id=org_id,
         resource=resource_party('account', account, name=getattr(account, 'username', '')),
         data={
             'asset': str(record.asset or ''), 'account': getattr(account, 'username', ''),
-            'error': (record.error or '')[:1000], 'execution_id': str(execution.id) if execution else '',
+            'error': (record.error or '')[:1000], 'execution_id': str(execution.id),
         },
         detail_url=ui_url(path, org_id),
         dedupe_key=str(record.id),

@@ -1,6 +1,10 @@
+from collections.abc import Mapping
+from typing import Any
+
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 
 __all__ = ['CleaningSerializer']
 
@@ -76,3 +80,17 @@ class CleaningSerializer(serializers.Serializer):
         min_value=MIN_VALUE, max_value=9999,
         label=_("Audit report send record retention days"),
     )
+
+    def get_fields(self) -> dict[str, serializers.Field]:
+        fields = super().get_fields()
+        if not settings.XPACK_LICENSE_IS_VALID:
+            fields.pop('WEBHOOK_DELIVERY_KEEP_DAYS', None)
+        return fields
+
+    def to_internal_value(self, data: Any) -> dict[str, Any]:
+        if (
+            not settings.XPACK_LICENSE_IS_VALID
+            and isinstance(data, Mapping) and 'WEBHOOK_DELIVERY_KEEP_DAYS' in data
+        ):
+            raise PermissionDenied()
+        return super().to_internal_value(data)

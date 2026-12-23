@@ -1,7 +1,8 @@
 from django.apps import apps
+from django.conf import settings
 from django.contrib.auth.models import ContentType as DjangoContentType
 from django.contrib.auth.models import Permission as DjangoPermission
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.utils.translation import gettext_lazy as _
 
 from common.utils import lazyproperty
@@ -122,11 +123,16 @@ class Permission(DjangoPermission):
         return q
 
     @classmethod
-    def clean_permissions(cls, permissions, scope=Scope.system):
+    def clean_permissions(cls, permissions: QuerySet, scope: str = Scope.system) -> QuerySet:
         if scope == Scope.org:
             excludes = const.org_exclude_permissions
         else:
             excludes = const.system_exclude_permissions
+            if not settings.XPACK_LICENSE_IS_VALID:
+                permissions = permissions.exclude(
+                    content_type__app_label='notifications',
+                    content_type__model__in=('webhook', 'webhookdelivery'),
+                )
         q = cls.get_define_permissions_q(excludes)
         if q:
             permissions = permissions.exclude(q)

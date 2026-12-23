@@ -334,13 +334,14 @@ class RoleMixin:
     def perms(self) -> list[str]:
         # Keep the user/org key and the 'perms' field compatible during rolling upgrades.
         key = self.PERM_CACHE_KEY.format(self.id, current_org.id)
-        if key in self._role_and_perms_by_org:
-            return self._role_and_perms_by_org[key]["perms"]
-
-        data = cache.get(key)
-        if not data:
+        # License changes affect effective permissions even when role bindings stay the same.
+        licensed = settings.XPACK_LICENSE_IS_VALID
+        data = self._role_and_perms_by_org.get(key)
+        if data is None:
+            data = cache.get(key)
+        if not data or data.get("licensed") != licensed:
             # Pickling role QuerySets would issue two extra queries on a cache miss.
-            data = {"perms": self.get_all_permissions()}
+            data = {"perms": self.get_all_permissions(), "licensed": licensed}
             cache.set(key, data, 60 * 60)
         self._role_and_perms_by_org[key] = data
         return data["perms"]
