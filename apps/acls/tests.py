@@ -17,7 +17,7 @@ from accounts.const import AliasAccount
 from accounts.models import Account
 from assets.models import Asset
 from acls.api.login_asset_check import LoginAssetCheckAPI
-from acls.models import LoginAssetACL
+from acls.models import CommandGroup, LoginAssetACL
 from acls.models.login_asset_acl import LoginAssetPolicy
 from acls.serializers.login_asset_acl import LoginAssetACLSerializer
 from acls.serializers.command_acl import CommandFilterACLSerializer, CommandFilterACLListSerializer
@@ -29,6 +29,47 @@ from tickets.models import Ticket, Workflow
 from tickets.serializers.ticket import TicketSerializer
 from users.models import User
 from rest_framework.exceptions import PermissionDenied
+
+
+class CommandGroupPatternTests(SimpleTestCase):
+    def test_regex_ignores_blank_lines(self) -> None:
+        group = CommandGroup(name='regex blank line', type='regex', content='whoami\n\nls')
+        self.assertEqual(group.pattern, 'whoami|ls')
+        self.assertEqual(group.match('rm -rf /'), (False, ''))
+        self.assertTrue(group.match('sudo whoami')[0])
+        self.assertTrue(group.match('ls -la')[0])
+
+    def test_regex_ignores_trailing_newline_and_whitespace_lines(self) -> None:
+        for content in ('whoami\n', 'whoami\n   \n\t\nls'):
+            with self.subTest(content=content):
+                group = CommandGroup(name='regex', type='regex', content=content)
+                self.assertEqual(group.match('rm -rf /'), (False, ''))
+
+    def test_regex_without_effective_lines_matches_nothing(self) -> None:
+        for content in ('', '\n', ' \n\t\n'):
+            with self.subTest(content=content):
+                group = CommandGroup(name='empty regex', type='regex', content=content)
+                self.assertEqual(group.pattern, '')
+                self.assertEqual(group.match('rm -rf /'), (False, ''))
+
+    def test_command_ignores_whitespace_only_lines(self) -> None:
+        group = CommandGroup(name='command', type='command', content='whoami\n   \n\t\nls')
+        self.assertEqual(group.match('rm -rf /'), (False, ''))
+        self.assertTrue(group.match('sudo whoami')[0])
+        self.assertTrue(group.match('ls -la')[0])
+
+    def test_command_without_effective_lines_matches_nothing(self) -> None:
+        for content in ('', '\n', '  \n\t'):
+            with self.subTest(content=content):
+                group = CommandGroup(name='empty command', type='command', content=content)
+                self.assertEqual(group.pattern, '')
+                self.assertEqual(group.match('rm -rf /'), (False, ''))
+
+    def test_command_matching_is_preserved(self) -> None:
+        group = CommandGroup(name='command', type='command', content='rm\nwhoami')
+        self.assertEqual(group.pattern, r'\brm\b|\bwhoami\b')
+        self.assertEqual(group.match('sudo rm -rf /'), (True, 'rm'))
+        self.assertEqual(group.match('echo hi'), (False, ''))
 
 
 class ACLWorkflowDisplayTests(SimpleTestCase):
