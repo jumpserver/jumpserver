@@ -384,7 +384,12 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     @property
     def material(self) -> str:
         if self.type == 'adhoc':
-            return "{}:{}".format(self.module, self.args)
+            module, args = self.module, self.args
+            if self.script_id and not getattr(self, '_revision_view', False):
+                # The draft of a template that runs a script shows the script draft.
+                script = self.script
+                module, args = (script.module, script.args) if script else (module, args)
+            return "{}:{}".format(module, args)
         if self.type == 'playbook':
             project, creator = self.project, self.creator
             return "{}:{}:{}".format(
