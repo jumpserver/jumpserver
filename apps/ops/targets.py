@@ -51,7 +51,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     'TargetError', 'GROUP_NAME_RE', 'RESERVED_GROUP_NAMES', 'empty_definition', 'clean_definition',
-    'normalize_definition', 'is_empty_definition', 'definition_refs', 'TargetGroup', 'TargetPlan',
+    'normalize_definition', 'canonical_definition', 'canonical', 'is_empty_definition', 'definition_refs', 'TargetGroup', 'TargetPlan',
     'evaluate_targets', 'structure_inventory', 'group_names_of_hosts', 'preview_targets', 'definition_var_names',
 ]
 
@@ -74,6 +74,48 @@ def empty_definition() -> dict:
 
 
 # ---------------------------------------------------------------- definition
+
+
+def canonical(value: Any) -> Any:
+    """`value` with the keys of every dict sorted, so its JSON has one spelling."""
+    if isinstance(value, dict):
+        return {key: canonical(value[key]) for key in sorted(value, key=str)}
+    if isinstance(value, (list, tuple)):
+        return [canonical(item) for item in value]
+    return value
+
+
+def canonical_definition(definition: dict) -> dict:
+    """The one spelling of a (cleaned) definition: keys in a fixed order, ids sorted and
+    once, groups by name and vars by name. Group order carries no meaning: Ansible merges
+    the vars of sibling groups by group name. Equal definitions get equal JSON, so revision
+    hashes and diffs do not depend on how a client or the database ordered them."""
+    def ids(values: Any) -> list:
+        values = set(values or [])
+        try:
+            return sorted(values)
+        except TypeError:
+            return sorted(values, key=str)
+
+    def sorted_vars(values: Any) -> dict:
+        return {key: (values or {})[key] for key in sorted(values or {}, key=str)}
+
+    groups = []
+    for group in sorted(definition.get('groups') or [], key=lambda g: str(g.get('name') or '')):
+        selector = group.get('selector') or {}
+        groups.append({
+            'name': group.get('name') or '',
+            'assets': ids(group.get('assets')),
+            'nodes': ids(group.get('nodes')),
+            'selector': {key: ids(selector[key]) for key in SELECTOR_KEYS if selector.get(key)},
+            'vars': sorted_vars(group.get('vars')),
+        })
+    return {
+        'assets': ids(definition.get('assets')),
+        'nodes': ids(definition.get('nodes')),
+        'groups': groups,
+        'vars': sorted_vars(definition.get('vars')),
+    }
 
 
 def _uuid_list(value: Any, errors: dict, key: str) -> list[str]:
@@ -244,7 +286,7 @@ def clean_definition(data: Any, *, check_references: bool = True) -> dict:
                 _('{kind} not found: {ids}').format(kind=labels[kind], ids=', '.join(str(i) for i in ids[:10]))
                 for kind, ids in missing.items()
             )})
-    return definition
+    return canonical_definition(definition)
 
 
 def normalize_definition(data: Any) -> dict:
@@ -273,7 +315,7 @@ def normalize_definition(data: Any) -> dict:
                 'selector': _clean_selector(group.get('selector'), {}, 'selector'),
                 'vars': _clean_vars(group.get('vars'), {}, 'vars'),
             })
-        return result
+        return canonical_definition(result)
 
 
 def is_empty_definition(definition: dict | None) -> bool:

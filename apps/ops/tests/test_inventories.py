@@ -11,11 +11,13 @@ from labels.models import Label, LabeledResource
 from ops.const import Types
 from ops.credentials import set_template_bindings
 from ops.models import Inventory, JobExecution, JobTemplate, ResourceRevision, Variable, VariableSet
-from ops.revisions import content_hash, draft_content, has_unpublished_changes, publish, revert_draft
+from ops.revisions import (
+    content_hash, diff_revisions, draft_content, has_unpublished_changes, publish, revert_draft,
+)
 from ops.run_options import limit_inventory_data
 from ops.ansible.host_events import exact_host_patterns
 from ops.targets import (
-    TargetError, clean_definition, evaluate_targets, normalize_definition, structure_inventory,
+    TargetError, canonical_definition, clean_definition, evaluate_targets, normalize_definition, structure_inventory,
 )
 from ops.tests.test_workspace_scope import JOB_PERMS, WorkspaceScopeTestCase
 from workspaces.const import WorkspaceAssetAction
@@ -92,6 +94,110 @@ class DefinitionTests(InventoryTestCase):
                 self.assertIn(key, raised.exception.detail)
 
 
+class CanonicalTests(InventoryTestCase):
+    """Equal definitions have one spelling, so hashes and diffs ignore order."""
+
+    def definition(self, reverse: bool = False) -> dict:
+        groups = [
+            {'name': 'web', 'assets': [str(self.web.id)], 'vars': {'b': 2, 'a': 1},
+             'selector': {'platforms': [10, 2], 'labels': [str(self.prod.id)]}},
+            {'vars': {'z': 'x'}, 'name': 'db', 'nodes': [], 'assets': [str(self.db.id)]},
+        ]
+        global_vars = {'region': 'cn', 'ntp': '10.0.0.1'}
+        if reverse:
+            groups = [{k: g[k] for k in reversed(list(g))} for g in reversed(groups)]
+            groups[1]['vars'] = {'a': 1, 'b': 2}
+            global_vars = {'ntp': '10.0.0.1', 'region': 'cn'}
+        return {'assets': [str(self.secret.id), str(self.db.id)], 'groups': groups, 'vars': global_vars}
+
+    def test_definitions_have_one_spelling(self) -> None:
+        one = clean_definition(self.definition(), check_references=False)
+        two = clean_definition(self.definition(reverse=True), check_references=False)
+        self.assertEqual(json.dumps(one), json.dumps(two))
+        self.assertEqual([g['name'] for g in one['groups']], ['db', 'web'])
+        self.assertEqual(list(one['vars']), ['ntp', 'region'])
+        self.assertEqual(list(one['groups'][1]), ['name', 'assets', 'nodes', 'selector', 'vars'])
+        self.assertEqual(list(one['groups'][1]['vars']), ['a', 'b'])
+        self.assertEqual(one['groups'][1]['selector']['platforms'], [2, 10])
+        self.assertEqual(canonical_definition(one), one)
+        self.assertEqual(normalize_definition(json.loads(json.dumps(two))), one)
+        # Errors keep the index of the group as sent.
+        with self.assertRaises(TargetError) as raised:
+            clean_definition({'groups': [{'name': 'zz'}, {'name': 'all'}]}, check_references=False)
+        self.assertIn('groups.1.name', raised.exception.detail)
+
+    def test_reordered_drafts_have_no_changes(self) -> None:
+        definition = self.definition()
+        for group in definition['groups']:
+            group.get('selector', {}).pop('platforms', None)
+        inventory = self.inventory(definition)
+        # The database (jsonb) or a client may order keys and groups differently.
+        reordered = json.loads(json.dumps(inventory.definition))
+        reordered['groups'].reverse()
+        reordered['groups'][0]['vars'] = dict(reversed(list(reordered['groups'][0]['vars'].items())))
+        Inventory.objects.filter(id=inventory.id).update(definition=reordered)
+        inventory.refresh_from_db()
+        self.assertFalse(has_unpublished_changes(inventory))
+        self.assertEqual(diff_revisions(inventory, 'latest', 'draft')['fields'], [])
+
+    def test_diffs_show_the_changed_group_only(self) -> None:
+        definition = {
+            'groups': [{'name': 'web', 'assets': [str(self.web.id)], 'vars': {'port': 80, 'tier': 'a'}},
+                       {'name': 'db', 'assets': [str(self.db.id)], 'vars': {'port': 5432}}],
+            'vars': {'region': 'cn'},
+        }
+        inventory = self.inventory(definition)
+        definition['groups'][1]['vars']['port'] = 5433
+        definition['groups'].append({'name': 'cache', 'assets': [str(self.db.id)]})
+        inventory.definition = clean_definition(definition)
+        inventory.save()
+        publish(inventory, self.alice)
+        diff = diff_revisions(inventory, '1', '2')
+        self.assertEqual([f['field'] for f in diff['fields']], ['groups.cache', 'groups.db'])
+        cache, db = diff['fields']
+        self.assertIsNone(cache['from'])
+        self.assertEqual(cache['to']['name'], 'cache')
+        self.assertEqual(db['from']['vars'], {'port': 5432})
+        self.assertEqual(db['to']['vars'], {'port': 5433})
+        changed = [line for line in db['diff'].splitlines() if line[:1] in '+-' and line[:3] not in ('+++', '---')]
+        self.assertEqual(changed, ['-    "port": 5432', '+    "port": 5433'])
+
+    def test_template_targets_diff_by_group(self) -> None:
+        job = self.template()
+        job.target_groups = clean_definition({'groups': [
+            {'name': 'web', 'assets': [str(self.web.id)]}, {'name': 'db', 'assets': [str(self.db.id)]},
+        ]})['groups']
+        job.save()
+        publish(job, self.bob)
+        version = job.latest_revision.version
+        job.target_groups = list(reversed(job.target_groups))
+        job.target_vars = {'region': 'cn'}
+        job.save()
+        diff = diff_revisions(job, str(version), 'draft')
+        self.assertEqual([f['field'] for f in diff['fields']], ['targets.vars'])
+
+    def test_migration_canonicalizes_and_rehashes(self) -> None:
+        import importlib
+        from django.apps import apps as global_apps
+        migration = importlib.import_module('ops.migrations.0032_canonical_target_definitions')
+        inventory = self.inventory({
+            'groups': [{'name': 'web', 'assets': [str(self.web.id)]}, {'name': 'db', 'assets': [str(self.db.id)]}],
+        })
+        # Stored before canonical group order: user order, hashed so.
+        legacy = json.loads(json.dumps(inventory.definition))
+        legacy['groups'].reverse()
+        revision = inventory.latest_revision
+        content = dict(revision.content, groups=legacy['groups'])
+        ResourceRevision.objects.filter(id=revision.id).update(content=content, content_hash=content_hash(content))
+        Inventory.objects.filter(id=inventory.id).update(definition=legacy)
+        migration.canonicalize(global_apps, None)
+        inventory.refresh_from_db()
+        revision.refresh_from_db()
+        self.assertEqual([g['name'] for g in inventory.definition['groups']], ['db', 'web'])
+        self.assertEqual([g['name'] for g in revision.content['groups']], ['db', 'web'])
+        self.assertEqual(revision.content_hash, content_hash(revision.content))
+        self.assertFalse(has_unpublished_changes(inventory))
+
 class EvaluationTests(InventoryTestCase):
     def test_team_selectors_stay_in_the_asset_pool(self) -> None:
         other = Platform.objects.create(name='Other Linux')
@@ -112,7 +218,9 @@ class EvaluationTests(InventoryTestCase):
         # Static assets are taken as given; the inventory excludes them with the reason.
         self.assertEqual(groups['static'], [self.secret.id])
         self.assertEqual(groups['empty'], [])
-        self.assertEqual(plan.asset_ids, [self.web.id, self.db.id, self.secret.id])
+        # Hosts in group name order (groups are stored by name).
+        self.assertEqual([g.name for g in plan.groups], ['empty', 'other', 'prod', 'static'])
+        self.assertEqual(plan.asset_ids, [self.db.id, self.web.id, self.secret.id])
 
     def test_personal_selectors_use_the_users_permissions(self) -> None:
         plan = evaluate_targets(

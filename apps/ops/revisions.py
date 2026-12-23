@@ -36,6 +36,7 @@ if TYPE_CHECKING:
 __all__ = [
     'PARAMETER_FIELDS', 'parameter_definitions', 'ParameterDefinition', 'content_hash',
     'script_content', 'project_content', 'job_template_content', 'inventory_content', 'draft_content',
+    'canonical_targets',
     'has_unpublished_changes', 'publish', 'revert_draft', 'get_revision', 'diff_revisions',
     'resolve_run_revisions', 'revision_job', 'execution_job', 'run_parameter_definitions',
     'execution_parameter_definitions', 'merge_parameter_definitions', 'snapshot_project_files', 'project_view',
@@ -181,6 +182,13 @@ def inventory_content(inventory: Any) -> dict:
     return content
 
 
+def canonical_targets(groups: Any, target_vars: Any) -> dict:
+    """The groups and vars of inline targets in their one spelling (see ops.targets)."""
+    from ops.targets import canonical_definition
+    definition = canonical_definition({'groups': groups or [], 'vars': target_vars or {}})
+    return {'groups': definition['groups'], 'vars': definition['vars']}
+
+
 def inventory_definition(content: dict | None) -> dict:
     """The target definition in the content of an inventory revision."""
     content = content or {}
@@ -203,7 +211,7 @@ def job_template_content(job: Any, variables: Iterable[Any]) -> dict:
     # templates published before inventories existed keep their content hash.
     groups, target_vars = getattr(job, 'target_groups', None) or [], getattr(job, 'target_vars', None) or {}
     if groups or target_vars:
-        content['targets'] = {'groups': groups, 'vars': target_vars}
+        content['targets'] = canonical_targets(groups, target_vars)
     if getattr(job, 'inventory_id', None):
         content['inventory'] = str(job.inventory_id)
         content['inventory_revision'] = getattr(job, 'inventory_revision', None)
@@ -471,11 +479,47 @@ def _read_text(path: str | None) -> str | None:
         return None
 
 
+def _json_text(value: Any) -> str:
+    if value is None:
+        return ''
+    return json.dumps(value, indent=2, ensure_ascii=False, default=str) + '\n'
+
+
+def _field_order(key: str) -> tuple:
+    # `groups.web` after `groups`, and before `nodes`; group fields in name order.
+    head, _sep, rest = key.partition('.')
+    return head, rest
+
+
+def _diff_view(resource: Any, content: dict) -> dict:
+    """Revision content to compare field by field: dicts with sorted keys, and target
+    groups split into a field each (`groups.<name>`, `targets.groups.<name>`, `targets.vars`)
+    so a change of one group shows as that group only."""
+    from ops.targets import canonical, normalize_definition
+    view = canonical(content or {})
+    if isinstance(resource, Inventory):
+        definition = normalize_definition(inventory_definition(view))
+        view.update(definition)
+        view.pop('groups', None)
+        for group in definition['groups']:
+            view[f"groups.{group['name']}"] = group
+    elif isinstance(resource, JobTemplate):
+        targets = view.pop('targets', None) or {}
+        definition = normalize_definition({'groups': targets.get('groups'), 'vars': targets.get('vars')})
+        for group in definition['groups']:
+            view[f"targets.groups.{group['name']}"] = group
+        if definition['vars']:
+            view['targets.vars'] = definition['vars']
+    return view
+
+
 def diff_revisions(resource: Any, from_version: str | None, to_version: str | None) -> dict:
     """Compare two revisions, or a revision and the draft (`draft`).
 
     `from` defaults to the latest revision and `to` to the draft. Returns the changed
-    fields and, for projects, the changed files, with bounded unified diffs of text.
+    fields and, for projects, the changed files, with bounded unified diffs of text and
+    of dict fields (as JSON with sorted keys). Target groups are fields of their own
+    (see `_diff_view`); a field missing on one side is an addition or a removal.
     """
     def side(version: str | None, default: str) -> tuple[str, dict, str | None]:
         version = version or default
@@ -490,14 +534,19 @@ def diff_revisions(resource: Any, from_version: str | None, to_version: str | No
 
     old_name, old, old_dir = side(from_version, 'latest' if resource.latest_revision else DRAFT)
     new_name, new, new_dir = side(to_version, DRAFT)
+    old, new = _diff_view(resource, old), _diff_view(resource, new)
     budget = [DIFF_MAX_LINES]
     fields = []
-    for key in sorted(set(old) | set(new)):
+    for key in sorted(set(old) | set(new), key=_field_order):
         if key == 'files' or old.get(key) == new.get(key):
             continue
         item: dict[str, Any] = {'field': key, 'from': old.get(key), 'to': new.get(key)}
         if key == 'args':
             item['diff'] = _unified(old.get(key) or '', new.get(key) or '', f'{old_name}/args', f'{new_name}/args', budget)
+        elif isinstance(item['from'], dict) or isinstance(item['to'], dict):
+            item['diff'] = _unified(
+                _json_text(item['from']), _json_text(item['to']), f'{old_name}/{key}', f'{new_name}/{key}', budget,
+            )
         fields.append(item)
     data: dict[str, Any] = {'from': old_name, 'to': new_name, 'fields': fields}
     if isinstance(resource, Project):
