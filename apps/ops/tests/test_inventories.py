@@ -393,6 +393,7 @@ class RunTests(InventoryTestCase):
         self.assertEqual(execution.target_plan.asset_ids, [self.db.id])
         # A retry of the source revisions keeps inventory revision 1... of the first run.
         first = JobExecution.objects.filter(job_template=job, inventory_revision__version=1).first()
+        assert first is not None
         response = self.client.post(f'{EXECUTIONS}{first.id}/retry/', {'scope': 'all'}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         retry = JobExecution.objects.get(retry_of=first)

@@ -146,6 +146,8 @@ def _int_list(value: Any, errors: dict, key: str) -> list[int]:
         if isinstance(item, dict):
             item = item.get('id') or item.get('pk')
         try:
+            if item is None:
+                raise TypeError
             result.add(int(item))
         except (TypeError, ValueError):
             errors[key] = _('Invalid id: {id}').format(id=item)
@@ -406,7 +408,7 @@ class TargetPlan:
     @property
     def assets(self) -> list['Asset']:
         from assets.models import Asset
-        by_id = {asset.id: asset for asset in Asset.objects.filter(id__in=self.asset_ids)}
+        by_id: dict[Any, Asset] = {asset.id: asset for asset in Asset.objects.filter(id__in=self.asset_ids)}
         return [by_id[pk] for pk in self.asset_ids if pk in by_id]
 
     @property
@@ -651,7 +653,7 @@ def preview_targets(
             'name': item.get('name'), 'asset_id': str(asset_id) if asset_id else None,
             'error': str(item.get('error') or ''), 'groups': plan.groups_of(_as_uuid(asset_id)),
         })
-    by_id = {asset.id: asset for asset in assets}
+    by_id: dict[Any, Any] = {asset.id: asset for asset in assets}
     for pk in plan.asset_ids:
         if str(pk) not in active and pk in by_id:
             asset = by_id[pk]
