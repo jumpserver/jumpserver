@@ -9,6 +9,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiExample, extend_schema
 from rest_framework import status
+from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 from rest_framework.serializers import BaseSerializer
@@ -29,9 +30,10 @@ from ..models import Playbook
 from ..workspace_scope import WorkspaceResourcePermission, has_resource_perm, workspace_scope_q
 from workspaces.const import WorkspaceAction
 from workspaces.utils import get_request_workspace
+from ..playbook_entry import default_entry, list_entries, project_layout
 from ..serializers.playbook import (
     PlaybookFileCreateSerializer, PlaybookFileDeleteResponseSerializer, PlaybookFileNodeSerializer,
-    PlaybookFileUpdateSerializer, PlaybookSerializer,
+    PlaybookFileUpdateSerializer, PlaybookLayoutSerializer, PlaybookSerializer,
 )
 
 __all__ = ["PlaybookViewSet", "PlaybookFileViewSet"]
@@ -59,6 +61,24 @@ class PlaybookViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewS
         'name', 'scope', 'create_method', 'created_by', 'date_created',
         'date_updated',
     )
+
+    rbac_perms = {
+        'layout': 'ops.view_playbook',
+    }
+
+    @extend_schema(responses=PlaybookLayoutSerializer)
+    @action(methods=['get'], detail=True, url_path='layout')
+    def layout(self, request, *args, **kwargs):
+        """Entry files and directories of the project, and what runs leave out."""
+        from ..ansible.runner import UNSAFE_PLAYBOOK_PATTERNS
+        playbook = self.get_object()
+        work_dir = playbook.work_dir
+        data = {
+            'default': default_entry(work_dir),
+            'entries': list_entries(work_dir),
+            **project_layout(work_dir, UNSAFE_PLAYBOOK_PATTERNS),
+        }
+        return Response(PlaybookLayoutSerializer(data).data)
 
     def allow_bulk_destroy(self, qs, filtered):
         for obj in filtered:
@@ -129,7 +149,8 @@ class PlaybookViewSet(BulkCreateModelMixin, BulkDestroyModelMixin, JMSModelViewS
                 except RuntimeError:
                     raise JMSException(code='invalid_playbook_file', detail={"msg": gettext("Unzip failed")})
 
-                if 'main.yml' not in os.listdir(dest_path):
+                # Any top-level playbook may be the entry; jobs choose which one runs.
+                if not list_entries(dest_path):
                     raise PlaybookNoValidEntry
             except Exception:
                 # The request transaction rolls back the model, but not files.

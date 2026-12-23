@@ -49,12 +49,15 @@ class Playbook(JMSBaseModel):
             for f in files:
                 try:
                     if str(f).endswith('.yml') or str(f).endswith('.yaml'):
-                        lines = self.search_keywords(os.path.join(root, f))
-                        if len(lines) > 0:
-                            for line in lines:
-                                result.append({'file': f, 'line': line[0], 'keyword': line[1]})
+                        path = os.path.join(root, f)
+                        if os.path.islink(path):
+                            continue
+                        lines = self.search_keywords(path)
+                        relative = os.path.relpath(path, self.work_dir)
+                        for line in lines:
+                            result.append({'file': relative, 'line': line[0], 'keyword': line[1]})
                 # 遇到无法读取的文件，跳过
-                except UnicodeEncodeError:
+                except (UnicodeEncodeError, UnicodeDecodeError):
                     continue
 
         return result
@@ -83,6 +86,11 @@ class Playbook(JMSBaseModel):
             if f in self.entry_filenames:
                 return os.path.join(work_dir, f)
         raise PlaybookNoValidEntry
+
+    def resolve_entry(self, entry: str = '') -> str:
+        """The entry file a run uses, relative to the project; see ops.playbook_entry."""
+        from ops.playbook_entry import resolve_entry
+        return resolve_entry(self.work_dir, entry)
 
     @property
     def work_dir(self):

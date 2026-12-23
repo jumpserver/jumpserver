@@ -24739,3 +24739,55 @@ msgstr "Chỉ có thể chạy lại các lần thực thi lệnh và playbook"
 #: ops/api/job.py
 msgid "No host failed in this execution"
 msgstr "Không có máy chủ nào thất bại trong lần thực thi này"
+
+#: ops/models/job.py
+msgid "Entry file"
+msgstr "Tệp đầu vào"
+
+#: ops/playbook_entry.py
+msgid "The entry must be a file name"
+msgstr "Tệp đầu vào phải là tên tệp"
+
+#: ops/playbook_entry.py
+msgid "The entry must be a .yml or .yaml file at the top level of the playbook"
+msgstr "Tệp đầu vào phải là tệp .yml hoặc .yaml ở thư mục gốc của playbook"
+
+#: ops/playbook_entry.py
+msgid "The playbook has no main.yml; choose an entry file"
+msgstr "Playbook không có main.yml; hãy chọn tệp đầu vào"
+
+#: ops/playbook_entry.py
+msgid "Entry file not found in the playbook: {}"
+msgstr "Không tìm thấy tệp đầu vào trong playbook: {}"
+
+#: ops/serializers/playbook.py
+msgid "Plays"
+msgstr "Số play"
+
+#: ops/serializers/playbook.py
+msgid "Default entry"
+msgstr "Tệp đầu vào mặc định"
+
+#: ops/serializers/playbook.py
+msgid "The entry of jobs that name none"
+msgstr "Tệp đầu vào của các công việc không chỉ định tệp nào"
+
+#: ops/serializers/playbook.py
+msgid "Entry files"
+msgstr "Tệp đầu vào"
+
+#: ops/serializers/playbook.py
+msgid "Directories"
+msgstr "Thư mục"
+
+#: ops/serializers/playbook.py
+msgid "Directories of the standard Ansible layout in the project"
+msgstr "Các thư mục theo cấu trúc Ansible chuẩn có trong dự án"
+
+#: ops/serializers/playbook.py
+msgid "Excluded"
+msgstr "Bị loại"
+
+#: ops/serializers/playbook.py
+msgid "Plugins, configuration and links that runs leave out"
+msgstr "Plugin, cấu hình và liên kết bị loại khi chạy"

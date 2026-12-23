@@ -9,6 +9,7 @@ from common.serializers.fields import LabeledChoiceField, ReadableHiddenField, O
 from ops.mixin import PeriodTaskSerializerMixin
 from ops.const import JobHostStatus, JobRetryScope, JobRunAs, JobTrigger, Types
 from ops.models import Job, JobExecution, JobExecutionHost, Playbook
+from ops.playbook_entry import PlaybookEntryError, check_entry_name, resolve_entry
 from ops.run_options import RunOptionsField, clean_run_options, merge_run_options
 from ops.serializers import JobVariableSerializer
 from ops.workspace_scope import WorkspaceResourceSerializerMixin, workspace_scope_q
@@ -113,9 +114,29 @@ class JobSerializer(
             raise serializers.ValidationError({'owner': _('The owner must be able to run jobs in the workspace')})
         attrs['owner'] = owner
 
+    def validate_entry(self, attrs: dict) -> None:
+        """The entry file must be a top-level playbook of the job's project."""
+        if 'playbook_entry' not in attrs and 'playbook' not in attrs:
+            return
+        instance = self.instance if isinstance(self.instance, Job) else None
+        job_type = attrs.get('type') or (instance.type if instance else Types.adhoc)
+        if job_type != Types.playbook:
+            attrs['playbook_entry'] = ''
+            return
+        playbook = attrs['playbook'] if 'playbook' in attrs else (instance.playbook if instance else None)
+        entry = attrs.get('playbook_entry', instance.playbook_entry if instance else '')
+        try:
+            entry = check_entry_name(entry)
+            if entry and playbook is not None:
+                entry = resolve_entry(playbook.work_dir, entry)
+        except PlaybookEntryError as e:
+            raise serializers.ValidationError({'playbook_entry': str(e)})
+        attrs['playbook_entry'] = entry
+
     def validate(self, attrs):
         attrs = super().validate(attrs)
         self.validate_workspace_playbook(attrs)
+        self.validate_entry(attrs)
         self.validate_run_identity(attrs)
         if 'run_options' in attrs:
             instance = self.instance if isinstance(self.instance, Job) else None
@@ -142,7 +163,7 @@ class JobSerializer(
             "timeout", "chdir", "comment", "summary",
             "is_periodic", "interval", "crontab", "nodes",
             "run_after_save", "parameters", "periodic_variable",
-            "workspace_id", "run_as", "owner", "run_options",
+            "workspace_id", "run_as", "owner", "run_options", "playbook_entry",
         ] + fields_m2m
         extra_kwargs = {
             'average_time_cost': {'label': _('Duration')},
@@ -202,7 +223,7 @@ class JobExecutionSerializer(BulkOrgResourceModelSerializer):
                             'is_finished', 'date_start', 'date_finished',
                             'date_created', 'is_success', 'job_type',
                             'summary', 'material', 'creator_display', 'trigger',
-                            'retry_of', 'retry_scope', 'host_counts', 'rerun']
+                            'retry_of', 'retry_scope', 'host_counts', 'rerun', 'playbook_entry']
         fields = read_only_fields + [
             "job", "parameters", "creator", "run_options",
         ]

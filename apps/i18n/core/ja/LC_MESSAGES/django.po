@@ -24577,3 +24577,55 @@ msgstr "再実行できるのはコマンドと Playbook の実行のみです"
 #: ops/api/job.py
 msgid "No host failed in this execution"
 msgstr "この実行で失敗したホストはありません"
+
+#: ops/models/job.py
+msgid "Entry file"
+msgstr "エントリファイル"
+
+#: ops/playbook_entry.py
+msgid "The entry must be a file name"
+msgstr "エントリはファイル名で指定してください"
+
+#: ops/playbook_entry.py
+msgid "The entry must be a .yml or .yaml file at the top level of the playbook"
+msgstr "エントリは playbook の最上位にある .yml または .yaml ファイルでなければなりません"
+
+#: ops/playbook_entry.py
+msgid "The playbook has no main.yml; choose an entry file"
+msgstr "playbook に main.yml がありません。エントリファイルを選択してください"
+
+#: ops/playbook_entry.py
+msgid "Entry file not found in the playbook: {}"
+msgstr "playbook にエントリファイルが見つかりません: {}"
+
+#: ops/serializers/playbook.py
+msgid "Plays"
+msgstr "Play 数"
+
+#: ops/serializers/playbook.py
+msgid "Default entry"
+msgstr "既定のエントリ"
+
+#: ops/serializers/playbook.py
+msgid "The entry of jobs that name none"
+msgstr "エントリを指定しないジョブが使うエントリ"
+
+#: ops/serializers/playbook.py
+msgid "Entry files"
+msgstr "エントリファイル"
+
+#: ops/serializers/playbook.py
+msgid "Directories"
+msgstr "ディレクトリ"
+
+#: ops/serializers/playbook.py
+msgid "Directories of the standard Ansible layout in the project"
+msgstr "プロジェクト内にある Ansible 標準構成のディレクトリ"
+
+#: ops/serializers/playbook.py
+msgid "Excluded"
+msgstr "除外"
+
+#: ops/serializers/playbook.py
+msgid "Plugins, configuration and links that runs leave out"
+msgstr "実行時に除外されるプラグイン、設定、リンク"

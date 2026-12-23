@@ -43,6 +43,7 @@ from ops.database import (
 )
 from ops.ansible.host_events import build_host_results, inventory_host_map
 from ops.run_options import apply_inventory_limit, clean_run_options, merge_run_options, runner_kwargs
+from ops.playbook_entry import PlaybookEntryError
 from ops.utils import merge_nodes_and_assets
 from orgs.mixins.models import JMSOrgBaseModel
 from perms.models import AssetPermission
@@ -273,6 +274,8 @@ class Job(JMSOrgBaseModel, PeriodTaskModelMixin):
     )
     # Default Ansible run options (see ops.run_options); runs may override them.
     run_options = models.JSONField(default=dict, blank=True, verbose_name=_('Run options'))
+    # The playbook file a playbook job runs; empty runs the project's main.yml (ops.playbook_entry).
+    playbook_entry = models.CharField(max_length=128, default='', blank=True, verbose_name=_('Entry file'))
     version = models.IntegerField(default=0)
     history = JobHistoricalRecords()
 
@@ -393,6 +396,8 @@ class JobExecution(JMSOrgBaseModel):
     parameters = models.JSONField(default=dict, verbose_name=_('Parameters'))
     # The run options this execution used: the job defaults with run-time overrides.
     run_options = models.JSONField(default=dict, blank=True, verbose_name=_('Run options'))
+    # The playbook file this execution ran.
+    playbook_entry = models.CharField(max_length=128, default='', blank=True, verbose_name=_('Entry file'))
     result = models.JSONField(encoder=ModelJSONFieldEncoder, blank=True, null=True, verbose_name=_('Result'))
     summary = models.JSONField(encoder=ModelJSONFieldEncoder, default=dict, verbose_name=_('Summary'))
     creator = models.ForeignKey('users.User', verbose_name=_("Creator"), on_delete=models.SET_NULL, null=True)
@@ -581,10 +586,20 @@ class JobExecution(JMSOrgBaseModel):
                 run_kwargs=option_kwargs,
             )
         elif self.current_job.type == Types.playbook:
+            playbook = self.current_job.playbook
+            try:
+                entry = playbook.resolve_entry(getattr(self.current_job, 'playbook_entry', ''))
+            except PlaybookEntryError as e:
+                print('\033[31m{}\033[0m'.format(e))
+                raise
+            if self.playbook_entry != entry:
+                self.playbook_entry = entry
+                self.save(update_fields=['playbook_entry'])
             runner = PlaybookRunner(
                 self.inventory_path,
-                self.current_job.playbook.entry,
+                playbook.work_dir,
                 self.private_dir,
+                entry=entry,
                 extra_vars=extra_vars,
                 run_kwargs=option_kwargs,
             )

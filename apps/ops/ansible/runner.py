@@ -113,7 +113,7 @@ class AdHocRunner:
 class PlaybookRunner:
     def __init__(
             self, inventory, playbook, project_dir='/tmp/', callback=None, extra_vars=None,
-            safety_mode=None, inventory_safety=None, run_kwargs=None,
+            safety_mode=None, inventory_safety=None, run_kwargs=None, entry=None,
     ):
 
         self.id = uuid.uuid4()
@@ -129,13 +129,19 @@ class PlaybookRunner:
             extra_vars = {}
         self.extra_vars = extra_vars
         self.safety_mode = safety_mode
+        # With `entry`, `playbook` is the project directory and `entry` the file to run in it.
+        self.entry = entry
         self.inventory_safety = inventory_safety
         # Validated ansible-runner options of the job (forks, tags, cmdline flags).
         self.run_kwargs = dict(run_kwargs or {})
 
     def copy_playbook(self):
-        entry = os.path.basename(self.playbook)
-        playbook_dir = os.path.dirname(self.playbook)
+        if self.entry:
+            entry = self.entry
+            playbook_dir = self.playbook
+        else:
+            entry = os.path.basename(self.playbook)
+            playbook_dir = os.path.dirname(self.playbook)
         project_playbook_dir = os.path.join(self.project_dir, "project")
         # Platform automation already opts into Ansible's trusted execution mode.
         trusted = bool(self.envs.get('ANSIBLE_SUPER_MODE'))
@@ -166,6 +172,9 @@ class PlaybookRunner:
                         continue
                     if name in dirs:
                         dirs.remove(name)
+        staged = os.path.join(project_playbook_dir, entry)
+        if os.path.islink(staged) or not os.path.isfile(staged):
+            raise FileNotFoundError('Playbook entry not found: {}'.format(entry))
         self.playbook = entry
 
     def prepare_safe_inputs(self):

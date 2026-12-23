@@ -37,6 +37,27 @@ class PlaybookSerializer(WorkspaceResourceSerializerMixin, CommonBulkModelSerial
         ]
 
 
+class PlaybookEntrySerializer(serializers.Serializer):
+    name = serializers.CharField(read_only=True, label=_('Entry file'))
+    plays = serializers.IntegerField(read_only=True, label=_('Plays'))
+    is_default = serializers.BooleanField(read_only=True, label=_('Default entry'))
+
+
+class PlaybookLayoutSerializer(serializers.Serializer):
+    default = serializers.CharField(
+        read_only=True, label=_('Default entry'), help_text=_('The entry of jobs that name none'),
+    )
+    entries = PlaybookEntrySerializer(many=True, read_only=True, label=_('Entry files'))
+    directories = serializers.ListField(
+        child=serializers.CharField(), read_only=True, label=_('Directories'),
+        help_text=_('Directories of the standard Ansible layout in the project'),
+    )
+    excluded = serializers.ListField(
+        child=serializers.CharField(), read_only=True, label=_('Excluded'),
+        help_text=_('Plugins, configuration and links that runs leave out'),
+    )
+
+
 class PlaybookFileCreateSerializer(serializers.Serializer):
     key = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False, write_only=True)
     name = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)

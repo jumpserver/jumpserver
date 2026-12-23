@@ -24582,3 +24582,55 @@ msgstr "Only command and playbook executions can be retried"
 #: ops/api/job.py
 msgid "No host failed in this execution"
 msgstr "No host failed in this execution"
+
+#: ops/models/job.py
+msgid "Entry file"
+msgstr "Entry file"
+
+#: ops/playbook_entry.py
+msgid "The entry must be a file name"
+msgstr "The entry must be a file name"
+
+#: ops/playbook_entry.py
+msgid "The entry must be a .yml or .yaml file at the top level of the playbook"
+msgstr "The entry must be a .yml or .yaml file at the top level of the playbook"
+
+#: ops/playbook_entry.py
+msgid "The playbook has no main.yml; choose an entry file"
+msgstr "The playbook has no main.yml; choose an entry file"
+
+#: ops/playbook_entry.py
+msgid "Entry file not found in the playbook: {}"
+msgstr "Entry file not found in the playbook: {}"
+
+#: ops/serializers/playbook.py
+msgid "Plays"
+msgstr "Plays"
+
+#: ops/serializers/playbook.py
+msgid "Default entry"
+msgstr "Default entry"
+
+#: ops/serializers/playbook.py
+msgid "The entry of jobs that name none"
+msgstr "The entry of jobs that name none"
+
+#: ops/serializers/playbook.py
+msgid "Entry files"
+msgstr "Entry files"
+
+#: ops/serializers/playbook.py
+msgid "Directories"
+msgstr "Directories"
+
+#: ops/serializers/playbook.py
+msgid "Directories of the standard Ansible layout in the project"
+msgstr "Directories of the standard Ansible layout in the project"
+
+#: ops/serializers/playbook.py
+msgid "Excluded"
+msgstr "Excluded"
+
+#: ops/serializers/playbook.py
+msgid "Plugins, configuration and links that runs leave out"
+msgstr "Plugins, configuration and links that runs leave out"

@@ -24995,3 +24995,55 @@ msgstr "Somente execuções de comandos e playbooks podem ser executadas novamen
 #: ops/api/job.py
 msgid "No host failed in this execution"
 msgstr "Nenhum host falhou nesta execução"
+
+#: ops/models/job.py
+msgid "Entry file"
+msgstr "Arquivo de entrada"
+
+#: ops/playbook_entry.py
+msgid "The entry must be a file name"
+msgstr "A entrada deve ser um nome de arquivo"
+
+#: ops/playbook_entry.py
+msgid "The entry must be a .yml or .yaml file at the top level of the playbook"
+msgstr "A entrada deve ser um arquivo .yml ou .yaml no nível superior do playbook"
+
+#: ops/playbook_entry.py
+msgid "The playbook has no main.yml; choose an entry file"
+msgstr "O playbook não tem main.yml; escolha um arquivo de entrada"
+
+#: ops/playbook_entry.py
+msgid "Entry file not found in the playbook: {}"
+msgstr "Arquivo de entrada não encontrado no playbook: {}"
+
+#: ops/serializers/playbook.py
+msgid "Plays"
+msgstr "Plays"
+
+#: ops/serializers/playbook.py
+msgid "Default entry"
+msgstr "Entrada padrão"
+
+#: ops/serializers/playbook.py
+msgid "The entry of jobs that name none"
+msgstr "A entrada dos jobs que não indicam nenhuma"
+
+#: ops/serializers/playbook.py
+msgid "Entry files"
+msgstr "Arquivos de entrada"
+
+#: ops/serializers/playbook.py
+msgid "Directories"
+msgstr "Diretórios"
+
+#: ops/serializers/playbook.py
+msgid "Directories of the standard Ansible layout in the project"
+msgstr "Diretórios da estrutura padrão do Ansible presentes no projeto"
+
+#: ops/serializers/playbook.py
+msgid "Excluded"
+msgstr "Excluído"
+
+#: ops/serializers/playbook.py
+msgid "Plugins, configuration and links that runs leave out"
+msgstr "Plugins, configuração e links que as execuções deixam de fora"
