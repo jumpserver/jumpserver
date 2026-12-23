@@ -636,6 +636,45 @@ msgstr ""
 "Детали рисков: слабые пароли %(weak)s, утёкшие %(leaked)s, повторяющиеся "
 "%(repeated)s"
 
+#: accounts/automations/gather_account/manager.py
+#, python-format
+msgid "✓ %(host)s: collected %(count)s account(s)"
+msgstr "✓ %(host)s: собрано учётных записей: %(count)s"
+
+#: accounts/automations/gather_account/manager.py
+msgid ""
+"No account data was returned. Check the collection method and the Ansible "
+"log."
+msgstr ""
+"Данные об учётных записях не получены. Проверьте метод сбора и журнал "
+"Ansible."
+
+#: accounts/automations/gather_account/manager.py
+msgid ""
+"Unable to parse account data. Check the output format of the collection "
+"method."
+msgstr ""
+"Не удалось разобрать данные об учётных записях. Проверьте формат вывода "
+"метода сбора."
+
+#: accounts/automations/gather_account/manager.py
+msgid "Authentication failed. Check the execution account credentials."
+msgstr "Ошибка аутентификации. Проверьте учётные данные для запуска задачи."
+
+#: accounts/automations/gather_account/manager.py
+msgid "Account collection failed. Check the Ansible log for details."
+msgstr "Не удалось собрать учётные записи. Подробности см. в журнале Ansible."
+
+#: accounts/automations/gather_account/manager.py
+msgid "The execution account does not have permission to collect accounts."
+msgstr ""
+"У учётной записи, от имени которой выполняется задача, нет прав на сбор "
+"учётных записей."
+
+#: accounts/automations/gather_account/manager.py
+msgid "Account collection failed. Ansible has hidden the task output."
+msgstr "Не удалось собрать учётные записи. Ansible скрыл вывод задачи."
+
 #: accounts/automations/push_account/manager.py:68
 #, python-format
 msgid "Push secret record not found: %(record_id)s"

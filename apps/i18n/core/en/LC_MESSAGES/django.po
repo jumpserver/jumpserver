@@ -625,6 +625,43 @@ msgstr ""
 "Risk details: %(weak)s weak passwords, %(leaked)s leaked passwords, "
 "%(repeated)s repeated passwords"
 
+#: accounts/automations/gather_account/manager.py
+#, python-format
+msgid "✓ %(host)s: collected %(count)s account(s)"
+msgstr "✓ %(host)s: collected %(count)s account(s)"
+
+#: accounts/automations/gather_account/manager.py
+msgid ""
+"No account data was returned. Check the collection method and the Ansible "
+"log."
+msgstr ""
+"No account data was returned. Check the collection method and the Ansible "
+"log."
+
+#: accounts/automations/gather_account/manager.py
+msgid ""
+"Unable to parse account data. Check the output format of the collection "
+"method."
+msgstr ""
+"Unable to parse account data. Check the output format of the collection "
+"method."
+
+#: accounts/automations/gather_account/manager.py
+msgid "Authentication failed. Check the execution account credentials."
+msgstr "Authentication failed. Check the execution account credentials."
+
+#: accounts/automations/gather_account/manager.py
+msgid "Account collection failed. Check the Ansible log for details."
+msgstr "Account collection failed. Check the Ansible log for details."
+
+#: accounts/automations/gather_account/manager.py
+msgid "The execution account does not have permission to collect accounts."
+msgstr "The execution account does not have permission to collect accounts."
+
+#: accounts/automations/gather_account/manager.py
+msgid "Account collection failed. Ansible has hidden the task output."
+msgstr "Account collection failed. Ansible has hidden the task output."
+
 #: accounts/automations/push_account/manager.py:68
 #, python-format
 msgid "Push secret record not found: %(record_id)s"

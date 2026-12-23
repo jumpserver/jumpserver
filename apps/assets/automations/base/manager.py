@@ -31,7 +31,8 @@ from ops.celery.decorator import cancellable_task
 from users.utils import activate_user_language
 
 if TYPE_CHECKING:
-    from assets.models import PlatformAutomation
+    from assets.models import Asset, Platform, PlatformAutomation
+    from assets.models.automations import AutomationExecution
     from ops.ansible.runner import AdHocRunner, PlaybookRunner, UploadFileRunner
 
 logger = get_logger(__name__)
@@ -425,7 +426,7 @@ class PlaybookPrepareMixin:
     summary: dict
     result: dict
     params: dict
-    execution = None
+    execution: 'AutomationExecution'
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -786,7 +787,7 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
         return str(_("executing the automation step")), task
 
     @classmethod
-    def get_user_error_message(cls, error):
+    def get_user_error_message(cls, error: object) -> str:
         error = ANSI_ESCAPE_PATTERN.sub('', str(error or '')).strip()
         normalized = error.lower()
         identity = re.search(
@@ -828,6 +829,41 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
                 "%(step)s failed: authentication was rejected; check the "
                 "execution or target account credential"
             ) % {'step': step}
+        connection_error = cls.get_connection_error_message(normalized)
+        if connection_error:
+            return connection_error
+        if any(item in normalized for item in (
+                'bad password', 'password quality',
+                'password does not meet', 'password is too short',
+                'password policy',
+        )):
+            return _(
+                "The target system rejected the new credential because it does not meet the password policy"
+            )
+        if 'permission denied' in normalized:
+            step, __ = cls.get_error_step(error)
+            return _(
+                "%(step)s failed: the execution account has insufficient permissions on the target system"
+            ) % {'step': step}
+        if any(item in normalized for item in (
+                'account not found', 'user does not exist',
+                'not found or inactive',
+        )):
+            return _("The target account was not found or is inactive")
+        if 'already being processed' in normalized:
+            return _(
+                "The account is being processed by another task; try again later"
+            )
+
+        first_line = error.splitlines()[0] if error else str(_("Unknown error"))
+        if ': ' in first_line:
+            first_line = first_line.split(': ', 1)[1]
+        if len(first_line) > 240:
+            first_line = first_line[:237] + '...'
+        return _("Operation failed: %(reason)s") % {'reason': first_line}
+
+    @staticmethod
+    def get_connection_error_message(normalized: str) -> str | None:
         if any(item in normalized for item in (
                 'could not resolve hostname', 'name or service not known',
                 'temporary failure in name resolution', 'nodename nor servname',
@@ -867,49 +903,27 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
             return _(
                 "Privilege escalation failed; check the sudo or become configuration of the execution account"
             )
-        if any(item in normalized for item in (
-                'bad password', 'password quality',
-                'password does not meet', 'password is too short',
-                'password policy',
-        )):
-            return _(
-                "The target system rejected the new credential because it does not meet the password policy"
-            )
-        if 'permission denied' in normalized:
-            step, __ = cls.get_error_step(error)
-            return _(
-                "%(step)s failed: the execution account has insufficient permissions on the target system"
-            ) % {'step': step}
-        if any(item in normalized for item in (
-                'account not found', 'user does not exist',
-                'not found or inactive',
-        )):
-            return _("The target account was not found or is inactive")
-        if 'already being processed' in normalized:
-            return _(
-                "The account is being processed by another task; try again later"
-            )
-
-        first_line = error.splitlines()[0] if error else str(_("Unknown error"))
-        if ': ' in first_line:
-            first_line = first_line.split(': ', 1)[1]
-        if len(first_line) > 240:
-            first_line = first_line[:237] + '...'
-        return _("Operation failed: %(reason)s") % {'reason': first_line}
+        return None
 
     @classmethod
     def method_type(cls):
         raise NotImplementedError
 
-    def get_runners_by_platform(self, platform, _assets, _index):
+    def get_playbook_callback(self) -> PlaybookCallback:
+        return PlaybookCallback(
+            self.method_type(),
+            self.execution.snapshot.get('celery_task_id') or self.execution.id,
+        )
+
+    def get_runners_by_platform(
+        self, platform: 'Platform', _assets: list['Asset'], _index: int,
+    ) -> tuple[SuperPlaybookRunner, str] | tuple[None, None]:
         sub_dir = "{}_{}".format(platform.name, _index)
         playbook_dir = os.path.join(self.runtime_dir, sub_dir)
         inventory_path = os.path.join(self.runtime_dir, sub_dir, "hosts.json")
 
-        method_id = getattr(
-            platform.automation,
-            "{}_method".format(self.__class__.method_type()),
-        )
+        automation = getattr(platform, 'automation')
+        method_id = getattr(automation, f'{self.method_type()}_method')
         method = self.method_id_meta_mapper.get(method_id)
 
         protocol = method.get("protocol")
@@ -932,11 +946,7 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
             inventory_path,
             playbook_path,
             self.runtime_dir,
-            callback=PlaybookCallback(
-                self.method_type(),
-                self.execution.snapshot.get('celery_task_id')
-                or self.execution.id,
-            ),
+            callback=self.get_playbook_callback(),
         )
         return runner, inventory_path
 
@@ -1009,9 +1019,12 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
         for cb in self.host_success_callbacks:
             cb(host, result)
 
-    def on_host_error(self, host, error, result):
+    def on_host_error(self, host: str, error: object, result: dict | str) -> None:
         self.summary["fail_assets"] += 1
         self.result["fail_assets"].append((host, str(error)))
+        self.print_host_error(host, error)
+
+    def print_host_error(self, host: str, error: object) -> None:
         self.print_log(_("✗ %(host)s: %(error)s") % {
             'host': self.get_host_display_label(host),
             'error': self.get_user_error_message(error),

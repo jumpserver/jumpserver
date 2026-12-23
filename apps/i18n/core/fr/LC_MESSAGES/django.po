@@ -633,6 +633,50 @@ msgstr ""
 "Détails des risques : %(weak)s mots de passe faibles, %(leaked)s mots de "
 "passe compromis, %(repeated)s mots de passe répétés"
 
+#: accounts/automations/gather_account/manager.py
+#, python-format
+msgid "✓ %(host)s: collected %(count)s account(s)"
+msgstr "✓ %(host)s : nombre de comptes collectés : %(count)s"
+
+#: accounts/automations/gather_account/manager.py
+msgid ""
+"No account data was returned. Check the collection method and the Ansible "
+"log."
+msgstr ""
+"Aucune donnée de compte reçue. Vérifiez la méthode de collecte et le journal "
+"Ansible."
+
+#: accounts/automations/gather_account/manager.py
+msgid ""
+"Unable to parse account data. Check the output format of the collection "
+"method."
+msgstr ""
+"Impossible d’analyser les données des comptes. Vérifiez le format de sortie "
+"de la méthode de collecte."
+
+#: accounts/automations/gather_account/manager.py
+msgid "Authentication failed. Check the execution account credentials."
+msgstr ""
+"Échec de l’authentification. Vérifiez les identifiants du compte "
+"d’exécution."
+
+#: accounts/automations/gather_account/manager.py
+msgid "Account collection failed. Check the Ansible log for details."
+msgstr ""
+"Échec de la collecte des comptes. Consultez le journal Ansible pour plus de "
+"détails."
+
+#: accounts/automations/gather_account/manager.py
+msgid "The execution account does not have permission to collect accounts."
+msgstr ""
+"Le compte d’exécution ne dispose pas des autorisations nécessaires pour "
+"collecter les comptes."
+
+#: accounts/automations/gather_account/manager.py
+msgid "Account collection failed. Ansible has hidden the task output."
+msgstr ""
+"Échec de la collecte des comptes. Ansible a masqué la sortie de la tâche."
+
 #: accounts/automations/push_account/manager.py:68
 #, python-format
 msgid "Push secret record not found: %(record_id)s"

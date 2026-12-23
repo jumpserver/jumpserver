@@ -625,6 +625,39 @@ msgstr ""
 "リスク詳細：弱いパスワード %(weak)s 個、漏洩パスワード %(leaked)s 個、重複パ"
 "スワード %(repeated)s 個"
 
+#: accounts/automations/gather_account/manager.py
+#, python-format
+msgid "✓ %(host)s: collected %(count)s account(s)"
+msgstr "✓ %(host)s：%(count)s 件のアカウントを収集しました"
+
+#: accounts/automations/gather_account/manager.py
+msgid ""
+"No account data was returned. Check the collection method and the Ansible "
+"log."
+msgstr "アカウントデータが返されませんでした。収集方法と Ansible のログを確認してください。"
+
+#: accounts/automations/gather_account/manager.py
+msgid ""
+"Unable to parse account data. Check the output format of the collection "
+"method."
+msgstr "アカウントデータを解析できません。収集方法の出力形式を確認してください。"
+
+#: accounts/automations/gather_account/manager.py
+msgid "Authentication failed. Check the execution account credentials."
+msgstr "認証に失敗しました。実行アカウントの認証情報を確認してください。"
+
+#: accounts/automations/gather_account/manager.py
+msgid "Account collection failed. Check the Ansible log for details."
+msgstr "アカウントの収集に失敗しました。詳細は Ansible のログを確認してください。"
+
+#: accounts/automations/gather_account/manager.py
+msgid "The execution account does not have permission to collect accounts."
+msgstr "実行アカウントにはアカウントを収集する権限がありません。"
+
+#: accounts/automations/gather_account/manager.py
+msgid "Account collection failed. Ansible has hidden the task output."
+msgstr "アカウントの収集に失敗しました。Ansible によりタスクの出力が非表示になっています。"
+
 #: accounts/automations/push_account/manager.py:68
 #, python-format
 msgid "Push secret record not found: %(record_id)s"
