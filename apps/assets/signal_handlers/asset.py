@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
 #
+from typing import Any
+
+from django.contrib.contenttypes.models import ContentType
+from django.db.models import Model, QuerySet
 from django.db.models.signals import (
     m2m_changed, pre_delete, post_delete, pre_save, post_save
 )
@@ -12,6 +16,7 @@ from assets.utils.cidr import assign_assets_to_zones
 from common.const.signals import OP_LOG_SKIP_SIGNAL, POST_CLEAR, POST_REMOVE, PRE_REMOVE
 from common.decorators import on_transaction_commit, merge_delay_run, key_by_org
 from common.utils import get_logger
+from labels.models import LabeledResource
 from orgs.utils import current_org
 
 logger = get_logger(__file__)
@@ -85,6 +90,22 @@ def on_asset_create(sender, instance=None, created=False, **kwargs):
 
 
 RELATED_NODE_IDS = '_related_node_ids'
+
+
+@receiver(pre_delete, sender=Asset)
+@receiver(pre_delete, sender=Host)
+def delete_parent_label_bindings(
+    sender: type[Asset], instance: Asset, origin: Model | QuerySet, using: str, **kwargs: Any,
+) -> None:
+    # Django collects parent rows without their generic relations when deleting a subtype.
+    # The originating model's own labels are already collected by Django.
+    model = origin.model if isinstance(origin, QuerySet) else type(origin)
+    if sender not in model._meta.get_parent_list():
+        return
+    res_type = ContentType.objects.db_manager(using).get_for_model(sender)
+    LabeledResource._base_manager.using(using).filter(
+        org_id=instance.org_id, res_type=res_type, res_id=instance.pk,
+    ).delete()
 
 
 @receiver(pre_delete, sender=Asset)
