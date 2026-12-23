@@ -329,6 +329,26 @@ class GitProjectAPITests(GitProjectTestCase):
         response = self.client.post(f'{PROJECTS}git-refs/', {'git_url': 'https://127.0.0.1/a.git'}, format='json')
         self.assertEqual(response.status_code, 400, response.data)
 
+    def test_changing_the_repository_resyncs(self) -> None:
+        self.sync()
+        self.use(self.bob, self.team, PROJECT_PERMS)
+        url = f'{PROJECTS}{self.project.id}/'
+        with patch('ops.tasks.sync_project_task.apply_async') as task, self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.client.patch(url, {'comment': 'x', 'sync_before_run': True}, format='json').status_code, 200)
+            task.assert_not_called()
+            response = self.client.patch(url, {'git_ref_type': 'commit', 'git_ref': self.first.upper()}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['git_ref'], self.first)
+        task.assert_called_once()
+
+    def test_deleting_the_workspace_deletes_git_projects_and_credentials(self) -> None:
+        credential = Credential.objects.create(
+            name='git', kind='git', inputs={'password': 'x' * 8}, workspace=self.team, creator=self.alice)
+        Project.objects.filter(pk=self.project.pk).update(git_credential=credential)
+        self.team.delete()
+        self.assertFalse(Project.objects.filter(pk=self.project.pk).exists())
+        self.assertFalse(Credential.objects.filter(pk=credential.pk).exists())
+
     def test_templates_need_a_synced_project_and_credentials_in_use_stay(self) -> None:
         credential = Credential.objects.create(
             name='git', kind='git', inputs={'password': 'x' * 8}, workspace=self.team, creator=self.alice)
