@@ -10,9 +10,9 @@ from uuid import UUID
 from django.conf import settings
 from django.core.cache import cache
 from django.db import connections, transaction
-from django.db.models import CharField, Count, Exists, F, FilteredRelation, OuterRef, Q, QuerySet, Subquery
-from django.db.models.fields.tuple_lookups import Tuple, TupleIn
+from django.db.models import CharField, Count, Exists, F, Field, FilteredRelation, Func, OuterRef, Q, QuerySet, Subquery
 from django.db.models.functions import Cast
+from django.db.models.lookups import In
 from django.utils import timezone
 
 from assets.const import AllTypes
@@ -43,6 +43,12 @@ MYSQL_SMALL_DIRECT_SET = 4096
 def _global_scope() -> bool:
     org = get_current_org()
     return org is None or org.is_root()
+
+
+def _asset_org_in(asset_id: str, org_id: str | OuterRef, pairs: QuerySet) -> In:
+    """PostgreSQL must match the asset and its owner in the same grant row."""
+    pair = Func(asset_id, org_id, function='ROW', output_field=Field())
+    return In(pair, Subquery(pairs))
 
 
 @contextmanager
@@ -256,7 +262,7 @@ class AssetPermissionPermAssetUtil:
             )
             if full_orgs:
                 pairs = pairs.union(assets.filter(full_orgs).values('pk', 'org_id'))
-            return assets.filter(TupleIn(Tuple('pk', 'org_id'), Subquery(pairs)))
+            return assets.filter(_asset_org_in('pk', 'org_id', pairs))
         # Correlate both routes to the outer asset to avoid a full membership
         # scan per favorite when hash memory is exhausted.
         if _global_scope():
@@ -618,7 +624,7 @@ class UserPermNodeUtil:
             # The direct grant query already checks the asset's owner.
             # Compare it to the outer node without a second asset join.
             pairs = self.asset_util.direct_asset_grants.values('asset_id', 'asset__org_id')
-            related = related.filter(TupleIn(Tuple('asset_id', OuterRef('org_id')), Subquery(pairs)))
+            related = related.filter(_asset_org_in('asset_id', OuterRef('org_id'), pairs))
         else:
             owner = OuterRef('org_id') if _global_scope() else get_current_org_id()
             related = related.filter(asset_id__in=direct, asset__org_id=owner)
