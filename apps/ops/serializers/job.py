@@ -359,7 +359,7 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
     def validate(self, attrs):
         if self.instance is None and attrs.get('job_template') is None:
             raise serializers.ValidationError(
-                {'job_template': [ErrorDetail(_('This field is required.'), code='required')]}
+                {'job_template': [ErrorDetail(str(_('This field is required.')), code='required')]}
             )
         self.resolve_revisions(attrs)
         self.update_parameters(attrs)

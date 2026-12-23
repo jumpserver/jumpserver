@@ -386,7 +386,10 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
         if self.type == 'adhoc':
             return "{}:{}".format(self.module, self.args)
         if self.type == 'playbook':
-            return "{}:{}:{}".format(self.org.name, self.creator.name, self.project.name)
+            project, creator = self.project, self.creator
+            return "{}:{}:{}".format(
+                getattr(self.org, 'name', ''), creator.name if creator else '', project.name if project else '',
+            )
 
     def create_execution(
             self, creator: 'User | None' = None, *, trigger: str = JobTrigger.manual, as_system: bool = False,
@@ -502,17 +505,19 @@ class JobExecution(JMSOrgBaseModel):
                 cleaned += 1
         return checked, cleaned
 
+    _current_job_cache: Any = None
+
     @property
     def current_job(self):
         """What this execution runs: the template as of its published revision, or, for
         draft runs and older executions, the template version it was created with."""
-        cached = self.__dict__.get('_current_job')
-        if cached is not None:
-            return cached
+        if self._current_job_cache is not None:
+            return self._current_job_cache
         from ops.revisions import execution_job
         job = execution_job(self)
         if self.template_revision_id or self.script_revision_id or self.project_revision_id:
-            self.__dict__['_current_job'] = job
+            # Revisions never change, so the resolved template can be kept.
+            self._current_job_cache = job
         return job
 
     @property

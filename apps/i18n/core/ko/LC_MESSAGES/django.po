@@ -24539,3 +24539,147 @@ msgstr "Playbook 프로젝트"
 #: ops/models/job.py
 msgid "Job template"
 msgstr "작업 템플릿"
+
+#: ops/models/revision.py
+msgid "Changelog"
+msgstr "변경 내역"
+
+#: ops/models/revision.py
+msgid "Content hash"
+msgstr "콘텐츠 해시"
+
+#: ops/library.py
+msgid "Copied from the template market: {name}"
+msgstr "템플릿 마켓에서 복사: {name}"
+
+#: ops/serializers/mixin.py
+msgid "Deprecated: use {name}"
+msgstr "더 이상 사용되지 않음: {name}을(를) 사용하세요"
+
+#: ops/models/job.py
+msgid "Draft run"
+msgstr "초안 시험 실행"
+
+#: ops/models/revision.py
+msgid "File stats"
+msgstr "파일 상태"
+
+#: ops/serializers/revision.py
+msgid "Has unpublished changes"
+msgstr "게시되지 않은 변경 있음"
+
+#: ops/api/job.py
+msgid "Initial revision"
+msgstr "초기 버전"
+
+#: ops/revisions.py
+msgid "Invalid revision"
+msgstr "잘못된 버전"
+
+#: ops/filters.py
+msgid "Job template ID"
+msgstr "작업 템플릿 ID"
+
+#: ops/models/revision.py
+msgid "Latest revision"
+msgstr "최신 버전"
+
+#: ops/api/job.py
+msgid "Only editors of the job may run its draft"
+msgstr "작업 편집자만 초안을 실행할 수 있습니다"
+
+#: ops/models/job.py
+msgid "Project revision"
+msgstr "프로젝트 버전"
+
+#: ops/revisions.py
+msgid "Projects with symbolic links cannot be published"
+msgstr "심볼릭 링크가 있는 프로젝트는 게시할 수 없습니다"
+
+#: ops/library.py
+msgid "Publish a revision of it first"
+msgstr "먼저 버전을 게시하세요"
+
+#: ops/api/revision.py
+msgid "Quick commands and file transfers have no revisions"
+msgstr "빠른 명령과 파일 전송에는 버전이 없습니다"
+
+#: ops/serializers/job.py
+msgid "Rerun the revisions this execution ran, or the latest published ones"
+msgstr "이 실행에 사용된 버전 또는 최신 게시 버전으로 다시 실행합니다"
+
+#: ops/models/revision.py
+msgid "Resource revision"
+msgstr "리소스 버전"
+
+#: ops/revisions.py
+msgid "Revision {version} does not exist"
+msgstr "버전 {version}이(가) 없습니다"
+
+#: ops/serializers/job.py
+msgid "Run the draft"
+msgstr "초안 실행"
+
+#: ops/serializers/job.py
+msgid "Run the unpublished draft instead of a published revision (needs the edit role)"
+msgstr "게시된 버전 대신 게시되지 않은 초안을 실행합니다(편집 역할 필요)"
+
+#: ops/serializers/job.py
+msgid "Same revision"
+msgstr "같은 버전"
+
+#: ops/models/job.py
+msgid "Script revision"
+msgstr "스크립트 버전"
+
+#: ops/models/job.py
+msgid "Template revision"
+msgstr "템플릿 버전"
+
+#: ops/revisions.py
+msgid "The job has no published revision; publish it or run the draft"
+msgstr "이 작업에는 게시된 버전이 없습니다. 게시하거나 초안을 실행하세요"
+
+#: ops/revisions.py
+msgid "The project files changed while publishing"
+msgstr "게시하는 동안 프로젝트 파일이 변경되었습니다"
+
+#: ops/revisions.py
+msgid "The project is too large to publish"
+msgstr "프로젝트가 너무 커서 게시할 수 없습니다"
+
+#: ops/serializers/job.py
+msgid "The published template revision to run; the latest one when empty"
+msgstr "실행할 템플릿 게시 버전입니다. 비어 있으면 최신 버전입니다"
+
+#: ops/revisions.py
+msgid "The revision files already exist"
+msgstr "버전 파일이 이미 있습니다"
+
+#: ops/serializers/revision.py
+msgid "The revision whose content replaces the draft; the latest one when empty"
+msgstr "초안을 대체할 버전입니다. 비어 있으면 최신 버전입니다"
+
+#: ops/serializers/job.py
+msgid "The script is not in this workspace"
+msgstr "스크립트가 이 작업 공간에 없습니다"
+
+#: ops/revisions.py
+msgid "The {resource} of the job no longer exists"
+msgstr "작업의 {resource}이(가) 더 이상 없습니다"
+
+#: ops/api/revision.py
+msgid "This revision does not exist"
+msgstr "이 버전은 없습니다"
+
+#: ops/serializers/revision.py
+msgid "Whether the draft differs from the latest revision"
+msgstr "초안이 최신 버전과 다른지 여부"
+
+#: ops/revisions.py
+msgid "Revision {version} of {resource} \"{name}\" does not exist"
+msgstr "{resource} \"{name}\"의 버전 {version}이(가) 없습니다"
+
+#: ops/revisions.py
+msgid "{resource} \"{name}\" has no published revision"
+msgstr "{resource} \"{name}\"에 게시된 버전이 없습니다"

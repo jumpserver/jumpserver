@@ -208,7 +208,9 @@ class EntryAPITests(WorkspaceScopeTestCase):
         os.unlink(os.path.join(self.playbook.work_dir, 'site.yml'))
         execution = job.create_execution(creator=self.bob)
         with patch.object(JobExecution, 'inventory', new_callable=PropertyMock, return_value=inventory):
-            self.assertEqual(execution.get_runner().entry, 'site.yml')
+            runner = execution.get_runner()
+        assert isinstance(runner, PlaybookRunner)
+        self.assertEqual(runner.entry, 'site.yml')
         publish(self.playbook, self.alice)
         execution = job.create_execution(creator=self.bob)
         with patch.object(JobExecution, 'inventory', new_callable=PropertyMock, return_value=inventory), \

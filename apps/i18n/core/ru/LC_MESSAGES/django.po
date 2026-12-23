@@ -25136,3 +25136,147 @@ msgstr "Проект playbook"
 #: ops/models/job.py
 msgid "Job template"
 msgstr "Шаблон задания"
+
+#: ops/models/revision.py
+msgid "Changelog"
+msgstr "Список изменений"
+
+#: ops/models/revision.py
+msgid "Content hash"
+msgstr "Хеш содержимого"
+
+#: ops/library.py
+msgid "Copied from the template market: {name}"
+msgstr "Скопировано из магазина шаблонов: {name}"
+
+#: ops/serializers/mixin.py
+msgid "Deprecated: use {name}"
+msgstr "Устарело: используйте {name}"
+
+#: ops/models/job.py
+msgid "Draft run"
+msgstr "Пробный запуск черновика"
+
+#: ops/models/revision.py
+msgid "File stats"
+msgstr "Сведения о файлах"
+
+#: ops/serializers/revision.py
+msgid "Has unpublished changes"
+msgstr "Есть неопубликованные изменения"
+
+#: ops/api/job.py
+msgid "Initial revision"
+msgstr "Начальная версия"
+
+#: ops/revisions.py
+msgid "Invalid revision"
+msgstr "Недопустимая версия"
+
+#: ops/filters.py
+msgid "Job template ID"
+msgstr "ID шаблона задания"
+
+#: ops/models/revision.py
+msgid "Latest revision"
+msgstr "Последняя версия"
+
+#: ops/api/job.py
+msgid "Only editors of the job may run its draft"
+msgstr "Запускать черновик могут только редакторы задания"
+
+#: ops/models/job.py
+msgid "Project revision"
+msgstr "Версия проекта"
+
+#: ops/revisions.py
+msgid "Projects with symbolic links cannot be published"
+msgstr "Проекты с символическими ссылками нельзя опубликовать"
+
+#: ops/library.py
+msgid "Publish a revision of it first"
+msgstr "Сначала опубликуйте версию"
+
+#: ops/api/revision.py
+msgid "Quick commands and file transfers have no revisions"
+msgstr "У быстрых команд и передачи файлов нет версий"
+
+#: ops/serializers/job.py
+msgid "Rerun the revisions this execution ran, or the latest published ones"
+msgstr "Повторить запуск с версиями этого выполнения или с последними опубликованными"
+
+#: ops/models/revision.py
+msgid "Resource revision"
+msgstr "Версия ресурса"
+
+#: ops/revisions.py
+msgid "Revision {version} does not exist"
+msgstr "Версия {version} не существует"
+
+#: ops/serializers/job.py
+msgid "Run the draft"
+msgstr "Запустить черновик"
+
+#: ops/serializers/job.py
+msgid "Run the unpublished draft instead of a published revision (needs the edit role)"
+msgstr "Запустить неопубликованный черновик вместо опубликованной версии (нужна роль редактора)"
+
+#: ops/serializers/job.py
+msgid "Same revision"
+msgstr "Та же версия"
+
+#: ops/models/job.py
+msgid "Script revision"
+msgstr "Версия скрипта"
+
+#: ops/models/job.py
+msgid "Template revision"
+msgstr "Версия шаблона"
+
+#: ops/revisions.py
+msgid "The job has no published revision; publish it or run the draft"
+msgstr "У задания нет опубликованной версии: опубликуйте его или запустите черновик"
+
+#: ops/revisions.py
+msgid "The project files changed while publishing"
+msgstr "Файлы проекта изменились во время публикации"
+
+#: ops/revisions.py
+msgid "The project is too large to publish"
+msgstr "Проект слишком большой для публикации"
+
+#: ops/serializers/job.py
+msgid "The published template revision to run; the latest one when empty"
+msgstr "Опубликованная версия шаблона для запуска; если пусто — последняя"
+
+#: ops/revisions.py
+msgid "The revision files already exist"
+msgstr "Файлы версии уже существуют"
+
+#: ops/serializers/revision.py
+msgid "The revision whose content replaces the draft; the latest one when empty"
+msgstr "Версия, содержимое которой заменит черновик; если пусто — последняя"
+
+#: ops/serializers/job.py
+msgid "The script is not in this workspace"
+msgstr "Скрипт не принадлежит этому рабочему пространству"
+
+#: ops/revisions.py
+msgid "The {resource} of the job no longer exists"
+msgstr "{resource} задания больше не существует"
+
+#: ops/api/revision.py
+msgid "This revision does not exist"
+msgstr "Эта версия не существует"
+
+#: ops/serializers/revision.py
+msgid "Whether the draft differs from the latest revision"
+msgstr "Отличается ли черновик от последней версии"
+
+#: ops/revisions.py
+msgid "Revision {version} of {resource} \"{name}\" does not exist"
+msgstr "Версия {version} ({resource} «{name}») не существует"
+
+#: ops/revisions.py
+msgid "{resource} \"{name}\" has no published revision"
+msgstr "У {resource} «{name}» нет опубликованной версии"

@@ -24790,3 +24790,147 @@ msgstr "Playbook project"
 #: ops/models/job.py
 msgid "Job template"
 msgstr "Job template"
+
+#: ops/models/revision.py
+msgid "Changelog"
+msgstr "Changelog"
+
+#: ops/models/revision.py
+msgid "Content hash"
+msgstr "Content hash"
+
+#: ops/library.py
+msgid "Copied from the template market: {name}"
+msgstr "Copied from the template market: {name}"
+
+#: ops/serializers/mixin.py
+msgid "Deprecated: use {name}"
+msgstr "Deprecated: use {name}"
+
+#: ops/models/job.py
+msgid "Draft run"
+msgstr "Draft run"
+
+#: ops/models/revision.py
+msgid "File stats"
+msgstr "File stats"
+
+#: ops/serializers/revision.py
+msgid "Has unpublished changes"
+msgstr "Has unpublished changes"
+
+#: ops/api/job.py
+msgid "Initial revision"
+msgstr "Initial revision"
+
+#: ops/revisions.py
+msgid "Invalid revision"
+msgstr "Invalid revision"
+
+#: ops/filters.py
+msgid "Job template ID"
+msgstr "Job template ID"
+
+#: ops/models/revision.py
+msgid "Latest revision"
+msgstr "Latest revision"
+
+#: ops/api/job.py
+msgid "Only editors of the job may run its draft"
+msgstr "Only editors of the job may run its draft"
+
+#: ops/models/job.py
+msgid "Project revision"
+msgstr "Project revision"
+
+#: ops/revisions.py
+msgid "Projects with symbolic links cannot be published"
+msgstr "Projects with symbolic links cannot be published"
+
+#: ops/library.py
+msgid "Publish a revision of it first"
+msgstr "Publish a revision of it first"
+
+#: ops/api/revision.py
+msgid "Quick commands and file transfers have no revisions"
+msgstr "Quick commands and file transfers have no revisions"
+
+#: ops/serializers/job.py
+msgid "Rerun the revisions this execution ran, or the latest published ones"
+msgstr "Rerun the revisions this execution ran, or the latest published ones"
+
+#: ops/models/revision.py
+msgid "Resource revision"
+msgstr "Resource revision"
+
+#: ops/revisions.py
+msgid "Revision {version} does not exist"
+msgstr "Revision {version} does not exist"
+
+#: ops/serializers/job.py
+msgid "Run the draft"
+msgstr "Run the draft"
+
+#: ops/serializers/job.py
+msgid "Run the unpublished draft instead of a published revision (needs the edit role)"
+msgstr "Run the unpublished draft instead of a published revision (needs the edit role)"
+
+#: ops/serializers/job.py
+msgid "Same revision"
+msgstr "Same revision"
+
+#: ops/models/job.py
+msgid "Script revision"
+msgstr "Script revision"
+
+#: ops/models/job.py
+msgid "Template revision"
+msgstr "Template revision"
+
+#: ops/revisions.py
+msgid "The job has no published revision; publish it or run the draft"
+msgstr "The job has no published revision; publish it or run the draft"
+
+#: ops/revisions.py
+msgid "The project files changed while publishing"
+msgstr "The project files changed while publishing"
+
+#: ops/revisions.py
+msgid "The project is too large to publish"
+msgstr "The project is too large to publish"
+
+#: ops/serializers/job.py
+msgid "The published template revision to run; the latest one when empty"
+msgstr "The published template revision to run; the latest one when empty"
+
+#: ops/revisions.py
+msgid "The revision files already exist"
+msgstr "The revision files already exist"
+
+#: ops/serializers/revision.py
+msgid "The revision whose content replaces the draft; the latest one when empty"
+msgstr "The revision whose content replaces the draft; the latest one when empty"
+
+#: ops/serializers/job.py
+msgid "The script is not in this workspace"
+msgstr "The script is not in this workspace"
+
+#: ops/revisions.py
+msgid "The {resource} of the job no longer exists"
+msgstr "The {resource} of the job no longer exists"
+
+#: ops/api/revision.py
+msgid "This revision does not exist"
+msgstr "This revision does not exist"
+
+#: ops/serializers/revision.py
+msgid "Whether the draft differs from the latest revision"
+msgstr "Whether the draft differs from the latest revision"
+
+#: ops/revisions.py
+msgid "Revision {version} of {resource} \"{name}\" does not exist"
+msgstr "Revision {version} of {resource} \"{name}\" does not exist"
+
+#: ops/revisions.py
+msgid "{resource} \"{name}\" has no published revision"
+msgstr "{resource} \"{name}\" has no published revision"

@@ -88,9 +88,12 @@ class ParameterDefinition:
 
     @classmethod
     def from_dict(cls, data: dict, secret_default: str | None = None) -> 'ParameterDefinition':
-        values = {f: data.get(f) for f in PARAMETER_FIELDS if f in data}
-        values['extra_args'] = values.get('extra_args') or {}
-        return cls(**values, secret_default=secret_default)
+        return cls(
+            name=data.get('name') or '', var_name=data.get('var_name') or '',
+            type=data.get('type') or FieldType.text, required=bool(data.get('required')),
+            default_value=data.get('default_value'), tips=data.get('tips') or '', group=data.get('group') or '',
+            extra_args=data.get('extra_args') or {}, secret_default=secret_default,
+        )
 
     @property
     def is_secret(self) -> bool:
@@ -569,7 +572,7 @@ def run_parameter_definitions(job: JobTemplate | None, revisions: dict) -> list:
         return []
     template_revision = revisions.get('template_revision')
     if template_revision is None:
-        return list(job.variable.all())
+        return list(Variable.objects.filter(job_template=job))
     secrets = _secret_defaults(job)
     return [
         ParameterDefinition.from_dict(item, secrets.get(item.get('var_name')))

@@ -24947,3 +24947,147 @@ msgstr "Dự án playbook"
 #: ops/models/job.py
 msgid "Job template"
 msgstr "Mẫu tác vụ"
+
+#: ops/models/revision.py
+msgid "Changelog"
+msgstr "Nhật ký thay đổi"
+
+#: ops/models/revision.py
+msgid "Content hash"
+msgstr "Mã băm nội dung"
+
+#: ops/library.py
+msgid "Copied from the template market: {name}"
+msgstr "Sao chép từ chợ mẫu: {name}"
+
+#: ops/serializers/mixin.py
+msgid "Deprecated: use {name}"
+msgstr "Không còn dùng: hãy dùng {name}"
+
+#: ops/models/job.py
+msgid "Draft run"
+msgstr "Chạy thử bản nháp"
+
+#: ops/models/revision.py
+msgid "File stats"
+msgstr "Thông tin tệp"
+
+#: ops/serializers/revision.py
+msgid "Has unpublished changes"
+msgstr "Có thay đổi chưa phát hành"
+
+#: ops/api/job.py
+msgid "Initial revision"
+msgstr "Phiên bản đầu tiên"
+
+#: ops/revisions.py
+msgid "Invalid revision"
+msgstr "Phiên bản không hợp lệ"
+
+#: ops/filters.py
+msgid "Job template ID"
+msgstr "ID mẫu tác vụ"
+
+#: ops/models/revision.py
+msgid "Latest revision"
+msgstr "Phiên bản mới nhất"
+
+#: ops/api/job.py
+msgid "Only editors of the job may run its draft"
+msgstr "Chỉ người chỉnh sửa tác vụ mới được chạy bản nháp"
+
+#: ops/models/job.py
+msgid "Project revision"
+msgstr "Phiên bản dự án"
+
+#: ops/revisions.py
+msgid "Projects with symbolic links cannot be published"
+msgstr "Không thể phát hành dự án có liên kết tượng trưng"
+
+#: ops/library.py
+msgid "Publish a revision of it first"
+msgstr "Hãy phát hành một phiên bản trước"
+
+#: ops/api/revision.py
+msgid "Quick commands and file transfers have no revisions"
+msgstr "Lệnh nhanh và truyền tệp không có phiên bản"
+
+#: ops/serializers/job.py
+msgid "Rerun the revisions this execution ran, or the latest published ones"
+msgstr "Chạy lại các phiên bản của lần thực thi này hoặc các phiên bản phát hành mới nhất"
+
+#: ops/models/revision.py
+msgid "Resource revision"
+msgstr "Phiên bản tài nguyên"
+
+#: ops/revisions.py
+msgid "Revision {version} does not exist"
+msgstr "Phiên bản {version} không tồn tại"
+
+#: ops/serializers/job.py
+msgid "Run the draft"
+msgstr "Chạy bản nháp"
+
+#: ops/serializers/job.py
+msgid "Run the unpublished draft instead of a published revision (needs the edit role)"
+msgstr "Chạy bản nháp chưa phát hành thay vì phiên bản đã phát hành (cần vai trò chỉnh sửa)"
+
+#: ops/serializers/job.py
+msgid "Same revision"
+msgstr "Cùng phiên bản"
+
+#: ops/models/job.py
+msgid "Script revision"
+msgstr "Phiên bản kịch bản"
+
+#: ops/models/job.py
+msgid "Template revision"
+msgstr "Phiên bản mẫu"
+
+#: ops/revisions.py
+msgid "The job has no published revision; publish it or run the draft"
+msgstr "Tác vụ chưa có phiên bản phát hành; hãy phát hành hoặc chạy bản nháp"
+
+#: ops/revisions.py
+msgid "The project files changed while publishing"
+msgstr "Tệp dự án đã thay đổi trong khi phát hành"
+
+#: ops/revisions.py
+msgid "The project is too large to publish"
+msgstr "Dự án quá lớn để phát hành"
+
+#: ops/serializers/job.py
+msgid "The published template revision to run; the latest one when empty"
+msgstr "Phiên bản mẫu đã phát hành để chạy; để trống sẽ dùng bản mới nhất"
+
+#: ops/revisions.py
+msgid "The revision files already exist"
+msgstr "Tệp của phiên bản đã tồn tại"
+
+#: ops/serializers/revision.py
+msgid "The revision whose content replaces the draft; the latest one when empty"
+msgstr "Phiên bản thay thế bản nháp; để trống sẽ dùng bản mới nhất"
+
+#: ops/serializers/job.py
+msgid "The script is not in this workspace"
+msgstr "Kịch bản không thuộc không gian làm việc này"
+
+#: ops/revisions.py
+msgid "The {resource} of the job no longer exists"
+msgstr "{resource} của tác vụ không còn tồn tại"
+
+#: ops/api/revision.py
+msgid "This revision does not exist"
+msgstr "Phiên bản này không tồn tại"
+
+#: ops/serializers/revision.py
+msgid "Whether the draft differs from the latest revision"
+msgstr "Bản nháp có khác phiên bản mới nhất hay không"
+
+#: ops/revisions.py
+msgid "Revision {version} of {resource} \"{name}\" does not exist"
+msgstr "Phiên bản {version} của {resource} \"{name}\" không tồn tại"
+
+#: ops/revisions.py
+msgid "{resource} \"{name}\" has no published revision"
+msgstr "{resource} \"{name}\" chưa có phiên bản phát hành"

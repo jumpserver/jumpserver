@@ -24092,3 +24092,147 @@ msgstr "Playbook 專案"
 #: ops/models/job.py
 msgid "Job template"
 msgstr "作業範本"
+
+#: ops/models/revision.py
+msgid "Changelog"
+msgstr "變更說明"
+
+#: ops/models/revision.py
+msgid "Content hash"
+msgstr "內容雜湊"
+
+#: ops/library.py
+msgid "Copied from the template market: {name}"
+msgstr "從範本市場複製：{name}"
+
+#: ops/serializers/mixin.py
+msgid "Deprecated: use {name}"
+msgstr "已棄用：請使用 {name}"
+
+#: ops/models/job.py
+msgid "Draft run"
+msgstr "試運行草稿"
+
+#: ops/models/revision.py
+msgid "File stats"
+msgstr "檔案狀態"
+
+#: ops/serializers/revision.py
+msgid "Has unpublished changes"
+msgstr "有未發佈的修改"
+
+#: ops/api/job.py
+msgid "Initial revision"
+msgstr "初始版本"
+
+#: ops/revisions.py
+msgid "Invalid revision"
+msgstr "無效的版本"
+
+#: ops/filters.py
+msgid "Job template ID"
+msgstr "作業範本 ID"
+
+#: ops/models/revision.py
+msgid "Latest revision"
+msgstr "最新版本"
+
+#: ops/api/job.py
+msgid "Only editors of the job may run its draft"
+msgstr "只有作業的編輯者可以試運行草稿"
+
+#: ops/models/job.py
+msgid "Project revision"
+msgstr "專案版本"
+
+#: ops/revisions.py
+msgid "Projects with symbolic links cannot be published"
+msgstr "包含符號連結的專案不能發佈"
+
+#: ops/library.py
+msgid "Publish a revision of it first"
+msgstr "請先發佈一個版本"
+
+#: ops/api/revision.py
+msgid "Quick commands and file transfers have no revisions"
+msgstr "快捷命令和檔案傳輸沒有版本"
+
+#: ops/serializers/job.py
+msgid "Rerun the revisions this execution ran, or the latest published ones"
+msgstr "重新運行本次執行使用的版本，或最新發佈的版本"
+
+#: ops/models/revision.py
+msgid "Resource revision"
+msgstr "資源版本"
+
+#: ops/revisions.py
+msgid "Revision {version} does not exist"
+msgstr "版本 {version} 不存在"
+
+#: ops/serializers/job.py
+msgid "Run the draft"
+msgstr "試運行草稿"
+
+#: ops/serializers/job.py
+msgid "Run the unpublished draft instead of a published revision (needs the edit role)"
+msgstr "運行未發佈的草稿而不是已發佈的版本（需要編輯角色）"
+
+#: ops/serializers/job.py
+msgid "Same revision"
+msgstr "相同版本"
+
+#: ops/models/job.py
+msgid "Script revision"
+msgstr "腳本版本"
+
+#: ops/models/job.py
+msgid "Template revision"
+msgstr "範本版本"
+
+#: ops/revisions.py
+msgid "The job has no published revision; publish it or run the draft"
+msgstr "該作業沒有已發佈的版本，請先發佈或試運行草稿"
+
+#: ops/revisions.py
+msgid "The project files changed while publishing"
+msgstr "發佈過程中專案檔案發生了變化"
+
+#: ops/revisions.py
+msgid "The project is too large to publish"
+msgstr "專案太大，無法發佈"
+
+#: ops/serializers/job.py
+msgid "The published template revision to run; the latest one when empty"
+msgstr "要運行的範本發佈版本，為空時使用最新版本"
+
+#: ops/revisions.py
+msgid "The revision files already exist"
+msgstr "版本檔案已存在"
+
+#: ops/serializers/revision.py
+msgid "The revision whose content replaces the draft; the latest one when empty"
+msgstr "用來替換草稿的版本，為空時使用最新版本"
+
+#: ops/serializers/job.py
+msgid "The script is not in this workspace"
+msgstr "該腳本不在此工作空間中"
+
+#: ops/revisions.py
+msgid "The {resource} of the job no longer exists"
+msgstr "作業引用的{resource}已不存在"
+
+#: ops/api/revision.py
+msgid "This revision does not exist"
+msgstr "該版本不存在"
+
+#: ops/serializers/revision.py
+msgid "Whether the draft differs from the latest revision"
+msgstr "草稿是否與最新版本不同"
+
+#: ops/revisions.py
+msgid "Revision {version} of {resource} \"{name}\" does not exist"
+msgstr "{resource}「{name}」的版本 {version} 不存在"
+
+#: ops/revisions.py
+msgid "{resource} \"{name}\" has no published revision"
+msgstr "{resource}「{name}」沒有已發佈的版本"

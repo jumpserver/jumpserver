@@ -24785,3 +24785,147 @@ msgstr "Playbook プロジェクト"
 #: ops/models/job.py
 msgid "Job template"
 msgstr "ジョブテンプレート"
+
+#: ops/models/revision.py
+msgid "Changelog"
+msgstr "変更内容"
+
+#: ops/models/revision.py
+msgid "Content hash"
+msgstr "コンテンツハッシュ"
+
+#: ops/library.py
+msgid "Copied from the template market: {name}"
+msgstr "テンプレートマーケットからコピー：{name}"
+
+#: ops/serializers/mixin.py
+msgid "Deprecated: use {name}"
+msgstr "非推奨：{name} を使用してください"
+
+#: ops/models/job.py
+msgid "Draft run"
+msgstr "下書きの試行"
+
+#: ops/models/revision.py
+msgid "File stats"
+msgstr "ファイル情報"
+
+#: ops/serializers/revision.py
+msgid "Has unpublished changes"
+msgstr "未公開の変更あり"
+
+#: ops/api/job.py
+msgid "Initial revision"
+msgstr "初版"
+
+#: ops/revisions.py
+msgid "Invalid revision"
+msgstr "無効なバージョン"
+
+#: ops/filters.py
+msgid "Job template ID"
+msgstr "ジョブテンプレート ID"
+
+#: ops/models/revision.py
+msgid "Latest revision"
+msgstr "最新バージョン"
+
+#: ops/api/job.py
+msgid "Only editors of the job may run its draft"
+msgstr "下書きを実行できるのはジョブの編集者のみです"
+
+#: ops/models/job.py
+msgid "Project revision"
+msgstr "プロジェクトのバージョン"
+
+#: ops/revisions.py
+msgid "Projects with symbolic links cannot be published"
+msgstr "シンボリックリンクを含むプロジェクトは公開できません"
+
+#: ops/library.py
+msgid "Publish a revision of it first"
+msgstr "先にバージョンを公開してください"
+
+#: ops/api/revision.py
+msgid "Quick commands and file transfers have no revisions"
+msgstr "クイックコマンドとファイル転送にはバージョンがありません"
+
+#: ops/serializers/job.py
+msgid "Rerun the revisions this execution ran, or the latest published ones"
+msgstr "この実行と同じバージョン、または最新の公開バージョンで再実行します"
+
+#: ops/models/revision.py
+msgid "Resource revision"
+msgstr "リソースのバージョン"
+
+#: ops/revisions.py
+msgid "Revision {version} does not exist"
+msgstr "バージョン {version} は存在しません"
+
+#: ops/serializers/job.py
+msgid "Run the draft"
+msgstr "下書きを実行"
+
+#: ops/serializers/job.py
+msgid "Run the unpublished draft instead of a published revision (needs the edit role)"
+msgstr "公開済みのバージョンではなく未公開の下書きを実行します（編集ロールが必要）"
+
+#: ops/serializers/job.py
+msgid "Same revision"
+msgstr "同じバージョン"
+
+#: ops/models/job.py
+msgid "Script revision"
+msgstr "スクリプトのバージョン"
+
+#: ops/models/job.py
+msgid "Template revision"
+msgstr "テンプレートのバージョン"
+
+#: ops/revisions.py
+msgid "The job has no published revision; publish it or run the draft"
+msgstr "このジョブには公開済みのバージョンがありません。公開するか下書きを実行してください"
+
+#: ops/revisions.py
+msgid "The project files changed while publishing"
+msgstr "公開中にプロジェクトのファイルが変更されました"
+
+#: ops/revisions.py
+msgid "The project is too large to publish"
+msgstr "プロジェクトが大きすぎて公開できません"
+
+#: ops/serializers/job.py
+msgid "The published template revision to run; the latest one when empty"
+msgstr "実行するテンプレートの公開バージョン。空の場合は最新です"
+
+#: ops/revisions.py
+msgid "The revision files already exist"
+msgstr "バージョンのファイルは既に存在します"
+
+#: ops/serializers/revision.py
+msgid "The revision whose content replaces the draft; the latest one when empty"
+msgstr "下書きを置き換えるバージョン。空の場合は最新です"
+
+#: ops/serializers/job.py
+msgid "The script is not in this workspace"
+msgstr "スクリプトはこのワークスペースにありません"
+
+#: ops/revisions.py
+msgid "The {resource} of the job no longer exists"
+msgstr "ジョブの{resource}は存在しなくなりました"
+
+#: ops/api/revision.py
+msgid "This revision does not exist"
+msgstr "このバージョンは存在しません"
+
+#: ops/serializers/revision.py
+msgid "Whether the draft differs from the latest revision"
+msgstr "下書きが最新バージョンと異なるかどうか"
+
+#: ops/revisions.py
+msgid "Revision {version} of {resource} \"{name}\" does not exist"
+msgstr "{resource}「{name}」のバージョン {version} は存在しません"
+
+#: ops/revisions.py
+msgid "{resource} \"{name}\" has no published revision"
+msgstr "{resource}「{name}」には公開済みのバージョンがありません"

@@ -25383,3 +25383,147 @@ msgstr "Proyecto de playbook"
 #: ops/models/job.py
 msgid "Job template"
 msgstr "Plantilla de trabajo"
+
+#: ops/models/revision.py
+msgid "Changelog"
+msgstr "Registro de cambios"
+
+#: ops/models/revision.py
+msgid "Content hash"
+msgstr "Hash del contenido"
+
+#: ops/library.py
+msgid "Copied from the template market: {name}"
+msgstr "Copiado del mercado de plantillas: {name}"
+
+#: ops/serializers/mixin.py
+msgid "Deprecated: use {name}"
+msgstr "Obsoleto: use {name}"
+
+#: ops/models/job.py
+msgid "Draft run"
+msgstr "Ejecución del borrador"
+
+#: ops/models/revision.py
+msgid "File stats"
+msgstr "Estado de los archivos"
+
+#: ops/serializers/revision.py
+msgid "Has unpublished changes"
+msgstr "Tiene cambios sin publicar"
+
+#: ops/api/job.py
+msgid "Initial revision"
+msgstr "Versión inicial"
+
+#: ops/revisions.py
+msgid "Invalid revision"
+msgstr "Versión no válida"
+
+#: ops/filters.py
+msgid "Job template ID"
+msgstr "ID de plantilla de trabajo"
+
+#: ops/models/revision.py
+msgid "Latest revision"
+msgstr "Última versión"
+
+#: ops/api/job.py
+msgid "Only editors of the job may run its draft"
+msgstr "Solo los editores del trabajo pueden ejecutar su borrador"
+
+#: ops/models/job.py
+msgid "Project revision"
+msgstr "Versión del proyecto"
+
+#: ops/revisions.py
+msgid "Projects with symbolic links cannot be published"
+msgstr "No se pueden publicar proyectos con enlaces simbólicos"
+
+#: ops/library.py
+msgid "Publish a revision of it first"
+msgstr "Publique primero una versión"
+
+#: ops/api/revision.py
+msgid "Quick commands and file transfers have no revisions"
+msgstr "Los comandos rápidos y las transferencias de archivos no tienen versiones"
+
+#: ops/serializers/job.py
+msgid "Rerun the revisions this execution ran, or the latest published ones"
+msgstr "Volver a ejecutar las versiones de esta ejecución o las últimas publicadas"
+
+#: ops/models/revision.py
+msgid "Resource revision"
+msgstr "Versión del recurso"
+
+#: ops/revisions.py
+msgid "Revision {version} does not exist"
+msgstr "La versión {version} no existe"
+
+#: ops/serializers/job.py
+msgid "Run the draft"
+msgstr "Ejecutar el borrador"
+
+#: ops/serializers/job.py
+msgid "Run the unpublished draft instead of a published revision (needs the edit role)"
+msgstr "Ejecutar el borrador sin publicar en lugar de una versión publicada (requiere el rol de edición)"
+
+#: ops/serializers/job.py
+msgid "Same revision"
+msgstr "Misma versión"
+
+#: ops/models/job.py
+msgid "Script revision"
+msgstr "Versión del script"
+
+#: ops/models/job.py
+msgid "Template revision"
+msgstr "Versión de la plantilla"
+
+#: ops/revisions.py
+msgid "The job has no published revision; publish it or run the draft"
+msgstr "El trabajo no tiene una versión publicada; publíquelo o ejecute el borrador"
+
+#: ops/revisions.py
+msgid "The project files changed while publishing"
+msgstr "Los archivos del proyecto cambiaron durante la publicación"
+
+#: ops/revisions.py
+msgid "The project is too large to publish"
+msgstr "El proyecto es demasiado grande para publicarlo"
+
+#: ops/serializers/job.py
+msgid "The published template revision to run; the latest one when empty"
+msgstr "La versión publicada de la plantilla que se ejecuta; la última si está vacía"
+
+#: ops/revisions.py
+msgid "The revision files already exist"
+msgstr "Los archivos de la versión ya existen"
+
+#: ops/serializers/revision.py
+msgid "The revision whose content replaces the draft; the latest one when empty"
+msgstr "La versión cuyo contenido reemplaza el borrador; la última si está vacía"
+
+#: ops/serializers/job.py
+msgid "The script is not in this workspace"
+msgstr "El script no está en este espacio de trabajo"
+
+#: ops/revisions.py
+msgid "The {resource} of the job no longer exists"
+msgstr "El {resource} del trabajo ya no existe"
+
+#: ops/api/revision.py
+msgid "This revision does not exist"
+msgstr "Esta versión no existe"
+
+#: ops/serializers/revision.py
+msgid "Whether the draft differs from the latest revision"
+msgstr "Si el borrador difiere de la última versión"
+
+#: ops/revisions.py
+msgid "Revision {version} of {resource} \"{name}\" does not exist"
+msgstr "La versión {version} de {resource} \"{name}\" no existe"
+
+#: ops/revisions.py
+msgid "{resource} \"{name}\" has no published revision"
+msgstr "{resource} \"{name}\" no tiene una versión publicada"
