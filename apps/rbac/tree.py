@@ -138,6 +138,8 @@ special_pid_mapper = {
     'ops.project': 'operation_center',
     'ops.jobexecution': 'operation_center',
     'ops.libraryitem': 'operation_center',
+    'ops.credential': 'operation_center',
+    'ops.variableset': 'operation_center',
     "rbac.view_console": "view_console",
     "rbac.view_audit": "view_audit",
     "rbac.view_usercredential": "view_audit",

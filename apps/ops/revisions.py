@@ -23,8 +23,9 @@ from django.utils.translation import gettext, gettext_lazy as _
 from rest_framework.exceptions import ValidationError
 
 from ops.const import FieldType, RevisionResourceType, Types
-from ops.models import JobTemplate, Project, ResourceRevision, Script, Variable
+from ops.models import Credential, JobTemplate, Project, ResourceRevision, Script, Variable, VariableSet
 from ops.models.revision import project_revision_dir
+from ops.credentials import binding_ids, set_template_bindings
 
 if TYPE_CHECKING:
     from ops.models import JobExecution
@@ -183,6 +184,13 @@ def job_template_content(job: Any, variables: Iterable[Any]) -> dict:
     content['assets'] = sorted(str(pk) for pk in (a.pk for a in job.assets.all()))
     content['nodes'] = sorted(str(pk) for pk in (n.pk for n in job.nodes.all()))
     content['parameters'] = parameter_definitions(variables)
+    # References only: runs read the current values. Left out when empty, so templates
+    # published before bindings existed keep their content hash.
+    variable_sets, credentials = binding_ids(job)
+    if variable_sets:
+        content['variable_sets'] = variable_sets
+    if credentials:
+        content['credentials'] = credentials
     return content
 
 
@@ -379,6 +387,13 @@ def revert_draft(resource: Any, revision: ResourceRevision, user: 'User | None')
             resource.save()
             resource.assets.set(Asset.objects.filter(pk__in=content.get('assets', [])))
             resource.nodes.set(Node.objects.filter(pk__in=content.get('nodes', [])))
+            # Deleted or moved resources are dropped, like other references.
+            set_template_bindings(
+                resource,
+                list(VariableSet.objects.filter(pk__in=content.get('variable_sets') or [], workspace_id=resource.workspace_id)),
+                list(Credential.objects.filter(pk__in=content.get('credentials') or [], workspace_id=resource.workspace_id)),
+                order=[str(pk) for pk in content.get('variable_sets') or []],
+            )
         restore_parameters(resource, content.get('parameters', []), user)
 
 

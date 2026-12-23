@@ -9,7 +9,8 @@ from common.serializers import WritableNestedModelSerializer
 from common.serializers.fields import LabeledChoiceField, ReadableHiddenField, ObjectRelatedField
 from ops.mixin import PeriodTaskSerializerMixin
 from ops.const import FieldType, JobHostStatus, JobRetryScope, JobRunAs, JobTrigger, Types
-from ops.models import JobTemplate, JobExecution, JobExecutionHost, Project, Script
+from ops.credentials import BindingError, check_template_bindings, hidden_in_playbooks, set_template_bindings
+from ops.models import Credential, JobTemplate, JobExecution, JobExecutionHost, Project, Script, Variable, VariableSet
 from ops.playbook_entry import PlaybookEntryError, check_entry_name, resolve_entry
 from ops.run_options import RunOptionsField, clean_run_options, merge_run_options
 from ops.parameters import ParameterError, prefixed, resolve_run_parameters, secret_names_to_ask
@@ -47,6 +48,17 @@ class JobTemplateSerializer(
         label=_('Owner'), help_text=_('Scheduled runs use this identity when they run as the owner'),
     )
     run_options = RunOptionsField(help_text=_('Default Ansible options of runs: forks, dry run, diff, tags, host limit'))
+    variable_sets = ObjectRelatedField(
+        queryset=VariableSet.objects, many=True, required=False, label=_('Variable sets'),
+        help_text=_('Variable sets of the workspace, in order; later ones win'),
+    )
+    credentials = ObjectRelatedField(
+        queryset=Credential.objects, many=True, required=False, attrs=('id', 'name', 'kind'), label=_('Credentials'),
+    )
+    binding_variables = serializers.SerializerMethodField(
+        label=_('Variables of variable sets'),
+        help_text=_('The variables the bound variable sets provide, and which set wins (detail only)'),
+    )
     field_aliases = {'playbook': 'project'}
 
     def to_internal_value(self, data):
@@ -165,8 +177,92 @@ class JobTemplateSerializer(
             raise serializers.ValidationError({'playbook_entry': str(e)})
         attrs['playbook_entry'] = entry
 
+    def bound(self, instance: JobTemplate | None) -> tuple[list[VariableSet], list[Credential]]:
+        if instance is None or instance.pk is None:
+            return [], []
+        links = sorted(instance.variable_set_links.all(), key=lambda link: link.order)
+        return [link.variable_set for link in links], [link.credential for link in instance.credential_links.all()]
+
+    def parameter_names(self, attrs: dict, instance: JobTemplate | None) -> set[str]:
+        """Names of the template's own parameters and of those it inherits."""
+        if 'variable' in attrs:
+            names = {item.get('var_name') or '' for item in attrs.get('variable') or []}
+        else:
+            names = set(Variable.objects.filter(job_template=instance).values_list('var_name', flat=True)) \
+                if instance is not None else set()
+        script = attrs['script'] if 'script' in attrs else (instance.script if instance else None)
+        project = attrs['project'] if 'project' in attrs else (instance.project if instance else None)
+        if script is not None:
+            names.update(Variable.objects.filter(script=script).values_list('var_name', flat=True))
+        if project is not None:
+            names.update(Variable.objects.filter(project=project).values_list('var_name', flat=True))
+        return {name for name in names if name}
+
+    def validate_bindings(self, attrs: dict) -> None:
+        """Bound credentials and variable sets: same workspace, no clashing extra vars."""
+        watched = ('variable_sets', 'credentials', 'variable', 'script', 'project', 'type')
+        if not any(name in attrs for name in watched):
+            return
+        instance = self.instance if isinstance(self.instance, JobTemplate) else None
+        variable_sets, credentials = self.bound(instance)
+        variable_sets = list(attrs['variable_sets']) if 'variable_sets' in attrs else variable_sets
+        credentials = list(attrs['credentials']) if 'credentials' in attrs else credentials
+        if not variable_sets and not credentials:
+            return
+        workspace = attrs.get('workspace') or (instance.workspace if instance and instance.workspace_id else None)
+        job_type = attrs.get('type') or (instance.type if instance else Types.adhoc)
+        try:
+            check_template_bindings(
+                workspace.id if isinstance(workspace, Workspace) else None, job_type,
+                variable_sets, credentials, self.parameter_names(attrs, instance),
+            )
+        except BindingError as e:
+            detail = e.args[0] if e.args else str(e)
+            raise serializers.ValidationError(detail if isinstance(detail, dict) else {'credentials': detail})
+
+    def create(self, validated_data):
+        variable_sets = validated_data.pop('variable_sets', None)
+        credentials = validated_data.pop('credentials', None)
+        instance = super().create(validated_data)
+        set_template_bindings(instance, variable_sets, credentials)
+        return instance
+
+    def update(self, instance, validated_data):
+        variable_sets = validated_data.pop('variable_sets', None)
+        credentials = validated_data.pop('credentials', None)
+        instance = super().update(instance, validated_data)
+        set_template_bindings(instance, variable_sets, credentials)
+        return instance
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if isinstance(instance, JobTemplate) and instance.pk is not None:
+            variable_sets, credentials = self.bound(instance)
+            data['variable_sets'] = [{'id': str(v.id), 'name': v.name} for v in variable_sets]
+            data['credentials'] = [
+                {'id': str(c.id), 'name': c.name, 'kind': c.kind} for c in sorted(credentials, key=lambda c: c.name)
+            ]
+        return data
+
+    def get_binding_variables(self, obj) -> list[dict] | None:
+        view = self.context.get('view')
+        if getattr(view, 'action', None) != 'retrieve' or not isinstance(obj, JobTemplate):
+            return None
+        provided: dict[str, dict] = {}
+        for variable_set in self.bound(obj)[0]:
+            for item in variable_set.variables or []:
+                if item.get('name'):
+                    provided[prefixed(item['name'])] = {
+                        'name': prefixed(item['name']), 'secret': bool(item.get('secret')),
+                        'hidden_in_playbooks': hidden_in_playbooks(prefixed(item['name'])),
+                        'value': '' if item.get('secret') else item.get('value', ''),
+                        'variable_set': {'id': str(variable_set.id), 'name': variable_set.name},
+                    }
+        return list(provided.values())
+
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        self.validate_bindings(attrs)
         self.validate_workspace_playbook(attrs)
         self.validate_workspace_script(attrs)
         self.validate_pinned_revisions(attrs)
@@ -200,6 +296,7 @@ class JobTemplateSerializer(
             "run_after_save", "parameters", "periodic_variable",
             "workspace_id", "run_as", "owner", "run_options", "playbook_entry",
             "script", "script_revision", "project_revision",
+            "variable_sets", "credentials", "binding_variables",
         ] + fields_m2m
         extra_kwargs = {
             'average_time_cost': {'label': _('Duration')},

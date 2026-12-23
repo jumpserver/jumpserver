@@ -64,6 +64,8 @@ if TYPE_CHECKING:
     from ops.workspace_inventory import WorkspaceInventory
     from ops.ansible.callback import DefaultCallback
     from ops.ansible.runner import AdHocRunner, PlaybookRunner, UploadFileRunner
+    from ops.credentials import RunBindings
+    from ops.models.credential import JobTemplateCredential, JobTemplateVariableSet
     from users.models import User
 
 
@@ -283,11 +285,21 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     run_options = models.JSONField(default=dict, blank=True, verbose_name=_('Run options'))
     # The playbook file a playbook job runs; empty runs the project's main.yml (ops.playbook_entry).
     playbook_entry = models.CharField(max_length=128, default='', blank=True, verbose_name=_('Entry file'))
+    variable_sets = models.ManyToManyField(
+        'ops.VariableSet', through='ops.JobTemplateVariableSet', blank=True, related_name='job_templates',
+        verbose_name=_('Variable sets'),
+    )
+    credentials = models.ManyToManyField(
+        'ops.Credential', through='ops.JobTemplateCredential', blank=True, related_name='job_templates',
+        verbose_name=_('Credentials'),
+    )
     version = models.IntegerField(default=0)
     history = JobTemplateHistoricalRecords(excluded_fields=['latest_revision'])
 
     workspace_id: 'uuid.UUID | None'
     owner_id: 'uuid.UUID | None'
+    variable_set_links: 'models.Manager[JobTemplateVariableSet]'
+    credential_links: 'models.Manager[JobTemplateCredential]'
 
     def __str__(self):
         return self.name
@@ -463,6 +475,8 @@ class JobExecution(JMSOrgBaseModel):
     )
     # A trial run of the unpublished draft.
     is_draft_run = models.BooleanField(default=False, verbose_name=_('Draft run'))
+    # The credentials and variable sets a run used: ids, names and kinds, never values.
+    bindings = models.JSONField(default=dict, blank=True, verbose_name=_('Bindings'))
     parameters = models.JSONField(default=dict, verbose_name=_('Parameters'))
     # Values of secret parameters for this run, encrypted; `parameters` holds a mask
     # for them. Cleared when the run finishes.
@@ -548,9 +562,16 @@ class JobExecution(JMSOrgBaseModel):
         for key, value in secrets.items():
             if parameters.get(key) == SECRET_MASK:
                 parameters[key] = value
+        parameters = self.run_bindings.merge_extra_vars(parameters)
         parameters = sanitize_job_extra_vars(parameters)
         parameters.update(self.gather_static_variables())
         return parameters
+
+    @cached_property
+    def run_bindings(self) -> 'RunBindings':
+        """The credentials and variable sets of this run, with their current values."""
+        from ops.credentials import resolve_execution_bindings
+        return resolve_execution_bindings(self)
 
     @property
     def runner_extra_vars(self) -> dict:
@@ -560,7 +581,12 @@ class JobExecution(JMSOrgBaseModel):
     @cached_property
     def secret_masker(self) -> SecretMasker:
         secrets = self.secret_parameters if isinstance(self.secret_parameters, dict) else {}
-        return SecretMasker(secrets.values())
+        values = list(secrets.values())
+        try:
+            values.extend(self.run_bindings.secrets)
+        except Exception:  # The run fails on the same error; mask what is known.
+            pass
+        return SecretMasker(values)
 
     @cached_property
     def rendered_args(self):
@@ -719,6 +745,8 @@ class JobExecution(JMSOrgBaseModel):
             )
         else:
             raise Exception("unsupported job type")
+        if not isinstance(runner, UploadFileRunner) and self.run_bindings.env:
+            runner.envs.update(self.run_bindings.env)
         return runner
 
     @property
@@ -1007,9 +1035,22 @@ class JobExecution(JMSOrgBaseModel):
         args = JobTemplate.objects.filter(pk=self.job_template_id).values_list('args', flat=True).first()
         return bool(json.loads(args or '{}').get('upload_cancelled'))
 
+    def record_bindings(self) -> None:
+        """Resolve the bound credentials and variable sets, and record which ones the run
+        uses (never their values)."""
+        from ops.credentials import BindingError
+        try:
+            bindings = self.run_bindings
+        except BindingError as e:
+            print('\033[31m{}\033[0m'.format(e))
+            raise
+        self.bindings = bindings.snapshot
+        self.save(update_fields=['bindings'])
+
     def before_start(self):
         if self.is_upload_cancelled():
             raise Exception(_('Task canceled by user'))
+        self.record_bindings()
         if not self.runs_in_team_workspace:
             # The asset pool authorizes team workspace jobs; the inventory enforces it.
             self.check_assets_perms()
@@ -1028,7 +1069,9 @@ class JobExecution(JMSOrgBaseModel):
         runner.cb.masker = self.secret_masker
         ssh_tunnel = SSHTunnelManager()
         ssh_tunnel.local_gateway_prepare(runner)
+        bindings = self.run_bindings
         try:
+            bindings.write_files(self.private_dir)
             if self.job_type == Types.upload_file:
                 # Also catch cancellation while the runner is still preparing its transport.
                 kwargs['cancel_callback'] = self.is_upload_cancelled
@@ -1050,6 +1093,8 @@ class JobExecution(JMSOrgBaseModel):
             if close_callback:
                 close_callback()
             ssh_tunnel.local_gateway_clean(runner)
+            # Also when the private directory is kept (DEBUG_DEV).
+            bindings.remove_files(self.private_dir)
 
     def stop(self):
         from ops.signal_handlers import job_execution_stop_pub_sub

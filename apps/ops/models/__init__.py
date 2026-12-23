@@ -9,3 +9,4 @@ from .project import *
 from .job import *
 from .variable import *
 from .library import *
+from .credential import *

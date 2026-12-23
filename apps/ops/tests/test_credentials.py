@@ -1,0 +1,558 @@
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+from django.db import connection
+from django.test import override_settings
+
+from ops.const import Types
+from ops.credentials import (
+    BindingError, DENIED_ENV_NAMES, check_binding_var_name, check_env_name, clean_credential_inputs,
+    clean_injectors, resolve_bindings,
+)
+from ops.library import publish_library_item
+from ops.models import Credential, JobExecution, JobTemplate, Script, Variable, VariableSet
+from ops.parameters import SECRET_MASK, SecretMasker
+from ops.revisions import has_unpublished_changes, publish, revert_draft
+from ops.tests.test_workspace_scope import ADHOC_PERMS, JOB_PERMS, WorkspaceScopeTestCase
+from workspaces.models import Workspace
+
+CREDENTIAL_PERMS = ('ops.view_credential', 'ops.add_credential', 'ops.change_credential', 'ops.delete_credential')
+VARIABLE_SET_PERMS = (
+    'ops.view_variableset', 'ops.add_variableset', 'ops.change_variableset', 'ops.delete_variableset',
+)
+ALL_PERMS = CREDENTIAL_PERMS + VARIABLE_SET_PERMS + JOB_PERMS + ADHOC_PERMS
+CREDENTIALS = '/api/v1/ops/credentials/'
+VARIABLE_SETS = '/api/v1/ops/variable-sets/'
+TEMPLATES = '/api/v1/ops/job-templates/'
+EXECUTIONS = '/api/v1/ops/job-executions/'
+SSH_KEY = '-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ\nAAAAMwAAAAtzc2gtZW\n' \
+          '-----END OPENSSH PRIVATE KEY-----'
+
+
+class CredentialTestCase(WorkspaceScopeTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.data_dir = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(override_settings(DATA_DIR=self.data_dir, SECURITY_COMMAND_EXECUTION=True))
+        self.enterContext(patch('ops.api.job.run_ops_job_execution'))
+
+    def credential(self, name='api', kind='generic', inputs=None, injectors=None, workspace=None) -> Credential:
+        return Credential.objects.create(
+            name=name, kind=kind, inputs=inputs if inputs is not None else {'token': 'tok-secret-1'},
+            injectors=injectors if injectors is not None else {'env': {'API_TOKEN': 'token'}},
+            workspace=workspace or self.team, creator=self.alice,
+        )
+
+    def variable_set(self, name='base', variables=None, secrets=None, workspace=None) -> VariableSet:
+        return VariableSet.objects.create(
+            name=name, workspace=workspace or self.team, creator=self.alice,
+            variables=variables if variables is not None else [
+                {'name': 'region', 'value': 'eu', 'secret': False},
+                {'name': 'db_password', 'value': '', 'secret': True},
+            ],
+            secret_values=secrets if secrets is not None else {'db_password': 'vs-secret-pw'},
+        )
+
+    def bind(self, job: JobTemplate, variable_sets=(), credentials=()) -> None:
+        from ops.credentials import set_template_bindings
+        set_template_bindings(job, list(variable_sets), list(credentials))
+
+
+class EncryptionAndAPITests(CredentialTestCase):
+    def test_inputs_and_secret_values_are_encrypted_at_rest(self) -> None:
+        credential = self.credential()
+        variable_set = self.variable_set()
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT inputs FROM ops_credential WHERE id = %s', [credential.id.hex])
+            raw_inputs = cursor.fetchone()[0]
+            cursor.execute('SELECT secret_values, variables FROM ops_variableset WHERE id = %s', [variable_set.id.hex])
+            raw_secrets, raw_variables = cursor.fetchone()
+        self.assertNotIn('tok-secret-1', raw_inputs)
+        self.assertNotIn('vs-secret-pw', raw_secrets)
+        self.assertNotIn('vs-secret-pw', str(raw_variables))
+        credential.refresh_from_db()
+        self.assertEqual(credential.inputs, {'token': 'tok-secret-1'})
+
+    def test_credential_inputs_are_write_only(self) -> None:
+        self.use(self.bob, self.team, ALL_PERMS)
+        response = self.client.post(CREDENTIALS, {
+            'name': 'git', 'kind': 'git',
+            'inputs': {'username': 'deploy', 'ssh_key': SSH_KEY, 'ssh_key_passphrase': 'pass-phrase-1'},
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['inputs'], {'username': 'deploy'})
+        self.assertEqual(response.data['inputs_set'], ['ssh_key', 'ssh_key_passphrase', 'username'])
+        # The kind's default injectors.
+        self.assertEqual(response.data['injectors']['file_env'], {'GIT_SSH_KEY_FILE': 'ssh_key'})
+        self.assertNotIn('pass-phrase-1', str(response.content))
+        url = f"{CREDENTIALS}{response.data['id']}/"
+        detail = self.client.get(url)
+        self.assertNotIn('pass-phrase-1', str(detail.content))
+        self.assertNotIn('b3BlbnNzaC1rZXkt', str(detail.content))
+        self.assertNotIn('b3BlbnNzaC1rZXkt', str(self.client.get(CREDENTIALS).content))
+
+        # Empty or masked secrets keep their value; clear_inputs removes optional ones.
+        response = self.client.patch(url, {'inputs': {'ssh_key': '', 'ssh_key_passphrase': SECRET_MASK,
+                                                      'username': 'ci'}}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        credential = Credential.objects.get(id=response.data['id'])
+        self.assertEqual(credential.inputs['ssh_key'], SSH_KEY)
+        self.assertEqual(credential.inputs['ssh_key_passphrase'], 'pass-phrase-1')
+        self.assertEqual(credential.inputs['username'], 'ci')
+        response = self.client.patch(url, {'clear_inputs': ['ssh_key_passphrase']}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertNotIn('ssh_key_passphrase', Credential.objects.get(id=credential.id).inputs)
+        # The kind is fixed.
+        response = self.client.patch(url, {'kind': 'vault'}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+
+    def test_kind_rules(self) -> None:
+        with self.assertRaises(BindingError):
+            clean_credential_inputs('git', {'username': 'x'})
+        with self.assertRaises(BindingError):
+            clean_credential_inputs('git', {'password': 'p', 'ssh_key_passphrase': 'x'})
+        with self.assertRaises(BindingError):
+            clean_credential_inputs('vault', {})
+        with self.assertRaises(BindingError):
+            clean_credential_inputs('http_token', {'token': 't', 'other': 'x'})
+        self.assertEqual(clean_credential_inputs('http_token', {'token': 'abcd'}),
+                         {'token': 'abcd', 'header': 'Authorization'})
+        with self.assertRaises(BindingError):
+            clean_credential_inputs('generic', {'bad-name': 'x'})
+        with self.assertRaises(BindingError):
+            clean_injectors('vault', {'env': {'X': 'vault_password'}}, {'vault_password': 'p'})
+        with self.assertRaises(BindingError):
+            clean_injectors('generic', {'env': {'X': 'missing'}}, {'token': 't'})
+        with self.assertRaises(BindingError):
+            clean_injectors('generic', {'env': {'X': 'token'}, 'file_env': {'X': 'token'}}, {'token': 't'})
+
+    def test_variable_set_secrets_are_write_only(self) -> None:
+        self.use(self.bob, self.team, ALL_PERMS)
+        response = self.client.post(VARIABLE_SETS, {'name': 'prod', 'variables': [
+            {'name': 'region', 'value': 'eu'},
+            {'name': 'db_password', 'value': 'vs-secret-pw', 'secret': True},
+        ]}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['variables'], [
+            {'name': 'region', 'value': 'eu', 'secret': False},
+            {'name': 'db_password', 'value': '', 'secret': True},
+        ])
+        self.assertNotIn('vs-secret-pw', str(response.content))
+        url = f"{VARIABLE_SETS}{response.data['id']}/"
+        response = self.client.patch(url, {'variables': [
+            {'name': 'db_password', 'value': '', 'secret': True}, {'name': 'region', 'value': 'us'},
+        ]}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        variable_set = VariableSet.objects.get(id=response.data['id'])
+        self.assertEqual(variable_set.secret_values, {'db_password': 'vs-secret-pw'})
+        self.assertEqual([v['name'] for v in variable_set.variables], ['db_password', 'region'])
+        # A new secret needs a value.
+        response = self.client.patch(url, {'variables': [{'name': 'token', 'secret': True}]}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+
+    def test_kinds_metadata(self) -> None:
+        self.use(self.erin, self.team, CREDENTIAL_PERMS)
+        response = self.client.get(f'{CREDENTIALS}kinds/')
+        self.assertEqual(response.status_code, 200, response.data)
+        kinds = {k['value']: k for k in response.data}
+        self.assertEqual(set(kinds), {'git', 'http_token', 'vault', 'generic'})
+        self.assertTrue(kinds['generic']['user_fields'])
+        self.assertFalse(kinds['vault']['user_injectors'])
+        self.assertTrue(next(f for f in kinds['git']['fields'] if f['name'] == 'ssh_key')['multiline'])
+
+
+class NameTests(CredentialTestCase):
+    def test_env_deny_list(self) -> None:
+        for name in ('PATH', 'path', 'LD_PRELOAD', 'DYLD_INSERT_LIBRARIES', 'PYTHONPATH', 'ANSIBLE_CONFIG',
+                     'ANSIBLE_VAULT_PASSWORD_FILE', 'HOME', 'SSH_AUTH_SOCK', 'BASH_ENV', 'GIT_SSH_COMMAND',
+                     'https_proxy', 'JMS_X', 'LC_ALL', 'BASH_FUNC_x%%', '1X', 'A-B'):
+            with self.assertRaises(BindingError, msg=name):
+                check_env_name(name)
+        self.assertIn('IFS', DENIED_ENV_NAMES)
+        for name in ('API_TOKEN', 'GIT_PASSWORD', 'AWS_SECRET_ACCESS_KEY', 'VAULT_TOKEN'):
+            self.assertEqual(check_env_name(name), name)
+
+    def test_variable_names(self) -> None:
+        for name in ('ansible_host', 'jms_ansible_user', 'jms_asset', 'asset', 'jms_username', 'job_id',
+                     'custom_become_user', '1x', 'a-b', ''):
+            with self.assertRaises(BindingError, msg=name):
+                check_binding_var_name(name)
+        self.assertEqual(check_binding_var_name('region'), 'region')
+        self.use(self.bob, self.team, ALL_PERMS)
+        response = self.client.post(VARIABLE_SETS, {'name': 'x', 'variables': [
+            {'name': 'ansible_user', 'value': 'root'}]}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        response = self.client.post(CREDENTIALS, {
+            'name': 'x', 'kind': 'generic', 'inputs': {'t': 'v'}, 'injectors': {'env': {'LD_PRELOAD': 't'}},
+        }, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+
+
+class BindingTests(CredentialTestCase):
+    def test_template_binds_in_order_and_revisions_keep_ids_only(self) -> None:
+        first = self.variable_set('first')
+        second = self.variable_set('second', [{'name': 'region', 'value': 'us', 'secret': False}], {})
+        credential = self.credential()
+        self.use(self.bob, self.team, ALL_PERMS)
+        response = self.client.post(TEMPLATES, {
+            'name': 'deploy', 'type': 'adhoc', 'module': 'shell', 'args': 'echo {{ jms_region }}',
+            'assets': [str(self.web.id)], 'runas': 'ops', 'runas_policy': 'skip', 'is_periodic': False,
+            'variable_sets': [str(second.id), str(first.id)], 'credentials': [str(credential.id)],
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual([v['name'] for v in response.data['variable_sets']], ['second', 'first'])
+        self.assertEqual(response.data['credentials'], [{'id': str(credential.id), 'name': 'api', 'kind': 'generic'}])
+        job = JobTemplate.objects.get(id=response.data['id'])
+        content = job.latest_revision.content
+        self.assertEqual(content['variable_sets'], [str(second.id), str(first.id)])
+        self.assertEqual(content['credentials'], [str(credential.id)])
+        self.assertNotIn('tok-secret-1', json.dumps(content))
+        self.assertNotIn('vs-secret-pw', json.dumps(content))
+
+        detail = self.client.get(f'{TEMPLATES}{job.id}/').data
+        sources = {v['name']: v['variable_set']['name'] for v in detail['binding_variables']}
+        self.assertEqual(sources, {'jms_region': 'first', 'jms_db_password': 'first'})
+
+        # Reordering is a draft change; reverting restores the published order.
+        response = self.client.patch(f'{TEMPLATES}{job.id}/', {
+            'variable_sets': [str(first.id), str(second.id)]}, format='json')
+        self.assertEqual([v['name'] for v in response.data['variable_sets']], ['first', 'second'])
+        self.assertTrue(has_unpublished_changes(job))
+        revert_draft(job, job.latest_revision, self.bob)
+        self.assertFalse(has_unpublished_changes(job))
+
+    def test_templates_without_bindings_keep_their_content_hash(self) -> None:
+        job = self.make_job(self.bob, self.team)
+        self.assertNotIn('variable_sets', job.latest_revision.content)
+        self.assertFalse(has_unpublished_changes(job))
+
+    def test_cross_workspace_bindings_are_rejected(self) -> None:
+        other = Workspace.objects.create(name='Other', type='team', org_id=self.org.id)
+        foreign_set = self.variable_set('foreign', workspace=other)
+        foreign_cred = self.credential('foreign', workspace=other)
+        job = self.make_job(self.bob, self.team)
+        self.use(self.bob, self.team, ALL_PERMS)
+        for data in ({'variable_sets': [str(foreign_set.id)]}, {'credentials': [str(foreign_cred.id)]}):
+            response = self.client.patch(f'{TEMPLATES}{job.id}/', data, format='json')
+            self.assertEqual(response.status_code, 400, response.data)
+            self.assertNotIn('foreign', str(response.data))
+
+        # And at run time, if a revision refers to one of another workspace.
+        self.bind(job, [foreign_set])
+        execution = JobExecution(job_template=job, job_version=job.version, is_draft_run=True, org_id=self.org.id)
+        with self.assertRaises(BindingError):
+            execution.run_bindings  # noqa: B018
+
+    def test_credential_extra_vars_may_not_hide_parameters(self) -> None:
+        credential = self.credential(injectors={'extra_vars': {'token': 'token'}})
+        job = self.make_job(self.bob, self.team)
+        Variable.objects.create(job_template=job, name='Token', var_name='token', creator=self.bob)
+        self.use(self.bob, self.team, ALL_PERMS)
+        response = self.client.patch(f'{TEMPLATES}{job.id}/', {'credentials': [str(credential.id)]}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        # A variable set variable of the same name clashes too.
+        Variable.objects.filter(job_template=job).delete()
+        variable_set = self.variable_set('tokens', [{'name': 'token', 'value': 'x', 'secret': False}], {})
+        response = self.client.patch(f'{TEMPLATES}{job.id}/', {
+            'credentials': [str(credential.id)], 'variable_sets': [str(variable_set.id)]}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        # A clash that appears later fails the run clearly.
+        self.bind(job, [variable_set], [credential])
+        with self.assertRaises(BindingError):
+            resolve_bindings([str(variable_set.id)], [str(credential.id)], workspace_id=self.team.id,
+                             job_type=Types.playbook)
+
+    def test_bound_resources_cannot_be_deleted(self) -> None:
+        credential = self.credential()
+        variable_set = self.variable_set()
+        job = self.make_job(self.bob, self.team)
+        self.bind(job, [variable_set], [credential])
+        self.use(self.bob, self.team, ALL_PERMS)
+        for url in (f'{CREDENTIALS}{credential.id}/', f'{VARIABLE_SETS}{variable_set.id}/'):
+            response = self.client.delete(url)
+            self.assertEqual(response.status_code, 400, response.data)
+            self.assertIn('uptime', str(response.data))
+        # Published revisions may still refer to deleted ones: their runs fail clearly.
+        publish(job, self.bob)
+        self.bind(job)
+        self.assertEqual(self.client.delete(f'{CREDENTIALS}{credential.id}/').status_code, 204)
+        execution = JobExecution.objects.create(
+            job_template=job, job_version=job.version, template_revision=job.latest_revision, org_id=self.org.id,
+        )
+        with self.assertRaisesRegex(BindingError, 'no longer exists'):
+            execution.record_bindings()
+        # Deleting the workspace takes everything with it.
+        self.team.delete()
+        self.assertFalse(VariableSet.objects.filter(id=variable_set.id).exists())
+
+
+class PrecedenceTests(CredentialTestCase):
+    def test_variable_sets_parameters_and_credentials(self) -> None:
+        first = self.variable_set('first', [
+            {'name': 'region', 'value': 'eu', 'secret': False},
+            {'name': 'tier', 'value': 'base', 'secret': False},
+            {'name': 'size', 'value': 'small', 'secret': False},
+            {'name': 'zone', 'value': 'a', 'secret': False},
+        ], {})
+        second = self.variable_set('second', [{'name': 'region', 'value': 'us', 'secret': False}], {})
+        credential = self.credential(inputs={'token': 'tok-secret-1'}, injectors={'extra_vars': {'api_token': 'token'}})
+        job = self.make_job(self.bob, self.team, args='echo {{ jms_region }}')
+        Variable.objects.bulk_create([
+            Variable(job_template=job, name='Tier', var_name='tier', default_value='default'),
+            Variable(job_template=job, name='Size', var_name='size', default_value='medium'),
+            Variable(job_template=job, name='Zone', var_name='zone'),  # no default
+        ])
+        self.bind(job, [first, second], [credential])
+        publish(job, self.bob)
+        self.use(self.dave, self.team, JOB_PERMS)
+        response = self.client.post(EXECUTIONS, {'job': str(job.id), 'parameters': {'size': 'large'}}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        execution = JobExecution.objects.get(id=response.data['task_id'])
+        extra_vars = execution.extra_vars
+        self.assertEqual(extra_vars['jms_region'], 'us')       # later variable set wins
+        self.assertEqual(extra_vars['jms_tier'], 'default')    # parameter default beats variable sets
+        self.assertEqual(extra_vars['jms_size'], 'large')      # run input beats defaults
+        self.assertEqual(extra_vars['jms_zone'], 'a')          # an empty parameter keeps the set's value
+        self.assertEqual(extra_vars['jms_api_token'], 'tok-secret-1')
+        self.assertEqual(execution.rendered_args, 'echo us')
+        # Values stay literal.
+        VariableSet.objects.filter(id=second.id).update(
+            variables=[{'name': 'region', 'value': "{{ lookup('pipe','id') }}", 'secret': False}])
+        execution = JobExecution.objects.get(id=execution.id)
+        self.assertNotIn('{{ lookup', execution.runner_extra_vars['jms_region'])
+
+        # The snapshot names what was used, never values; retries read current values.
+        execution.record_bindings()
+        execution.refresh_from_db()
+        self.assertEqual([v['name'] for v in execution.bindings['variable_sets']], ['first', 'second'])
+        self.assertEqual(execution.bindings['credentials'][0]['kind'], 'generic')
+        self.assertNotIn('tok-secret-1', json.dumps(execution.bindings))
+        Credential.objects.filter(id=credential.id).update(inputs={'token': 'rotated-token-2'})
+        self.assertEqual(JobExecution.objects.get(id=execution.id).extra_vars['jms_api_token'], 'rotated-token-2')
+
+    def test_draft_runs_use_the_draft_bindings(self) -> None:
+        variable_set = self.variable_set()
+        job = self.make_job(self.bob, self.team)
+        self.bind(job, [variable_set])
+        self.use(self.bob, self.team, JOB_PERMS)
+        response = self.client.post(EXECUTIONS, {'job': str(job.id), 'draft': True}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        execution = JobExecution.objects.get(id=response.data['task_id'])
+        self.assertEqual(execution.extra_vars['jms_region'], 'eu')
+        # The published revision has no bindings.
+        response = self.client.post(EXECUTIONS, {'job': str(job.id)}, format='json')
+        self.assertNotIn('jms_region', JobExecution.objects.get(id=response.data['task_id']).extra_vars)
+
+
+class InjectionTests(CredentialTestCase):
+    def test_env_extra_vars_files_and_vault(self) -> None:
+        generic = self.credential('generic', inputs={'token': 'tok-secret-1', 'key': 'file-secret-2'}, injectors={
+            'env': {'API_TOKEN': 'token'}, 'extra_vars': {'api_token': 'token'},
+            'file_env': {'KEY_FILE': 'key'}, 'file_extra_vars': {'key_file': 'key'},
+        })
+        vault = self.credential('vault', kind='vault', inputs={'vault_password': 'vault-pw-3'}, injectors={})
+        bindings = resolve_bindings([], [str(generic.id), str(vault.id)], workspace_id=self.team.id,
+                                    job_type=Types.playbook)
+        key_name = f'{generic.id.hex[:12]}_key'
+        self.assertEqual(bindings.env['API_TOKEN'], 'tok-secret-1')
+        self.assertEqual(bindings.env['KEY_FILE'], f'../credentials/{key_name}')
+        self.assertEqual(bindings.extra_vars, {'jms_api_token': 'tok-secret-1',
+                                               'jms_key_file': f'../credentials/{key_name}'})
+        self.assertEqual(bindings.env['ANSIBLE_VAULT_PASSWORD_FILE'], f'../credentials/{vault.id.hex[:12]}_vault_password')
+        self.assertEqual(set(bindings.secrets), {'tok-secret-1', 'file-secret-2', 'vault-pw-3'})
+        # Ad hoc commands run in the private data dir.
+        adhoc = resolve_bindings([], [str(generic.id)], workspace_id=self.team.id, job_type=Types.adhoc)
+        self.assertEqual(adhoc.env['KEY_FILE'], f'credentials/{key_name}')
+
+        private_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, private_dir, True)
+        bindings.write_files(private_dir)
+        directory = Path(private_dir, 'credentials')
+        self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
+        for path in directory.iterdir():
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertEqual((directory / key_name).read_text(), 'file-secret-2')
+        bindings.remove_files(private_dir)
+        self.assertFalse(directory.exists())
+
+        # Several vault credentials need vault IDs and use the identity list.
+        other = self.credential('vault2', kind='vault', inputs={'vault_password': 'vault-pw-4', 'vault_id': 'prod'},
+                                injectors={})
+        bindings = resolve_bindings([], [str(vault.id), str(other.id)], workspace_id=self.team.id,
+                                    job_type=Types.playbook)
+        self.assertEqual(bindings.env['ANSIBLE_VAULT_IDENTITY_LIST'].split(','), [
+            f'default@../credentials/{vault.id.hex[:12]}_vault_password',
+            f'prod@../credentials/{other.id.hex[:12]}_vault_password',
+        ])
+
+    def test_runner_gets_env_and_files_are_removed_after_the_run(self) -> None:
+        credential = self.credential(inputs={'token': 'tok-secret-1'},
+                                     injectors={'env': {'API_TOKEN': 'token'}, 'file_env': {'TOKEN_FILE': 'token'}})
+        job = self.make_job(self.bob, self.team)
+        self.bind(job, [], [credential])
+        execution = JobExecution.objects.create(job_template=job, job_version=job.version, is_draft_run=True,
+                                                org_id=self.org.id, creator=self.bob)
+        seen = {}
+
+        class FakeRunner:
+            envs: dict = {}
+
+            def __init__(self, *args, **kwargs):
+                self.envs = {}
+
+            def run(self, **kwargs):
+                path = Path(execution.private_dir, seen['env']['TOKEN_FILE'])
+                seen['file'] = path.read_text()
+                print('token is tok-secret-1')
+                raise RuntimeError('boom tok-secret-1')
+
+        def get_runner(original=JobExecution.get_runner):
+            runner = FakeRunner()
+            runner.envs.update(execution.run_bindings.env)
+            seen['env'] = runner.envs
+            return runner
+
+        from assets.automations.base.manager import SSHTunnelManager
+        with patch.object(JobExecution, 'get_runner', side_effect=get_runner), \
+                patch.object(JobExecution, 'before_start', side_effect=execution.record_bindings), \
+                patch.object(SSHTunnelManager, 'local_gateway_prepare'), \
+                patch.object(SSHTunnelManager, 'local_gateway_clean'), \
+                patch('ops.models.job.TaskLogCallback'):
+            execution.start()
+        self.assertEqual(seen['env']['API_TOKEN'], 'tok-secret-1')
+        self.assertEqual(seen['file'], 'tok-secret-1')
+        self.assertFalse(Path(execution.private_dir, 'credentials').exists())
+        execution.refresh_from_db()
+        self.assertEqual(execution.summary['error'], f'boom {SECRET_MASK}')
+        self.assertEqual(execution.bindings['credentials'][0]['name'], 'api')
+
+    def test_vault_env_and_files_work_with_ansible(self) -> None:
+        """A real ansible-playbook run with the injected env, relative paths and vault."""
+        ansible_playbook = shutil.which('ansible-playbook', path=os.path.dirname(sys.executable))
+        ansible_vault = shutil.which('ansible-vault', path=os.path.dirname(sys.executable))
+        if not ansible_playbook or not ansible_vault:
+            self.skipTest('Ansible is not installed')
+        generic = self.credential('generic', inputs={'token': 'tok-secret-1', 'key': 'file-secret-2'}, injectors={
+            'env': {'API_TOKEN': 'token'}, 'file_extra_vars': {'key_file': 'key'},
+        })
+        vault = self.credential('vault', kind='vault', inputs={'vault_password': 'vault-pw-3'}, injectors={})
+        bindings = resolve_bindings([], [str(generic.id), str(vault.id)], workspace_id=self.team.id,
+                                    job_type=Types.playbook)
+        private_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, private_dir, True)
+        project = Path(private_dir, 'project')
+        project.mkdir()
+        bindings.write_files(private_dir)
+        secret_vars = project / 'secret.yml'
+        secret_vars.write_text('vaulted: from-the-vault\n')
+        password_file = Path(private_dir, 'pw')
+        password_file.write_text('vault-pw-3')
+        subprocess.run([ansible_vault, 'encrypt', '--vault-password-file', str(password_file), str(secret_vars)],
+                       check=True, capture_output=True)
+        out = Path(private_dir, 'copied')
+        (project / 'site.yml').write_text(
+            '- hosts: localhost\n  gather_facts: false\n  vars_files: [secret.yml]\n  tasks:\n'
+            '    - setup:\n        gather_subset: ["!all", "!min", "env"]\n'
+            '    - debug:\n        msg: "{{ vaulted }}|{{ ansible_env.API_TOKEN }}"\n'
+            f'    - copy:\n        src: "{{{{ jms_key_file }}}}"\n        dest: {out}\n'
+        )
+        # JumpServer's Ansible disables local connections and the env and file lookups
+        # outside super mode; this test only checks what the run receives.
+        env = {**os.environ, **bindings.env, 'ANSIBLE_LOCALHOST_WARNING': 'false', 'ANSIBLE_NOCOLOR': '1',
+               'ANSIBLE_SUPER_MODE': '1'}
+        env.pop('ANSIBLE_CONFIG', None)
+        result = subprocess.run(
+            [ansible_playbook, '-i', 'localhost,', '-c', 'local', 'site.yml', '-e', json.dumps(bindings.extra_vars)],
+            cwd=project, env=env, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('from-the-vault|tok-secret-1', result.stdout)
+        self.assertEqual(out.read_text(), 'file-secret-2')
+        masked = SecretMasker(bindings.secrets).text(result.stdout)
+        self.assertNotIn('tok-secret-1', masked)
+
+
+class MaskingTests(CredentialTestCase):
+    def test_masker_covers_binding_secrets(self) -> None:
+        variable_set = self.variable_set()
+        credential = self.credential(inputs={'token': 'tok-secret-1', 'key': SSH_KEY},
+                                     injectors={'file_env': {'KEY_FILE': 'key'}})
+        job = self.make_job(self.bob, self.team)
+        self.bind(job, [variable_set], [credential])
+        execution = JobExecution.objects.create(job_template=job, job_version=job.version, is_draft_run=True,
+                                                org_id=self.org.id)
+        masker = execution.secret_masker
+        self.assertEqual(masker.text('pw=vs-secret-pw tok-secret-1'), f'pw={SECRET_MASK} {SECRET_MASK}')
+        # `cat` of a key file: whole, JSON-escaped, and line by line (stdout_lines).
+        self.assertNotIn('b3BlbnNzaC1rZXkt', masker.text(SSH_KEY))
+        self.assertNotIn('b3BlbnNzaC1rZXkt', masker.text(json.dumps({'stdout': SSH_KEY})))
+        lines = masker.data({'stdout_lines': SSH_KEY.splitlines()})
+        self.assertNotIn('b3BlbnNzaC1rZXkt', json.dumps(lines))
+        # Results and summaries.
+        execution.set_error('cat: tok-secret-1')
+        execution.refresh_from_db()
+        self.assertEqual(execution.summary['error'], f'cat: {SECRET_MASK}')
+
+
+class PermissionTests(CredentialTestCase):
+    def test_workspace_roles(self) -> None:
+        credential = self.credential()
+        variable_set = self.variable_set()
+        job = self.make_job(self.bob, self.team)
+        self.bind(job, [variable_set], [credential])
+        publish(job, self.bob)
+        detail = f'{CREDENTIALS}{credential.id}/'
+        # Viewers see metadata only.
+        self.use(self.erin, self.team, ALL_PERMS)
+        response = self.client.get(CREDENTIALS)
+        self.assertEqual([c['id'] for c in response.data], [str(credential.id)])
+        self.assertNotIn('tok-secret-1', str(response.content))
+        self.assertNotIn('vs-secret-pw', str(self.client.get(f'{VARIABLE_SETS}{variable_set.id}/').content))
+        self.assertEqual(self.client.patch(detail, {'comment': 'x'}, format='json').status_code, 403)
+        self.assertEqual(self.client.delete(detail).status_code, 403)
+        response = self.client.post(CREDENTIALS, {'name': 'n', 'kind': 'generic', 'inputs': {'a': 'b'}}, format='json')
+        self.assertEqual(response.status_code, 403, response.data)
+        # Operators run templates that bind them, but cannot manage them.
+        self.use(self.dave, self.team, ALL_PERMS)
+        self.assertEqual(self.client.patch(detail, {'comment': 'x'}, format='json').status_code, 403)
+        response = self.client.post(EXECUTIONS, {'job': str(job.id)}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        # Editors manage them.
+        self.use(self.bob, self.team, ALL_PERMS)
+        self.assertEqual(self.client.patch(detail, {'comment': 'x'}, format='json').status_code, 200)
+        # Others see nothing.
+        self.use(self.carol, self.team, ALL_PERMS)
+        self.assertEqual(self.client.get(detail).status_code, 404)
+        # RBAC still applies.
+        self.use(self.bob, self.team, JOB_PERMS)
+        self.assertEqual(self.client.get(CREDENTIALS).status_code, 403)
+
+    def test_rbac_registration(self) -> None:
+        from rbac.builtin import user_perms
+        from rbac.const import exclude_permissions
+        from rbac.tree import special_pid_mapper
+        self.assertIn(('ops', 'credential', '*', '*'), user_perms)
+        self.assertIn(('ops', 'variableset', '*', '*'), user_perms)
+        self.assertEqual(special_pid_mapper['ops.credential'], 'operation_center')
+        self.assertIn(('ops', 'jobtemplatecredential', '*', '*'), exclude_permissions)
+
+
+class MarketTests(CredentialTestCase):
+    def test_market_items_carry_no_bindings(self) -> None:
+        script = Script.objects.create(name='s', module='shell', args='echo', creator=self.bob, workspace=self.team)
+        publish(script, self.bob)
+        job = self.make_job(self.bob, self.team, script=script)
+        self.bind(job, [self.variable_set()], [self.credential()])
+        publish(job, self.bob)
+        item = publish_library_item(script, publisher=self.bob)
+        self.assertEqual(set(item.content), {'module', 'args', 'variables', 'revision'})
+        dumped = json.dumps(item.content)
+        self.assertNotIn('credential', dumped)
+        self.assertNotIn('vs-secret-pw', dumped)

@@ -111,6 +111,9 @@ exclude_permissions = (
     ('ops', 'adhocexecution', 'view,add,delete,change', '*'),
     ('ops', 'jobexecution', 'change,delete', 'jobexecution'),
     ('ops', 'historicaljobtemplate', '*', '*'),
+    # Bindings are part of job templates.
+    ('ops', 'jobtemplatevariableset', '*', '*'),
+    ('ops', 'jobtemplatecredential', '*', '*'),
     ('workspaces', 'workspacemember', '*', '*'),
     ('workspaces', 'workspaceassetrequest', 'add,change,delete', 'workspaceassetrequest'),
     ('ops', 'celerytask', 'add,change,delete', 'celerytask'),

@@ -19,6 +19,8 @@ bulk_router = BulkRouter()
 bulk_router.register(r'scripts', api.ScriptViewSet, 'script')
 bulk_router.register(r'projects', api.ProjectViewSet, 'project')
 bulk_router.register(r'job-templates', api.JobTemplateViewSet, 'job-template')
+bulk_router.register(r'credentials', api.CredentialViewSet, 'credential')
+bulk_router.register(r'variable-sets', api.VariableSetViewSet, 'variable-set')
 # Compatibility aliases of the renamed resources (design 11.2, R1); kept for one major
 # version (Luna command snippets use adhocs/). Hidden from the API schema.
 bulk_router.register(r'adhocs', api.AdHocCompatViewSet, 'adhoc')

@@ -143,7 +143,8 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
         workspace = get_request_workspace(self.request)
         queryset = queryset \
             .filter(workspace_scope_q(workspace, cast(User, self.request.user))) \
-            .exclude(type=Types.upload_file)
+            .exclude(type=Types.upload_file) \
+            .prefetch_related('variable_set_links__variable_set', 'credential_links__credential')
 
         # Job 列表不显示 adhoc, retrieve 要取状态
         if self.action != 'retrieve':

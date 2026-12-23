@@ -25,6 +25,8 @@ user_perms = (
     ("ops", "script", "*", "*"),
     ("ops", "project", "*", "*"),
     ("ops", "jobtemplate", "*", "*"),
+    ("ops", "credential", "*", "*"),
+    ("ops", "variableset", "*", "*"),
     ("ops", "jobexecution", "*", "*"),
     ("workspaces", "workspace", "add", "workspace"),
     ("ops", "celerytaskexecution", "view", "*"),

@@ -42,6 +42,8 @@ OPTIONS_MAX = 200
 NUMBER_LIMIT = 10 ** 15
 # Masking very short secrets would also mask ordinary words in the output.
 MASK_MIN_LENGTH = 4
+# Lines of multi-line secrets are masked on their own when at least this long.
+MASK_LINE_MIN_LENGTH = 8
 
 VAR_NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,63}$')
 TRUE_WORDS = {'true', '1', 'yes', 'on'}
@@ -427,10 +429,15 @@ class SecretMasker:
         for secret in secrets:
             if not isinstance(secret, str) or len(secret) < MASK_MIN_LENGTH:
                 continue
-            needles.add(secret)
-            # As it appears inside JSON strings (results, logs of JSON output).
-            needles.add(json.dumps(secret, ensure_ascii=False)[1:-1])
-            needles.add(json.dumps(secret)[1:-1])
+            forms = {secret, secret.strip()}
+            # Multi-line secrets (keys, files) also show up line by line (stdout_lines).
+            if '\n' in secret.strip():
+                forms.update(line.strip() for line in secret.splitlines() if len(line.strip()) >= MASK_LINE_MIN_LENGTH)
+            for form in forms:
+                needles.add(form)
+                # As it appears inside JSON strings (results, logs of JSON output).
+                needles.add(json.dumps(form, ensure_ascii=False)[1:-1])
+                needles.add(json.dumps(form)[1:-1])
         # Longest first, so a secret containing another one is masked whole.
         self.needles = sorted((n for n in needles if len(n) >= MASK_MIN_LENGTH), key=len, reverse=True)
 

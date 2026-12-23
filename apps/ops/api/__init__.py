@@ -8,3 +8,4 @@ from .project import *
 from .variable import *
 from .library import *
 from .compat import *
+from .credential import *
