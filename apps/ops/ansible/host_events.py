@@ -118,11 +118,11 @@ def collect_host_stats(event_data: dict) -> dict[str, dict[str, int]]:
 
 
 def counts_from_tasks(tasks: list[dict]) -> dict[str, int]:
-    counts = dict.fromkeys(STAT_KEYS, 0)
-    keys = {'ok': 'ok', 'changed': 'changed', 'failed': 'failures', 'unreachable': 'dark',
+    counts: dict[str, int] = dict.fromkeys(STAT_KEYS, 0)
+    keys: dict[str, str] = {'ok': 'ok', 'changed': 'changed', 'failed': 'failures', 'unreachable': 'dark',
             'skipped': 'skipped', 'ignored': 'ignored'}
     for task in tasks:
-        key = keys.get(task.get('status'))
+        key = keys.get(str(task.get('status') or ''))
         if key:
             counts[key] += 1
             if key == 'changed':
@@ -190,7 +190,8 @@ def inventory_host_map(data: dict) -> dict[str, dict]:
     result = {}
     for name, host in hosts.items():
         host = host if isinstance(host, dict) else {}
-        asset = host.get('jms_asset') if isinstance(host.get('jms_asset'), dict) else {}
+        raw_asset = host.get('jms_asset')
+        asset: dict = raw_asset if isinstance(raw_asset, dict) else {}
         result[name] = {
             'asset_id': asset.get('id'),
             'address': asset.get('address') or host.get('ansible_host') or '',

@@ -142,7 +142,7 @@ class ExecutionHostAPITests(WorkspaceScopeTestCase):
     def test_host_results_are_saved_and_linked_to_assets(self) -> None:
         hosts = {host.host: host for host in JobExecutionHost.objects.filter(execution=self.execution)}
         self.assertEqual(set(hosts), {self.web.name, 'db*1', 'lb'})
-        self.assertEqual(hosts[self.web.name].asset_id, self.web.id)
+        self.assertEqual(getattr(hosts[self.web.name], 'asset_id'), self.web.id)
         self.assertEqual(hosts['db*1'].status, JobHostStatus.failed)
         self.assertEqual(hosts['lb'].status, JobHostStatus.unreachable)
         self.assertEqual(self.execution.failed_host_names(), ['db*1', 'lb'])
