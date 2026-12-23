@@ -24580,6 +24580,30 @@ msgstr "Заявка на активы одобрена: %(workspace)s"
 msgid "Workspace asset request rejected: %(workspace)s"
 msgstr "Заявка на активы отклонена: %(workspace)s"
 
+#: ops/models/job.py
+msgid "Target group"
+msgstr "Группа целей"
+
+#: ops/serializers/job.py
+msgid "Ad hoc commands: run on the hosts of this group of the targets only; empty runs on all hosts"
+msgstr "Команды: запускать только на хостах этой группы целей; пусто — на всех хостах"
+
+#: ops/serializers/job.py
+msgid "Only ad hoc templates run on a target group"
+msgstr "На группе целей запускаются только шаблоны команд"
+
+#: ops/serializers/job.py
+msgid "The targets have no group {name}"
+msgstr "В целях нет группы {name}"
+
+#: ops/models/job.py
+msgid "The target group {name} has no hosts"
+msgstr "В группе целей {name} нет хостов"
+
+#: ops/models/job.py
+msgid "Hosts outside the target group {name}: {hosts}"
+msgstr "Хосты вне группы целей {name}: {hosts}"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "Запись «%(model_name)s» с таким значением поля «%(field_label)s» уже "

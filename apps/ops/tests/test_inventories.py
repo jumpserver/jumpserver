@@ -335,6 +335,40 @@ class RunTests(InventoryTestCase):
         with self.assertRaisesRegex(ValueError, 'different values'):
             execution.rendered_args
 
+        # Narrowed to one group, only its hosts count.
+        job.target_group = 'db'
+        job.save()
+        publish(job, self.bob)
+        self.assertEqual(job.latest_revision.content['target_group'], 'db')
+        execution = self.run_job(job)
+        self.assertEqual(execution.target_group, 'db')
+        self.assertEqual(execution.rendered_args, 'echo target 3306')
+
+    def test_target_groups_of_ad_hoc_templates(self) -> None:
+        inventory = self.inventory({'groups': [{'name': 'web', 'assets': [str(self.web.id)]}]})
+        self.use(self.bob, self.team, JOB_PERMS)
+        data = {'name': 'grouped', 'type': 'adhoc', 'module': 'shell', 'args': 'id', 'runas': 'ops',
+                'runas_policy': 'skip', 'inventory': str(inventory.id), 'target_group': 'db', 'is_periodic': False}
+        response = self.client.post(TEMPLATES, data, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('target_group', response.data)
+        data['target_group'] = 'web'
+        response = self.client.post(TEMPLATES, data, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        job = JobTemplate.objects.get(id=response.data['id'])
+        self.assertEqual(job.target_group, 'web')
+        # Switching to inline targets without the group clears nothing silently: it is checked.
+        response = self.client.patch(f'{TEMPLATES}{job.id}/', {
+            'inventory': None, 'targets': {'assets': [str(self.web.id)]}}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('target_group', response.data)
+        response = self.client.patch(f'{TEMPLATES}{job.id}/', {
+            'inventory': None, 'targets': {'assets': [str(self.web.id)]}, 'target_group': ''}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        # Templates without the group in their content keep their hash.
+        job.refresh_from_db()
+        self.assertNotIn('target_group', draft_content(job)[0])
+
     def test_templates_use_published_inventory_revisions(self) -> None:
         inventory = self.inventory({'groups': [{'name': 'web', 'assets': [str(self.web.id)]}]})
         job = self.template(inventory=inventory)

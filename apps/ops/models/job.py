@@ -309,6 +309,8 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     inventory_revision = models.PositiveIntegerField(null=True, blank=True, verbose_name=_('Inventory revision'))
     target_groups = models.JSONField(default=list, blank=True, verbose_name=_('Target groups'))
     target_vars = models.JSONField(default=dict, blank=True, verbose_name=_('Target vars'))
+    # Ad hoc commands: run on the hosts of this target group only; empty runs on all.
+    target_group = models.CharField(max_length=64, blank=True, default='', verbose_name=_('Target group'))
     version = models.IntegerField(default=0)
     history = JobTemplateHistoricalRecords(excluded_fields=['latest_revision'])
 
@@ -613,6 +615,14 @@ class JobExecution(JMSOrgBaseModel):
             plan = TargetPlan()
         return plan
 
+    @property
+    def target_group(self) -> str:
+        """The target group an ad hoc run is narrowed to; '' runs on every host."""
+        job = self.current_job
+        if job is None or job.type != Types.adhoc:
+            return ''
+        return getattr(job, 'target_group', '') or ''
+
     @cached_property
     def inventory_vars(self) -> dict:
         """The `all.vars` of the run's inventory: variable sets, then global target vars."""
@@ -676,7 +686,10 @@ class JobExecution(JMSOrgBaseModel):
                 return self.inventory_vars[name]
             raise ValueError(_('Undefined job variable: {name}').format(name=name))
         values = {}
-        for asset_id in plan.asset_ids or [None]:
+        asset_ids = plan.asset_ids
+        if self.target_group:
+            asset_ids = [pk for pk in asset_ids if self.target_group in plan.groups_of(pk)]
+        for asset_id in asset_ids or [None]:
             value = plan.host_vars(asset_id, self.run_bindings.variables).get(name, missing)
             values[repr(value) if value is not missing else ''] = value
         if len(values) > 1:
@@ -794,6 +807,18 @@ class JobExecution(JMSOrgBaseModel):
             self.summary.update({"excludes": inv.exclude_hosts})
             self.result.update({"excludes": inv.exclude_hosts})
             self.save()
+
+        target_group = self.target_group
+        if target_group:
+            if not (self.summary.get('groups') or {}).get(target_group):
+                raise ValueError(gettext('The target group {name} has no hosts').format(name=target_group))
+            skipped = apply_inventory_limit(self.inventory_path, [f'@{target_group}'])
+            self.summary['target_group'] = target_group
+            if skipped:
+                print(gettext('Hosts outside the target group {name}: {hosts}').format(
+                    name=target_group, hosts=', '.join(skipped)))
+                self.summary['target_group_skipped'] = skipped
+            self.save(update_fields=['summary', 'result'])
 
         run_options = self.effective_run_options
         if run_options.get('limit'):

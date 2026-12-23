@@ -23538,6 +23538,30 @@ msgstr "工作空間資產申請已批准：%(workspace)s"
 msgid "Workspace asset request rejected: %(workspace)s"
 msgstr "工作空間資產申請已拒絕：%(workspace)s"
 
+#: ops/models/job.py
+msgid "Target group"
+msgstr "目標分組"
+
+#: ops/serializers/job.py
+msgid "Ad hoc commands: run on the hosts of this group of the targets only; empty runs on all hosts"
+msgstr "命令：只在目標的這個分組裡的主機上執行；為空則在所有主機上執行"
+
+#: ops/serializers/job.py
+msgid "Only ad hoc templates run on a target group"
+msgstr "只有命令範本可以在目標分組上執行"
+
+#: ops/serializers/job.py
+msgid "The targets have no group {name}"
+msgstr "目標裡沒有分組 {name}"
+
+#: ops/models/job.py
+msgid "The target group {name} has no hosts"
+msgstr "目標分組 {name} 裡沒有主機"
+
+#: ops/models/job.py
+msgid "Hosts outside the target group {name}: {hosts}"
+msgstr "不在目標分組 {name} 裡的主機：{hosts}"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr "已存在相同%(field_label)s的%(model_name)s，請修改%(field_label)s。"
 

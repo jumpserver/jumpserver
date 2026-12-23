@@ -212,6 +212,8 @@ def job_template_content(job: Any, variables: Iterable[Any]) -> dict:
     groups, target_vars = getattr(job, 'target_groups', None) or [], getattr(job, 'target_vars', None) or {}
     if groups or target_vars:
         content['targets'] = canonical_targets(groups, target_vars)
+    if getattr(job, 'target_group', None):
+        content['target_group'] = job.target_group
     if getattr(job, 'inventory_id', None):
         content['inventory'] = str(job.inventory_id)
         content['inventory_revision'] = getattr(job, 'inventory_revision', None)
@@ -431,6 +433,7 @@ def revert_draft(resource: Any, revision: ResourceRevision, user: 'User | None')
             targets = content.get('targets') or {}
             resource.target_groups = targets.get('groups') or []
             resource.target_vars = targets.get('vars') or {}
+            resource.target_group = content.get('target_group') or ''  # type: ignore[assignment]
             resource.save()
             resource.assets.set(Asset.objects.filter(pk__in=content.get('assets', [])))
             resource.nodes.set(Node.objects.filter(pk__in=content.get('nodes', [])))
@@ -641,6 +644,7 @@ def revision_job(job: JobTemplate, revisions: dict) -> JobTemplate:
         view._revision_targets = (content.get('assets', []), content.get('nodes', []))  # type: ignore[attr-defined]
         targets = content.get('targets') or {}
         view._revision_target_extra = (targets.get('groups') or [], targets.get('vars') or {})  # type: ignore[attr-defined]
+        view.target_group = content.get('target_group') or ''  # type: ignore[assignment]
         view.inventory_id = content.get('inventory')  # type: ignore[assignment]
         view.inventory_revision = content.get('inventory_revision')
         if view.inventory_id and inventory_revision is not None:

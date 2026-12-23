@@ -24229,6 +24229,30 @@ msgstr "資産申請が承認されました: %(workspace)s"
 msgid "Workspace asset request rejected: %(workspace)s"
 msgstr "資産申請が却下されました: %(workspace)s"
 
+#: ops/models/job.py
+msgid "Target group"
+msgstr "ターゲットグループ"
+
+#: ops/serializers/job.py
+msgid "Ad hoc commands: run on the hosts of this group of the targets only; empty runs on all hosts"
+msgstr "コマンド: ターゲットのこのグループのホストでのみ実行します。空の場合はすべてのホストで実行します"
+
+#: ops/serializers/job.py
+msgid "Only ad hoc templates run on a target group"
+msgstr "ターゲットグループで実行できるのはコマンドテンプレートだけです"
+
+#: ops/serializers/job.py
+msgid "The targets have no group {name}"
+msgstr "ターゲットにグループ {name} がありません"
+
+#: ops/models/job.py
+msgid "The target group {name} has no hosts"
+msgstr "ターゲットグループ {name} にホストがありません"
+
+#: ops/models/job.py
+msgid "Hosts outside the target group {name}: {hosts}"
+msgstr "ターゲットグループ {name} 外のホスト: {hosts}"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "%(field_label)sが同じ%(model_name)sがすでに存在します。%(field_label)sを変"

@@ -1,6 +1,6 @@
 import uuid
 
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import gettext, gettext_lazy as _
 from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail
 
@@ -96,6 +96,10 @@ class JobTemplateSerializer(
         required=False, label=_('Inline targets'),
         help_text=_('Inline targets: {assets, nodes, groups, vars} (see inventories); assets and nodes are the '
                     'same as the assets and nodes fields'),
+    )
+    target_group = serializers.CharField(
+        required=False, allow_blank=True, max_length=64, label=_('Target group'),
+        help_text=_('Ad hoc commands: run on the hosts of this group of the targets only; empty runs on all hosts'),
     )
     target_refs = serializers.SerializerMethodField(
         label=_('Target references'),
@@ -260,6 +264,31 @@ class JobTemplateSerializer(
         elif str(getattr(inventory, 'workspace_id', None)) != str(getattr(workspace, 'id', None)):
             raise serializers.ValidationError({'inventory': _('The inventory is not in this workspace')})
 
+    def validate_target_group_of(self, attrs: dict) -> None:
+        """Ad hoc commands may run on one group of their targets (the inventory draft or the
+        inline groups). Other types choose hosts themselves (plays) or have no groups."""
+        watched = ('target_group', 'targets', 'inventory', 'type', 'instant')
+        if not any(name in attrs for name in watched):
+            return
+        instance = self.instance if isinstance(self.instance, JobTemplate) else None
+        group = attrs['target_group'] if 'target_group' in attrs else (instance.target_group if instance else '')
+        group = (group or '').strip()
+        job_type = attrs.get('type') or (instance.type if instance else Types.adhoc)
+        instant = attrs.get('instant', instance.instant if instance else False)
+        if not group or job_type != Types.adhoc or instant:
+            # Groups only narrow ad hoc templates; switching type or targets clears it.
+            if group and 'target_group' in attrs and (job_type != Types.adhoc or instant):
+                raise serializers.ValidationError({'target_group': _('Only ad hoc templates run on a target group')})
+            attrs['target_group'] = ''
+            return
+        inventory = attrs['inventory'] if 'inventory' in attrs else (instance.inventory if instance else None)
+        definition = inventory.definition if inventory is not None else self.merged_targets(attrs, instance)
+        names = [g.get('name') for g in (definition or {}).get('groups') or []]
+        if group not in names:
+            raise serializers.ValidationError({'target_group': gettext(
+                'The targets have no group {name}').format(name=group)})
+        attrs['target_group'] = group
+
     def target_var_names(self, attrs: dict, instance: JobTemplate | None) -> set[str]:
         inventory = attrs['inventory'] if 'inventory' in attrs else (instance.inventory if instance else None)
         if inventory is not None:
@@ -376,6 +405,7 @@ class JobTemplateSerializer(
     def validate(self, attrs):
         attrs = super().validate(attrs)
         self.validate_targets_source(attrs)
+        self.validate_target_group_of(attrs)
         self.validate_bindings(attrs)
         self.validate_workspace_playbook(attrs)
         self.validate_workspace_script(attrs)
@@ -411,7 +441,7 @@ class JobTemplateSerializer(
             "workspace_id", "run_as", "owner", "run_options", "playbook_entry",
             "script", "script_revision", "project_revision",
             "variable_sets", "credentials", "binding_variables",
-            "inventory", "inventory_revision", "targets", "target_refs",
+            "inventory", "inventory_revision", "targets", "target_refs", "target_group",
         ] + fields_m2m
         extra_kwargs = {
             'average_time_cost': {'label': _('Duration')},
