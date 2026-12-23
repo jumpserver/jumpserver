@@ -71,6 +71,10 @@ class GitError(Exception):
     """A sync or ls-remote failure; the message is masked and safe to show."""
 
 
+class SyncAlreadyRunning(GitError):
+    """Another worker is syncing the project; raised only when not waiting for it."""
+
+
 @dataclass
 class GitRemote:
     url: str
@@ -473,11 +477,15 @@ def _replace_draft(src: str, draft: str) -> None:
 
 
 @contextmanager
-def _sync_lock(project_id: Any) -> Iterator[None]:
-    """One sync of a project at a time, across workers; waits for a running one."""
+def _sync_lock(project_id: Any, wait: bool = True) -> Iterator[None]:
+    """One sync of a project at a time, across workers. Runs wait for a running sync;
+    manual syncs give up at once, so repeated clicks cannot hold every celery worker."""
     from common.utils.lock import DistributedLock
     lock = DistributedLock(f'ops.project_git_sync.{project_id}', expire=_timeout() + 120)
-    if not lock.acquire(blocking=True, timeout=_timeout()):
+    if not wait:
+        if not lock.acquire(blocking=False):
+            raise SyncAlreadyRunning(gettext('Another sync of this project is still running'))
+    elif not lock.acquire(blocking=True, timeout=_timeout()):
         raise GitError(gettext('Another sync of this project is still running'))
     try:
         yield
@@ -496,15 +504,16 @@ def _sync_changelog(session: GitSession, repo: str, commit: str) -> str:
     return f'{commit[:7]} {subject}'.strip()[:1024]
 
 
-def sync_project(project: Project, user: 'User | None' = None, log: Any = print) -> SyncResult:
+def sync_project(project: Project, user: 'User | None' = None, log: Any = print, wait: bool = True) -> SyncResult:
     """Sync a Git project and publish a new commit. Raises GitError (also recorded on
-    the project as `sync_error`)."""
+    the project as `sync_error`), or SyncAlreadyRunning without waiting when `wait` is
+    false and another sync holds the project."""
     from ops.playbook_entry import list_entries
     from ops.revisions import RevisionError, publish
 
     if not project.is_git:
         raise GitError(gettext('Only Git projects can be synced'))
-    with _sync_lock(project.pk):
+    with _sync_lock(project.pk, wait=wait):
         project.refresh_from_db()
         Project.objects.filter(pk=project.pk).update(sync_status=GitSyncStatus.running)
         try:

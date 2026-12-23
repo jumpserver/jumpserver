@@ -238,6 +238,24 @@ class GitSyncTests(GitProjectTestCase):
             self.sync()
         self.assertEqual(self.sync().revision.version, 2)
 
+    def test_manual_syncs_skip_a_running_sync_and_runs_wait(self) -> None:
+        from common.utils.lock import DistributedLock
+        from ops.tasks import sync_project_task
+        self.sync()
+        lock = DistributedLock(f'ops.project_git_sync.{self.project.pk}', expire=60)
+        self.assertTrue(lock.acquire(blocking=False))
+        try:
+            with patch('builtins.print'):
+                self.assertEqual(sync_project_task(str(self.project.pk), str(self.alice.pk)),
+                                 {'ok': True, 'skipped': True})
+            self.project.refresh_from_db()
+            self.assertEqual(self.project.sync_status, GitSyncStatus.success)
+            with override_settings(OPS_GIT_SYNC_TIMEOUT=1), self.assertRaisesMessage(GitError, 'still running'):
+                self.sync()
+        finally:
+            lock.release()
+        self.assertEqual(self.sync().revision.version, 1)
+
     def test_builtin_projects_are_unchanged(self) -> None:
         builtin = Project.objects.create(name='plain', creator=self.alice, workspace=self.team)
         os.makedirs(builtin.draft_dir)
