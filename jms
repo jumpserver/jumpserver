@@ -91,6 +91,10 @@ def perform_db_migrate():
     logging.info("Migrate model change to database ...")
 
     try:
+        from django.db import connection
+        if connection.vendor == 'mysql':
+            from jumpserver.db.backends.mysql.base import check_mariadb_uuid_compatibility
+            check_mariadb_uuid_compatibility(connection)
         management.call_command('migrate')
     except Exception as e:
         logging.error('Perform migrate failed')

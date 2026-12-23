@@ -84,6 +84,12 @@ DB_NAME: jumpserver
 # 正则匹配可能忽略大小写，请复核依赖大小写区分的账号授权和审批规则。
 # DB_MYSQL57_COMPAT: false
 
+# Enable native UUID columns on MariaDB 10.7+ only for existing schemas created with native uuid
+# (e.g., fresh installs on v5.0.0-v5.2.1). Leave false for CHAR(32) schemas and new installs.
+# 仅在存量库已使用 MariaDB 10.7+ 原生 uuid 列时开启（如 v5.0.0-v5.2.1 全新安装库）；
+# CHAR(32) 老库及新装环境请保持 false。
+# DB_MARIADB_NATIVE_UUID: false
+
 # When Django start it will bind this host and port
 # ./manage.py runserver 127.0.0.1:8080
 # 运行时绑定端口
