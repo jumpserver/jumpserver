@@ -12,6 +12,7 @@ from typing import Any
 
 from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
+from django.db import transaction
 
 from common.utils import get_logger
 from notifications import webhooks
@@ -101,20 +102,24 @@ def _emit(
     try:
         from .delivery import enqueue_delivery, matching_webhooks
 
-        targets = matching_webhooks(event_type.code)
-        if not targets:
-            return 0
-        org_id, org_name = _org_scope(org_id)
-        event_id = None
-        if dedupe_key:
-            event_id = str(uuid.uuid5(EVENT_ID_NAMESPACE, f'{event_type.code}:{dedupe_key}'))
-        envelope = build_envelope(
-            event_type, org_id=org_id, org_name=org_name, actor=actor, resource=resource,
-            source={k: str(v) for k, v in (source or {}).items() if v} or None,
-            data=_json_safe(data or {}), detail_url=detail_url,
-            occurred_at=occurred_at, event_id=event_id,
-        )
-        return sum(1 for webhook in targets if enqueue_delivery(webhook, envelope))
+        # Even the subscription lookup can abort a PostgreSQL transaction.
+        # Roll back to the savepoint before catching a webhook failure so the
+        # business change can still commit and successful deliveries follow it.
+        with transaction.atomic():
+            targets = matching_webhooks(event_type.code)
+            if not targets:
+                return 0
+            org_id, org_name = _org_scope(org_id)
+            event_id = None
+            if dedupe_key:
+                event_id = str(uuid.uuid5(EVENT_ID_NAMESPACE, f'{event_type.code}:{dedupe_key}'))
+            envelope = build_envelope(
+                event_type, org_id=org_id, org_name=org_name, actor=actor, resource=resource,
+                source={k: str(v) for k, v in (source or {}).items() if v} or None,
+                data=_json_safe(data or {}), detail_url=detail_url,
+                occurred_at=occurred_at, event_id=event_id,
+            )
+            return sum(1 for webhook in targets if enqueue_delivery(webhook, envelope))
     except Exception:
         logger.exception('Unable to emit webhook event %s.', event_type.code)
         return 0

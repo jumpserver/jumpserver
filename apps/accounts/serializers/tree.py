@@ -13,6 +13,7 @@ class AccountTreeMetricsQuerySerializer(serializers.Serializer):
     resources = AccountTreeResourceSerializer(many=True, allow_empty=False)
     include_descendants = serializers.BooleanField(default=True)
     include_direct = serializers.BooleanField(default=False)
+    fresh = serializers.BooleanField(default=False)
 
     @staticmethod
     def validate_resources(resources):

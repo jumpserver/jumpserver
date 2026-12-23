@@ -58,5 +58,11 @@ class SelfOrPKUserMixin:
             raise NotAuthenticated()
         return user
 
+    @property
+    def authorized_favorites_only(self) -> bool:
+        # Only the owner's display tree can use saved associations. Admin views
+        # and action pickers must return currently authorized assets.
+        return not self.request_user_is_self() or self.request.query_params.get('authorized_only') == '1'
+
     def request_user_is_self(self):
         return self.kwargs.get('user') in ['my', 'self']

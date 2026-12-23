@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
+from typing import Any
+
 from django.utils.translation import gettext as _
 from rest_framework import serializers
 
+from common.tree import TREE_SEARCH_LIMIT
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 from .automations.base import AssetReportTaskSerializer
 from ..const import Category
@@ -109,20 +112,17 @@ class NodeAssetsAmountQuerySerializer(serializers.Serializer):
 
 
 class NodeAssetTreeSearchQuerySerializer(serializers.Serializer):
-    ASSET_LIMIT = 100
-
     search = serializers.CharField(max_length=256, trim_whitespace=True)
     target = serializers.ChoiceField(
         choices=('all', 'node', 'asset'), default='asset', required=False
     )
     include_ancestors = serializers.BooleanField(default=True, required=False)
     limit = serializers.IntegerField(
-        min_value=1, max_value=1000, default=1000, required=False
+        min_value=1, max_value=1000, default=TREE_SEARCH_LIMIT, required=False
     )
 
-    def validate(self, attrs):
-        if attrs['target'] == 'asset':
-            attrs['limit'] = min(attrs['limit'], self.ASSET_LIMIT)
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        attrs['limit'] = min(attrs['limit'], TREE_SEARCH_LIMIT)
         return attrs
 
 

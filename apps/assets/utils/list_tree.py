@@ -2,6 +2,7 @@
 from collections import Counter
 from typing import Any
 
+from django.db import connection
 from django.db.models import CharField, Count, Exists, F, Max, OuterRef, Q, QuerySet, Value
 from django.db.models.functions import Cast, Concat, Left, Length, StrIndex, Substr
 from rest_framework import serializers
@@ -9,8 +10,11 @@ from rest_framework.generics import get_object_or_404
 
 from assets.const import AllTypes
 from assets.models import Asset, Node
+from common.tree import TREE_SEARCH_LIMIT
+from orgs.utils import current_org
 from .category_tree import _category_platform_targets
 from .node_asset_tree import _serialize_search_asset, _serialize_search_node, search_node_asset_tree
+from .tree_counts import TreeCounts, organization_tree_counts, small_branch_counts
 
 
 # Bound both the number of OR predicates and the number of distinct counts
@@ -28,6 +32,7 @@ class ListTreeQuerySerializer(serializers.Serializer):
     tree_limit = serializers.IntegerField(default=100, min_value=1, max_value=1000)
     tree_scope = serializers.ChoiceField(choices=('direct', 'all'), default='all')
     tree_include_direct = serializers.BooleanField(default=False)
+    tree_initial_page = serializers.BooleanField(default=False)
     tree_order = serializers.ChoiceField(choices=('name', 'address', 'username'), default='name')
     tree_display = serializers.ChoiceField(choices=('nodes', 'assets', 'groups', 'users', 'all'), default='all')
     tree_search = serializers.CharField(default='', allow_blank=True, max_length=256)
@@ -36,6 +41,9 @@ class ListTreeQuerySerializer(serializers.Serializer):
     )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if attrs['tree_search']:
+            requested = attrs['tree_limit'] if 'tree_limit' in self.initial_data else TREE_SEARCH_LIMIT
+            attrs['tree_limit'] = min(requested, TREE_SEARCH_LIMIT)
         user_tree = attrs['tree_view'] == 'users'
         displays = ('groups', 'users', 'all') if user_tree else ('nodes', 'assets', 'all')
         if attrs['tree_display'] not in displays:
@@ -79,8 +87,13 @@ class FilteredListTree:
 
     def __init__(self, queryset: QuerySet, options: dict[str, Any]) -> None:
         self.options = options
-        self.rows = queryset.order_by()
+        self._source_rows = queryset.order_by()
         self.related = not issubclass(queryset.model, Asset)
+        # Stale cross-organization links must not appear in search, type
+        # totals or expanded assets when the caller can see both owners.
+        self.rows = self._source_rows
+        if self.related:
+            self.rows = self.rows.filter(asset__org_id=F('org_id'))
         self.owner = 'asset_id' if self.related else 'pk'
         self.display = options['tree_display'] if options['tree_view'] == 'assets' else 'nodes'
         self.include_direct = (
@@ -88,6 +101,7 @@ class FilteredListTree:
             and options['tree_scope'] == 'all' and self.display != 'assets'
         )
         self.direct_counts: Counter[str] | None = None
+        self.initial_counts: TreeCounts | None = None
         self.offset = options['tree_offset']
         self.limit = options['tree_limit']
 
@@ -116,8 +130,28 @@ class FilteredListTree:
             for node in nodes if totals[str(node['id'])]
         ]
         if self.options['tree_search']:
-            rows = CategoryTreeApi.filter_tree_nodes(rows, self.options['tree_search'])
+            rows = CategoryTreeApi.filter_tree_nodes(rows, self.options['tree_search'], self.limit)
         return {'results': rows}
+
+    def _rollup_page(self, parent: Node | None, counts: TreeCounts) -> tuple[dict[str, int], set[str]]:
+        parent_key = parent.key if parent else ''
+        direct_only = self.options['tree_scope'] == 'direct'
+        if self.include_direct:
+            self.direct_counts = Counter()
+        amounts = {}
+        branches = set()
+        for key, (total, direct) in counts.items():
+            ancestor = key.rpartition(':')[0]
+            if ancestor == parent_key:
+                # Even in direct mode keep the route to a match further down.
+                amounts[key] = direct if direct_only else total
+                if self.direct_counts is not None:
+                    self.direct_counts[key] = direct
+                if self.display != 'nodes':
+                    branches.add(key)
+            elif ancestor and ancestor.rpartition(':')[0] == parent_key:
+                branches.add(ancestor)
+        return amounts, branches
 
     def node_counts(
             self, parent: Node | None, *, memberships: Q | None = None,
@@ -130,6 +164,28 @@ class FilteredListTree:
             roots = Node.org_root_nodes().filter(org_id__in=totals)
             amounts = {node.key: totals[node.org_id] for node in roots}
             return amounts, set(amounts)
+
+        # The auto-expanded root and its first page share the same filtered
+        # rows for this response only. Grant-specific links stay in SQL.
+        if self.initial_counts is not None:
+            return self._rollup_page(parent, self.initial_counts)
+        if memberships is None and not current_org.is_root():
+            initial = parent is None and not self.offset and self.options.get('tree_initial_page')
+            org_id = str(current_org.id)
+            counts = None
+            if initial or (connection.vendor == 'mysql' and (parent is None or parent.is_org_root())):
+                # These roll-ups validate ownership themselves, without
+                # joining every account record to an asset up front.
+                counts = organization_tree_counts(self._source_rows, org_id)
+                if initial:
+                    self.initial_counts = counts
+            elif connection.vendor == 'mysql' and parent is not None:
+                links = Asset.nodes.through.objects.filter(
+                    node__org_id=org_id, node__key__startswith=f'{parent.key}:',
+                ).order_by()
+                counts = small_branch_counts(self._source_rows, org_id, links)
+            if counts is not None:
+                return self._rollup_page(parent, counts)
 
         path = 'asset__nodes' if self.related else 'nodes'
         key = f'{path}__key'
@@ -146,10 +202,11 @@ class FilteredListTree:
         scope = direct if self.options['tree_scope'] == 'direct' else None
         # A user grant can restrict the specific M2M links, not just the asset.
         # Keep these conditions in one filter so they use the same nodes JOIN.
-        matches = (
-            self.rows.filter(memberships or Q(), **filters).values(branch=branch)
-            .annotate(total=Count('pk', distinct=True, filter=scope), deepest=Max(Length(key)))
+        matches = self.rows.filter(memberships or Q(), **filters).values(branch=branch).annotate(
+            total=Count('pk', distinct=True, filter=scope),
         )
+        if self.display == 'nodes':
+            matches = matches.annotate(deepest=Max(Length(key)))
         if self.include_direct:
             matches = matches.annotate(direct_count=Count('pk', distinct=True, filter=direct))
             self.direct_counts = Counter()
@@ -160,7 +217,7 @@ class FilteredListTree:
             amounts[child] = row['total']
             if self.direct_counts is not None:
                 self.direct_counts[child] = row['direct_count']
-            if row['deepest'] > len(child) or self.display != 'nodes':
+            if self.display != 'nodes' or row['deepest'] > len(child):
                 branches.add(child)
         return amounts, branches
 
@@ -298,6 +355,12 @@ class FilteredListTree:
                 for row in rows:
                     row['direct_count'] = self.direct_counts[row['id']]
             if parent is None:
+                if self.initial_counts is not None and len(rows) == 1 and rows[0]['hasChildren']:
+                    # Pagination belongs to the children, never to the root.
+                    first = self.page(nodes[0])
+                    first['results'].insert(0, rows[0])
+                    first['node_pagination']['parent_key'] = rows[0]['id']
+                    return first
                 return {'results': rows}
 
         if self.display != 'nodes' and len(rows) <= self.limit:

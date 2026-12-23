@@ -1,4 +1,5 @@
 from collections import defaultdict
+from typing import Any
 
 from django.db.models.deletion import ProtectedError
 from django.db.models.signals import pre_delete, post_delete
@@ -63,7 +64,9 @@ def create_accounts_activities(account, action='create'):
 
 
 @receiver(post_save, sender=Account)
-def on_account_create_by_template(sender, instance, created=False, **kwargs):
+def on_account_create_by_template(
+    sender: type[Account], instance: Account, created: bool = False, using: str | None = None, **kwargs: Any,
+) -> None:
     if not created:
         return
     push_accounts_if_need.delay(accounts=(instance,))
@@ -90,6 +93,13 @@ def protect_followed_account_template(sender, instance, **kwargs):
         )
         if accounts.exists():
             raise ProtectedError('Disable account template following before deleting the template.', accounts)
+
+
+@receiver(pre_delete, sender=Account)
+def on_account_pre_delete(sender: type[Account], instance: Account, using: str, **kwargs: Any) -> None:
+    # History and Vault may need deferred attributes after the row is gone.
+    if deferred := instance.get_deferred_fields():
+        instance.refresh_from_db(using=using, fields=deferred)
 
 
 @receiver(post_delete, sender=Account)

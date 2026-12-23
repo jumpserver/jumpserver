@@ -10,6 +10,7 @@ __all__ = [
     'PermissionTreeMetricsQuerySerializer',
     'PermissionTreeMetricsResponseSerializer',
     'UserAuthorizationTreeQuerySerializer',
+    'UserFavoriteTreeQuerySerializer',
     'UserAssetTreeMetricsQuerySerializer',
 ]
 
@@ -103,6 +104,16 @@ class UserAuthorizationTreeQuerySerializer(NodeTreeQuerySerializer):
 
     include_asset_count = serializers.BooleanField(default=False)
     include_favorites = serializers.BooleanField(default=False)
+    leaf_asset_page_size = serializers.IntegerField(min_value=1, max_value=1000, required=False)
+
+
+class UserFavoriteTreeQuerySerializer(serializers.Serializer):
+    include_assets = serializers.BooleanField(default=True)
+    include_asset_count = serializers.BooleanField(default=False)
+    recursive = serializers.BooleanField(default=False)
+    asset_page_size = serializers.IntegerField(min_value=1, max_value=1000, required=False)
+    asset_offset = serializers.IntegerField(min_value=0, max_value=2_147_483_647, default=0)
+    asset_id = serializers.UUIDField(required=False)
 
 
 class UserAssetTreeMetricsQuerySerializer(serializers.Serializer):

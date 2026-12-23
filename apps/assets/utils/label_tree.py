@@ -24,7 +24,6 @@ from .list_tree import ListTreeQuerySerializer, list_tree_page
 
 LABEL_ROOT = 'LABEL_ROOT'
 KEY_PREFIX = 'LABEL_KEY_'
-SEARCH_LIMIT = 1000
 
 
 def _encode(value: str) -> str:
@@ -233,16 +232,17 @@ class LabelListTree:
             Q(name__icontains=self.keyword) | Q(value__icontains=self.keyword)
         )
         pairs = self._value_counts(matching, 'name').order_by('name', 'value')
-        page = list(pairs[:SEARCH_LIMIT + 1])
         # The UI matches the localized label, independently of real tag names.
         untagged = self.untagged_node() if self.include_untagged else None
+        value_limit = self.limit - int(untagged is not None)
+        page = list(pairs[:value_limit + 1])
         if not page and not untagged:
             return {'results': []}
 
         # A key can have many matching values on the same resource. Count the
         # whole key independently so its count always matches a click on it.
         groups: dict[str, list[dict]] = defaultdict(list)
-        for row in page[:SEARCH_LIMIT]:
+        for row in page[:value_limit]:
             name = row['name']
             groups[name].append(_value_node(name, row))
         links = self.links.filter(label__name__in=groups.keys())
@@ -254,4 +254,4 @@ class LabelListTree:
             if self.show_all or name in counts:
                 rows.append(_node(counts.get(name, 0), name, opened=True))
                 rows.extend(children)
-        return {'results': rows, 'truncated': len(page) > SEARCH_LIMIT, 'limit': SEARCH_LIMIT}
+        return {'results': rows, 'truncated': len(page) > value_limit, 'limit': self.limit}

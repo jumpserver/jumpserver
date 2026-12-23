@@ -5,6 +5,7 @@ from uuid import UUID
 from django.db.models import OuterRef, Q, Subquery
 from django.utils.translation import pgettext_lazy
 
+from common.tree import TREE_SEARCH_LIMIT
 from orgs.models import Organization
 from orgs.utils import current_org
 from users.models import User, UserGroup
@@ -218,8 +219,9 @@ class UserGroupTree:
         )
 
     def search(
-        self, keyword: str, order: str = 'name', limit: int = 1000, *, display: str = 'all',
+        self, keyword: str, order: str = 'name', limit: int = TREE_SEARCH_LIMIT, *, display: str = 'all',
     ) -> dict[str, Any]:
+        limit = min(limit, TREE_SEARCH_LIMIT)
         user_query = Q(name__icontains=keyword) | Q(username__icontains=keyword)
         if display == 'users':
             users = list(self._ordered_users(self.users.filter(user_query), order)[:limit + 1])

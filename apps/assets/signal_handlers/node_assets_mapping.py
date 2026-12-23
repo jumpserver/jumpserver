@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 #
 
+from typing import Any
+
 from django.db.models.signals import (
     post_save, post_delete, m2m_changed
 )
@@ -53,7 +55,9 @@ def on_node_post_delete(sender, instance, **kwargs):
 
 
 @receiver(m2m_changed, sender=Asset.nodes.through)
-def on_node_asset_change(sender, instance, action='pre_remove', **kwargs):
+def on_node_asset_change(
+    sender: type, instance: Node | Asset, action: str = 'pre_remove', using: str | None = None, **kwargs: Any,
+) -> None:
     if action.startswith('post'):
         expire_node_assets_mapping.delay(org_ids=(instance.org_id,))
 

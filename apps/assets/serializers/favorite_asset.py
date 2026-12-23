@@ -98,21 +98,25 @@ class FavoriteAssetSerializer(BulkSerializerMixin, serializers.ModelSerializer):
                 })
         return attrs
 
-    def get_asset_info(self, obj):
+    def get_asset_info(self, obj: FavoriteAsset) -> dict:
         asset = obj.asset
         platform = asset.platform
+        name = getattr(obj, 'custom_name', None) or asset.name
+        icons = self.context.setdefault('favorite_platform_icons', {})
+        if platform.id not in icons:
+            icons[platform.id] = asset.icon_url
         return {
             'id': str(asset.id),
-            'name': asset.name,
+            'name': name,
             'iconSkin': asset.get_icon_skin(),
             'chkDisabled': not asset.is_active,
             'meta': {
                 'type': 'asset',
                 'data': {
                     'platform_type': platform.type,
-                    'icon_url': asset.icon_url,
+                    'icon_url': icons[platform.id],
                     'org_name': asset.org_name,
-                    'name': asset.name,
+                    'name': name,
                     'address': asset.address,
                 },
             },

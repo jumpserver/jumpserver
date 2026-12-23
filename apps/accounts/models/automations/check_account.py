@@ -9,6 +9,7 @@ from django.utils.translation import gettext_lazy as _
 from common.const import ConfirmOrIgnore
 from common.db.models import JMSBaseModel
 from orgs.mixins.models import JMSOrgBaseModel
+from users.models import User
 from .base import AccountBaseAutomation
 from ...const import AutomationTypes
 
@@ -92,10 +93,10 @@ class AccountRisk(JMSOrgBaseModel):
     def __str__(self):
         return f"{self.username}@{self.asset} - {self.risk}"
 
-    def set_status(self, status, user):
+    def set_status(self, status: str, user: User) -> None:
         self.status = status
         self.details.append({'date': timezone.now().isoformat(), 'message': f'{user.username} set status to {status}'})
-        self.save()
+        self.save(update_fields=None if self._state.adding else ['status', 'details', 'date_updated'])
 
     def update_details(self, message, user):
         self.details.append({'date': timezone.now().isoformat(), 'message': f'{user.username} {message}'})

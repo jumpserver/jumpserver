@@ -11,11 +11,12 @@ from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework.generics import get_object_or_404
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.serializers import IntegerField
 
 from assets.locks import NodeAddChildrenLock
 from common.exceptions import JMSException
 from common.permissions import IsValidLicense
-from common.tree import TreeNodeSerializer
+from common.tree import TREE_SEARCH_LIMIT, TreeNodeSerializer
 from common.utils import get_logger
 from orgs.mixins import generics
 from orgs.utils import current_org
@@ -452,18 +453,22 @@ class CategoryTreeApi(SerializeToTreeNodeMixin, generics.ListAPIView):
     queryset = Node.objects.none()
 
     @staticmethod
-    def filter_tree_nodes(nodes, keyword):
+    def filter_tree_nodes(nodes: list[dict], keyword: str, limit: int = TREE_SEARCH_LIMIT) -> list[dict]:
         keyword = keyword.strip().lower()
         if not keyword:
             return nodes
         nodes_by_id = {str(node.get('id')): node for node in nodes}
         included_ids = set()
+        matches = 0
         for node in nodes:
             text = '{} {}'.format(
                 node.get('name', ''), node.get('title', '')
             ).lower()
             if keyword not in text:
                 continue
+            if matches >= limit:
+                break
+            matches += 1
             current = node
             while current:
                 current_id = str(current.get('id'))
@@ -494,7 +499,7 @@ class CategoryTreeApi(SerializeToTreeNodeMixin, generics.ListAPIView):
         assets = Asset.objects.filter(platform=platform).prefetch_related('platform')
         return self.serialize_assets(assets, key)
 
-    def list(self, request, *args, **kwargs):
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         include_asset = self.request.query_params.get('assets', '0') == '1'
         # 资源数量统计可选项 (asset, account, none)
         count_resource = self.request.query_params.get('count_resource', 'asset')
@@ -507,5 +512,6 @@ class CategoryTreeApi(SerializeToTreeNodeMixin, generics.ListAPIView):
             nodes = []
         search = self.request.query_params.get('search', '')
         if search:
-            nodes = self.filter_tree_nodes(nodes, search)
+            limit = IntegerField(min_value=1).run_validation(request.query_params.get('limit', TREE_SEARCH_LIMIT))
+            nodes = self.filter_tree_nodes(nodes, search, min(limit, TREE_SEARCH_LIMIT))
         return Response(data=nodes)
