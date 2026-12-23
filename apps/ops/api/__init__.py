@@ -9,3 +9,4 @@ from .variable import *
 from .library import *
 from .compat import *
 from .credential import *
+from .inventory import *

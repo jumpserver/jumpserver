@@ -66,6 +66,7 @@ if TYPE_CHECKING:
     from ops.ansible.callback import DefaultCallback
     from ops.ansible.runner import AdHocRunner, PlaybookRunner, UploadFileRunner
     from ops.credentials import RunBindings
+    from ops.targets import TargetPlan
     from ops.models.credential import JobTemplateCredential, JobTemplateVariableSet
     from users.models import User
 
@@ -121,6 +122,9 @@ def sanitize_job_extra_vars(extra_vars):
 
 
 class JMSPermedInventory(JMSInventory):
+    # The evaluated targets of a job (see JobTemplate.inventory_builder).
+    target_plan: 'TargetPlan | None' = None
+
     def __init__(self,
                  assets,
                  nodes,
@@ -237,6 +241,7 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
         executions: models.Manager['JobExecution']
         script_id: uuid.UUID | None
         project_id: uuid.UUID | None
+        inventory_id: uuid.UUID | None
 
     revision_type = RevisionResourceType.job_template
 
@@ -294,6 +299,16 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
         'ops.Credential', through='ops.JobTemplateCredential', blank=True, related_name='job_templates',
         verbose_name=_('Credentials'),
     )
+    # Targets: an inventory of the workspace, or inline targets: the assets and nodes
+    # above (ungrouped hosts) plus groups and vars (see ops.targets).
+    inventory = models.ForeignKey(
+        'ops.Inventory', null=True, blank=True, on_delete=models.RESTRICT, related_name='job_templates',
+        verbose_name=_('Inventory'),
+    )
+    # Published revision of the inventory to run; empty runs its latest published revision.
+    inventory_revision = models.PositiveIntegerField(null=True, blank=True, verbose_name=_('Inventory revision'))
+    target_groups = models.JSONField(default=list, blank=True, verbose_name=_('Target groups'))
+    target_vars = models.JSONField(default=dict, blank=True, verbose_name=_('Target vars'))
     version = models.IntegerField(default=0)
     history = JobTemplateHistoricalRecords(excluded_fields=['latest_revision'])
 
@@ -369,26 +384,57 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
             return None
         return workspace
 
+    def get_target_definition(self) -> dict:
+        """The target definition to run on: the inventory's (at the revision the run
+        resolved, else its draft), or the inline targets (see ops.targets)."""
+        from ops.models.inventory import Inventory
+        from ops.targets import TargetError
+        if self.inventory_id:
+            definition = getattr(self, '_inventory_definition', None)
+            if definition is not None:
+                return definition
+            inventory = Inventory.objects.filter(pk=self.inventory_id).first()
+            if inventory is None:
+                raise TargetError({'inventory': gettext('The inventory of the job no longer exists')})
+            return inventory.definition or {}
+        assets, nodes = self.get_targets()
+        extra = getattr(self, '_revision_target_extra', None)
+        groups, variables = extra if extra is not None else (self.target_groups, self.target_vars)
+        return {
+            'assets': [str(pk) for pk in assets.values_list('id', flat=True)],
+            'nodes': [str(pk) for pk in nodes.values_list('id', flat=True)],
+            'groups': groups or [], 'vars': variables or {},
+        }
+
+    def get_target_plan(self) -> 'TargetPlan':
+        from ops.targets import evaluate_targets
+        return evaluate_targets(self.get_target_definition(), workspace=self.team_workspace, user=self.creator)
+
     @property
-    def inventory(self):
+    def inventory_builder(self):
+        """The JMSInventory that builds the hosts; `target_plan` is the evaluated targets."""
+        plan = self.get_target_plan()
         team_workspace = self.team_workspace
         if team_workspace:
-            return self.get_workspace_inventory(team_workspace)
-        host_callback = None
-        if self.type == Types.upload_file:
-            host_callback = partial(check_upload_permission, user=self.creator)
-        assets, nodes = self.get_targets()
-        return JMSPermedInventory(assets, nodes,
-                                  self.runas_policy, self.runas, host_callback=host_callback,
-                                  user=self.creator, module=self.module)
+            inventory = self.get_workspace_inventory(team_workspace, plan.assets)
+        else:
+            host_callback = None
+            if self.type == Types.upload_file:
+                host_callback = partial(check_upload_permission, user=self.creator)
+            inventory = JMSPermedInventory(plan.assets, [],
+                                           self.runas_policy, self.runas, host_callback=host_callback,
+                                           user=self.creator, module=self.module)
+        inventory.target_plan = plan
+        return inventory
 
-    def get_workspace_inventory(self, workspace: 'Workspace') -> 'WorkspaceInventory':
+    def get_workspace_inventory(self, workspace: 'Workspace', assets: list | None = None) -> 'WorkspaceInventory':
         from ops.workspace_inventory import WorkspaceInventory, check_workspace_upload_protocols
 
         is_upload = self.type == Types.upload_file
-        assets, nodes = self.get_targets()
+        if assets is None:
+            assets = self.get_target_plan().assets
         return WorkspaceInventory(
-            workspace, assets, nodes, self.runas_policy, self.runas,
+            workspace, assets, [], self.runas_policy, self.runas,
             module=self.module,
             host_callback=check_workspace_upload_protocols if is_upload else None,
             action=WorkspaceAssetAction.upload if is_upload else WorkspaceAssetAction.execute,
@@ -451,6 +497,7 @@ class JobExecution(JMSOrgBaseModel):
         template_revision_id: uuid.UUID | None
         script_revision_id: uuid.UUID | None
         project_revision_id: uuid.UUID | None
+        inventory_revision_id: uuid.UUID | None
 
     id = models.UUIDField(default=uuid.uuid4, primary_key=True)
     task_id = models.UUIDField(null=True)
@@ -473,6 +520,10 @@ class JobExecution(JMSOrgBaseModel):
     project_revision = models.ForeignKey(
         'ops.ResourceRevision', null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
         verbose_name=_('Project revision'),
+    )
+    inventory_revision = models.ForeignKey(
+        'ops.ResourceRevision', null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+        verbose_name=_('Inventory revision'),
     )
     # A trial run of the unpublished draft.
     is_draft_run = models.BooleanField(default=False, verbose_name=_('Draft run'))
@@ -535,7 +586,8 @@ class JobExecution(JMSOrgBaseModel):
             return self._current_job_cache
         from ops.revisions import execution_job
         job = execution_job(self)
-        if self.template_revision_id or self.script_revision_id or self.project_revision_id:
+        if (self.template_revision_id or self.script_revision_id or self.project_revision_id
+                or self.inventory_revision_id):
             # Revisions never change, so the resolved template can be kept.
             self._current_job_cache = job
         return job
@@ -545,12 +597,37 @@ class JobExecution(JMSOrgBaseModel):
         """The revision fields of this execution, for reruns of the same content."""
         return {
             'template_revision': self.template_revision, 'script_revision': self.script_revision,
-            'project_revision': self.project_revision, 'is_draft_run': self.is_draft_run,
+            'project_revision': self.project_revision, 'inventory_revision': self.inventory_revision,
+            'is_draft_run': self.is_draft_run,
         }
 
     @cached_property
     def inventory(self):
-        return self.current_job.inventory
+        return self.current_job.inventory_builder
+
+    @property
+    def target_plan(self) -> 'TargetPlan':
+        plan = self.inventory.target_plan
+        if plan is None:
+            from ops.targets import TargetPlan
+            plan = TargetPlan()
+        return plan
+
+    @cached_property
+    def inventory_vars(self) -> dict:
+        """The `all.vars` of the run's inventory: variable sets, then global target vars."""
+        if self.job_type == Types.upload_file:
+            return {}
+        values = dict(self.run_bindings.variables)
+        values.update(self.target_plan.vars)
+        return values
+
+    @cached_property
+    def inventory_var_names(self) -> set[str]:
+        """Names the inventory sets for some host: variable sets and target vars."""
+        if self.job_type == Types.upload_file:
+            return set()
+        return set(self.inventory_vars) | self.target_plan.group_var_names
 
     @cached_property
     def extra_vars(self):
@@ -563,7 +640,7 @@ class JobExecution(JMSOrgBaseModel):
         for key, value in secrets.items():
             if parameters.get(key) == SECRET_MASK:
                 parameters[key] = value
-        parameters = self.run_bindings.merge_extra_vars(parameters)
+        parameters = self.run_bindings.merge_extra_vars(parameters, self.inventory_var_names)
         parameters = sanitize_job_extra_vars(parameters)
         parameters.update(self.gather_static_variables())
         return parameters
@@ -589,13 +666,35 @@ class JobExecution(JMSOrgBaseModel):
             pass
         return SecretMasker(values)
 
+    def uniform_inventory_value(self, name: str) -> Any:
+        """The inventory value of `name` on every target host; ValueError when hosts differ
+        (ad hoc commands are rendered once for all hosts) or none has it."""
+        plan = self.target_plan
+        missing = object()
+        if name not in plan.group_var_names:
+            if name in self.inventory_vars:
+                return self.inventory_vars[name]
+            raise ValueError(_('Undefined job variable: {name}').format(name=name))
+        values = {}
+        for asset_id in plan.asset_ids or [None]:
+            value = plan.host_vars(asset_id, self.run_bindings.variables).get(name, missing)
+            values[repr(value) if value is not missing else ''] = value
+        if len(values) > 1:
+            raise ValueError(_(
+                'Target groups give {name} different values; an ad hoc command needs one value for every host. '
+                'Use a playbook, or a parameter').format(name=name))
+        value = next(iter(values.values()))
+        if value is missing:
+            raise ValueError(_('Undefined job variable: {name}').format(name=name))
+        return value
+
     @cached_property
     def rendered_args(self):
         def replace_variable(match):
             name = match.group(1)
-            if name not in self.extra_vars:
-                raise ValueError(_('Undefined job variable: {name}').format(name=name))
-            return render_arg_value(self.extra_vars[name])
+            if name in self.extra_vars:
+                return render_arg_value(self.extra_vars[name])
+            return render_arg_value(self.uniform_inventory_value(name))
 
         # Substitute plain names once; never evaluate user-supplied Jinja expressions.
         return re.sub(r'{{\s*(jms_\w+)\s*}}', replace_variable, self.current_job.args or '')
@@ -684,6 +783,13 @@ class JobExecution(JMSOrgBaseModel):
         inv.write_to_file(self.inventory_path)
         summary: dict[str, Any] = {"excludes": {}}
         self.summary = self.result = summary
+        if self.current_job.type != Types.upload_file:
+            # Groups, group vars, variable sets and global target vars (see ops.targets).
+            groups = structure_inventory_file(self.inventory_path, self.target_plan, self.run_bindings.variables)
+            if groups:
+                # Hosts per target group, as built (before the host limit).
+                self.summary['groups'] = groups
+                self.save(update_fields=['summary', 'result'])
         if len(inv.exclude_hosts) > 0:
             self.summary.update({"excludes": inv.exclude_hosts})
             self.result.update({"excludes": inv.exclude_hosts})
@@ -1137,6 +1243,19 @@ class JobExecution(JMSOrgBaseModel):
     class Meta:
         verbose_name = _("Job Execution")
         ordering = ['-date_created']
+
+
+def structure_inventory_file(path: str, plan: 'TargetPlan', base_vars: dict) -> dict[str, int]:
+    """Add groups and variables to the inventory file; returns the hosts per group."""
+    from ops.targets import structure_inventory
+    with open(path) as stream:
+        data = json.load(stream)
+    structure_inventory(data, plan, base_vars)
+    with open(path, 'w') as stream:
+        json.dump(data, stream, indent=4)
+    os.chmod(path, 0o600)
+    children = (data.get('all') or {}).get('children') or {}
+    return {name: len(child.get('hosts') or {}) for name, child in children.items()}
 
 
 def read_inventory_hosts(path: str) -> dict[str, dict]:

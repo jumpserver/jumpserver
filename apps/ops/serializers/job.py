@@ -10,19 +10,48 @@ from common.serializers.fields import LabeledChoiceField, ReadableHiddenField, O
 from ops.mixin import PeriodTaskSerializerMixin
 from ops.const import FieldType, JobHostStatus, JobRetryScope, JobRunAs, JobTrigger, Types
 from ops.credentials import BindingError, check_template_bindings, hidden_in_playbooks, set_template_bindings
-from ops.models import Credential, JobTemplate, JobExecution, JobExecutionHost, Project, Script, Variable, VariableSet
+from ops.models import (
+    Credential, Inventory, JobTemplate, JobExecution, JobExecutionHost, Project, Script, Variable, VariableSet,
+)
 from ops.playbook_entry import PlaybookEntryError, check_entry_name, resolve_entry
 from ops.run_options import RunOptionsField, clean_run_options, merge_run_options
 from ops.parameters import ParameterError, prefixed, resolve_run_parameters, secret_names_to_ask
 from ops.serializers import JobTemplateVariableSerializer
 from ops.serializers.mixin import FieldAliasMixin
 from ops.serializers.revision import RevisionFieldsMixin
+from ops.serializers.inventory import TargetDefinitionField
+from ops.targets import definition_refs, definition_var_names, is_empty_definition
 from ops.workspace_scope import WorkspaceResourceSerializerMixin, workspace_scope_q
 from workspaces.const import WorkspaceAction
 from workspaces.models import Workspace
 from workspaces.utils import has_workspace_perm
 from users.models import User
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
+
+
+class InlineTargetsField(TargetDefinitionField):
+    """The inline targets of a template: its assets and nodes (ungrouped hosts) with its
+    target groups and vars."""
+
+    def __init__(self, **kwargs):
+        kwargs['source'] = '*'
+        super().__init__(**kwargs)
+
+    def to_internal_value(self, data):
+        return {'targets': super().to_internal_value(data)}
+
+    def to_representation(self, value):
+        if not isinstance(value, JobTemplate) or value.pk is None:
+            return super().to_representation({})
+        return super().to_representation(inline_targets(value))
+
+
+def inline_targets(job: JobTemplate) -> dict:
+    return {
+        'assets': [str(pk) for pk in job.assets.values_list('id', flat=True)],
+        'nodes': [str(pk) for pk in job.nodes.values_list('id', flat=True)],
+        'groups': job.target_groups or [], 'vars': job.target_vars or {},
+    }
 
 
 class JobTemplateSerializer(
@@ -58,6 +87,19 @@ class JobTemplateSerializer(
     binding_variables = serializers.SerializerMethodField(
         label=_('Variables of variable sets'),
         help_text=_('The variables the bound variable sets provide, and which set wins (detail only)'),
+    )
+    inventory = ObjectRelatedField(
+        queryset=Inventory.objects, required=False, allow_null=True, attrs=('id', 'name'), label=_('Inventory'),
+        help_text=_('An inventory of the workspace; templates with one have no inline targets'),
+    )
+    targets = InlineTargetsField(
+        required=False, label=_('Inline targets'),
+        help_text=_('Inline targets: {assets, nodes, groups, vars} (see inventories); assets and nodes are the '
+                    'same as the assets and nodes fields'),
+    )
+    target_refs = serializers.SerializerMethodField(
+        label=_('Target references'),
+        help_text=_('Names of the assets, nodes, tags and platforms the inline targets reference (detail only)'),
     )
     field_aliases = {'playbook': 'project'}
 
@@ -117,7 +159,7 @@ class JobTemplateSerializer(
     def validate_pinned_revisions(self, attrs: dict) -> None:
         from ops.revisions import get_revision
         instance = self.instance if isinstance(self.instance, JobTemplate) else None
-        for name in ('script', 'project'):
+        for name in ('script', 'project', 'inventory'):
             pinned_name = f'{name}_revision'
             if name not in attrs and pinned_name not in attrs:
                 continue
@@ -177,6 +219,53 @@ class JobTemplateSerializer(
             raise serializers.ValidationError({'playbook_entry': str(e)})
         attrs['playbook_entry'] = entry
 
+    def merged_targets(self, attrs: dict, instance: JobTemplate | None) -> dict:
+        """The inline targets after this write."""
+        if 'targets' in attrs:
+            return attrs['targets']
+        current = inline_targets(instance) if instance is not None and instance.pk else {
+            'assets': [], 'nodes': [], 'groups': [], 'vars': {},
+        }
+        if 'assets' in attrs:
+            current['assets'] = [str(a.pk) for a in attrs['assets']]
+        if 'nodes' in attrs:
+            current['nodes'] = [str(n.pk) for n in attrs['nodes']]
+        return current
+
+    def validate_targets_source(self, attrs: dict) -> None:
+        """An inventory of the workspace, or inline targets; quick runs have plain targets."""
+        watched = ('targets', 'inventory', 'assets', 'nodes', 'inventory_revision')
+        if not any(name in attrs for name in watched):
+            return
+        instance = self.instance if isinstance(self.instance, JobTemplate) else None
+        inventory = attrs['inventory'] if 'inventory' in attrs else (instance.inventory if instance else None)
+        targets = self.merged_targets(attrs, instance)
+        quick = attrs.get('instant', instance.instant if instance else False) or \
+            (attrs.get('type') or (instance.type if instance else None)) == Types.upload_file
+        if quick and (inventory is not None or targets.get('groups') or targets.get('vars')):
+            raise serializers.ValidationError({'targets': _(
+                'Quick commands and file transfers run on assets and nodes, without inventories, groups or vars')})
+        if inventory is None:
+            if attrs.get('inventory_revision'):
+                raise serializers.ValidationError({'inventory_revision': _('Choose an inventory first')})
+            return
+        if not is_empty_definition(targets):
+            raise serializers.ValidationError({'inventory': _(
+                'Use an inventory or inline targets, not both; clear the assets, nodes, groups and vars first')})
+        workspace = attrs.get('workspace') or (instance.workspace if instance and instance.workspace_id else None)
+        if 'request' in self.context and isinstance(workspace, Workspace):
+            visible = workspace_scope_q(workspace, self.get_workspace_user())
+            if not Inventory.objects.filter(visible, id=inventory.id).exists():
+                raise serializers.ValidationError({'inventory': _('The inventory is not in this workspace')})
+        elif str(getattr(inventory, 'workspace_id', None)) != str(getattr(workspace, 'id', None)):
+            raise serializers.ValidationError({'inventory': _('The inventory is not in this workspace')})
+
+    def target_var_names(self, attrs: dict, instance: JobTemplate | None) -> set[str]:
+        inventory = attrs['inventory'] if 'inventory' in attrs else (instance.inventory if instance else None)
+        if inventory is not None:
+            return definition_var_names(inventory.definition)
+        return definition_var_names(self.merged_targets(attrs, instance))
+
     def bound(self, instance: JobTemplate | None) -> tuple[list[VariableSet], list[Credential]]:
         if instance is None or instance.pk is None:
             return [], []
@@ -200,7 +289,7 @@ class JobTemplateSerializer(
 
     def validate_bindings(self, attrs: dict) -> None:
         """Bound credentials and variable sets: same workspace, no clashing extra vars."""
-        watched = ('variable_sets', 'credentials', 'variable', 'script', 'project', 'type')
+        watched = ('variable_sets', 'credentials', 'variable', 'script', 'project', 'type', 'targets', 'inventory')
         if not any(name in attrs for name in watched):
             return
         instance = self.instance if isinstance(self.instance, JobTemplate) else None
@@ -215,14 +304,29 @@ class JobTemplateSerializer(
             check_template_bindings(
                 workspace.id if isinstance(workspace, Workspace) else None, job_type,
                 variable_sets, credentials, self.parameter_names(attrs, instance),
+                target_var_names=self.target_var_names(attrs, instance),
             )
         except BindingError as e:
             detail = e.args[0] if e.args else str(e)
             raise serializers.ValidationError(detail if isinstance(detail, dict) else {'credentials': detail})
 
+    @staticmethod
+    def apply_targets(validated_data: dict) -> None:
+        """Store inline targets: assets and nodes in their fields, groups and vars as JSON."""
+        targets = validated_data.pop('targets', None)
+        if targets is None:
+            return
+        validated_data['assets'] = list(Asset.objects.filter(id__in=targets['assets']))
+        validated_data['nodes'] = list(Node.objects.filter(id__in=targets['nodes']))
+        validated_data['target_groups'] = targets['groups']
+        validated_data['target_vars'] = targets['vars']
+
     def create(self, validated_data):
         variable_sets = validated_data.pop('variable_sets', None)
         credentials = validated_data.pop('credentials', None)
+        self.apply_targets(validated_data)
+        if not validated_data.get('inventory'):
+            validated_data['inventory_revision'] = None
         instance = super().create(validated_data)
         set_template_bindings(instance, variable_sets, credentials)
         return instance
@@ -230,6 +334,9 @@ class JobTemplateSerializer(
     def update(self, instance, validated_data):
         variable_sets = validated_data.pop('variable_sets', None)
         credentials = validated_data.pop('credentials', None)
+        self.apply_targets(validated_data)
+        if 'inventory' in validated_data and validated_data['inventory'] is None:
+            validated_data['inventory_revision'] = None
         instance = super().update(instance, validated_data)
         set_template_bindings(instance, variable_sets, credentials)
         return instance
@@ -243,6 +350,12 @@ class JobTemplateSerializer(
                 {'id': str(c.id), 'name': c.name, 'kind': c.kind} for c in sorted(credentials, key=lambda c: c.name)
             ]
         return data
+
+    def get_target_refs(self, obj) -> dict | None:
+        view = self.context.get('view')
+        if getattr(view, 'action', None) != 'retrieve' or not isinstance(obj, JobTemplate):
+            return None
+        return definition_refs(inline_targets(obj))
 
     def get_binding_variables(self, obj) -> list[dict] | None:
         view = self.context.get('view')
@@ -262,6 +375,7 @@ class JobTemplateSerializer(
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        self.validate_targets_source(attrs)
         self.validate_bindings(attrs)
         self.validate_workspace_playbook(attrs)
         self.validate_workspace_script(attrs)
@@ -297,6 +411,7 @@ class JobTemplateSerializer(
             "workspace_id", "run_as", "owner", "run_options", "playbook_entry",
             "script", "script_revision", "project_revision",
             "variable_sets", "credentials", "binding_variables",
+            "inventory", "inventory_revision", "targets", "target_refs",
         ] + fields_m2m
         extra_kwargs = {
             'average_time_cost': {'label': _('Duration')},
@@ -368,6 +483,9 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
     project_revision = ObjectRelatedField(
         read_only=True, attrs=('id', 'version', 'resource_id'), label=_('Project revision'),
     )
+    inventory_revision = ObjectRelatedField(
+        read_only=True, attrs=('id', 'version', 'resource_id'), label=_('Inventory revision'),
+    )
 
     class Meta:
         model = JobExecution
@@ -376,8 +494,8 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
                             'date_created', 'is_success', 'job_type',
                             'summary', 'material', 'creator_display', 'trigger',
                             'retry_of', 'retry_scope', 'host_counts', 'rerun', 'playbook_entry',
-                            'template_revision', 'script_revision', 'project_revision', 'is_draft_run',
-                            'bindings']
+                            'template_revision', 'script_revision', 'project_revision', 'inventory_revision',
+                            'is_draft_run', 'bindings']
         fields = read_only_fields + [
             "job_template", "parameters", "creator", "run_options", "draft", "revision",
         ]

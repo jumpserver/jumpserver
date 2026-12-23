@@ -55,7 +55,7 @@ class WorkspaceInventoryTests(WorkspaceExecutionTestCase):
         self.grant(self.web)
         job = self.make_job([self.web, self.secret])
 
-        inventory = job.inventory
+        inventory = job.inventory_builder
         self.assertIsInstance(inventory, WorkspaceInventory)
         hosts = self.generate(inventory)
         self.assertEqual(set(hosts), {'pool-web'})
@@ -66,7 +66,7 @@ class WorkspaceInventoryTests(WorkspaceExecutionTestCase):
         # Carol has no asset permission at all; the pool alone authorizes the job.
         self.grant(self.secret)
         job = self.make_job([self.secret], creator=self.carol)
-        self.assertEqual(set(self.generate(job.inventory)), {'pool-secret'})
+        self.assertEqual(set(self.generate(job.inventory_builder)), {'pool-secret'})
 
     def test_node_grant_covers_assets_under_the_node(self) -> None:
         node = Node.org_root().create_child('pool-node')
@@ -75,7 +75,7 @@ class WorkspaceInventoryTests(WorkspaceExecutionTestCase):
 
         self.assertEqual(get_workspace_asset_accounts(self.team, WorkspaceAssetAction.execute), {self.db.id: {'ops'}})
         job = self.make_job([self.db, self.web])
-        self.assertEqual(set(self.generate(job.inventory)), {'pool-db'})
+        self.assertEqual(set(self.generate(job.inventory_builder)), {'pool-db'})
 
     def test_job_nodes_are_expanded_and_filtered_by_the_pool(self) -> None:
         node = Node.org_root().create_child('job-node')
@@ -84,7 +84,7 @@ class WorkspaceInventoryTests(WorkspaceExecutionTestCase):
         job = self.make_job([])
         job.nodes.set([node])
 
-        inventory = job.inventory
+        inventory = job.inventory_builder
         self.assertEqual(set(self.generate(inventory)), {'pool-web'})
         self.assertEqual(inventory.exclude_hosts, {'pool-secret': POOL_ERROR})
 
@@ -92,7 +92,7 @@ class WorkspaceInventoryTests(WorkspaceExecutionTestCase):
         self.grant(self.web, accounts=['ops'])
         job = self.make_job([self.web], runas='root')
 
-        inventory = job.inventory
+        inventory = job.inventory_builder
         self.assertEqual({a.username for a in inventory.get_asset_sorted_accounts(self.web)}, {'ops'})
         self.assertEqual(self.generate(inventory), {})
         self.assertIn('pool-web', inventory.exclude_hosts)
@@ -102,7 +102,7 @@ class WorkspaceInventoryTests(WorkspaceExecutionTestCase):
         Account.objects.filter(asset=self.web, username='ops').update(is_active=False)
         job = self.make_job([self.web], runas='root')
 
-        inventory = job.inventory
+        inventory = job.inventory_builder
         self.assertEqual({a.username for a in inventory.get_asset_sorted_accounts(self.web)}, {'root'})
         self.assertEqual(self.generate(inventory)['pool-web']['ansible_user'], 'root')
 
@@ -111,28 +111,28 @@ class WorkspaceInventoryTests(WorkspaceExecutionTestCase):
         self.grant(self.db, actions=WorkspaceAssetAction.all())
         job = self.make_job([self.web, self.db], type=Types.upload_file, args='')
 
-        inventory = job.inventory
+        inventory = job.inventory_builder
         self.assertEqual(set(self.generate(inventory)), {'pool-db'})
         self.assertEqual(inventory.exclude_hosts, {'pool-web': POOL_ERROR})
 
     def test_execute_needs_an_execute_grant(self) -> None:
         self.grant(self.web, actions=WorkspaceAssetAction.upload)
         job = self.make_job([self.web])
-        self.assertEqual(self.generate(job.inventory), {})
+        self.assertEqual(self.generate(job.inventory_builder), {})
 
     def test_expired_and_inactive_grants_are_ignored(self) -> None:
         self.grant(self.web, date_expired=timezone.now() - timedelta(minutes=1))
         self.grant(self.db, is_active=False)
         job = self.make_job([self.web, self.db])
-        self.assertEqual(self.generate(job.inventory), {})
+        self.assertEqual(self.generate(job.inventory_builder), {})
 
     def test_inactive_workspace_has_an_empty_pool(self) -> None:
         self.grant(self.web)
         self.team.is_active = False
         self.team.save()
         job = self.make_job([self.web])
-        self.assertIsInstance(job.inventory, WorkspaceInventory)
-        self.assertEqual(self.generate(job.inventory), {})
+        self.assertIsInstance(job.inventory_builder, WorkspaceInventory)
+        self.assertEqual(self.generate(job.inventory_builder), {})
 
     def test_personal_and_workspaceless_jobs_keep_user_permissions(self) -> None:
         self.grant(self.web)
@@ -140,7 +140,7 @@ class WorkspaceInventoryTests(WorkspaceExecutionTestCase):
         for workspace in (personal, None):
             with self.subTest(workspace=workspace):
                 job = self.make_job([self.web], creator=self.carol, workspace=workspace)
-                inventory = job.inventory
+                inventory = job.inventory_builder
                 self.assertNotIsInstance(inventory, WorkspaceInventory)
                 # Carol has no asset permission, so nothing is runnable.
                 self.assertEqual(self.generate(inventory), {})
@@ -149,7 +149,7 @@ class WorkspaceInventoryTests(WorkspaceExecutionTestCase):
         other = Workspace.objects.create(name='Other', type=WorkspaceType.team, org_id=self.other_org.id)
         job = self.make_job([self.web], creator=self.carol, workspace=other)
         self.assertIsNone(job.team_workspace)
-        self.assertNotIsInstance(job.inventory, WorkspaceInventory)
+        self.assertNotIsInstance(job.inventory_builder, WorkspaceInventory)
 
 
 class WorkspaceExecutionChecksTests(WorkspaceExecutionTestCase):

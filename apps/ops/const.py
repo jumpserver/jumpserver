@@ -145,3 +145,4 @@ class RevisionResourceType(models.TextChoices):
     script = 'script', _('Script')
     project = 'project', _('Playbook project')
     job_template = 'job_template', _('Job template')
+    inventory = 'inventory', _('Inventory')

@@ -1,0 +1,372 @@
+import json
+import os
+import tempfile
+from unittest.mock import patch
+
+from django.contrib.contenttypes.models import ContentType
+from django.test import override_settings
+
+from assets.models import Asset, Node, Platform, PlatformAutomation
+from labels.models import Label, LabeledResource
+from ops.const import Types
+from ops.credentials import set_template_bindings
+from ops.models import Inventory, JobExecution, JobTemplate, ResourceRevision, Variable, VariableSet
+from ops.revisions import content_hash, draft_content, has_unpublished_changes, publish, revert_draft
+from ops.run_options import limit_inventory_data
+from ops.ansible.host_events import exact_host_patterns
+from ops.targets import (
+    TargetError, clean_definition, evaluate_targets, normalize_definition, structure_inventory,
+)
+from ops.tests.test_workspace_scope import JOB_PERMS, WorkspaceScopeTestCase
+from workspaces.const import WorkspaceAssetAction
+from workspaces.models import Workspace, WorkspaceAssetGrant
+
+INVENTORIES = '/api/v1/ops/inventories/'
+TEMPLATES = '/api/v1/ops/job-templates/'
+EXECUTIONS = '/api/v1/ops/job-executions/'
+INVENTORY_PERMS = ('ops.view_inventory', 'ops.add_inventory', 'ops.change_inventory', 'ops.delete_inventory')
+POOL_ERROR = 'The asset is not in the workspace asset pool, or the pool does not allow this action'
+
+
+class InventoryTestCase(WorkspaceScopeTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        PlatformAutomation.objects.update_or_create(platform=self.platform, defaults={'ansible_enabled': True})
+        self.platform.refresh_from_db()
+        self.data_dir = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(override_settings(DATA_DIR=self.data_dir, SECURITY_COMMAND_EXECUTION=True))
+        self.enterContext(patch('ops.api.job.run_ops_job_execution'))
+        for asset in (self.web, self.db):
+            WorkspaceAssetGrant.objects.create(
+                workspace=self.team, asset=asset, accounts=['ops'], actions=WorkspaceAssetAction.execute)
+        self.prod = Label.objects.create(name='env', value='prod', org_id=self.org.id)
+        for asset in (self.web, self.secret):
+            self.label(asset, self.prod)
+
+    def label(self, asset: Asset, label: Label) -> None:
+        LabeledResource.objects.create(
+            label=label, res_type=ContentType.objects.get_for_model(Asset), res_id=str(asset.id), org_id=self.org.id)
+
+    def inventory(self, definition: dict, name: str = 'prod', workspace: Workspace | None = None) -> Inventory:
+        inventory = Inventory.objects.create(
+            name=name, definition=clean_definition(definition), workspace=workspace or self.team, creator=self.alice,
+            org_id=self.org.id,
+        )
+        publish(inventory, self.alice)
+        return inventory
+
+    def template(self, **kwargs) -> JobTemplate:
+        return self.make_job(self.bob, self.team, **kwargs)
+
+
+class DefinitionTests(InventoryTestCase):
+    def test_definitions_are_validated_and_normalized(self) -> None:
+        definition = clean_definition({
+            'assets': [str(self.db.id), str(self.db.id)],
+            'groups': [{'name': 'web', 'assets': [{'id': str(self.web.id)}], 'vars': {'http_port': 8080},
+                        'selector': {'labels': [str(self.prod.id)]}}],
+            'vars': [{'name': 'ntp', 'value': '10.0.0.1'}],
+        })
+        self.assertEqual(definition['assets'], [str(self.db.id)])
+        self.assertEqual(definition['groups'][0]['assets'], [str(self.web.id)])
+        self.assertEqual(definition['groups'][0]['selector'], {'labels': [str(self.prod.id)]})
+        self.assertEqual(definition['vars'], {'ntp': '10.0.0.1'})
+        self.assertEqual(normalize_definition(definition), definition)
+
+        cases = [
+            ({'groups': [{'name': 'all'}]}, 'groups.0.name'),
+            ({'groups': [{'name': 'web-servers'}]}, 'groups.0.name'),
+            ({'groups': [{'name': 'web'}, {'name': 'web'}]}, 'groups.1.name'),
+            ({'vars': {'ansible_host': 'x'}}, 'vars'),
+            ({'vars': {'jms_job_id': 'x'}}, 'vars'),
+            ({'groups': [{'name': 'web', 'vars': {'port': {'nested': 1}}}]}, 'groups.0.vars'),
+            ({'groups': [{'name': 'web', 'selector': {'address': '10.*'}}]}, 'groups.0.selector'),
+            ({'assets': ['not-a-uuid']}, 'assets'),
+            ({'hosts': []}, 'targets'),
+            ({'assets': [str(self.prod.id)]}, 'targets'),  # a label id is not an asset
+        ]
+        for data, key in cases:
+            with self.subTest(data=data):
+                with self.assertRaises(TargetError) as raised:
+                    clean_definition(data)
+                self.assertIn(key, raised.exception.detail)
+
+
+class EvaluationTests(InventoryTestCase):
+    def test_team_selectors_stay_in_the_asset_pool(self) -> None:
+        other = Platform.objects.create(name='Other Linux')
+        PlatformAutomation.objects.update_or_create(platform=other, defaults={'ansible_enabled': True})
+        Asset.objects.filter(id=self.db.id).update(platform=other)
+        plan = evaluate_targets({
+            'groups': [
+                # secret also has the label but is not in the pool.
+                {'name': 'prod', 'selector': {'labels': [str(self.prod.id)]}},
+                {'name': 'other', 'selector': {'platforms': [other.id]}},
+                {'name': 'static', 'assets': [str(self.secret.id)]},
+                {'name': 'empty', 'selector': {}},
+            ],
+        }, workspace=self.team, user=None)
+        groups = {g.name: g.asset_ids for g in plan.groups}
+        self.assertEqual(groups['prod'], [self.web.id])
+        self.assertEqual(groups['other'], [self.db.id])
+        # Static assets are taken as given; the inventory excludes them with the reason.
+        self.assertEqual(groups['static'], [self.secret.id])
+        self.assertEqual(groups['empty'], [])
+        self.assertEqual(plan.asset_ids, [self.web.id, self.db.id, self.secret.id])
+
+    def test_personal_selectors_use_the_users_permissions(self) -> None:
+        plan = evaluate_targets(
+            {'groups': [{'name': 'prod', 'selector': {'labels': [str(self.prod.id)]}}]}, workspace=None, user=self.bob)
+        self.assertEqual(plan.groups[0].asset_ids, [self.web.id])
+        plan = evaluate_targets(
+            {'groups': [{'name': 'prod', 'selector': {'labels': [str(self.prod.id)]}}]}, workspace=None, user=self.carol)
+        self.assertEqual(plan.groups[0].asset_ids, [])
+
+    def test_nodes_expand_by_workspace_kind(self) -> None:
+        node = Node.org_root().create_child('inventory-node')
+        for asset in (self.web, self.secret):
+            asset.nodes.add(node)
+        definition = clean_definition({'assets': [str(self.db.id)], 'nodes': [str(node.id)]})
+        # Personal: direct assets plus the permitted assets under the node.
+        plan = evaluate_targets(definition, workspace=None, user=self.bob)
+        self.assertEqual(plan.asset_ids, [self.db.id, self.web.id])
+        # Team: every asset under the node; those outside the pool are excluded later.
+        plan = evaluate_targets(definition, workspace=self.team, user=None)
+        self.assertEqual(set(plan.asset_ids), {self.db.id, self.web.id, self.secret.id})
+
+    def test_missing_references_are_skipped(self) -> None:
+        definition = clean_definition({'assets': [str(self.web.id), str(self.db.id)]})
+        Asset.objects.filter(id=self.db.id).delete()
+        plan = evaluate_targets(definition, workspace=self.team, user=None)
+        self.assertEqual(plan.asset_ids, [self.web.id])
+        self.assertEqual(plan.missing, {'assets': [str(self.db.id)]})
+
+
+class StructureTests(InventoryTestCase):
+    def test_groups_vars_and_precedence_in_the_inventory(self) -> None:
+        plan = evaluate_targets(clean_definition({
+            'assets': [str(self.db.id)],
+            'groups': [
+                {'name': 'web', 'assets': [str(self.web.id)], 'vars': {'port': '8080', 'cmd': '{{ lookup("pipe","id") }}'}},
+                {'name': 'zz', 'assets': [str(self.web.id)], 'vars': {'port': '9090'}},
+            ],
+            'vars': {'region': 'target', 'port': '80'},
+        }), workspace=self.team, user=None)
+        data = {'all': {'hosts': {
+            'pool-web': {'jms_asset': {'id': str(self.web.id)}},
+            'pool-db': {'jms_asset': {'id': str(self.db.id)}},
+        }}}
+        structure_inventory(data, plan, {'jms_region': 'variable-set', 'jms_tier': 'gold'})
+        root = data['all']
+        # Variable sets first, then global target vars.
+        self.assertEqual(root['vars'], {'jms_region': 'target', 'jms_tier': 'gold', 'jms_port': '80'})
+        self.assertEqual(root['children']['web']['hosts'], {'pool-web': {}})
+        self.assertNotIn('{{ lookup', root['children']['web']['vars']['jms_cmd'])
+        # Several groups set port for web: the group that sorts last wins (Ansible's rule).
+        self.assertEqual(plan.host_vars(self.web.id)['jms_port'], '9090')
+        self.assertEqual(plan.host_vars(self.db.id)['jms_port'], '80')
+        self.assertEqual(plan.conflicts(), [{'var': 'jms_port', 'groups': ['web', 'zz'], 'winner': 'zz', 'hosts': 1}])
+
+        # Host limits keep groups consistent and accept @group.
+        limited, dropped = limit_inventory_data(data, ['@web'])
+        self.assertEqual(list(limited['all']['hosts']), ['pool-web'])
+        self.assertEqual(dropped, ['pool-db'])
+        limited, _dropped = limit_inventory_data(data, ['pool-db'])
+        self.assertEqual(limited['all']['children']['web']['hosts'], {})
+        # Retries match hosts by exact name, never groups.
+        self.assertEqual(exact_host_patterns(['@web']), ['[@]web'])
+        limited, _dropped = limit_inventory_data(data, exact_host_patterns(['@web']))
+        self.assertEqual(limited['all']['hosts'], {})
+
+
+class RunTests(InventoryTestCase):
+    def run_job(self, job: JobTemplate, **data) -> JobExecution:
+        self.use(self.bob, self.team, JOB_PERMS)
+        response = self.client.post(EXECUTIONS, {'job': str(job.id), **data}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        return JobExecution.objects.get(id=response.data['task_id'])
+
+    def write_inventory(self, execution: JobExecution) -> dict:
+        path = os.path.join(self.data_dir, 'hosts.json')
+        execution.inventory.write_to_file(path)
+        from ops.models.job import structure_inventory_file
+        structure_inventory_file(path, execution.target_plan, execution.run_bindings.variables)
+        with open(path) as f:
+            return json.load(f)
+
+    def test_inline_groups_variable_sets_and_parameters(self) -> None:
+        job = self.template(args='echo {{ jms_region }} {{ jms_port }}')
+        job.target_groups = [{'name': 'web', 'assets': [str(self.web.id)], 'nodes': [], 'selector': {},
+                              'vars': {'port': '8080', 'size': 'group'}}]
+        job.target_vars = {'region': 'target'}
+        job.save()
+        job.assets.set([])
+        variable_set = VariableSet.objects.create(
+            name='vs', workspace=self.team, creator=self.alice,
+            variables=[{'name': 'region', 'value': 'vs', 'secret': False},
+                       {'name': 'tier', 'value': 'gold', 'secret': False}])
+        set_template_bindings(job, [variable_set], [])
+        Variable.objects.create(job_template=job, name='Size', var_name='size')  # empty: keeps the group value
+        Variable.objects.create(job_template=job, name='Tier', var_name='tier', default_value='param')
+        publish(job, self.bob)
+        execution = self.run_job(job)
+        self.assertEqual(execution.inventory_vars, {'jms_region': 'target', 'jms_tier': 'gold'})
+        self.assertNotIn('jms_size', execution.extra_vars)
+        self.assertEqual(execution.extra_vars['jms_tier'], 'param')
+        self.assertEqual(execution.rendered_args, 'echo target 8080')
+        data = self.write_inventory(execution)
+        self.assertEqual(list(data['all']['children']['web']['hosts']), ['pool-web'])
+        self.assertEqual(data['all']['children']['web']['vars'], {'jms_port': '8080', 'jms_size': 'group'})
+
+        # Ad hoc commands need one value on every host.
+        job.target_groups = job.target_groups + [
+            {'name': 'db', 'assets': [str(self.db.id)], 'nodes': [], 'selector': {}, 'vars': {'port': '3306'}}]
+        job.save()
+        publish(job, self.bob)
+        execution = self.run_job(job)
+        with self.assertRaisesRegex(ValueError, 'different values'):
+            execution.rendered_args
+
+    def test_templates_use_published_inventory_revisions(self) -> None:
+        inventory = self.inventory({'groups': [{'name': 'web', 'assets': [str(self.web.id)]}]})
+        job = self.template(inventory=inventory)
+        job.assets.set([])
+        publish(job, self.bob)
+        self.assertEqual(job.latest_revision.content['inventory'], str(inventory.id))
+
+        # Unpublished inventory edits are left out of normal runs, used by draft runs.
+        inventory.definition = clean_definition({'groups': [{'name': 'db', 'assets': [str(self.db.id)]}]})
+        inventory.save()
+        self.assertTrue(has_unpublished_changes(inventory))
+        execution = self.run_job(job)
+        self.assertEqual(execution.inventory_revision.version, 1)
+        self.assertEqual([g.name for g in execution.target_plan.groups], ['web'])
+        draft = self.run_job(job, draft=True)
+        self.assertIsNone(draft.inventory_revision)
+        self.assertEqual([g.name for g in draft.target_plan.groups], ['db'])
+
+        publish(inventory, self.alice)
+        execution = self.run_job(job)
+        self.assertEqual(execution.inventory_revision.version, 2)
+        self.assertEqual(execution.target_plan.asset_ids, [self.db.id])
+        # A retry of the source revisions keeps inventory revision 1... of the first run.
+        first = JobExecution.objects.filter(job_template=job, inventory_revision__version=1).first()
+        response = self.client.post(f'{EXECUTIONS}{first.id}/retry/', {'scope': 'all'}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        retry = JobExecution.objects.get(retry_of=first)
+        self.assertEqual(retry.inventory_revision_id, first.inventory_revision_id)
+
+        # Pinned revisions.
+        JobTemplate.objects.filter(id=job.id).update(inventory_revision=1)
+        job.refresh_from_db()
+        publish(job, self.bob)
+        self.assertEqual(self.run_job(job).inventory_revision.version, 1)
+
+    def test_templates_without_groups_keep_their_content_hash(self) -> None:
+        job = self.template()
+        content, _stats = draft_content(job)
+        self.assertNotIn('targets', content)
+        self.assertNotIn('inventory', content)
+        self.assertEqual(content_hash(content), job.latest_revision.content_hash)
+
+
+class APITests(InventoryTestCase):
+    def test_inventory_api_previews_and_deletion(self) -> None:
+        self.use(self.erin, self.team, INVENTORY_PERMS)
+        definition = {'assets': [str(self.secret.id)],
+                      'groups': [{'name': 'prod', 'selector': {'labels': [str(self.prod.id)]}, 'vars': {'tier': 'a'}}]}
+        self.assertEqual(self.client.post(INVENTORIES, {'name': 'x', 'definition': definition},
+                                          format='json').status_code, 403)
+
+        self.use(self.bob, self.team, INVENTORY_PERMS)
+        response = self.client.post(INVENTORIES, {'name': 'prod', 'definition': definition}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        inventory = Inventory.objects.get(id=response.data['id'])
+        self.assertEqual(inventory.workspace, self.team)
+        self.assertEqual(inventory.latest_revision.version, 1)
+        response = self.client.post(INVENTORIES, {'name': 'bad', 'definition': {'groups': [{'name': 'all'}]}},
+                                    format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('groups.0.name', response.data['definition'])
+
+        response = self.client.get(f'{INVENTORIES}{inventory.id}/')
+        self.assertEqual(response.data['refs']['labels'][str(self.prod.id)]['name'], 'env:prod')
+        self.assertEqual(response.data['summary']['groups'], 1)
+
+        self.use(self.erin, self.team, INVENTORY_PERMS)
+        response = self.client.get(f'{INVENTORIES}{inventory.id}/preview/')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual([h['name'] for h in response.data['hosts']], ['pool-web'])
+        self.assertEqual(response.data['hosts'][0]['groups'], ['prod'])
+        self.assertEqual([(h['name'], h['error']) for h in response.data['excluded']], [('pool-secret', POOL_ERROR)])
+        self.assertEqual(response.data['groups'], [{'name': 'prod', 'hosts': 1, 'excluded': 0, 'vars': ['jms_tier']}])
+        # Unsaved definitions need the edit role.
+        response = self.client.post(f'{INVENTORIES}preview/', {'definition': definition}, format='json')
+        self.assertEqual(response.status_code, 403)
+
+        self.use(self.bob, self.team, INVENTORY_PERMS + JOB_PERMS)
+        response = self.client.post(f'{INVENTORIES}preview/', {'definition': definition}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['runnable'], 1)
+
+        # Templates: an inventory or inline targets, of the same workspace.
+        data = {'name': 'ping', 'type': 'adhoc', 'module': 'shell', 'args': 'id', 'runas': 'ops',
+                'runas_policy': 'skip', 'inventory': str(inventory.id), 'assets': [str(self.web.id)], 'is_periodic': False}
+        response = self.client.post(TEMPLATES, data, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('inventory', response.data)
+        data['assets'] = []
+        response = self.client.post(TEMPLATES, data, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        job = JobTemplate.objects.get(id=response.data['id'])
+        self.assertEqual(job.inventory, inventory)
+        self.assertEqual(job.latest_revision.content['inventory'], str(inventory.id))
+        response = self.client.get(f'{TEMPLATES}{job.id}/preview-targets/')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['runnable'], 1)
+
+        personal = Workspace.objects.get_or_create_personal(self.bob)
+        mine = self.inventory({'assets': [str(self.web.id)]}, name='mine', workspace=personal)
+        response = self.client.patch(f'{TEMPLATES}{job.id}/', {'inventory': str(mine.id)}, format='json')
+        self.assertEqual(response.status_code, 400)
+
+        # Inline targets with groups.
+        targets = {'assets': [str(self.db.id)], 'groups': [{'name': 'web', 'assets': [str(self.web.id)]}],
+                   'vars': {'region': 'cn'}}
+        response = self.client.patch(f'{TEMPLATES}{job.id}/', {'inventory': None, 'targets': targets}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        job.refresh_from_db()
+        self.assertIsNone(job.inventory)
+        self.assertEqual(list(job.assets.all()), [self.db])
+        self.assertEqual(job.target_groups[0]['name'], 'web')
+        self.assertEqual(response.data['targets']['vars'], {'region': 'cn'})
+        response = self.client.post(f'{TEMPLATES}preview-targets/', {'targets': targets}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['runnable'], 2)
+        self.assertEqual(response.data['ungrouped'], 1)
+
+        # Bound inventories cannot be deleted.
+        self.client.patch(f'{TEMPLATES}{job.id}/', {'inventory': str(inventory.id), 'targets': {}}, format='json')
+        self.assertEqual(self.client.delete(f'{INVENTORIES}{inventory.id}/').status_code, 400)
+        # Deleting the workspace takes everything with it.
+        self.team.delete()
+        self.assertFalse(Inventory.objects.filter(id=inventory.id).exists())
+
+    def test_revert_draft_restores_definitions(self) -> None:
+        inventory = self.inventory({'assets': [str(self.web.id)]})
+        inventory.definition = clean_definition({'assets': [str(self.db.id)]})
+        inventory.save()
+        revert_draft(inventory, ResourceRevision.objects.get(resource_id=inventory.id, version=1), self.alice)
+        inventory.refresh_from_db()
+        self.assertEqual(inventory.definition['assets'], [str(self.web.id)])
+        self.assertFalse(has_unpublished_changes(inventory))
+
+    def test_quick_runs_have_plain_targets(self) -> None:
+        inventory = self.inventory({'assets': [str(self.web.id)]})
+        self.use(self.bob, self.team, JOB_PERMS)
+        response = self.client.post(TEMPLATES, {
+            'instant': True, 'type': Types.adhoc, 'module': 'shell', 'args': 'id', 'runas': 'ops',
+            'runas_policy': 'skip', 'inventory': str(inventory.id), 'is_periodic': False,
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('targets', response.data)

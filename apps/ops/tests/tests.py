@@ -64,30 +64,26 @@ class CheckUploadPermissionTestCase(SimpleTestCase):
 
 
 class JobExecutionACLTestCase(SimpleTestCase):
-    def test_run_job_merges_direct_assets_and_node_assets(self):
+    def test_run_job_checks_login_acls_on_the_target_assets(self):
+        # Targets (direct assets, node assets, groups) come from the evaluated target plan.
         from ops.api.job import JobTemplateViewSet
 
         direct_asset = Mock(id='direct-asset')
         node_asset = Mock(id='node-asset')
         job = Mock(runas='root', team_workspace=None)
-        job.nodes.all.return_value = ['node-id']
-        job.assets.all.return_value = iter([direct_asset])
+        job.get_target_plan.return_value = Mock(assets=[direct_asset, node_asset])
         view = JobTemplateViewSet()
         view.request = Mock()
         view._parameters = None
         view.check_login_asset_acls = Mock()
 
         with (
-            patch('ops.utils.UserPermAssetUtil') as perm_util,
             patch('ops.api.job.get_request_ip_or_data', return_value='192.0.2.1'),
             patch('ops.api.job.set_task_to_serializer_data'),
             patch('ops.api.job.transaction.on_commit'),
             patch('ops.api.job.run_parameter_definitions', return_value=[]),
             patch('ops.api.job.resolve_run_parameters', return_value=({}, {})),
         ):
-            node_assets = Mock()
-            node_assets.exclude.return_value = [node_asset]
-            perm_util.return_value.get_node_all_assets.return_value = (Mock(), node_assets)
             view.run_job(job, Mock())
 
         view.check_login_asset_acls.assert_called_once_with(

@@ -14,6 +14,8 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils._os import safe_join
 from django.utils.translation import gettext, gettext_lazy as _
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework import mixins
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -43,6 +45,9 @@ from ops.serializers.job import (
 from ops.parameters import SECRET_MASK, ParameterError, resolve_run_parameters
 from ops.run_options import clean_run_options
 from ops.api.revision import RevisionViewSetMixin, revision_rbac_perms
+from ops.api.inventory import PREVIEW_PARAMETERS, preview_in_request_workspace
+from ops.serializers.inventory import TemplateTargetPreviewSerializer
+from ops.targets import TargetError, preview_targets as preview_target_hosts
 from ops.revisions import publish, resolve_run_revisions, revision_job, run_parameter_definitions
 from ops.utils import merge_nodes_and_assets
 from ops.workspace_inventory import WorkspaceInventory, check_workspace_upload_protocols, expand_job_targets
@@ -103,13 +108,19 @@ class LoginAssetACLCheckMixin:
             # role may run them, and user-matched login ACLs do not apply.
             check_workspace_perm(workspace, user, WorkspaceAction.run)
             return
-        assets = merge_nodes_and_assets(job.nodes.all(), list(job.assets.all()), user)
+        try:
+            assets = job.get_target_plan().assets
+        except ValidationError:
+            return  # The run fails on the same error when it builds the inventory.
         self.check_login_asset_acls(user, assets, job.runas, ip)
 
 
 class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkModelViewSet):
     perm_model = JobTemplate
-    rbac_perms = revision_rbac_perms('jobtemplate')
+    rbac_perms = {
+        **revision_rbac_perms('jobtemplate'),
+        'preview_targets': 'ops.view_jobtemplate', 'preview_saved_targets': 'ops.view_jobtemplate',
+    }
     permission_classes = (RBACPermission, WorkspaceResourcePermission)
     serializer_class = JobTemplateSerializer
     filterset_class = JobTemplateFilterSet
@@ -297,6 +308,37 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
                 lambda task_id=str(execution.id): AsyncResult(task_id, app=app).revoke()
             )
         return Response({'cancelled': True})
+
+    @extend_schema(request=TemplateTargetPreviewSerializer, responses=OpenApiTypes.OBJECT)
+    @action(methods=[POST], detail=False, url_path='preview-targets')
+    def preview_targets(self, request, *args, **kwargs):
+        """Preview unsaved targets (editors, while editing): inline targets, or an
+        inventory of the workspace at a revision (`draft`, `latest` or a number)."""
+        serializer = TemplateTargetPreviewSerializer(data=request.data, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        return Response(preview_in_request_workspace(request, serializer.definition(), data))
+
+    @extend_schema(parameters=PREVIEW_PARAMETERS, responses=OpenApiTypes.OBJECT)
+    @action(methods=['get'], detail=True, url_path='preview-targets')
+    def preview_saved_targets(self, request, *args, **kwargs):
+        """The hosts a run of this template would target, by group, and the excluded ones
+        with the reason. `revision`: `draft` (the default), `latest` or a version number."""
+        job = cast(JobTemplate, self.get_object())
+        version = request.query_params.get('revision') or 'draft'
+        if version == 'draft':
+            revisions = resolve_run_revisions(job, draft=True)
+        else:
+            revisions = resolve_run_revisions(job, version=version)
+        run_job = revision_job(job, revisions)
+        try:
+            definition = run_job.get_target_definition()
+        except TargetError as e:
+            raise ValidationError(e.detail)
+        return Response(preview_target_hosts(
+            definition, workspace=job.team_workspace, user=job.creator or cast(User, request.user),
+            account_policy=run_job.runas_policy, account_prefer=run_job.runas, module=run_job.module,
+        ))
 
 
 class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):

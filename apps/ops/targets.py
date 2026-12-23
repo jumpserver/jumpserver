@@ -1,0 +1,646 @@
+"""Targets of job templates and inventories: the definition, its evaluation, and the
+structure it gives the generated Ansible inventory.
+
+A target definition, shared by inventories and the inline targets of job templates::
+
+    {'assets': [id], 'nodes': [id],                     # ungrouped hosts
+     'groups': [{'name': 'web', 'assets': [id], 'nodes': [id],
+                 'selector': {'nodes': [id], 'labels': [id], 'platforms': [id]},
+                 'vars': {'http_port': '8080'}}],
+     'vars': {'ntp_server': '10.0.0.1'}}
+
+Hosts of a group are its assets, the assets under its nodes and the assets its selector
+matches. A selector matches active assets that are under one of its nodes, carry every
+one of its labels and run one of its platforms; criteria left empty do not filter, and
+a selector without criteria matches nothing. Selectors only look at the assets the job
+may use: the asset pool of a team workspace (grants with the execute action), the
+user's permitted assets otherwise. Static assets and nodes are taken as given; hosts the
+job may not use are excluded when the inventory is built, with the reason, as before.
+
+Variables follow the parameter rules (no ansible_ names, the jms_ prefix is added) and
+hold literal text, numbers or booleans. They are not secret: they are part of
+revisions; secrets belong in variable sets or credentials. In the generated inventory
+the bound variable sets and then the global target vars go to `all.vars`, group vars
+to `all.children.<group>.vars`; parameters and credential extra vars stay extra vars.
+So the precedence, lowest first, is: variable sets < global target vars < group vars <
+parameters (defaults < schedule presets < run input). Parameters left empty do not hide
+an inventory value. Being inventory variables, variable sets and target vars rank below
+play vars and the project's group_vars/ files (Ansible's order). A host in several
+groups that set one variable gets the value of the group whose name sorts last.
+
+Ad hoc commands substitute `{{ jms_x }}` before Ansible runs (never Jinja), so a
+variable an ad hoc command uses must have one value on every target host.
+"""
+import re
+import tempfile
+import uuid
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Iterable
+
+from django.contrib.contenttypes.models import ContentType
+from django.utils.translation import gettext as _
+from rest_framework.exceptions import ValidationError
+
+from ops.ansible.utils import escape_jinja2_syntax
+from ops.parameters import prefixed
+
+if TYPE_CHECKING:
+    from assets.models import Asset
+    from users.models import User
+    from workspaces.models import Workspace
+
+__all__ = [
+    'TargetError', 'GROUP_NAME_RE', 'RESERVED_GROUP_NAMES', 'empty_definition', 'clean_definition',
+    'normalize_definition', 'is_empty_definition', 'definition_refs', 'TargetGroup', 'TargetPlan',
+    'evaluate_targets', 'structure_inventory', 'group_names_of_hosts', 'preview_targets', 'definition_var_names',
+]
+
+GROUP_NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,63}$')
+RESERVED_GROUP_NAMES = frozenset({'all', 'ungrouped'})
+MAX_GROUPS = 50
+MAX_REFERENCES = 10000
+MAX_VARS = 200
+VALUE_MAX_LENGTH = 65536
+PREVIEW_MAX_HOSTS = 2000
+SELECTOR_KEYS = ('nodes', 'labels', 'platforms')
+
+
+class TargetError(ValidationError):
+    pass
+
+
+def empty_definition() -> dict:
+    return {'assets': [], 'nodes': [], 'groups': [], 'vars': {}}
+
+
+# ---------------------------------------------------------------- definition
+
+
+def _uuid_list(value: Any, errors: dict, key: str) -> list[str]:
+    if value in (None, ''):
+        return []
+    if not isinstance(value, (list, tuple)):
+        errors[key] = _('Enter a list')
+        return []
+    result = set()
+    for item in value:
+        if isinstance(item, dict):
+            item = item.get('id') or item.get('pk')
+        try:
+            result.add(str(uuid.UUID(str(item))))
+        except (TypeError, ValueError, AttributeError):
+            errors[key] = _('Invalid id: {id}').format(id=item)
+    return sorted(result)
+
+
+def _int_list(value: Any, errors: dict, key: str) -> list[int]:
+    if value in (None, ''):
+        return []
+    if not isinstance(value, (list, tuple)):
+        errors[key] = _('Enter a list')
+        return []
+    result = set()
+    for item in value:
+        if isinstance(item, dict):
+            item = item.get('id') or item.get('pk')
+        try:
+            result.add(int(item))
+        except (TypeError, ValueError):
+            errors[key] = _('Invalid id: {id}').format(id=item)
+    return sorted(result)
+
+
+def _clean_vars(value: Any, errors: dict, key: str) -> dict:
+    """`{name: value}` (or `[{name, value}]`, the variable set format) of literal values."""
+    if value in (None, ''):
+        return {}
+    if isinstance(value, list):
+        pairs = []
+        for item in value:
+            if not isinstance(item, dict):
+                errors[key] = _('Invalid variables')
+                return {}
+            pairs.append((item.get('name'), item.get('value')))
+    elif isinstance(value, dict):
+        pairs = list(value.items())
+    else:
+        errors[key] = _('Invalid variables')
+        return {}
+    if len(pairs) > MAX_VARS:
+        errors[key] = _('Add at most {count} variables').format(count=MAX_VARS)
+        return {}
+    from ops.credentials import BindingError, check_binding_var_name
+    result: dict[str, Any] = {}
+    seen: set[str] = set()
+    problems: dict[str, str] = {}
+    for name, item in pairs:
+        name = str(name or '').strip()
+        try:
+            name = check_binding_var_name(name)
+        except BindingError as e:
+            problems[name or '-'] = str(e)
+            continue
+        if prefixed(name) in seen:
+            problems[name] = _('{name} is set twice').format(name=name)
+            continue
+        seen.add(prefixed(name))
+        if item is None:
+            item = ''
+        if isinstance(item, dict) and 'value' in item:
+            item = item['value']
+        if not isinstance(item, (str, int, float, bool)):
+            problems[name] = _('Enter text')
+            continue
+        if isinstance(item, str) and len(item) > VALUE_MAX_LENGTH:
+            problems[name] = _('The value is longer than {count} characters').format(count=VALUE_MAX_LENGTH)
+            continue
+        result[name] = item
+    if problems:
+        errors[key] = problems
+    return result
+
+
+
+def _clean_selector(value: Any, errors: dict, key: str) -> dict:
+    if value in (None, ''):
+        return {}
+    if not isinstance(value, dict):
+        errors[key] = _('Invalid selector')
+        return {}
+    unknown = set(value) - set(SELECTOR_KEYS)
+    if unknown:
+        errors[key] = _('Unknown selector keys: {keys}').format(keys=', '.join(sorted(str(k) for k in unknown)))
+    selector = {
+        'nodes': _uuid_list(value.get('nodes'), errors, f'{key}.nodes'),
+        'labels': _uuid_list(value.get('labels'), errors, f'{key}.labels'),
+        'platforms': _int_list(value.get('platforms'), errors, f'{key}.platforms'),
+    }
+    return {k: v for k, v in selector.items() if v}
+
+
+def clean_definition(data: Any, *, check_references: bool = True) -> dict:
+    """The normalized definition, or TargetError with errors by path (`groups.0.name`).
+    With `check_references`, referenced assets, nodes, labels and platforms must exist
+    (in the current organization)."""
+    if data in (None, ''):
+        data = {}
+    if not isinstance(data, dict):
+        raise TargetError({'targets': _('Invalid targets')})
+    errors: dict[str, Any] = {}
+    unknown = set(data) - {'assets', 'nodes', 'groups', 'vars'}
+    if unknown:
+        errors['targets'] = _('Unknown keys: {keys}').format(keys=', '.join(sorted(str(k) for k in unknown)))
+    definition = {
+        'assets': _uuid_list(data.get('assets'), errors, 'assets'),
+        'nodes': _uuid_list(data.get('nodes'), errors, 'nodes'),
+        'groups': [],
+        'vars': _clean_vars(data.get('vars'), errors, 'vars'),
+    }
+    groups = data.get('groups') or []
+    if not isinstance(groups, list):
+        errors['groups'] = _('Enter a list')
+        groups = []
+    if len(groups) > MAX_GROUPS:
+        errors['groups'] = _('Add at most {count} groups').format(count=MAX_GROUPS)
+        groups = []
+    names: set[str] = set()
+    for i, group in enumerate(groups):
+        path = f'groups.{i}'
+        if not isinstance(group, dict):
+            errors[path] = _('Invalid group')
+            continue
+        unknown = set(group) - {'name', 'assets', 'nodes', 'selector', 'vars'}
+        if unknown:
+            errors[path] = _('Unknown keys: {keys}').format(keys=', '.join(sorted(str(k) for k in unknown)))
+        name = str(group.get('name') or '').strip()
+        if not GROUP_NAME_RE.match(name):
+            errors[f'{path}.name'] = _(
+                'Use letters, digits and underscores, starting with a letter or underscore (at most 64)')
+        elif name.lower() in RESERVED_GROUP_NAMES:
+            errors[f'{path}.name'] = _('{name} is a group of Ansible').format(name=name)
+        elif name in names:
+            errors[f'{path}.name'] = _('{name} is used twice').format(name=name)
+        names.add(name)
+        definition['groups'].append({
+            'name': name,
+            'assets': _uuid_list(group.get('assets'), errors, f'{path}.assets'),
+            'nodes': _uuid_list(group.get('nodes'), errors, f'{path}.nodes'),
+            'selector': _clean_selector(group.get('selector'), errors, f'{path}.selector'),
+            'vars': _clean_vars(group.get('vars'), errors, f'{path}.vars'),
+        })
+    if errors:
+        raise TargetError(errors)
+    refs = _collect_ids(definition)
+    if sum(len(v) for v in refs.values()) > MAX_REFERENCES:
+        raise TargetError({'targets': _('Reference at most {count} assets, nodes, labels and platforms').format(
+            count=MAX_REFERENCES)})
+    if check_references:
+        missing = _missing_references(refs)
+        if missing:
+            labels = {
+                'assets': _('Assets'), 'nodes': _('Nodes'), 'labels': _('Tags'), 'platforms': _('Platforms'),
+            }
+            raise TargetError({'targets': '; '.join(
+                _('{kind} not found: {ids}').format(kind=labels[kind], ids=', '.join(str(i) for i in ids[:10]))
+                for kind, ids in missing.items()
+            )})
+    return definition
+
+
+def normalize_definition(data: Any) -> dict:
+    """A stored definition in the normalized form, dropping what is invalid (stored data
+    was validated when saved; this only guards against hand edits)."""
+    try:
+        return clean_definition(data, check_references=False)
+    except ValidationError:
+        if not isinstance(data, dict):
+            return empty_definition()
+        result = empty_definition()
+        for key in ('assets', 'nodes'):
+            result[key] = _uuid_list(data.get(key), {}, key)
+        result['vars'] = _clean_vars(data.get('vars'), {}, 'vars')
+        for group in data.get('groups') or []:
+            if not isinstance(group, dict) or not GROUP_NAME_RE.match(str(group.get('name') or '')):
+                continue
+            if str(group['name']).lower() in RESERVED_GROUP_NAMES:
+                continue
+            if any(g['name'] == group['name'] for g in result['groups']):
+                continue
+            result['groups'].append({
+                'name': str(group['name']),
+                'assets': _uuid_list(group.get('assets'), {}, 'assets'),
+                'nodes': _uuid_list(group.get('nodes'), {}, 'nodes'),
+                'selector': _clean_selector(group.get('selector'), {}, 'selector'),
+                'vars': _clean_vars(group.get('vars'), {}, 'vars'),
+            })
+        return result
+
+
+def is_empty_definition(definition: dict | None) -> bool:
+    definition = definition or {}
+    return not any(definition.get(key) for key in ('assets', 'nodes', 'groups', 'vars'))
+
+
+def definition_var_names(definition: dict | None) -> set[str]:
+    """Prefixed names of every variable a definition sets (global and group vars)."""
+    definition = definition or {}
+    names = {prefixed(name) for name in (definition.get('vars') or {})}
+    for group in definition.get('groups') or []:
+        names.update(prefixed(name) for name in (group.get('vars') or {}))
+    return names
+
+
+def _collect_ids(definition: dict) -> dict[str, list]:
+    assets = set(definition.get('assets') or [])
+    nodes = set(definition.get('nodes') or [])
+    labels: set[str] = set()
+    platforms: set[int] = set()
+    for group in definition.get('groups') or []:
+        assets.update(group.get('assets') or [])
+        nodes.update(group.get('nodes') or [])
+        selector = group.get('selector') or {}
+        nodes.update(selector.get('nodes') or [])
+        labels.update(selector.get('labels') or [])
+        platforms.update(selector.get('platforms') or [])
+    return {
+        'assets': sorted(assets), 'nodes': sorted(nodes), 'labels': sorted(labels), 'platforms': sorted(platforms),
+    }
+
+
+def _found_ids(refs: dict[str, list]) -> dict[str, dict]:
+    from assets.models import Asset, Node, Platform
+    from labels.models import Label
+    found: dict[str, dict] = {'assets': {}, 'nodes': {}, 'labels': {}, 'platforms': {}}
+    if refs['assets']:
+        for pk, name, address in Asset.objects.filter(id__in=refs['assets']).values_list('id', 'name', 'address'):
+            found['assets'][str(pk)] = {'id': str(pk), 'name': name, 'address': address}
+    if refs['nodes']:
+        for node in Node.objects.filter(id__in=refs['nodes']):
+            found['nodes'][str(node.id)] = {'id': str(node.id), 'name': node.full_value}
+    if refs['labels']:
+        for pk, name, value in Label.objects.filter(id__in=refs['labels']).values_list('id', 'name', 'value'):
+            found['labels'][str(pk)] = {'id': str(pk), 'name': f'{name}:{value}'}
+    if refs['platforms']:
+        for pk, name in Platform.objects.filter(id__in=refs['platforms']).values_list('id', 'name'):
+            found['platforms'][str(pk)] = {'id': pk, 'name': name}
+    return found
+
+
+def _missing_references(refs: dict[str, list]) -> dict[str, list]:
+    found = _found_ids(refs)
+    missing = {}
+    for kind, ids in refs.items():
+        absent = [i for i in ids if str(i) not in found[kind]]
+        if absent:
+            missing[kind] = absent
+    return missing
+
+
+def definition_refs(definition: dict | None) -> dict[str, dict]:
+    """Names of what a definition references, by kind and id (for display); ids that no
+    longer exist are left out."""
+    return _found_ids(_collect_ids(normalize_definition(definition)))
+
+
+# ---------------------------------------------------------------- evaluation
+
+
+@dataclass
+class TargetGroup:
+    name: str
+    asset_ids: list[uuid.UUID] = field(default_factory=list)
+    vars: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class TargetPlan:
+    """What a definition selects: the assets to build hosts for (ungrouped and grouped,
+    each once), the groups with their assets, and the prefixed variables."""
+    asset_ids: list[uuid.UUID] = field(default_factory=list)
+    groups: list[TargetGroup] = field(default_factory=list)
+    vars: dict[str, Any] = field(default_factory=dict)
+    missing: dict[str, list] = field(default_factory=dict)
+
+    @property
+    def assets(self) -> list['Asset']:
+        from assets.models import Asset
+        by_id = {asset.id: asset for asset in Asset.objects.filter(id__in=self.asset_ids)}
+        return [by_id[pk] for pk in self.asset_ids if pk in by_id]
+
+    @property
+    def var_names(self) -> set[str]:
+        names = set(self.vars)
+        for group in self.groups:
+            names.update(group.vars)
+        return names
+
+    @property
+    def group_var_names(self) -> set[str]:
+        return {name for group in self.groups for name in group.vars}
+
+    def groups_of(self, asset_id: Any) -> list[str]:
+        return [group.name for group in self.groups if asset_id in group.asset_ids]
+
+    def host_vars(self, asset_id: Any, base: dict | None = None) -> dict[str, Any]:
+        """The inventory variables a host gets: `base` (variable sets), the global target
+        vars, then its groups' vars by group name (Ansible merges sibling groups so)."""
+        values = dict(base or {})
+        values.update(self.vars)
+        for group in sorted(self.groups, key=lambda g: g.name):
+            if asset_id in group.asset_ids:
+                values.update(group.vars)
+        return values
+
+    def conflicts(self) -> list[dict]:
+        """Variables that several groups of one host set to different values."""
+        result: dict[tuple[str, tuple[str, ...]], set] = {}
+        for asset_id in self.asset_ids:
+            groups = [g for g in self.groups if asset_id in g.asset_ids]
+            if len(groups) < 2:
+                continue
+            for name in {n for g in groups for n in g.vars}:
+                setters = [g for g in groups if name in g.vars]
+                if len({repr(g.vars[name]) for g in setters}) > 1:
+                    key = (name, tuple(sorted(g.name for g in setters)))
+                    result.setdefault(key, set()).add(asset_id)
+        return [
+            {'var': name, 'groups': list(groups), 'winner': max(groups), 'hosts': len(assets)}
+            for (name, groups), assets in sorted(result.items())
+        ]
+
+
+def _prefixed_vars(values: dict | None) -> dict[str, Any]:
+    return {prefixed(name): value for name, value in (values or {}).items()}
+
+
+class _Scope:
+    """The assets a job may use, for selectors, and node expansion."""
+
+    def __init__(self, workspace: 'Workspace | None', user: 'User | None'):
+        self.workspace = workspace
+        self.user = user
+        self._pool: set | None = None
+
+    def pool_ids(self) -> set:
+        if self._pool is None:
+            from workspaces.asset_pool import get_workspace_asset_accounts
+            from workspaces.const import WorkspaceAssetAction
+            assert self.workspace is not None
+            self._pool = set(get_workspace_asset_accounts(self.workspace, WorkspaceAssetAction.execute))
+        return self._pool
+
+    def candidates(self):
+        from assets.models import Asset
+        if self.workspace is not None:
+            return Asset.objects.filter(id__in=list(self.pool_ids()))
+        if self.user is None:
+            return Asset.objects.none()
+        from perms.utils import UserPermAssetUtil
+        return UserPermAssetUtil(self.user).get_all_assets()
+
+    def node_assets(self, nodes: list) -> list[uuid.UUID]:
+        """Assets under the nodes: all of them in team workspaces (those outside the pool
+        are excluded with the reason), the permitted ones otherwise."""
+        if not nodes:
+            return []
+        if self.workspace is not None:
+            from assets.models import Node
+            return list(Node.get_nodes_all_assets(*nodes).values_list('id', flat=True))
+        from ops.utils import merge_nodes_and_assets
+        return [asset.id for asset in merge_nodes_and_assets(list(nodes), [], self.user)]
+
+
+def _label_asset_ids(label_ids: list[str]) -> set[uuid.UUID] | None:
+    from assets.models import Asset
+    from labels.models import LabeledResource
+    content_type = ContentType.objects.get_for_model(Asset)
+    result: set[uuid.UUID] | None = None
+    for label_id in label_ids:
+        ids = set()
+        for res_id in LabeledResource.objects.filter(label_id=label_id, res_type=content_type) \
+                .values_list('res_id', flat=True):
+            try:
+                ids.add(uuid.UUID(str(res_id)))
+            except ValueError:
+                continue
+        result = ids if result is None else result & ids
+    return result
+
+
+def evaluate_targets(definition: dict | None, *, workspace: 'Workspace | None', user: 'User | None') -> TargetPlan:
+    """Evaluate a definition: `workspace` is the team workspace whose asset pool the job
+    uses, if any; otherwise selectors and nodes use the permissions of `user`."""
+    from assets.models import Asset, Node
+    definition = normalize_definition(definition)
+    refs = _collect_ids(definition)
+    scope = _Scope(workspace, user)
+    nodes = {str(n.id): n for n in Node.objects.filter(id__in=refs['nodes'])} if refs['nodes'] else {}
+    known_assets = set(
+        str(pk) for pk in Asset.objects.filter(id__in=refs['assets']).values_list('id', flat=True)
+    ) if refs['assets'] else set()
+    plan = TargetPlan(vars=_prefixed_vars(definition['vars']))
+    missing_assets = [pk for pk in refs['assets'] if pk not in known_assets]
+    missing_nodes = [pk for pk in refs['nodes'] if pk not in nodes]
+    if missing_assets:
+        plan.missing['assets'] = missing_assets
+    if missing_nodes:
+        plan.missing['nodes'] = missing_nodes
+    seen: set[uuid.UUID] = set()
+
+    def add(ids: Iterable[uuid.UUID]) -> list[uuid.UUID]:
+        members = []
+        for pk in ids:
+            if pk in members:
+                continue
+            members.append(pk)
+            if pk not in seen:
+                seen.add(pk)
+                plan.asset_ids.append(pk)
+        return members
+
+    def static(asset_ids: list[str], node_ids: list[str]) -> list[uuid.UUID]:
+        ids = [uuid.UUID(pk) for pk in asset_ids if pk in known_assets]
+        ids += scope.node_assets([nodes[pk] for pk in node_ids if pk in nodes])
+        return ids
+
+    add(static(definition['assets'], definition['nodes']))
+    for group in definition['groups']:
+        ids = static(group['assets'], group['nodes'])
+        selector = group.get('selector') or {}
+        if any(selector.get(key) for key in SELECTOR_KEYS):
+            queryset = scope.candidates().filter(is_active=True)
+            selected_nodes = [nodes[pk] for pk in selector.get('nodes') or [] if pk in nodes]
+            if selector.get('nodes'):
+                if not selected_nodes:
+                    queryset = queryset.none()
+                else:
+                    queryset = queryset.filter(
+                        id__in=Node.get_nodes_all_assets(*selected_nodes).values_list('id', flat=True))
+            if selector.get('platforms'):
+                queryset = queryset.filter(platform_id__in=selector['platforms'])
+            matched = list(queryset.order_by('name').values_list('id', flat=True).distinct())
+            if selector.get('labels'):
+                labelled = _label_asset_ids(selector['labels']) or set()
+                matched = [pk for pk in matched if pk in labelled]
+            ids += matched
+        plan.groups.append(TargetGroup(name=group['name'], asset_ids=add(ids), vars=_prefixed_vars(group['vars'])))
+    return plan
+
+
+# ---------------------------------------------------------------- inventory structure
+
+
+def structure_inventory(data: dict, plan: TargetPlan | None, base_vars: dict | None = None) -> dict:
+    """Add the groups (`all.children`) and variables (`all.vars`: `base_vars`, i.e. the
+    variable sets, then the global target vars) to a generated JSON inventory. Values
+    are escaped so Ansible keeps them literal."""
+    root = data.setdefault('all', {})
+    hosts = root.get('hosts') or {}
+    all_vars = dict(base_vars or {})
+    if plan is not None:
+        all_vars.update(plan.vars)
+    if all_vars:
+        root['vars'] = escape_jinja2_syntax(all_vars)
+    if plan is None or not plan.groups:
+        return data
+    names_by_asset: dict[str, list[str]] = {}
+    for name, host in hosts.items():
+        jms_asset = host.get('jms_asset') if isinstance(host, dict) else None
+        if isinstance(jms_asset, dict) and jms_asset.get('id'):
+            names_by_asset.setdefault(str(jms_asset['id']), []).append(name)
+    children = {}
+    for group in plan.groups:
+        members: dict[str, dict] = {}
+        for asset_id in group.asset_ids:
+            for name in names_by_asset.get(str(asset_id), []):
+                members[name] = {}
+        child: dict[str, Any] = {'hosts': members}
+        if group.vars:
+            child['vars'] = escape_jinja2_syntax(group.vars)
+        children[group.name] = child
+    root['children'] = children
+    return data
+
+
+def group_names_of_hosts(data: dict) -> dict[str, list[str]]:
+    """{host name: [group names]} of a JSON inventory with `all.children`."""
+    result: dict[str, list[str]] = {}
+    children = (data.get('all') or {}).get('children') or {}
+    for group, child in children.items():
+        for host in (child or {}).get('hosts') or {}:
+            result.setdefault(host, []).append(group)
+    return result
+
+
+# ---------------------------------------------------------------- preview
+
+
+def preview_targets(
+        definition: dict | None, *, workspace: 'Workspace | None', user: 'User | None',
+        account_policy: str = 'privileged_first', account_prefer: str = 'root,Administrator',
+        module: str | None = None,
+) -> dict:
+    """What a run would target: hosts with their groups, and the excluded ones with the
+    reason (outside the asset pool or permissions, no account, Ansible disabled...)."""
+    from ops.models.job import JMSPermedInventory
+    module = module or 'shell'
+    plan = evaluate_targets(definition, workspace=workspace, user=user)
+    assets = plan.assets
+    if workspace is not None:
+        from ops.workspace_inventory import WorkspaceInventory
+        inventory: Any = WorkspaceInventory(
+            workspace, assets, [], account_policy, account_prefer, module=module,
+        )
+    else:
+        inventory = JMSPermedInventory(assets, [], account_policy, account_prefer, module=module, user=user)
+    with tempfile.TemporaryDirectory(prefix='jms-targets-') as tmp:
+        classified = inventory.get_classified_hosts(tmp)
+    active = {str(asset.id) for asset in inventory.assets}
+    hosts, excluded = [], []
+    for item in classified.get('runnable', []):
+        asset_id = item.get('id')
+        hosts.append({
+            'name': item.get('name'), 'asset_id': str(asset_id) if asset_id else None,
+            'address': item.get('ip', ''), 'groups': plan.groups_of(_as_uuid(asset_id)),
+        })
+    for item in classified.get('error', []):
+        asset_id = item.get('id')
+        excluded.append({
+            'name': item.get('name'), 'asset_id': str(asset_id) if asset_id else None,
+            'error': str(item.get('error') or ''), 'groups': plan.groups_of(_as_uuid(asset_id)),
+        })
+    by_id = {asset.id: asset for asset in assets}
+    for pk in plan.asset_ids:
+        if str(pk) not in active and pk in by_id:
+            asset = by_id[pk]
+            excluded.append({
+                'name': asset.name, 'asset_id': str(pk), 'error': _('The asset is inactive'),
+                'groups': plan.groups_of(pk),
+            })
+    groups = [{
+        'name': group.name,
+        'hosts': sum(1 for h in hosts if group.name in h['groups']),
+        'excluded': sum(1 for h in excluded if group.name in h['groups']),
+        'vars': sorted(group.vars),
+    } for group in plan.groups]
+    ungrouped = sum(1 for h in hosts if not h['groups'])
+    return {
+        'total': len(hosts) + len(excluded),
+        'runnable': len(hosts),
+        'excluded_count': len(excluded),
+        'ungrouped': ungrouped,
+        'hosts': hosts[:PREVIEW_MAX_HOSTS],
+        'excluded': excluded[:PREVIEW_MAX_HOSTS],
+        'truncated': len(hosts) > PREVIEW_MAX_HOSTS or len(excluded) > PREVIEW_MAX_HOSTS,
+        'groups': groups,
+        'vars': sorted(plan.vars),
+        'conflicts': plan.conflicts(),
+        'missing': plan.missing,
+    }
+
+
+def _as_uuid(value: Any) -> Any:
+    try:
+        return uuid.UUID(str(value))
+    except (TypeError, ValueError):
+        return value

@@ -200,7 +200,9 @@ def inventory_host_map(data: dict) -> dict[str, dict]:
 
 
 def exact_host_patterns(hosts: list[str]) -> list[str]:
-    """Limit patterns that match exactly these host names (``*``, ``?`` and ``[`` escaped)."""
+    """Limit patterns that match exactly these host names (``*``, ``?`` and ``[`` escaped,
+    and a leading ``@``, which would match groups)."""
     def escape(name: str) -> str:
-        return ''.join(f'[{char}]' if char in '*?[' else char for char in name)
+        escaped = ''.join(f'[{char}]' if char in '*?[' else char for char in name)
+        return '[@]' + escaped[1:] if escaped.startswith('@') else escaped
     return [escape(host) for host in hosts]

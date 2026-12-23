@@ -10,3 +10,4 @@ from .job import *
 from .variable import *
 from .library import *
 from .credential import *
+from .inventory import *

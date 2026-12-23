@@ -6,11 +6,12 @@ extra var. Vault credentials always become the vault password file of the run. A
 variable set is an ordered list of literal variables, some of them secret.
 
 Precedence of run variables, lowest first: variable sets (in their order, later wins),
-target group vars (inventories, not yet), template and inherited parameter defaults,
-schedule presets, run input. Parameters left empty do not hide a variable set value.
-Credential extra vars sit outside that order: they may not share a name with a
-parameter, a variable set variable or another credential (checked when a template is
-saved and again when a run starts).
+global target vars, target group vars, template and inherited parameter defaults,
+schedule presets, run input. Variable sets and target vars are inventory variables, the
+others extra vars (see ops.targets). Parameters left empty do not hide an inventory
+value. Credential extra vars sit outside that order: they may not share a name with a
+parameter, a variable set variable, a target variable or another credential (checked
+when a template is saved and again when a run starts).
 
 Files go to `<private_dir>/credentials/` (0700, files 0600) and are removed when the
 run ends. Their paths are relative to the run's working directory, which is the
@@ -453,12 +454,14 @@ class RunBindings:
             'credentials': [{'id': str(c.id), 'name': c.name, 'kind': c.kind} for c in self.credentials],
         }
 
-    def merge_extra_vars(self, parameters: dict) -> dict:
-        """Run variables: variable sets, then parameters (empty ones keep a variable set
-        value), then credential extra vars."""
-        merged = dict(self.variables)
+    def merge_extra_vars(self, parameters: dict, inventory_names: Iterable[str] = ()) -> dict:
+        """The extra vars of a run: parameters, then credential extra vars. Variable set
+        values go to the inventory (ops.targets), so parameters left empty are dropped
+        when the inventory sets that name, instead of hiding its value."""
+        provided = set(self.variables) | set(inventory_names)
+        merged = {}
         for key, value in parameters.items():
-            if key in merged and is_empty(value):
+            if key in provided and is_empty(value):
                 continue
             merged[key] = value
         merged.update(self.extra_vars)
@@ -506,7 +509,7 @@ def _fetch_in_order(model: type, ids: list[str], label: str) -> list:
 
 def resolve_bindings(
         variable_set_ids: list[str], credential_ids: list[str], *, workspace_id: Any, job_type: str,
-        parameter_names: Iterable[str] = (),
+        parameter_names: Iterable[str] = (), target_var_names: Iterable[str] = (),
 ) -> RunBindings:
     """Read the current values of the bound resources and plan their injection."""
     bindings = RunBindings()
@@ -531,7 +534,7 @@ def resolve_bindings(
 
     # Files are relative to the working directory of the run (see the module doc).
     prefix = f'{CREDENTIALS_DIR}/' if job_type == Types.adhoc else f'../{CREDENTIALS_DIR}/'
-    taken = set(parameter_names) | set(bindings.variables)
+    taken = set(parameter_names) | set(bindings.variables) | set(target_var_names)
     owners: dict[str, str] = {}
     vaults: list[tuple[str, str]] = []
     for credential in bindings.credentials:
@@ -571,8 +574,9 @@ def resolve_bindings(
                             a=owners[key], b=credential.name, name=key))
                     if key in taken:
                         raise BindingError(_(
-                            'The extra var {name} of credential {credential} is also a parameter or a variable '
-                            'set variable; rename one of them').format(name=key, credential=credential.name))
+                            'The extra var {name} of credential {credential} is also a parameter, a variable '
+                            'set variable or a target variable; rename one of them').format(
+                            name=key, credential=credential.name))
                     owners[key] = credential.name
                     bindings.extra_vars[key] = value
 
@@ -589,7 +593,8 @@ def resolve_bindings(
 
 
 def check_template_bindings(workspace_id: Any, job_type: str, variable_sets: list[VariableSet],
-                            credentials: list[Credential], parameter_names: Iterable[str]) -> None:
+                            credentials: list[Credential], parameter_names: Iterable[str],
+                            target_var_names: Iterable[str] = ()) -> None:
     """Checks when a template is saved: the resources are in its workspace, and the
     credentials' extra vars clash with nothing."""
     errors: dict[str, str] = {}
@@ -605,7 +610,7 @@ def check_template_bindings(workspace_id: Any, job_type: str, variable_sets: lis
         raise BindingError(errors)
     if job_type == Types.upload_file and (variable_sets or credentials):
         raise BindingError({'credentials': _('File transfers cannot use credentials or variable sets')})
-    taken = {prefixed(n) for n in parameter_names}
+    taken = {prefixed(n) for n in parameter_names} | {prefixed(n) for n in target_var_names}
     for variable_set in variable_sets:
         taken.update(prefixed(item.get('name', '')) for item in variable_set.variables or [] if item.get('name'))
     seen: dict[str, str] = {}
@@ -619,8 +624,8 @@ def check_template_bindings(workspace_id: Any, job_type: str, variable_sets: lis
         for key in extra_var_names(credential):
             if key in taken:
                 raise BindingError({'credentials': _(
-                    'The extra var {name} of credential {credential} is also a parameter or a variable set '
-                    'variable; rename one of them').format(name=key, credential=credential.name)})
+                    'The extra var {name} of credential {credential} is also a parameter, a variable set '
+                    'variable or a target variable; rename one of them').format(name=key, credential=credential.name)})
             if key in seen:
                 raise BindingError({'credentials': _('Credentials {a} and {b} both set {name}').format(
                     a=seen[key], b=credential.name, name=key)})
@@ -651,7 +656,11 @@ def resolve_execution_bindings(execution: 'JobExecution') -> RunBindings:
     else:
         variable_set_ids, credential_ids = binding_ids(job)
     parameters = execution.parameters if isinstance(execution.parameters, dict) else {}
+    try:
+        target_var_names = execution.target_plan.var_names
+    except Exception:  # The run fails on the same error when it builds the inventory.
+        target_var_names = set()
     return resolve_bindings(
         variable_set_ids, credential_ids, workspace_id=job.workspace_id, job_type=execution.current_job.type,
-        parameter_names=parameters.keys(),
+        parameter_names=parameters.keys(), target_var_names=target_var_names,
     )

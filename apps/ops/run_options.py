@@ -25,6 +25,9 @@ MAX_LIMIT_PATTERNS = 1000
 # Ansible tag names; commas separate tags on the command line, so they are refused.
 TAG_PATTERN = r'^[\w.\-]{1,64}$'
 
+# Limit patterns starting with this match target groups instead of hosts.
+GROUP_PATTERN_PREFIX = '@'
+
 PLAYBOOK_ONLY_OPTIONS = ('tags', 'skip_tags')
 RUN_OPTION_KEYS = ('forks', 'check', 'diff', 'tags', 'skip_tags', 'limit', 'verbosity')
 # Job types that run Ansible with these options; file uploads have none.
@@ -56,7 +59,8 @@ class RunOptionsSerializer(serializers.Serializer):
     limit = serializers.ListField(
         label=_('Limit hosts'), required=False, max_length=MAX_LIMIT_PATTERNS,
         child=serializers.CharField(max_length=255, allow_blank=True),
-        help_text=_('Only run on the job hosts whose name or address matches; * and ? are wildcards'),
+        help_text=_('Only run on the job hosts whose name or address matches, or on target groups (@web); '
+                    '* and ? are wildcards'),
     )
     verbosity = serializers.IntegerField(
         label=_('Verbosity'), min_value=0, max_value=MAX_VERBOSITY, required=False,
@@ -118,25 +122,45 @@ def runner_kwargs(options: dict | None, job_type: str) -> dict[str, Any]:
     return kwargs
 
 
-def host_matches_limit(name: str, host: dict, patterns: list[str]) -> bool:
+def host_matches_limit(name: str, host: dict, patterns: list[str], groups: list[str] | None = None) -> bool:
+    """Patterns match the host name, asset name or address; `@<pattern>` matches the
+    target groups of the host (see ops.targets)."""
     jms_asset = host.get('jms_asset')
     asset = jms_asset if isinstance(jms_asset, dict) else {}
     candidates = [name, asset.get('name'), asset.get('address'), host.get('ansible_host')]
     values = [str(value).lower() for value in candidates if value]
-    return any(fnmatch.fnmatchcase(value, pattern.lower()) for pattern in patterns for value in values)
+    group_values = [str(group).lower() for group in groups or []]
+    for pattern in patterns:
+        if pattern.startswith(GROUP_PATTERN_PREFIX):
+            pattern = pattern[len(GROUP_PATTERN_PREFIX):].lower()
+            if any(fnmatch.fnmatchcase(value, pattern) for value in group_values):
+                return True
+        elif any(fnmatch.fnmatchcase(value, pattern.lower()) for value in values):
+            return True
+    return False
 
 
 def limit_inventory_data(data: dict, patterns: list[str]) -> tuple[dict, list[str]]:
-    """The inventory without the hosts no pattern matches, and the names it dropped."""
-    hosts = data.get('all', {}).get('hosts', {}) or {}
+    """The inventory without the hosts no pattern matches (also left out of the groups),
+    and the names it dropped."""
+    from ops.targets import group_names_of_hosts
+    root = data.get('all', {})
+    hosts = root.get('hosts', {}) or {}
+    groups = group_names_of_hosts(data)
     kept, dropped = {}, []
     for name, host in hosts.items():
-        if host_matches_limit(name, host or {}, patterns):
+        if host_matches_limit(name, host or {}, patterns, groups.get(name)):
             kept[name] = host
         else:
             dropped.append(name)
     limited = dict(data)
-    limited['all'] = {**data.get('all', {}), 'hosts': kept}
+    limited['all'] = {**root, 'hosts': kept}
+    children = root.get('children')
+    if isinstance(children, dict):
+        limited['all']['children'] = {
+            group: {**child, 'hosts': {h: v for h, v in (child.get('hosts') or {}).items() if h in kept}}
+            for group, child in children.items()
+        }
     return limited, dropped
 
 

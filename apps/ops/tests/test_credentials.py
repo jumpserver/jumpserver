@@ -20,6 +20,7 @@ from ops.library import publish_library_item
 from ops.models import Credential, JobExecution, JobTemplate, Script, Variable, VariableSet
 from ops.parameters import SECRET_MASK, SecretMasker
 from ops.revisions import has_unpublished_changes, publish, revert_draft
+from ops.targets import structure_inventory
 from ops.tests.test_workspace_scope import ADHOC_PERMS, JOB_PERMS, WorkspaceScopeTestCase
 from workspaces.models import Workspace
 
@@ -324,18 +325,22 @@ class PrecedenceTests(CredentialTestCase):
         response = self.client.post(EXECUTIONS, {'job': str(job.id), 'parameters': {'size': 'large'}}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         execution = JobExecution.objects.get(id=response.data['task_id'])
-        extra_vars = execution.extra_vars
-        self.assertEqual(extra_vars['jms_region'], 'us')       # later variable set wins
+        # Variable sets are inventory variables (all.vars), parameters extra vars.
+        extra_vars, inventory_vars = execution.extra_vars, execution.inventory_vars
+        self.assertEqual(inventory_vars['jms_region'], 'us')   # later variable set wins
+        self.assertNotIn('jms_region', extra_vars)
         self.assertEqual(extra_vars['jms_tier'], 'default')    # parameter default beats variable sets
         self.assertEqual(extra_vars['jms_size'], 'large')      # run input beats defaults
-        self.assertEqual(extra_vars['jms_zone'], 'a')          # an empty parameter keeps the set's value
+        self.assertNotIn('jms_zone', extra_vars)                # an empty parameter keeps the set's value
+        self.assertEqual(inventory_vars['jms_zone'], 'a')
         self.assertEqual(extra_vars['jms_api_token'], 'tok-secret-1')
         self.assertEqual(execution.rendered_args, 'echo us')
         # Values stay literal.
         VariableSet.objects.filter(id=second.id).update(
             variables=[{'name': 'region', 'value': "{{ lookup('pipe','id') }}", 'secret': False}])
         execution = JobExecution.objects.get(id=execution.id)
-        self.assertNotIn('{{ lookup', execution.runner_extra_vars['jms_region'])
+        data = structure_inventory({'all': {'hosts': {}}}, execution.target_plan, execution.run_bindings.variables)
+        self.assertNotIn('{{ lookup', data['all']['vars']['jms_region'])
 
         # The snapshot names what was used, never values; retries read current values.
         execution.record_bindings()
@@ -354,10 +359,10 @@ class PrecedenceTests(CredentialTestCase):
         response = self.client.post(EXECUTIONS, {'job': str(job.id), 'draft': True}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         execution = JobExecution.objects.get(id=response.data['task_id'])
-        self.assertEqual(execution.extra_vars['jms_region'], 'eu')
+        self.assertEqual(execution.inventory_vars['jms_region'], 'eu')
         # The published revision has no bindings.
         response = self.client.post(EXECUTIONS, {'job': str(job.id)}, format='json')
-        self.assertNotIn('jms_region', JobExecution.objects.get(id=response.data['task_id']).extra_vars)
+        self.assertNotIn('jms_region', JobExecution.objects.get(id=response.data['task_id']).inventory_vars)
 
 
 class InjectionTests(CredentialTestCase):

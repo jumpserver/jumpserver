@@ -1,4 +1,4 @@
-"""Drafts and published revisions of scripts, projects and job templates.
+"""Drafts and published revisions of scripts, projects, inventories and job templates.
 
 A resource's own fields, its Variable rows and (for projects) its working directory
 are the draft. Publishing freezes the draft into an immutable `ResourceRevision`;
@@ -23,7 +23,9 @@ from django.utils.translation import gettext, gettext_lazy as _
 from rest_framework.exceptions import ValidationError
 
 from ops.const import FieldType, RevisionResourceType, Types
-from ops.models import Credential, JobTemplate, Project, ResourceRevision, Script, Variable, VariableSet
+from ops.models import (
+    Credential, Inventory, JobTemplate, Project, ResourceRevision, Script, Variable, VariableSet,
+)
 from ops.models.revision import project_revision_dir
 from ops.credentials import binding_ids, set_template_bindings
 
@@ -33,7 +35,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     'PARAMETER_FIELDS', 'parameter_definitions', 'ParameterDefinition', 'content_hash',
-    'script_content', 'project_content', 'job_template_content', 'draft_content',
+    'script_content', 'project_content', 'job_template_content', 'inventory_content', 'draft_content',
     'has_unpublished_changes', 'publish', 'revert_draft', 'get_revision', 'diff_revisions',
     'resolve_run_revisions', 'revision_job', 'execution_job', 'run_parameter_definitions',
     'execution_parameter_definitions', 'merge_parameter_definitions', 'snapshot_project_files', 'project_view',
@@ -172,6 +174,19 @@ def project_content(project: Any, variables: Iterable[Any], work_dir: str,
     return content, stats
 
 
+def inventory_content(inventory: Any) -> dict:
+    from ops.targets import normalize_definition
+    content: dict[str, Any] = dict(normalize_definition(inventory.definition))
+    content['comment'] = inventory.comment or ''
+    return content
+
+
+def inventory_definition(content: dict | None) -> dict:
+    """The target definition in the content of an inventory revision."""
+    content = content or {}
+    return {key: content.get(key) or ([] if key != 'vars' else {}) for key in ('assets', 'nodes', 'groups', 'vars')}
+
+
 def job_template_content(job: Any, variables: Iterable[Any]) -> dict:
     content: dict[str, Any] = {f: getattr(job, f) for f in JOB_CONTENT_FIELDS}
     content['args'] = content['args'] or ''
@@ -184,6 +199,14 @@ def job_template_content(job: Any, variables: Iterable[Any]) -> dict:
     content['assets'] = sorted(str(pk) for pk in (a.pk for a in job.assets.all()))
     content['nodes'] = sorted(str(pk) for pk in (n.pk for n in job.nodes.all()))
     content['parameters'] = parameter_definitions(variables)
+    # Groups and vars of the inline targets, and the inventory: left out when empty, so
+    # templates published before inventories existed keep their content hash.
+    groups, target_vars = getattr(job, 'target_groups', None) or [], getattr(job, 'target_vars', None) or {}
+    if groups or target_vars:
+        content['targets'] = {'groups': groups, 'vars': target_vars}
+    if getattr(job, 'inventory_id', None):
+        content['inventory'] = str(job.inventory_id)
+        content['inventory_revision'] = getattr(job, 'inventory_revision', None)
     # References only: runs read the current values. Left out when empty, so templates
     # published before bindings existed keep their content hash.
     variable_sets, credentials = binding_ids(job)
@@ -200,6 +223,8 @@ def variables_of(resource: Any) -> list[Variable]:
 
 def draft_content(resource: Any) -> tuple[dict, dict]:
     """The content a publish would freeze now, and project file stats."""
+    if isinstance(resource, Inventory):
+        return inventory_content(resource), {}
     variables = variables_of(resource)
     if isinstance(resource, Script):
         return script_content(resource, variables), {}
@@ -289,7 +314,7 @@ def project_view(project: Project, revision: ResourceRevision | None) -> Project
 def resource_model(resource_type: str) -> type:
     return {
         RevisionResourceType.script: Script, RevisionResourceType.project: Project,
-        RevisionResourceType.job_template: JobTemplate,
+        RevisionResourceType.job_template: JobTemplate, RevisionResourceType.inventory: Inventory,
     }[RevisionResourceType(resource_type)]
 
 
@@ -372,6 +397,12 @@ def revert_draft(resource: Any, revision: ResourceRevision, user: 'User | None')
             resource.comment = content.get('comment', '')
             resource.save()
             replace_tree(revision.snapshot_dir, resource.draft_dir)
+        elif isinstance(resource, Inventory):
+            # Assets, nodes, labels and platforms deleted since stay as ids; runs skip them.
+            resource.definition = inventory_definition(content)
+            resource.comment = content.get('comment', '')
+            resource.save()
+            return
         else:
             for f in JOB_CONTENT_FIELDS:
                 if f in content:
@@ -384,6 +415,14 @@ def revert_draft(resource: Any, revision: ResourceRevision, user: 'User | None')
             resource.script_revision = content.get('script_revision')
             resource.project_id = project_id if project_id and Project.objects.filter(pk=project_id).exists() else None
             resource.project_revision = content.get('project_revision')
+            inventory_id = content.get('inventory')
+            inventory_exists = bool(inventory_id) and Inventory.objects.filter(
+                pk=inventory_id, workspace_id=resource.workspace_id).exists()
+            resource.inventory_id = inventory_id if inventory_exists else None
+            resource.inventory_revision = content.get('inventory_revision') if inventory_exists else None
+            targets = content.get('targets') or {}
+            resource.target_groups = targets.get('groups') or []
+            resource.target_vars = targets.get('vars') or {}
             resource.save()
             resource.assets.set(Asset.objects.filter(pk__in=content.get('assets', [])))
             resource.nodes.set(Node.objects.filter(pk__in=content.get('nodes', [])))
@@ -524,6 +563,10 @@ def resolve_run_revisions(job: JobTemplate, *, draft: bool = False, version: int
         revisions['project_revision'] = _latest_of(
             Project, content['project'], content.get('project_revision'), gettext('Playbook project'),
         )
+    if content.get('inventory'):
+        revisions['inventory_revision'] = _latest_of(
+            Inventory, content['inventory'], content.get('inventory_revision'), gettext('Inventory'),
+        )
     return revisions
 
 
@@ -532,6 +575,7 @@ def revision_job(job: JobTemplate, revisions: dict) -> JobTemplate:
     template_revision = revisions.get('template_revision')
     script_revision = revisions.get('script_revision')
     project_revision = revisions.get('project_revision')
+    inventory_revision = revisions.get('inventory_revision')
     if template_revision is None and not job.script_id and not project_revision:
         return job
     view = copy.copy(job)
@@ -546,6 +590,12 @@ def revision_job(job: JobTemplate, revisions: dict) -> JobTemplate:
         view.project_id = content.get('project')  # type: ignore[assignment]
         view.project_revision = content.get('project_revision')
         view._revision_targets = (content.get('assets', []), content.get('nodes', []))  # type: ignore[attr-defined]
+        targets = content.get('targets') or {}
+        view._revision_target_extra = (targets.get('groups') or [], targets.get('vars') or {})  # type: ignore[attr-defined]
+        view.inventory_id = content.get('inventory')  # type: ignore[assignment]
+        view.inventory_revision = content.get('inventory_revision')
+        if view.inventory_id and inventory_revision is not None:
+            view._inventory_definition = inventory_definition(inventory_revision.content)  # type: ignore[attr-defined]
     if view.type == Types.adhoc and view.script_id:
         if script_revision is not None:
             source = script_revision.content or {}
@@ -566,10 +616,11 @@ def execution_job(execution: 'JobExecution') -> Any:
     job = execution.job_template
     if job is None:
         return None
-    if execution.template_revision_id or execution.script_revision_id or execution.project_revision_id:
+    if (execution.template_revision_id or execution.script_revision_id or execution.project_revision_id
+            or execution.inventory_revision_id):
         return revision_job(job, {
             'template_revision': execution.template_revision, 'script_revision': execution.script_revision,
-            'project_revision': execution.project_revision,
+            'project_revision': execution.project_revision, 'inventory_revision': execution.inventory_revision,
         })
     # Draft runs and executions from before revisions: the template version they were
     # created with (simple_history keeps older versions).
