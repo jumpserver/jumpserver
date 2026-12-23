@@ -12,7 +12,8 @@ def nest_ops_settings(apps, schema_editor):
         moved = {key: settings.pop(key) for key in OPS_SETTINGS if key in settings}
         if not moved:
             continue
-        ops = settings.get('ops') if isinstance(settings.get('ops'), dict) else {}
+        current = settings.get('ops')
+        ops: dict = current if isinstance(current, dict) else {}
         settings['ops'] = {**moved, **ops}
         workspace.settings = settings
         workspace.save(update_fields=['settings'])
