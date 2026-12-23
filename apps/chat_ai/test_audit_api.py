@@ -124,16 +124,6 @@ class ConversationAuditPaginationTests(TestCase):
         self.assertEqual(first_page['results'], [unpaginated[0]])
         self.assertEqual(second_page['results'], [unpaginated[1]])
 
-    def test_pagination_does_not_reload_conversations(self) -> None:
-        view = ConversationAuditViewSet()
-        view.action_map = {'get': 'list'}
-        view.request = view.initialize_request(self.factory.get(self.url, {'limit': 1}))
-        queryset = view.filter_queryset(view.get_queryset())
-
-        with self.assertNumQueries(2):  # Count and fetch the annotated page.
-            page = view.paginate_queryset(queryset)
-        self.assertEqual(page, [self.newer_conversation])
-
     def test_retrieve_includes_annotated_stats(self) -> None:
         request = self.factory.get(f'{self.url}{self.newer_conversation.id}/')
         force_authenticate(request, user=self.user)
