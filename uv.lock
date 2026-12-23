@@ -2679,7 +2679,7 @@ xpack = [
     { name = "python-keystoneclient", specifier = "==5.1.0" },
     { name = "python-novaclient", specifier = "==18.3.0" },
     { name = "qingcloud-sdk", specifier = "==1.2.15" },
-    { name = "sqlparse", specifier = "==0.6.0" },
+    { name = "sqlparse", specifier = "==0.6.1" },
     { name = "tencentcloud-sdk-python", specifier = "==3.0.941" },
     { name = "ucloud-sdk-python3", specifier = "==0.11.50" },
     { name = "volcengine-python-sdk", specifier = "==1.0.71" },
@@ -4616,11 +4616,11 @@ wheels = [
 
 [[package]]
 name = "sqlparse"
-version = "0.6.0"
+version = "0.6.1"
 source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
-sdist = { url = "https://mirrors.aliyun.com/pypi/packages/5f/d3/3f06a1006f2261d1342aefb3c71eed02f5d4ca5bdbecd86ebc12ad38306e/sqlparse-0.6.0.tar.gz", hash = "sha256:113c35c75365ab9cc9c7231d68c6428fb11c085fc8e9eb1ad659b7ddbf6cd2b9" }
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/7e/e0/361c764ea58cc1a75f7b4b424a74b08449db8bfa5e9199c7275999fdd1b9/sqlparse-0.6.1.tar.gz", hash = "sha256:ca722573f848ff2d30e40ea30f53a104b7dea7635ea9285891263eb2c58fb6e7" }
 wheels = [
-    { url = "https://mirrors.aliyun.com/pypi/packages/d9/50/f00935da0ec7cbf325f8dc4f772ae46fbc7b672dd62876e73f0a94adda57/sqlparse-0.6.0-py3-none-any.whl", hash = "sha256:b861c0288ce2fa56209a9a6412d2e066ac664b3873b89c26c9d8415e8e32996f" },
+    { url = "https://mirrors.aliyun.com/pypi/packages/df/ff/2fee788e82e75be8f210c65c5d103bf44c880e3769c884652a4cd911b8ba/sqlparse-0.6.1-py3-none-any.whl", hash = "sha256:3be5a72d04c873d690d7c6dedd33d6fae2ef82759881ceec02fc2efd0cba564f" },
 ]
 
 [[package]]
