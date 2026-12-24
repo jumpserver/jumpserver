@@ -119,6 +119,12 @@ class _PermissionAssetTree(FilteredListTree):
                 return populated
         return set(nodes.filter(assets__in=self.assets().order_by()).values_list('key', flat=True).distinct())
 
+    def _root_keys(self) -> set[str]:
+        # Rules without resources still contribute to the organization total.
+        # Only actual descendant paths make a root expandable.
+        roots = Node.org_root_nodes().filter(org_id__in=self.rows.values('org_id'))
+        return set(roots.values_list('key', flat=True))
+
     def _paths(self, parent: Node | None) -> tuple[set[str], set[str]]:
         nodes = Node.objects.order_by()
         granted = self.granted
@@ -131,6 +137,8 @@ class _PermissionAssetTree(FilteredListTree):
         expandable = set() if self.display == 'nodes' else keys
         for key in visible:
             expandable.update(Node.get_node_ancestor_keys(key))
+        if parent is None:
+            visible.update(self._root_keys())
         return visible | expandable, expandable
 
     def node_counts(
@@ -138,8 +146,7 @@ class _PermissionAssetTree(FilteredListTree):
     ) -> tuple[dict[str, int], set[str]]:
         if self.display == 'assets':
             roots = Node.org_root_nodes().filter(org_id__in=self.assets().order_by().values('org_id'))
-            keys = set(roots.values_list('key', flat=True))
-            return dict.fromkeys(keys, 0), keys
+            return dict.fromkeys(self._root_keys(), 0), set(roots.values_list('key', flat=True))
 
         visible, expandable = self._paths(parent)
         parent_key = parent.key if parent else ''

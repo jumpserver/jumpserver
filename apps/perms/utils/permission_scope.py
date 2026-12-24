@@ -45,11 +45,19 @@ class PermissionScope:
         self.asset_masks: dict[UUID, int] = {}
         self.requested_assets: dict[str, int] = {}
         self.member_masks: dict[str, int] = {}
+        self.org_totals: list[int] = []
         self.roots: dict[str, int] = {}
         self.subtree: QuerySet[Node] = Node.objects.none()
         self.branch_masks: dict[str, int] = {}
 
     def add_node(self, key: str, direct: int, inherited: int, total: int) -> None:
+        # An organization root summarizes every matching rule, even when
+        # its resources were removed or its assets have no tree membership.
+        if total and key.isdigit():
+            self.org_totals.append(total)
+            total = 0
+            if not (direct or inherited):
+                return
         self.node_masks[key] |= direct
         if inherited or total:
             for ancestor in _paths(key):
@@ -166,6 +174,8 @@ class PermissionScope:
 
     def filter(self, permissions: QuerySet[AssetPermission]) -> QuerySet[AssetPermission]:
         """Apply one resource's scope as a semi-join, before list pagination."""
+        if self.org_totals:
+            return permissions.filter(org_id=self.org_id)
         self.expand()
         bindings = []
         if self.node_masks:
@@ -229,6 +239,8 @@ class PermissionScope:
         counts = count_destinations(destinations.values())
         if total_count is not None:
             counts[bit] = total_count
+        if self.org_totals:
+            counts.update(dict.fromkeys(self.org_totals, matched.distinct().count()))
         return counts
 
 

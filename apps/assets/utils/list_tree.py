@@ -88,7 +88,9 @@ class FilteredListTree:
     def __init__(self, queryset: QuerySet, options: dict[str, Any]) -> None:
         self.options = options
         self._source_rows = queryset.order_by()
-        self.related = not issubclass(queryset.model, Asset)
+        # Only account records have a single asset FK. Permission trees resolve
+        # their own many-to-many links to assets and nodes.
+        self.related = hasattr(queryset.model, 'asset_id')
         # Stale cross-organization links must not appear in search, type
         # totals or expanded assets when the caller can see both owners.
         self.rows = self._source_rows
