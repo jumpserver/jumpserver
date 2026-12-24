@@ -15,9 +15,6 @@
       when: account.secret_type == "password"
       register: change_secret_result
 
-    - name: Refresh connection
-      ansible.builtin.meta: reset_connection
-
     - name: Verify password through Active Directory
       ansible.windows.win_powershell:
         parameters:
