@@ -229,7 +229,11 @@ def clean_expired_agent_sessions(expire_date, batch_size=100):
 
 @tmp_to_root_org()
 def clean_expired_ai_conversations(expire_date: datetime.datetime, batch_size: int = 100) -> None:
-    expired = AuditConversation.objects.filter(date_created__lt=expire_date).order_by('date_created', 'pk')
+    expired = (
+        AuditConversation.objects.filter(date_updated__lt=expire_date)
+        .exclude(messages__date_created__gte=expire_date)
+        .order_by('date_created', 'pk')
+    )
     while True:
         with transaction.atomic():
             # Serialize each batch with Kael commits without modifying the runtime journal.
