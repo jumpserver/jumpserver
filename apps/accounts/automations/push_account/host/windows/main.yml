@@ -15,14 +15,12 @@
       when: account.secret_type == "password"
       register: change_secret_result
 
-    - name: Refresh connection
-      ansible.builtin.meta: reset_connection
-
     - name: Verify password (win_ping)
       ansible.windows.win_ping:
       vars:
         ansible_user: "{{ account.username }}"
         ansible_password: "{{ account.secret }}"
+        ansible_ssh_args: -o ControlMaster=no -o ControlPath=none
       when:
         - account.secret_type == "password"
         - check_conn_after_change or change_secret_result.failed | default(false)
