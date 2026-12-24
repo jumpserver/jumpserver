@@ -24916,3 +24916,59 @@ msgstr "同步 Git 專案"
 #: ops/tasks.py
 msgid "Fetch the files of a Git project and publish a new commit as a revision"
 msgstr "取得 Git 專案的檔案，有新提交時發布為新版本"
+
+#: ops/library.py
+msgid "Untitled"
+msgstr "未命名"
+
+#: ops/library.py
+msgid "This kind of resource cannot be published to the market"
+msgstr "這類資源不能發佈到模板市場"
+
+#: ops/library.py
+msgid "Only command and playbook job templates can be published"
+msgstr "只有命令和 Playbook 類型的作業範本可以發佈"
+
+#: ops/library.py
+msgid "Switch to an organization to copy a job template"
+msgstr "請切換到某個組織後再複製作業範本"
+
+#: ops/library.py
+msgid "No such file"
+msgstr "檔案不存在"
+
+#: ops/library.py
+msgid "You cannot read the {resource} of this job"
+msgstr "你無法查看該作業的{resource}"
+
+#: ops/library.py
+msgid "The job has no playbook project"
+msgstr "該作業沒有 Playbook 專案"
+
+#: ops/api/library.py
+msgid "You do not have permission to create this kind of resource"
+msgstr "你沒有建立這類資源的權限"
+
+#: ops/serializers/library.py
+msgid "The published revision to publish. Defaults to the latest one."
+msgstr "要發佈的已發佈版本，預設最新版本"
+
+#: ops/serializers/library.py
+msgid "Dependencies"
+msgstr "相依"
+
+#: ops/serializers/library.py
+msgid "Scripts and projects created for a job template"
+msgstr "為作業範本一起建立的腳本和專案"
+
+#: ops/serializers/library.py
+msgid "The published snapshot: module and args (scripts); files (projects); the template fields, the bundled script or project and what the template used (job templates). Parameters are in parameters."
+msgstr "發佈的快照：模組和內容（腳本）；檔案（專案）；範本欄位、附帶的腳本或專案以及範本原來使用的資源（作業範本）。參數在 parameters 中。"
+
+#: ops/serializers/library.py
+msgid "The revision of the source the item was published from"
+msgstr "發佈時使用的來源資源版本"
+
+#: ops/models/library.py
+msgid "Source revision"
+msgstr "來源版本"

@@ -25960,3 +25960,59 @@ msgstr "Синхронизировать проект Git"
 #: ops/tasks.py
 msgid "Fetch the files of a Git project and publish a new commit as a revision"
 msgstr "Получает файлы проекта Git и публикует новый коммит как версию"
+
+#: ops/library.py
+msgid "Untitled"
+msgstr "Без названия"
+
+#: ops/library.py
+msgid "This kind of resource cannot be published to the market"
+msgstr "Этот тип ресурса нельзя опубликовать в маркете"
+
+#: ops/library.py
+msgid "Only command and playbook job templates can be published"
+msgstr "Публиковать можно только шаблоны заданий с командой или playbook"
+
+#: ops/library.py
+msgid "Switch to an organization to copy a job template"
+msgstr "Переключитесь на организацию, чтобы скопировать шаблон задания"
+
+#: ops/library.py
+msgid "No such file"
+msgstr "Файл не найден"
+
+#: ops/library.py
+msgid "You cannot read the {resource} of this job"
+msgstr "Нет доступа к ресурсу «{resource}» этого задания"
+
+#: ops/library.py
+msgid "The job has no playbook project"
+msgstr "У задания нет проекта playbook"
+
+#: ops/api/library.py
+msgid "You do not have permission to create this kind of resource"
+msgstr "Нет прав на создание ресурсов этого типа"
+
+#: ops/serializers/library.py
+msgid "The published revision to publish. Defaults to the latest one."
+msgstr "Опубликованная версия для публикации. По умолчанию последняя."
+
+#: ops/serializers/library.py
+msgid "Dependencies"
+msgstr "Зависимости"
+
+#: ops/serializers/library.py
+msgid "Scripts and projects created for a job template"
+msgstr "Скрипты и проекты, созданные для шаблона задания"
+
+#: ops/serializers/library.py
+msgid "The published snapshot: module and args (scripts); files (projects); the template fields, the bundled script or project and what the template used (job templates). Parameters are in parameters."
+msgstr "Опубликованный снимок: модуль и аргументы (скрипты); файлы (проекты); поля шаблона, вложенный скрипт или проект и то, что использовал шаблон (шаблоны заданий). Параметры находятся в parameters."
+
+#: ops/serializers/library.py
+msgid "The revision of the source the item was published from"
+msgstr "Версия исходного ресурса, из которой опубликован элемент"
+
+#: ops/models/library.py
+msgid "Source revision"
+msgstr "Исходная версия"

@@ -25609,3 +25609,59 @@ msgstr "Git プロジェクトを同期"
 #: ops/tasks.py
 msgid "Fetch the files of a Git project and publish a new commit as a revision"
 msgstr "Git プロジェクトのファイルを取得し、新しいコミットをバージョンとして公開します"
+
+#: ops/library.py
+msgid "Untitled"
+msgstr "無題"
+
+#: ops/library.py
+msgid "This kind of resource cannot be published to the market"
+msgstr "この種類のリソースはテンプレートマーケットに公開できません"
+
+#: ops/library.py
+msgid "Only command and playbook job templates can be published"
+msgstr "公開できるのはコマンドと Playbook のジョブテンプレートだけです"
+
+#: ops/library.py
+msgid "Switch to an organization to copy a job template"
+msgstr "ジョブテンプレートをコピーするには組織に切り替えてください"
+
+#: ops/library.py
+msgid "No such file"
+msgstr "ファイルが存在しません"
+
+#: ops/library.py
+msgid "You cannot read the {resource} of this job"
+msgstr "このジョブの{resource}を閲覧できません"
+
+#: ops/library.py
+msgid "The job has no playbook project"
+msgstr "このジョブには Playbook プロジェクトがありません"
+
+#: ops/api/library.py
+msgid "You do not have permission to create this kind of resource"
+msgstr "この種類のリソースを作成する権限がありません"
+
+#: ops/serializers/library.py
+msgid "The published revision to publish. Defaults to the latest one."
+msgstr "公開する公開済みバージョン。既定は最新バージョンです"
+
+#: ops/serializers/library.py
+msgid "Dependencies"
+msgstr "依存リソース"
+
+#: ops/serializers/library.py
+msgid "Scripts and projects created for a job template"
+msgstr "ジョブテンプレートのために作成されたスクリプトとプロジェクト"
+
+#: ops/serializers/library.py
+msgid "The published snapshot: module and args (scripts); files (projects); the template fields, the bundled script or project and what the template used (job templates). Parameters are in parameters."
+msgstr "公開されたスナップショット：モジュールと引数（スクリプト）、ファイル（プロジェクト）、テンプレートのフィールド・同梱のスクリプトまたはプロジェクト・テンプレートが使っていたもの（ジョブテンプレート）。パラメータは parameters にあります。"
+
+#: ops/serializers/library.py
+msgid "The revision of the source the item was published from"
+msgstr "公開元リソースのバージョン"
+
+#: ops/models/library.py
+msgid "Source revision"
+msgstr "公開元バージョン"

@@ -26027,3 +26027,59 @@ msgstr "Sincronizar projeto Git"
 #: ops/tasks.py
 msgid "Fetch the files of a Git project and publish a new commit as a revision"
 msgstr "Busca os arquivos de um projeto Git e publica um novo commit como versão"
+
+#: ops/library.py
+msgid "Untitled"
+msgstr "Sem título"
+
+#: ops/library.py
+msgid "This kind of resource cannot be published to the market"
+msgstr "Este tipo de recurso não pode ser publicado no mercado"
+
+#: ops/library.py
+msgid "Only command and playbook job templates can be published"
+msgstr "Somente modelos de tarefa de comando e de playbook podem ser publicados"
+
+#: ops/library.py
+msgid "Switch to an organization to copy a job template"
+msgstr "Mude para uma organização para copiar um modelo de tarefa"
+
+#: ops/library.py
+msgid "No such file"
+msgstr "Arquivo não encontrado"
+
+#: ops/library.py
+msgid "You cannot read the {resource} of this job"
+msgstr "Você não pode ler o {resource} desta tarefa"
+
+#: ops/library.py
+msgid "The job has no playbook project"
+msgstr "A tarefa não tem projeto de playbook"
+
+#: ops/api/library.py
+msgid "You do not have permission to create this kind of resource"
+msgstr "Você não tem permissão para criar este tipo de recurso"
+
+#: ops/serializers/library.py
+msgid "The published revision to publish. Defaults to the latest one."
+msgstr "A revisão publicada a publicar. Por padrão, a mais recente."
+
+#: ops/serializers/library.py
+msgid "Dependencies"
+msgstr "Dependências"
+
+#: ops/serializers/library.py
+msgid "Scripts and projects created for a job template"
+msgstr "Scripts e projetos criados para um modelo de tarefa"
+
+#: ops/serializers/library.py
+msgid "The published snapshot: module and args (scripts); files (projects); the template fields, the bundled script or project and what the template used (job templates). Parameters are in parameters."
+msgstr "O snapshot publicado: módulo e argumentos (scripts); arquivos (projetos); os campos do modelo, o script ou projeto incluído e o que o modelo usava (modelos de tarefa). Os parâmetros estão em parameters."
+
+#: ops/serializers/library.py
+msgid "The revision of the source the item was published from"
+msgstr "A revisão da origem a partir da qual o item foi publicado"
+
+#: ops/models/library.py
+msgid "Source revision"
+msgstr "Revisão de origem"

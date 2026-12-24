@@ -25614,3 +25614,59 @@ msgstr "Sync Git project"
 #: ops/tasks.py
 msgid "Fetch the files of a Git project and publish a new commit as a revision"
 msgstr "Fetch the files of a Git project and publish a new commit as a revision"
+
+#: ops/library.py
+msgid "Untitled"
+msgstr "Untitled"
+
+#: ops/library.py
+msgid "This kind of resource cannot be published to the market"
+msgstr "This kind of resource cannot be published to the market"
+
+#: ops/library.py
+msgid "Only command and playbook job templates can be published"
+msgstr "Only command and playbook job templates can be published"
+
+#: ops/library.py
+msgid "Switch to an organization to copy a job template"
+msgstr "Switch to an organization to copy a job template"
+
+#: ops/library.py
+msgid "No such file"
+msgstr "No such file"
+
+#: ops/library.py
+msgid "You cannot read the {resource} of this job"
+msgstr "You cannot read the {resource} of this job"
+
+#: ops/library.py
+msgid "The job has no playbook project"
+msgstr "The job has no playbook project"
+
+#: ops/api/library.py
+msgid "You do not have permission to create this kind of resource"
+msgstr "You do not have permission to create this kind of resource"
+
+#: ops/serializers/library.py
+msgid "The published revision to publish. Defaults to the latest one."
+msgstr "The published revision to publish. Defaults to the latest one."
+
+#: ops/serializers/library.py
+msgid "Dependencies"
+msgstr "Dependencies"
+
+#: ops/serializers/library.py
+msgid "Scripts and projects created for a job template"
+msgstr "Scripts and projects created for a job template"
+
+#: ops/serializers/library.py
+msgid "The published snapshot: module and args (scripts); files (projects); the template fields, the bundled script or project and what the template used (job templates). Parameters are in parameters."
+msgstr "The published snapshot: module and args (scripts); files (projects); the template fields, the bundled script or project and what the template used (job templates). Parameters are in parameters."
+
+#: ops/serializers/library.py
+msgid "The revision of the source the item was published from"
+msgstr "The revision of the source the item was published from"
+
+#: ops/models/library.py
+msgid "Source revision"
+msgstr "Source revision"

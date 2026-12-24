@@ -26288,3 +26288,59 @@ msgstr "Synchroniser le projet Git"
 #: ops/tasks.py
 msgid "Fetch the files of a Git project and publish a new commit as a revision"
 msgstr "Récupère les fichiers d'un projet Git et publie un nouveau commit comme version"
+
+#: ops/library.py
+msgid "Untitled"
+msgstr "Sans titre"
+
+#: ops/library.py
+msgid "This kind of resource cannot be published to the market"
+msgstr "Ce type de ressource ne peut pas être publié sur le marché"
+
+#: ops/library.py
+msgid "Only command and playbook job templates can be published"
+msgstr "Seuls les modèles de tâche de commande et de playbook peuvent être publiés"
+
+#: ops/library.py
+msgid "Switch to an organization to copy a job template"
+msgstr "Passez à une organisation pour copier un modèle de tâche"
+
+#: ops/library.py
+msgid "No such file"
+msgstr "Fichier introuvable"
+
+#: ops/library.py
+msgid "You cannot read the {resource} of this job"
+msgstr "Vous ne pouvez pas lire le {resource} de cette tâche"
+
+#: ops/library.py
+msgid "The job has no playbook project"
+msgstr "La tâche n'a pas de projet de playbook"
+
+#: ops/api/library.py
+msgid "You do not have permission to create this kind of resource"
+msgstr "Vous n'avez pas l'autorisation de créer ce type de ressource"
+
+#: ops/serializers/library.py
+msgid "The published revision to publish. Defaults to the latest one."
+msgstr "La révision publiée à publier. Par défaut, la plus récente."
+
+#: ops/serializers/library.py
+msgid "Dependencies"
+msgstr "Dépendances"
+
+#: ops/serializers/library.py
+msgid "Scripts and projects created for a job template"
+msgstr "Scripts et projets créés pour un modèle de tâche"
+
+#: ops/serializers/library.py
+msgid "The published snapshot: module and args (scripts); files (projects); the template fields, the bundled script or project and what the template used (job templates). Parameters are in parameters."
+msgstr "L'instantané publié : module et arguments (scripts) ; fichiers (projets) ; champs du modèle, script ou projet inclus et ce que le modèle utilisait (modèles de tâche). Les paramètres sont dans parameters."
+
+#: ops/serializers/library.py
+msgid "The revision of the source the item was published from"
+msgstr "La révision de la source à partir de laquelle l'élément a été publié"
+
+#: ops/models/library.py
+msgid "Source revision"
+msgstr "Révision source"

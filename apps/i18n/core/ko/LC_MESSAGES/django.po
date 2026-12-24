@@ -25363,3 +25363,59 @@ msgstr "Git 프로젝트 동기화"
 #: ops/tasks.py
 msgid "Fetch the files of a Git project and publish a new commit as a revision"
 msgstr "Git 프로젝트의 파일을 가져오고 새 커밋을 버전으로 게시합니다"
+
+#: ops/library.py
+msgid "Untitled"
+msgstr "제목 없음"
+
+#: ops/library.py
+msgid "This kind of resource cannot be published to the market"
+msgstr "이 유형의 리소스는 템플릿 마켓에 게시할 수 없습니다"
+
+#: ops/library.py
+msgid "Only command and playbook job templates can be published"
+msgstr "명령 및 Playbook 작업 템플릿만 게시할 수 있습니다"
+
+#: ops/library.py
+msgid "Switch to an organization to copy a job template"
+msgstr "작업 템플릿을 복사하려면 조직으로 전환하세요"
+
+#: ops/library.py
+msgid "No such file"
+msgstr "파일이 없습니다"
+
+#: ops/library.py
+msgid "You cannot read the {resource} of this job"
+msgstr "이 작업의 {resource}을(를) 볼 수 없습니다"
+
+#: ops/library.py
+msgid "The job has no playbook project"
+msgstr "이 작업에는 Playbook 프로젝트가 없습니다"
+
+#: ops/api/library.py
+msgid "You do not have permission to create this kind of resource"
+msgstr "이 유형의 리소스를 만들 권한이 없습니다"
+
+#: ops/serializers/library.py
+msgid "The published revision to publish. Defaults to the latest one."
+msgstr "게시할 게시된 버전입니다. 기본값은 최신 버전입니다."
+
+#: ops/serializers/library.py
+msgid "Dependencies"
+msgstr "종속 리소스"
+
+#: ops/serializers/library.py
+msgid "Scripts and projects created for a job template"
+msgstr "작업 템플릿을 위해 함께 만든 스크립트와 프로젝트"
+
+#: ops/serializers/library.py
+msgid "The published snapshot: module and args (scripts); files (projects); the template fields, the bundled script or project and what the template used (job templates). Parameters are in parameters."
+msgstr "게시된 스냅샷: 모듈과 인수(스크립트), 파일(프로젝트), 템플릿 필드와 포함된 스크립트 또는 프로젝트, 템플릿이 사용하던 항목(작업 템플릿). 파라미터는 parameters에 있습니다."
+
+#: ops/serializers/library.py
+msgid "The revision of the source the item was published from"
+msgstr "게시할 때 사용한 원본 리소스 버전"
+
+#: ops/models/library.py
+msgid "Source revision"
+msgstr "원본 버전"

@@ -26207,3 +26207,59 @@ msgstr "Sincronizar proyecto Git"
 #: ops/tasks.py
 msgid "Fetch the files of a Git project and publish a new commit as a revision"
 msgstr "Obtiene los archivos de un proyecto Git y publica un commit nuevo como versión"
+
+#: ops/library.py
+msgid "Untitled"
+msgstr "Sin título"
+
+#: ops/library.py
+msgid "This kind of resource cannot be published to the market"
+msgstr "Este tipo de recurso no se puede publicar en el mercado"
+
+#: ops/library.py
+msgid "Only command and playbook job templates can be published"
+msgstr "Solo se pueden publicar plantillas de trabajo de comando y de playbook"
+
+#: ops/library.py
+msgid "Switch to an organization to copy a job template"
+msgstr "Cambie a una organización para copiar una plantilla de trabajo"
+
+#: ops/library.py
+msgid "No such file"
+msgstr "El archivo no existe"
+
+#: ops/library.py
+msgid "You cannot read the {resource} of this job"
+msgstr "No puede leer el {resource} de este trabajo"
+
+#: ops/library.py
+msgid "The job has no playbook project"
+msgstr "El trabajo no tiene un proyecto de playbook"
+
+#: ops/api/library.py
+msgid "You do not have permission to create this kind of resource"
+msgstr "No tiene permiso para crear este tipo de recurso"
+
+#: ops/serializers/library.py
+msgid "The published revision to publish. Defaults to the latest one."
+msgstr "La revisión publicada que se publicará. Por defecto, la más reciente."
+
+#: ops/serializers/library.py
+msgid "Dependencies"
+msgstr "Dependencias"
+
+#: ops/serializers/library.py
+msgid "Scripts and projects created for a job template"
+msgstr "Scripts y proyectos creados para una plantilla de trabajo"
+
+#: ops/serializers/library.py
+msgid "The published snapshot: module and args (scripts); files (projects); the template fields, the bundled script or project and what the template used (job templates). Parameters are in parameters."
+msgstr "La instantánea publicada: módulo y argumentos (scripts); archivos (proyectos); los campos de la plantilla, el script o proyecto incluido y lo que usaba la plantilla (plantillas de trabajo). Los parámetros están en parameters."
+
+#: ops/serializers/library.py
+msgid "The revision of the source the item was published from"
+msgstr "La revisión del origen desde la que se publicó el elemento"
+
+#: ops/models/library.py
+msgid "Source revision"
+msgstr "Revisión de origen"

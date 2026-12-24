@@ -25771,3 +25771,59 @@ msgstr "Đồng bộ dự án Git"
 #: ops/tasks.py
 msgid "Fetch the files of a Git project and publish a new commit as a revision"
 msgstr "Lấy tệp của dự án Git và phát hành commit mới thành phiên bản"
+
+#: ops/library.py
+msgid "Untitled"
+msgstr "Chưa đặt tên"
+
+#: ops/library.py
+msgid "This kind of resource cannot be published to the market"
+msgstr "Không thể xuất bản loại tài nguyên này lên chợ mẫu"
+
+#: ops/library.py
+msgid "Only command and playbook job templates can be published"
+msgstr "Chỉ có thể xuất bản mẫu tác vụ lệnh và playbook"
+
+#: ops/library.py
+msgid "Switch to an organization to copy a job template"
+msgstr "Hãy chuyển sang một tổ chức để sao chép mẫu tác vụ"
+
+#: ops/library.py
+msgid "No such file"
+msgstr "Tệp không tồn tại"
+
+#: ops/library.py
+msgid "You cannot read the {resource} of this job"
+msgstr "Bạn không thể xem {resource} của tác vụ này"
+
+#: ops/library.py
+msgid "The job has no playbook project"
+msgstr "Tác vụ không có dự án playbook"
+
+#: ops/api/library.py
+msgid "You do not have permission to create this kind of resource"
+msgstr "Bạn không có quyền tạo loại tài nguyên này"
+
+#: ops/serializers/library.py
+msgid "The published revision to publish. Defaults to the latest one."
+msgstr "Phiên bản đã phát hành cần xuất bản. Mặc định là phiên bản mới nhất."
+
+#: ops/serializers/library.py
+msgid "Dependencies"
+msgstr "Phụ thuộc"
+
+#: ops/serializers/library.py
+msgid "Scripts and projects created for a job template"
+msgstr "Các script và dự án được tạo cho mẫu tác vụ"
+
+#: ops/serializers/library.py
+msgid "The published snapshot: module and args (scripts); files (projects); the template fields, the bundled script or project and what the template used (job templates). Parameters are in parameters."
+msgstr "Bản chụp đã xuất bản: module và tham số (script); tệp (dự án); các trường của mẫu, script hoặc dự án đi kèm và những gì mẫu đã dùng (mẫu tác vụ). Tham số nằm trong parameters."
+
+#: ops/serializers/library.py
+msgid "The revision of the source the item was published from"
+msgstr "Phiên bản của tài nguyên nguồn được dùng để xuất bản"
+
+#: ops/models/library.py
+msgid "Source revision"
+msgstr "Phiên bản nguồn"
