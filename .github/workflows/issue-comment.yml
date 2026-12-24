@@ -12,6 +12,7 @@ jobs:
       pull-requests: write
 
     if: >
+      github.repository == 'jumpserver/jumpserver' &&
       (github.event.issue.user.id == github.event.comment.user.id) &&
       !github.event.issue.pull_request &&
       (github.event.issue.state == 'open')
@@ -34,6 +35,7 @@ jobs:
       # Members also comment on pull requests, and labelling one needs this scope.
       pull-requests: write
     runs-on: ubuntu-latest
+    if: github.repository == 'jumpserver/jumpserver'
     steps:
       - name: Checkout repository
         uses: actions/checkout@0717577d45739eb3c851188b29f50ed6c0b2194e # v2.8.0

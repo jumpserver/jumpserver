@@ -17,6 +17,7 @@ permissions:
 jobs:
   pyright:
     runs-on: ubuntu-latest
+    if: github.repository == 'jumpserver/jumpserver'
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
