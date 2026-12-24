@@ -2,24 +2,28 @@
 #
 import os
 import tarfile
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from django.conf import settings
 from django.core.cache import cache
 from django.core.files.storage import default_storage
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, QuerySet
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404, reverse
 from django.utils import translation
 from django.utils.encoding import escape_uri_path
 from django.utils.translation import gettext, gettext as _, gettext_lazy, gettext_noop
 from django_filters import rest_framework as filters
+from drf_spectacular.utils import extend_schema
 from rest_framework import generics
 from rest_framework import viewsets, views
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST
+from rest_framework.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST, HTTP_409_CONFLICT, HTTP_503_SERVICE_UNAVAILABLE
 
 from audits.const import ActionChoices
 from audits.handler import create_or_update_operate_log
@@ -39,6 +43,7 @@ from orgs.mixins.api import OrgBulkModelViewSet
 from orgs.utils import tmp_to_root_org, tmp_to_org
 from rbac.permissions import RBACPermission
 from terminal import serializers
+from terminal.backends.command.multi import count_session_commands
 from terminal.const import TerminalType, LoginFrom
 from terminal.models import Session
 from terminal.permissions import IsSessionAssignee
@@ -46,6 +51,9 @@ from terminal.reporting import SessionReportExporter
 from terminal.session_lifecycle import lifecycle_events_map, reasons_map
 from terminal.utils import is_session_approver
 from users.models import User
+
+if TYPE_CHECKING:
+    from rest_framework.decorators import ViewSetAction
 
 __all__ = [
     'SessionViewSet', 'SessionReplayViewSet',
@@ -127,15 +135,17 @@ class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
     extra_filter_backends = [DatetimeRangeFilterBackend]
     rbac_perms = {
         'download': ['terminal.download_sessionreplay'],
+        'recalculate_command_amount': ['terminal.view_session', 'terminal.view_command', 'terminal.change_session'],
     }
     permission_classes = [RBACPermission]
 
     @classmethod
-    def as_view(cls, actions=None, **initkwargs):
+    def as_view(
+            cls, actions: 'dict[str, str | ViewSetAction] | None' = None, **initkwargs: object,
+    ) -> Callable[..., HttpResponse]:
         view = super().as_view(actions, **initkwargs)
-        # 下载录像要从外部存储拉取并打包, 耗时取决于录像大小, 放在请求事务 (ATOMIC_REQUESTS)
-        # 里会产生长事务。只对下载路由关闭请求事务, 其他路由不受影响
-        if actions and set(actions.values()) == {'download'}:
+        # Keep remote storage reads outside the request transaction.
+        if actions and set(actions.values()) <= {'download', 'recalculate_command_amount'}:
             view = transaction.non_atomic_requests(view)
         return view
 
@@ -153,6 +163,53 @@ class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
                 force=True, resource=instance,
             )
         return Response(serializer.data)
+
+    @extend_schema(request=None, responses={200: serializers.SessionCommandAmountSerializer})
+    @action(methods=[POST], detail=True, url_path='recalculate-command-amount')
+    def recalculate_command_amount(self, request: Request, pk: str) -> Response:
+        session = self.get_object()
+        if not session.is_finished:
+            return Response({
+                'code': 'session_not_finished', 'detail': _('The session is still active.'),
+            }, status=HTTP_409_CONFLICT)
+
+        try:
+            amount = count_session_commands(str(session.pk), session.org_id)
+        except Exception as exc:
+            logger.warning('Command count unavailable for session %s (%s)', session.pk, type(exc).__name__)
+            return Response({
+                'code': 'command_storage_unavailable', 'detail': _('Could not verify all command storages.'),
+            }, status=HTTP_503_SERVICE_UNAVAILABLE)
+
+        # Retention or a delayed index refresh can make a valid historical count look too large.
+        if amount < session.cmd_amount:
+            return Response({
+                'code': 'command_amount_lower', 'detail': _('Fewer records were found. The count was kept.'),
+            }, status=HTTP_409_CONFLICT)
+        result = {
+            'previous_command_amount': session.command_amount,
+            'command_amount': amount, 'has_command': amount > 0,
+        }
+        # A component can still report after orphan cleanup. Check its snapshot
+        # at write time without locking a session during the storage lookup.
+        current = Session.objects.filter(
+            pk=session.pk, org_id=session.org_id, is_finished=True, cmd_amount=session.cmd_amount,
+        )
+        changed = (session.cmd_amount, session.has_command) != (amount, amount > 0)
+        with transaction.atomic():
+            matched = current.update(cmd_amount=amount, has_command=amount > 0) if changed else current.exists()
+            if not matched:
+                return Response({
+                    'code': 'command_amount_changed', 'detail': _('Session data changed. Refresh and try again.'),
+                }, status=HTTP_409_CONFLICT)
+            if changed:
+                with translation.override('en'):
+                    create_or_update_operate_log(
+                        ActionChoices.update, self.model._meta.verbose_name, resource=session, org_id=session.org_id,
+                        before={'Command amount': {'value': session.command_amount}},
+                        after={'Command amount': {'value': amount}},
+                    )
+        return Response(result)
 
     @staticmethod
     def prepare_offline_file(session, local_path):
@@ -259,11 +316,11 @@ class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
         activity_log = event_obj.create_activity_log()
         return Response({'msg': 'ok', 'id': activity_log.id})
 
-    def get_queryset(self):
+    def get_queryset(self) -> QuerySet[Session]:
         queryset = super().get_queryset()
         if self.request.method in ('GET',):
             queryset = queryset.prefetch_related('terminal').annotate(terminal_display=F('terminal__name'))
-        elif self.request.method in ('PATCH',):
+        elif self.request.method in ('PATCH', 'PUT'):
             # postgres reports an error for statements that use select_for_update for out join
             # so we need to use select_for_update only for have not prefetch_related and annotate
             queryset = queryset.select_for_update()

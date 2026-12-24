@@ -6,10 +6,12 @@ import logging
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from rest_framework import viewsets, generics
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.request import Request
 from rest_framework.views import Response
 from rest_framework import status
 
-from terminal.models import Terminal, Status, Session
+from terminal.models import Terminal, Status
 from terminal import serializers
 from terminal.utils import TypedComponentsStatusMetricsUtil
 
@@ -25,22 +27,15 @@ class StatusViewSet(viewsets.ModelViewSet):
     session_serializer_class = serializers.SessionSerializer
     task_serializer_class = serializers.TaskSerializer
 
-    def create(self, request, *args, **kwargs):
+    def create(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        self.handle_sessions()
-        self.perform_create(serializer)
+        terminal = getattr(request.user, 'terminal', None)
+        if not terminal or terminal.is_deleted:
+            raise PermissionDenied()
+        serializer.save(terminal=terminal)
         task_serializer = self.get_task_serializer()
         return Response(task_serializer.data, status=201)
-
-    def handle_sessions(self):
-        session_ids = self.request.data.get('sessions', [])
-        Session.set_sessions_active(session_ids)
-
-    def perform_create(self, serializer):
-        serializer.validated_data.pop('sessions', None)
-        serializer.validated_data["terminal"] = self.request.user.terminal
-        return super().perform_create(serializer)
 
     def get_task_serializer(self):
         critical_time = timezone.now() - datetime.timedelta(minutes=10)

@@ -2,6 +2,7 @@ from django.conf import settings
 from django.utils import translation
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 
 from accounts.const import AliasAccount, ChangeSecretAccountStatus, SecretStrategy
 from accounts.models import Account
@@ -24,7 +25,7 @@ from ..models import Session
 logger = get_logger(__file__)
 
 __all__ = [
-    'SessionSerializer', 'SessionDisplaySerializer',
+    'SessionSerializer', 'SessionDisplaySerializer', 'SessionCommandAmountSerializer',
     'ReplaySerializer', 'SessionJoinValidateSerializer',
     'SessionLifecycleLogSerializer'
 ]
@@ -40,6 +41,7 @@ class SessionSerializer(BulkOrgResourceModelSerializer):
     can_replay = serializers.BooleanField(read_only=True, label=_("Can replay"))
     can_join = serializers.BooleanField(read_only=True, label=_("Can join"))
     can_terminate = serializers.BooleanField(read_only=True, label=_("Can terminate"))
+    command_amount = serializers.IntegerField(read_only=True, allow_null=True, label=_('Command amount'))
     asset = serializers.CharField(label=_("Asset"), style={'base_template': 'textarea.html'})
     error_reason = LabeledChoiceField(
         choices=SessionErrorReason.choices, label=_("Error reason"),
@@ -48,6 +50,7 @@ class SessionSerializer(BulkOrgResourceModelSerializer):
 
     class Meta:
         model = Session
+        read_only_fields = ['has_command']
         fields_mini = ["id"]
         fields_small = fields_mini + [
             "user", "asset", "user_id", "asset_id", 'account', 'account_id',
@@ -74,15 +77,30 @@ class SessionSerializer(BulkOrgResourceModelSerializer):
             'terminal_display': {'label': _('Terminal display')},
         }
 
-    def get_fields(self):
+    def get_fields(self) -> dict:
         fields = super().get_fields()
-        self.pop_fields_if_need(fields)
+        request = self.context.get('request')
+        if request and request.method == 'PATCH':
+            fields['command_amount'] = serializers.IntegerField(
+                source='cmd_amount', required=False, write_only=True, min_value=0, max_value=2**31 - 1,
+            )
+        elif request and request.method != 'GET':
+            fields.pop("command_amount", None)
         return fields
 
-    def pop_fields_if_need(self, fields):
-        request = self.context.get('request')
-        if request and request.method != 'GET':
-            fields.pop("command_amount", None)
+    def validate(self, attrs: dict) -> dict:
+        if 'cmd_amount' not in attrs:
+            return attrs
+        user = self.context['request'].user
+        session = self.instance
+        if not user.is_service_account or not isinstance(session, Session):
+            raise PermissionDenied()
+        terminal = session.terminal
+        if not terminal or terminal.is_deleted or terminal.user_id != user.pk:
+            raise PermissionDenied()
+        if attrs.keys() != {'cmd_amount'} and not attrs.get('is_finished', session.is_finished):
+            raise serializers.ValidationError({'command_amount': _('Session is not finished')})
+        return attrs
 
     def validate_asset(self, value):
         max_length = self.Meta.model.asset.field.max_length
@@ -205,7 +223,7 @@ class SessionSerializer(BulkOrgResourceModelSerializer):
                 raise invalid
             return reason
 
-    def create(self, validated_data):
+    def create(self, validated_data: dict) -> Session:
         token_id = validated_data.pop('token_id', None)
         user_id = validated_data.get('user_id')
         asset_id = validated_data.get('asset_id')
@@ -226,6 +244,8 @@ class SessionSerializer(BulkOrgResourceModelSerializer):
         )
 
         validated_data['user'] = str(user)
+        # A component may exit before its first heartbeat, including for an empty session.
+        validated_data['cmd_amount'] = 0
         # web 资产 url 太长，超出限制
         validated_data['asset'] = str(asset)[:128]
         if token_id:
@@ -286,8 +306,24 @@ class SessionSerializer(BulkOrgResourceModelSerializer):
         triggers.session_started(instance)
         return instance
 
-    def update(self, instance, validated_data):
+    def update(self, instance: Session, validated_data: dict) -> Session:
         validated_data.pop('token_id', None)
+        if 'cmd_amount' in validated_data:
+            amount = validated_data['cmd_amount']
+            # Recovery can arrive before or after orphan cleanup. Never change
+            # liveness, repeat finish signals or overwrite the cleanup time.
+            if validated_data.keys() == {'cmd_amount'} or (
+                    instance.is_finished and validated_data.keys() <= {'is_finished', 'date_end', 'cmd_amount'}
+            ):
+                if amount > instance.cmd_amount:
+                    Session.objects.filter(pk=instance.pk, cmd_amount__lt=amount).update(
+                        cmd_amount=amount, has_command=amount > 0,
+                    )
+                    instance.cmd_amount, instance.has_command = amount, amount > 0
+                return instance
+            # A delayed retry must not replace a newer total with a smaller one.
+            validated_data['cmd_amount'] = max(instance.cmd_amount, amount)
+            validated_data['has_command'] = validated_data['cmd_amount'] > 0
         # Components initially mark a replay as unsupported until upload completes.
         if (
                 validated_data.get('has_replay') is True and
@@ -311,11 +347,13 @@ class SessionSerializer(BulkOrgResourceModelSerializer):
 
 
 class SessionDisplaySerializer(SessionSerializer):
-    command_amount = serializers.IntegerField(read_only=True, label=_('Command amount'))
     terminal = TerminalSmallSerializer(read_only=True, label=_('Terminal'))
 
-    class Meta(SessionSerializer.Meta):
-        fields = SessionSerializer.Meta.fields + ['command_amount', ]
+
+class SessionCommandAmountSerializer(serializers.Serializer):
+    previous_command_amount = serializers.IntegerField(allow_null=True, read_only=True)
+    command_amount = serializers.IntegerField(read_only=True)
+    has_command = serializers.BooleanField(read_only=True)
 
 
 class ReplaySerializer(serializers.Serializer):

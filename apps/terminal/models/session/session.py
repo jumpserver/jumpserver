@@ -2,8 +2,9 @@ from __future__ import unicode_literals
 
 import os
 import uuid
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import timedelta
+from typing import TYPE_CHECKING
 
 from django.conf import settings
 from django.core.cache import cache
@@ -15,15 +16,16 @@ from django.utils.translation import gettext_lazy as _
 
 from accounts.models import Account
 from assets.models import Asset
-from common.const.signals import OP_LOG_SKIP_SIGNAL
 from common.utils import get_object_or_none, lazyproperty
 from orgs.mixins.models import OrgModelMixin
-from terminal.backends import get_multi_command_storage
 from terminal.const import SessionType, TerminalType, LoginFrom
 from users.models import User
 
 
 class Session(OrgModelMixin):
+    if TYPE_CHECKING:
+        get_login_from_display: Callable[[], str]
+
     id = models.UUIDField(default=uuid.uuid4, primary_key=True)
     user = models.CharField(max_length=128, verbose_name=_("User"), db_index=True)
     user_id = models.CharField(blank=True, default='', max_length=36, db_index=True)
@@ -211,8 +213,8 @@ class Session(OrgModelMixin):
         return local_path, None
 
     @classmethod
-    def set_sessions_active(cls, session_ids):
-        data = {cls.ACTIVE_CACHE_KEY_PREFIX.format(i): i for i in session_ids}
+    def set_sessions_active(cls, session_ids: Iterable[uuid.UUID]) -> None:
+        data = {cls.ACTIVE_CACHE_KEY_PREFIX.format(sid): True for sid in session_ids}
         cache.set_many(data, timeout=5 * 60)
 
     @classmethod
@@ -230,29 +232,10 @@ class Session(OrgModelMixin):
         return bool(cache.get(key))
 
     @property
-    def command_amount(self) -> int:
-        if self.need_update_cmd_amount:
-            cmd_amount = self.compute_command_amount()
-            self.cmd_amount = cmd_amount
-            setattr(self, OP_LOG_SKIP_SIGNAL, True)
-            self.save()
-        elif self.need_compute_cmd_amount:
-            cmd_amount = self.compute_command_amount()
-        else:
-            cmd_amount = self.cmd_amount
-        return cmd_amount
-
-    @property
-    def need_update_cmd_amount(self):
-        return self.is_finished and self.need_compute_cmd_amount
-
-    @property
-    def need_compute_cmd_amount(self):
-        return self.cmd_amount == -1
-
-    def compute_command_amount(self):
-        command_store = get_multi_command_storage()
-        return command_store.count(session=str(self.id))
+    def command_amount(self) -> int | None:
+        if self.cmd_amount == -1:
+            return None if self.is_finished else 0
+        return self.cmd_amount
 
     @property
     def login_from_display(self):
