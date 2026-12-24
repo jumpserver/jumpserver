@@ -200,7 +200,7 @@ def on_object_delete(sender, instance=None, **kwargs):
 
 
 @receiver(django_ready)
-def on_django_start_set_operate_log_monitor_models(sender, **kwargs):
+def on_django_start_set_operate_log_monitor_models(sender: object, **kwargs: object) -> None:
     exclude_apps = {
         'django_cas_ng', 'captcha', 'admin', 'jms_oidc_rp', 'audits',
         'django_celery_beat', 'contenttypes', 'sessions', 'auth',
@@ -220,6 +220,8 @@ def on_django_start_set_operate_log_monitor_models(sender, **kwargs):
         'Permission', 'TicketSession',
         'FavoriteAsset', 'FavoriteFolder', 'ChangeSecretRecord', 'AppProvider',
         'Variable', 'LeakPasswords',
+        # Audit cloud accounts and sync tasks, skipping per-resource sync state and history.
+        'CloudSyncExecutionItem', 'SyncInstanceDetail', 'CloudAssetBinding',
         # Audit records and delivery bookkeeping are not administrator resource changes.
         'ApplicationAudit', 'ApplicationEventDelivery', 'ApplicationEventAttempt',
         # Webhook targets and headers are encrypted application secrets.
