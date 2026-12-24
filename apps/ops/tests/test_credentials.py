@@ -575,7 +575,16 @@ class MarketTests(CredentialTestCase):
         self.bind(job, [self.variable_set()], [self.credential()])
         publish(job, self.bob)
         item = publish_library_item(script, publisher=self.bob)
-        self.assertEqual(set(item.content), {'module', 'args', 'variables', 'revision'})
+        self.assertEqual(set(item.content), {'module', 'args', 'parameters'})
         dumped = json.dumps(item.content)
         self.assertNotIn('credential', dumped)
         self.assertNotIn('vs-secret-pw', dumped)
+
+        # Job template items name what the template was bound to, never ids or values.
+        item = publish_library_item(job, publisher=self.bob, name='job')
+        requires = item.content['requires']
+        self.assertEqual(requires['variable_sets'], ['base'])
+        self.assertEqual(requires['credentials'], [{'name': 'api', 'kind': 'generic'}])
+        dumped = json.dumps(item.content)
+        for value in ('vs-secret-pw', 'tok-secret-1', 'API_TOKEN', str(self.team.id)):
+            self.assertNotIn(value, dumped)

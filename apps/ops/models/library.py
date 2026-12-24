@@ -11,10 +11,10 @@ __all__ = ['LibraryItem']
 
 
 class LibraryItem(JMSBaseModel):
-    """A template published to the market, shared by all organizations.
+    """A published revision of a script, project or job template, shared by all organizations.
 
-    It is a snapshot: later changes to the source do not affect it, and
-    copies made from it are independent resources of the target workspace.
+    It is a snapshot (see ops.library): later changes to the source do not affect it,
+    and copies made from it are independent resources of the target workspace.
     """
     name = models.CharField(max_length=128, verbose_name=_('Name'))
     resource_type = models.CharField(
@@ -27,6 +27,7 @@ class LibraryItem(JMSBaseModel):
         verbose_name=_('Source workspace'),
     )
     source_id = models.UUIDField(null=True, blank=True, verbose_name=_('Source'))
+    source_revision = models.PositiveIntegerField(null=True, blank=True, verbose_name=_('Source revision'))
     publisher = models.ForeignKey(
         'users.User', null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
         verbose_name=_('Publisher'),
@@ -43,5 +44,5 @@ class LibraryItem(JMSBaseModel):
 
     @property
     def work_dir(self) -> str:
-        """Files of a playbook snapshot."""
+        """Files of a project snapshot, or of the project a job template item bundles."""
         return os.path.join(settings.DATA_DIR, 'ops', 'library', str(self.id))
