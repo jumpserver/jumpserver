@@ -1155,6 +1155,38 @@ msgstr "信箱"
 msgid "SFTP"
 msgstr "SFTP"
 
+#: tickets/models/ticket_form.py:14
+msgid "Draft"
+msgstr "草稿"
+
+#: tickets/models/ticket_form.py:32
+msgid "Ticket form"
+msgstr "工單表單"
+
+#: tickets/plugins/base.py:25
+msgid "This form requires a newer version of JumpServer."
+msgstr "此表單需要較新版本的 JumpServer。"
+
+#: tickets/serializers/plugin.py:71
+msgid "This draft is no longer available."
+msgstr "此草稿已不可用。"
+
+#: tickets/serializers/plugin.py:75
+msgid "The source ticket does not match the draft."
+msgstr "來源工單與草稿不符。"
+
+#: tickets/serializers/ticket_form.py:56
+msgid "This saved form has changed. Reopen it before trying again."
+msgstr "已儲存的表單已有變更，請重新開啟後再試。"
+
+#: tickets/serializers/ticket_form.py:93
+msgid "This field cannot be changed."
+msgstr "此欄位不能修改。"
+
+#: tickets/serializers/ticket_form.py:97
+msgid "Enter a template name."
+msgstr "請輸入模板名稱。"
+
 #: accounts/const/automation.py:115
 #: accounts/models/automations/connectivity.py:19
 #: accounts/models/credential.py:334
@@ -4243,6 +4275,10 @@ msgstr "正常"
 msgid "No secret"
 msgstr "無密碼"
 
+#: accounts/templates/accounts/gather_account_report.html:9
+msgid "Lost this run"
+msgstr "本次遺失"
+
 #: accounts/templates/accounts/gather_account_report.html:8
 msgid "New found accounts"
 msgstr "新發現的帳戶"
@@ -4252,15 +4288,61 @@ msgstr "新發現的帳戶"
 msgid "Lost accounts"
 msgstr "遺失的帳號"
 
+#: accounts/templates/accounts/gather_account_report.html:15
+msgid "Accounts gathered this run"
+msgstr "本次收集的帳號"
+
+#: accounts/templates/accounts/gather_account_report.html:19
+#: accounts/templates/accounts/gather_account_report.html:41
+msgid "Rediscovered"
+msgstr "重新發現"
+
 #: accounts/templates/accounts/gather_account_report.html:14
 #: accounts/templates/accounts/reports/account_results.html:13
 #: assets/templates/assets/connectivity_report.html:14
 msgid "Execution results"
 msgstr "執行結果"
 
+#: accounts/templates/accounts/gather_account_report.html:28
+msgid "Gathered accounts"
+msgstr "收集到的帳號"
+
+#: accounts/templates/accounts/gather_account_report.html:30
+msgid "Account changes"
+msgstr "帳號變更"
+
 #: accounts/templates/accounts/gather_account_report.html:22
 msgid "No account changes"
 msgstr "暫無帳號變化"
+
+#: accounts/templates/accounts/reports/gathered_accounts.html:7
+msgid "Gathering status"
+msgstr "收集狀態"
+
+#: accounts/templates/accounts/reports/gathered_accounts.html:22
+msgid "See the execution log for details"
+msgstr "詳情請查看執行日誌"
+
+#: accounts/templates/accounts/reports/gathered_accounts.html:26
+msgid "Account gathering is not supported"
+msgstr "此資產的平台不支援帳號收集"
+
+#: accounts/templates/accounts/reports/gathered_accounts.html:32
+msgid "No accounts gathered"
+msgstr "未收集到帳號"
+
+#: accounts/templates/accounts/reports/gathered_accounts.html:37
+#, python-format
+msgid "Show %(count)s more"
+msgstr "展開其餘 %(count)s 個"
+
+#: accounts/templates/accounts/reports/gathered_accounts.html:38
+msgid "Collapse"
+msgstr "收合"
+
+#: accounts/templates/accounts/reports/gathered_accounts.html:47
+msgid "No assets"
+msgstr "暫無資產"
 
 #: accounts/templates/accounts/reports/account_results.html:3
 msgid "Success accounts"
@@ -5424,6 +5506,22 @@ msgstr "憑據驗證通過"
 #: assets/automations/base/manager.py:727
 msgid "account information collected"
 msgstr "帳號資訊收集完成"
+
+#: accounts/automations/gather_account/manager.py:328
+#, python-format
+msgid ""
+"Assets: %(ok_assets)s successful  |  %(fail_assets)s failed  |  "
+"%(error_assets)s unsupported"
+msgstr "資產：成功 %(ok_assets)s  |  失敗 %(fail_assets)s  |  不支援 %(error_assets)s"
+
+#: accounts/automations/gather_account/manager.py:331
+#, python-format
+msgid ""
+"Accounts: %(gathered_accounts)s gathered  |  %(new_accounts)s new  |  "
+"%(rediscovered_accounts)s rediscovered  |  %(lost_accounts)s lost this run"
+msgstr ""
+"帳號：收集 %(gathered_accounts)s  |  新發現 %(new_accounts)s  |  重新發現 "
+"%(rediscovered_accounts)s  |  本次遺失 %(lost_accounts)s"
 
 #: assets/automations/base/manager.py:728
 msgid "account removed"
@@ -9550,6 +9648,10 @@ msgstr "此組件無權讀取 SVNC Agent 憑據。"
 msgid "Select a password account for the SVNC desktop."
 msgstr "請選擇密碼帳號用於 SVNC 桌面登入。"
 
+#: authentication/tasks.py:29
+msgid "Authenticate with RADIUS push"
+msgstr "執行 RADIUS 推送認證"
+
 #: authentication/tasks.py:120 authentication/tasks.py:126
 msgid "Send credential activity summary"
 msgstr "發送憑據活動摘要"
@@ -9604,6 +9706,10 @@ msgstr ""
 "障系統安全並控制資料儲存量，系統會根據「安全設定 > 密碼安全 > Token 保留時"
 "長」中的配置，每天凌晨 2 點自動清理所有已過期的 Token 記錄"
 
+#: authentication/tasks.py:238
+msgid "Clean up expired OAuth tokens and client login sessions"
+msgstr "清理過期的 OAuth 令牌和用戶端登入工作階段"
+
 #: authentication/tasks.py:243
 msgid "Client login session cleanup"
 msgstr "用戶端登入工作階段清理"
@@ -9611,6 +9717,10 @@ msgstr "用戶端登入工作階段清理"
 #: authentication/tasks.py:245
 msgid "OAuth credential cleanup categories"
 msgstr "OAuth 憑證分類清理"
+
+#: authentication/tasks.py:256
+msgid "Clean up unused Agent OAuth clients and stale bindings"
+msgstr "清理未使用的 Agent OAuth 用戶端和失效綁定"
 
 #: authentication/templates/authentication/_access_key_modal.html:6
 msgid "API key list"
@@ -11309,6 +11419,10 @@ msgstr "文件已存在"
 msgid "This file can not be rename"
 msgstr "該文件不能重新命名"
 
+#: ops/api/playbook.py:327
+msgid "Cannot edit the content of a directory."
+msgstr "不能編輯目錄的內容。"
+
 #: ops/api/playbook.py:337
 msgid "File key is required"
 msgstr "文件金鑰該欄位是必填項。"
@@ -11828,6 +11942,10 @@ msgstr "任務 ID"
 #: ops/serializers/job.py:130
 msgid "You do not have permission for the current job."
 msgstr "你沒有當前作業的權限。"
+
+#: ops/serializers/playbook.py:74
+msgid "Provide exactly one of new_name or content."
+msgstr "new_name 和 content 必須且只能提供其中一個。"
 
 #: ops/serializers/variable.py:29
 msgid "Variable Type"
@@ -16722,6 +16840,10 @@ msgstr "前往 GitHub"
 msgid "Tools and applications"
 msgstr "工具與應用程式"
 
+#: terminal/agent_service.py:559
+msgid "Connection controls rejected or cancelled"
+msgstr "連線已被連線控制拒絕或已取消"
+
 #: terminal/agent_views.py:104
 msgid "This terminal connection was cancelled."
 msgstr "本次終端連線已取消。"
@@ -16916,6 +17038,46 @@ msgstr "部署應用提供者需要 SSH 協議"
 #: terminal/automations/deploy_app_provider/__init__.py:154
 msgid "Provider terminal must be Panda"
 msgstr "應用提供者的終端必須為 Panda"
+
+#: terminal/automations/deploy_app_provider/__init__.py:182
+#, python-format
+msgid "Preparing image %(image)s"
+msgstr "正在準備鏡像 %(image)s"
+
+#: terminal/automations/deploy_app_provider/__init__.py:187
+#, python-format
+msgid "Offline images ready (%(size).2f MiB)"
+msgstr "離線鏡像已就緒（%(size).2f MiB）"
+
+#: terminal/automations/deploy_app_provider/__init__.py:221
+#: terminal/tasks.py:181
+msgid "Publish virtual app"
+msgstr "發布虛擬應用"
+
+#: terminal/automations/deploy_app_provider/__init__.py:222
+#, python-format
+msgid "Target: %(app)s %(version)s → %(provider)s"
+msgstr "目標：%(app)s %(version)s → %(provider)s"
+
+#: terminal/automations/deploy_app_provider/__init__.py:236
+msgid ""
+"Sending files to the Ansible executor. Large images may take a few minutes."
+msgstr "正在將檔案傳輸至 Ansible 執行器，較大的鏡像可能需要幾分鐘。"
+
+#: terminal/automations/deploy_app_provider/__init__.py:263
+#, python-format
+msgid "Virtual app publication error: %(error)s"
+msgstr "虛擬應用發布異常：%(error)s"
+
+#: terminal/automations/deploy_app_provider/__init__.py:285
+#, python-format
+msgid "✓ %(provider)s: published %(app)s %(version)s"
+msgstr "✓ %(provider)s：已發布 %(app)s %(version)s"
+
+#: terminal/automations/deploy_app_provider/__init__.py:287
+#, python-format
+msgid "✗ %(provider)s: failed to publish %(app)s %(version)s"
+msgstr "✗ %(provider)s：發布 %(app)s %(version)s 失敗"
 
 #: terminal/automations/deploy_applet_host/__init__.py:111
 msgid "Applet host terminal must be Tinker"
@@ -18187,6 +18349,14 @@ msgstr "在應用發布機上部署 Panda 執行環境"
 msgid "Application provider deployment failed; see the Ansible task log"
 msgstr "應用提供者部署失敗，請查看 Ansible 任務日誌"
 
+#: terminal/tasks.py:183
+msgid "Publish a virtual app on an application provider"
+msgstr "在應用發布機上發布虛擬應用"
+
+#: terminal/tasks.py:188
+msgid "Virtual app publication failed. Check the task log for details."
+msgstr "虛擬應用發布失敗，詳情請查看任務日誌。"
+
 #: terminal/tasks.py:187
 msgid "Publish all virtual apps"
 msgstr "發布所有虛擬應用"
@@ -18194,6 +18364,11 @@ msgstr "發布所有虛擬應用"
 #: terminal/tasks.py:189
 msgid "Publish all virtual applications on an application provider"
 msgstr "在應用發布機上發布所有虛擬應用"
+
+#: terminal/tasks.py:231
+#, python-format
+msgid "Virtual app publication failed for deployments: %(ids)s"
+msgstr "以下部署的虛擬應用發布失敗：%(ids)s"
 
 #: terminal/tasks.py:243
 msgid "Install applet"
@@ -19472,6 +19647,22 @@ msgstr "流程圖"
 #: tickets/serializers/ticket/ticket.py:108
 msgid "Connection details"
 msgstr "連線明細"
+
+#: tickets/serializers/ticket/ticket.py:118
+msgid "My tasks"
+msgstr "我的待辦"
+
+#: tickets/serializers/ticket/ticket.py:120
+msgid "Execution mode"
+msgstr "執行模式"
+
+#: tickets/serializers/ticket/ticket.py:122
+msgid "Source ticket"
+msgstr "來源工單"
+
+#: tickets/serializers/ticket/ticket.py:123
+msgid "Reapply action"
+msgstr "重新申請操作"
 
 #: tickets/serializers/ticket/ticket.py:123
 #: tickets/serializers/ticket/ticket.py:303
@@ -22129,6 +22320,10 @@ msgstr "區域必須為 JSON 物件。"
 msgid "Access key id"
 msgstr "訪問密鑰 ID"
 
+#: xpack/plugins/cloud/serializers/account_attrs.py:40
+msgid "Sync cloud tags"
+msgstr "同步雲標籤"
+
 #: xpack/plugins/cloud/serializers/account_attrs.py:59
 msgid "Subscription ID"
 msgstr "訂閱 ID"
@@ -22667,6 +22862,10 @@ msgstr "正在檢測活體，請自然活動並保持畫面清晰"
 #: xpack/plugins/facelive/sessions.py:485
 msgid "Finalizing face verification"
 msgstr "正在完成人臉驗證"
+
+#: xpack/plugins/facelive/tasks.py:9
+msgid "Check for face monitoring timeout"
+msgstr "檢查人臉監控是否超時"
 
 #: xpack/plugins/interface/api.py:61
 msgid "Restore default successfully."
@@ -23259,6 +23458,22 @@ msgstr "許可證匯入成功"
 msgid "Invalid license"
 msgstr "許可證無效"
 
+#: tickets/plugins/file_transfer/policy.py
+msgid "Use an absolute path in the JumpVNC shared directory, such as /reports."
+msgstr "請使用 JumpVNC 共享目錄中的絕對路徑，例如 /reports。"
+
+msgid "Select protocols supported by every selected asset."
+msgstr "請選擇所有已選資產皆支援的協議。"
+
+msgid "JumpVNC desktop"
+msgstr "JumpVNC 遠端桌面"
+
+msgid "SSH terminal"
+msgstr "SSH 終端"
+
+msgid "RDP desktop"
+msgstr "RDP 遠端桌面"
+
 #: tickets/chat/cards.py:30
 msgctxt "Ticket approval status"
 msgid "Rejected"
@@ -23268,6 +23483,33 @@ msgstr "已拒絕"
 msgctxt "Ticket approval status"
 msgid "Expired"
 msgstr "已過期"
+
+msgid "Card template ID"
+msgstr "卡片模板 ID"
+
+msgid "Processing approval"
+msgstr "審批處理中"
+
+msgid "Review in JumpServer"
+msgstr "請在 JumpServer 中審批"
+
+#: settings/serializers/auth/dingtalk.py:19
+#: settings/serializers/auth/feishu.py:19 settings/serializers/auth/lark.py:18
+#: settings/serializers/auth/slack.py:19 settings/serializers/auth/wecom.py:19
+msgid "Enable card approval"
+msgstr "啟用卡片審批"
+
+#: settings/serializers/auth/wecom.py:20
+msgid "Bot ID"
+msgstr "機器人 ID"
+
+#: settings/serializers/auth/wecom.py:21
+msgid "Bot Secret"
+msgstr "機器人 Secret"
+
+#: settings/serializers/auth/slack.py:20
+msgid "App-Level Token"
+msgstr "App-Level Token"
 
 #, python-format
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
