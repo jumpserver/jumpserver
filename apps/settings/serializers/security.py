@@ -306,6 +306,14 @@ class SecuritySessionSerializer(serializers.Serializer):
         label=_('Max online time (hour)'),
         help_text=_('If session connection time more than it, disconnect connection.')
     )
+    SECURITY_ASSET_PERMISSION_EXPIRE_WARNING_MINUTES = serializers.IntegerField(
+        min_value=0, max_value=99999, required=False,
+        label=_('Authorization expiry reminder (minute)'),
+        help_text=_(
+            'Show an unclosable countdown at the top of the Luna workspace when the current authorization '
+            'expires within this many minutes; 0 disables it'
+        )
+    )
     SECURITY_LUNA_REMEMBER_AUTH = serializers.BooleanField(
         label=_("Remember manual auth")
     )

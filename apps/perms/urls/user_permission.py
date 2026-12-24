@@ -4,6 +4,9 @@ from .. import api
 
 user_permission_urlpatterns = [
     # <str:user> such as: my | self | user.id
+    path('self/authorization-expiry/', api.UserAuthorizationExpiryApi.as_view(),
+         name='user-authorization-expiry'),
+
     # assets
     path('<str:user>/assets/<uuid:pk>/', api.UserPermedAssetRetrieveApi.as_view(),
          name='user-permed-asset'),
