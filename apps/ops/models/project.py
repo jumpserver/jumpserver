@@ -7,7 +7,7 @@ from django.utils.translation import gettext_lazy as _
 from private_storage.fields import PrivateFileField
 
 from common.db.models import JMSBaseModel
-from ops.const import CreateMethods, GitRefType, GitSyncStatus, ProjectSourceType, RevisionResourceType, Scope
+from ops.const import GitRefType, GitSyncStatus, ProjectSourceType, RevisionResourceType
 from ops.exception import PlaybookNoValidEntry
 from .revision import WorkspaceResource
 
@@ -33,10 +33,6 @@ class Project(WorkspaceResource, JMSBaseModel):
     path = PrivateFileField(upload_to='playbooks/')
     creator = models.ForeignKey('users.User', verbose_name=_("Creator"), on_delete=models.SET_NULL, null=True)
     comment = models.CharField(max_length=1024, default='', verbose_name=_('Comment'), null=True, blank=True)
-    create_method = models.CharField(max_length=128, choices=CreateMethods.choices, default=CreateMethods.blank,
-                                     verbose_name=_('CreateMethod'))
-    scope = models.CharField(max_length=64, default=Scope.public, verbose_name=_('Scope'))
-    vcs_url = models.CharField(max_length=1024, default='', verbose_name=_('VCS URL'), null=True, blank=True)
     workspace = models.ForeignKey(
         'workspaces.Workspace', null=True, blank=True, on_delete=models.CASCADE, related_name='projects',
         verbose_name=_('Workspace'),

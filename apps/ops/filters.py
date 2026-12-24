@@ -2,7 +2,7 @@ from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as filters
 
 from common.drf.filters import BaseFilterSet
-from ops.const import AdHocModules, CreateMethods, JobHostStatus, JobStatus, Scope, Types
+from ops.const import AdHocModules, JobHostStatus, JobStatus, Types
 from ops.models import Script, JobTemplate, JobExecution, JobExecutionHost, Project
 
 
@@ -18,7 +18,6 @@ class ScriptFilterSet(BaseFilterSet):
     module = filters.ChoiceFilter(
         choices=AdHocModules.choices, label=_('Module')
     )
-    scope = filters.ChoiceFilter(choices=Scope.choices, label=_('Scope'))
     creator = filters.UUIDFilter(
         field_name='creator_id', label=_('Creator ID')
     )
@@ -26,24 +25,19 @@ class ScriptFilterSet(BaseFilterSet):
     class Meta:
         model = Script
         fields = [
-            'id', 'name', 'module', 'args', 'scope', 'creator', 'comment',
+            'id', 'name', 'module', 'args', 'creator', 'comment',
         ]
 
 
 class ProjectFilterSet(BaseFilterSet):
-    scope = filters.ChoiceFilter(choices=Scope.choices, label=_('Scope'))
     creator = filters.UUIDFilter(
         field_name='creator_id', label=_('Creator ID')
-    )
-    create_method = filters.ChoiceFilter(
-        choices=CreateMethods.choices, label=_('Create method')
     )
 
     class Meta:
         model = Project
         fields = [
-            'id', 'name', 'scope', 'creator', 'create_method',
-            'vcs_url', 'comment',
+            'id', 'name', 'creator', 'source_type', 'comment',
         ]
 
 

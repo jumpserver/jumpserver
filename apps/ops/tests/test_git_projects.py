@@ -296,7 +296,7 @@ class GitProjectAPITests(GitProjectTestCase):
             response = self.client.post(PROJECTS, {'name': 'bad', 'source_type': 'git', **data}, format='json')
             self.assertEqual(response.status_code, 400, response.data)
             self.assertIn(field, response.data)
-        response = self.client.post(PROJECTS, {'name': 'plain', 'create_method': 'blank', 'git_url': self.repo.url},
+        response = self.client.post(PROJECTS, {'name': 'plain', 'git_url': self.repo.url},
                                     format='json')
         self.assertEqual(response.status_code, 400, response.data)
         response = self.client.patch(f"{PROJECTS}{self.project.id}/", {'source_type': 'builtin'}, format='json')

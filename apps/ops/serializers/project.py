@@ -100,7 +100,7 @@ class ProjectSerializer(RevisionFieldsMixin, WorkspaceResourceSerializerMixin, C
         fields_m2m = ['variable']
         fields = read_only_fields + fields_m2m + [
             "id", 'path', "name", "comment", "creator",
-            'create_method', 'vcs_url', 'workspace_id',
+            'workspace_id',
             'source_type', 'git_url', 'git_ref_type', 'git_ref', 'git_credential', 'sync_before_run',
         ]
         extra_kwargs = {

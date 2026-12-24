@@ -27,7 +27,7 @@ from ops.filters import ProjectFilterSet
 from rbac.permissions import RBACPermission
 from users.models import User
 from ..exception import PlaybookNoValidEntry
-from ..const import CreateMethods, ProjectSourceType
+from ..const import ProjectSourceType
 from ..models import Project
 from ..revisions import publish
 from .revision import RevisionViewSetMixin, revision_rbac_perms
@@ -76,8 +76,8 @@ class ProjectViewSet(RevisionViewSetMixin, BulkCreateModelMixin, BulkDestroyMode
         {'name': 'only_mine', 'type': 'boolean', 'methods': ['GET']},
         {'name': 'clone_from', 'schema': {'type': 'string', 'format': 'uuid'}, 'methods': ['POST']},
     ]
-    ordering_fields = (
-        'name', 'scope', 'create_method', 'created_by', 'date_created',
+    ordering_fields = (  # pyright: ignore[reportAssignmentType]
+        'name', 'source_type', 'created_by', 'date_created',
         'date_updated',
     )
 
@@ -177,7 +177,7 @@ class ProjectViewSet(RevisionViewSetMixin, BulkCreateModelMixin, BulkDestroyMode
         user = cast(User, self.request.user)
         if serializer.validated_data.get('source_type') == ProjectSourceType.git:
             # The first sync publishes the first revision; until then templates cannot use it.
-            instance = serializer.save(create_method=CreateMethods.blank)
+            instance = serializer.save()
             os.makedirs(instance.draft_dir, exist_ok=True)
             queue_project_sync(instance, user)
             return
@@ -250,7 +250,7 @@ class ProjectViewSet(RevisionViewSetMixin, BulkCreateModelMixin, BulkDestroyMode
                     instance.path.delete(save=False)
                 raise
 
-        elif instance.create_method == 'blank':
+        else:
             dest_path = safe_join(base_path, str(instance.id))
             os.makedirs(dest_path)
             with open(safe_join(dest_path, 'main.yml'), 'w') as f:

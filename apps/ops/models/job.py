@@ -266,8 +266,6 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     creator = models.ForeignKey('users.User', verbose_name=_("Creator"), on_delete=models.SET_NULL, null=True)
     assets = models.ManyToManyField('assets.Asset', blank=True, verbose_name=_("Assets"))
     nodes = models.ManyToManyField('assets.Node', blank=True, verbose_name=_("Node"))
-    use_parameter_define = models.BooleanField(default=False, verbose_name=(_('Use Parameter Define')))
-    parameters_define = models.JSONField(default=dict, verbose_name=_('Parameters define'))
     periodic_variable = models.JSONField(default=dict, verbose_name=_('Periodic variable'))
     runas = models.CharField(max_length=128, default='root', verbose_name=_('Run as'))
     runas_policy = models.CharField(max_length=128, choices=RunasPolicies.choices, default=RunasPolicies.skip,

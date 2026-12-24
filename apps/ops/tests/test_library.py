@@ -7,7 +7,7 @@ from django.apps import apps as django_apps
 from django.test import override_settings
 from rest_framework.exceptions import ValidationError
 
-from ops.const import LibraryResourceType, ProjectSourceType, Scope, Types
+from ops.const import LibraryResourceType, ProjectSourceType, Types
 from ops.revisions import publish
 from ops.models import Script, JobTemplate, LibraryItem, Project, Variable
 from ops.tests.test_workspace_scope import WorkspaceScopeTestCase
@@ -16,7 +16,6 @@ from workspaces.models import Workspace
 LIBRARY_ADMIN_PERMS = ('ops.add_libraryitem', 'ops.change_libraryitem', 'ops.delete_libraryitem')
 COPY_PERMS = ('ops.add_script', 'ops.add_project', 'ops.add_jobtemplate')
 library_types = importlib.import_module('ops.migrations.0035_library_resource_types')
-workspace_data = importlib.import_module('ops.migrations.0019_workspace_data')
 
 
 class LibraryTestCase(WorkspaceScopeTestCase):
@@ -148,71 +147,6 @@ class LibraryAPITests(LibraryTestCase):
         self.assertEqual(self.client.delete(f'{self.url}{item.id}/').status_code, 204)
 
 
-
-
-class MigrationApps:
-    """The current apps as ops.0019 saw them: Workspace was still an ops model, and the
-    resources still had their old names."""
-
-    @staticmethod
-    def get_model(app_label: str, model_name: str):
-        if (app_label, model_name) == ('ops', 'Workspace'):
-            app_label = 'workspaces'
-        # ops.0026 renamed the resources.
-        model_name = {'AdHoc': 'Script', 'Playbook': 'Project', 'Job': 'JobTemplate'}.get(model_name, model_name)
-        model = django_apps.get_model(app_label, model_name)
-        if model_name == 'Variable':
-            return LegacyVariable
-        return model
-
-
-class LegacyVariableManager:
-    # ops.0027 renamed the parent foreign keys of Variable.
-    renames = {'adhoc': 'script', 'playbook': 'project', 'job': 'job_template'}
-
-    def filter(self, **kwargs):
-        return Variable.objects.filter(**{self.renames.get(k, k): v for k, v in kwargs.items()})
-
-
-class LegacyVariable:
-    objects = LegacyVariableManager()
-
-
-class WorkspaceDataMigrationTests(LibraryTestCase):
-    def test_legacy_rows_move_to_personal_workspaces(self) -> None:
-        adhoc = Script.objects.create(name='mine', args='id', creator=self.carol, scope=Scope.private)
-        playbook = Project.objects.create(name='mine', creator=self.carol, scope=Scope.private)
-        job = self.make_job(self.carol, None)
-        orphan = Script.objects.create(name='orphan', args='id', creator=None, scope=Scope.private)
-        team = Script.objects.create(name='team', args='id', creator=self.carol, workspace=self.team)
-        version = job.version
-
-        workspace_data.forwards(MigrationApps(), None)
-
-        personal = Workspace.objects.get(user=self.carol, type='personal')
-        for obj in (adhoc, playbook, job):
-            obj.refresh_from_db()
-            self.assertEqual(obj.workspace, personal)
-        self.assertEqual(JobTemplate.objects.get(id=job.id).version, version)
-        orphan.refresh_from_db()
-        team.refresh_from_db()
-        self.assertIsNone(orphan.workspace)
-        self.assertEqual(team.workspace, self.team)
-
-    def test_public_templates_are_published_once(self) -> None:
-        Script.objects.create(name='check', args='df', creator=self.alice, scope=Scope.public)
-        Script.objects.create(name='check', args='du', creator=self.carol, scope=Scope.public)
-        self.make_playbook(None, scope=Scope.public)
-        Project.objects.create(name='no files', creator=self.alice, scope=Scope.public)
-
-        workspace_data.forwards(MigrationApps(), None)
-        workspace_data.forwards(MigrationApps(), None)
-
-        names = set(LibraryItem.objects.filter(resource_type='adhoc').values_list('name', flat=True))
-        self.assertEqual(names, {'check', 'check (ws-carol)'})
-        playbook_item = LibraryItem.objects.get(resource_type='playbook')
-        self.assertEqual(playbook_item.name, 'deploy')
-        self.assertTrue(os.path.isfile(os.path.join(playbook_item.work_dir, 'main.yml')))
 
 
 class LibraryRevisionTests(LibraryTestCase):

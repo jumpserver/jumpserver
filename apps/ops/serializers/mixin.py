@@ -4,15 +4,6 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from rest_framework.fields import empty
 
-from common.serializers.fields import LabeledChoiceField
-from ..const import Scope
-
-
-class ScopeSerializerMixin(serializers.Serializer):
-    scope = LabeledChoiceField(
-        choices=Scope.choices, default=Scope.public, label=_("Scope")
-    )
-
 
 class FieldAliasMixin(serializers.Serializer):
     """Serve renamed fields under their old names too, so older clients keep working.

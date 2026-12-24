@@ -436,7 +436,6 @@ class JobTemplateSerializer(
             "name", "instant", "type", "module",
             "args", "project", "assets",
             "runas_policy", "runas", "creator",
-            "use_parameter_define", "parameters_define",
             "timeout", "chdir", "comment", "summary",
             "is_periodic", "interval", "crontab", "nodes",
             "run_after_save", "parameters", "periodic_variable",

@@ -30,11 +30,6 @@ DEFAULT_PASSWORD_RULES = {
 }
 
 
-class CreateMethods(models.TextChoices):
-    blank = 'blank', _('Blank')
-    vcs = 'vcs', _('VCS')
-
-
 class ProjectSourceType(models.TextChoices):
     builtin = 'builtin', _('Built-in files')
     git = 'git', _('Git repository')

@@ -30,7 +30,7 @@ class ScriptViewSet(RevisionViewSetMixin, BulkCreateModelMixin, BulkDestroyModel
     filterset_class = ScriptFilterSet
     rbac_perms = revision_rbac_perms('script')
     ordering_fields = (  # pyright: ignore[reportAssignmentType]
-        'name', 'module', 'scope', 'created_by', 'date_created',
+        'name', 'module', 'created_by', 'date_created',
         'date_updated',
     )
 

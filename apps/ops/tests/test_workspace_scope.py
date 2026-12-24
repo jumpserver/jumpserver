@@ -5,7 +5,7 @@ from unittest.mock import patch
 from django.test import override_settings
 
 from assets.models import PlatformAutomation
-from ops.const import Scope, Types
+from ops.const import Types
 from ops.revisions import publish
 from ops.models import Script, JobTemplate, JobExecution, Project
 from workspaces.const import WorkspaceRole, WorkspaceType
@@ -94,9 +94,9 @@ class AdHocScopeTests(WorkspaceScopeTestCase):
 
     def test_personal_workspace_shows_own_unmigrated_templates(self) -> None:
         team = Script.objects.create(name='team', args='id', creator=self.alice, workspace=self.team)
-        mine = Script.objects.create(name='mine', args='id', creator=self.alice, scope=Scope.private)
-        # Public templates are shared through the template market, not here.
-        public = Script.objects.create(name='public', args='id', creator=self.carol, scope=Scope.public)
+        mine = Script.objects.create(name='mine', args='id', creator=self.alice)
+        # Templates of other users without a workspace stay theirs; sharing goes through the market.
+        public = Script.objects.create(name='public', args='id', creator=self.carol)
 
         self.use(self.alice, perms=ADHOC_PERMS)
         ids = {a['id'] for a in self.client.get(self.url).data}
@@ -111,7 +111,7 @@ class PlaybookScopeTests(WorkspaceScopeTestCase):
 
     def test_playbooks_are_scoped_by_workspace(self) -> None:
         team = Project.objects.create(name='deploy', creator=self.alice, workspace=self.team)
-        Project.objects.create(name='mine', creator=self.alice, scope=Scope.private)
+        Project.objects.create(name='mine', creator=self.alice)
         self.use(self.dave, self.team, ('ops.view_project', 'ops.change_project'))
         self.assertEqual([p['id'] for p in self.client.get(self.url).data], [str(team.id)])
         file_url = f'/api/v1/ops/project/{team.id}/file/'
@@ -195,7 +195,7 @@ class JobScopeTests(WorkspaceScopeTestCase):
         self.assertEqual((execution.job_template.workspace, execution.creator), (self.team, self.dave))
 
     def test_team_jobs_only_use_team_playbooks(self) -> None:
-        personal = Project.objects.create(name='mine', creator=self.alice, scope=Scope.private)
+        personal = Project.objects.create(name='mine', creator=self.alice)
         team = Project.objects.create(name='deploy', creator=self.alice, workspace=self.team)
         self.use(self.alice, self.team, JOB_PERMS)
         data = self.job_data(type='playbook', args='', playbook=str(personal.id))
