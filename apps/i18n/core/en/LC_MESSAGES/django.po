@@ -3318,7 +3318,7 @@ msgstr "Source template"
 #: tickets/models/ticket/general.py:272 tickets/reporting.py:77
 #: tickets/serializers/ticket/ticket.py:45
 msgid "State"
-msgstr "Approval Status"
+msgstr "State"
 
 #: accounts/serializers/account/account.py:398
 msgid "Changed"
@@ -3327,7 +3327,7 @@ msgstr "Modified"
 #: accounts/serializers/account/account.py:513
 #, python-format
 msgid "Asset does not support this secret type: %s"
-msgstr "Asset does not support account type: %s"
+msgstr "Asset does not support this secret type: %s"
 
 #: accounts/serializers/account/account.py:546
 msgid "Account has exist"
@@ -4968,8 +4968,8 @@ msgid ""
 "support)"
 msgstr ""
 "* indicates match all. For example: 192.168.10.1, 192.168.1.0/24, "
-"10.1.1.1-10.1.1.20, 2001:db8:2de::e13, 2001:db8:1a:1110::/64 (supports "
-"netmask/CIDR)"
+"10.1.1.1-10.1.1.20, 2001:db8:2de::e13, 2001:db8:1a:1110::/64 (domain names "
+"supported)"
 
 #: acls/serializers/base.py:41 assets/serializers/asset/host.py:25
 msgid "IP/Host"
@@ -6207,7 +6207,7 @@ msgstr "When we see this prompt, we will send the username"
 
 #: assets/const/protocol.py:143
 msgid "Password prompt"
-msgstr "Password hint"
+msgstr "Password prompt"
 
 #: assets/const/protocol.py:144
 msgid "We will send password when we see this prompt"
@@ -6501,7 +6501,7 @@ msgstr "Client Certificate"
 
 #: assets/models/asset/database.py:14
 msgid "Client key"
-msgstr "Client Secret"
+msgstr "Client Key"
 
 #: assets/models/asset/database.py:15
 msgid "Allow invalid cert"
@@ -6682,7 +6682,7 @@ msgstr "Full Name"
 
 #: assets/models/node.py:651
 msgid "Parent key"
-msgstr "SSH private key"
+msgstr "Parent key"
 
 #: assets/models/node.py:669
 msgid "Can match node"
@@ -7428,7 +7428,7 @@ msgstr "File not found"
 
 #: audits/apps.py:9
 msgid "App Audits"
-msgstr "Activities"
+msgstr "Audits"
 
 #: audits/auth_backends.py:15
 msgid "SSH Key"
@@ -7544,7 +7544,7 @@ msgstr "Download"
 
 #: audits/const.py:20
 msgid "Rename dir"
-msgstr "Map Directory"
+msgstr "Rename Directory"
 
 #: audits/const.py:24 rbac/tree.py:331 terminal/api/session/session.py:369
 #: terminal/templates/terminal/_msg_session_sharing.html:10
@@ -7821,7 +7821,7 @@ msgstr "Failed Transfers"
 #: audits/reporting.py:216 audits/reporting.py:534 audits/reporting.py:603
 #: terminal/reporting.py:30 terminal/reporting.py:120
 msgid "Success rate"
-msgstr "Success"
+msgstr "Success Rate"
 
 #: audits/reporting.py:25
 msgid "Downloadable files"
@@ -7838,7 +7838,7 @@ msgstr "Unique Assets"
 
 #: audits/reporting.py:28
 msgid "Unique accounts"
-msgstr "Is service account"
+msgstr "Unique Accounts"
 
 #: audits/reporting.py:29 audits/reporting.py:151 audits/reporting.py:267
 #: audits/reporting.py:349
@@ -7917,7 +7917,7 @@ msgstr "Time Range"
 
 #: audits/reporting.py:136
 msgid "User Login Report"
-msgstr "Periodic"
+msgstr "User Login Report"
 
 #: audits/reporting.py:147 audits/reporting.py:216
 msgid "Successful logins"
@@ -8001,7 +8001,7 @@ msgstr "Resource Type Distribution"
 
 #: audits/reporting.py:418
 msgid "Resource Top 10"
-msgstr "Resource count"
+msgstr "Top 10 Resources"
 
 #: audits/reporting.py:428
 msgid "Operate Time Distribution"
@@ -8013,7 +8013,7 @@ msgstr "Job audit report"
 
 #: audits/reporting.py:443
 msgid "Periodic jobs"
-msgstr "Periodic"
+msgstr "Periodic Job Count"
 
 #: audits/reporting.py:444
 msgid "One-time jobs"
@@ -8079,7 +8079,7 @@ msgstr "Job Log Report"
 
 #: audits/reporting.py:531 audits/reporting.py:603
 msgid "Successful jobs"
-msgstr "Success"
+msgstr "Successful Job Count"
 
 #: audits/reporting.py:532 audits/reporting.py:603
 msgid "Finished jobs"
@@ -8087,7 +8087,7 @@ msgstr "Ended Job Count"
 
 #: audits/reporting.py:533 audits/reporting.py:603
 msgid "Unfinished jobs"
-msgstr "Finished"
+msgstr "Unfinished Job Count"
 
 #: audits/reporting.py:538
 msgid "Unique task ids"
@@ -8115,7 +8115,7 @@ msgstr "Duration Range"
 
 #: audits/serializers.py:79 ops/serializers/celery.py:30
 msgid "Execution cycle"
-msgstr "Periodic Execution"
+msgstr "Execution Cycle"
 
 #: audits/serializers.py:97
 #, python-format
@@ -8160,7 +8160,7 @@ msgstr "Session policy"
 #: audits/signal_handlers/activity_log.py:27
 #, python-format
 msgid "User %s use account %s login asset %s"
-msgstr "User %s logged into asset %s using account %s"
+msgstr "User %s used account %s to log into asset %s"
 
 #: audits/signal_handlers/activity_log.py:35
 #, python-format
@@ -8533,7 +8533,7 @@ msgstr "This key is not registered"
 
 #: authentication/backends/passkey/models.py:13
 msgid "Added on"
-msgstr "Attach"
+msgstr "Added On"
 
 #: authentication/backends/saml2/views.py:270
 msgid "SAML2 Error"
@@ -8557,7 +8557,7 @@ msgstr "Certificate issuance failed"
 
 #: authentication/backends/ukey/exceptions.py:8
 msgid "Certificate authentication failed"
-msgstr "Can public key authentication"
+msgstr "Certificate authentication failed"
 
 #: authentication/backends/ukey/exceptions.py:16
 #: terminal/models/session/sharing.py:108
@@ -8574,7 +8574,7 @@ msgstr "Invalid certificate format"
 
 #: authentication/backends/ukey/exceptions.py:28
 msgid "Certificate chain verification failed"
-msgstr "Can public key authentication"
+msgstr "Certificate chain verification failed"
 
 #: authentication/backends/ukey/exceptions.py:32
 msgid "Certificate CN does not match the username"
@@ -8582,7 +8582,7 @@ msgstr "Certificate CN does not match the username"
 
 #: authentication/backends/ukey/exceptions.py:36
 msgid "Certificate signature verification failed"
-msgstr "Can public key authentication"
+msgstr "Certificate signature verification failed"
 
 #: authentication/backends/ukey/exceptions.py:40
 msgid "Certificate has expired or is not yet valid"
@@ -9061,7 +9061,7 @@ msgstr "Custom Password"
 
 #: authentication/models/connection_token.py:49
 msgid "Input secret type"
-msgstr "Custom Password"
+msgstr "Custom Secret Type"
 
 #: authentication/models/connection_token.py:54
 msgid "Personal credential ID"
@@ -9145,7 +9145,7 @@ msgstr "Connect method is not allowed for this asset"
 #: authentication/models/sso_token.py:15 tickets/const.py:22
 #: tickets/workflow/const.py:25 tickets/workflow/const.py:43
 msgid "Expired"
-msgstr "Expiration time"
+msgstr "Expired"
 
 #: authentication/models/connection_token.py:252
 msgid "Face verification session is no longer current"
@@ -9217,7 +9217,7 @@ msgstr "Temporary password"
 
 #: authentication/notifications.py:20 rbac/tree.py:217
 msgid "Access token"
-msgstr "Access key id"
+msgstr "Access token"
 
 #: authentication/notifications.py:50 rbac/tree.py:65
 #: settings/serializers/auth/base.py:11
@@ -9898,7 +9898,7 @@ msgstr "Deleted successfully"
 
 #: authentication/templates/authentication/_captcha_field.html:8
 msgid "Play CAPTCHA as audio file"
-msgstr "Language playback captcha"
+msgstr "Play CAPTCHA as audio"
 
 #: authentication/templates/authentication/_mfa_confirm_modal.html:5
 msgid "MFA confirm"
@@ -10373,7 +10373,7 @@ msgstr ""
 #: authentication/views/base.py:152
 #, python-format
 msgid "%s query user failed"
-msgstr "Failed to query user %s"
+msgstr "Failed to query user from %s"
 
 #: authentication/views/base.py:164
 #, python-format
@@ -11022,7 +11022,7 @@ msgstr "Data"
 
 #: common/drf/reporting.py:109 terminal/filters.py:63
 msgid "Date from"
-msgstr "Switch from"
+msgstr "Start Date"
 
 #: common/drf/reporting.py:110 terminal/filters.py:65
 msgid "Date to"
@@ -11184,7 +11184,7 @@ msgstr "Please send after {} seconds"
 
 #: common/serializers/common.py:127
 msgid "Children"
-msgstr "Node"
+msgstr "Children"
 
 #: common/serializers/common.py:135
 msgid "File"
@@ -11257,7 +11257,7 @@ msgstr ""
 
 #: common/tasks.py:133
 msgid "Upload account backup to external storage"
-msgstr "Upload session recording to external storage"
+msgstr "Upload account backup to external storage"
 
 #: common/tasks.py:135
 msgid ""
@@ -11948,7 +11948,7 @@ msgstr "Specify an interval or a crontab expression."
 
 #: ops/models/adhoc.py:20
 msgid "Pattern"
-msgstr "Mode"
+msgstr "Pattern"
 
 #: ops/models/adhoc.py:23 ops/models/celery.py:83 ops/models/job.py:232
 #: terminal/models/component/task.py:14
@@ -13126,11 +13126,11 @@ msgstr "View Auth Tree"
 
 #: rbac/tree.py:218
 msgid "View access token"
-msgstr "Access key id"
+msgstr "View access token"
 
 #: rbac/tree.py:219
 msgid "Revoke access token"
-msgstr "Access key id"
+msgstr "Revoke access token"
 
 #: reports/api/audit.py:40
 msgid "The end date cannot be earlier than the start date."
@@ -15807,7 +15807,7 @@ msgstr "Enter a new credential when changing its destination."
 
 #: settings/serializers/feature.py:117 settings/serializers/msg.py:287
 msgid "Subject"
-msgstr "Theme"
+msgstr "Subject"
 
 #: settings/serializers/feature.py:121
 msgid "More Link"
@@ -15911,7 +15911,7 @@ msgstr "iframe embed"
 
 #: settings/serializers/feature.py:374
 msgid "Method"
-msgstr "Creation method"
+msgstr "Integration method"
 
 #: settings/serializers/feature.py:377
 msgid "iframe URL"
@@ -16676,7 +16676,7 @@ msgstr "Height (px)"
 
 #: settings/serializers/security.py:285
 msgid "Width"
-msgstr "Height (px)"
+msgstr "Width (px)"
 
 #: settings/serializers/security.py:288
 msgid "Rotate"
@@ -17811,7 +17811,7 @@ msgstr "Author"
 
 #: terminal/models/applet/applet.py:43 terminal/serializers/applet.py:32
 msgid "Edition"
-msgstr "Version"
+msgstr "Edition"
 
 #: terminal/models/applet/applet.py:48
 msgid "Can concurrent"
@@ -18214,7 +18214,7 @@ msgstr "Invalid storage"
 
 #: terminal/reporting.py:10
 msgid "Session Report"
-msgstr "Custom content for session"
+msgstr "Session Report"
 
 #: terminal/reporting.py:26 terminal/reporting.py:120
 msgid "Successful sessions"
@@ -18230,7 +18230,7 @@ msgstr "Ended sessions"
 
 #: terminal/reporting.py:29 terminal/reporting.py:120
 msgid "Active sessions"
-msgstr "Policies"
+msgstr "Active sessions"
 
 #: terminal/reporting.py:31
 msgid "Sessions with replay"
@@ -18238,7 +18238,7 @@ msgstr "Sessions with recordings"
 
 #: terminal/reporting.py:32
 msgid "Sessions with commands"
-msgstr "Session"
+msgstr "Sessions with commands"
 
 #: terminal/reporting.py:35
 msgid "Unique terminals"
@@ -18740,8 +18740,8 @@ msgid ""
 "and \n"
 "        recordings will be uploaded to external storage"
 msgstr ""
-"If SERVER_REPLAY_STORAGE is set, sync files uploaded via the file manager to "
-"external storage"
+"If SERVER_REPLAY_STORAGE is configured in config.txt, session commands and "
+"recordings will be uploaded to external storage"
 
 #: terminal/tasks.py:132
 msgid "Upload session replay part file to external storage"
@@ -19931,11 +19931,11 @@ msgstr "Select active password accounts."
 
 #: tickets/reporting.py:10
 msgid "Ticket Report"
-msgstr "Pending approval"
+msgstr "Ticket Report"
 
 #: tickets/reporting.py:17
 msgid "Open tickets"
-msgstr "Tickets"
+msgstr "Open Work Order Count"
 
 #: tickets/reporting.py:18
 msgid "Closed tickets"
@@ -19947,7 +19947,7 @@ msgstr "Pending Work Order Count"
 
 #: tickets/reporting.py:20
 msgid "Approved tickets"
-msgstr "Tickets"
+msgstr "Approved Work Order Count"
 
 #: tickets/reporting.py:21
 msgid "Rejected tickets"
@@ -21316,7 +21316,7 @@ msgstr "Can public key authentication"
 
 #: users/serializers/user.py:181
 msgid "Can UKey authentication"
-msgstr "Can public key authentication"
+msgstr "Can use UKey authentication"
 
 #: users/serializers/user.py:185
 msgid "Is face code set"
@@ -21402,7 +21402,7 @@ msgstr ""
 
 #: users/tasks.py:91
 msgid "Check password expired"
-msgstr "Password verification has expired"
+msgstr "Check if password has expired"
 
 #: users/tasks.py:93
 msgid ""
@@ -22719,7 +22719,7 @@ msgstr "North China - Ulanqab 1"
 
 #: xpack/plugins/cloud/providers/huaweicloud.py:50
 msgid "CN South-Shenzhen"
-msgstr "South China - Guangzhou"
+msgstr "South China - Shenzhen"
 
 #: xpack/plugins/cloud/providers/huaweicloud.py:51
 msgid "CN South-Guangzhou-InvitationOnly"
@@ -23392,7 +23392,7 @@ msgstr "Admin Page Logo"
 
 #: xpack/plugins/interface/models.py:42
 msgid "Logout logo"
-msgstr "Log out"
+msgstr "Logout logo"
 
 #: xpack/plugins/interface/models.py:45
 msgid "Footer content"
