@@ -34,6 +34,7 @@ USER_PERMISSION_IDS_CACHE_TIMEOUT = 15
 # key set once and keep the matching node ids.
 SUBTREE_QUERY_KEY_LIMIT = 100
 MAX_CACHED_PATHS = 4096
+MAX_MOUNT_PROBES = 2000
 # At this scale MySQL's semijoin plan for direct grants becomes sensitive
 # to cardinality estimates after bulk permission changes.
 MYSQL_LARGE_GRANT_THRESHOLD = 1000
@@ -277,14 +278,17 @@ class AssetPermissionPermAssetUtil:
 class UserPermAssetUtil(AssetPermissionPermAssetUtil):
 
     def __init__(
-        self, user: User, perm_ids: Iterable[str | UUID] | None = None, *, use_cache: bool = False,
+        self, user: User, perm_ids: Iterable[str | UUID] | None = None, *,
+        use_cache: bool = False, fresh_grants: bool = False,
     ) -> None:
         self.user = user
         # Only node and count views opt in. Asset queries and jobs use live grants.
         self.use_cache = use_cache and perm_ids is None
+        self.fresh_grants = fresh_grants
         self.cache_until = timezone.now() + timedelta(seconds=USER_PERMISSION_IDS_CACHE_TIMEOUT)
         if perm_ids is None:
-            perm_ids = self.get_permission_ids() if self.use_cache else self._current_permission_ids
+            reuse = self.use_cache and not fresh_grants
+            perm_ids = self.get_permission_ids() if reuse else self._current_permission_ids
         else:
             perm_ids = tuple(perm_ids)
             self._current_permission_ids = tuple(str(pk) for pk in perm_ids)
@@ -348,7 +352,7 @@ class UserPermAssetUtil(AssetPermissionPermAssetUtil):
         return tuple(ids)
 
     def get_direct_node_keys(self) -> tuple[str, ...]:
-        if not self.use_cache:
+        if not self.use_cache or self.fresh_grants:
             return super().get_direct_node_keys()
         # Intermediate paths may outlive an evicted permission key. Never
         # carry them forward into the next snapshot's counts or visible edges.
@@ -452,6 +456,28 @@ class UserPermAssetUtil(AssetPermissionPermAssetUtil):
             favorites.filter(pk__in=batch).delete()
         return {'removed': len(remove), 'restored': len(restore), 'deleted': len(delete)}
 
+    def all_branches_have_direct_mounts(self, keys: set[str]) -> bool:
+        """Prove visibility with one authorized mount per branch, or let the caller check all paths."""
+        if len(keys) > SUBTREE_QUERY_KEY_LIMIT:
+            return False
+        mount = Asset.nodes.through.objects.filter(node_id=OuterRef('pk')).order_by().values('asset_id')[:1]
+        nodes = self.get_descendant_nodes(keys).annotate(mount=Subquery(mount))
+        samples = list(nodes.values_list('pk', 'mount')[:MAX_MOUNT_PROBES + 1])
+        if len(samples) > MAX_MOUNT_PROBES:
+            return False
+        # Samples are only candidates. Check the current mount and its
+        # grant together in case an asset moved between the two queries.
+        direct = AssetPermission.assets.through.objects.filter(
+            assetpermission_id__in=self.perm_ids, assetpermission__org_id=F('asset__org_id'),
+            asset_id__in={pk for _, pk in samples if pk},
+            asset__nodes__in=[node for node, _ in samples], asset__nodes__org_id=F('asset__org_id'),
+        )
+        pending = keys.copy()
+        for key in direct.order_by().values_list('asset__nodes__key', flat=True).distinct():
+            pending.difference_update(Node.get_node_ancestor_keys(key, with_self=True))
+        # A missing or ungranted sample proves nothing about the other mounts.
+        return not pending
+
     def get_node_assets(self, key: str) -> QuerySet[Asset]:
         if not self.perm_ids:
             return Asset.objects.none()
@@ -471,16 +497,29 @@ class UserPermAssetUtil(AssetPermissionPermAssetUtil):
         # A mount is unique per node, and IN ignores overlapping direct grants.
         return members.filter(pk__in=self.direct_asset_grants)
 
+    @classmethod
+    def get_node_list_assets(cls, user: User, node_id: str | UUID) -> tuple[PermNode, QuerySet[Asset]]:
+        """Resolve the branch owner before loading live user and group grants."""
+        node = PermNode.objects.get(pk=node_id)
+        org = Organization.get_instance(node.org_id)
+        if not org or org.is_root() or str(org.id) != node.org_id:
+            return node, Asset.objects.none()
+        with tmp_to_org(org):
+            return node, cls(user)._node_assets_in_subtree(node, include_unmounted=True)
+
     def get_node_all_assets(
         self, node_id: str | UUID, *, include_unmounted: bool = False,
     ) -> tuple[PermNode, QuerySet[Asset]]:
-        """Match grants to paths within this branch, returning each asset once."""
         node = PermNode.objects.get(id=node_id)
+        return node, self._node_assets_in_subtree(node, include_unmounted=include_unmounted)
+
+    def _node_assets_in_subtree(self, node: PermNode, *, include_unmounted: bool) -> QuerySet[Asset]:
+        """Match grants to paths within this branch, returning each asset once."""
         if not self.perm_ids:
-            return node, Asset.objects.none()
+            return Asset.objects.none()
         if include_unmounted and node.key.isdigit() and self.is_node_fully_granted(node.key):
             # Match the full organization count, even in a global workbench.
-            return node, Asset.objects.filter(org_id=node.org_id).order_by()
+            return Asset.objects.filter(org_id=node.org_id).order_by()
 
         # A grant on another mount of the same asset must not expose this
         # branch. Only a direct grant can make a remaining mount visible.
@@ -498,9 +537,9 @@ class UserPermAssetUtil(AssetPermissionPermAssetUtil):
         links = Asset.nodes.through.objects.order_by()
         members = links.filter(node_id__in=granted)
         if remaining:
-            grants = AssetPermission.assets.through.objects.filter(assetpermission_id__in=self.perm_ids)
-            if _global_scope():
-                grants = grants.filter(assetpermission__org_id=node.org_id)
+            grants = AssetPermission.assets.through.objects.filter(
+                assetpermission_id__in=self.perm_ids, assetpermission__org_id=node.org_id,
+            )
             direct = links.filter(node_id__in=remaining, asset_id__in=grants.values('asset_id'))
             if not granted:
                 members = direct
@@ -508,10 +547,10 @@ class UserPermAssetUtil(AssetPermissionPermAssetUtil):
                 # The two paths overlap. Deduplicate IDs before joining assets
                 # to avoid a wide DISTINCT and a repeated direct-grant lookup.
                 ids = members.values('asset_id').union(direct.values('asset_id'))
-                return node, assets.filter(pk__in=ids)
+                return assets.filter(pk__in=ids)
             else:
                 members = members | direct
-        return node, assets.filter(pk__in=members.values('asset_id'))
+        return assets.filter(pk__in=members.values('asset_id'))
 
     def is_node_fully_granted(self, key):
         return self.is_key_in_subtrees(
@@ -662,6 +701,39 @@ class UserPermNodeUtil:
         cached = cache.get_many([f'{scope}:children:{mode}:{key}' for key in ancestors])
         return next((paths[parent] for paths in cached.values() if parent in paths), None)
 
+    def _visible_roots(self) -> set[str]:
+        """A node grant proves root visibility, even for an empty branch."""
+        util = self.asset_util
+        roots = {key.partition(':')[0] for key in util.direct_node_keys}
+        if not roots:
+            return {key.partition(':')[0] for key in self.direct_asset_node_keys}
+        owners = Node.objects.filter(key__in=roots).order_by().values('org_id')
+        # Resolve the remaining rules first. Joining all direct grants to
+        # mounts before excluding known roots defeats this shortcut.
+        remaining = AssetPermission.objects.filter(pk__in=util.perm_ids).exclude(org_id__in=owners)
+        ids = list(remaining.order_by().values_list('pk', flat=True))
+        if ids:
+            links = AssetPermission.assets.through.objects.filter(
+                assetpermission_id__in=ids, assetpermission__org_id=F('asset__org_id'),
+                asset__nodes__org_id=F('asset__org_id'),
+            )
+            keys = links.order_by().values_list('asset__nodes__key', flat=True).distinct()
+            roots.update(key.partition(':')[0] for key in keys)
+        return roots
+
+    def _known_children(self, parent: str, anchors: list[str]) -> set[str] | None:
+        """Return this level only if all siblings can be proven visible."""
+        if not anchors:
+            return None
+        children = {parent + ':' + key[len(parent) + 1:].partition(':')[0] for key in anchors}
+        others = Node.objects.filter(parent_key=parent).exclude(key__in=children).order_by()
+        if not parent.isdigit():
+            return None if others.exists() else children
+        pending = set(others.values_list('key', flat=True)[:SUBTREE_QUERY_KEY_LIMIT + 1])
+        if pending and not self.asset_util.all_branches_have_direct_mounts(pending):
+            return None
+        return children | pending
+
     def _visible_children(self, parent: str, mode: int) -> set[str]:
         """Cache complete partial-grant paths only below the requested parent."""
         util = self.asset_util
@@ -671,15 +743,19 @@ class UserPermNodeUtil:
             anchors = [key for key in util.direct_node_keys if key.startswith(parent + ':')]
             direct = ()
             if not mode:
-                # A granted descendant already makes its immediate branch
-                # visible. When all siblings are known there is no need to
-                # inspect direct mounts. Only this one level is then complete.
-                children = {parent + ':' + k[len(parent) + 1:].partition(':')[0] for k in anchors}
-                if children and not Node.objects.filter(parent_key=parent).exclude(key__in=children).exists():
-                    paths[parent] = children
+                known = self._known_children(parent, anchors)
+                if known is not None:
+                    paths[parent] = known
                     anchors = []
                 else:
                     direct = self._direct_asset_paths(parent)
+        elif not mode and _global_scope():
+            # Only the root level is complete. Children are resolved in
+            # their own organization when expanded.
+            children = self._visible_roots()
+            if util.use_cache:
+                util.cache_tree_data({f'{util.cache_scope}:children:{mode}:': {'': children}})
+            return children
         else:
             direct = self.direct_asset_node_keys
             anchors = list(util.direct_node_keys)

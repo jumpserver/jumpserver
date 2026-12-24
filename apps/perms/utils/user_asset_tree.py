@@ -25,6 +25,9 @@ TREE_COUNTS_HEADER = 'X-JMS-TREE-COUNTS'
 # keep a shared snapshot only if it contains more than a page of results.
 CACHE_PAGE_SIZE = 100
 MAX_CACHED_DESCENDANTS = 4096
+# A handful of roots can reuse the same organization-scoped roll-ups as
+# expansion. Keep large root pages on a single batched query.
+MAX_SCOPED_ROOTS = 8
 # Bound the extra request-local set used for large MySQL semijoins.
 MAX_LOCAL_DIRECT_ASSETS = 100_000
 
@@ -186,6 +189,7 @@ def _uncached_node_counts(
 
 def get_authorization_node_counts(
     user: User, nodes: Mapping[str, tuple[UUID, str]], asset_util: UserPermAssetUtil | None = None,
+    *, fresh_grants: bool = False,
 ) -> dict[str, int]:
     """Return counts by node ID for the request's organization-scoped paths."""
     if not nodes:
@@ -220,38 +224,43 @@ def get_authorization_node_counts(
     if not missing:
         return counts
 
-    # A KoKo expansion posts the returned node IDs in a separate ROOT
-    # request. Scope that query by their database owners as well. A mixed
-    # root page still uses one batched roll-up, not one query per org.
+    def compute(targets: Mapping[str, tuple[UUID, str]], util: UserPermAssetUtil | None = None) -> None:
+        # A search can expose a newly granted branch absent from a warm
+        # permission snapshot. Only reuse a completed display count.
+        util = util or UserPermAssetUtil(user, use_cache=True, fresh_grants=fresh_grants)
+        computed = _uncached_node_counts(util, targets)
+        # Publish each roll-up with its own permission snapshot's deadline.
+        # Merging a miss into an existing batch would extend older counts.
+        writes: dict[str, int | dict[str, int]] = {}
+        root_owners = {org_id for key, (_, org_id) in targets.items() if ':' not in key}
+        for org_id, amounts in computed.items():
+            scope = scopes[org_id]
+            reusable = len(amounts) > CACHE_PAGE_SIZE or (org_id in root_owners and len(amounts) > 1)
+            if reusable and scope not in batches and len(amounts) <= MAX_CACHED_DESCENDANTS:
+                writes[scope] = amounts
+        for pk, org_id in targets.values():
+            node_id = str(pk)
+            counts[node_id] = computed[org_id][node_id]
+            if scopes[org_id] not in writes:
+                writes[keys[node_id]] = counts[node_id]
+        util.cache_tree_data(writes)
+
     owners = {owner for _, owner in missing.values()}
-    if len(owners) == 1 and current == Organization.ROOT_ID:
-        owner = next(iter(owners))
-        org = Organization.get_instance(owner)
-        if not org or org.is_root() or str(org.id) != owner:
-            counts.update({str(pk): 0 for pk, _ in missing.values()})
-            return counts
-        with tmp_to_org(org):
-            util = UserPermAssetUtil(user, use_cache=True)
-            computed = _uncached_node_counts(util, missing)
+    small_root_page = (
+        len(owners) <= MAX_SCOPED_ROOTS and all(key.isdigit() for key in missing)
+        and connections[Asset.objects.db].vendor == 'postgresql'
+    )
+    if current == Organization.ROOT_ID and (len(owners) == 1 or small_root_page):
+        for owner in owners:
+            group = {key: item for key, item in missing.items() if item[1] == owner}
+            org = Organization.get_instance(owner)
+            if not org or org.is_root() or str(org.id) != owner:
+                counts.update({str(pk): 0 for pk, _ in group.values()})
+                continue
+            with tmp_to_org(org):
+                compute(group)
     else:
-        util = asset_util or UserPermAssetUtil(user, use_cache=True)
-        computed = _uncached_node_counts(util, missing)
-    # Store a roll-up once instead of writing thousands of Redis keys.
-    # Never merge later misses into an existing batch: that would extend the
-    # lifetime of previous counts after a permission change.
-    writes: dict[str, int | dict[str, int]] = {}
-    root_owners = {org_id for key, (_, org_id) in missing.items() if ':' not in key}
-    for org_id, amounts in computed.items():
-        scope = scopes[org_id]
-        reusable = len(amounts) > CACHE_PAGE_SIZE or (org_id in root_owners and len(amounts) > 1)
-        if reusable and scope not in batches and len(amounts) <= MAX_CACHED_DESCENDANTS:
-            writes[scope] = amounts
-    for pk, org_id in missing.values():
-        node_id = str(pk)
-        counts[node_id] = computed[org_id][node_id]
-        if scopes[org_id] not in writes:
-            writes[keys[node_id]] = counts[node_id]
-    util.cache_tree_data(writes)
+        compute(missing, asset_util)
     return counts
 
 
