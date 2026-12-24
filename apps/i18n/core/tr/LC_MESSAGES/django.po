@@ -2127,7 +2127,7 @@ msgstr "URL"
 #: accounts/models/application.py:124 settings/serializers/auth/oauth2.py:48
 #: settings/serializers/auth/oidc.py:32 settings/serializers/auth/sms.py:124
 msgid "Request method"
-msgstr "İstemci Kimlik Doğrulama Yöntemi"
+msgstr "İstek Yöntemi"
 
 #: accounts/models/application.py:126
 msgid "Request headers"
@@ -3355,7 +3355,7 @@ msgstr "Değiştirildi"
 #: accounts/serializers/account/account.py:513
 #, python-format
 msgid "Asset does not support this secret type: %s"
-msgstr "Varlık bu hesap türünü desteklemiyor: %s"
+msgstr "Varlık bu gizli bilgi türünü desteklemiyor: %s"
 
 #: accounts/serializers/account/account.py:546
 msgid "Account has exist"
@@ -4992,8 +4992,8 @@ msgid ""
 "support)"
 msgstr ""
 "* tümünü eşleştirir. Örneğin: 192.168.10.1, 192.168.1.0/24, "
-"10.1.1.1-10.1.1.20, 2001:db8:2de::e13, 2001:db8:1a:1110::/64 (ağ maskesi/CIDR"
-" desteklenir)"
+"10.1.1.1-10.1.1.20, 2001:db8:2de::e13, 2001:db8:1a:1110::/64 (alan adları "
+"desteklenir)"
 
 #: acls/serializers/base.py:41 assets/serializers/asset/host.py:25
 msgid "IP/Host"
@@ -7446,7 +7446,7 @@ msgstr "Dosya bulunamadı"
 
 #: audits/apps.py:9
 msgid "App Audits"
-msgstr "Günlük Denetimi"
+msgstr "Denetimler"
 
 #: audits/auth_backends.py:15
 msgid "SSH Key"
@@ -13158,11 +13158,11 @@ msgstr "Yetki Ağacını Görüntüle"
 
 #: rbac/tree.py:218
 msgid "View access token"
-msgstr "Erişim anahtarı kimliği"
+msgstr "Erişim token'ını görüntüle"
 
 #: rbac/tree.py:219
 msgid "Revoke access token"
-msgstr "Erişim anahtarı kimliği"
+msgstr "Erişim token'ını iptal et"
 
 #: reports/api/audit.py:40
 msgid "The end date cannot be earlier than the start date."
@@ -15967,7 +15967,7 @@ msgstr "iframe ile yerleştirme"
 
 #: settings/serializers/feature.py:374
 msgid "Method"
-msgstr "Oluşturma yöntemi"
+msgstr "Entegrasyon yöntemi"
 
 #: settings/serializers/feature.py:377
 msgid "iframe URL"
@@ -17900,7 +17900,7 @@ msgstr "Yazar"
 
 #: terminal/models/applet/applet.py:43 terminal/serializers/applet.py:32
 msgid "Edition"
-msgstr "Sürüm"
+msgstr "Sürüm türü"
 
 #: terminal/models/applet/applet.py:48
 msgid "Can concurrent"
@@ -18304,7 +18304,7 @@ msgstr "Geçersiz depolama"
 
 #: terminal/reporting.py:10
 msgid "Session Report"
-msgstr "Oturum için özel içerik"
+msgstr "Oturum Raporu"
 
 #: terminal/reporting.py:26 terminal/reporting.py:120
 msgid "Successful sessions"
@@ -18328,7 +18328,7 @@ msgstr "Kaydı olan oturumlar"
 
 #: terminal/reporting.py:32
 msgid "Sessions with commands"
-msgstr "Oturum"
+msgstr "Komut içeren oturumlar"
 
 #: terminal/reporting.py:35
 msgid "Unique terminals"
@@ -18828,8 +18828,8 @@ msgid ""
 "If SERVER_REPLAY_STORAGE is configured in the config.txt, session commands and \n"
 "        recordings will be uploaded to external storage"
 msgstr ""
-"SERVER_REPLAY_STORAGE ayarlanmışsa dosya yöneticisiyle yüklenen dosyaları "
-"harici depolamaya eşitle"
+"config.txt dosyasında SERVER_REPLAY_STORAGE yapılandırılmışsa oturum "
+"komutları ve kayıtları harici depolamaya yüklenir"
 
 #: terminal/tasks.py:132
 msgid "Upload session replay part file to external storage"
@@ -22852,7 +22852,7 @@ msgstr "Kuzey Çin - Ulanqab 1"
 
 #: xpack/plugins/cloud/providers/huaweicloud.py:50
 msgid "CN South-Shenzhen"
-msgstr "Güney Çin - Guangzhou"
+msgstr "Güney Çin - Shenzhen"
 
 #: xpack/plugins/cloud/providers/huaweicloud.py:51
 msgid "CN South-Guangzhou-InvitationOnly"
