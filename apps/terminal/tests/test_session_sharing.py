@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 from django.test import override_settings
 from django.utils import timezone
+from django.utils.translation import gettext
 from orgs.models import Organization
 from orgs.utils import tmp_to_root_org
 from rest_framework.test import APITestCase
@@ -84,3 +85,28 @@ class SessionSharingPatchTests(APITestCase):
         self.sharing.refresh_from_db()
         self.assertEqual(self.sharing.users, '')
         self.assertTrue(self.sharing.can_join(self.outsider)[0])
+
+    @override_settings(SECURITY_SESSION_SHARE=False)
+    def test_requests_return_405_when_session_share_disabled(self) -> None:
+        list_url = '/api/v1/terminal/session-sharings/'
+        for method, url, data in (
+            ('get', list_url, None),
+            ('post', list_url, {'session': str(self.session.id), 'expired_time': 30}),
+            ('get', self.url, None),
+            ('patch', self.url, {'expired_time': 60}),
+            ('delete', self.url, None),
+        ):
+            with self.subTest(method=method, url=url):
+                request_fn = getattr(self.client, method)
+                response = request_fn(url, data, format='json') if data is not None else request_fn(url)
+                self.assertEqual(response.status_code, 405, response.content)
+                self.assertEqual(
+                    str(response.data['detail']),
+                    gettext('Secure session sharing settings is disabled'),
+                )
+
+    @override_settings(SECURITY_SESSION_SHARE=False)
+    def test_unauthenticated_request_returns_401_when_session_share_disabled(self) -> None:
+        self.client.force_authenticate(user=None)
+        response = self.client.get('/api/v1/terminal/session-sharings/')
+        self.assertEqual(response.status_code, 401, response.content)
