@@ -136,6 +136,44 @@ class JobScopeTests(WorkspaceScopeTestCase):
         data.update(kwargs)
         return data
 
+    def test_job_list_filters_execution_source_before_pagination(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        script = Script.objects.create(name='check', module='shell', args='id', creator=self.bob, workspace=self.team)
+        self.make_job(self.bob, self.team, name='command')
+        self.make_job(self.bob, self.team, name='reference', script=script)
+        self.make_job(self.bob, self.team, name='project', type=Types.playbook)
+        self.make_job(self.bob, self.team, name='quick', instant=True)
+        self.make_job(self.bob, Workspace.objects.get_or_create_personal(self.bob), name='personal')
+        self.assertEqual(len(self.client.get(self.url).data), 3)
+        for source, name in [('inline', 'command'), ('script', 'reference'), ('playbook', 'project')]:
+            response = self.client.get(self.url, {'execution_source': source, 'limit': 1})
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertEqual(response.data['count'], 1)
+            self.assertEqual(response.data['results'][0]['name'], name)
+        self.assertEqual(len(self.client.get(self.url, {'type': 'adhoc'}).data), 2)
+        self.assertEqual(self.client.get(self.url, {'execution_source': 'unknown'}).status_code, 400)
+
+    def test_filter_tracks_execution_source_changes_on_a_single_job(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        script = Script.objects.create(name='check', module='shell', args='id', creator=self.bob, workspace=self.team)
+        project = Project.objects.create(name='deploy', creator=self.bob, workspace=self.team)
+        data = self.job_data(type='playbook', args='', project=str(project.pk), script=None, chdir='')
+        response = self.client.post(self.url, data, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        url = f"{self.url}{response.data['id']}/"
+        for source, payload in [
+            ('script', {'type': 'adhoc', 'script': str(script.pk), 'project': None, 'project_revision': None,
+                        'playbook_entry': '', 'args': ''}),
+            ('inline', {'type': 'adhoc', 'script': None, 'script_revision': None, 'args': 'uptime'}),
+        ]:
+            response = self.client.patch(url, payload, format='json')
+            self.assertEqual(response.status_code, 200, response.data)
+            result = self.client.get(self.url, {'execution_source': source}).data
+            self.assertEqual(len(result), 1)
+            self.assertEqual(result[0]['id'], response.data['id'])
+            self.assertIsNone(result[0]['project'])
+            self.assertEqual(bool(result[0]['script']), source == 'script')
+
     def test_jobs_are_shared_in_the_team_workspace(self) -> None:
         self.use(self.bob, self.team, JOB_PERMS)
         response = self.client.post(self.url, self.job_data(), format='json')

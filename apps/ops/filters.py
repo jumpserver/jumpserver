@@ -1,3 +1,4 @@
+from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as filters
 
@@ -7,6 +8,18 @@ from ops.models import Script, JobTemplate, JobExecution, JobExecutionHost, Proj
 
 
 class JobTemplateFilterSet(BaseFilterSet):
+    execution_source = filters.ChoiceFilter(
+        choices=[('inline', _('Command')), ('script', _('Script')), ('playbook', _('Playbook project'))],
+        label=_('Type'), method='filter_execution_source',
+    )
+
+    @staticmethod
+    def filter_execution_source(queryset: QuerySet, name: str, value: str) -> QuerySet:
+        # Keep type=adhoc compatible with clients that expect both commands and scripts.
+        if value == 'playbook':
+            return queryset.filter(type=Types.playbook)
+        return queryset.filter(type=Types.adhoc, script__isnull=value == 'inline')
+
     class Meta:
         model = JobTemplate
         fields = [
