@@ -210,7 +210,7 @@ def canonical_targets(groups: Any, target_vars: Any) -> dict:
 def inventory_definition(content: dict | None) -> dict:
     """The target definition in the content of an inventory revision."""
     content = content or {}
-    return {key: content.get(key) or ([] if key != 'vars' else {}) for key in ('assets', 'nodes', 'groups', 'vars')}
+    return {key: content[key] for key in ('assets', 'nodes', 'groups', 'vars', 'ranges') if key in content}
 
 
 def job_template_content(job: Any, variables: Iterable[Any]) -> dict:
@@ -230,6 +230,12 @@ def job_template_content(job: Any, variables: Iterable[Any]) -> dict:
     groups, target_vars = getattr(job, 'target_groups', None) or [], getattr(job, 'target_vars', None) or {}
     if groups or target_vars:
         content['targets'] = canonical_targets(groups, target_vars)
+    if getattr(job, 'target_ranges', None):
+        content.setdefault('targets', {})['ranges'] = job.target_ranges
+    if getattr(job, 'account_mode', 'inherit') != 'inherit':
+        content['account_mode'] = job.account_mode
+    if getattr(job, 'account_overrides', None):
+        content['account_overrides'] = job.account_overrides
     if getattr(job, 'target_group', None):
         content['target_group'] = job.target_group
     if getattr(job, 'inventory_id', None):
@@ -452,6 +458,9 @@ def revert_draft(resource: Any, revision: ResourceRevision, user: 'User | None')
             resource.inventory_id = inventory_id if inventory_exists else None
             resource.inventory_revision = content.get('inventory_revision') if inventory_exists else None
             targets = content.get('targets') or {}
+            resource.target_ranges = targets.get('ranges') or []
+            resource.account_mode = content.get('account_mode', 'inherit')
+            resource.account_overrides = content.get('account_overrides') or []
             resource.target_groups = targets.get('groups') or []
             resource.target_vars = targets.get('vars') or {}
             resource.target_group = content.get('target_group') or ''  # type: ignore[assignment]
@@ -532,6 +541,8 @@ def _diff_view(resource: Any, content: dict) -> dict:
         definition = normalize_definition({'groups': targets.get('groups'), 'vars': targets.get('vars')})
         for group in definition['groups']:
             view[f"targets.groups.{group['name']}"] = group
+        if targets.get('ranges'):
+            view['targets.ranges'] = targets['ranges']
         if definition['vars']:
             view['targets.vars'] = definition['vars']
     return view
@@ -664,6 +675,9 @@ def revision_job(job: JobTemplate, revisions: dict) -> JobTemplate:
         view.project_revision = content.get('project_revision')
         view._revision_targets = (content.get('assets', []), content.get('nodes', []))  # type: ignore[attr-defined]
         targets = content.get('targets') or {}
+        view.target_ranges = targets.get('ranges') or []
+        view.account_mode = content.get('account_mode', 'inherit')
+        view.account_overrides = content.get('account_overrides') or []
         view._revision_target_extra = (targets.get('groups') or [], targets.get('vars') or {})  # type: ignore[attr-defined]
         view.target_group = content.get('target_group') or ''  # type: ignore[assignment]
         view.inventory_id = content.get('inventory')  # type: ignore[assignment]

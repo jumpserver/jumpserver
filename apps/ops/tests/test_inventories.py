@@ -6,11 +6,11 @@ from unittest.mock import patch
 from django.contrib.contenttypes.models import ContentType
 from django.test import override_settings
 
-from assets.models import Asset, Node, Platform, PlatformAutomation
+from assets.models import Asset, Node, Platform, PlatformAutomation, Protocol
 from labels.models import Label, LabeledResource
 from ops.const import Types
 from ops.credentials import set_template_bindings
-from ops.models import Inventory, JobExecution, JobTemplate, ResourceRevision, Variable, VariableSet
+from ops.models import Inventory, JobExecution, JobTemplate, ResourceRevision, Script, Variable, VariableSet
 from ops.revisions import (
     content_hash, diff_revisions, draft_content, has_unpublished_changes, publish, revert_draft,
 )
@@ -235,6 +235,9 @@ class EvaluationTests(InventoryTestCase):
         for asset in (self.web, self.secret):
             asset.nodes.add(node)
         definition = clean_definition({'assets': [str(self.db.id)], 'nodes': [str(node.id)]})
+        by_node = {'ranges': [{'kind': 'nodes', 'ids': [str(node.id)], 'account': 'ops'}]}
+        plan = evaluate_targets(by_node, workspace=None, user=self.bob)
+        self.assertEqual(plan.accounts, {str(self.web.id): 'ops'})
         # Personal: direct assets plus the permitted assets under the node.
         plan = evaluate_targets(definition, workspace=None, user=self.bob)
         self.assertEqual(plan.asset_ids, [self.db.id, self.web.id])
@@ -301,6 +304,96 @@ class RunTests(InventoryTestCase):
         structure_inventory_file(path, execution.target_plan, execution.run_bindings.variables)
         with open(path) as f:
             return json.load(f)
+
+    def test_inventory_is_module_independent_but_jobs_check_their_module(self) -> None:
+        Protocol.objects.filter(asset=self.db).update(name='mysql', port=3306)
+        definition = {'ranges': [{'kind': 'assets', 'ids': [str(self.db.id)], 'account': 'ops'}]}
+        inventory = self.inventory(definition)
+        self.use(self.alice, self.team, INVENTORY_PERMS + JOB_PERMS)
+        with patch('ops.ansible.inventory.JMSInventory.get_classified_hosts', side_effect=AssertionError):
+            draft = self.client.post(f'{INVENTORIES}preview/', {'definition': definition, 'module': 'shell'}, format='json')
+            saved = self.client.get(f'{INVENTORIES}{inventory.id}/preview/?revision=latest')
+        for response in (draft, saved):
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertFalse(response.data['preflight'])
+            self.assertEqual(response.data['hosts'][0]['account'], 'ops')
+        response = self.client.post(f'{TEMPLATES}preview-targets/', {
+            'inventory': str(inventory.id), 'module': 'shell',
+        }, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(response.data['preflight'])
+        self.assertEqual(response.data['runnable'], 0)
+        self.assertIn('shell', response.data['excluded'][0]['error'])
+
+    def test_job_preview_uses_script_revision_or_playbook_instead_of_hidden_module(self) -> None:
+        script = Script.objects.create(name='inspect', module='mysql', args='select 1', creator=self.alice,
+                                       workspace=self.team)
+        publish(script, self.alice)
+        script.module = 'shell'
+        script.save()
+        self.use(self.alice, self.team, INVENTORY_PERMS + JOB_PERMS)
+        data = {'targets': {'assets': [str(self.web.id)]}, 'runas': 'ops', 'module': 'shell',
+                'script': str(script.id)}
+        url = f'{TEMPLATES}preview-targets/'
+        published = self.client.post(url, data, format='json')
+        self.assertEqual(published.status_code, 200, published.data)
+        self.assertIn('mysql', published.data['excluded'][0]['error'])
+        draft = self.client.post(url, {**data, 'script_revision': 'draft'}, format='json')
+        self.assertEqual(draft.data['hosts'][0]['account'], 'ops')
+        playbook = self.client.post(url, {**data, 'type': 'playbook', 'module': 'mysql'}, format='json')
+        self.assertEqual(playbook.data['runnable'], 1, playbook.data)
+
+    def test_ranges_apply_in_order_and_overrides_cannot_expand_or_escalate(self) -> None:
+        web, db = str(self.web.id), str(self.db.id)
+        ranges = [{'kind': 'labels', 'ids': [str(self.prod.id)], 'account': 'ops'},
+                  {'kind': 'assets', 'ids': [web], 'account': 'root'}]
+        job = self.template(target_ranges=ranges, runas='root')
+        job.assets.clear()
+        publish(job, self.bob)
+        execution = self.run_job(job)
+        self.assertEqual(execution.target_plan.asset_ids, [self.web.id])
+        self.assertEqual(execution.target_plan.accounts, {web: 'ops'})
+        self.assertEqual(execution.inventory.select_account(self.web).username, 'ops')
+        job.account_mode = 'custom'
+        job.account_overrides = [{'kind': 'assets', 'ids': [db, web], 'account': 'root'}]
+        job.runas = 'ops'
+        job.save()
+        version, _ = publish(job, self.bob)
+        execution = self.run_job(job)
+        self.assertEqual(execution.target_plan.asset_ids, [self.web.id])
+        self.assertEqual(execution.target_plan.accounts, {web: 'root'})
+        self.assertIsNone(execution.inventory.select_account(self.web))
+        job.account_mode = 'uniform'
+        job.account_overrides = []
+        job.save()
+        publish(job, self.bob)
+        execution = self.run_job(job)
+        self.assertEqual(execution.target_plan.accounts, {})
+        self.assertEqual(execution.inventory.select_account(self.web).username, 'ops')
+        revert_draft(job, version, self.bob)
+        job.refresh_from_db()
+        self.assertEqual(job.account_mode, 'custom')
+        self.assertEqual(job.account_overrides, version.content['account_overrides'])
+        self.assertEqual(job.target_ranges, ranges)
+
+    def test_job_api_ranges_and_account_overrides(self) -> None:
+        self.use(self.alice, self.team, INVENTORY_PERMS + JOB_PERMS)
+        rule = {'kind': 'assets', 'ids': [str(self.web.id)], 'account': 'ops'}
+        response = self.client.post(TEMPLATES, {
+            'name': 'by label', 'type': 'adhoc', 'module': 'shell', 'args': 'id', 'runas': 'root',
+            'runas_policy': 'skip', 'is_periodic': False, 'account_mode': 'custom', 'account_overrides': [rule],
+            'targets': {'ranges': [{'kind': 'labels', 'ids': [str(self.prod.id)]}]},
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        url = f"{TEMPLATES}{response.data['id']}/"
+        saved = self.client.get(url).data
+        self.assertEqual(saved['targets']['ranges'][0]['kind'], 'labels')
+        self.assertIn(str(self.web.id), saved['target_refs']['assets'])
+        self.assertEqual(saved['account_overrides'], [rule])
+        preview = self.client.get(f'{url}preview-targets/?revision=latest')
+        self.assertEqual(preview.data['runnable'], 1, preview.data)
+        self.assertEqual(preview.data['hosts'][0]['account'], 'ops')
+        self.assertEqual(self.client.patch(url, {'account_overrides': []}, format='json').status_code, 400)
 
     def test_inline_groups_variable_sets_and_parameters(self) -> None:
         job = self.template(args='echo {{ jms_region }} {{ jms_port }}')

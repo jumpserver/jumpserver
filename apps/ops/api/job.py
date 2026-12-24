@@ -85,8 +85,9 @@ def set_task_to_serializer_data(serializer, task_id):
 
 class LoginAssetACLCheckMixin:
 
-    def check_login_asset_acls(self, user, assets, account, ip):
-        asset, _acl = match_rejected_login_asset_acl(user, assets, account, ip)
+    def check_login_asset_acls(self, user: User, assets: list, account: str, ip: str,
+                               accounts: dict | None = None) -> None:
+        asset, _acl = match_rejected_login_asset_acl(user, assets, account, ip, accounts=accounts)
         if not asset:
             return
         raise PermissionDenied(LOGIN_ASSET_ACL_DENIED.format(
@@ -109,10 +110,11 @@ class LoginAssetACLCheckMixin:
             check_workspace_perm(workspace, user, WorkspaceAction.run)
             return
         try:
-            assets = job.get_target_plan().assets
+            plan = job.get_target_plan()
+            assets = plan.assets
         except ValidationError:
             return  # The run fails on the same error when it builds the inventory.
-        self.check_login_asset_acls(user, assets, job.runas, ip)
+        self.check_login_asset_acls(user, assets, job.runas, ip, plan.accounts)
 
 
 class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkModelViewSet):
@@ -337,7 +339,9 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
             raise ValidationError(e.detail)
         return Response(preview_target_hosts(
             definition, workspace=job.team_workspace, user=job.creator or cast(User, request.user),
-            account_policy=run_job.runas_policy, account_prefer=run_job.runas, module=run_job.module,
+            account_policy=run_job.runas_policy, account_prefer=run_job.runas, module=run_job.execution_module,
+            account_mode=run_job.account_mode, account_overrides=run_job.account_overrides,
+            target_group=run_job.target_group,
         ))
 
 
@@ -366,8 +370,8 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
     def perform_create(self, serializer: JobExecutionSerializer) -> None:
         job = serializer.validated_data['job_template']
         creator = cast(User, self.request.user)
-        self.check_job_run_perms(creator, job, get_request_ip_or_data(self.request))
         run_job = getattr(serializer, 'run_job', None) or job
+        self.check_job_run_perms(creator, run_job, get_request_ip_or_data(self.request))
         instance = serializer.save(
             job_version=job.version, material=run_job.material, job_type=Types[run_job.type].value,
             creator=creator, creator_display=str(creator),
@@ -402,7 +406,6 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         creator = cast(User, request.user)
         if job.team_workspace is None and job.creator_id != creator.id:
             raise PermissionDenied(_("You do not have permission for the current job."))
-        self.check_job_run_perms(creator, job, get_request_ip_or_data(request))
 
         # Secrets given at run time are not kept: they come from the job's defaults or
         # from this request.
@@ -413,6 +416,7 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
                 self.check_draft_run_perms(creator, job)
             revisions = {k: v for k, v in source.revisions.items() if v}
         run_job = revision_job(job, revisions)
+        self.check_job_run_perms(creator, run_job, get_request_ip_or_data(request))
         try:
             parameters, secrets = resolve_run_parameters(
                 run_parameter_definitions(job, revisions), {}, base=source.parameters or {},

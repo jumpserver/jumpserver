@@ -4,31 +4,43 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from common.serializers.fields import ReadableHiddenField
-from ops.models import Inventory
+from ops.models import Inventory, Script
 from ops.serializers.credential import UsedByMixin
 from ops.serializers.revision import RevisionFieldsMixin
-from ops.targets import TargetError, clean_definition, definition_refs, normalize_definition
+from ops.targets import TargetError, clean_definition, clean_ranges, definition_refs, normalize_definition
 from ops.workspace_scope import WorkspaceResourceSerializerMixin
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 
 __all__ = [
-    'TargetDefinitionField', 'InventorySerializer', 'TargetPreviewSerializer', 'TemplateTargetPreviewSerializer',
-    'definition_summary',
+    'AccountOverridesField', 'ACCOUNT_MODES', 'TargetDefinitionField', 'InventorySerializer',
+    'TargetPreviewSerializer', 'TemplateTargetPreviewSerializer', 'definition_summary',
 ]
 
 DEFINITION_HELP = _(
-    '{assets, nodes, groups: [{name, assets, nodes, selector: {nodes, labels, platforms}, vars}], vars}; '
-    'assets and nodes at the top are ungrouped hosts'
+    '{ranges: [{kind: assets/nodes/labels, ids, account}], assets, nodes, groups, vars}. '
+    'The first matching range with a username sets the account.'
 )
 
 
 def definition_summary(definition: dict | None) -> dict:
     definition = normalize_definition(definition)
+    ranges = definition.get('ranges', [])
+
+    def count(kind: str) -> int:
+        ids = set(definition[kind])
+        for group in definition['groups']:
+            ids.update(group[kind])
+        for item in ranges:
+            if item['kind'] == kind:
+                ids.update(item['ids'])
+        return len(ids)
+
     return {
-        'assets': len(definition['assets']) + sum(len(g['assets']) for g in definition['groups']),
-        'nodes': len(definition['nodes']) + sum(len(g['nodes']) for g in definition['groups']),
+        'assets': count('assets'),
+        'nodes': count('nodes'),
         'groups': len(definition['groups']),
-        'selectors': sum(1 for g in definition['groups'] if g.get('selector')),
+        'selectors': sum(1 for r in ranges if r['kind'] == 'labels') +
+                     sum(1 for g in definition['groups'] if g.get('selector')),
         'vars': len(definition['vars']) + sum(len(g['vars']) for g in definition['groups']),
     }
 
@@ -84,14 +96,31 @@ class InventorySerializer(
         return definition_refs(obj.definition)
 
 
+ACCOUNT_MODES = ('inherit', 'uniform', 'custom')
+
+
+class AccountOverridesField(serializers.ListField):
+    def to_internal_value(self, data: Any) -> list[dict]:
+        try:
+            return clean_ranges(data, overrides=True)
+        except TargetError as exc:
+            raise serializers.ValidationError(exc.detail)
+
+
 class TargetPreviewSerializer(serializers.Serializer):
     definition = TargetDefinitionField(required=False, label=_('Definition'))
+
+
+class TemplateTargetPreviewSerializer(serializers.Serializer):
+    type = serializers.ChoiceField(choices=('adhoc', 'playbook'), default='adhoc')
+    script = serializers.PrimaryKeyRelatedField(queryset=Script.objects, required=False, allow_null=True)
+    script_revision = serializers.CharField(required=False, allow_null=True, allow_blank=True)
+    target_group = serializers.CharField(required=False, allow_blank=True, max_length=64)
+    account_mode = serializers.ChoiceField(choices=ACCOUNT_MODES, default='inherit')
+    account_overrides = AccountOverridesField(required=False)
     runas_policy = serializers.CharField(required=False, default='privileged_first', label=_('Run as policy'))
-    runas = serializers.CharField(required=False, default='root,Administrator', label=_('Run as'))
-    module = serializers.CharField(required=False, allow_null=True, default=None, label=_('Module'))
-
-
-class TemplateTargetPreviewSerializer(TargetPreviewSerializer):
+    runas = serializers.CharField(required=False, allow_blank=True, default='root,Administrator', label=_('Run as'))
+    module = serializers.CharField(required=False, allow_blank=True, allow_null=True, default=None, label=_('Module'))
     targets = TargetDefinitionField(required=False, label=_('Inline targets'))
     inventory = serializers.PrimaryKeyRelatedField(
         queryset=Inventory.objects, required=False, allow_null=True, label=_('Inventory'),
@@ -106,11 +135,25 @@ class TemplateTargetPreviewSerializer(TargetPreviewSerializer):
         from workspaces.utils import get_request_workspace
         attrs = super().validate(attrs)
         inventory = attrs.get('inventory')
-        if inventory is None:
-            return attrs
         request = self.context['request']
         workspace = get_request_workspace(request)
-        if not Inventory.objects.filter(workspace_scope_q(workspace, request.user), id=inventory.id).exists():
+        scope = workspace_scope_q(workspace, request.user)
+        script = attrs.get('script')
+        if attrs['type'] == 'playbook':
+            attrs['module'] = 'playbook'
+        elif script is not None:
+            from ops.revisions import get_revision
+            if not Script.objects.filter(scope, pk=script.pk).exists():
+                raise serializers.ValidationError({'script': _('The script is not in this workspace')})
+            version = attrs.get('script_revision') or 'latest'
+            if version == 'draft':
+                attrs['module'] = script.module
+            else:
+                revision = get_revision(script, version)
+                if revision is None:
+                    raise serializers.ValidationError({'script_revision': _('This revision does not exist')})
+                attrs['module'] = revision.content.get('module')
+        if inventory is not None and not Inventory.objects.filter(scope, id=inventory.id).exists():
             raise serializers.ValidationError({'inventory': _('The inventory is not in this workspace')})
         return attrs
 

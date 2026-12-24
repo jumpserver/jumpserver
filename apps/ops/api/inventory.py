@@ -44,7 +44,9 @@ def preview_in_request_workspace(request: Request, definition: dict, data: dict)
     team = workspace if workspace.is_team else None
     return preview_targets(
         definition, workspace=team, user=user, account_policy=data.get('runas_policy') or 'privileged_first',
-        account_prefer=data.get('runas') or 'root,Administrator', module=data.get('module'),
+        account_prefer=data.get('runas', 'root,Administrator'), module=data.get('module'),
+        account_mode=data.get('account_mode', 'inherit'), account_overrides=data.get('account_overrides'),
+        target_group=data.get('target_group', ''),
     )
 
 
@@ -86,8 +88,7 @@ class InventoryViewSet(RevisionViewSetMixin, BoundResourceViewSetMixin, BulkDest
     @action(methods=['get'], detail=True, url_path='preview')
     def preview(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """The hosts a saved inventory selects, by group, and the excluded ones with the
-        reason. Accounts follow the default run-as (privileged first, root/Administrator);
-        a template preview uses the template's."""
+        reason. Only asset status, access and account availability are checked."""
         inventory = self.get_object()
         version = request.query_params.get('revision') or DRAFT
         if version == DRAFT:

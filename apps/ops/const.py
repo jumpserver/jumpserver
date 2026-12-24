@@ -152,7 +152,7 @@ class JobRetryScope(models.TextChoices):
 class LibraryResourceType(models.TextChoices):
     script = 'script', _('Script')
     project = 'project', _('Playbook project')
-    job_template = 'job_template', _('Job template')
+    job_template = 'job_template', _('Job')
 
 
 # Market items published before R6 stored the old resource names; the publish API still accepts them.
@@ -162,5 +162,5 @@ LEGACY_LIBRARY_RESOURCE_TYPES = {'adhoc': LibraryResourceType.script, 'playbook'
 class RevisionResourceType(models.TextChoices):
     script = 'script', _('Script')
     project = 'project', _('Playbook project')
-    job_template = 'job_template', _('Job template')
+    job_template = 'job_template', _('Job')
     inventory = 'inventory', _('Inventory')

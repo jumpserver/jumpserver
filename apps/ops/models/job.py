@@ -150,8 +150,8 @@ class JMSPermedInventory(JMSInventory):
             'mariadb': ['mysql'],
             'postgresql': ['postgresql'],
             'sqlserver': ['sqlserver'],
-            'ssh': ['shell', 'python', 'win_shell', 'raw', 'huawei'],
-            'winrm': ['win_shell', 'shell'],
+            'ssh': ['playbook', 'shell', 'python', 'win_shell', 'raw', 'huawei'],
+            'winrm': ['playbook', 'win_shell', 'shell'],
         }
 
         database_options = host['jms_asset'].get('database_options', {})
@@ -186,12 +186,19 @@ class JMSPermedInventory(JMSInventory):
         return super().make_account_vars(host, asset, account, automation, protocol, platform, gateway, path_dir,
                                          ansible_config)
 
+    def select_account(self, asset: Asset) -> Account | None:
+        # A range names exactly one granted username. Never substitute another account.
+        username = self.target_plan.accounts.get(str(asset.id)) if self.target_plan else None
+        if username:
+            return next((a for a in self.get_asset_sorted_accounts(asset) if a.username == username), None)
+        return super().select_account(asset)
+
     def get_asset_sorted_accounts(self, asset):
         accounts = self.assets_accounts_mapper.get(asset.id, [])
         accounts_sorted = self.sorted_accounts(accounts)
         return list(accounts_sorted)
 
-    def get_assets_accounts_mapper(self):
+    def get_assets_accounts_mapper(self) -> dict:
         mapper = defaultdict(set)
         asset_ids = self.assets.values_list('id', flat=True)
         asset_node_keys = Asset.nodes.through.objects \
@@ -205,9 +212,8 @@ class JMSPermedInventory(JMSInventory):
                 node_asset_map[key].add(asset_id)
 
         groups = self.user.groups.all()
-        perms = AssetPermission.objects \
-            .filter(date_expired__gte=timezone.now()) \
-            .filter(is_active=True) \
+        now = timezone.now()
+        perms = AssetPermission.objects.filter(is_active=True, date_start__lt=now, date_expired__gt=now) \
             .filter(Q(users=self.user) | Q(user_groups__in=groups)) \
             .filter(Q(assets__in=asset_ids) | Q(nodes__key__in=node_asset_map.keys())) \
             .values_list('assets', 'nodes__key', 'accounts')
@@ -305,6 +311,9 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     )
     # Published revision of the inventory to run; empty runs its latest published revision.
     inventory_revision = models.PositiveIntegerField(null=True, blank=True, verbose_name=_('Inventory revision'))
+    target_ranges = models.JSONField(default=list, blank=True, verbose_name=_('Targets'))
+    account_mode = models.CharField(max_length=16, default='inherit', verbose_name=_('Run as policy'))
+    account_overrides = models.JSONField(default=list, blank=True, verbose_name=_('Accounts'))
     target_groups = models.JSONField(default=list, blank=True, verbose_name=_('Target groups'))
     target_vars = models.JSONField(default=dict, blank=True, verbose_name=_('Target vars'))
     # Ad hoc commands: run on the hosts of this target group only; empty runs on all.
@@ -404,14 +413,22 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
             'assets': [str(pk) for pk in assets.values_list('id', flat=True)],
             'nodes': [str(pk) for pk in nodes.values_list('id', flat=True)],
             'groups': groups or [], 'vars': variables or {},
+            **({'ranges': self.target_ranges} if self.target_ranges else {}),
         }
 
     def get_target_plan(self) -> 'TargetPlan':
         from ops.targets import evaluate_targets
-        return evaluate_targets(self.get_target_definition(), workspace=self.team_workspace, user=self.creator)
+        return evaluate_targets(
+            self.get_target_definition(), workspace=self.team_workspace, user=self.creator,
+            account_mode=self.account_mode, account_overrides=self.account_overrides,
+        )
 
     @property
-    def inventory_builder(self):
+    def execution_module(self) -> str:
+        return 'playbook' if self.type == Types.playbook else self.module
+
+    @property
+    def inventory_builder(self) -> JMSPermedInventory:
         """The JMSInventory that builds the hosts; `target_plan` is the evaluated targets."""
         plan = self.get_target_plan()
         team_workspace = self.team_workspace
@@ -423,7 +440,7 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
                 host_callback = partial(check_upload_permission, user=self.creator)
             inventory = JMSPermedInventory(plan.assets, [],
                                            self.runas_policy, self.runas, host_callback=host_callback,
-                                           user=self.creator, module=self.module)
+                                           user=self.creator, module=self.execution_module)
         inventory.target_plan = plan
         return inventory
 
@@ -435,7 +452,7 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
             assets = self.get_target_plan().assets
         return WorkspaceInventory(
             workspace, assets, [], self.runas_policy, self.runas,
-            module=self.module,
+            module=self.execution_module,
             host_callback=check_workspace_upload_protocols if is_upload else None,
             action=WorkspaceAssetAction.upload if is_upload else WorkspaceAssetAction.execute,
         )
@@ -482,7 +499,7 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
         )
 
     class Meta:
-        verbose_name = _("Job template")
+        verbose_name = _("Job")
         unique_together = [('name', 'org_id', 'workspace', 'type')]
         ordering = ['date_created']
 
@@ -504,7 +521,7 @@ class JobExecution(JMSOrgBaseModel):
     status = models.CharField(max_length=16, verbose_name=_('Status'), default=JobStatus.running)
     job_template = models.ForeignKey(
         JobTemplate, on_delete=models.SET_NULL, related_name='executions', null=True,
-        verbose_name=_('Job template'),
+        verbose_name=_('Job'),
     )
     job_version = models.IntegerField(default=0)
     # The published revisions this execution ran; empty for draft runs, quick commands,
@@ -1010,7 +1027,7 @@ class JobExecution(JMSOrgBaseModel):
         task_id = current_task.request.root_id
         self.task_id = task_id
 
-    def match_command_group(self, acl, asset):
+    def match_command_group(self, acl: CommandFilterACL, asset: Asset) -> bool:
         for cg in acl.command_groups.all():
             matched, __ = cg.match(self.rendered_args)
             if matched:
@@ -1044,7 +1061,7 @@ class JobExecution(JMSOrgBaseModel):
                         'cmd_group': str(cg.id),
                         'risk_level': RiskLevelChoices.warning,
                         'org_id': self.org_id,
-                        '_account': self.current_job.runas,
+                        '_account': self.acl_account(asset),
                         '_cmd_filter_acl': acl,
                         '_cmd_group': cg,
                         '_org_name': self.org_name,
@@ -1054,13 +1071,16 @@ class JobExecution(JMSOrgBaseModel):
                     return True
         return False
 
-    def check_command_acl(self):
+    def acl_account(self, asset: Asset) -> str:
+        return self.target_plan.accounts.get(str(asset.id)) or self.current_job.runas or ''
+
+    def check_command_acl(self) -> None:
         for asset in self.inventory.assets:
             acls = CommandFilterACL.filter_queryset(
                 user=self.creator,
                 asset=asset,
                 is_active=True,
-                account_username=self.current_job.runas)
+                account_username=self.acl_account(asset))
             for acl in acls:
                 if self.match_command_group(acl, asset):
                     break
@@ -1102,19 +1122,19 @@ class JobExecution(JMSOrgBaseModel):
         if error_assets_count > 0:
             raise Exception("You do not have access rights to {} assets".format(error_assets_count))
 
-    def check_data_masking_rules_acls(self):
+    def check_data_masking_rules_acls(self) -> None:
         for asset in self.inventory.assets:
             acls = DataMaskingRule.filter_queryset(
                 user=self.creator,
                 asset=asset,
                 is_active=True,
-                account_username=self.current_job.runas
+                account_username=self.acl_account(asset)
             )
             protocols = [p.name for p in asset.protocols.all()]
             if acls and set(protocols) & DATABASE_JOB_PROTOCOLS:
                 print(
                     "\033[31mcommand \'{}\' on asset {}({}) and account {} is rejected by data masking rules acl {}\033[0m"
-                    .format(self.current_job.args, asset.name, asset.address, self.current_job.runas, list(acls))
+                    .format(self.current_job.args, asset.name, asset.address, self.acl_account(asset), list(acls))
                 )
                 raise Exception("Command is rejected by data masking rules ACL")
 
@@ -1145,11 +1165,12 @@ class JobExecution(JMSOrgBaseModel):
         job = self.current_job
         return Workspace.objects.team().filter(id=workspace_id, org_id=str(job.org_id)).exists()
 
-    def check_login_asset_acls(self, ip=None):
+    def check_login_asset_acls(self, ip: str | None = None) -> None:
         if self.runs_in_team_workspace:
             return
+        plan = getattr(self.inventory, 'target_plan', None)
         asset, _acl = match_rejected_login_asset_acl(
-            self.creator, self.inventory.assets, self.current_job.runas, ip
+            self.creator, self.inventory.assets, self.current_job.runas, ip, accounts=plan.accounts if plan else None,
         )
         if not asset:
             return

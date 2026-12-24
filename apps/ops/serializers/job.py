@@ -19,7 +19,7 @@ from ops.parameters import ParameterError, prefixed, resolve_run_parameters, sec
 from ops.serializers import JobTemplateVariableSerializer
 from ops.serializers.mixin import FieldAliasMixin
 from ops.serializers.revision import RevisionFieldsMixin
-from ops.serializers.inventory import TargetDefinitionField
+from ops.serializers.inventory import ACCOUNT_MODES, AccountOverridesField, TargetDefinitionField
 from ops.targets import definition_refs, definition_var_names, is_empty_definition
 from ops.workspace_scope import WorkspaceResourceSerializerMixin, workspace_scope_q
 from workspaces.const import WorkspaceAction
@@ -50,6 +50,7 @@ def inline_targets(job: JobTemplate) -> dict:
     return {
         'assets': [str(pk) for pk in job.assets.values_list('id', flat=True)],
         'nodes': [str(pk) for pk in job.nodes.values_list('id', flat=True)],
+        **({'ranges': job.target_ranges} if job.target_ranges else {}),
         'groups': job.target_groups or [], 'vars': job.target_vars or {},
     }
 
@@ -90,11 +91,13 @@ class JobTemplateSerializer(
     )
     inventory = ObjectRelatedField(
         queryset=Inventory.objects, required=False, allow_null=True, attrs=('id', 'name'), label=_('Inventory'),
-        help_text=_('An inventory of the workspace; templates with one have no inline targets'),
+        help_text=_('Jobs using a workspace inventory have no inline targets'),
     )
+    account_mode = serializers.ChoiceField(choices=ACCOUNT_MODES, required=False)
+    account_overrides = AccountOverridesField(required=False)
     targets = InlineTargetsField(
         required=False, label=_('Inline targets'),
-        help_text=_('Inline targets: {assets, nodes, groups, vars} (see inventories); assets and nodes are the '
+        help_text=_('Inline targets: {ranges, assets, nodes, groups, vars} (see inventories); assets and nodes are the '
                     'same as the assets and nodes fields'),
     )
     target_group = serializers.CharField(
@@ -240,7 +243,8 @@ class JobTemplateSerializer(
 
     def validate_targets_source(self, attrs: dict) -> None:
         """An inventory of the workspace, or inline targets; quick runs have plain targets."""
-        watched = ('targets', 'inventory', 'assets', 'nodes', 'inventory_revision')
+        watched = ('targets', 'inventory', 'assets', 'nodes', 'inventory_revision', 'instant', 'type',
+                   'account_mode', 'account_overrides')
         if not any(name in attrs for name in watched):
             return
         instance = self.instance if isinstance(self.instance, JobTemplate) else None
@@ -248,7 +252,14 @@ class JobTemplateSerializer(
         targets = self.merged_targets(attrs, instance)
         quick = attrs.get('instant', instance.instant if instance else False) or \
             (attrs.get('type') or (instance.type if instance else None)) == Types.upload_file
-        if quick and (inventory is not None or targets.get('groups') or targets.get('vars')):
+        mode = attrs.get('account_mode', instance.account_mode if instance else 'inherit')
+        overrides = attrs.get('account_overrides', instance.account_overrides if instance else [])
+        if mode == 'custom' and not overrides:
+            raise serializers.ValidationError({'account_overrides': _('This field is required.')})
+        if mode != 'custom':
+            attrs['account_overrides'] = []
+        if quick and (inventory is not None or targets.get('groups') or targets.get('vars')
+                      or targets.get('ranges') or mode != 'inherit'):
             raise serializers.ValidationError({'targets': _(
                 'Quick commands and file transfers run on assets and nodes, without inventories, groups or vars')})
         if inventory is None:
@@ -349,6 +360,7 @@ class JobTemplateSerializer(
             return
         validated_data['assets'] = list(Asset.objects.filter(id__in=targets['assets']))
         validated_data['nodes'] = list(Node.objects.filter(id__in=targets['nodes']))
+        validated_data['target_ranges'] = targets.get('ranges', [])
         validated_data['target_groups'] = targets['groups']
         validated_data['target_vars'] = targets['vars']
 
@@ -386,7 +398,9 @@ class JobTemplateSerializer(
         view = self.context.get('view')
         if getattr(view, 'action', None) != 'retrieve' or not isinstance(obj, JobTemplate):
             return None
-        return definition_refs(inline_targets(obj))
+        definition = inline_targets(obj)
+        definition['ranges'] = definition.get('ranges', []) + obj.account_overrides
+        return definition_refs(definition)
 
     def get_binding_variables(self, obj) -> list[dict] | None:
         view = self.context.get('view')
@@ -435,7 +449,7 @@ class JobTemplateSerializer(
         fields = read_only_fields + [
             "name", "instant", "type", "module",
             "args", "project", "assets",
-            "runas_policy", "runas", "creator",
+            "runas_policy", "runas", "account_mode", "account_overrides", "creator",
             "timeout", "chdir", "comment", "summary",
             "is_periodic", "interval", "crontab", "nodes",
             "run_after_save", "parameters", "periodic_variable",
@@ -539,7 +553,7 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
                 "help_text": _('The credentials and variable sets the run used: ids, names and kinds'),
             },
             "job_template": {
-                "label": _("Job template"),
+                "label": _("Job"),
                 "required": False,
                 "allow_null": False,
             }

@@ -64,14 +64,14 @@ class CheckUploadPermissionTestCase(SimpleTestCase):
 
 
 class JobExecutionACLTestCase(SimpleTestCase):
-    def test_run_job_checks_login_acls_on_the_target_assets(self):
+    def test_run_job_checks_login_acls_on_the_target_assets(self) -> None:
         # Targets (direct assets, node assets, groups) come from the evaluated target plan.
         from ops.api.job import JobTemplateViewSet
 
         direct_asset = Mock(id='direct-asset')
         node_asset = Mock(id='node-asset')
         job = Mock(runas='root', team_workspace=None)
-        job.get_target_plan.return_value = Mock(assets=[direct_asset, node_asset])
+        job.get_target_plan.return_value = Mock(assets=[direct_asset, node_asset], accounts={'node-asset': 'ops'})
         view = JobTemplateViewSet()
         view.request = Mock()
         view._parameters = None
@@ -87,18 +87,19 @@ class JobExecutionACLTestCase(SimpleTestCase):
             view.run_job(job, Mock())
 
         view.check_login_asset_acls.assert_called_once_with(
-            view.request.user, [direct_asset, node_asset], 'root', '192.0.2.1',
+            view.request.user, [direct_asset, node_asset], 'root', '192.0.2.1', {'node-asset': 'ops'},
         )
 
     @patch('ops.models.job.DataMaskingRule.filter_queryset', return_value=[])
     @patch('ops.models.job.CommandFilterACL.filter_queryset', return_value=[])
-    def test_node_expanded_assets_are_checked(self, command_filter, data_masking):
+    def test_node_expanded_assets_are_checked(self, command_filter: Mock, data_masking: Mock) -> None:
         asset = Mock()
         asset.protocols.all.return_value = []
         job = Mock(type='adhoc', runas='root', args='', workspace_id=None)
         job.assets.all.return_value = []
         execution = JobExecution()
-        execution.__dict__['inventory'] = Mock(assets=[asset])
+        inventory = Mock(assets=[asset], target_plan=None)
+        vars(execution)['inventory'] = inventory
 
         with patch.object(
             JobExecution, 'current_job', new_callable=PropertyMock,

@@ -10,12 +10,13 @@ from rest_framework.exceptions import PermissionDenied
 from acls.models.login_asset_acl import LoginAssetPolicy
 from ops.api.job import LoginAssetACLCheckMixin
 from ops.models.job import JobExecution
+from users.models import User
 
 
 class LoginAssetACLMessageTests(SimpleTestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.asset = SimpleNamespace(name='alpine-3.19', address='172.18.252.4')
-        self.user = SimpleNamespace(username='jym')
+        self.user = User(username='jym')
         self.execution = SimpleNamespace(
             creator=self.user, inventory=SimpleNamespace(assets=[self.asset]),
             current_job=SimpleNamespace(runas='jym'), runs_in_team_workspace=False,
@@ -56,3 +57,13 @@ class LoginAssetACLMessageTests(SimpleTestCase):
             ))
             self.assertIsNone(JobExecution.check_login_asset_acls(self.execution))
             self.assertEqual(output.getvalue(), '')
+
+    def test_login_check_matches_the_account_assigned_to_each_asset(self) -> None:
+        first = SimpleNamespace(id='a')
+        second = SimpleNamespace(id='b')
+        with patch('ops.acl.LoginAssetACL.filter_queryset') as lookup, \
+                patch('ops.acl.LoginAssetACL.get_match_rule_acls', return_value=None):
+            LoginAssetACLCheckMixin().check_login_asset_acls(
+                self.user, [first, second], 'default', '127.0.0.1', {'a': 'deploy'}
+            )
+        self.assertEqual([call.kwargs['account_username'] for call in lookup.call_args_list], ['deploy', 'default'])

@@ -120,13 +120,17 @@ class DatabaseAutomationIntegrationTests(SimpleTestCase):
             self.assertEqual(result['ansible_connection'], 'local')
             self.assertEqual(result['login_options'], {'tenant_mode': 'mysql'})
 
-    def test_new_database_jobs_do_not_bypass_masking_acls(self):
+    def test_new_database_jobs_do_not_bypass_masking_acls(self) -> None:
         for kind in self.types:
             protocol = SimpleNamespace(name='mysql' if kind == 'oceanbase' else kind)
-            asset = SimpleNamespace(name='db', address='db.example.test',
+            asset = SimpleNamespace(id='db-id', name='db', address='db.example.test',
                                     protocols=SimpleNamespace(all=lambda: [protocol]))
-            context = SimpleNamespace(creator=None, inventory=SimpleNamespace(assets=[asset]),
-                                      current_job=SimpleNamespace(runas='user', args='SELECT secret'))
-            with patch('ops.models.job.DataMaskingRule.filter_queryset', return_value=['mask-rule']):
+            context = JobExecution()
+            plan = SimpleNamespace(accounts={'db-id': 'monitor'})
+            context._current_job_cache = SimpleNamespace(
+                runas='user', args='SELECT secret', inventory_builder=SimpleNamespace(assets=[asset], target_plan=plan)
+            )
+            with patch('ops.models.job.DataMaskingRule.filter_queryset', return_value=['mask-rule']) as rules:
                 with self.subTest(kind=kind), self.assertRaisesRegex(Exception, 'masking'):
-                    JobExecution.check_data_masking_rules_acls(context)
+                    context.check_data_masking_rules_acls()
+                self.assertEqual(rules.call_args.kwargs['account_username'], 'monitor')
