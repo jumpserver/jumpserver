@@ -3,6 +3,7 @@ from typing import Any
 from uuid import UUID
 
 from django.conf import settings
+from django.db import connections
 from django.db.models import F, FilteredRelation, Q, QuerySet, Value
 from django.db.models.functions import Coalesce, NullIf
 from rest_framework.exceptions import ValidationError
@@ -14,8 +15,9 @@ from rest_framework.serializers import ListSerializer
 from assets.models import Asset, FavoriteAsset, FavoriteFolder, MyAsset, Node, Protocol
 from common.api.mixin import ExtraFilterFieldsMixin
 from common.drf.filters import SearchFilter
+from common.tree import TREE_SEARCH_LIMIT
 from common.utils import get_logger, lazyproperty, is_uuid
-from orgs.utils import tmp_to_root_org
+from orgs.utils import current_org, tmp_to_root_org
 from perms import serializers
 from perms.filters import PermedAssetFilterSet
 from perms.pagination import AllPermedAssetPagination, LimitedPermedAssetPagination
@@ -36,6 +38,7 @@ __all__ = [
 ]
 
 logger = get_logger(__name__)
+LARGE_GRANT_THRESHOLD = 1000
 
 
 class UserPermedAssetRetrieveApi(SelfOrPKUserMixin, RetrieveAPIView):
@@ -243,6 +246,29 @@ class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
             return self.get_list_tree(request)
         return super().list(request, *args, **kwargs)
 
+    def _search_granted_assets(self, *, tree_search: bool) -> QuerySet[Asset]:
+        """Use the normal text and alias filters to bound both live grant paths."""
+        util = self.query_asset_util
+        # Only large PostgreSQL pages have a costly union to avoid. For a
+        # sparse grant set, scanning the inventory first can cost more.
+        if (
+            len(util.perm_ids) < LARGE_GRANT_THRESHOLD or connections[Asset.objects.db].vendor != 'postgresql'
+            or not util.direct_node_keys or util.is_current_org_root_fully_granted()
+        ):
+            return util.get_list_assets(for_page=True)
+        candidates = self.with_user_values(Asset.objects.order_by())
+        candidates = self.with_search_values(candidates, tree_search=tree_search)
+        backend = TreeAssetSearchFilter() if tree_search else SearchFilter()
+        candidates = backend.filter_queryset(self.request, candidates, self)
+        ids = list(candidates.values_list('pk', flat=True)[:TREE_SEARCH_LIMIT + 1])
+        if not ids:
+            return Asset.objects.none()
+        if len(ids) > TREE_SEARCH_LIMIT:
+            return util.get_list_assets(for_page=True)
+        # Correlated grant checks can probe just these assets, avoiding the
+        # global pagination query's union of all granted IDs.
+        return util.get_list_assets().filter(pk__in=ids)
+
     def get_list_tree(self, request: Request) -> Response:
         serializer = GrantedListTreeQuerySerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
@@ -270,7 +296,7 @@ class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
             if options['tree_target'] != 'node':
                 if options['tree_order'] not in ('name', 'address'):
                     raise ValidationError({'tree_order': options['tree_order']})
-                allowed = self.query_asset_util.get_list_assets(for_page=True) if view == 'authorization' else matched
+                allowed = self._search_granted_assets(tree_search=True) if view == 'authorization' else matched
                 if view == 'authorization' and filtered is not None:
                     allowed = allowed.filter(pk__in=filtered.order_by().values('pk'))
                 if view == 'authorization':
@@ -294,12 +320,23 @@ class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
     def get_assets(self) -> QuerySet[Asset]:
         node_id = self.request.query_params.get('node_id')
         if node_id and is_uuid(node_id):
-            _, assets = self.query_asset_util.get_node_all_assets(node_id, include_unmounted=True)
+            _, assets = UserPermAssetUtil.get_node_list_assets(self.user, node_id)
             return assets
         if self.request.query_params.get('id') and self.user.is_superuser:
             return Asset.objects.filter(id=self.request.query_params['id'])
         if self._project_page or self.include_favorite:
-            return self.query_asset_util.get_list_assets(for_page=True)
+            if self._project_page and self.has_search:
+                return self._search_granted_assets(tree_search=False)
+            util = self.query_asset_util
+            if (
+                self._project_page and len(util.perm_ids) >= LARGE_GRANT_THRESHOLD
+                and current_org.is_root() and connections[Asset.objects.db].vendor == 'postgresql'
+                and util.direct_node_keys
+            ):
+                # Probe grants per asset to avoid sorting every (asset, owner)
+                # pair in a large cross-organization union.
+                return util.get_list_assets()
+            return util.get_list_assets(for_page=True)
         return self.query_asset_util.get_all_assets()
 
 
@@ -328,6 +365,6 @@ class UserPermedNodeAssetsApi(BaseUserPermedAssetsApi):
 
     def get_assets(self) -> QuerySet[Asset]:
         node_id = self.kwargs['node_id']
-        node, assets = self.query_asset_util.get_node_all_assets(node_id, include_unmounted=True)
+        node, assets = UserPermAssetUtil.get_node_list_assets(self.user, node_id)
         self.pagination_node = node
         return assets

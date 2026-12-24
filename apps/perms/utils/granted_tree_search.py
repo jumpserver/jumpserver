@@ -18,6 +18,26 @@ from .user_asset_tree import FAVORITE_ROOT_ID, favorite_folder_counts, get_autho
 from .user_perm import FavoriteAssetQuery, UserPermAssetUtil, UserPermNodeUtil
 
 
+def _matching_nodes(util: UserPermAssetUtil, keyword: str, limit: int) -> list[str]:
+    if not util.perm_ids:
+        return []
+    candidates = PermNode.objects.filter(value__icontains=keyword).order_by('value', 'key')
+    keys = list(candidates.values_list('key', flat=True)[:limit + 1])
+    if not keys or util.is_current_org_root_fully_granted():
+        return keys
+    if len(keys) <= limit:
+        pending = {key for key in keys if not util.is_node_fully_granted(key)}
+        for key in util.direct_node_keys:
+            pending.difference_update(Node.get_node_ancestor_keys(key))
+        if not pending or settings.PERM_SINGLE_ASSET_TO_UNGROUP_NODE:
+            return [key for key in keys if key not in pending]
+        if util.all_branches_have_direct_mounts(pending):
+            return keys
+    # Apply the limit after visibility when there may be later matches.
+    visible = UserPermNodeUtil(util.user, util).visible_nodes().filter(value__icontains=keyword)
+    return list(visible.order_by('value', 'key').values_list('key', flat=True)[:limit + 1])
+
+
 def _filtered_counts(util: UserPermAssetUtil, assets: QuerySet[Asset]) -> Counter[str]:
     """Roll up only granted mounts of list matches, deduplicating each asset per ancestor."""
     allowed = Q(node_id__in=util.get_descendant_nodes().values('pk'))
@@ -131,16 +151,11 @@ def _authorization_rows(
     matches: list[str] = []
     ungrouped = PermNode.UNGROUPED_NODE_KEY
     if options['tree_target'] != 'asset':
-        # An address or hostname rarely matches a node. Skip the direct-asset
-        # path scan entirely for those mixed searches.
-        candidates = PermNode.objects.filter(value__icontains=keyword)
-        if counts is not None:
-            candidates = candidates.filter(key__in=counts.keys())
-        elif candidates.exists():
-            candidates = UserPermNodeUtil(util.user, util).visible_nodes().filter(value__icontains=keyword)
+        if counts is None:
+            matches = _matching_nodes(util, keyword, limit)
         else:
-            candidates = PermNode.objects.none()
-        matches = list(candidates.order_by('value', 'key').values_list('key', flat=True)[:limit + 1])
+            candidates = PermNode.objects.filter(value__icontains=keyword, key__in=counts.keys())
+            matches = list(candidates.order_by('value', 'key').values_list('key', flat=True)[:limit + 1])
         if (settings.PERM_SINGLE_ASSET_TO_UNGROUP_NODE
                 and keyword.casefold() in str(PermNode.UNGROUPED_NODE_VALUE).casefold()):
             if filtered is None or filtered.filter(pk__in=util.direct_asset_grants).exists():
@@ -157,7 +172,11 @@ def _authorization_rows(
     parents.update(node.parent_key for node in path if node.parent_key)
     amounts = {}
     if options['tree_counts'] and counts is None:
-        amounts = get_authorization_node_counts(util.user, {n.key: (n.id, n.org_id) for n in path}, util)
+        # Only display totals use the tree's short-lived cache. Visibility
+        # above and list-linked totals always use this request's grants.
+        amounts = get_authorization_node_counts(
+            util.user, {n.key: (n.id, n.org_id) for n in path}, fresh_grants=True,
+        )
     if ungrouped in matched or ungrouped in parents:
         if options['tree_counts'] or filtered is not None:
             direct = filtered if filtered is not None else Asset.objects.all()
@@ -310,7 +329,10 @@ def search_granted_tree(
             ).prefetch_related('platform').in_bulk(ids[:limit])
             page = [by_id[pk] for pk in ids[:limit] if pk in by_id]
             hints = _apply_custom_values(util, page, options['tree_search'])
-    if isinstance(util, FavoriteAssetQuery):
+    if options['tree_target'] == 'asset' and options.get('tree_flat'):
+        rows = [_asset_row(asset, '') for asset in page]
+        nodes, more = 0, False
+    elif isinstance(util, FavoriteAssetQuery):
         rows, nodes, more = _favorite_rows(util, options, page, eligible, linked)
     elif options['tree_view'] == 'types':
         rows, nodes, more = _type_rows(util, options, page, eligible if linked else None)
