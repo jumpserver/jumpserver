@@ -31,6 +31,5 @@ jobs:
       - name: Test incremental checks
         run: python -m unittest utils.test_check_python_types
       - name: Check changed Python files under apps
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: python utils/check_python_types.py "$BASE_SHA"
+        # The checked-out PR merge's base parent can differ from the event SHA.
+        run: python utils/check_python_types.py HEAD^1

@@ -27,10 +27,7 @@ def update_session_last_login_date(login_infos=()):
 
 
 @receiver(pre_save, sender=Session)
-def on_session_pre_save(sender, instance, **kwargs):
-    if instance.need_update_cmd_amount:
-        instance.cmd_amount = instance.compute_command_amount()
-
+def on_session_pre_save(sender: type[Session], instance: Session, **kwargs: object) -> None:
     account = instance.account_obj
     account_id = account.pk if account else None
     asset_id = instance.asset_id if instance.asset_id and instance.is_success else None

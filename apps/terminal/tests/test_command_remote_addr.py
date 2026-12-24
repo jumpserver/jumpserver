@@ -1,11 +1,17 @@
+import json
 import uuid
+from unittest.mock import patch
 
+from django.conf import settings
 from django.db import connection
+from django.db.models.signals import post_save
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIRequestFactory
 
+from audits.signal_handlers.other import on_audits_log_create
 from orgs.models import Organization
+from orgs.utils import tmp_to_root_org
 from terminal.api.session.command import CommandViewSet
 from terminal.models import Command, CommandStorage, Session
 
@@ -55,6 +61,27 @@ class MergeCommandListRemoteAddrTests(TestCase):
         if isinstance(data, dict):
             return data['results']
         return data
+
+    def test_bulk_command_syslog_loads_session_addresses_once(self) -> None:
+        sid = str(self.session.id)
+        commands = [
+            Command(session=session, timestamp=1793865600, org_id=self.org_id)
+            for session in (sid, sid, 'invalid', str(uuid.uuid4()), sid)
+        ]
+        commands[-1].org_id = Organization.SYSTEM_ID
+        # The receiver is normally connected at startup, before override_settings.
+        if not settings.SYSLOG_ENABLE:
+            post_save.connect(on_audits_log_create, sender=Command)
+            self.addCleanup(post_save.disconnect, on_audits_log_create, sender=Command)
+        with (
+            tmp_to_root_org(), self.settings(SYSLOG_ENABLE=True),
+            patch('audits.signal_handlers.other.sys_logger.info') as log,
+            CaptureQueriesContext(connection) as captured,
+        ):
+            Command.objects.bulk_create(commands)
+        self.assertEqual(count_session_queries(captured.captured_queries), 1)
+        addresses = [json.loads(call.args[0].split(' - ', 1)[1])['remote_addr'] for call in log.call_args_list]
+        self.assertEqual(addresses, ['10.0.0.9', '10.0.0.9', '', '', ''])
 
     def test_paginated_merge_list_preloads_remote_addr(self):
         self.create_commands(20)

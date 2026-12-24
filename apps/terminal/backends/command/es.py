@@ -15,6 +15,24 @@ logger = get_logger(__file__)
 class CommandStore(ES):
     supports_idempotent_receipts = True
 
+    def count_session(self, session_id: str, org_id: str, indices: set[str]) -> int:
+        # Daily indices may use either keyword or older text + keyword mappings.
+        def exact(field: str, value: str) -> dict:
+            return {'bool': {'should': [
+                {'term': {field: value}}, {'term': {f'{field}.keyword': value}},
+            ], 'minimum_should_match': 1}}
+
+        filters = [exact('session', session_id), exact('org_id', org_id)]
+        result = self.es.count(
+            index=sorted(indices), body={'query': {'bool': {'filter': filters}}},
+            ignore_unavailable=False, allow_no_indices=False,
+        )
+        shards = result['_shards']
+        if (result.get('timed_out') or result.get('terminated_early') or shards['failed']
+                or not shards['total'] or shards['successful'] != shards['total']):
+            raise RuntimeError('Incomplete command count response')
+        return result['count']
+
     def bulk_save(self, commands, raise_on_error=True):
         commands = list(commands)
         if not any(command.get('id') for command in commands):

@@ -1222,7 +1222,7 @@ class AgentBoundaryTests(TestCase):
             'sequence': 1, 'state': 'succeeded', 'payload': {'exit_code': 0}})
         self.assertEqual(received.status, 'succeeded')
 
-    def test_close_cancels_unclaimed_handoff_and_preserves_late_evidence(self):
+    def test_close_cancels_unclaimed_handoff_and_preserves_late_evidence(self) -> None:
         from terminal.api.agent import AgentComponentAPI
         from terminal.models import Session
         terminal = Session.objects.create(terminal=self.node, user='test', user_id=str(self.user.id),
@@ -1236,12 +1236,15 @@ class AgentBoundaryTests(TestCase):
             'terminal.serializers.SessionSerializer.enqueue_change_secret_task',
         ) as change_secret:
             for _ in range(2):
-                api.session_operation(self.node, self.session.id, {'session_token': service.session_capability(self.session)})
+                api.session_operation(self.node, self.session.id, {
+                    'session_token': service.session_capability(self.session), 'command_amount': 0,
+                })
             change_secret.assert_called_once()
         self.action.refresh_from_db()
         terminal.refresh_from_db()
         self.assertEqual(self.action.status, 'cancelled')
         self.assertTrue(terminal.is_finished)
+        self.assertEqual(terminal.command_amount, 0)
         for sequence, state in enumerate(('awaiting_input', 'unknown', 'failed'), start=1):
             service.append_event(self.action, {'session_token': 'receipt', 'event_id': str(uuid.uuid4()),
                 'sequence': sequence, 'state': state, 'payload': {'error': 'late observation'}})
@@ -1392,7 +1395,7 @@ class AgentBoundaryTests(TestCase):
         service.authorize_action(action)
         self.assertEqual(action.status, 'rejected')
 
-    def test_final_actions_close_pending_command_reviews(self):
+    def test_final_actions_close_pending_command_reviews(self) -> None:
         from acls.models import CommandFilterACL, CommandGroup
         from terminal.api.agent import AgentComponentAPI
         asset = self.native_session()
@@ -1425,7 +1428,7 @@ class AgentBoundaryTests(TestCase):
                     service.authorize_action(action)
                 else:
                     AgentComponentAPI(operation='close').session_operation(self.node, self.session.id,
-                        {'session_token': service.session_capability(self.session)})
+                        {'session_token': service.session_capability(self.session), 'command_amount': 0})
             ticket.refresh_from_db()
             self.assertEqual(ticket.state, 'closed', outcome)
 
@@ -1547,7 +1550,7 @@ class AgentBoundaryTests(TestCase):
         self.action.refresh_from_db()
         self.assertEqual(response.url, '/luna/koko/connect?token=' + str(self.action.interactive_token_id))
 
-    def test_browser_handoff_after_native_failure_uses_fresh_token_and_real_session(self):
+    def test_browser_handoff_after_native_failure_uses_fresh_token_and_real_session(self) -> None:
         from accounts.models import Account
         from terminal.agent_views import AgentSessionView
         from terminal.api.agent import AgentComponentAPI
@@ -1624,6 +1627,7 @@ class AgentBoundaryTests(TestCase):
             'login_from': 'WT',
         })
         self.assertEqual(web_terminal.login_from, 'WT')
+        self.assertEqual(web_terminal.command_amount, 0)
 
     def test_agent_connections_reject_face_controls(self):
         from acls.models import LoginAssetACL
