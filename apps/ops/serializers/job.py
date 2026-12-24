@@ -1,4 +1,5 @@
 import uuid
+from typing import Any
 
 from django.utils.translation import gettext, gettext_lazy as _
 from rest_framework import serializers
@@ -9,7 +10,10 @@ from common.serializers import WritableNestedModelSerializer
 from common.serializers.fields import LabeledChoiceField, ReadableHiddenField, ObjectRelatedField
 from ops.mixin import PeriodTaskSerializerMixin
 from ops.const import FieldType, JobHostStatus, JobRetryScope, JobRunAs, JobTrigger, Types
-from ops.credentials import BindingError, check_template_bindings, hidden_in_playbooks, set_template_bindings
+from ops.credentials import (
+    BindingError, check_template_bindings, hidden_in_playbooks, inventory_resources, merge_environment_ids,
+    set_template_bindings,
+)
 from ops.models import (
     Credential, Inventory, JobTemplate, JobExecution, JobExecutionHost, Project, Script, Variable, VariableSet,
 )
@@ -19,7 +23,7 @@ from ops.parameters import ParameterError, prefixed, resolve_run_parameters, sec
 from ops.serializers import JobTemplateVariableSerializer
 from ops.serializers.mixin import FieldAliasMixin
 from ops.serializers.revision import RevisionFieldsMixin
-from ops.serializers.inventory import ACCOUNT_MODES, AccountOverridesField, TargetDefinitionField
+from ops.serializers.inventory import ACCOUNT_MODES, AccountOverridesField, TargetDefinitionField, environment_summary
 from ops.targets import definition_refs, definition_var_names, is_empty_definition
 from ops.workspace_scope import WorkspaceResourceSerializerMixin, workspace_scope_q
 from workspaces.const import WorkspaceAction
@@ -93,6 +97,10 @@ class JobTemplateSerializer(
         queryset=Inventory.objects, required=False, allow_null=True, attrs=('id', 'name'), label=_('Inventory'),
         help_text=_('Jobs using a workspace inventory have no inline targets'),
     )
+    inventory_credentials = serializers.ListField(
+        child=serializers.UUIDField(), required=False, label=_('Inventory credentials'),
+    )
+    environment = serializers.SerializerMethodField()
     account_mode = serializers.ChoiceField(choices=ACCOUNT_MODES, required=False)
     account_overrides = AccountOverridesField(required=False)
     targets = InlineTargetsField(
@@ -277,10 +285,22 @@ class JobTemplateSerializer(
         elif str(getattr(inventory, 'workspace_id', None)) != str(getattr(workspace, 'id', None)):
             raise serializers.ValidationError({'inventory': _('The inventory is not in this workspace')})
 
+    def validate_inventory_credentials(self, value: list[uuid.UUID]) -> list[str]:
+        return sorted(str(pk) for pk in value)
+
+    def inventory_content(self, attrs: dict, instance: JobTemplate | None) -> dict:
+        from ops.revisions import get_revision
+        inventory = attrs.get('inventory', instance.inventory if instance else None)
+        if not inventory:
+            return {}
+        version = attrs.get('inventory_revision', instance.inventory_revision if instance else None)
+        revision = get_revision(inventory, version)
+        return revision.content if revision is not None else {}
+
     def validate_target_group_of(self, attrs: dict) -> None:
-        """Ad hoc commands may run on one group of their targets (the inventory draft or the
+        """Ad hoc commands may run on one group of their targets (the selected inventory revision or the
         inline groups). Other types choose hosts themselves (plays) or have no groups."""
-        watched = ('target_group', 'targets', 'inventory', 'type', 'instant')
+        watched = ('target_group', 'targets', 'inventory', 'inventory_revision', 'type', 'instant')
         if not any(name in attrs for name in watched):
             return
         instance = self.instance if isinstance(self.instance, JobTemplate) else None
@@ -295,7 +315,7 @@ class JobTemplateSerializer(
             attrs['target_group'] = ''
             return
         inventory = attrs['inventory'] if 'inventory' in attrs else (instance.inventory if instance else None)
-        definition = inventory.definition if inventory is not None else self.merged_targets(attrs, instance)
+        definition = self.inventory_content(attrs, instance) if inventory else self.merged_targets(attrs, instance)
         names = [g.get('name') for g in (definition or {}).get('groups') or []]
         if group not in names:
             raise serializers.ValidationError({'target_group': gettext(
@@ -305,7 +325,7 @@ class JobTemplateSerializer(
     def target_var_names(self, attrs: dict, instance: JobTemplate | None) -> set[str]:
         inventory = attrs['inventory'] if 'inventory' in attrs else (instance.inventory if instance else None)
         if inventory is not None:
-            return definition_var_names(inventory.definition)
+            return definition_var_names(self.inventory_content(attrs, instance))
         return definition_var_names(self.merged_targets(attrs, instance))
 
     def bound(self, instance: JobTemplate | None) -> tuple[list[VariableSet], list[Credential]]:
@@ -331,18 +351,32 @@ class JobTemplateSerializer(
 
     def validate_bindings(self, attrs: dict) -> None:
         """Bound credentials and variable sets: same workspace, no clashing extra vars."""
-        watched = ('variable_sets', 'credentials', 'variable', 'script', 'project', 'type', 'targets', 'inventory')
+        watched = ('variable_sets', 'credentials', 'variable', 'script', 'project', 'type', 'targets',
+                   'inventory', 'inventory_revision', 'inventory_credentials')
         if not any(name in attrs for name in watched):
             return
         instance = self.instance if isinstance(self.instance, JobTemplate) else None
         variable_sets, credentials = self.bound(instance)
         variable_sets = list(attrs['variable_sets']) if 'variable_sets' in attrs else variable_sets
         credentials = list(attrs['credentials']) if 'credentials' in attrs else credentials
-        if not variable_sets and not credentials:
+        inventory = attrs.get('inventory', instance.inventory if instance else None)
+        if 'inventory' in attrs and (not inventory or not instance or instance.inventory_id != inventory.id):
+            attrs.setdefault('inventory_credentials', [])
+        selected = attrs.get('inventory_credentials', instance.inventory_credentials if instance else [])
+        if not variable_sets and not credentials and not inventory and not selected:
             return
         workspace = attrs.get('workspace') or (instance.workspace if instance and instance.workspace_id else None)
         job_type = attrs.get('type') or (instance.type if instance else Types.adhoc)
         try:
+            source = self.inventory_content(attrs, instance)
+            group_ids, credential_ids = merge_environment_ids(
+                (source.get('variable_sets', []), source.get('credentials', [])), selected,
+                [str(v.pk) for v in variable_sets], [str(c.pk) for c in credentials],
+            )
+            if inventory and (source.get('variable_sets') or selected):
+                variable_sets, credentials = inventory_resources(
+                    inventory, {'variable_sets': group_ids, 'credentials': credential_ids},
+                )
             check_template_bindings(
                 workspace.id if isinstance(workspace, Workspace) else None, job_type,
                 variable_sets, credentials, self.parameter_names(attrs, instance),
@@ -402,12 +436,36 @@ class JobTemplateSerializer(
         definition['ranges'] = definition.get('ranges', []) + obj.account_overrides
         return definition_refs(definition)
 
-    def get_binding_variables(self, obj) -> list[dict] | None:
+    def get_environment(self, obj: Any) -> dict | None:
+        if not isinstance(obj, JobTemplate) or not obj.inventory_id or getattr(
+                self.context.get('view'), 'action', None) != 'retrieve':
+            return None
+        source = self.inventory_content({}, obj)
+        try:
+            groups, credentials = inventory_resources(obj.inventory, {
+                'variable_sets': source.get('variable_sets', []),
+                'credentials': [pk for pk in obj.inventory_credentials if pk in source.get('credentials', [])],
+            })
+        except BindingError:
+            return None
+        return environment_summary(groups, credentials)
+
+    def get_binding_variables(self, obj: Any) -> list[dict] | None:
         view = self.context.get('view')
         if getattr(view, 'action', None) != 'retrieve' or not isinstance(obj, JobTemplate):
             return None
         provided: dict[str, dict] = {}
-        for variable_set in self.bound(obj)[0]:
+        groups = self.bound(obj)[0]
+        if obj.inventory_id:
+            source = self.inventory_content({}, obj)
+            try:
+                defaults, _credentials = inventory_resources(
+                    obj.inventory, {'variable_sets': source.get('variable_sets') or []},
+                )
+            except BindingError:
+                defaults = []
+            groups = defaults + groups
+        for variable_set in groups:
             for item in variable_set.variables or []:
                 if item.get('name'):
                     provided[prefixed(item['name'])] = {
@@ -456,7 +514,7 @@ class JobTemplateSerializer(
             "workspace_id", "run_as", "owner", "run_options", "playbook_entry",
             "script", "script_revision", "project_revision",
             "variable_sets", "credentials", "binding_variables",
-            "inventory", "inventory_revision", "targets", "target_refs", "target_group",
+            "inventory", "inventory_revision", "inventory_credentials", "environment", "targets", "target_refs", "target_group",
         ] + fields_m2m
         extra_kwargs = {
             'average_time_cost': {'label': _('Duration')},

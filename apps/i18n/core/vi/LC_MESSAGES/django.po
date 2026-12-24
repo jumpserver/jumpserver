@@ -25289,8 +25289,8 @@ msgid "Used by"
 msgstr "Được dùng bởi"
 
 #: ops/serializers/credential.py
-msgid "Job templates whose draft binds it (detail only)"
-msgstr "Mẫu tác vụ có bản nháp gắn mục này (chỉ ở chi tiết)"
+msgid "Jobs and inventories that reference this resource (detail only)"
+msgstr "Các tác vụ và danh sách đích tham chiếu đến tài nguyên này (chỉ trong phần chi tiết)"
 
 #: ops/serializers/credential.py
 msgid "Field values; secret fields left empty keep their value. Secret values are never returned"
@@ -25321,8 +25321,8 @@ msgid "{name} (used by {jobs})"
 msgstr "{name} (được dùng bởi {jobs})"
 
 #: ops/api/credential.py
-msgid "Remove these from the jobs that use them first: {names}"
-msgstr "Hãy gỡ chúng khỏi các tác vụ đang dùng trước: {names}"
+msgid "Remove these references before deleting: {names}"
+msgstr "Hãy gỡ các tham chiếu này trước khi xóa: {names}"
 
 #: ops/serializers/job.py
 msgid "Variable sets"
@@ -25827,3 +25827,11 @@ msgstr "Phiên bản của tài nguyên nguồn được dùng để xuất bả
 #: ops/models/library.py
 msgid "Source revision"
 msgstr "Phiên bản nguồn"
+
+#: ops/models/job.py ops/serializers/job.py
+msgid "Inventory credentials"
+msgstr "Thông tin xác thực của danh sách đích"
+
+#: ops/credentials.py
+msgid "Select credentials from the chosen inventory revision"
+msgstr "Chọn thông tin xác thực từ phiên bản danh sách đích đã chọn"

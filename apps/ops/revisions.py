@@ -27,7 +27,7 @@ from ops.models import (
     Credential, Inventory, JobTemplate, Project, ResourceRevision, Script, Variable, VariableSet,
 )
 from ops.models.revision import project_revision_dir
-from ops.credentials import binding_ids, set_template_bindings
+from ops.credentials import BindingError, binding_ids, inventory_resources, set_inventory_bindings, set_template_bindings
 
 if TYPE_CHECKING:
     from ops.models import JobExecution
@@ -197,6 +197,11 @@ def inventory_content(inventory: Any) -> dict:
     from ops.targets import normalize_definition
     content: dict[str, Any] = dict(normalize_definition(inventory.definition))
     content['comment'] = inventory.comment or ''
+    variable_sets, credentials = binding_ids(inventory)
+    if variable_sets:
+        content['variable_sets'] = variable_sets
+    if credentials:
+        content['credentials'] = credentials
     return content
 
 
@@ -239,6 +244,8 @@ def job_template_content(job: Any, variables: Iterable[Any]) -> dict:
     if getattr(job, 'target_group', None):
         content['target_group'] = job.target_group
     if getattr(job, 'inventory_id', None):
+        if getattr(job, 'inventory_credentials', None):
+            content['inventory_credentials'] = sorted(job.inventory_credentials)
         content['inventory'] = str(job.inventory_id)
         content['inventory_revision'] = getattr(job, 'inventory_revision', None)
     # References only: runs read the current values. Left out when empty, so templates
@@ -436,6 +443,10 @@ def revert_draft(resource: Any, revision: ResourceRevision, user: 'User | None')
             replace_tree(revision.snapshot_dir, resource.draft_dir)
         elif isinstance(resource, Inventory):
             # Assets, nodes, labels and platforms deleted since stay as ids; runs skip them.
+            try:
+                set_inventory_bindings(resource, *inventory_resources(resource, content))
+            except BindingError as exc:
+                raise RevisionError({'revision': str(exc)})
             resource.definition = inventory_definition(content)
             resource.comment = content.get('comment', '')
             resource.save()
@@ -455,6 +466,7 @@ def revert_draft(resource: Any, revision: ResourceRevision, user: 'User | None')
             inventory_id = content.get('inventory')
             inventory_exists = bool(inventory_id) and Inventory.objects.filter(
                 pk=inventory_id, workspace_id=resource.workspace_id).exists()
+            resource.inventory_credentials = content.get('inventory_credentials', []) if inventory_exists else []
             resource.inventory_id = inventory_id if inventory_exists else None
             resource.inventory_revision = content.get('inventory_revision') if inventory_exists else None
             targets = content.get('targets') or {}
@@ -680,6 +692,7 @@ def revision_job(job: JobTemplate, revisions: dict) -> JobTemplate:
         view.account_overrides = content.get('account_overrides') or []
         view._revision_target_extra = (targets.get('groups') or [], targets.get('vars') or {})  # type: ignore[attr-defined]
         view.target_group = content.get('target_group') or ''  # type: ignore[assignment]
+        view.inventory_credentials = content.get('inventory_credentials') or []
         view.inventory_id = content.get('inventory')  # type: ignore[assignment]
         view.inventory_revision = content.get('inventory_revision')
         if view.inventory_id and inventory_revision is not None:

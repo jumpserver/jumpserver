@@ -12,6 +12,7 @@ from django.utils.translation import gettext_lazy as _
 
 from ops.const import RevisionResourceType
 from orgs.mixins.models import JMSOrgBaseModel
+from .credential import Credential, VariableSet
 from .revision import WorkspaceResource
 
 __all__ = ['Inventory']
@@ -29,7 +30,18 @@ class Inventory(WorkspaceResource, JMSOrgBaseModel):
         verbose_name=_('Workspace'),
     )
 
+    variable_sets = models.ManyToManyField(
+        VariableSet, through='InventoryVariableSet', blank=True, related_name='inventories',
+        verbose_name=_('Variable sets'),
+    )
+    credentials = models.ManyToManyField(
+        Credential, through='InventoryCredential', blank=True, related_name='inventories',
+        verbose_name=_('Credentials'),
+    )
+
     workspace_id: 'uuid.UUID | None'
+    variable_set_links: 'models.Manager[InventoryVariableSet]'
+    credential_links: 'models.Manager[InventoryCredential]'
 
     class Meta:
         verbose_name = _('Inventory')
@@ -38,3 +50,25 @@ class Inventory(WorkspaceResource, JMSOrgBaseModel):
 
     def __str__(self):
         return self.name
+
+
+class InventoryVariableSet(models.Model):
+    id = models.UUIDField(default=uuid.uuid4, primary_key=True)
+    inventory = models.ForeignKey(Inventory, on_delete=models.CASCADE, related_name='variable_set_links')
+    variable_set = models.ForeignKey(VariableSet, on_delete=models.RESTRICT, related_name='inventory_links')
+    variable_set_id: uuid.UUID
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['order']
+        unique_together = [('inventory', 'variable_set')]
+
+
+class InventoryCredential(models.Model):
+    id = models.UUIDField(default=uuid.uuid4, primary_key=True)
+    inventory = models.ForeignKey(Inventory, on_delete=models.CASCADE, related_name='credential_links')
+    credential_id: uuid.UUID
+    credential = models.ForeignKey(Credential, on_delete=models.RESTRICT, related_name='inventory_links')
+
+    class Meta:
+        unique_together = [('inventory', 'credential')]

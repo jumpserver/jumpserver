@@ -25127,8 +25127,8 @@ msgid "Used by"
 msgstr "使用元"
 
 #: ops/serializers/credential.py
-msgid "Job templates whose draft binds it (detail only)"
-msgstr "下書きでこれを割り当てているジョブテンプレート（詳細のみ）"
+msgid "Jobs and inventories that reference this resource (detail only)"
+msgstr "このリソースを参照するジョブとインベントリ（詳細のみ）"
 
 #: ops/serializers/credential.py
 msgid "Field values; secret fields left empty keep their value. Secret values are never returned"
@@ -25159,8 +25159,8 @@ msgid "{name} (used by {jobs})"
 msgstr "{name}（{jobs} が使用中）"
 
 #: ops/api/credential.py
-msgid "Remove these from the jobs that use them first: {names}"
-msgstr "先にこれらを使用しているジョブから外してください: {names}"
+msgid "Remove these references before deleting: {names}"
+msgstr "削除する前に次の参照を解除してください：{names}"
 
 #: ops/serializers/job.py
 msgid "Variable sets"
@@ -25665,3 +25665,11 @@ msgstr "公開元リソースのバージョン"
 #: ops/models/library.py
 msgid "Source revision"
 msgstr "公開元バージョン"
+
+#: ops/models/job.py ops/serializers/job.py
+msgid "Inventory credentials"
+msgstr "インベントリの認証情報"
+
+#: ops/credentials.py
+msgid "Select credentials from the chosen inventory revision"
+msgstr "選択したインベントリのバージョンに含まれる認証情報を選択してください"

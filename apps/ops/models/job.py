@@ -311,6 +311,8 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     )
     # Published revision of the inventory to run; empty runs its latest published revision.
     inventory_revision = models.PositiveIntegerField(null=True, blank=True, verbose_name=_('Inventory revision'))
+    # Only these explicitly selected credentials may be injected from the resolved inventory.
+    inventory_credentials = models.JSONField(default=list, blank=True, verbose_name=_('Inventory credentials'))
     target_ranges = models.JSONField(default=list, blank=True, verbose_name=_('Targets'))
     account_mode = models.CharField(max_length=16, default='inherit', verbose_name=_('Run as policy'))
     account_overrides = models.JSONField(default=list, blank=True, verbose_name=_('Accounts'))

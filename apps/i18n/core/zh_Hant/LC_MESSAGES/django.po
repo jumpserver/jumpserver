@@ -24434,8 +24434,8 @@ msgid "Used by"
 msgstr "使用者"
 
 #: ops/serializers/credential.py
-msgid "Job templates whose draft binds it (detail only)"
-msgstr "草稿中綁定了它的作業範本（僅詳情）"
+msgid "Jobs and inventories that reference this resource (detail only)"
+msgstr "參照此資源的作業和目標清單（僅限詳細資料）"
 
 #: ops/serializers/credential.py
 msgid "Field values; secret fields left empty keep their value. Secret values are never returned"
@@ -24466,8 +24466,8 @@ msgid "{name} (used by {jobs})"
 msgstr "{name}（被 {jobs} 使用）"
 
 #: ops/api/credential.py
-msgid "Remove these from the jobs that use them first: {names}"
-msgstr "請先從使用它們的作業中移除：{names}"
+msgid "Remove these references before deleting: {names}"
+msgstr "刪除前請先解除以下參照：{names}"
 
 #: ops/serializers/job.py
 msgid "Variable sets"
@@ -24972,3 +24972,11 @@ msgstr "發佈時使用的來源資源版本"
 #: ops/models/library.py
 msgid "Source revision"
 msgstr "來源版本"
+
+#: ops/models/job.py ops/serializers/job.py
+msgid "Inventory credentials"
+msgstr "清單憑據"
+
+#: ops/credentials.py
+msgid "Select credentials from the chosen inventory revision"
+msgstr "請從所選清單版本中選擇憑據"

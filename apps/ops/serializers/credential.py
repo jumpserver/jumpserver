@@ -25,14 +25,18 @@ def binding_error(e: BindingError, field: str | None = None) -> serializers.Vali
 
 class UsedByMixin(serializers.Serializer):
     used_by = serializers.SerializerMethodField(
-        label=_('Used by'), help_text=_('Job templates whose draft binds it (detail only)'),
+        label=_('Used by'), help_text=_('Jobs and inventories that reference this resource (detail only)'),
     )
 
     def get_used_by(self, obj: Any) -> list[dict] | None:
         view = self.context.get('view')
         if getattr(view, 'action', None) != 'retrieve':
             return None
-        return [{'id': str(job.id), 'name': job.name} for job in obj.job_templates.all()[:USED_BY_LIMIT]]
+        items = [{'id': str(job.id), 'name': job.name} for job in obj.job_templates.all()[:USED_BY_LIMIT]]
+        if hasattr(obj, 'inventories'):
+            items.extend({'id': str(i.id), 'name': i.name, 'type': 'inventory'}
+                         for i in obj.inventories.all()[:USED_BY_LIMIT])
+        return items
 
 
 class CredentialSerializer(UsedByMixin, WorkspaceResourceSerializerMixin, CommonBulkModelSerializer):

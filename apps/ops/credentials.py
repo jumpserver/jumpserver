@@ -1,11 +1,11 @@
-"""Credentials and variable sets bound to job templates: validation and run injection.
+"""Credentials and variable sets bound to inventories and job templates: validation and run injection.
 
 A credential holds encrypted inputs and says how a run receives them: as environment
 variables, extra vars, or files whose path goes into an environment variable or an
 extra var. Vault credentials always become the vault password file of the run. A
 variable set is an ordered list of literal variables, some of them secret.
 
-Precedence of run variables, lowest first: variable sets (in their order, later wins),
+Precedence of run variables, lowest first: inventory sets, then job sets (later wins),
 global target vars, target group vars, template and inherited parameter defaults,
 schedule presets, run input. Variable sets and target vars are inventory variables, the
 others extra vars (see ops.targets). Parameters left empty do not hide an inventory
@@ -33,8 +33,9 @@ from django.utils.translation import gettext as _
 
 from ops.const import Types
 from ops.models import (
-    Credential, CredentialKind, JobTemplate, JobTemplateCredential, JobTemplateVariableSet, VariableSet,
+    Credential, CredentialKind, Inventory, JobTemplate, JobTemplateCredential, JobTemplateVariableSet, VariableSet,
 )
+from ops.models.inventory import InventoryCredential, InventoryVariableSet
 from ops.parameters import ParameterError, SECRET_MASK, check_var_name, is_empty, prefixed
 
 if TYPE_CHECKING:
@@ -44,6 +45,7 @@ __all__ = [
     'INJECTOR_TYPES', 'ENV_NAME_RE', 'DENIED_ENV_NAMES', 'DENIED_ENV_PREFIXES', 'RESERVED_VAR_NAMES',
     'BindingError', 'check_env_name', 'check_binding_var_name', 'kind_fields', 'kinds_metadata',
     'clean_credential_inputs', 'clean_injectors', 'clean_variables', 'credential_input_state',
+    'set_inventory_bindings', 'inventory_resources', 'merge_environment_ids',
     'binding_ids', 'set_template_bindings', 'RunBindings', 'resolve_bindings', 'resolve_execution_bindings', 'check_template_bindings',
     'CREDENTIALS_DIR', 'PLAYBOOK_HIDDEN_WORDS', 'hidden_in_playbooks',
 ]
@@ -405,9 +407,56 @@ def binding_ids(job: Any) -> tuple[list[str], list[str]]:
     cred_links = getattr(job, 'credential_links', None)
     if links is None or cred_links is None or getattr(job, 'pk', None) is None:
         return [], []
+    if isinstance(job, Inventory):
+        return ([str(link.variable_set_id) for link in job.variable_set_links.all()],
+                sorted(str(link.credential_id) for link in job.credential_links.all()))
     variable_sets = [str(pk) for pk in links.order_by('order').values_list('variable_set_id', flat=True)]
     credentials = sorted(str(pk) for pk in cred_links.values_list('credential_id', flat=True))
     return variable_sets, credentials
+
+
+def set_inventory_bindings(inventory: Inventory, variable_sets: list[VariableSet] | None,
+                           credentials: list[Credential] | None) -> None:
+    if variable_sets is not None:
+        inventory.variable_set_links.all().delete()
+        InventoryVariableSet.objects.bulk_create([
+            InventoryVariableSet(inventory=inventory, variable_set=item, order=i)
+            for i, item in enumerate(variable_sets)
+        ])
+    if credentials is not None:
+        inventory.credential_links.all().delete()
+        InventoryCredential.objects.bulk_create([
+            InventoryCredential(inventory=inventory, credential=item) for item in credentials
+        ])
+    cache = getattr(inventory, '_prefetched_objects_cache', {})
+    for key in ('variable_set_links', 'credential_links', 'credentials', 'variable_sets'):
+        cache.pop(key, None)
+
+
+def inventory_resources(inventory: Inventory, content: dict | None = None) -> tuple[list[VariableSet], list[Credential]]:
+    """Resolve draft or published references in order, never across workspaces."""
+    if content is None:
+        return ([link.variable_set for link in inventory.variable_set_links.all()],
+                [link.credential for link in inventory.credential_links.all()])
+    groups = _fetch_in_order(VariableSet, content.get('variable_sets') or [], _('Variable set'))
+    credentials = _fetch_in_order(Credential, content.get('credentials') or [], _('Credential'))
+    if any(resource.workspace_id != inventory.workspace_id for resource in [*groups, *credentials]):
+        raise BindingError(_('The inventory is not in this workspace'))
+    return groups, credentials
+
+
+def merge_environment_ids(
+        environment: tuple[list[str], list[str]], selected: list[str],
+        variable_sets: list[str], credentials: list[str],
+) -> tuple[list[str], list[str]]:
+    """Job sets come last. An inventory can offer credentials but cannot opt a job into using them."""
+    defaults, available = environment
+    if not set(selected).issubset(available):
+        raise BindingError({'inventory_credentials': _('Select credentials from the chosen inventory revision')})
+    if len(set(selected)) != len(selected) or set(selected).intersection(credentials):
+        raise BindingError({'inventory_credentials': _('Each one can be bound once')})
+    explicit = set(variable_sets)
+    return [pk for pk in defaults if pk not in explicit] + variable_sets, selected + credentials
 
 
 def set_template_bindings(job: JobTemplate, variable_sets: list[VariableSet] | None,
@@ -594,9 +643,9 @@ def resolve_bindings(
 
 def check_template_bindings(workspace_id: Any, job_type: str, variable_sets: list[VariableSet],
                             credentials: list[Credential], parameter_names: Iterable[str],
-                            target_var_names: Iterable[str] = ()) -> None:
-    """Checks when a template is saved: the resources are in its workspace, and the
-    credentials' extra vars clash with nothing."""
+                            target_var_names: Iterable[str] = (), *, alternatives: bool = False) -> None:
+    """Validate workspace and injection targets. Inventory credentials are alternatives
+    until a job chooses which ones to inject together."""
     errors: dict[str, str] = {}
     for name, resources in (('variable_sets', variable_sets), ('credentials', credentials)):
         ids = [str(r.pk) for r in resources]
@@ -616,6 +665,9 @@ def check_template_bindings(workspace_id: Any, job_type: str, variable_sets: lis
     seen: dict[str, str] = {}
     vault_ids: set[str] = set()
     for credential in credentials:
+        if alternatives:
+            seen.clear()
+            vault_ids.clear()
         if credential.kind == CredentialKind.vault:
             vault_id = (credential.inputs or {}).get('vault_id') or 'default'
             if vault_id in vault_ids:
@@ -653,8 +705,16 @@ def resolve_execution_bindings(execution: 'JobExecution') -> RunBindings:
         content = revision.content or {}
         variable_set_ids = [str(pk) for pk in content.get('variable_sets') or []]
         credential_ids = [str(pk) for pk in content.get('credentials') or []]
+        selected = content.get('inventory_credentials') or []
+        source = execution.inventory_revision.content if execution.inventory_revision else {}
+        environment = (source.get('variable_sets') or [], source.get('credentials') or [])
     else:
         variable_set_ids, credential_ids = binding_ids(job)
+        selected = job.inventory_credentials
+        environment = binding_ids(job.inventory) if job.inventory_id else ([], [])
+    variable_set_ids, credential_ids = merge_environment_ids(
+        environment, selected, variable_set_ids, credential_ids,
+    )
     parameters = execution.parameters if isinstance(execution.parameters, dict) else {}
     try:
         target_var_names = execution.target_plan.var_names

@@ -25478,8 +25478,8 @@ msgid "Used by"
 msgstr "Используется в"
 
 #: ops/serializers/credential.py
-msgid "Job templates whose draft binds it (detail only)"
-msgstr "Шаблоны заданий, черновик которых его привязывает (только в подробностях)"
+msgid "Jobs and inventories that reference this resource (detail only)"
+msgstr "Задания и инвентари, ссылающиеся на этот ресурс (только в подробном представлении)"
 
 #: ops/serializers/credential.py
 msgid "Field values; secret fields left empty keep their value. Secret values are never returned"
@@ -25510,8 +25510,8 @@ msgid "{name} (used by {jobs})"
 msgstr "{name} (используется в {jobs})"
 
 #: ops/api/credential.py
-msgid "Remove these from the jobs that use them first: {names}"
-msgstr "Сначала уберите их из заданий, которые их используют: {names}"
+msgid "Remove these references before deleting: {names}"
+msgstr "Перед удалением уберите следующие ссылки: {names}"
 
 #: ops/serializers/job.py
 msgid "Variable sets"
@@ -26016,3 +26016,11 @@ msgstr "Версия исходного ресурса, из которой оп
 #: ops/models/library.py
 msgid "Source revision"
 msgstr "Исходная версия"
+
+#: ops/models/job.py ops/serializers/job.py
+msgid "Inventory credentials"
+msgstr "Учётные данные инвентаря"
+
+#: ops/credentials.py
+msgid "Select credentials from the chosen inventory revision"
+msgstr "Выберите учётные данные из выбранной версии инвентаря"

@@ -3,7 +3,7 @@
 Workspace roles: view lists them (never their secret values), edit manages them. Using
 them is part of running a template that binds them, so the run role needs no access.
 """
-from typing import cast
+from typing import Any, Iterable, cast
 
 from django.db.models import ProtectedError, RestrictedError
 from django.utils.translation import gettext
@@ -27,12 +27,14 @@ __all__ = ['CredentialViewSet', 'VariableSetViewSet']
 
 
 class BoundResourceViewSetMixin:
-    """Resources bound to a template draft cannot be deleted; unbind them first."""
+    """Resources referenced by a job, inventory or project must be unbound before deletion."""
 
-    def check_unbound(self, instances) -> None:
+    def check_unbound(self, instances: Iterable[Any]) -> None:
         names = []
         for instance in instances:
             jobs = list(instance.job_templates.values_list('name', flat=True)[:5])
+            if hasattr(instance, 'inventories'):
+                jobs += list(instance.inventories.values_list('name', flat=True)[:5])
             # Git projects that sync with a credential.
             if hasattr(instance, 'git_projects'):
                 jobs += list(instance.git_projects.values_list('name', flat=True)[:5])
@@ -40,7 +42,7 @@ class BoundResourceViewSetMixin:
                 names.append(gettext('{name} (used by {jobs})').format(name=instance.name, jobs=', '.join(jobs)))
         if names:
             raise ValidationError({'detail': gettext(
-                'Remove these from the jobs that use them first: {names}').format(names='; '.join(names))})
+                'Remove these references before deleting: {names}').format(names='; '.join(names))})
 
     def perform_destroy(self, instance) -> None:
         self.check_unbound([instance])

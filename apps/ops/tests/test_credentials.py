@@ -17,7 +17,7 @@ from ops.credentials import (
     clean_injectors, resolve_bindings,
 )
 from ops.library import publish_library_item
-from ops.models import Credential, JobExecution, JobTemplate, Script, Variable, VariableSet
+from ops.models import Credential, Inventory, JobExecution, JobTemplate, Script, Variable, VariableSet
 from ops.parameters import SECRET_MASK, SecretMasker
 from ops.revisions import has_unpublished_changes, publish, revert_draft
 from ops.targets import structure_inventory
@@ -588,3 +588,123 @@ class MarketTests(CredentialTestCase):
         dumped = json.dumps(item.content)
         for value in ('vs-secret-pw', 'tok-secret-1', 'API_TOKEN', str(self.team.id)):
             self.assertNotIn(value, dumped)
+
+
+class EnvironmentTests(CredentialTestCase):
+    inventories = '/api/v1/ops/inventories/'
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.use(self.bob, self.team, ALL_PERMS + ('ops.view_inventory', 'ops.add_inventory', 'ops.change_inventory'))
+        self.base = self.variable_set()
+        self.api = self.credential()
+        self.extra = self.credential(name='other', injectors={'env': {'OTHER': 'token'}})
+        response = self.client.post(self.inventories, {
+            'name': 'production', 'definition': {'assets': [str(self.web.pk)], 'vars': {'tier': 'prod'}},
+            'variable_sets': [str(self.base.pk)], 'credentials': [str(self.api.pk), str(self.extra.pk)],
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.inventory = Inventory.objects.get(pk=response.data['id'])
+        self.url = f'{self.inventories}{self.inventory.pk}/'
+
+    def create_job(self, **kwargs: object) -> JobTemplate:
+        response = self.client.post(TEMPLATES, {
+            'name': 'check', 'type': 'adhoc', 'module': 'shell', 'args': 'id', 'runas': 'ops',
+            'inventory': str(self.inventory.pk), 'is_periodic': False, **kwargs,
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        return JobTemplate.objects.get(pk=response.data['id'])
+
+    def run_job(self, job: JobTemplate, **kwargs: object) -> JobExecution:
+        response = self.client.post(EXECUTIONS, {'job': str(job.pk), **kwargs}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        return JobExecution.objects.get(pk=response.data['task_id'])
+
+    def test_environment_inherits_variables_and_only_selected_credentials(self) -> None:
+        job = self.create_job()
+        execution = self.run_job(job)
+        self.assertEqual(execution.inventory_vars['jms_region'], 'eu')
+        self.assertEqual(execution.inventory_vars['jms_tier'], 'prod')
+        self.assertEqual(execution.run_bindings.env, {})
+        override = self.variable_set('override', [{'name': 'region', 'value': 'us'}])
+        update = {'inventory_credentials': [str(self.api.pk)], 'variable_sets': [str(override.pk)]}
+        response = self.client.patch(f'{TEMPLATES}{job.id}/', update, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        job.refresh_from_db()
+        publish(job, self.bob)
+        self.api.inputs = {'token': 'new-secret'}
+        self.api.save()
+        execution = self.run_job(job)
+        self.assertEqual(execution.inventory_vars['jms_region'], 'us')
+        self.assertEqual(execution.run_bindings.env, {'API_TOKEN': 'new-secret'})
+        self.assertNotIn('new-secret', str(execution.run_bindings.snapshot))
+        self.assertEqual(execution.secret_masker.text('new-secret'), SECRET_MASK)
+        detail = self.client.get(f'{TEMPLATES}{job.id}/').data
+        self.assertEqual(detail['environment']['credentials'][0]['name'], 'api')
+        values = {item['name']: item['value'] for item in detail['binding_variables']}
+        self.assertEqual(values['jms_region'], 'us')
+        self.assertEqual(values['jms_db_password'], '')
+
+    def test_market_names_only_the_environment_resources_used_by_the_job(self) -> None:
+        job = self.create_job(inventory_credentials=[str(self.api.pk)])
+        item = publish_library_item(job, publisher=self.bob)
+        requires = item.content['requires']
+        self.assertEqual(requires['variable_sets'], ['base'])
+        self.assertEqual(requires['credentials'], [{'name': 'api', 'kind': 'generic'}])
+        for value in ('vs-secret-pw', 'tok-secret-1', str(self.api.pk), str(self.base.pk)):
+            self.assertNotIn(value, json.dumps(item.content))
+
+    def test_drafts_pins_removal_and_revert(self) -> None:
+        job = self.create_job(inventory_credentials=[str(self.api.pk)], inventory_revision=1)
+        first = self.inventory.latest_revision
+        self.assertIsNotNone(first)
+        assert first is not None
+        self.assertEqual(first.content['variable_sets'], [str(self.base.pk)])
+        for payload in (first.content, self.client.get(self.url).data, self.client.get(self.url + 'bindings/').data):
+            self.assertNotIn('tok-secret-1', str(payload))
+            self.assertNotIn('vs-secret-pw', str(payload))
+        response = self.client.patch(self.url, {'credentials': [], 'variable_sets': []}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(response.data['has_unpublished_changes'])
+        with self.assertRaises(BindingError):
+            _ = self.run_job(job, draft=True).run_bindings
+        publish(self.inventory, self.bob)
+        self.assertEqual(self.client.get(self.url + 'bindings/').data['credentials'], [])
+        self.assertEqual(len(self.client.get(self.url + 'bindings/?revision=1').data['credentials']), 2)
+        self.assertIn('API_TOKEN', self.run_job(job).run_bindings.env)
+        job.inventory_revision = None
+        job.save()
+        publish(job, self.bob)
+        with self.assertRaises(BindingError):
+            _ = self.run_job(job).run_bindings
+        revert_draft(self.inventory, first, self.bob)
+        self.assertIn('API_TOKEN', self.run_job(job, draft=True).run_bindings.env)
+
+    def test_credential_alternatives_are_checked_together_only_when_selected(self) -> None:
+        alternate = self.credential(name='alternate', inputs={'token': 'alternate-token'})
+        ids = [str(self.api.pk), str(alternate.pk)]
+        response = self.client.patch(self.url, {'credentials': ids}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        publish(self.inventory, self.bob)
+        job = self.create_job(inventory_credentials=ids[1:])
+        self.assertEqual(self.run_job(job).run_bindings.env, {'API_TOKEN': 'alternate-token'})
+        response = self.client.patch(f'{TEMPLATES}{job.id}/', {'inventory_credentials': ids}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('API_TOKEN', str(response.data))
+
+    def test_workspace_conflicts_delete_and_unrelated_credentials(self) -> None:
+        other = Workspace.objects.get_or_create_personal(self.bob)
+        foreign = self.credential('foreign', workspace=other)
+        conflict = self.credential('conflict', injectors={'extra_vars': {'tier': 'token'}})
+        for data in ({'credentials': [str(foreign.pk)]}, {'credentials': [str(conflict.pk)]},
+                     {'variable_sets': [str(self.base.pk)] * 2}):
+            response = self.client.patch(self.url, data, format='json')
+            self.assertEqual(response.status_code, 400, response.data)
+        for url in (f'{CREDENTIALS}{self.api.pk}/', f'{VARIABLE_SETS}{self.base.pk}/'):
+            self.assertEqual(self.client.get(url).data['used_by'][0]['type'], 'inventory')
+            self.assertEqual(self.client.delete(url).status_code, 400)
+        job = self.create_job()
+        for data in ({'inventory_credentials': [str(foreign.pk)]}, {'inventory_credentials': [str(conflict.pk)]},
+                     {'inventory_credentials': [str(self.api.pk)], 'credentials': [str(self.api.pk)]}):
+            response = self.client.patch(f'{TEMPLATES}{job.pk}/', data, format='json')
+            self.assertEqual(response.status_code, 400, response.data)

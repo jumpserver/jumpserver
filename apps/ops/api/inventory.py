@@ -6,6 +6,7 @@ to it. Bound inventories cannot be deleted while a template draft uses them.
 """
 from typing import Any, cast
 
+from django.db.models import QuerySet
 from django.utils.translation import gettext
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -23,9 +24,11 @@ from workspaces.models import Workspace
 from workspaces.utils import check_workspace_perm, get_request_workspace
 from .credential import BoundResourceViewSetMixin
 from .revision import RevisionViewSetMixin, revision_rbac_perms
+from ..credentials import BindingError, inventory_resources
 from ..models import Inventory
+from ..serializers.credential import binding_error
 from ..revisions import DRAFT, get_revision, inventory_definition, publish
-from ..serializers.inventory import InventorySerializer, TargetPreviewSerializer
+from ..serializers.inventory import InventorySerializer, TargetPreviewSerializer, environment_summary
 from ..targets import preview_targets
 from ..workspace_scope import WorkspaceResourcePermission
 
@@ -67,6 +70,7 @@ class InventoryViewSet(RevisionViewSetMixin, BoundResourceViewSetMixin, BulkDest
     ordering_fields = ('name', 'date_created', 'date_updated')  # pyright: ignore[reportAssignmentType]
     rbac_perms = {
         **revision_rbac_perms('inventory'),
+        'bindings': 'ops.view_inventory',
         'preview': 'ops.view_inventory',
         'preview_definition': 'ops.view_inventory',
     }
@@ -75,8 +79,28 @@ class InventoryViewSet(RevisionViewSetMixin, BoundResourceViewSetMixin, BulkDest
         'preview': WorkspaceAction.view,
     }
 
-    def get_queryset(self):
-        return super().get_queryset().select_related('latest_revision')
+    def get_queryset(self) -> QuerySet:
+        return super().get_queryset().select_related('latest_revision').prefetch_related(
+            'variable_set_links__variable_set', 'credential_links__credential', 'variable_sets', 'credentials',
+        )
+
+    @extend_schema(parameters=[OpenApiParameter('revision', str)], responses=OpenApiTypes.OBJECT)
+    @action(methods=['get'], detail=True)
+    def bindings(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        inventory = self.get_object()
+        revision = get_revision(inventory, request.query_params.get('revision') or 'latest')
+        if revision is None:
+            raise NotFound()
+        content = revision.content or {}
+        try:
+            groups, credentials = inventory_resources(inventory, content)
+        except BindingError as exc:
+            raise binding_error(exc)
+        data = environment_summary(groups, credentials)
+        for record, group in zip(data['variable_sets'], groups):
+            record['variables'] = [{'name': item['name']} for item in group.variables if item.get('name')]
+        data['groups'] = [group['name'] for group in content.get('groups', [])]
+        return Response(data)
 
     def perform_create(self, serializer):
         instances = serializer.save()

@@ -25806,8 +25806,8 @@ msgid "Used by"
 msgstr "Utilisé par"
 
 #: ops/serializers/credential.py
-msgid "Job templates whose draft binds it (detail only)"
-msgstr "Modèles de tâche dont le brouillon le lie (détail uniquement)"
+msgid "Jobs and inventories that reference this resource (detail only)"
+msgstr "Tâches et inventaires qui font référence à cette ressource (détails uniquement)"
 
 #: ops/serializers/credential.py
 msgid "Field values; secret fields left empty keep their value. Secret values are never returned"
@@ -25838,8 +25838,8 @@ msgid "{name} (used by {jobs})"
 msgstr "{name} (utilisé par {jobs})"
 
 #: ops/api/credential.py
-msgid "Remove these from the jobs that use them first: {names}"
-msgstr "Retirez-les d’abord des tâches qui les utilisent : {names}"
+msgid "Remove these references before deleting: {names}"
+msgstr "Retirez ces références avant la suppression : {names}"
 
 #: ops/serializers/job.py
 msgid "Variable sets"
@@ -26344,3 +26344,11 @@ msgstr "La révision de la source à partir de laquelle l'élément a été publ
 #: ops/models/library.py
 msgid "Source revision"
 msgstr "Révision source"
+
+#: ops/models/job.py ops/serializers/job.py
+msgid "Inventory credentials"
+msgstr "Identifiants de l’inventaire"
+
+#: ops/credentials.py
+msgid "Select credentials from the chosen inventory revision"
+msgstr "Sélectionnez les identifiants de la version d’inventaire choisie"

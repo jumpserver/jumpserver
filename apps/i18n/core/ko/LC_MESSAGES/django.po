@@ -24881,8 +24881,8 @@ msgid "Used by"
 msgstr "사용처"
 
 #: ops/serializers/credential.py
-msgid "Job templates whose draft binds it (detail only)"
-msgstr "초안에서 이를 연결한 작업 템플릿(상세에서만)"
+msgid "Jobs and inventories that reference this resource (detail only)"
+msgstr "이 리소스를 참조하는 작업 및 인벤토리(상세 정보에서만 표시)"
 
 #: ops/serializers/credential.py
 msgid "Field values; secret fields left empty keep their value. Secret values are never returned"
@@ -24913,8 +24913,8 @@ msgid "{name} (used by {jobs})"
 msgstr "{name}({jobs}에서 사용 중)"
 
 #: ops/api/credential.py
-msgid "Remove these from the jobs that use them first: {names}"
-msgstr "먼저 이를 사용하는 작업에서 제거하세요: {names}"
+msgid "Remove these references before deleting: {names}"
+msgstr "삭제하기 전에 다음 참조를 제거하세요: {names}"
 
 #: ops/serializers/job.py
 msgid "Variable sets"
@@ -25419,3 +25419,11 @@ msgstr "게시할 때 사용한 원본 리소스 버전"
 #: ops/models/library.py
 msgid "Source revision"
 msgstr "원본 버전"
+
+#: ops/models/job.py ops/serializers/job.py
+msgid "Inventory credentials"
+msgstr "인벤토리 자격 증명"
+
+#: ops/credentials.py
+msgid "Select credentials from the chosen inventory revision"
+msgstr "선택한 인벤토리 버전에서 자격 증명을 선택하세요"

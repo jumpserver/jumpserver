@@ -1,19 +1,22 @@
 from typing import Any
 
+from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
-from common.serializers.fields import ReadableHiddenField
-from ops.models import Inventory, Script
-from ops.serializers.credential import UsedByMixin
+from common.serializers.fields import ObjectRelatedField, ReadableHiddenField
+from ops.const import Types
+from ops.credentials import BindingError, check_template_bindings, inventory_resources, set_inventory_bindings
+from ops.models import Credential, Inventory, Script, VariableSet
+from ops.serializers.credential import UsedByMixin, binding_error
 from ops.serializers.revision import RevisionFieldsMixin
-from ops.targets import TargetError, clean_definition, clean_ranges, definition_refs, normalize_definition
+from ops.targets import TargetError, clean_definition, clean_ranges, definition_refs, definition_var_names, normalize_definition
 from ops.workspace_scope import WorkspaceResourceSerializerMixin
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 
 __all__ = [
     'AccountOverridesField', 'ACCOUNT_MODES', 'TargetDefinitionField', 'InventorySerializer',
-    'TargetPreviewSerializer', 'TemplateTargetPreviewSerializer', 'definition_summary',
+    'TargetPreviewSerializer', 'TemplateTargetPreviewSerializer', 'definition_summary', 'environment_summary',
 ]
 
 DEFINITION_HELP = _(
@@ -68,11 +71,23 @@ class DetailOnlyMixin(serializers.Serializer):
         return getattr(view, 'action', None) in ('retrieve', 'update', 'partial_update')
 
 
+def environment_summary(groups: list[VariableSet], credentials: list[Credential]) -> dict:
+    return {
+        'variable_sets': [{'id': str(v.pk), 'name': v.name} for v in groups],
+        'credentials': [{'id': str(c.pk), 'name': c.name, 'kind': c.kind}
+                        for c in sorted(credentials, key=lambda c: c.name)],
+    }
+
+
 class InventorySerializer(
     DetailOnlyMixin, UsedByMixin, RevisionFieldsMixin, WorkspaceResourceSerializerMixin, BulkOrgResourceModelSerializer,
 ):
     creator = ReadableHiddenField(default=serializers.CreateOnlyDefault(serializers.CurrentUserDefault()))
     definition = TargetDefinitionField(required=False, label=_('Definition'))
+    variable_sets = ObjectRelatedField(queryset=VariableSet.objects, many=True, required=False,
+                                       label=_('Variable sets'))
+    credentials = ObjectRelatedField(queryset=Credential.objects, many=True, required=False,
+                                     attrs=('id', 'name', 'kind'), label=_('Credentials'))
     summary = serializers.SerializerMethodField(label=_('Summary'), help_text=_('Counts of the definition'))
     refs = serializers.SerializerMethodField(
         label=_('References'),
@@ -85,7 +100,44 @@ class InventorySerializer(
             'id', 'created_by', 'date_created', 'date_updated', 'used_by', 'summary', 'refs',
             'latest_revision', 'has_unpublished_changes',
         ]
-        fields = read_only_fields + ['name', 'definition', 'comment', 'creator', 'workspace_id']
+        fields = read_only_fields + ['name', 'definition', 'variable_sets', 'credentials', 'comment', 'creator', 'workspace_id']
+
+    def validate(self, attrs: dict) -> dict:
+        attrs = super().validate(attrs)
+        instance = self.instance if isinstance(self.instance, Inventory) else None
+        groups, credentials = inventory_resources(instance) if instance else ([], [])
+        definition = attrs.get('definition', instance.definition if instance else {})
+        workspace_id = instance.workspace_id if instance else getattr(attrs.get('workspace'), 'pk', None)
+        try:
+            check_template_bindings(
+                workspace_id, Types.playbook, attrs.get('variable_sets', groups),
+                attrs.get('credentials', credentials), (), definition_var_names(definition), alternatives=True,
+            )
+        except BindingError as exc:
+            raise binding_error(exc)
+        return attrs
+
+    @transaction.atomic
+    def create(self, validated_data: dict) -> Inventory:
+        groups = validated_data.pop('variable_sets', [])
+        credentials = validated_data.pop('credentials', [])
+        inventory = super().create(validated_data)
+        set_inventory_bindings(inventory, groups, credentials)
+        return inventory
+
+    @transaction.atomic
+    def update(self, instance: Inventory, validated_data: dict) -> Inventory:
+        groups = validated_data.pop('variable_sets', None)
+        credentials = validated_data.pop('credentials', None)
+        inventory = super().update(instance, validated_data)
+        set_inventory_bindings(inventory, groups, credentials)
+        return inventory
+
+    def to_representation(self, instance: Any) -> dict:
+        data = super().to_representation(instance)
+        if isinstance(instance, Inventory) and instance.pk:
+            data.update(environment_summary(*inventory_resources(instance)))
+        return data
 
     def get_summary(self, obj: Inventory) -> dict:
         return definition_summary(obj.definition)

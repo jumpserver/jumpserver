@@ -111,7 +111,9 @@ exclude_permissions = (
     ('ops', 'adhocexecution', 'view,add,delete,change', '*'),
     ('ops', 'jobexecution', 'change,delete', 'jobexecution'),
     ('ops', 'historicaljobtemplate', '*', '*'),
-    # Bindings are part of job templates.
+    # Bindings are managed through job templates and inventories.
+    ('ops', 'inventoryvariableset', '*', '*'),
+    ('ops', 'inventorycredential', '*', '*'),
     ('ops', 'jobtemplatevariableset', '*', '*'),
     ('ops', 'jobtemplatecredential', '*', '*'),
     ('workspaces', 'workspacemember', '*', '*'),

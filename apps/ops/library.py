@@ -19,6 +19,7 @@ from django.utils.translation import gettext, gettext_lazy as _
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from ops.const import LibraryResourceType, ProjectSourceType, Types
+from ops.credentials import merge_environment_ids
 from ops.models import (
     Credential, Inventory, JobTemplate, LibraryItem, Project, ResourceRevision, Script, Variable, VariableSet,
 )
@@ -140,20 +141,28 @@ def _requires(content: dict) -> dict[str, Any]:
         'variable_sets': [],
         'credentials': [],
     }
+    environment: dict = {}
     if content.get('inventory'):
         inventory = Inventory.objects.filter(pk=content['inventory']).first()
         if inventory is not None:
             requires['inventory'] = inventory.name
             revision = get_revision(inventory, content.get('inventory_revision'))
-            groups = ((revision.content if revision else None) or {}).get('groups') or []
+            environment = (revision.content if revision else None) or {}
+            groups = environment.get('groups') or []
             requires['groups'] = sorted(g.get('name') for g in groups if g.get('name'))
-    if content.get('variable_sets'):
-        names = dict(VariableSet.objects.filter(pk__in=content['variable_sets']).values_list('id', 'name'))
-        requires['variable_sets'] = [names[pk] for pk in _uuids(content['variable_sets']) if pk in names]
-    if content.get('credentials'):
-        rows = {c.id: c for c in Credential.objects.filter(pk__in=content['credentials'])}
+    available = environment.get('credentials') or []
+    selected = [pk for pk in content.get('inventory_credentials') or [] if pk in available]
+    variable_sets, credentials = merge_environment_ids(
+        (environment.get('variable_sets') or [], available), selected,
+        content.get('variable_sets') or [], content.get('credentials') or [],
+    )
+    if variable_sets:
+        names = dict(VariableSet.objects.filter(pk__in=variable_sets).values_list('id', 'name'))
+        requires['variable_sets'] = [names[pk] for pk in _uuids(variable_sets) if pk in names]
+    if credentials:
+        rows = {c.id: c for c in Credential.objects.filter(pk__in=credentials).only('id', 'name', 'kind')}
         requires['credentials'] = [
-            {'name': rows[pk].name, 'kind': rows[pk].kind} for pk in _uuids(content['credentials']) if pk in rows
+            {'name': rows[pk].name, 'kind': rows[pk].kind} for pk in _uuids(credentials) if pk in rows
         ]
     return requires
 
