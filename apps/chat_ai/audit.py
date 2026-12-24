@@ -36,8 +36,10 @@ class AuditProjection(TypedDict):
 def apply_audit_projection(data: AuditProjection, revision: int) -> None:
     """Called under the runtime-store row lock, inside its commit transaction."""
     cutoff = timezone.now() - timedelta(days=get_log_keep_day('TERMINAL_SESSION_KEEP_DURATION'))
+    # Kael includes the latest message with each backfilled conversation.
+    recent_ids = {m['conversation_id'] for m in data['messages'] if m['date_created'] >= cutoff}
     for item in data['conversations']:
-        if item['date_created'] < cutoff:
+        if item['date_updated'] < cutoff and item['id'] not in recent_ids:
             continue
         values = dict(item)
         pk = values.pop('id')
@@ -51,7 +53,7 @@ def apply_audit_projection(data: AuditProjection, revision: int) -> None:
         values['title'] = sanitize_audit_text(values.get('title', ''))
         AuditConversation.objects.update_or_create(pk=pk, defaults={**values, 'source_revision': revision})
 
-    # Kael sends messages in later batches. Their conversations may have been
+    # Kael sends the remaining messages in batches. Their conversations may have been
     # skipped during backfill or deleted by a cleanup between commits.
     ids = {item['conversation_id'] for item in data['messages']}
     org_ids = dict(AuditConversation.objects.filter(pk__in=ids).values_list('pk', 'org_id'))
