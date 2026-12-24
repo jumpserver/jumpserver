@@ -2855,7 +2855,7 @@ msgstr "與使用者登入時相同"
 
 #: accounts/models/virtual.py:18
 msgid "Virtual account"
-msgstr "虚拟账号"
+msgstr "虛擬帳號"
 
 #: accounts/models/virtual.py:28
 msgid "Same with user"
@@ -6962,15 +6962,15 @@ msgstr "開啟帳號驗證"
 
 #: assets/serializers/platform.py:63
 msgid "Enable account secret auto change"
-msgstr "启用更改密码"
+msgstr "啟用更改密碼"
 
 #: assets/serializers/platform.py:70
 msgid "Enable account auto push"
-msgstr "启用账号推送"
+msgstr "啟用帳號推送"
 
 #: assets/serializers/platform.py:77
 msgid "Enable account collection"
-msgstr "自动账号发现"
+msgstr "自動帳號發現"
 
 #: assets/serializers/platform.py:80
 msgid "Gather accounts method"
@@ -6978,11 +6978,11 @@ msgstr "收集帳號方式"
 
 #: assets/serializers/platform.py:86
 msgid "Remove accounts enabled"
-msgstr "开启账号移除"
+msgstr "開啟帳號移除"
 
 #: assets/serializers/platform.py:87
 msgid "Enable account remove"
-msgstr "启动账号移除"
+msgstr "啟用帳號移除"
 
 #: assets/serializers/platform.py:95
 msgid "Port from addr"
@@ -7226,7 +7226,7 @@ msgstr "未找到文件"
 
 #: audits/apps.py:9
 msgid "App Audits"
-msgstr "日志审计"
+msgstr "日誌審計"
 
 #: audits/auth_backends.py:15
 msgid "SSH Key"
@@ -7426,7 +7426,7 @@ msgstr "OAuth2"
 #: audits/filters.py:62 audits/filters.py:152 audits/models.py:284
 #: audits/models.py:376 audits/reporting.py:226
 msgid "Auth backend"
-msgstr "认证代币"
+msgstr "認證方式"
 
 #: audits/filters.py:110 terminal/api/session/session.py:73
 msgid "Operation type"
@@ -7504,7 +7504,7 @@ msgstr "檔案名"
 
 #: audits/models.py:95
 msgid "Can Download"
-msgstr "可下载"
+msgstr "可下載"
 
 #: audits/models.py:96 terminal/backends/command/models.py:21
 #: terminal/models/session/replay.py:9 terminal/models/session/sharing.py:21
@@ -7570,7 +7570,7 @@ msgstr "原因參數"
 #: authentication/templates/authentication/_msg_different_city.html:10
 #: tickets/plugins/login_confirm/plugin.py:25
 msgid "Login Date"
-msgstr "登录日期"
+msgstr "登入日期"
 
 #: audits/models.py:357
 msgid "User login log"
@@ -7582,7 +7582,7 @@ msgstr "會話標識"
 
 #: audits/models.py:377
 msgid "Login date"
-msgstr "登录日期"
+msgstr "登入日期"
 
 #: audits/models.py:412
 msgid "User session"
@@ -7925,7 +7925,7 @@ msgstr "原因描述"
 
 #: audits/serializers.py:141 audits/serializers.py:297
 msgid "Auth backend display"
-msgstr "认证代币描述"
+msgstr "認證方式描述"
 
 #: audits/serializers.py:196 audits/serializers.py:203
 msgid "Diff"
@@ -7934,7 +7934,7 @@ msgstr "差異"
 #: audits/serializers.py:241
 #, python-format
 msgid "%s %s this resource"
-msgstr "用户 %s %s 了当前资源"
+msgstr "使用者 %s %s 了當前資源"
 
 #: audits/serializers.py:281
 msgid "Locked"
@@ -8234,7 +8234,7 @@ msgstr "鎖屏密碼不正確。"
 
 #: authentication/apps.py:7
 msgid "App Authentication"
-msgstr "身份验证管理"
+msgstr "身份驗證管理"
 
 #: authentication/backends/cas/views.py:26
 msgid "CAS Error"
@@ -11663,17 +11663,17 @@ msgstr "Celery 任務執行"
 msgid ""
 "Asset ({asset}) must have at least one of the following protocols added: "
 "SSH, SFTP, or WinRM"
-msgstr "资产({asset})至少要添加ssh,sftp,winrm其中一种协议"
+msgstr "資產({asset})至少要添加ssh,sftp,winrm其中一種協議"
 
 #: ops/models/job.py:69
 #, python-brace-format
 msgid "Asset ({asset}) authorization is missing SSH, SFTP, or WinRM protocol"
-msgstr "资产({asset})授权缺少ssh,sftp或winrm协议"
+msgstr "資產({asset})授權缺少ssh,sftp或winrm協議"
 
 #: ops/models/job.py:73
 #, python-brace-format
 msgid "Asset ({asset}) authorization lacks upload permissions"
-msgstr "资产({asset})授权缺少上传权限"
+msgstr "資產({asset})授權缺少上傳權限"
 
 #: ops/models/job.py:150
 msgid "Module {} is not suitable for this asset"
@@ -15070,7 +15070,7 @@ msgstr "啟用 SSO 令牌認證"
 
 #: settings/serializers/auth/sso.py:17
 msgid "Other service can using SSO token login to system without password"
-msgstr "其它系統可以使用 SSO Token 對接系统, 免去登入的過程"
+msgstr "其他系統可以使用 SSO Token 對接系統, 免去登入的過程"
 
 #: settings/serializers/auth/sso.py:20
 msgid "SSO auth key TTL"
