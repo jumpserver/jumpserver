@@ -77,36 +77,40 @@ class AuditRetentionTests(TestCase):
         self.now = timezone.now()
         self.cutoff = self.now - timedelta(days=30)
         self.old = self.now - timedelta(days=31)
-        self.header = dict(conversation(self.old), date_updated=self.now.isoformat())
+        self.header = conversation(self.old)
         self.question = message(self.header, 'user', self.old)
         self.reply = message(self.header, 'assistant', self.now - timedelta(days=1))
 
-    def test_batch_cleanup_uses_only_creation_time_across_organizations(self) -> None:
+    def test_batch_cleanup_keeps_recent_updates_or_messages_across_organizations(self) -> None:
         empty = conversation(self.old)
+        updated = dict(conversation(self.old), date_updated=self.cutoff.isoformat())
+        updated_empty = dict(conversation(self.old), date_updated=self.now.isoformat())
         other = dict(conversation(self.cutoff - timedelta(microseconds=1)), org_id=str(uuid4()))
         boundary = conversation(self.cutoff)
         current = conversation(self.now)
+        retained = [updated, updated_empty, other, boundary, current, self.header]
         messages = [
-            self.question, self.reply, message(other, 'assistant', self.now),
+            self.question, self.reply, message(other, 'assistant', self.cutoff), message(updated, 'user', self.old),
             message(boundary, 'user', self.cutoff), message(current, 'user', self.now),
         ]
         with override_settings(TERMINAL_SESSION_KEEP_DURATION=60):
-            self.assertEqual(commit([empty, other, boundary, current, self.header], messages).status_code, 201)
-        self.assertEqual(AuditConversation.objects.count(), 5)
+            self.assertEqual(commit([empty, *retained], messages).status_code, 201)
+        self.assertEqual(AuditConversation.objects.count(), len(retained) + 1)
         with tmp_to_org(Organization.default()):
             clean_expired_ai_conversations(self.cutoff, batch_size=1)
             clean_expired_ai_conversations(self.cutoff, batch_size=1)
         self.assertCountEqual(
             [str(pk) for pk in AuditConversation.objects.values_list('pk', flat=True)],
-            [boundary['id'], current['id']],
+            [c['id'] for c in retained],
         )
-        self.assertCountEqual(AuditMessage.objects.values_list('id', flat=True), [m['id'] for m in messages[-2:]])
+        self.assertCountEqual(AuditMessage.objects.values_list('id', flat=True), [m['id'] for m in messages])
 
-    def test_scheduled_cleanup_removes_recent_reply_without_changing_kael_history(self) -> None:
+    def test_scheduled_cleanup_removes_expired_history_without_changing_kael_history(self) -> None:
+        reply = message(self.header, 'assistant', self.old)
         for task in ('delete_expired_commands_by_day', 'remove_files_by_days', 'find_and_delete_empty_dirs'):
             self.enterContext(patch(f'audits.tasks.{task}'))
         with override_settings(TERMINAL_SESSION_KEEP_DURATION=60):
-            self.assertEqual(commit([self.header], [self.question, self.reply]).status_code, 201)
+            self.assertEqual(commit([self.header], [self.question, reply]).status_code, 201)
             clean_expired_session_period()
         self.assertEqual(audit_view(self.header['id']).data['message_count'], 2)
         record = RuntimeStoreRecord.objects.get().record
@@ -115,8 +119,8 @@ class AuditRetentionTests(TestCase):
         self.assertEqual(RuntimeStore.objects.get(key=RUNTIME_STORE_KEY).revision, 1)
         self.assertEqual(audit_view().data, [])
         self.assertEqual(audit_view(self.header['id']).status_code, 404)
-        self.assertEqual(commit([self.header]).status_code, 201)
-        self.assertEqual(commit(messages=[self.question, self.reply]).status_code, 201)
+        self.assertEqual(commit([self.header], [reply]).status_code, 201)
+        self.assertEqual(commit(messages=[self.question]).status_code, 201)
         self.assertFalse(AuditConversation.objects.exists())
         self.assertFalse(AuditMessage.objects.exists())
 
@@ -124,34 +128,47 @@ class AuditRetentionTests(TestCase):
         with override_settings(TERMINAL_SESSION_KEEP_DURATION=60):
             self.assertEqual(commit([self.header]).status_code, 201)
             self.assertEqual(commit(messages=[self.question]).status_code, 201)
-            self.assertEqual(commit(messages=[self.reply]).status_code, 201)
+            self.assertEqual(commit(messages=[reply]).status_code, 201)
         self.assertEqual(audit_view(self.header['id']).data['message_count'], 2)
+
+    def test_followup_recreates_a_cleaned_conversation(self) -> None:
+        with override_settings(TERMINAL_SESSION_KEEP_DURATION=60):
+            self.assertEqual(commit([self.header], [self.question]).status_code, 201)
+        clean_expired_ai_conversations(self.cutoff)
+        self.assertFalse(AuditConversation.objects.exists())
+        reopened = dict(self.header, date_updated=self.now.isoformat())
+        question = message(reopened, 'user', self.now)
+        reply = message(reopened, 'assistant', self.now)
+        self.assertEqual(commit([reopened], [question]).status_code, 201)
+        self.assertEqual(commit([reopened], [reply]).status_code, 201)
+        self.assertEqual(audit_view(reopened['id']).data['message_count'], 2)
+        self.assertEqual(AuditConversation.objects.get().date_created, self.old)
 
     def test_interrupted_backfill_skips_expired_conversations_in_mixed_batches(self) -> None:
         current = conversation(self.now - timedelta(days=2))
         expired = conversation(self.old)
-        # Koko's Kael sends headers first, then batches of 50 messages sorted by ID.
-        first = [dict(message(current, 'user', self.now - timedelta(days=2)), id='000')]
-        first.append(dict(self.question, id='001'))
-        first.extend(dict(message(expired, 'user', self.old), id=f'{i:03d}') for i in range(2, 50))
-        last = [dict(message(current, 'assistant', self.now), id='050'), dict(self.reply, id='051')]
+        latest = [message(current, 'user', self.now), self.reply, message(expired, 'assistant', self.old)]
+        older = [dict(self.question, id=f'{i:03d}') for i in range(50)]
         for attempt in range(3):
-            self.assertEqual(commit([current, self.header, expired]).status_code, 201)
-            self.assertEqual(str(AuditConversation.objects.get().pk), current['id'])
-            self.assertEqual(commit(messages=first).status_code, 201)
+            self.assertEqual(commit([current, self.header, expired], latest).status_code, 201)
             clean_expired_ai_conversations(self.cutoff)
             if attempt == 0:
-                continue  # Restart before the reply batch.
-            self.assertEqual(commit(messages=last).status_code, 201)
-            self.assertEqual(list(AuditMessage.objects.values_list('id', flat=True)), ['000', '050'])
-            self.assertEqual(audit_view(current['id']).data['message_count'], 2)
+                continue  # Restart before the older messages arrive.
+            self.assertEqual(commit(messages=older).status_code, 201)
+            self.assertEqual(AuditConversation.objects.count(), 2)
+            self.assertEqual(AuditConversation.objects.get(pk=self.header['id']).date_updated, self.old)
+            self.assertEqual(audit_view(self.header['id']).data['message_count'], 51)
+            self.assertEqual(audit_view(current['id']).data['message_count'], 1)
 
     def test_backfill_includes_the_exact_cutoff(self) -> None:
-        boundary = conversation(self.cutoff)
+        boundary = dict(self.header, date_updated=self.cutoff.isoformat())
+        other = conversation(self.old)
         with patch('chat_ai.audit.timezone.now', return_value=self.now):
             self.assertEqual(commit([boundary]).status_code, 201)
-        self.assertEqual(commit(messages=[message(boundary, 'user', self.cutoff)]).status_code, 201)
+            self.assertEqual(commit([other], [message(other, 'user', self.cutoff)]).status_code, 201)
+        self.assertEqual(commit(messages=[self.question]).status_code, 201)
         self.assertEqual(audit_view(boundary['id']).data['message_count'], 1)
+        self.assertEqual(audit_view(other['id']).data['message_count'], 1)
 
     def test_missing_parent_skips_only_its_messages_and_commits_the_journal(self) -> None:
         current = conversation(self.now)
@@ -193,11 +210,11 @@ class AuditRetentionConcurrencyTests(TransactionTestCase):
     def test_cleanup_racing_message_batch_skips_only_expired_conversation(self) -> None:
         now = timezone.now()
         cutoff = now - timedelta(days=30)
-        expired = conversation(cutoff - timedelta(days=1))
-        current = conversation(now)
+        old = cutoff - timedelta(days=1)
+        expired = conversation(old)
+        current = conversation(old)
         with override_settings(TERMINAL_SESSION_KEEP_DURATION=60):
             self.assertEqual(commit([expired, current]).status_code, 201)
-        self.assertEqual(commit(messages=[message(current, 'user', now)]).status_code, 201)
         barrier = Barrier(2, timeout=10)
 
         def cleanup() -> None:
@@ -210,9 +227,10 @@ class AuditRetentionConcurrencyTests(TransactionTestCase):
         with ThreadPoolExecutor(max_workers=1) as executor:
             future = executor.submit(cleanup)
             barrier.wait()
-            replies = [message(header, 'assistant', now) for header in (expired, current)]
-            self.assertEqual(commit(messages=replies).status_code, 201)
+            replies = [message(expired, 'assistant', old), message(current, 'assistant', now)]
+            self.assertEqual(commit([current], replies).status_code, 201)
             future.result(timeout=15)
+        self.assertEqual(commit(messages=[message(current, 'user', old)]).status_code, 201)
         with tmp_to_root_org():
             self.assertEqual(str(AuditConversation.objects.get().pk), current['id'])
             self.assertCountEqual(AuditMessage.objects.values_list('role', flat=True), ['user', 'assistant'])

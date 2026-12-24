@@ -6,6 +6,7 @@ from django.db.models import F, Q
 from django.db.transaction import atomic
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
+from rest_framework.validators import UniqueTogetherValidator
 
 from accounts.models import Account
 from accounts.serializers import AccountSerializer
@@ -235,6 +236,14 @@ class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, Writa
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._init_field_choices()
+
+    def get_unique_together_validators(self) -> list[UniqueTogetherValidator]:
+        validators = super().get_unique_together_validators()
+        # DRF uses the subclass queryset, but asset names are unique across all types in an org.
+        for validator in validators:
+            if validator.fields == ('org_id', 'name'):
+                validator.queryset = Asset.objects.all()
+        return validators
 
     def validate_address(self, value):
         validate_asset_address(value)
