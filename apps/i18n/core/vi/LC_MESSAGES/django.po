@@ -21619,10 +21619,10 @@ msgstr ""
 #: users/tasks.py:158
 #, python-format
 msgid ""
-"Checking active local users expiring within %(first)s days; remind %(first)s "
-"days before expiry and daily within %(daily)s days."
+"Checking active users expiring within %(first)s days; remind %(first)s days "
+"before expiry and daily within %(daily)s days."
 msgstr ""
-"Đang kiểm tra người dùng cục bộ đang hoạt động sẽ hết hạn trong %(first)s "
+"Đang kiểm tra người dùng đang hoạt động sẽ hết hạn trong %(first)s "
 "ngày; nhắc trước %(first)s ngày và hằng ngày trong %(daily)s ngày cuối."
 
 #: users/tasks.py:182
