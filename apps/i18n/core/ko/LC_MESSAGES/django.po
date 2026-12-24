@@ -21229,10 +21229,10 @@ msgstr ""
 #: users/tasks.py:158
 #, python-format
 msgid ""
-"Checking active local users expiring within %(first)s days; remind %(first)s "
-"days before expiry and daily within %(daily)s days."
+"Checking active users expiring within %(first)s days; remind %(first)s days "
+"before expiry and daily within %(daily)s days."
 msgstr ""
-"%(first)s일 이내에 만료되는 활성 로컬 사용자를 확인합니다. 만료 %(first)s일 "
+"%(first)s일 이내에 만료되는 활성 사용자를 확인합니다. 만료 %(first)s일 "
 "전과 마지막 %(daily)s일 동안 매일 알립니다."
 
 #: users/tasks.py:182

@@ -21468,11 +21468,11 @@ msgstr ""
 #: users/tasks.py:158
 #, python-format
 msgid ""
-"Checking active local users expiring within %(first)s days; remind %(first)s "
-"days before expiry and daily within %(daily)s days."
+"Checking active users expiring within %(first)s days; remind %(first)s days "
+"before expiry and daily within %(daily)s days."
 msgstr ""
-"%(first)s 日以内に期限切れとなる有効なローカルユーザーを確認しています。期限"
-"の %(first)s 日前と、最後の %(daily)s 日間は毎日通知します。"
+"%(first)s 日以内に期限切れとなる有効なユーザーを確認しています。期限の "
+"%(first)s 日前と、最後の %(daily)s 日間は毎日通知します。"
 
 #: users/tasks.py:182
 #, python-format

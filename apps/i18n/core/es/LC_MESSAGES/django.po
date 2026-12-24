@@ -22027,11 +22027,11 @@ msgstr ""
 #: users/tasks.py:158
 #, python-format
 msgid ""
-"Checking active local users expiring within %(first)s days; remind %(first)s "
-"days before expiry and daily within %(daily)s days."
+"Checking active users expiring within %(first)s days; remind %(first)s days "
+"before expiry and daily within %(daily)s days."
 msgstr ""
-"Comprobando usuarios locales activos que caducan en %(first)s días; se "
-"recuerda %(first)s días antes de la caducidad y a diario durante los últimos "
+"Comprobando usuarios activos que caducan en %(first)s días; se recuerda "
+"%(first)s días antes de la caducidad y a diario durante los últimos "
 "%(daily)s días."
 
 #: users/tasks.py:182

@@ -20813,10 +20813,10 @@ msgstr "每天下午2點檢查，系統中的使用者是否過期，提前發�
 #: users/tasks.py:158
 #, python-format
 msgid ""
-"Checking active local users expiring within %(first)s days; remind %(first)s "
-"days before expiry and daily within %(daily)s days."
+"Checking active users expiring within %(first)s days; remind %(first)s days "
+"before expiry and daily within %(daily)s days."
 msgstr ""
-"正在檢查 %(first)s 天內到期的已啟用本機使用者；在到期前 %(first)s 天提醒，並"
+"正在檢查 %(first)s 天內到期的已啟用使用者；在到期前 %(first)s 天提醒，並"
 "在最後 %(daily)s 天內每日提醒。"
 
 #: users/tasks.py:182
