@@ -762,10 +762,6 @@ class Config(dict):
         'HTTP_LISTEN_PORT': 8080,
         'WS_LISTEN_PORT': 8070,
         'CELERY_WORKER_COUNT': 10,
-        # Keep the raw environment value so invalid settings fail validation.
-        'NOTIFICATION_WORKER_ISOLATED': 'false',
-        'NOTIFICATION_WORKER_COUNT': 2,
-        'NOTIFICATION_TASK_TIMEOUT': 300,
         'CELERY_QUEUE_BACKLOG_THRESHOLD': 50,
         # Per Ansible batch. Prevent a blocked remote operation from occupying
         # a Celery thread forever. Set to 0 to disable.

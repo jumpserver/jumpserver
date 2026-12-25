@@ -198,16 +198,13 @@ REDIS_PORT: 6379
 
 # 普通任务和自动化任务使用 Celery 原生 threads 线程池，基础并发为 10。
 # CELERY_WORKER_COUNT: 10
-# 默认由消费 celery 队列的 Worker 同时处理 notifications 队列，不启动独立通知 Worker。
-# NOTIFICATION_WORKER_ISOLATED: false
-# NOTIFICATION_WORKER_COUNT: 2
-# 共享线程数为 CELERY_WORKER_COUNT 与 NOTIFICATION_WORKER_COUNT 之和，各队列不预留线程。
-# SERVER_SIZE=large 时默认 celery 和 notifications 共享 12 个线程，ansible 独占 10 个线程。
-# SERVER_SIZE=small 或 CELERY_COMBINE_QUEUES=1 时默认三个队列共享 12 个线程。
-# 共享模式无法强制执行 NOTIFICATION_TASK_TIMEOUT，慢通知可能阻塞同池任务，请设置外部通知渠道的网络超时。
-# 设 NOTIFICATION_WORKER_ISOLATED 为 true 可恢复独立的 prefork Worker。此时 NOTIFICATION_WORKER_COUNT
-# 指定通知子进程数，不再增加共享线程数。以下任务超时时间仅在独立模式下生效，单位为秒。
-# NOTIFICATION_TASK_TIMEOUT: 300
+# 消费 celery 队列的 Worker 同时处理 notifications 队列，各队列不预留线程。
+# SERVER_SIZE=large 时默认 celery 和 notifications 共享 10 个线程，ansible 独占 10 个线程。
+# SERVER_SIZE=small 或 CELERY_COMBINE_QUEUES=1 时默认三个队列共享 10 个线程。
+# Worker 只在有空闲线程时取任务，并按优先级挑选：短信和邮件验证码、RADIUS 推送认证最先，
+# 其他通知其次，普通任务最后。正在执行的任务不会被打断。
+# 线程池无法强制终止任务，通知任务没有硬超时。请为外部通知渠道设置网络超时；
+# 自定义短信文件中的函数需要自行设置超时，否则卡住时会一直占用一个线程。
 # Core 环境变量 CELERY_EMBED_BEAT 默认为 1，调度器在消费 celery 队列的 Worker 内独立运行。
 # 设为 0 时恢复独立 Beat 进程。两种模式使用相同的 Redis 调度锁。
 # 修改后需重启 Core supervisor（容器部署需重建 Core 容器或 Pod），以便重新生成 worker 启动命令。

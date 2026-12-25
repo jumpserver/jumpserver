@@ -209,15 +209,12 @@ CELERY_TASK_SERIALIZER = 'json'
 # Register these tasks independently of the settings API URL checks.
 CELERY_IMPORTS = ('accounts.tasks.vault',)
 CELERY_TASK_ROUTES = CONFIG.CELERY_TASK_ROUTES
-_notification_isolation = str(CONFIG.NOTIFICATION_WORKER_ISOLATED).strip().lower()
-if _notification_isolation not in ('1', 'true', '0', 'false'):
-    raise ValueError('NOTIFICATION_WORKER_ISOLATED must be true, false, 1 or 0')
-NOTIFICATION_WORKER_ISOLATED = _notification_isolation in ('1', 'true')
-NOTIFICATION_WORKER_COUNT = int(CONFIG.NOTIFICATION_WORKER_COUNT or 0)
-NOTIFICATION_TASK_TIMEOUT = int(CONFIG.NOTIFICATION_TASK_TIMEOUT or 0)
 CELERY_QUEUE_BACKLOG_THRESHOLD = int(CONFIG.CELERY_QUEUE_BACKLOG_THRESHOLD or 0)
-if NOTIFICATION_WORKER_COUNT < 1 or NOTIFICATION_TASK_TIMEOUT < 2 or CELERY_QUEUE_BACKLOG_THRESHOLD < 1:
-    raise ValueError('Invalid notification worker count, task timeout or queue backlog threshold')
+if CELERY_QUEUE_BACKLOG_THRESHOLD < 1:
+    raise ValueError('Invalid queue backlog threshold')
+# Fetch only when a thread is free, so task priorities decide what runs next.
+# Prefetched messages would otherwise wait in the pool in arrival order.
+CELERY_WORKER_DISABLE_PREFETCH = True
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_RESULT_BACKEND = CELERY_BROKER_URL
 CELERY_ACCEPT_CONTENT = ['json']

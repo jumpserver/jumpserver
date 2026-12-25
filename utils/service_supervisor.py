@@ -22,7 +22,7 @@ logger = logging.getLogger('jms.supervisor')
 BASE_DIR = Path(__file__).resolve().parents[1]
 CONTROL_PATH = BASE_DIR / 'tmp' / 'service-supervisor.sock'
 GROUPS = {
-    'celery': {'celery_default', 'celery_ansible', 'celery_combine', 'celery_notifications', 'beat'},
+    'celery': {'celery_default', 'celery_ansible', 'celery_combine', 'beat'},
     'gunicorn': {'gunicorn'},
 }
 ACTIONS = {'start', 'stop', 'restart', 'status'}
@@ -30,7 +30,6 @@ WORKER_QUEUES = {
     'celery_default': 'celery',
     'celery_ansible': 'ansible',
     'celery_combine': 'ansible,celery',
-    'celery_notifications': 'notifications',
 }
 
 

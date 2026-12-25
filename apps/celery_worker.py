@@ -21,9 +21,14 @@ def main() -> None:
             os.environ[f'CELERY_{name}'] = value
 
     # Avoid importing the multi-command CLI, including its interactive AMQP shell.
+    from celery import concurrency
     from celery.bin.base import CLIContext
     from celery.bin.worker import worker
     from ops.celery import app
+
+    # Fetch the next task as soon as a thread frees up; see ops.celery.thread_pool.
+    # The Celery stubs omit the pool alias table.
+    concurrency.ALIASES['threads'] = 'ops.celery.thread_pool:TaskPool'  # pyright: ignore[reportAttributeAccessIssue]
 
     if embed_beat:
         from ops.celery.beat_leader import install_embedded_beat
