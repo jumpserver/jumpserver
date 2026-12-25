@@ -1,9 +1,11 @@
 from typing import Any
 
+from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from cryptography.exceptions import UnsupportedAlgorithm
 
+from authentication.const import LoginRedirectBackend
 from settings.certificates import certificate_summary
 from settings.const import AUTH_SECRET_FIELDS, AUTH_SECRET_NAMES
 from settings.ldap_key import ldap_key_summary
@@ -39,9 +41,27 @@ class AuthSecretConfiguredField(serializers.BooleanField):
         return bool(submitted.get(name) or instance.get(name))
 
 
+class LoginRedirectBackendField(serializers.ChoiceField):
+    def bind(self, field_name: str, parent: serializers.BaseSerializer) -> None:
+        super().bind(field_name, parent)
+        request = self.context.get('request')
+        # Metadata clones the request for each verb. Only filter OPTIONS so
+        # GET preserves the saved target and PATCH can enable and select it together.
+        if request is not None and request.META.get('REQUEST_METHOD') == 'OPTIONS':
+            self.choices = [
+                (value, label) for value, label in LoginRedirectBackend.choices
+                if value in (LoginRedirectBackend.AUTO, LoginRedirectBackend.DIRECT)
+                or getattr(settings, f'AUTH_{value}', False)
+            ]
+
+    def to_representation(self, value: str) -> str:
+        return LoginRedirectBackend.from_setting(value)
+
+
 class AuthSettingSerializer(serializers.Serializer):
     PREFIX_TITLE = _('Authentication')
 
+    SITE_URL = serializers.URLField(read_only=True)
     AUTH_LDAP = serializers.BooleanField(required=False, label=_('LDAP Auth'))
     AUTH_LDAP_HA = serializers.BooleanField(required=False, label=_('LDAP Auth HA'))
     AUTH_CAS = serializers.BooleanField(required=False, label=_('CAS Auth'))
@@ -69,6 +89,11 @@ class AuthSettingSerializer(serializers.Serializer):
         required=False, allow_blank=True, max_length=1024,
         label=_("Forgot Password URL"),
         help_text=_("The URL for Forgotten Password on the user login page")
+    )
+    LOGIN_REDIRECT_TO_BACKEND = LoginRedirectBackendField(
+        required=False, allow_blank=True, choices=LoginRedirectBackend.choices,
+        label=_('Login redirect target'),
+        help_text=_('Use the first enabled provider if no target is selected or the selected provider is unavailable.')
     )
     LOGIN_REDIRECT_MSG_ENABLED = serializers.BooleanField(
         required=False, label=_("Login redirection"),

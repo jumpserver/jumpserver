@@ -8623,6 +8623,10 @@ msgstr "Authentication failed (incorrect username or password)"
 msgid "Login time has exceeded {} minutes, please login again"
 msgstr "Login duration has exceeded {} minutes, please log in again"
 
+#: authentication/const.py:25
+msgid "JumpServer login page"
+msgstr "JumpServer sign-in page"
+
 #: authentication/const.py:36
 msgid "OTP"
 msgstr "Virtual MFA (OTP)"
@@ -14877,6 +14881,18 @@ msgstr "Forgot password link"
 #: settings/serializers/auth/base.py:39
 msgid "The URL for Forgotten Password on the user login page"
 msgstr "URL for the forgot password link on the user login page"
+
+#: settings/serializers/auth/base.py:81
+msgid "Login redirect target"
+msgstr "Sign-in redirect target"
+
+#: settings/serializers/auth/base.py:82
+msgid ""
+"Use the first enabled provider if no target is selected or the selected "
+"provider is unavailable."
+msgstr ""
+"If no target is selected or the selected provider is unavailable, use the "
+"first enabled identity provider."
 
 #: settings/serializers/auth/base.py:42
 msgid "Login redirection"

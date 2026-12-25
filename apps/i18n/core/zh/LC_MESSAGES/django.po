@@ -8498,6 +8498,10 @@ msgstr "认证失败 (用户名或密码不正确)"
 msgid "Login time has exceeded {} minutes, please login again"
 msgstr "登录时长已超过 {} 分钟，请重新登录"
 
+#: authentication/const.py:25
+msgid "JumpServer login page"
+msgstr "JumpServer 登录页"
+
 #: authentication/const.py:36
 msgid "OTP"
 msgstr "虚拟 MFA（OTP）"
@@ -14542,6 +14546,16 @@ msgstr "忘记密码链接"
 #: settings/serializers/auth/base.py:39
 msgid "The URL for Forgotten Password on the user login page"
 msgstr "用户登录页面忘记密码的 URL"
+
+#: settings/serializers/auth/base.py:81
+msgid "Login redirect target"
+msgstr "登录跳转目标"
+
+#: settings/serializers/auth/base.py:82
+msgid ""
+"Use the first enabled provider if no target is selected or the selected "
+"provider is unavailable."
+msgstr "未指定目标或所选认证方式不可用时，使用第一个已启用的认证方式。"
 
 #: settings/serializers/auth/base.py:42
 msgid "Login redirection"

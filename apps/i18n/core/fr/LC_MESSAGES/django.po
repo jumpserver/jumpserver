@@ -8839,6 +8839,10 @@ msgstr "Échec de l'authentification, mot de passe incorrect"
 msgid "Login time has exceeded {} minutes, please login again"
 msgstr "Le délai de connexion a dépassé {} minutes, veuillez vous reconnecter"
 
+#: authentication/const.py:25
+msgid "JumpServer login page"
+msgstr "Page de connexion de JumpServer"
+
 #: authentication/const.py:36
 msgid "OTP"
 msgstr "MFA virtuelle (OTP)"
@@ -15227,6 +15231,18 @@ msgstr "URL de mot de passe oublié"
 #: settings/serializers/auth/base.py:39
 msgid "The URL for Forgotten Password on the user login page"
 msgstr "L'URL pour le mot de passe oublié sur la page de connexion utilisateur"
+
+#: settings/serializers/auth/base.py:81
+msgid "Login redirect target"
+msgstr "Destination de la redirection à la connexion"
+
+#: settings/serializers/auth/base.py:82
+msgid ""
+"Use the first enabled provider if no target is selected or the selected "
+"provider is unavailable."
+msgstr ""
+"Si aucune destination n’est sélectionnée ou si le fournisseur sélectionné "
+"est indisponible, le premier fournisseur d’identité activé est utilisé."
 
 #: settings/serializers/auth/base.py:42
 msgid "Login redirection"

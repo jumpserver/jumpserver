@@ -582,7 +582,7 @@ class Config(dict):
         },
         'SLACK_ORG_IDS': [DEFAULT_ID],
 
-        'LOGIN_REDIRECT_TO_BACKEND': '',  # 'OPENID / CAS / SAML2
+        'LOGIN_REDIRECT_TO_BACKEND': '',  # Auto (empty), DIRECT, OPENID, CAS, SAML2 or OAUTH2
         'LOGIN_REDIRECT_MSG_ENABLED': True,
 
         # 人脸识别

@@ -8845,6 +8845,10 @@ msgstr ""
 "Ha excedido el tiempo de inicio de sesión de {} minutos, por favor inicie "
 "sesión nuevamente"
 
+#: authentication/const.py:25
+msgid "JumpServer login page"
+msgstr "Página de inicio de sesión de JumpServer"
+
 #: authentication/const.py:36
 msgid "OTP"
 msgstr "MFA virtual (OTP)"
@@ -15213,6 +15217,18 @@ msgstr "Enlace para recuperar la contraseña"
 msgid "The URL for Forgotten Password on the user login page"
 msgstr ""
 "URL para recuperar la contraseña en la página de inicio de sesión de usuarios"
+
+#: settings/serializers/auth/base.py:81
+msgid "Login redirect target"
+msgstr "Destino de la redirección al iniciar sesión"
+
+#: settings/serializers/auth/base.py:82
+msgid ""
+"Use the first enabled provider if no target is selected or the selected "
+"provider is unavailable."
+msgstr ""
+"Si no se selecciona ningún destino o el proveedor seleccionado no está "
+"disponible, se usa el primer proveedor de identidad habilitado."
 
 #: settings/serializers/auth/base.py:42
 msgid "Login redirection"

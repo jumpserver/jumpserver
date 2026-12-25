@@ -8654,6 +8654,10 @@ msgstr "認証に失敗しました (ユーザー名またはパスワードが�
 msgid "Login time has exceeded {} minutes, please login again"
 msgstr "ログイン時間が {} 分を超えました。もう一度ログインしてください"
 
+#: authentication/const.py:25
+msgid "JumpServer login page"
+msgstr "JumpServer のログイン画面"
+
 #: authentication/const.py:36
 msgid "OTP"
 msgstr "仮想 MFA（OTP）"
@@ -14900,6 +14904,16 @@ msgstr "パスワードを忘れた場合のリンク"
 #: settings/serializers/auth/base.py:39
 msgid "The URL for Forgotten Password on the user login page"
 msgstr "ユーザーログイン画面に表示するパスワード再設定リンクの URL"
+
+#: settings/serializers/auth/base.py:81
+msgid "Login redirect target"
+msgstr "ログイン時のリダイレクト先"
+
+#: settings/serializers/auth/base.py:82
+msgid ""
+"Use the first enabled provider if no target is selected or the selected "
+"provider is unavailable."
+msgstr "リダイレクト先が未指定の場合や、選択した認証方式が利用できない場合は、有効な認証方式のうち最初のものを使用します。"
 
 #: settings/serializers/auth/base.py:42
 msgid "Login redirection"

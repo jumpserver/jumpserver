@@ -8554,6 +8554,10 @@ msgstr "인증 실패 (사용자 이름 또는 비밀번호가 올바르지 않�
 msgid "Login time has exceeded {} minutes, please login again"
 msgstr "로그인 시간이 {} 분을 초과했습니다. 다시 로그인 해주세요"
 
+#: authentication/const.py:25
+msgid "JumpServer login page"
+msgstr "JumpServer 로그인 페이지"
+
 #: authentication/const.py:36
 msgid "OTP"
 msgstr "가상 MFA(OTP)"
@@ -14725,6 +14729,17 @@ msgstr "비밀번호를 잊으셨나요? 링크"
 #: settings/serializers/auth/base.py:39
 msgid "The URL for Forgotten Password on the user login page"
 msgstr "사용자 로그인 페이지에서 비밀번호를 잊으셨나요? URL"
+
+#: settings/serializers/auth/base.py:81
+msgid "Login redirect target"
+msgstr "로그인 시 이동할 페이지"
+
+#: settings/serializers/auth/base.py:82
+msgid ""
+"Use the first enabled provider if no target is selected or the selected "
+"provider is unavailable."
+msgstr ""
+"이동할 페이지를 선택하지 않았거나 선택한 인증 방식을 사용할 수 없는 경우, 활성화된 인증 방식 중 첫 번째 방식을 사용합니다."
 
 #: settings/serializers/auth/base.py:42
 msgid "Login redirection"
