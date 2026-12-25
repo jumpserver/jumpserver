@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING
+from typing import Any, TYPE_CHECKING
 
 from django.conf import settings
 from django.utils.functional import LazyObject
@@ -50,7 +50,7 @@ class RunnerInterface:
             return AnsibleSSHRunner
         return self._runner_type
 
-    def kill_process(self, pid: int | dict) -> None:
+    def kill_process(self, pid: int | dict[str, Any]) -> None:
         if isinstance(pid, dict) and pid.get('backend') == 'ssh':
             from .runners.ssh import cancel_ssh_job
 

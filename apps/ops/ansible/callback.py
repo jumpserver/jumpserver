@@ -1,6 +1,8 @@
 import json
 import os
+import socket
 import time
+import uuid
 from collections import defaultdict
 from functools import reduce
 
@@ -323,12 +325,34 @@ class DefaultCallback:
             data.get("private_data_dir") or self.private_data_dir
         )
 
-    def write_pid(self, pid):
+    def write_pid(self, pid: int) -> None:
         if not self.private_data_dir:
             return
+        pid_int = int(pid)
+        if getattr(self, '_written_pid', None) == pid_int:
+            return
         pid_filepath = os.path.join(self.private_data_dir, "local.pid")
-        with open(pid_filepath, "w") as f:
-            f.write(str(pid))
+        payload = {
+            "backend": "native",
+            "pid": pid_int,
+            "host": socket.gethostname(),
+            "worker_pid": os.getpid(),
+            "private_data_dir": self.private_data_dir,
+        }
+        tmp_path = os.path.join(
+            self.private_data_dir, f".local.pid.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+        )
+        try:
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(payload, f)
+            os.replace(tmp_path, pid_filepath)
+            self._written_pid = pid_int
+        except BaseException:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+            raise
 
 
 class TaskLogCallback(DefaultCallback):
