@@ -1,5 +1,5 @@
-from django.shortcuts import get_object_or_404
 from rest_framework.decorators import action
+from rest_framework.generics import get_object_or_404
 from rest_framework.response import Response
 
 from common.api import JMSModelViewSet
@@ -11,6 +11,7 @@ __all__ = ['PermissionViewSet']
 
 
 class PermissionViewSet(JMSModelViewSet):
+    perm_model = Permission
     queryset = Permission.objects.none()
     filterset_fields = ['codename']
     serializer_classes = {

@@ -1,0 +1,116 @@
+import uuid
+
+from django.test import TestCase
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
+
+from orgs.models import Organization
+from orgs.utils import tmp_to_org
+from rbac.api.permission import PermissionViewSet
+from rbac.api.role import (
+    OrgRolePermissionsViewSet,
+    RoleViewSet,
+    SystemRolePermissionsViewSet,
+)
+from rbac.builtin import BuiltinRole
+from rbac.models import Role, SystemRoleBinding
+from users.models import User
+
+
+class RBACInvalidUUIDParamsTests(TestCase):
+    INVALID_UUIDS = (
+        'not-a-uuid',
+        'zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz',
+        '12345678-1234-1234-1234-123456789012-extra',
+    )
+
+    def setUp(self) -> None:
+        self.org = Organization.default()
+        self.enterContext(tmp_to_org(self.org))
+        self.user = User.objects.create(username='rbac-invalid-uuid-admin')
+        SystemRoleBinding.objects.create(user=self.user, role=BuiltinRole.system_admin.get_role())
+        self.factory = APIRequestFactory()
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+
+    def test_permission_list_invalid_role_query_returns_404_and_tree_enforces_rbac(self) -> None:
+        for bad_id in self.INVALID_UUIDS:
+            with self.subTest(path='/api/v1/rbac/permissions/', role=bad_id):
+                response = self.client.get('/api/v1/rbac/permissions/', {'role': bad_id})
+                self.assertEqual(response.status_code, 404)
+            with self.subTest(path='/api/v1/rbac/permissions/tree/', role=bad_id):
+                response = self.client.get('/api/v1/rbac/permissions/tree/', {'role': bad_id})
+                self.assertEqual(response.status_code, 403)
+
+    def test_permission_list_valid_role_query_still_works(self) -> None:
+        role = BuiltinRole.system_admin.get_role()
+        view = PermissionViewSet.as_view({'get': 'list'})
+        request = self.factory.get('/api/v1/rbac/permissions/', {'role': str(role.id)})
+        force_authenticate(request, user=self.user)
+        response = view(request)
+        self.assertEqual(response.status_code, 200)
+
+    def test_role_create_invalid_clone_from_returns_201_without_cloned_permissions(self) -> None:
+        view = RoleViewSet.as_view({'post': 'create'})
+        for idx, bad_id in enumerate(self.INVALID_UUIDS):
+            with self.subTest(clone_from=bad_id):
+                name = f'cloned-invalid-{idx}-{uuid.uuid4().hex[:8]}'
+                request = self.factory.post(
+                    f'/api/v1/rbac/roles/?clone_from={bad_id}',
+                    {'name': name, 'scope': Role.Scope.org},
+                    format='json',
+                )
+                force_authenticate(request, user=self.user)
+                response = view(request)
+                self.assertEqual(response.status_code, 201)
+                created = Role.objects.get(id=response.data['id'])
+                self.assertEqual(created.permissions.count(), 0)
+
+    def test_role_create_valid_clone_from_copies_permissions(self) -> None:
+        source_role = BuiltinRole.org_admin.get_role()
+        view = RoleViewSet.as_view({'post': 'create'})
+        name = f'cloned-valid-{uuid.uuid4().hex[:8]}'
+        request = self.factory.post(
+            f'/api/v1/rbac/roles/?clone_from={source_role.id}',
+            {'name': name, 'scope': Role.Scope.org},
+            format='json',
+        )
+        force_authenticate(request, user=self.user)
+        response = view(request)
+        self.assertEqual(response.status_code, 201)
+        created = Role.objects.get(id=response.data['id'])
+        self.assertEqual(created.permissions.count(), source_role.get_permissions().count())
+
+    def test_nested_role_permissions_invalid_role_pk_returns_404_via_url_routing(self) -> None:
+        for base in ('/api/v1/rbac/system-roles', '/api/v1/rbac/org-roles'):
+            for bad_id in self.INVALID_UUIDS:
+                for suffix in ('/permissions/', '/permissions/tree/'):
+                    with self.subTest(url=f'{base}/{bad_id}{suffix}'):
+                        response = self.client.get(f'{base}/{bad_id}{suffix}')
+                        self.assertEqual(response.status_code, 404)
+
+    def test_nested_role_permissions_invalid_role_pk_returns_404_direct_view(self) -> None:
+        cases = (
+            (SystemRolePermissionsViewSet, 'system_role_pk', '/api/v1/rbac/system-roles/bad/permissions/'),
+            (OrgRolePermissionsViewSet, 'org_role_pk', '/api/v1/rbac/org-roles/bad/permissions/'),
+        )
+        for viewset_cls, kwarg_name, path in cases:
+            view = viewset_cls.as_view({'get': 'list'})
+            for bad_id in self.INVALID_UUIDS:
+                with self.subTest(viewset=viewset_cls.__name__, pk=bad_id):
+                    request = self.factory.get(path)
+                    force_authenticate(request, user=self.user)
+                    response = view(request, **{kwarg_name: bad_id})
+                    self.assertEqual(response.status_code, 404)
+
+    def test_permission_viewsets_enforce_rbac_before_role_lookup(self) -> None:
+        plain_user = User.objects.create(username=f'rbac-plain-{uuid.uuid4().hex[:6]}')
+        plain_client = APIClient()
+        plain_client.force_authenticate(user=plain_user)
+        for path, params in (
+            ('/api/v1/rbac/permissions/', {'role': 'not-a-uuid'}),
+            ('/api/v1/rbac/system-roles/not-a-uuid/permissions/', {}),
+            ('/api/v1/rbac/org-roles/not-a-uuid/permissions/', {}),
+        ):
+            with self.subTest(path=path):
+                response = plain_client.get(path, params)
+                self.assertEqual(response.status_code, 403)

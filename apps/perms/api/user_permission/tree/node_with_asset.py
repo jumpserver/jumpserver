@@ -199,7 +199,7 @@ class UserPermedNodeChildrenWithAssetsAsTreeApi(BaseUserNodeWithAssetAsTreeApi):
         return assets.order_by('name', 'address', 'id')
 
     def list(self, request: Request, *args: object, **kwargs: object) -> Response:
-        if not self.query_node_key and is_uuid(request.query_params.get('id')):
+        if not self.query_node_key and request.query_params.get('id'):
             # An unknown or out-of-scope parent ID is not a root request.
             return self._list_children(request, False)
         # Keep lazy queries, pagination and serialization in the same scope.
@@ -298,7 +298,7 @@ class UserPermedNodeChildrenWithAssetsAsTreeApi(BaseUserNodeWithAssetAsTreeApi):
         )
         if node_key is None:
             node_id = self.request.query_params.get('id', None)
-            node = get_object_or_none(Node, id=node_id)
+            node = get_object_or_none(Node, id=node_id) if is_uuid(node_id) else None
             node_key = getattr(node, 'key', None)
         return node_key
 

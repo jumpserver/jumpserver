@@ -9,7 +9,7 @@ from django.shortcuts import reverse as dj_reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 
-UUID_PATTERN = re.compile(r'[0-9a-zA-Z\-]{36}')
+UUID_PATTERN = re.compile(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}')
 
 
 def reverse(

@@ -23,7 +23,7 @@ from .http import http_date
 if _TYPE_CHECKING:
     import paramiko
 
-UUID_PATTERN = re.compile(r'[0-9a-zA-Z\-]{36}')
+UUID_PATTERN = re.compile(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}')
 
 
 class Singleton(type):
