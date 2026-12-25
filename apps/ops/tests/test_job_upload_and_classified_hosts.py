@@ -75,7 +75,7 @@ class JobUploadDuplicatesTests(TestCase):
                 format='multipart',
             )
             self.assertEqual(response.status_code, 400)
-            self.assertIn('error', response.data)
+            self.assertIn('error', response.json())
             self.assertEqual(list(Path(directory).iterdir()), [])
         run_job.assert_not_called()
 
@@ -121,7 +121,7 @@ class JobUploadDuplicatesTests(TestCase):
                     format='multipart',
                 )
                 self.assertEqual(response.status_code, 400)
-                self.assertIn('error', response.data)
+                self.assertIn('error', response.json())
                 self.assertEqual(list(Path(directory).iterdir()), [])
                 run_job.assert_not_called()
 
@@ -140,7 +140,8 @@ class JobUploadDuplicatesTests(TestCase):
                 with tempfile.TemporaryDirectory() as directory, \
                         override_settings(SHARE_DIR=directory), \
                         patch.object(view, 'run_job') as run_job:
-                    response = view.upload(request)
+                    upload_action = getattr(view, 'upload')
+                    response = upload_action(request)
                     self.assertEqual(response.status_code, 400)
                     self.assertIn('error', response.data)
                     self.assertEqual(list(Path(directory).iterdir()), [])
@@ -202,8 +203,9 @@ class ClassifiedHostsTempDirCleanupTests(TestCase):
             )
 
             self.assertEqual(response.status_code, 200)
-            self.assertEqual(len(response.data['runnable']), 1)
-            self.assertEqual(response.data['error'], [])
+            payload = response.json()
+            self.assertEqual(len(payload['runnable']), 1)
+            self.assertEqual(payload['error'], [])
             self.assertEqual(len(captured_dirs), 1)
             self.assertFalse(captured_dirs[0].exists())
             self.assertFalse((Path(project_dir) / 'inventory').exists())
