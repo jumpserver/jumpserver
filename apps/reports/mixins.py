@@ -201,10 +201,12 @@ class ExactText(Func):
         return self.as_sql(compiler, connection, template='%(expressions)s COLLATE BINARY', **extra_context)
 
 
-def aggregate_by_date(queryset, field_name, dates, *, localtime=False, **aggregates):
+def aggregate_by_date(queryset, field_name, dates, *, localtime=True, **aggregates):
     """Return small daily aggregates without materializing report source rows.
 
-    Explicit bounds preserve the caller's date basis and don't require MySQL's
+    Report dates come from local date labels, so buckets default to the current
+    local timezone; pass ``localtime=False`` to bucket by the database
+    connection timezone (UTC) instead. Explicit bounds don't require MySQL's
     named time-zone tables. Bound each SQL statement for long report ranges.
     """
     tz = timezone.get_current_timezone() if localtime else connections[queryset.db].timezone
