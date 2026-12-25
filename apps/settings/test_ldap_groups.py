@@ -1,14 +1,15 @@
 from unittest.mock import patch
 
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils.translation import override
 from ldap3 import MOCK_SYNC, Connection, Server
-from ldap3.core.exceptions import LDAPExceptionError, LDAPSocketReceiveError
+from ldap3.core.exceptions import LDAPBindError, LDAPExceptionError, LDAPSocketReceiveError
 
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from settings.serializers.auth.ldap import LDAPSettingSerializer
 from settings.serializers.auth.ldap_ha import LDAPHASettingSerializer
-from settings.utils.ldap import LDAPImportUtil, LDAPServerUtil, LDAPUserGroupMappingError
+from settings.utils.ldap import LDAPImportUtil, LDAPServerUtil, LDAPTestUtil, LDAPUserGroupMappingError
 from users.models import User, UserGroup
 
 BASE_DN = 'dc=example,dc=test'
@@ -73,6 +74,24 @@ class LDAPGroupSearchTests(SimpleTestCase):
         with self.settings(AUTH_LDAP_SEARCH_OU=f'ou=Missing,{BASE_DN}'):
             with self.assertRaises(LDAPExceptionError):
                 self.search()
+
+    @override_settings(AUTH_LDAP_SERVER_URI='ldap://example.test', AUTH_LDAP_HA_SERVER_URI='ldap://example.test')
+    def test_rejected_bind_closes_connection_before_search(self) -> None:
+        for category in ('ldap', 'ldap_ha'):
+            with self.subTest(category=category), patch('settings.utils.ldap.Connection') as connection:
+                conn = connection.return_value
+                conn.bind.return_value = False
+                with self.assertRaises(LDAPBindError):
+                    LDAPServerUtil(category=category).search()
+                conn.search.assert_not_called()
+                conn.unbind.assert_called_once_with()
+
+    @override_settings(AUTH_LDAP_SERVER_URI='ldap://example.test')
+    def test_rejected_bind_keeps_configuration_error_message(self) -> None:
+        with override('en'), patch('settings.utils.ldap.Connection') as connection:
+            connection.return_value.bind.return_value = False
+            with self.assertRaisesMessage(LDAPBindError, 'Please enter correct Bind DN and Password'):
+                LDAPTestUtil().test_bind_dn()
 
     def test_nested_lookup_respects_search_timeout(self) -> None:
         server = LDAPServerUtil()
@@ -140,10 +159,12 @@ class LDAPGroupImportTests(TestCase):
             self.sync(groups=[])
         self.assertTrue(self.user.groups.filter(name='AD Team').exists())
 
-    def test_escaped_group_name_is_not_truncated(self) -> None:
+    def test_escaped_comma_preserves_existing_group_and_grants(self) -> None:
+        legacy = UserGroup.objects.create(name='AD Ops\\')
+        legacy.users.add(self.user)
         self.sync(groups=[TEAM, r'CN=Ops\, East,OU=Groups,DC=example,DC=test'])
-        self.assertTrue(self.user.groups.filter(name='AD Ops, East').exists())
-        self.assertFalse(self.user.groups.filter(name='AD Ops').exists())
+        self.assertTrue(self.user.groups.filter(pk=legacy.pk).exists())
+        self.assertFalse(UserGroup.objects.filter(name='AD Ops, East').exists())
 
     def test_group_removal_is_scoped_to_selected_organization(self) -> None:
         other_org = Organization.objects.create(name='Other LDAP organization')

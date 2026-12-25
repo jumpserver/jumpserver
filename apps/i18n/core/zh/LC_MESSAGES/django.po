@@ -14454,6 +14454,11 @@ msgstr "其它设置"
 msgid "Leaked passwords"
 msgstr "已泄露密码"
 
+#: settings/notifications.py:31
+#, python-format
+msgid "%(source)s user synchronization failed"
+msgstr "%(source)s 用户同步失败"
+
 #: settings/notifications.py:23
 msgid "Notification of Synchronized LDAP User Task Results"
 msgstr "同步 LDAP 用户任务结果的通知"
@@ -16441,6 +16446,10 @@ msgid ""
 "*! If enabled, users with RBAC permissions will be able to utilize all tools "
 "in the workbench"
 msgstr "*! 开启后，拥有系统工具使用权限的用户可从「工作台 → 其他 → 系统工具」使用这些工具"
+
+#: settings/tasks/ldap.py:72
+msgid "Failed to read LDAP group memberships"
+msgstr "读取 LDAP 组成员关系失败"
 
 #: settings/tasks/ldap.py:67
 msgid "Periodic import ldap user"

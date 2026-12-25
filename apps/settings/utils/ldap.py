@@ -4,10 +4,10 @@
 import json
 import time
 from collections import defaultdict, deque
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from copy import deepcopy
 from string import hexdigits
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from django.conf import settings
@@ -208,7 +208,10 @@ class LDAPServerUtil(object):
             tls_kwargs['local_private_key_file'] = cert_paths['key']
         return Tls(**tls_kwargs) if tls_kwargs else None
 
-    def _open_connection(self, bind=False, user=None, password=None, authentication=None):
+    def _open_connection(
+        self, bind: bool = False, user: str | None = None, password: str | None = None,
+        authentication: Literal['ANONYMOUS', 'SIMPLE', 'SASL', 'NTLM'] | None = None,
+    ) -> Connection:
         server_uri = self.config.server_uri or ''
         use_ldaps = server_uri.lower().startswith('ldaps://')
         tls = self._get_tls()
@@ -221,10 +224,14 @@ class LDAPServerUtil(object):
             authentication=authentication, receive_timeout=self.config.connect_timeout
         )
         conn.open(read_server_info=False)
-        if not use_ldaps and self.config.start_tls:
-            conn.start_tls()
-        if bind:
-            conn.bind()
+        try:
+            if not use_ldaps and self.config.start_tls:
+                conn.start_tls()
+            if bind and not conn.bind():
+                raise LDAPBindError(_('Bind DN or Password incorrect'))
+        except Exception:
+            conn.unbind()
+            raise
         return conn
 
     def _create_connection(self):
@@ -448,6 +455,20 @@ class LDAPCacheUtil(object):
         logger.info('Delete ldap users from cache')
         cache.delete(self.cache_key_users)
 
+    def update_after_import(self, users: list[dict], errors: list[dict], *, is_sync_all: bool) -> None:
+        # Full imports already have a fresh directory snapshot, including group removals.
+        # A selection must only update the status of the rows it imported.
+        preview = users if is_sync_all else self.get_users()
+        if preview is None:
+            return
+        imported = {user['username'] for user in users}
+        failures = {name: error for item in errors for name, error in item.items()}
+        for row in preview:
+            name = row['username']
+            if name in imported:
+                row['status'] = {'error': failures[name]} if name in failures else ImportStatus.ok
+        self.set_users(preview)
+
     def filter_users(self, users):
         if users is None:
             return users
@@ -606,11 +627,8 @@ class LDAPImportUtil(object):
                 continue
             if not isinstance(group, str):
                 continue
-            # Escaped commas and equals signs belong to the name, not the DN separators.
-            if '\\' in group and '=' in group:
-                group_name = unescape_dn_attribute_value(parse_dn(group)[0][1])
-            else:
-                group_name = group.split(',', 1)[0].split('=')[-1]
+            # Keep the legacy group key so upgrades retain grants on existing groups.
+            group_name = group.split(',')[0].split('=')[-1]
             group_name = f'{self.user_group_name_prefix}{group_name}'.strip()
             group_names.append(group_name)
         return group_names
@@ -641,7 +659,7 @@ class LDAPImportUtil(object):
         return self._get_memberof_group_names(groups)
 
     def perform_import(
-        self, users: list[dict], orgs: list[Organization]
+        self, users: list[dict], orgs: Sequence[Organization | None]
     ) -> tuple[list[User], list[dict], list[str]]:
         logger.info('Start perform import ldap users, count: {}'.format(len(users)))
         errors = []
@@ -820,14 +838,14 @@ class LDAPTestUtil(object):
             msg = _('Bind DN or Password incorrect')
             raise LDAPInvalidDnError(msg)
 
-    def test_bind_dn(self):
+    def test_bind_dn(self) -> None:
         try:
             self._test_bind_dn()
         except LDAPUserNameIsMandatoryError as e:
             error = _('Please enter Bind DN: {}').format(e)
         except LDAPPasswordIsMandatoryError as e:
             error = _('Please enter Password: {}').format(e)
-        except LDAPInvalidDnError as e:
+        except (LDAPInvalidDnError, LDAPBindError) as e:
             error = _('Please enter correct Bind DN and Password: {}').format(e)
         except Exception as e:
             error = _('Unknown error: {}').format(e)
