@@ -24,11 +24,11 @@ class SessionSharingViewSet(OrgModelViewSet):
         queryset = models.SessionSharing.objects.filter(creator=self.request.user)
         return queryset
 
-    def dispatch(self, request, *args, **kwargs):
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
         if not settings.SECURITY_SESSION_SHARE:
             detail = _('Secure session sharing settings is disabled')
-            raise MethodNotAllowed(self.action, detail=detail)
-        return super().dispatch(request, *args, **kwargs)
+            raise MethodNotAllowed(request.method or '', detail=detail)
 
     def destroy(self, request, *args, **kwargs):
         raise MethodNotAllowed(self.action)
