@@ -1,5 +1,6 @@
 from typing import Any
 
+from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from cryptography.exceptions import UnsupportedAlgorithm
@@ -41,6 +42,18 @@ class AuthSecretConfiguredField(serializers.BooleanField):
 
 
 class LoginRedirectBackendField(serializers.ChoiceField):
+    def bind(self, field_name: str, parent: serializers.BaseSerializer) -> None:
+        super().bind(field_name, parent)
+        request = self.context.get('request')
+        # Metadata clones the request for each verb. Only filter OPTIONS so
+        # GET preserves the saved target and PATCH can enable and select it together.
+        if request is not None and request.META.get('REQUEST_METHOD') == 'OPTIONS':
+            self.choices = [
+                (value, label) for value, label in LoginRedirectBackend.choices
+                if value in (LoginRedirectBackend.AUTO, LoginRedirectBackend.DIRECT)
+                or getattr(settings, f'AUTH_{value}', False)
+            ]
+
     def to_representation(self, value: str) -> str:
         return LoginRedirectBackend.from_setting(value)
 
@@ -48,6 +61,7 @@ class LoginRedirectBackendField(serializers.ChoiceField):
 class AuthSettingSerializer(serializers.Serializer):
     PREFIX_TITLE = _('Authentication')
 
+    SITE_URL = serializers.URLField(read_only=True)
     AUTH_LDAP = serializers.BooleanField(required=False, label=_('LDAP Auth'))
     AUTH_LDAP_HA = serializers.BooleanField(required=False, label=_('LDAP Auth HA'))
     AUTH_CAS = serializers.BooleanField(required=False, label=_('CAS Auth'))
