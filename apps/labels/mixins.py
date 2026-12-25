@@ -1,8 +1,11 @@
+from collections.abc import Iterable
+
 from django.contrib.contenttypes.fields import GenericRelation
 from django.contrib.contenttypes.models import ContentType
-from django.db import models
+from django.db import models, transaction
 from django.db.models import OneToOneField, Count
 
+from common.signals import label_bindings_changed
 from common.utils import lazyproperty
 from .models import LabeledResource
 
@@ -35,8 +38,21 @@ class LabeledMixin(models.Model):
         return self.real.labels
 
     @res_labels.setter
-    def res_labels(self, value):
-        self.real.labels.set(value, bulk=False)
+    @transaction.atomic
+    def res_labels(self, value: Iterable[LabeledResource]) -> None:
+        # Submitted bindings have fresh UUIDs. Keep existing rows by label ID
+        # so cloud sync can still identify the bindings it created.
+        bindings = self.real.labels
+        additions = {link.label_id: link for link in value}
+        removals = []
+        for link in bindings.select_for_update():
+            if additions.pop(link.label_id, None) is None:
+                removals.append(link)
+        if removals:
+            bindings.remove(*removals)
+            label_bindings_changed.send(sender=LabeledResource, instance=removals[0])
+        if additions:
+            bindings.add(*additions.values(), bulk=False)
 
     @classmethod
     def filter_resources_by_labels(cls, resources, label_ids, rel='all'):

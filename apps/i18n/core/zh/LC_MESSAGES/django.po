@@ -14458,6 +14458,11 @@ msgstr "其它设置"
 msgid "Leaked passwords"
 msgstr "已泄露密码"
 
+#: settings/notifications.py:31
+#, python-format
+msgid "%(source)s user synchronization failed"
+msgstr "%(source)s 用户同步失败"
+
 #: settings/notifications.py:23
 msgid "Notification of Synchronized LDAP User Task Results"
 msgstr "同步 LDAP 用户任务结果的通知"
@@ -14725,6 +14730,16 @@ msgstr "登录时更新用户信息"
 #: settings/serializers/auth/ldap_ha.py:75
 msgid "Connect timeout (s)"
 msgstr "连接超时时间 (秒)"
+
+#: settings/serializers/auth/ldap.py:111
+#: settings/serializers/auth/ldap_ha.py:78
+msgid "Expand nested groups"
+msgstr "展开嵌套组"
+
+#: settings/serializers/auth/ldap.py:112
+#: settings/serializers/auth/ldap_ha.py:79
+msgid "Include parent groups when mapping groups from memberOf"
+msgstr "通过 memberOf 映射用户组时，将用户同步到所有上级组"
 
 #: settings/serializers/auth/ldap.py:103
 #: settings/serializers/auth/ldap_ha.py:78
@@ -16446,6 +16461,10 @@ msgid ""
 "in the workbench"
 msgstr "*! 开启后，拥有系统工具使用权限的用户可从「工作台 → 其他 → 系统工具」使用这些工具"
 
+#: settings/tasks/ldap.py:72
+msgid "Failed to read LDAP group memberships"
+msgstr "读取 LDAP 组成员关系失败"
+
 #: settings/tasks/ldap.py:67
 msgid "Periodic import ldap user"
 msgstr "周期导入 LDAP 用户"
@@ -16513,6 +16532,18 @@ msgstr "已同步用户"
 #: settings/templates/ldap/_msg_import_ldap_user.html:22
 msgid "No user synchronization required"
 msgstr "没有用户需要同步"
+
+#: settings/utils/ldap.py:299
+msgid "LDAP user search failed"
+msgstr "LDAP 用户查询失败"
+
+#: settings/utils/ldap.py:342
+msgid "Invalid LDAP group membership"
+msgstr "LDAP 组成员关系无效"
+
+#: settings/utils/ldap.py:367
+msgid "Failed to read LDAP parent groups"
+msgstr "读取 LDAP 上级组失败"
 
 #: settings/utils/ldap.py:90
 msgid "Invalid LDAP distinguishedName encoding"
@@ -22314,6 +22345,11 @@ msgstr "最近一次云同步失败"
 #: xpack/plugins/cloud/serializers/account.py:252
 msgid "Some cloud resource bindings need manual review"
 msgstr "部分云资源绑定需要人工复核"
+
+#: xpack/plugins/cloud/const.py:44
+#, python-format
+msgid "Could not read cloud tags for %(count)s host(s). Existing tags were kept."
+msgstr "云标签读取失败，%(count)s 台沿用原值"
 
 #: xpack/plugins/cloud/serializers/account.py:288
 msgid "Never run"
