@@ -58,9 +58,9 @@ class DemoMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
 
-        if self.DEMO_MODE_ENABLED:
-            print("Demo mode enabled, reject unsafe method and url")
+        if not self.DEMO_MODE_ENABLED:
             raise MiddlewareNotUsed
+        print("Demo mode enabled, reject unsafe method and url")
 
     def __call__(self, request):
         if self.DEMO_MODE_ENABLED and request.method not in self.SAFE_METHOD \
