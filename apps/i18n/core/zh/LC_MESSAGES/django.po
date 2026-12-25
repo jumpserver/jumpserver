@@ -22301,6 +22301,11 @@ msgstr "最近一次云同步失败"
 msgid "Some cloud resource bindings need manual review"
 msgstr "部分云资源绑定需要人工复核"
 
+#: xpack/plugins/cloud/const.py:44
+#, python-format
+msgid "Could not read cloud tags for %(count)s host(s). Existing tags were kept."
+msgstr "云标签读取失败，%(count)s 台沿用原值"
+
 #: xpack/plugins/cloud/serializers/account.py:288
 msgid "Never run"
 msgstr "从未执行"
