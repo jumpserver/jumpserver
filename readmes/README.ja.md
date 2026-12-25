@@ -26,6 +26,8 @@ JumpServer は AI 機能を備えたオープンソースの特権アクセス�
 
 <img alt="JumpServer の構成図" src="assets/jumpserver-architecture.gif" />
 
+JumpServer は [Codacy](https://www.codacy.com/) を使用してプルリクエストを分析し、リリースごとにコンテナイメージをスキャンしてセキュリティ上の問題を検出します。
+
 ## クイックスタート
 
 CPU 4 コア以上、メモリ 8 GB 以上のクリーンな 64 ビット Linux サーバーを用意してください。

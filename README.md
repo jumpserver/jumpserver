@@ -30,6 +30,8 @@ JumpServer is an open-source Privileged Access Management (PAM) platform with AI
 
 5.x is actively maintained, 4.10.x is an LTS release, and 3.10.x receives critical fixes only. V3 Community Edition (CE) reaches end of life on **December 31, 2026**, and Enterprise Edition (EE) on **December 31, 2028**.
 
+JumpServer uses [Codacy](https://www.codacy.com/) to analyse pull requests and scan container images for security issues on every release.
+
 See [SECURITY.md](SECURITY.md) for version maintenance status and how to report security vulnerabilities.
 
 ## Quickstart
