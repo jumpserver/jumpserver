@@ -323,7 +323,7 @@ msgstr "建立備份檔案完成"
 
 #: accounts/automations/backup_account/handlers.py:204
 msgid "Start sending backup emails"
-msgstr "開始發送備份電子郵件"
+msgstr "開始傳送備份電子郵件"
 
 #: accounts/automations/backup_account/handlers.py:231
 msgid "Encrypting files using encryption password"
@@ -921,7 +921,7 @@ msgstr "已發布帳號切換通知"
 
 #: accounts/const/application.py:31 accounts/const/application.py:52
 msgid "Credential refresh requested"
-msgstr "已請求刷新憑據"
+msgstr "已請求更新憑據"
 
 #: accounts/const/application.py:32
 msgid "Credential notification republished"
@@ -949,7 +949,7 @@ msgstr "最近改密失敗"
 
 #: accounts/const/application.py:38
 msgid "Application secret reset"
-msgstr "重置應用金鑰"
+msgstr "重設應用金鑰"
 
 #: accounts/const/application.py:39 accounts/const/application.py:57
 msgid "Rotation started"
@@ -1497,7 +1497,7 @@ msgstr "已驗證的輪換週期不再可用。"
 msgid ""
 "The application failure is superseded. Refresh and review the current "
 "failure."
-msgstr "該應用失敗記錄已被新記錄替代。請刷新並複覈當前失敗記錄。"
+msgstr "該應用失敗記錄已被新記錄替代。請重新整理並複覈當前失敗記錄。"
 
 #: accounts/credential_rotation/manager.py:123
 msgid "Provide a reason for continuing after the application failure."
@@ -1574,7 +1574,7 @@ msgstr "已取消備用帳號驗證。"
 msgid ""
 "Account \"{name}\" does not allow secret reset. Enable secret reset before "
 "starting rotation."
-msgstr "帳號“{name}”不允許重置憑據，請啟用憑據重置後再開始輪換。"
+msgstr "帳號“{name}”不允許重設憑據，請啟用憑據重設後再開始輪換。"
 
 #: accounts/credential_rotation/preflight.py:51
 #, python-brace-format
@@ -2815,7 +2815,7 @@ msgstr "準備中"
 #: ops/templates/ops/celery_task_log.html:824 tickets/workflow/const.py:21
 #: tickets/workflow/const.py:30 xpack/plugins/cloud/const.py:58
 msgid "Running"
-msgstr "運行中"
+msgstr "執行中"
 
 #: accounts/models/credential.py:335 ops/api/celery.py:235
 #: tickets/workflow/const.py:24 tickets/workflow/const.py:34
@@ -3001,7 +3001,7 @@ msgstr "失敗原因"
 
 #: accounts/personal_credentials.py:199
 msgid "The personal credential has been updated. Please refresh and try again."
-msgstr "個人憑據已更新，請刷新後重試。"
+msgstr "個人憑據已更新，請重新整理後重試。"
 
 #: accounts/personal_credentials.py:207
 msgid "Invalid user"
@@ -3716,7 +3716,7 @@ msgstr "文件加密密碼"
 #: accounts/serializers/automations/backup.py:40
 #: accounts/serializers/automations/change_secret.py:139
 msgid "Currently only mail sending is supported"
-msgstr "當前只支援郵件發送"
+msgstr "當前只支援郵件傳送"
 
 #: accounts/serializers/automations/backup.py:42
 msgid "Asset type"
@@ -3862,7 +3862,7 @@ msgstr "無法排程應用程式 Webhook 投遞 %(delivery)s。"
 
 #: accounts/tasks/application_events.py:142
 msgid "Deliver application webhook"
-msgstr "發送應用 Webhook 通知"
+msgstr "傳送應用 Webhook 通知"
 
 #: accounts/tasks/application_events.py:167
 #: accounts/tasks/application_events.py:170
@@ -4011,7 +4011,7 @@ msgid ""
 msgstr ""
 "系統會定期清理不再需要的改密記錄和推送記錄，包括那些關聯的改密任務、執行記"
 "錄、資產和帳號。當這些關聯項中的任意一個被刪除時，對應的改密和推送記錄將變為"
-"無效。因此，為了保持資料庫的整潔和高效運行，根據系統配置文件 config.txt 中 "
+"無效。因此，為了保持資料庫的整潔和高效運作，根據系統配置文件 config.txt 中 "
 "PERM_EXPIRED_CHECK_PERIODIC 的時間間隔，對於超出時間的記錄，於每天凌晨2點進行"
 "清理。這種定期清理機制不僅有助於釋放儲存空間，還能提高資料管理的安全性和整體"
 "性能"
@@ -4144,7 +4144,7 @@ msgstr "推送帳號到資產"
 msgid ""
 "Whenever an account is created or modified and needs pushing to assets, run "
 "this task"
-msgstr "每當建立或修改帳戶並需要推送至資產時，運行此任務。"
+msgstr "每當建立或修改帳戶並需要推送至資產時，執行此任務。"
 
 #: accounts/tasks/push_account.py:130 accounts/tasks/push_account.py:172
 msgid "Change secret accounts to assets"
@@ -4212,7 +4212,7 @@ msgstr "同步密文到 vault"
 msgid ""
 "When clicking 'Sync' in 'System Settings - Features - Account Storage' this "
 "task will be executed"
-msgstr "在系統設定-功能設定-帳號儲存點擊同步時，執行該任務"
+msgstr "在系統設定-功能設定-帳號儲存點選同步時，執行該任務"
 
 #: accounts/tasks/vault.py:321
 msgid "Restore secret from vault"
@@ -4222,7 +4222,7 @@ msgstr "從 Vault 還原密文"
 msgid ""
 "When clicking 'Restore' in 'System Settings - Features - Account Storage' "
 "this task will be executed"
-msgstr "在系統設定-功能設定-帳號儲存點擊還原時，執行該任務"
+msgstr "在系統設定-功能設定-帳號儲存點選還原時，執行該任務"
 
 #: accounts/tasks/verify_account.py:53
 msgid "Verify asset account availability"
@@ -4232,7 +4232,7 @@ msgstr "驗證資產帳號可用性"
 msgid ""
 "When clicking 'Test' in 'Console - Asset details - Accounts' this task will "
 "be executed"
-msgstr "當在控制台-資產詳情-帳號點擊測試時執行該任務"
+msgstr "當在控制台-資產詳情-帳號點選測試時執行該任務"
 
 #: accounts/tasks/verify_account.py:62
 msgid "Verify accounts connectivity"
@@ -4624,7 +4624,7 @@ msgstr "人臉驗證"
 
 #: acls/const.py:13 acls/models/login_asset_acl.py:35
 msgid "Face online"
-msgstr "人臉在線"
+msgstr "人臉線上"
 
 #: acls/const.py:14 acls/models/login_asset_acl.py:37
 msgid "Secret rotation"
@@ -5039,7 +5039,7 @@ msgstr "連線前須審批通過；有效免審期間內無需重複審批。"
 
 #: acls/serializers/login_asset_acl.py:92
 msgid "Send notification"
-msgstr "發送通知"
+msgstr "傳送通知"
 
 #: acls/serializers/login_asset_acl.py:94
 msgid ""
@@ -5064,7 +5064,7 @@ msgstr ""
 #: acls/serializers/login_asset_acl.py:107
 msgctxt "Asset connection ACL"
 msgid "Face online"
-msgstr "人臉在線"
+msgstr "人臉線上"
 
 #: acls/serializers/login_asset_acl.py:109
 msgid ""
@@ -6128,7 +6128,7 @@ msgstr "使用者名稱提示"
 
 #: assets/const/protocol.py:138
 msgid "We will send username when we see this prompt"
-msgstr "當我們看到這個提示時，我們將發送使用者名稱"
+msgstr "當我們看到這個提示時，我們將傳送使用者名稱"
 
 #: assets/const/protocol.py:143
 msgid "Password prompt"
@@ -6136,7 +6136,7 @@ msgstr "密碼提示"
 
 #: assets/const/protocol.py:144
 msgid "We will send password when we see this prompt"
-msgstr "當我們看到這個提示時，我們將發送密碼"
+msgstr "當我們看到這個提示時，我們將傳送密碼"
 
 #: assets/const/protocol.py:149
 msgid "Success prompt"
@@ -7190,7 +7190,7 @@ msgid ""
 "When clicking 'Refresh hardware info' in 'Console - Asset Details - Basic' "
 "this task \n"
 "        will be executed"
-msgstr "當在控制台資產詳情-基本設定點擊更新硬體資訊執行該任務"
+msgstr "當在控制台資產詳情-基本設定點選更新硬體資訊執行該任務"
 
 #: assets/tasks/gather_facts.py:44
 msgid "Update assets hardware info: "
@@ -7208,7 +7208,7 @@ msgstr "測試資產可連接性"
 msgid ""
 "When clicking 'Test Asset Connectivity' in 'Asset Details - Basic Settings' "
 "this task will be executed"
-msgstr "當資產詳情-基本設定點擊測試資產可連接性時，執行該任務"
+msgstr "當資產詳情-基本設定點選測試資產可連接性時，執行該任務"
 
 #: assets/tasks/ping.py:46
 msgid "Test if the assets under the node are connectable "
@@ -7799,7 +7799,7 @@ msgstr "前 10 個 IP"
 
 #: audits/reporting.py:123
 msgid "Filename Top 10"
-msgstr "文件名 Top 10"
+msgstr "檔名 Top 10"
 
 #: audits/reporting.py:128
 msgid "Transfer Time Distribution"
@@ -7962,7 +7962,7 @@ msgstr "建立者"
 
 #: audits/reporting.py:506
 msgid "Run as Policy Distribution"
-msgstr "運行使用者策略分佈"
+msgstr "執行使用者策略分佈"
 
 #: audits/reporting.py:507 ops/models/job.py:247
 msgid "Run as policy"
@@ -8222,11 +8222,11 @@ msgstr "令牌不存在或已過期。"
 #: authentication/api/face.py:183 authentication/api/face.py:224
 #: authentication/services/connection_acl.py:53
 msgid "Online face monitoring context is no longer available"
-msgstr "人臉在線監測已失效，請重新連線。"
+msgstr "人臉線上監測已失效，請重新連線。"
 
 #: authentication/api/face.py:229
 msgid "Face monitoring does not belong to this session"
-msgstr "人臉在線監測與目前工作階段不符。"
+msgstr "人臉線上監測與目前工作階段不符。"
 
 #: authentication/api/face.py:267
 msgid "face codes not matched"
@@ -8299,7 +8299,7 @@ msgid ""
 "No compatible Applet host is available. Upgrade and redeploy an applet host "
 "with Tinker %(minimum)s or later."
 msgstr ""
-"沒有可用的兼容應用主機，請將應用主機的 Tinker 升級到 %(minimum)s 或更高版本並"
+"沒有可用的相容應用主機，請將應用主機的 Tinker 升級到 %(minimum)s 或更高版本並"
 "重新部署。"
 
 #: authentication/api/rdp_login.py:115
@@ -8580,7 +8580,7 @@ msgstr "僅允許本地使用者"
 
 #: authentication/errors/const.py:44
 msgid "No session found, check your cookie"
-msgstr "會話已變更，刷新頁面"
+msgstr "會話已變更，重新整理頁面"
 
 #: authentication/errors/const.py:46
 #, python-brace-format
@@ -8807,7 +8807,7 @@ msgstr "系統已啟用 RADIUS 驗證，無法單獨停用"
 
 #: authentication/mfa/radius_push.py:24 authentication/views/mfa.py:85
 msgid "Use Send push to verify your sign-in."
-msgstr "請點擊「發送推送」驗證本次登入。"
+msgstr "請點選「傳送推送」驗證本次登入。"
 
 #: authentication/mfa/sms.py:9
 msgid "SMS verify code invalid"
@@ -9514,7 +9514,7 @@ msgstr "請輸入連線原因，最多 4096 個字元。"
 
 #: authentication/services/connection_acl.py:284
 msgid "This MFA method does not send a verification code"
-msgstr "此 MFA 方式不發送驗證碼。"
+msgstr "此 MFA 方式不傳送驗證碼。"
 
 #: authentication/services/connection_acl.py:311
 msgid "Connection review was rejected or closed"
@@ -9573,11 +9573,11 @@ msgstr "請使用 Web 終端完成人臉驗證。"
 
 #: authentication/services/connection_token.py:563
 msgid "Online face verification requires Web Terminal"
-msgstr "人臉在線驗證需要使用 Web 終端。"
+msgstr "人臉線上驗證需要使用 Web 終端。"
 
 #: authentication/services/connection_token.py:570
 msgid "Online face monitoring context is required"
-msgstr "缺少人臉在線監測上下文。"
+msgstr "缺少人臉線上監測上下文。"
 
 #: authentication/services/connection_token.py:603
 msgid "No available face feature"
@@ -9654,13 +9654,13 @@ msgstr "執行 RADIUS 推送認證"
 
 #: authentication/tasks.py:120 authentication/tasks.py:126
 msgid "Send credential activity summary"
-msgstr "發送憑據活動摘要"
+msgstr "傳送憑據活動摘要"
 
 #: authentication/tasks.py:121
 msgid ""
 "Send users a summary of credential creation and successful use in the past "
 "24 hours"
-msgstr "向使用者發送過去 24 小時內憑據建立和成功使用情況的摘要"
+msgstr "向使用者傳送過去 24 小時內憑據建立和成功使用情況的摘要"
 
 #: authentication/tasks.py:168
 msgid "No recent credential activity matched this user."
@@ -9853,11 +9853,11 @@ msgstr "如果操作不是您本人，請解綁並且修改密碼"
 msgid ""
 "Please click the link below to reset your password, if not your request, "
 "concern your account security"
-msgstr "請點擊下面連結重設密碼， 如果不是您申請的，請關注帳號安全"
+msgstr "請點選下面連結重設密碼， 如果不是您申請的，請關注帳號安全"
 
 #: authentication/templates/authentication/_msg_reset_password.html:12
 msgid "Click here reset password"
-msgstr "點擊這裡重設密碼"
+msgstr "點選這裡重設密碼"
 
 #: authentication/templates/authentication/_msg_reset_password.html:17
 #: users/templates/users/_msg_user_created.html:20
@@ -9929,7 +9929,7 @@ msgstr "已取消推送請求。"
 
 #: authentication/templates/authentication/_radius_push.html:11
 msgid "Wait before sending another push notification."
-msgstr "請稍後再發送推送通知。"
+msgstr "請稍後再傳送推送通知。"
 
 #: authentication/templates/authentication/_radius_push.html:12
 msgid "Could not verify the push request. Try again."
@@ -9937,7 +9937,7 @@ msgstr "無法驗證推送請求，請重試。"
 
 #: authentication/templates/authentication/_radius_push.html:15
 msgid "Send push"
-msgstr "發送推送"
+msgstr "傳送推送"
 
 #: authentication/templates/authentication/_radius_push.html:18
 #: authentication/templates/authentication/agent_authorize.html:13
@@ -10127,7 +10127,7 @@ msgstr "審批截止時間"
 
 #: authentication/templates/authentication/login_wait_confirm.html:100
 msgid "Refresh"
-msgstr "刷新"
+msgstr "重新整理"
 
 #: authentication/templates/authentication/login_wait_confirm.html:105
 msgid "Copy link"
@@ -10351,7 +10351,7 @@ msgstr "請使用密碼登入，然後綁定企業微信"
 
 #: chat_ai/api/runtime_store.py:39
 msgid "The runtime store request exceeds the 64 MiB record limit."
-msgstr "運行時儲存請求超出了 64 MiB 的記錄大小限制。"
+msgstr "執行時儲存請求超出了 64 MiB 的記錄大小限制。"
 
 #: chat_ai/api/runtime_store.py:58
 #, python-format
@@ -10360,19 +10360,19 @@ msgstr "JSON 解析錯誤 - %(error)s"
 
 #: chat_ai/api/runtime_store.py:62
 msgid "Only a Kael terminal service account may access the runtime store."
-msgstr "只有 Kael 終端服務帳號可以訪問運行時儲存。"
+msgstr "只有 Kael 終端服務帳號可以訪問執行時儲存。"
 
 #: chat_ai/api/runtime_store.py:137
 msgid "Invalid runtime store access key."
-msgstr "無效的運行時儲存訪問密鑰。"
+msgstr "無效的執行時儲存訪問密鑰。"
 
 #: chat_ai/api/runtime_store.py:214
 msgid "Invalid runtime store commit integrity."
-msgstr "運行時儲存提交的完整性校驗無效。"
+msgstr "執行時儲存提交的完整性校驗無效。"
 
 #: chat_ai/api/runtime_store.py:268
 msgid "The runtime store revision has changed."
-msgstr "運行時儲存的版本已變更。"
+msgstr "執行時儲存的版本已變更。"
 
 #: chat_ai/apps.py:7 rbac/tree.py:44 settings/serializers/feature.py:367
 #: settings/serializers/feature.py:370
@@ -10429,15 +10429,15 @@ msgstr "可使用 Chat AI"
 
 #: chat_ai/models.py:22
 msgid "Chat AI runtime store"
-msgstr "AI 聊天運行時儲存"
+msgstr "AI 聊天執行時儲存"
 
 #: chat_ai/models.py:30
 msgid "Runtime store"
-msgstr "運行時儲存"
+msgstr "執行時儲存"
 
 #: chat_ai/models.py:53
 msgid "Chat AI runtime store record"
-msgstr "AI 聊天運行時儲存記錄"
+msgstr "AI 聊天執行時儲存記錄"
 
 #: chat_ai/models.py:75
 msgid "Chat AI conversation audit"
@@ -10946,7 +10946,7 @@ msgstr "自訂簡訊文件無效"
 
 #: common/sdk/sms/custom_file.py:48
 msgid "Custom file SMS sending failed"
-msgstr "自訂文件簡訊發送失敗"
+msgstr "自訂文件簡訊傳送失敗"
 
 #: common/sdk/sms/endpoint.py:17
 msgid "Alibaba cloud"
@@ -10978,7 +10978,7 @@ msgstr "簡訊驗證碼簽名或模板無效"
 
 #: common/sdk/sms/exceptions.py:8
 msgid "The verification code has expired. Please resend it"
-msgstr "驗證碼已過期，請重新發送"
+msgstr "驗證碼已過期，請重新傳送"
 
 #: common/sdk/sms/exceptions.py:13
 msgid "The verification code is incorrect"
@@ -10986,7 +10986,7 @@ msgstr "驗證碼錯誤"
 
 #: common/sdk/sms/exceptions.py:18
 msgid "Please wait {} seconds before sending"
-msgstr "請在 {} 秒後發送"
+msgstr "請在 {} 秒後傳送"
 
 #: common/serializers/common.py:127
 msgid "Children"
@@ -10998,7 +10998,7 @@ msgstr "文件"
 
 #: common/serializers/fields.py:50
 msgid "This field could not be decrypted. Please reload the page and try again"
-msgstr "無法解密此欄位，請刷新頁面後重試"
+msgstr "無法解密此欄位，請重新整理頁面後重試"
 
 #: common/serializers/fields.py:162 settings/serializers/auth/sms.py:131
 msgid "Invalid data type"
@@ -11044,11 +11044,11 @@ msgstr "發件郵件"
 
 #: common/tasks.py:87
 msgid "This task will be executed when sending email notifications"
-msgstr "發送郵件訊息時執行該任務"
+msgstr "傳送郵件訊息時執行該任務"
 
 #: common/tasks.py:107
 msgid "Send email attachment"
-msgstr "發送郵件附件"
+msgstr "傳送郵件附件"
 
 #: common/tasks.py:110
 msgid ""
@@ -11056,7 +11056,7 @@ msgid ""
 "attachments, \n"
 "        this task needs to be executed for sending emails and handling "
 "attachments"
-msgstr "當帳號改密，帳號備份產生附件時，需對發送郵件及附件執行該任務"
+msgstr "當帳號改密，帳號備份產生附件時，需對傳送郵件及附件執行該任務"
 
 #: common/tasks.py:133
 msgid "Upload account backup to external storage"
@@ -11086,18 +11086,18 @@ msgid ""
 "When resetting a password, forgetting a password, or verifying MFA, this "
 "task needs to \n"
 "        be executed to send SMS messages"
-msgstr "當重置密碼、忘記密碼、驗證mfa時，需要發送簡訊，執行該任務"
+msgstr "當重設密碼、忘記密碼、驗證mfa時，需要傳送簡訊，執行該任務"
 
 #: common/utils/verify_code.py:52
 msgid "Send verify code email"
-msgstr "發送驗證碼郵件"
+msgstr "傳送驗證碼郵件"
 
 #: common/utils/verify_code.py:56
 msgid ""
 "When resetting a password, forgetting a password, or verifying MFA, this "
 "task needs to\n"
 "        be executed to send verification code emails"
-msgstr "在重置密碼、忘記密碼或驗證 MFA 時，執行此任務發送驗證碼郵件。"
+msgstr "在重設密碼、忘記密碼或驗證 MFA 時，執行此任務傳送驗證碼郵件。"
 
 #: common/validators.py:18
 msgid "Special char not allowed"
@@ -11172,7 +11172,7 @@ msgstr ""
 
 #: jumpserver/views/other.py:57
 msgid "Websocket server run on port: {}, you should proxy it on nginx"
-msgstr "Websocket 服務運行在埠: {}, 請檢查nginx是否代理是否設定"
+msgstr "Websocket 服務執行在埠: {}, 請檢查nginx是否代理是否設定"
 
 #: jumpserver/views/other.py:71
 msgid ""
@@ -11268,7 +11268,7 @@ msgid ""
 "This task needs to be executed for sending internal messages for system "
 "alerts, \n"
 "        work orders, and other notifications"
-msgstr "系統某些告警、工單等需要發送站內信時執行該任務"
+msgstr "系統某些告警、工單等需要傳送站內信時執行該任務"
 
 #: notifications/notifications.py:57
 msgid "No notification channels are configured."
@@ -11316,7 +11316,7 @@ msgstr "使用者變數的預留位置格式不正確"
 #: notifications/serializers/notifications.py:114
 #: settings/serializers/msg.py:308 terminal/const.py:136
 msgid "Read only"
-msgstr "只讀"
+msgstr "唯讀"
 
 #: notifications/serializers/notifications.py:122
 #: notifications/template_preview.py:20
@@ -11704,11 +11704,11 @@ msgstr "開始日期"
 
 #: ops/mixin.py:45 ops/mixin.py:179
 msgid "Datetime when the schedule should begin triggering the task to run"
-msgstr "計劃應開始觸發任務運行的日期時間"
+msgstr "計劃應開始觸發任務執行的日期時間"
 
 #: ops/mixin.py:49 ops/models/base.py:22 ops/serializers/job.py:19
 msgid "Date last run"
-msgstr "最後運行日期"
+msgstr "最後執行日期"
 
 #: ops/mixin.py:183
 msgid "Run period"
@@ -11973,7 +11973,7 @@ msgstr "選項格式無效：%(error)s"
 
 #: ops/tasks.py:56
 msgid "Run ansible task"
-msgstr "運行 Ansible 任務"
+msgstr "執行 Ansible 任務"
 
 #: ops/tasks.py:59
 msgid ""
@@ -12283,7 +12283,7 @@ msgstr "資產授權數量"
 
 #: orgs/tasks.py:10
 msgid "Refresh organization cache"
-msgstr "刷新組織快取"
+msgstr "更新組織快取"
 
 #: perms/apps.py:9
 msgid "App Permissions"
@@ -12376,7 +12376,7 @@ msgstr "到期前通知時間"
 
 #: perms/models/asset_permission.py:89
 msgid "Expiration-soon notice sent time"
-msgstr "到期前通知發送時間"
+msgstr "到期前通知傳送時間"
 
 #: perms/models/asset_permission.py:98 tickets/plugins/apply_asset/plugin.py:51
 msgid "Asset permission"
@@ -12467,7 +12467,7 @@ msgstr "此列表不能為空。"
 
 #: perms/tasks.py:32 perms/tasks.py:44
 msgid "Send asset permission expired notification"
-msgstr "發送資產權限過期通知"
+msgstr "傳送資產權限過期通知"
 
 #: perms/tasks.py:34
 msgid ""
@@ -12479,7 +12479,7 @@ msgid ""
 "authorization\n"
 "        will expire in a few days"
 msgstr ""
-"每天上午10點檢查，對資產授權即將過期的所關聯的使用者及該組織管理員提前發送訊息"
+"每天上午10點檢查，對資產授權即將過期的所關聯的使用者及該組織管理員提前傳送訊息"
 "通知，提示資產還有幾天即將過期"
 
 #: perms/tasks.py:70
@@ -12507,13 +12507,13 @@ msgstr "未提交提醒：沒有接收人或訊息提交失敗。"
 
 #: perms/tasks.py:159 perms/tasks.py:167
 msgid "Send asset permission expiration-soon notification"
-msgstr "發送資產授權即將到期通知"
+msgstr "傳送資產授權即將到期通知"
 
 #: perms/tasks.py:161
 msgid ""
 "Check due asset permission expiration-soon notices every minute and enqueue "
 "notifications"
-msgstr "每分鐘檢查需要發送的資產授權到期提醒，並將通知加入隊列"
+msgstr "每分鐘檢查需要傳送的資產授權到期提醒，並將通知加入隊列"
 
 #: perms/tasks.py:173 tickets/plugins/file_transfer/execution.py:214
 #: tickets/tasks.py:33 tickets/tasks.py:59
@@ -12783,7 +12783,7 @@ msgstr "控制台"
 
 #: rbac/tree.py:27
 msgid "Pam view"
-msgstr "特權訪問管理視圖"
+msgstr "特權訪問管理檢視"
 
 #: rbac/tree.py:28
 msgid "Workbench view"
@@ -14299,7 +14299,7 @@ msgstr "測試成功"
 
 #: settings/api/email.py:89
 msgid "Test mail sent to {}, please check"
-msgstr "郵件已經發送{}, 請檢查"
+msgstr "郵件已經傳送{}, 請檢查"
 
 #: settings/api/email.py:118
 msgid "Test smtp setting"
@@ -14348,7 +14348,7 @@ msgstr "取得 LDAP 使用者失敗，請稍後重試或聯繫管理員。"
 #: settings/api/ldap.py:58
 msgid ""
 "Users are not synchronized, please click the user synchronization button"
-msgstr "使用者未同步，請點擊同步使用者按鈕"
+msgstr "使用者未同步，請點選同步使用者按鈕"
 
 #: settings/api/settings.py:149
 msgid "Invalid settings category."
@@ -14441,7 +14441,7 @@ msgstr "定期清理"
 
 #: settings/models.py:196
 msgid "Can change interface setting"
-msgstr "界面設定"
+msgstr "介面設定"
 
 #: settings/models.py:197
 msgid "Can change license setting"
@@ -15101,7 +15101,7 @@ msgstr "驗證碼長度"
 
 #: settings/serializers/auth/sms.py:31
 msgid "Length of the sent verification code"
-msgstr "發送的驗證碼長度"
+msgstr "傳送的驗證碼長度"
 
 #: settings/serializers/auth/sms.py:36 settings/serializers/auth/sms.py:59
 #: settings/serializers/auth/sms.py:67 settings/serializers/auth/sms.py:76
@@ -15213,7 +15213,7 @@ msgstr "UKey 預設的使用者 PIN 碼"
 
 #: settings/serializers/auth/ukey.py:26
 msgid "UKey default user PIN used for administrator reset"
-msgstr "管理員重置時使用的預設使用者 PIN 碼"
+msgstr "管理員重設時使用的預設使用者 PIN 碼"
 
 #: settings/serializers/auth/ukey.py:30
 msgid "Enrollment"
@@ -15316,7 +15316,7 @@ msgstr "文件連結"
 #: settings/serializers/basic.py:32
 msgid ""
 "Document URL refers to the address in the top navigation bar Help - Document"
-msgstr "頂部導覽列中「幫助 → 文檔」的連結位址"
+msgstr "頂部導覽列中「幫助 → 文件」的連結位址"
 
 #: settings/serializers/basic.py:35
 msgid "Support URL"
@@ -15409,7 +15409,7 @@ msgstr ""
 
 #: settings/serializers/cleaning.py:70
 msgid "Audit report send record retention days"
-msgstr "審計報告發送記錄保留天數"
+msgstr "審計報告傳送記錄保留天數"
 
 #: settings/serializers/feature.py:30
 #, python-format
@@ -15419,7 +15419,7 @@ msgid ""
 "Settings > Feature Settings > Job Center. Configure the executor address and "
 "SSH credentials before enabling isolation."
 msgstr ""
-"通過 SSH 在常駐容器（%(image)s）中運行 Ansible 作業。如需在本地運行，請前往"
+"通過 SSH 在常駐容器（%(image)s）中執行 Ansible 作業。如需在本地執行，請前往"
 "「系統設定 > 功能設定 > 作業中心」，關閉「Ansible Docker 隔離」。啟用隔離前，"
 "請設定執行器地址和 SSH 憑據。"
 
@@ -15550,7 +15550,7 @@ msgstr "地址"
 
 #: settings/serializers/feature.py:384
 msgid "OpenAI-compatible API base URL, usually ending in /v1."
-msgstr "兼容 OpenAI 的 API 基礎地址，通常以 /v1 結尾。"
+msgstr "相容 OpenAI 的 API 基礎地址，通常以 /v1 結尾。"
 
 #: settings/serializers/feature.py:387 templates/_header_bar.html:104
 msgid "API Key"
@@ -15911,7 +15911,7 @@ msgstr "隱式 TLS 和 STARTTLS 不能同時啟用"
 msgid ""
 "Tips: When creating a user, send the subject of the email (eg:Create account "
 "successfully)"
-msgstr "提示: 建立使用者時，發送設定密碼郵件的主題 (例如: 建立使用者成功)"
+msgstr "提示: 建立使用者時，傳送設定密碼郵件的主題 (例如: 建立使用者成功)"
 
 #: settings/serializers/msg.py:292
 msgid "Honorific"
@@ -15919,7 +15919,7 @@ msgstr "郵件問候語"
 
 #: settings/serializers/msg.py:293
 msgid "Tips: When creating a user, send the honorific of the email (eg:Hello)"
-msgstr "提示: 建立使用者時，發送設定密碼郵件的敬語 (例如: 你好)"
+msgstr "提示: 建立使用者時，傳送設定密碼郵件的敬語 (例如: 你好)"
 
 #: settings/serializers/msg.py:299
 #, python-brace-format
@@ -15927,7 +15927,7 @@ msgid ""
 "Tips: When creating a user, send the content of the email, support "
 "{username} {name} {email} label"
 msgstr ""
-"提示: 建立使用者時，發送設定密碼郵件的內容, 支援 {username} {name} {email} 標籤"
+"提示: 建立使用者時，傳送設定密碼郵件的內容, 支援 {username} {name} {email} 標籤"
 
 #: settings/serializers/msg.py:303
 msgid "Tips: Email signature (eg:jumpserver)"
@@ -16157,7 +16157,7 @@ msgid ""
 "city. If the account is logged in from a common login city, the system sends "
 "a remote login reminder"
 msgstr ""
-"根據登入 IP 是否所屬常用登入城市進行判斷，若帳號在非常用城市登入，會發送異地"
+"根據登入 IP 是否所屬常用登入城市進行判斷，若帳號在非常用城市登入，會傳送異地"
 "登入提醒"
 
 #: settings/serializers/security.py:196
@@ -16280,7 +16280,7 @@ msgstr "本次登入的所有控制台和 Web 終端頁面都關閉後，系統�
 
 #: settings/serializers/security.py:304
 msgid "Allow users to view asset session information"
-msgstr "允許使用者查看資產在線會話資訊"
+msgstr "允許使用者查看資產線上會話資訊"
 
 #: settings/serializers/security.py:306
 msgid ""
@@ -16402,7 +16402,7 @@ msgid ""
 "endpoint<br/>If enabled, the Luna page will display the DB client launch "
 "method when connecting to assets"
 msgstr ""
-"* 您可以在服務端點中單獨配置服務地址和端口<br/>如果啟用，Luna 界面將在連接資"
+"* 您可以在服務端點中單獨配置服務地址和端口<br/>如果啟用，Luna 介面將在連接資"
 "產時顯示 DB 客戶端啟動方法"
 
 #: settings/serializers/terminal.py:63
@@ -16411,7 +16411,7 @@ msgid ""
 "endpoint<br/>If enabled, the Luna page will display the download rdp file "
 "button and RDP Client launch method when connecting to assets"
 msgstr ""
-"* 您可以在服務端點中單獨配置服務地址和端口<br/>如果啟用，Luna 界面將在連接資"
+"* 您可以在服務端點中單獨配置服務地址和端口<br/>如果啟用，Luna 介面將在連接資"
 "產時顯示下載 rdp 文件按鈕和 RDP 客戶端啟動方法"
 
 #: settings/serializers/terminal.py:70
@@ -16423,7 +16423,7 @@ msgid ""
 "* Allow connecting to the KoKo component via SSH client<br/>If enabled, the "
 "Luna page will display the SSH client launch method when connecting to assets"
 msgstr ""
-"* 允許透過 SSH 客戶端連接到 KoKo 元件<br/>如果啟用，則在連接到資產時，Luna 界"
+"* 允許透過 SSH 客戶端連接到 KoKo 元件<br/>如果啟用，則在連接到資產時，Luna 介"
 "面將顯示 SSH 客戶端啟動方法"
 
 #: settings/serializers/tool.py:10
@@ -16748,7 +16748,7 @@ msgid ""
 "Your password has expired, please click <a "
 "href=\"%(user_password_update_url)s\"> this link </a> update password."
 msgstr ""
-"您的密碼已過期，請點擊 <a href=\"%(user_password_update_url)s\"> 連結 </a> 更"
+"您的密碼已過期，請點選 <a href=\"%(user_password_update_url)s\"> 連結 </a> 更"
 "新密碼"
 
 #: templates/_message.html:26
@@ -16760,7 +16760,7 @@ msgstr "您的密碼將於"
 msgid ""
 "please click <a href=\"%(user_password_update_url)s\"> this link </a> to "
 "update your password."
-msgstr "請點擊 <a href=\"%(user_password_update_url)s\"> 連結 </a> 更新密碼"
+msgstr "請點選 <a href=\"%(user_password_update_url)s\"> 連結 </a> 更新密碼"
 
 #: templates/_message.html:37
 #, python-format
@@ -16768,7 +16768,7 @@ msgid ""
 "Your information was incomplete. Please click <a "
 "href=\"%(first_login_url)s\"> this link </a>to complete your information."
 msgstr ""
-"您的資訊不完整，請點擊 <a href=\"%(first_login_url)s\"> 連結 </a> 補充完整"
+"您的資訊不完整，請點選 <a href=\"%(first_login_url)s\"> 連結 </a> 補充完整"
 
 #: templates/_message.html:48
 #, python-format
@@ -16776,12 +16776,12 @@ msgid ""
 "Your ssh public key not set or expired. Please click <a "
 "href=\"%(user_pubkey_update)s\"> this link </a>to update"
 msgstr ""
-"您的SSH金鑰尚未設定或已失效，請點擊 <a href=\"%(user_pubkey_update)s\"> 連結 "
+"您的SSH金鑰尚未設定或已失效，請點選 <a href=\"%(user_pubkey_update)s\"> 連結 "
 "</a> 更新"
 
 #: templates/_mfa_login_field.html:26
 msgid "Continue to send a push notification."
-msgstr "繼續發送推送通知。"
+msgstr "繼續傳送推送通知。"
 
 #: templates/_mfa_login_field.html:29
 #: users/templates/users/user_otp_check_password.html:6
@@ -16791,7 +16791,7 @@ msgstr "啟用 MFA(OTP)"
 #: templates/_mfa_login_field.html:39
 #: users/templates/users/forgot_password.html:101
 msgid "Send"
-msgstr "發送"
+msgstr "傳送"
 
 #: templates/_mfa_login_field.html:153
 #: users/templates/users/forgot_password.html:176
@@ -16801,7 +16801,7 @@ msgstr "等待："
 #: templates/_mfa_login_field.html:163 terminal/agent_views.py:154
 #: users/templates/users/forgot_password.html:192
 msgid "The verification code has been sent"
-msgstr "驗證碼已發送"
+msgstr "驗證碼已傳送"
 
 #: templates/_without_nav_base.html:75 templates/_without_nav_base.html:81
 msgid "Home page"
@@ -16886,7 +16886,7 @@ msgstr "需要處理"
 
 #: terminal/api/applet/host.py:79
 msgid "Windows runtime accounts are managed locally by Tinker."
-msgstr "Windows 運行帳號由 Tinker 在本地管理。"
+msgstr "Windows 執行帳號由 Tinker 在本地管理。"
 
 #: terminal/api/applet/host.py:120
 msgid "This builtin applet is retired and cannot be published again."
@@ -16958,7 +16958,7 @@ msgstr "負載"
 
 #: terminal/api/component/terminal.py:76
 msgid "Have online sessions"
-msgstr "有在線會話"
+msgstr "有線上會話"
 
 #: terminal/api/session/session.py:57
 #, python-format
@@ -17008,7 +17008,7 @@ msgstr "請等待當前部署完成後再刪除應用提供者"
 
 #: terminal/api/virtualapp/provider.py:182
 msgid "A deployment is already pending or running for this provider"
-msgstr "此應用提供者已有等待中或運行中的部署任務"
+msgstr "此應用提供者已有等待中或執行中的部署任務"
 
 #: terminal/api/virtualapp/virtualapp.py:115
 msgid "Image architecture is required"
@@ -17247,7 +17247,7 @@ msgstr "排隊中"
 #: terminal/const.py:115
 msgctxt "Agent status"
 msgid "Running"
-msgstr "運行中"
+msgstr "執行中"
 
 #: terminal/const.py:116
 msgctxt "Agent status"
@@ -17539,7 +17539,7 @@ msgstr "端點規則"
 
 #: terminal/models/component/status.py:15
 msgid "Session Online"
-msgstr "在線會話"
+msgstr "線上會話"
 
 #: terminal/models/component/status.py:16
 msgid "CPU Load"
@@ -17563,7 +17563,7 @@ msgstr "執行緒數"
 
 #: terminal/models/component/status.py:21
 msgid "Boot Time"
-msgstr "運行時間"
+msgstr "運作時間"
 
 #: terminal/models/component/storage.py:144
 #: terminal/models/component/terminal.py:93
@@ -17971,7 +17971,7 @@ msgstr "連線 Token 與目前工作階段不符。"
 
 #: terminal/serializers/session.py:224
 msgid "No asset or invalid asset"
-msgstr "沒有資產或資產未激活"
+msgstr "沒有資產或資產未啟用"
 
 #: terminal/serializers/session.py:268
 msgid "Agent terminal handoff is no longer available."
@@ -18328,14 +18328,14 @@ msgstr "將會話重播部分文件上傳到外部儲存"
 
 #: terminal/tasks.py:153
 msgid "Run applet host deployment"
-msgstr "運行應用機部署"
+msgstr "執行應用機部署"
 
 #: terminal/tasks.py:156
 msgid ""
 "When deploying from the remote application publisher details page, and the "
 "'Deploy' \n"
 "        button is clicked, this task will be executed"
-msgstr "發布機部署，點擊部署時，執行該任務"
+msgstr "發布機部署，點選部署時，執行該任務"
 
 #: terminal/tasks.py:167
 msgid "Run app provider deployment"
@@ -18379,18 +18379,18 @@ msgid ""
 "When the 'Deploy' button is clicked in the 'Remote Application' section of "
 "the remote \n"
 "        application publisher details page, this task will be executed"
-msgstr "當遠程應用發布機詳情-遠程應用，點擊部署時，執行該任務"
+msgstr "當遠程應用發布機詳情-遠程應用，點選部署時，執行該任務"
 
 #: terminal/tasks.py:255
 msgid "Uninstall applet"
-msgstr "卸載應用"
+msgstr "解除安裝應用"
 
 #: terminal/tasks.py:258
 msgid ""
 "When the 'Uninstall' button is clicked in the 'Remote Application' section "
 "of the \n"
 "        remote application publisher details page, this task will be executed"
-msgstr "當遠程應用發布機詳情-遠程應用，點擊卸載時，執行該任務"
+msgstr "當遠程應用發布機詳情-遠程應用，點選解除安裝時，執行該任務"
 
 #: terminal/tasks.py:267 terminal/tasks.py:277
 msgid "Check command replay storage connectivity"
@@ -18405,7 +18405,7 @@ msgid ""
 "        in 'System Settings - Notifications - Subscription - Storage - "
 "Connectivity'"
 msgstr ""
-"每天淩晨0點檢查命令及錄像外部儲存是否可連接，如不可連接則發送給：系統設定-通"
+"每天淩晨0點檢查命令及錄像外部儲存是否可連接，如不可連接則傳送給：系統設定-通"
 "知設定-訊息訂閱-命令及錄像儲存設定的接收人"
 
 #: terminal/tasks.py:294
@@ -18496,7 +18496,7 @@ msgstr "繼續連接"
 msgid ""
 "Waiting for connection approval or preparation. This page refreshes "
 "automatically."
-msgstr "正在等待連接審批或帳號準備，頁面會自動刷新。"
+msgstr "正在等待連接審批或帳號準備，頁面會自動重新整理。"
 
 #: terminal/templates/terminal/agent_session.html:51
 msgid "Continue"
@@ -18504,7 +18504,7 @@ msgstr "繼續"
 
 #: terminal/templates/terminal/agent_session.html:52
 msgid "Send verification code"
-msgstr "發送驗證碼"
+msgstr "傳送驗證碼"
 
 #: terminal/templates/terminal/agent_session.html:71
 msgid "Open approval ticket"
@@ -18512,7 +18512,7 @@ msgstr "查看審批工單"
 
 #: terminal/templates/terminal/agent_session.html:75
 msgid "Refresh authorization"
-msgstr "刷新授權"
+msgstr "更新授權"
 
 #: terminal/templates/terminal/agent_session.html:75
 msgid "Cancel this terminal connection"
@@ -19208,15 +19208,15 @@ msgstr "命令會話對應的資產已不存在。"
 #: tickets/plugins/command_confirm/plugin.py:39
 #: tickets/serializers/ticket/ticket.py:61
 msgid "Run user"
-msgstr "運行的使用者"
+msgstr "執行的使用者"
 
 #: tickets/plugins/command_confirm/plugin.py:41
 msgid "Run asset"
-msgstr "運行的資產"
+msgstr "執行的資產"
 
 #: tickets/plugins/command_confirm/plugin.py:45
 msgid "Run command"
-msgstr "運行的命令"
+msgstr "執行的命令"
 
 #: tickets/plugins/command_confirm/plugin.py:49
 #: tickets/serializers/ticket/ticket.py:63
@@ -19398,7 +19398,7 @@ msgstr "請上傳屬於此組織的有效文件。"
 
 #: tickets/plugins/file_transfer/serializer.py:58
 msgid "Duplicate file names are not allowed."
-msgstr "文件名不能重複。"
+msgstr "檔名不能重複。"
 
 #: tickets/plugins/file_transfer/serializer.py:61
 msgid "Provide exact file paths for download."
@@ -19414,7 +19414,7 @@ msgstr "文件超出傳輸大小限制。"
 
 #: tickets/plugins/file_transfer/storage.py:48
 msgid "Invalid file name or file exceeds the transfer size limit."
-msgstr "文件名無效，或文件超出傳輸大小限制。"
+msgstr "檔名無效，或文件超出傳輸大小限制。"
 
 #: tickets/plugins/file_transfer/storage.py:54
 msgid ""
@@ -19423,7 +19423,7 @@ msgstr "保留的工單文件過多，請等待過期文件清理後重試。"
 
 #: tickets/plugins/file_transfer/storage.py:85
 msgid "Files are missing, already submitted, or have duplicate names."
-msgstr "文件不存在、已提交，或文件名重複。"
+msgstr "文件不存在、已提交，或檔名重複。"
 
 #: tickets/plugins/file_transfer/storage.py:88
 msgid "The uploaded file is no longer available."
@@ -19687,11 +19687,11 @@ msgstr "請選擇適用於此組織和工單類型、已發布且已啟用的審
 msgid ""
 "This workflow is archived and cannot be edited or published. Refresh the "
 "page to view it."
-msgstr "流程已歸檔，無法修改或發布，請刷新頁面查看。"
+msgstr "流程已歸檔，無法修改或發布，請重新整理頁面查看。"
 
 #: tickets/serializers/workflow.py:48 tickets/workflow/publication.py:53
 msgid "A newer version was published. Reload before publishing."
-msgstr "已有更新的版本發布，請刷新後再發布。"
+msgstr "已有更新的版本發布，請重新整理後再發布。"
 
 #: tickets/serializers/workflow.py:50
 msgid "A published workflow cannot change ticket type."
@@ -19788,7 +19788,7 @@ msgstr "工單不存在，或者工單流程已經結束，或者此連結已經
 
 #: tickets/views/approve.py:81
 msgid "Click the button below to approve or reject"
-msgstr "點擊下方按鈕同意或者拒絕"
+msgstr "點選下方按鈕同意或者拒絕"
 
 #: tickets/views/approve.py:91
 msgid "After successful authentication, this ticket can be approved directly"
@@ -20175,7 +20175,7 @@ msgstr "只有未包含舊版審批步驟的新工單可以啟動流程。"
 
 #: tickets/workflow/engine.py:72
 msgid "Archived workflows are read-only."
-msgstr "已歸檔的流程為只讀。"
+msgstr "已歸檔的流程為唯讀。"
 
 #: tickets/workflow/engine.py:77 tickets/workflow/engine.py:80
 msgid "Select an enabled workflow with a published version."
@@ -20239,7 +20239,7 @@ msgstr "審批流程狀態已變更，或尚未超過審批截止時間。"
 
 #: tickets/workflow/errors.py:7
 msgid "The workflow state has changed. Refresh before trying again."
-msgstr "流程狀態已變更，請刷新後重試。"
+msgstr "流程狀態已變更，請重新整理後重試。"
 
 #: tickets/workflow/publication.py:25
 msgid "ACL reviewers are only available for ACL approval workflows."
@@ -20301,7 +20301,7 @@ msgstr "調整資源需要此組織內的資產和帳號查詢權限。"
 
 #: tickets/workflow/resources.py:138
 msgid "The request was adjusted. Refresh and review the current resources."
-msgstr "申請已調整，請刷新並確認當前資源。"
+msgstr "申請已調整，請重新整理並確認當前資源。"
 
 #: tickets/workflow/resources.py:183
 msgid "An adjusted request must pass an approval node before completion."
@@ -20315,7 +20315,7 @@ msgstr "請選擇工單所在組織內已啟用的資產。"
 msgid ""
 "Preference category: lina (management interface), luna (web terminal), koko "
 "(terminal client)."
-msgstr "偏好設定類別：lina（管理界面）、luna（Web 終端）、koko（終端用戶端）。"
+msgstr "偏好設定類別：lina（管理介面）、luna（Web 終端）、koko（終端用戶端）。"
 
 #: users/api/preference.py:130 users/api/preference.py:136
 msgid "Invalid preference fields"
@@ -20368,7 +20368,7 @@ msgstr "組織審計員"
 
 #: users/const.py:18
 msgid "Reset link will be generated and sent to the user"
-msgstr "生成重設密碼連結，透過郵件發送給使用者"
+msgstr "生成重設密碼連結，透過郵件傳送給使用者"
 
 #: users/const.py:19
 msgid "Set password"
@@ -20643,11 +20643,11 @@ msgstr "人臉識別後端不可用。"
 
 #: users/notifications.py:22 users/notifications.py:55
 msgid "Reset password url"
-msgstr "重置密碼網址"
+msgstr "重設密碼網址"
 
 #: users/notifications.py:24 users/notifications.py:57
 msgid "Reset password token"
-msgstr "重置密碼令牌"
+msgstr "重設密碼令牌"
 
 #: users/notifications.py:25 users/notifications.py:58
 msgid "Forget password url"
@@ -20707,7 +20707,7 @@ msgstr "重設 MFA"
 
 #: users/notifications.py:269
 msgid "Reset MFA url"
-msgstr "重置 MFA 網址"
+msgstr "重設 MFA 網址"
 
 #: users/serializers/group.py:73
 msgid "The users field must be an array."
@@ -20938,7 +20938,7 @@ msgid ""
 "every day, \n"
 "        the system cleans up inactive user devices"
 msgstr ""
-"使用網頁登入後，將產生使用者會話在線記錄，每天淩晨2點，清理未在線的使用者設備"
+"使用網頁登入後，將產生使用者會話線上記錄，每天淩晨2點，清理未連線的使用者設備"
 
 #: users/tasks.py:91
 msgid "Check password expired"
@@ -20949,7 +20949,7 @@ msgid ""
 "Check every day at 10 AM whether the passwords of users in the system are "
 "expired, \n"
 "        and send a notification 5 days in advance"
-msgstr "每天上午10點檢查，系統中使用者的密碼是否過期，提前5天發送通知"
+msgstr "每天上午10點檢查，系統中使用者的密碼是否過期，提前5天傳送通知"
 
 #: users/tasks.py:98
 msgid "Checking active local users with unexpired accounts and passwords."
@@ -20999,7 +20999,7 @@ msgid ""
 "Check every day at 2 p.m whether the users in the system are expired, and "
 "send a \n"
 "        notification in advance"
-msgstr "每天下午2點檢查，系統中的使用者是否過期，提前發送通知"
+msgstr "每天下午2點檢查，系統中的使用者是否過期，提前傳送通知"
 
 #: users/tasks.py:158
 #, python-format
@@ -21089,15 +21089,15 @@ msgstr "您的密碼將過期"
 msgid ""
 "For your account security, please click on the link below to update your "
 "password in time"
-msgstr "為了您的帳號安全，請點擊下面的連結及時更新密碼"
+msgstr "為了您的帳號安全，請點選下面的連結及時更新密碼"
 
 #: users/templates/users/_msg_password_expire_reminder.html:11
 msgid "Click here update password"
-msgstr "點擊這裡更新密碼"
+msgstr "點選這裡更新密碼"
 
 #: users/templates/users/_msg_password_expire_reminder.html:15
 msgid "If your password has expired, please click the link below to"
-msgstr "如果你的密碼已過期，請點擊"
+msgstr "如果你的密碼已過期，請點選"
 
 #: users/templates/users/_msg_reset_mfa.html:7
 msgid "Your MFA has been reset by site administrator"
@@ -21106,12 +21106,12 @@ msgstr "你的 MFA 已經被管理員重設"
 #: users/templates/users/_msg_reset_mfa.html:8
 #: users/templates/users/_msg_reset_ssh_key.html:8
 msgid "Please click the link below to set"
-msgstr "請點擊下面連結設定"
+msgstr "請點選下面連結設定"
 
 #: users/templates/users/_msg_reset_mfa.html:11
 #: users/templates/users/_msg_reset_ssh_key.html:11
 msgid "Click here set"
-msgstr "點擊這裡設定"
+msgstr "點選這裡設定"
 
 #: users/templates/users/_msg_reset_ssh_key.html:7
 msgid "Your ssh public key has been reset by site administrator"
@@ -21120,7 +21120,7 @@ msgstr "你的 SSH 金鑰已經被管理員重設"
 #: users/templates/users/_msg_user_created.html:15
 #: users/templates/users/_msg_user_created_legacy.html:15
 msgid "click here to set your password"
-msgstr "點擊這裡設定密碼"
+msgstr "點選這裡設定密碼"
 
 #: users/templates/users/forgot_password.html:46
 msgid "Input your email account, that will send a email to your"
@@ -21129,7 +21129,7 @@ msgstr "輸入電子郵件地址，我們會將驗證碼寄到該信箱。"
 #: users/templates/users/forgot_password.html:49
 msgid ""
 "Enter your mobile number and a verification code will be sent to your phone"
-msgstr "輸入您的手機號碼，驗證碼將發送到您的手機"
+msgstr "輸入您的手機號碼，驗證碼將傳送到您的手機"
 
 #: users/templates/users/forgot_password.html:71
 msgid "Email account"
@@ -21217,7 +21217,7 @@ msgstr "綁定 MFA - 驗證器掃碼"
 msgid ""
 "Use the MFA Authenticator application to scan the following qr code for a 6-"
 "bit verification code"
-msgstr "使用 MFA 驗證器應用掃描以下二維碼，取得6位驗證碼"
+msgstr "使用 MFA 驗證器應用掃描以下 QR 碼，取得6位驗證碼"
 
 #: users/templates/users/user_otp_enable_bind.html:22
 #: users/templates/users/user_verify_mfa.html:27
@@ -21247,7 +21247,7 @@ msgstr "iPhone手機下載"
 msgid ""
 "After installation, click the next step to enter the binding page (if "
 "installed, go to the next step directly)."
-msgstr "安裝完成後點擊下一步進入綁定頁面 (如已安裝，直接進入下一步)"
+msgstr "安裝完成後點選下一步進入綁定頁面 (如已安裝，直接進入下一步)"
 
 #: users/templates/users/user_password_verify.html:8
 #: users/templates/users/user_password_verify.html:9
@@ -21426,7 +21426,7 @@ msgstr "正在進行雲同步，請稍後重試。"
 
 #: xpack/plugins/cloud/api.py:249
 msgid "Selected resources have changed. Refresh and select them again."
-msgstr "所選資源已發生變化，請刷新後重新選擇。"
+msgstr "所選資源已發生變化，請重新整理後重新選擇。"
 
 #: xpack/plugins/cloud/api.py:259
 msgid "Selected assets are still managed by other cloud resources."
@@ -22224,7 +22224,7 @@ msgstr "華南-廣州"
 
 #: xpack/plugins/cloud/providers/huaweicloud.py:51
 msgid "CN South-Guangzhou-InvitationOnly"
-msgstr "華南-廣州-友好用戶環境"
+msgstr "華南-廣州-友好使用者環境"
 
 #: xpack/plugins/cloud/providers/huaweicloud.py:52
 msgid "CN East-Shanghai2"
@@ -22575,7 +22575,7 @@ msgstr "無效的資產 ID"
 #: xpack/plugins/facelive/backend.py:29
 msgid ""
 "Face recognition dependencies are unavailable; run uv sync --group xpack"
-msgstr "人臉識別依賴不可用，請運行 uv sync --group xpack"
+msgstr "人臉識別依賴不可用，請執行 uv sync --group xpack"
 
 #: xpack/plugins/facelive/backend.py:72
 msgid "OpenCV image must be a BGR image"
@@ -22583,7 +22583,7 @@ msgstr "OpenCV 圖像必須為 BGR 格式"
 
 #: xpack/plugins/facelive/backend.py:74 xpack/plugins/facelive/backend.py:111
 msgid "Camera frame resolution is too low"
-msgstr "攝像頭畫面分辨率過低"
+msgstr "攝像頭畫面解析度過低"
 
 #: xpack/plugins/facelive/backend.py:97 xpack/plugins/facelive/backend.py:104
 msgid "Invalid camera frame"
@@ -22704,7 +22704,7 @@ msgstr "此使用者尚未綁定人臉特徵"
 
 #: xpack/plugins/facelive/context.py:78
 msgid "Authentication is required for online face monitoring"
-msgstr "在線人臉監控需要先完成身份認證"
+msgstr "線上人臉監控需要先完成身份認證"
 
 #: xpack/plugins/facelive/context.py:81
 msgid "Face monitor token does not exist or has expired"
@@ -22803,7 +22803,7 @@ msgstr "採集過程中人臉發生變化"
 
 #: xpack/plugins/facelive/sessions.py:152
 msgid "Liveness passed once; online face monitoring is now active"
-msgstr "活體檢測已通過，在線人臉監控已啓用"
+msgstr "活體檢測已通過，線上人臉監控已啓用"
 
 #: xpack/plugins/facelive/sessions.py:216
 #, python-format
@@ -22874,7 +22874,7 @@ msgstr "恢復預設成功！"
 #: xpack/plugins/interface/meta.py:9 xpack/plugins/interface/models.py:49
 #: xpack/plugins/interface/models.py:104
 msgid "Interface settings"
-msgstr "界面設定"
+msgstr "介面設定"
 
 #: xpack/plugins/interface/models.py:26
 msgid "Login title"
@@ -22943,7 +22943,7 @@ msgstr "隱私協議"
 
 #: xpack/plugins/jdmc/api/mail.py:27
 msgid "Mail sent successfully"
-msgstr "郵件發送成功"
+msgstr "郵件傳送成功"
 
 #: xpack/plugins/jdmc/i18n.py:4
 msgid "AuditAdmin"
@@ -23175,7 +23175,7 @@ msgstr "未設定已啟用的 SFTP 主機"
 #: xpack/plugins/jdmc/backup_errors.py
 msgctxt "JDMC backup error"
 msgid "SFTP host key is not trusted; discover the fingerprint and explicitly save it after verification"
-msgstr "SFTP 主機密鑰尚未受信任，請讀取指紋，核對後保存"
+msgstr "SFTP 主機密鑰尚未受信任，請讀取指紋，核對後儲存"
 
 #: xpack/plugins/jdmc/backup_errors.py
 msgctxt "JDMC backup error"
@@ -23340,7 +23340,7 @@ msgstr "無法取得資料庫備份檔案路徑：%(detail)s"
 #, python-format
 msgctxt "JDMC backup error"
 msgid "database export file is unavailable: %(detail)s"
-msgstr "數據庫導出文件不可用：%(detail)s"
+msgstr "資料庫匯出文件不可用：%(detail)s"
 
 #: xpack/plugins/jdmc/backup_errors.py
 #, python-format
@@ -23352,25 +23352,25 @@ msgstr "檢查備份暫存磁盤失敗：%(detail)s"
 #, python-format
 msgctxt "JDMC backup error"
 msgid "failed to create backup staging directory: %(detail)s"
-msgstr "創建備份暫存目錄失敗：%(detail)s"
+msgstr "建立備份暫存目錄失敗：%(detail)s"
 
 #: xpack/plugins/jdmc/backup_errors.py
 #, python-format
 msgctxt "JDMC backup error"
 msgid "failed to secure backup staging directory: %(detail)s"
-msgstr "設置備份暫存目錄權限失敗：%(detail)s"
+msgstr "設定備份暫存目錄權限失敗：%(detail)s"
 
 #: xpack/plugins/jdmc/backup_errors.py
 #, python-format
 msgctxt "JDMC backup error"
 msgid "failed to create backup staging file: %(detail)s"
-msgstr "創建備份暫存文件失敗：%(detail)s"
+msgstr "建立備份暫存文件失敗：%(detail)s"
 
 #: xpack/plugins/jdmc/backup_errors.py
 #, python-format
 msgctxt "JDMC backup error"
 msgid "failed to secure backup staging file: %(detail)s"
-msgstr "設置備份暫存文件權限失敗：%(detail)s"
+msgstr "設定備份暫存文件權限失敗：%(detail)s"
 
 #: xpack/plugins/jdmc/backup_errors.py
 #, python-format
@@ -23430,7 +23430,7 @@ msgstr "SFTP 文件大小校驗失敗：預期 %(expected)s 字節，實際 %(ac
 #, python-format
 msgctxt "JDMC backup error"
 msgid "SFTP host key changed: expected %(expected)s, received %(actual)s; verify the server identity before updating trust"
-msgstr "SFTP 主機密鑰已變更：原指紋為 %(expected)s，新指紋為 %(actual)s；更新信任前請先覈實服務器身份"
+msgstr "SFTP 主機密鑰已變更：原指紋為 %(expected)s，新指紋為 %(actual)s；更新信任前請先覈實伺服器身份"
 
 #: xpack/plugins/jdmc/meta.py:9
 msgid "JDMC"
