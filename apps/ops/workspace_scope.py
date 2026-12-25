@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     'workspace_scope_q', 'has_resource_perm', 'WorkspaceResourcePermission', 'WorkspaceResourceSerializerMixin',
-    'execution_scope_q', 'can_view_execution', 'can_stop_execution', 'get_object_workspace',
+    'joined_scope_q', 'execution_scope_q', 'can_view_execution', 'can_stop_execution', 'get_object_workspace',
 ]
 
 
@@ -129,6 +129,13 @@ class WorkspaceResourceSerializerMixin(serializers.Serializer):
         self.validate_workspace_unique(attrs, workspace, None)
         attrs['workspace'] = workspace
         return attrs
+
+
+def joined_scope_q(user: 'User') -> Q:
+    """Read-only overview of the personal workspace and active teams this user joined."""
+    org_id = None if current_org.is_root() else str(current_org.id)
+    joined = Workspace.objects.joined_by(user, org_id).values('pk')
+    return Q(workspace_id__in=joined) | Q(workspace_id__isnull=True, creator=user)
 
 
 def execution_scope_q(workspace: Workspace, user: 'User') -> Q:

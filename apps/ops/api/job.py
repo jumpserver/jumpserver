@@ -10,6 +10,7 @@ from typing import cast
 from celery.result import AsyncResult
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Exists, OuterRef, QuerySet, Subquery
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils._os import safe_join
@@ -51,7 +52,7 @@ from ops.revisions import UnavailableRevision, publish, resolve_run_revisions, r
 from ops.utils import merge_nodes_and_assets
 from ops.workspace_inventory import WorkspaceInventory, check_workspace_upload_protocols, expand_job_targets
 from ops.workspace_scope import (
-    WorkspaceResourcePermission, can_stop_execution, can_view_execution, execution_scope_q, workspace_scope_q,
+    WorkspaceResourcePermission, can_stop_execution, can_view_execution, execution_scope_q, joined_scope_q, workspace_scope_q,
 )
 from rbac.permissions import RBACPermission
 from workspaces.asset_pool import get_workspace_account_usernames
@@ -119,9 +120,10 @@ class LoginAssetACLCheckMixin:
 class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkModelViewSet):
     perm_model = JobTemplate
     rbac_perms = {
-        **revision_rbac_perms('jobtemplate'),
+        **revision_rbac_perms('jobtemplate'), 'favorite': 'ops.view_jobtemplate',
         'preview_targets': 'ops.view_jobtemplate', 'preview_saved_targets': 'ops.view_jobtemplate',
     }
+    workspace_actions = {**RevisionViewSetMixin.workspace_actions, 'favorite': WorkspaceAction.view}
     permission_classes = (RBACPermission, WorkspaceResourcePermission)
     serializer_class = JobTemplateSerializer
     filterset_class = JobTemplateFilterSet
@@ -148,20 +150,49 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
             return self.permission_denied(request, COMMAND_EXECUTION_DISABLED)
         return super().check_permissions(request)
 
-    def get_queryset(self):
+    def get_queryset(self) -> QuerySet[JobTemplate]:
         queryset = super().get_queryset()
         if getattr(self, 'swagger_fake_view', False):
             return queryset.none()
-        workspace = get_request_workspace(self.request)
-        queryset = queryset \
-            .filter(workspace_scope_q(workspace, cast(User, self.request.user))) \
-            .exclude(type=Types.upload_file) \
-            .prefetch_related('variable_set_links__variable_set', 'credential_links__credential')
-
-        # Job 列表不显示 adhoc, retrieve 要取状态
+        user = cast(User, self.request.user)
+        params = self.request.query_params
+        if self.action == 'list' and params.get('workspace_scope') == 'joined':
+            scope = joined_scope_q(user)
+        else:
+            scope = workspace_scope_q(get_request_workspace(self.request), user)
+        queryset = queryset.filter(scope).exclude(type=Types.upload_file).prefetch_related(
+            'variable_set_links__variable_set', 'credential_links__credential',
+        )
         if self.action != 'retrieve':
-            return queryset.filter(instant=False)
+            queryset = queryset.filter(instant=False)
+        if self.action == 'list':
+            favorites = JobTemplate.objects.filter(pk=OuterRef('pk'), favorited_by=user)
+            queryset = queryset.annotate(is_favorite=Exists(favorites))
+            if params.get('favorites') == '1':
+                queryset = queryset.filter(is_favorite=True)
+            latest = JobExecution.objects.filter(job_template_id=OuterRef('pk')).order_by('-date_created', '-pk')
+            if params.get('recent') == '1':
+                latest = latest.filter(creator=user)
+                queryset = queryset.annotate(
+                    last_used=Subquery(latest.values('date_created')[:1]),
+                ).filter(last_used__isnull=False)
+                self.ordering = ('-last_used', 'pk')
+            queryset = queryset.annotate(last_status=Subquery(latest.values('status')[:1]))
         return queryset
+
+    @action(methods=[POST], detail=True)
+    def favorite(self, request: Request, pk: str | None = None) -> Response:
+        """Change only the caller's preference, even for read-only team members."""
+        job = cast(JobTemplate, self.get_object())
+        value = request.data.get('favorite')
+        if not isinstance(value, bool):
+            raise ValidationError({'favorite': _('Must be a valid boolean.')})
+        user = cast(User, request.user)
+        if value:
+            job.favorited_by.add(user)
+        else:
+            job.favorited_by.remove(user)
+        return Response({'is_favorite': value})
 
     def perform_create(self, serializer):
         run_after_save = serializer.validated_data.pop('run_after_save', False)
@@ -378,12 +409,14 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
             lambda: run_ops_job_execution.apply_async((str(instance.id),), task_id=str(instance.id))
         )
 
-    def get_queryset(self):
+    def get_queryset(self) -> QuerySet[JobExecution]:
         queryset = super().get_queryset()
         if getattr(self, 'swagger_fake_view', False):
             return queryset.none()
-        workspace = get_request_workspace(self.request)
-        return queryset.filter(execution_scope_q(workspace, cast(User, self.request.user)))
+        user = cast(User, self.request.user)
+        if self.action == 'list' and self.request.query_params.get('workspace_scope') == 'joined':
+            return queryset.filter(joined_scope_q(user))
+        return queryset.filter(execution_scope_q(get_request_workspace(self.request), user))
 
     @action(methods=[POST], detail=True, serializer_class=JobExecutionRetrySerializer, url_path='retry')
     def retry(self, request: Request, *args: object, **kwargs: object) -> Response:

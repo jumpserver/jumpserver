@@ -9,7 +9,7 @@ from assets.models import Asset, Node
 from common.serializers import WritableNestedModelSerializer
 from common.serializers.fields import LabeledChoiceField, ReadableHiddenField, ObjectRelatedField
 from ops.mixin import PeriodTaskSerializerMixin
-from ops.const import FieldType, JobHostStatus, JobRetryScope, JobRunAs, JobTrigger, Types
+from ops.const import FieldType, JobHostStatus, JobRetryScope, JobRunAs, JobStatus, JobTrigger, Types
 from ops.credentials import (
     BindingError, check_template_bindings, hidden_in_playbooks, inventory_resources, merge_environment_ids,
     set_template_bindings,
@@ -68,6 +68,9 @@ class JobTemplateSerializer(
     run_after_save = serializers.BooleanField(label=_("Run on save"), default=False, required=False)
     nodes = serializers.ListField(required=False, child=serializers.CharField())
     date_last_run = serializers.DateTimeField(label=_('Date last run'), read_only=True)
+    is_favorite = serializers.BooleanField(read_only=True)
+    last_used = serializers.DateTimeField(read_only=True)
+    last_status = LabeledChoiceField(choices=JobStatus.choices, read_only=True)
     name = serializers.CharField(label=_('Name'), max_length=128, allow_blank=True, required=False)
     assets = serializers.PrimaryKeyRelatedField(label=_('Assets'), queryset=Asset.objects, many=True, required=False)
     nodes = ObjectRelatedField(label=_('Nodes'), queryset=Node.objects, many=True, required=False)
@@ -503,7 +506,7 @@ class JobTemplateSerializer(
     class Meta:
         model = JobTemplate
         read_only_fields = [
-            "id", "date_last_run", "date_created", "periodic_display",
+            "id", "is_favorite", "last_used", "last_status", "date_last_run", "date_created", "periodic_display",
             "date_updated", "average_time_cost", "created_by", "material", "schedule_paused_reason",
             "latest_revision", "has_unpublished_changes",
         ]
@@ -597,7 +600,7 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
 
     class Meta:
         model = JobExecution
-        read_only_fields = ["id", "task_id", "timedelta", "time_cost",
+        read_only_fields = ["id", "workspace_id", "task_id", "timedelta", "time_cost",
                             'is_finished', 'date_start', 'date_finished',
                             'date_created', 'is_success', 'job_type',
                             'summary', 'material', 'creator_display', 'trigger',

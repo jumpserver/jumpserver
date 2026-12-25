@@ -250,6 +250,7 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
         inventory_id: uuid.UUID | None
 
     revision_type = RevisionResourceType.job_template
+    favorited_by = models.ManyToManyField('users.User', related_name='+', editable=False, blank=True)
 
     name = models.CharField(max_length=128, null=True, verbose_name=_('Name'))
     instant = models.BooleanField(default=False)

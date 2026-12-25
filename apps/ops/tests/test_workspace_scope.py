@@ -136,6 +136,73 @@ class JobScopeTests(WorkspaceScopeTestCase):
         data.update(kwargs)
         return data
 
+    def test_joined_scope_is_list_only_and_respects_membership(self) -> None:
+        team = self.make_job(self.alice, self.team, name='team')
+        mine = self.make_job(self.bob, Workspace.objects.get_or_create_personal(self.bob), name='mine')
+        other = self.make_job(self.carol, Workspace.objects.get_or_create_personal(self.carol), name='private')
+        self.make_job(self.bob, None, name='legacy')
+        for job in (team, mine, other):
+            job.create_execution(job.creator)
+        self.use(self.bob, perms=JOB_PERMS)
+        query = {'workspace_scope': 'joined'}
+        rows = self.client.get(self.url, query).data
+        self.assertEqual({row['name'] for row in rows}, {'team', 'mine', 'legacy'})
+        self.assertEqual(self.client.get(self.url, {**query, 'limit': 1}).data['count'], 3)
+        runs = self.client.get(self.executions_url, query).data
+        self.assertEqual({str(row['workspace_id']) for row in runs}, {str(self.team.pk), str(mine.workspace_id)})
+        url = f'{self.url}{team.id}/?workspace_scope=joined'
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.patch(url, {'name': 'no'}, format='json').status_code, 404)
+        self.use(self.carol, perms=JOB_PERMS)
+        self.assertEqual([r['name'] for r in self.client.get(self.url, query).data], ['private'])
+        self.assertEqual(len(self.client.get(self.executions_url, query).data), 1)
+
+    def test_favorites_are_private_and_follow_team_access(self) -> None:
+        team = self.make_job(self.alice, self.team)
+        url = f'{self.url}{team.pk}/favorite/'
+        self.use(self.erin, self.team, ('ops.view_jobtemplate',))
+        for _ in range(2):
+            result = self.client.post(url, {'favorite': True}, format='json')
+            self.assertEqual(result.status_code, 200, result.data)
+        query = {'workspace_scope': 'joined', 'favorites': '1'}
+        self.assertTrue(self.client.get(self.url, query).data[0]['is_favorite'])
+        self.use(self.bob, self.team, JOB_PERMS)
+        self.assertEqual(self.client.get(self.url, query).data, [])
+        self.use(self.erin, self.team, JOB_PERMS)
+        self.client.post(url, {'favorite': False}, format='json')
+        self.assertEqual(self.client.get(self.url, query).data, [])
+        self.client.post(url, {'favorite': True}, format='json')
+        WorkspaceMember.objects.filter(workspace=self.team, user=self.erin).delete()
+        self.use(self.erin, perms=JOB_PERMS)
+        self.assertEqual(self.client.get(self.url, query).data, [])
+        self.assertEqual(self.client.post(url, {'favorite': True}, format='json').status_code, 404)
+
+    def test_recent_jobs_use_my_last_execution_before_pagination(self) -> None:
+        first = self.make_job(self.alice, self.team, name='A')
+        second = self.make_job(self.alice, self.team, name='Z')
+        self.make_job(self.alice, self.team, name='never').create_execution(self.alice)
+        own = first.create_execution(self.bob)
+        JobExecution.objects.filter(pk=own.pk).update(status='failed')
+        second.create_execution(self.bob)
+        second.create_execution(self.bob)
+        first.create_execution(self.alice)
+        self.use(self.bob, perms=JOB_PERMS)
+        rows = self.client.get(self.url, {'workspace_scope': 'joined', 'recent': '1'}).data
+        self.assertEqual([row['name'] for row in rows], ['Z', 'A'])
+        self.assertTrue(all(row['last_used'] for row in rows))
+        self.assertEqual(rows[1]['last_status']['value'], 'failed')
+
+    def test_schedules_filter_all_joined_workspaces(self) -> None:
+        mine = self.make_job(self.bob, Workspace.objects.get_or_create_personal(self.bob), name='mine')
+        team = self.make_job(self.alice, self.team, name='team')
+        self.make_job(self.alice, self.team, name='manual')
+        JobTemplate.objects.filter(pk__in=[team.pk, mine.pk]).update(is_periodic=True)
+        self.use(self.bob, self.team, JOB_PERMS)
+        query = {'workspace_scope': 'joined', 'is_periodic': 'true'}
+        rows = self.client.get(self.url, query).data
+        self.assertEqual({row['name'] for row in rows}, {'mine', 'team'})
+        self.assertEqual([row['name'] for row in self.client.get(self.url, {'is_periodic': 'true'}).data], ['team'])
+
     def test_job_list_filters_execution_source_before_pagination(self) -> None:
         self.use(self.bob, self.team, JOB_PERMS)
         script = Script.objects.create(name='check', module='shell', args='id', creator=self.bob, workspace=self.team)
