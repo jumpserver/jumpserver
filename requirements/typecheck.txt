@@ -25,7 +25,7 @@ pycryptodomex==3.23.0
 pydantic-core==2.46.4
 pyright==1.1.414
 python3-saml==1.16.0
-requests==2.32.4
+requests==2.33.0
 sshpubkeys==3.3.1
 sshtunnel==0.4.0
 websockets==11.0.3
