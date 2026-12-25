@@ -1,0 +1,106 @@
+from django.db import ProgrammingError
+from django.db.backends.base.introspection import TableInfo
+from dmDjango.base import DatabaseWrapper as DamengDatabaseWrapper
+from dmDjango.introspection import DatabaseIntrospection as DamengIntrospection
+from dmDjango.operations import DatabaseOperations as DamengOperations
+
+
+def escape_json_separator(value, expression, connection):
+    # DM can return a literal unit separator inside JSON strings. Restore its
+    # JSON escape before Django decodes the document; never decode twice.
+    return value.replace('\x1f', '\\u001f') if isinstance(value, str) else value
+
+
+class DatabaseOperations(DamengOperations):
+    compiler_module = f'{__package__}.compiler'
+
+    def last_executed_query(self, cursor, sql, params):
+        # Keep the SQL verb visible to query instrumentation without logging
+        # bound values (which can include account credentials).
+        return sql.decode('utf-8', errors='replace') if isinstance(sql, bytes) else str(sql)
+
+    def get_db_converters(self, expression):
+        converters = super().get_db_converters(expression)
+        if expression.output_field.get_internal_type() == 'JSONField':
+            return [*converters, escape_json_separator]
+        return converters
+
+
+class DatabaseIntrospection(DamengIntrospection):
+    def get_table_list(self, cursor):
+        # Avoid dmDjango 3.0.10's correlated dictionary scan (-608 on DM8).
+        # All three catalogs must refer to the active schema, not the login user.
+        owner = self.connection.connection.current_schema
+
+        def names(sql):
+            cursor.execute(sql, [owner])
+            return {row[0] for row in cursor.fetchall()}
+
+        tables = names('SELECT table_name FROM all_tables WHERE owner = %s')
+        views = names('SELECT view_name FROM all_views WHERE owner = %s')
+        views.update(names('SELECT mview_name FROM all_mviews WHERE owner = %s'))
+        return [TableInfo(self.identifier_converter(name), kind)
+                for kind, objects in (('t', tables - views), ('v', views))
+                for name in sorted(objects)]
+
+
+class DatabaseWrapper(DamengDatabaseWrapper):
+    def __init__(self, settings_dict, alias='default'):
+        # dmDjango calls strip() on the port before converting it to int.
+        if isinstance(settings_dict.get('PORT'), int):
+            settings_dict = {**settings_dict, 'PORT': str(settings_dict['PORT'])}
+        super().__init__(settings_dict, alias)
+        # dmDjango constructs concrete ops/features instances in its initializer.
+        self.execute_wrappers.append(self.classify_missing_table)
+        self.ops = DatabaseOperations(self)
+        self.introspection = DatabaseIntrospection(self)
+        self.features.supports_ignore_conflicts = True
+        self.features.supports_update_conflicts = True
+        self.features.supports_update_conflicts_with_target = True
+        # Django may compile lookups before the first cursor opens. dmDjango
+        # refreshes these defaults when it negotiates the connection dialect.
+        dialect = self.features.parse_module
+        self.operators = dialect.operators
+        self.pattern_esc = dialect.pattern_esc
+        self.pattern_ops = dialect.pattern_ops
+
+    def classify_missing_table(self, execute, sql, params, many, context):
+        # Before initial migrations, missing relations must be ProgrammingError.
+        from django.db import DatabaseError
+        try:
+            return execute(sql, params, many, context)
+        except DatabaseError as exc:
+            cause = exc.__cause__
+            if (isinstance(cause, self.Database.DatabaseError) and cause.args
+                    and getattr(cause.args[0], 'code', None) == -2106):
+                raise ProgrammingError(*exc.args) from cause
+            raise
+
+    def get_new_connection(self, conn_params):
+        from contextlib import closing
+        from django.db import OperationalError
+
+        conn = super().get_new_connection(conn_params)
+        if 'ssl_path' not in self.settings_dict['OPTIONS']:
+            return conn
+        # dmPython accepts a certificate path even on plaintext listeners.
+        # Check the running value, not the value pending a server restart.
+        try:
+            with closing(conn.cursor()) as cursor:
+                cursor.execute("SELECT PARA_VALUE FROM SYS.V$DM_INI WHERE PARA_NAME='ENABLE_ENCRYPT'")
+                row = cursor.fetchone()
+                if not row or str(row[0]) != '1':
+                    raise OperationalError('Dameng TLS requires ENABLE_ENCRYPT=1.')
+            return conn
+        except Exception:
+            conn.close()
+            raise
+
+    def get_connection_params(self):
+        params = super().get_connection_params()
+        # dmDjango passes these explicitly from _connect_params(), too.
+        params.pop('ssl_path', None)
+        params.pop('ssl_pwd', None)
+        params.setdefault('local_code', 1)
+        params.setdefault('connection_timeout', 10)
+        return params
