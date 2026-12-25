@@ -8,6 +8,7 @@ from exchangelib import Mailbox, Message, HTMLBody, FileAttachment
 from exchangelib.errors import TransportError
 from urllib3.exceptions import InsecureRequestWarning
 
+BaseProtocol.TIMEOUT = settings.EMAIL_TIMEOUT
 if not settings.VERIFY_EXTERNAL_SSL:
     urllib3.disable_warnings(InsecureRequestWarning)
     BaseProtocol.HTTP_ADAPTER_CLS = NoVerifyHTTPAdapter

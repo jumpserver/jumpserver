@@ -2,13 +2,16 @@
 #
 
 import os
+from typing import Any
+
+from django.conf import settings
 
 from .base import ObjectStorage
 
 
 class AzureStorage(ObjectStorage):
 
-    def __init__(self, config):
+    def __init__(self, config: dict[str, Any]) -> None:
         from azure.storage.blob import BlobServiceClient
 
         self.account_name = config.get("ACCOUNT_NAME", None)
@@ -19,7 +22,10 @@ class AzureStorage(ObjectStorage):
         if self.account_name and self.account_key:
             self.service_client = BlobServiceClient(
                 account_url=f'https://{self.account_name}.blob.{self.endpoint_suffix}',
-                credential={'account_name': self.account_name, 'account_key': self.account_key}
+                credential={'account_name': self.account_name, 'account_key': self.account_key},
+                connection_timeout=settings.OBJECT_STORAGE_CONNECT_TIMEOUT,
+                read_timeout=settings.OBJECT_STORAGE_READ_TIMEOUT,
+                retry_total=settings.OBJECT_STORAGE_MAX_ATTEMPTS - 1,
             )
             self.client = self.service_client.get_container_client(self.container_name)
         else:

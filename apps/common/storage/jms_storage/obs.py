@@ -1,13 +1,16 @@
 # -*- coding: utf-8 -*-
 #
 import os
+from typing import Any
 
+from django.conf import settings
 from obs.client import ObsClient
+
 from .base import ObjectStorage
 
 
 class OBSStorage(ObjectStorage):
-    def __init__(self, config):
+    def __init__(self, config: dict[str, Any]) -> None:
         self.endpoint = config.get("ENDPOINT", None)
         self.bucket = config.get("BUCKET", None)
         self.access_key = config.get("ACCESS_KEY", None)
@@ -17,7 +20,12 @@ class OBSStorage(ObjectStorage):
             proxy_port = os.getenv("proxy_port")
             proxy_username = os.getenv("proxy_username")
             proxy_password = os.getenv("proxy_password")
-            self.obsClient = ObsClient(access_key_id=self.access_key, secret_access_key=self.secret_key, server=self.endpoint, proxy_host=proxy_host, proxy_port=proxy_port, proxy_username=proxy_username, proxy_password=proxy_password)
+            self.obsClient = ObsClient(
+                access_key_id=self.access_key, secret_access_key=self.secret_key, server=self.endpoint,
+                proxy_host=proxy_host, proxy_port=proxy_port, proxy_username=proxy_username,
+                proxy_password=proxy_password, timeout=settings.OBJECT_STORAGE_READ_TIMEOUT,
+                max_retry_count=settings.OBJECT_STORAGE_MAX_ATTEMPTS - 1,
+            )
         else:
             self.obsClient = None
 
