@@ -1,17 +1,32 @@
 # -*- coding: utf-8 -*-
 #
 import os
+from typing import Any
 
 from celery import subtask
 from celery.signals import worker_ready, worker_shutdown
+from django.conf import settings
 from django.core.cache import cache
 from django_celery_beat.models import PeriodicTask
 
 from common.utils import get_logger
 from .decorator import get_after_app_ready_tasks, get_after_app_shutdown_clean_tasks
+from .utils import get_app_ready_cache_key, record_worker_version
 
 logger = get_logger(__file__)
 safe_str = lambda x: x
+
+CELERY_APP_READY_CACHE_TTL = 60
+
+
+def _handles_default_celery_queue(sender: Any) -> bool:
+    if sender is None:
+        return True
+    task_consumer = getattr(sender, 'task_consumer', None)
+    queues = getattr(task_consumer, 'queues', None)
+    if not queues:
+        return True
+    return any(getattr(queue, 'name', None) == 'celery' for queue in queues)
 
 
 @worker_ready.connect
@@ -35,26 +50,50 @@ def start_beat_publisher(**kwargs: object) -> None:
 
 
 @worker_ready.connect
-def on_app_ready(sender=None, headers=None, **kwargs):
-    if not cache.add("CELERY_APP_READY", 1, 10):
+def on_app_ready(sender: Any = None, headers: Any = None, **kwargs: Any) -> None:
+    # Only workers consuming the default 'celery' queue should trigger
+    # cluster-wide startup tasks (ansible/notifications workers must not
+    # consume the per-version debounce token before celery_default is ready).
+    if not _handles_default_celery_queue(sender):
         return
-    tasks = get_after_app_ready_tasks()
-    logger.debug("Work ready signal recv")
-    logger.debug("Start need start task: [{}]".format(", ".join(tasks)))
-    for task in tasks:
-        periodic_task = PeriodicTask.objects.filter(task=task).first()
-        if periodic_task and not periodic_task.enabled:
-            logger.debug("Periodic task [{}] is disabled!".format(task))
-            continue
-        subtask(task).delay()
+    if not record_worker_version():
+        logger.debug('Skip startup tasks on stale worker version: %s', settings.VERSION)
+        return
+    cache_key = get_app_ready_cache_key()
+    if not cache.add(cache_key, 1, CELERY_APP_READY_CACHE_TTL):
+        return
+    try:
+        tasks = get_after_app_ready_tasks()
+        logger.debug("Work ready signal recv")
+        logger.debug("Start need start task: [{}]".format(", ".join(tasks)))
+        for task in tasks:
+            enabled_flags = list(
+                PeriodicTask.objects.filter(task=task).values_list('enabled', flat=True)
+            )
+            if enabled_flags and not any(enabled_flags):
+                logger.debug("Periodic task [{}] is disabled!".format(task))
+                continue
+            subtask(task).delay()
+    except Exception:
+        try:
+            cache.delete(cache_key)
+        except Exception:
+            logger.warning('Failed to clear app ready cache key %s after dispatch error', cache_key, exc_info=True)
+        raise
 
 
 @worker_shutdown.connect
-def after_app_shutdown_periodic_tasks(sender=None, **kwargs):
-    if cache.get("CELERY_APP_SHUTDOWN", 0) == 1:
-        return
-    cache.set("CELERY_APP_SHUTDOWN", 1, 10)
+def after_app_shutdown_periodic_tasks(sender: Any = None, **kwargs: Any) -> None:
+    """Intentionally a no-op for DB cleanup.
+
+    Deleting shared PeriodicTask rows on single-worker shutdown breaks
+    scheduled tasks across the rest of the cluster during scale-down or rolling
+    restarts. Obsolete tasks are cleaned on startup by clean_celery_periodic_tasks.
+    """
     tasks = get_after_app_shutdown_clean_tasks()
     logger.debug("Worker shutdown signal recv")
-    logger.debug("Clean period tasks: [{}]".format(', '.join(tasks)))
-    PeriodicTask.objects.filter(name__in=tasks).delete()
+    if tasks:
+        logger.debug(
+            "Skip cleaning shared periodic tasks on worker shutdown: [%s]",
+            ', '.join(tasks),
+        )

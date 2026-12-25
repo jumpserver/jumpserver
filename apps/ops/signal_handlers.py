@@ -1,3 +1,4 @@
+import hashlib
 import json
 import time
 from typing import Any
@@ -7,6 +8,7 @@ from celery.exceptions import TimeLimitExceeded, WorkerLostError
 from django.conf import settings
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.db.models.signals import pre_save
 from django.db.utils import ProgrammingError
 from django.dispatch import receiver
@@ -18,16 +20,23 @@ from common.db.utils import close_old_connections, get_logger
 from common.local import thread_local
 from common.signals import django_ready
 from common.utils.connection import RedisPubSub
+from common.utils.lock import DistributedLock
 from common.utils.verify_code import VERIFY_CODE_TASKS
 from jumpserver.utils import get_current_request
 from orgs.utils import get_current_org_id, set_current_org
 from .celery import NOTIFICATION_TASKS, app
+from .celery.utils import record_worker_version
 from .models import CeleryTaskExecution, CeleryTask, Job
 
 logger = get_logger(__name__)
 
 # RUNNING is Core's equivalent of Celery's STARTED.
 RUNNABLE_STATES = ('PENDING', 'RECEIVED', 'STARTED', 'RUNNING', 'RETRY')
+SYNC_REGISTERED_TASKS_CACHE_KEY = 'synced_registered_tasks_sig'
+SYNC_REGISTERED_TASKS_CACHE_TTL = 300
+SYNC_REGISTERED_TASKS_LOCK_NAME = 'ops:sync_registered_tasks'
+SYNC_REGISTERED_TASKS_LOCK_EXPIRE = 15
+SYNC_REGISTERED_TASKS_LOCK_TIMEOUT = 15
 
 
 @receiver(pre_save, sender=Job)
@@ -36,24 +45,59 @@ def on_account_pre_create(sender, instance, **kwargs):
     instance.version += 1
 
 
-@receiver(signals.worker_ready)
-def sync_registered_tasks(*args, **kwargs):
-    synced = cache.get('synced_registered_tasks', False)
-    if synced:
+@signals.worker_ready.connect
+def sync_registered_tasks(*args: Any, **kwargs: Any) -> None:
+    celery_task_names = sorted(app.tasks)
+    registered_signature = hashlib.sha256(','.join(celery_task_names).encode()).hexdigest()
+    if cache.get(SYNC_REGISTERED_TASKS_CACHE_KEY) == registered_signature:
         return
-    cache.set('synced_registered_tasks', True, 60)
-    with transaction.atomic():
-        try:
-            db_tasks = CeleryTask.objects.all()
-            celery_task_names = [key for key in app.tasks]
-            db_task_names = db_tasks.values_list('name', flat=True)
 
-            db_tasks.exclude(name__in=celery_task_names).delete()
-            not_in_db_tasks = set(celery_task_names) - set(db_task_names)
-            tasks_to_create = [CeleryTask(name=name) for name in not_in_db_tasks]
-            CeleryTask.objects.bulk_create(tasks_to_create)
-        except ProgrammingError:
-            pass
+    lock = DistributedLock(
+        SYNC_REGISTERED_TASKS_LOCK_NAME,
+        expire=SYNC_REGISTERED_TASKS_LOCK_EXPIRE,
+    )
+    if not lock.acquire(blocking=True, timeout=SYNC_REGISTERED_TASKS_LOCK_TIMEOUT):
+        logger.warning('Skipped syncing registered tasks: timed out waiting for distributed lock.')
+        return
+
+    try:
+        if cache.get(SYNC_REGISTERED_TASKS_CACHE_KEY) == registered_signature:
+            return
+        if not record_worker_version():
+            logger.debug('Skipped syncing registered tasks on stale worker version: %s', settings.VERSION)
+            return
+        with transaction.atomic():
+            CeleryTask.objects.exclude(name__in=celery_task_names).delete()
+
+            existing_rows = list(
+                CeleryTask.objects.order_by(
+                    'name', F('date_last_publish').desc(nulls_last=True), 'id',
+                ).values_list('id', 'name')
+            )
+            seen_names: set[str] = set()
+            duplicate_ids: list[Any] = []
+            for task_id, task_name in existing_rows:
+                if task_name in seen_names:
+                    duplicate_ids.append(task_id)
+                else:
+                    seen_names.add(task_name)
+            if duplicate_ids:
+                CeleryTask.objects.filter(id__in=duplicate_ids).delete()
+
+            not_in_db_tasks = set(celery_task_names) - seen_names
+            if not_in_db_tasks:
+                tasks_to_create = [CeleryTask(name=name) for name in sorted(not_in_db_tasks)]
+                CeleryTask.objects.bulk_create(tasks_to_create, ignore_conflicts=True)
+    except ProgrammingError:
+        return
+    else:
+        cache.set(
+            SYNC_REGISTERED_TASKS_CACHE_KEY,
+            registered_signature,
+            SYNC_REGISTERED_TASKS_CACHE_TTL,
+        )
+    finally:
+        lock.release()
 
 
 @receiver(django_ready)

@@ -1,10 +1,31 @@
 import os
+import time
 from pathlib import Path
 
 from celery.signals import heartbeat_sent, worker_ready, worker_shutdown
 
+from .utils import (
+    WORKER_VERSION_HEARTBEAT_INTERVAL,
+    clear_worker_version_heartbeat,
+    record_worker_version,
+)
 
 _runtime_terminal = None
+_last_worker_version_heartbeat_at = 0.0
+
+
+def _refresh_worker_version_heartbeat() -> None:
+    global _last_worker_version_heartbeat_at
+    now = time.monotonic()
+    if now - _last_worker_version_heartbeat_at < WORKER_VERSION_HEARTBEAT_INTERVAL:
+        return
+    _last_worker_version_heartbeat_at = now
+    try:
+        record_worker_version()
+    except Exception:
+        # The heartbeat is retried on the next tick; never break the worker
+        # event heartbeat because of a cache outage.
+        pass
 
 
 @heartbeat_sent.connect
@@ -12,6 +33,7 @@ def heartbeat(sender, **kwargs):
     worker_name = sender.eventer.hostname.split('@')[0]
     heartbeat_path = Path('/tmp/worker_heartbeat_{}'.format(worker_name))
     heartbeat_path.touch()
+    _refresh_worker_version_heartbeat()
 
 
 @worker_ready.connect
@@ -39,3 +61,8 @@ def worker_shutdown(sender, **kwargs):
     for signal in ['ready', 'heartbeat']:
         path = Path('/tmp/worker_{}_{}'.format(signal, worker_name))
         path.unlink(missing_ok=True)
+    try:
+        clear_worker_version_heartbeat()
+    except Exception:
+        # Expiry of the heartbeat still allows a rollback; shutdown must not fail.
+        pass
