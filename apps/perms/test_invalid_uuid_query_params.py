@@ -77,7 +77,7 @@ class UserPermedAssetsInvalidUUIDQueryParamsTests(TestCase):
             with self.subTest(zone=bad_id):
                 resp = self.client.get('/api/v1/perms/users/self/assets/', {'zone': bad_id})
                 self.assertEqual(resp.status_code, 200)
-                self.assertEqual(resp.data, [])
+                self.assertEqual(resp.json(), [])
             with self.subTest(user_pk=bad_id):
                 resp = self.client.get(f'/api/v1/perms/users/{bad_id.strip()}/assets/')
                 self.assertEqual(resp.status_code, 404)
@@ -112,4 +112,4 @@ class UserPermedAssetsInvalidUUIDQueryParamsTests(TestCase):
                     {'id': bad_id},
                 )
                 self.assertEqual(resp.status_code, 200)
-                self.assertEqual(resp.data, [])
+                self.assertEqual(resp.json(), [])
