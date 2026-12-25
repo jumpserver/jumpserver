@@ -189,6 +189,8 @@ class DatesLoginMetricMixin:
 
         for row in queryset:
             datetime = row[0]
+            if timezone.is_aware(datetime):
+                datetime = timezone.localtime(datetime)
             date_str = str(datetime.date())
             for idx, count_field in enumerate(count_fields):
                 date_group_map[date_str][count_field].add(row[idx + 1])
