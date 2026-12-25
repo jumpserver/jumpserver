@@ -17,6 +17,7 @@ __all__ = ['ApplicationEventLogViewSet']
 
 class ApplicationEventLogViewSet(OrgReadonlyModelViewSet):
     model = ApplicationAudit
+    perm_model = ApplicationAudit
     serializer_class = serializers.ApplicationEventLogSerializer
     rbac_perms = {
         'list': 'audits.view_integrationapplicationlog',
@@ -57,7 +58,7 @@ class ApplicationEventLogViewSet(OrgReadonlyModelViewSet):
         if params.get('application'):
             try:
                 application_id = UUID(params['application'])
-            except ValueError:
+            except (TypeError, ValueError):
                 raise ValidationError({'application': _('Invalid application ID.')})
             queryset = queryset.filter(application_relations__application_id=application_id).distinct()
         return queryset
@@ -84,6 +85,11 @@ class ApplicationEventLogViewSet(OrgReadonlyModelViewSet):
         for delivery in ApplicationEventDelivery.objects.filter(event_id__in=ids, org_id__in=orgs).select_related('audit').prefetch_related('attempts'):
             deliveries[delivery.event_id].append(delivery)
         application = self.request.query_params.get('application')
-        context.update(protocol_records=records, webhook_deliveries=deliveries,
-                       application_id=str(UUID(application)) if application else None)
+        application_id = None
+        if application:
+            try:
+                application_id = str(UUID(application))
+            except (TypeError, ValueError):
+                application_id = None
+        context.update(protocol_records=records, webhook_deliveries=deliveries, application_id=application_id)
         return super().get_serializer(rows if kwargs.get('many') else instance, *args, **kwargs)

@@ -398,6 +398,7 @@ class CredentialClientInstanceViewSet(
     mixins.UpdateModelMixin, mixins.DestroyModelMixin, OrgGenericViewSet,
 ):
     model = CredentialClientInstance
+    perm_model = CredentialClientInstance
     serializer_class = serializers.CredentialClientInstanceSerializer
     filterset_fields = ('application', 'type', 'is_active', 'remote_addr')
     search_fields = ('instance_id', 'application__name', 'remote_addr')
@@ -408,6 +409,10 @@ class CredentialClientInstanceViewSet(
         )
         credential = self.request.query_params.get('credential')
         if credential:
+            try:
+                credential = uuid.UUID(credential)
+            except (TypeError, ValueError, AttributeError):
+                raise ValidationError({'credential': _('Invalid credential ID.')})
             queryset = queryset.filter(application__credential_bindings__credential_id=credential).distinct()
         return queryset
 

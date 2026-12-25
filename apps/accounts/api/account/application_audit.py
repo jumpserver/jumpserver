@@ -1,3 +1,8 @@
+import uuid
+
+from django.utils.translation import gettext_lazy as _
+from rest_framework.exceptions import ValidationError
+
 from accounts import serializers
 from accounts.models import ApplicationAudit
 from common.drf.filters import DatetimeRangeFilterBackend
@@ -8,6 +13,7 @@ __all__ = ['ApplicationAuditViewSet']
 
 class ApplicationAuditViewSet(OrgReadonlyModelViewSet):
     model = ApplicationAudit
+    perm_model = ApplicationAudit
     serializer_class = serializers.ApplicationAuditSerializer
     rbac_perms = {'list': 'audits.view_integrationapplicationlog', 'retrieve': 'audits.view_integrationapplicationlog'}
     filterset_fields = (
@@ -29,6 +35,10 @@ class ApplicationAuditViewSet(OrgReadonlyModelViewSet):
             queryset = queryset.exclude(event=excluded_event)
         application = self.request.query_params.get('application')
         if application:
+            try:
+                application = uuid.UUID(application)
+            except (TypeError, ValueError, AttributeError):
+                raise ValidationError({'application': _('Invalid application ID.')})
             queryset = queryset.filter(
                 application_relations__application_id=application
             ).distinct()

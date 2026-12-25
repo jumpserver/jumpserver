@@ -269,10 +269,14 @@ class AccountFilterSet(UUIDFilterMixin, BaseFilterSet):
     def filter_integrationapplication(queryset, name, value):
         if not value:
             return queryset
+        try:
+            app_id = uuid.UUID(value)
+        except (TypeError, ValueError):
+            return queryset.none()
 
-        integrationapplication = IntegrationApplication.objects.filter(pk=value).first()
+        integrationapplication = IntegrationApplication.objects.filter(pk=app_id).first()
         if not integrationapplication:
-            return IntegrationApplication.objects.none()
+            return queryset.none()
         return queryset & integrationapplication.get_accounts()
 
     @staticmethod
