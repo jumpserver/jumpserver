@@ -163,10 +163,14 @@ vault_pub_sub = VaultPubSub()
 
 
 @receiver(django_ready)
-def subscribe_vault_change(sender, **kwargs):
+def subscribe_vault_change(sender: object, **kwargs: object) -> None:
     logger.debug("Start subscribe vault change")
 
-    vault_pub_sub.subscribe(lambda name: refresh_vault_client())
+    vault_pub_sub.subscribe(
+        lambda name: refresh_vault_client(),
+        on_reconnect=refresh_vault_client,
+        reinit_on_fork=True,
+    )
 
 
 @receiver(setting_changed)

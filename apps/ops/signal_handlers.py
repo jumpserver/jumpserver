@@ -260,7 +260,7 @@ def subscribe_stop_job_execution(sender: object, **kwargs: Any) -> None:
         logger.info(f"Stop job execution {pid} start")
         interface.kill_process(pid)
 
-    job_execution_stop_pub_sub.subscribe(on_stop)
+    job_execution_stop_pub_sub.subscribe(on_stop, reinit_on_fork=True)
 
 
 class JobExecutionPubSub(LazyObject):

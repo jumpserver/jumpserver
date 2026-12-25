@@ -63,12 +63,16 @@ def on_node_asset_change(
 
 
 @receiver(django_ready)
-def subscribe_node_assets_mapping_expire(sender, **kwargs):
+def subscribe_node_assets_mapping_expire(sender: object, **kwargs: object) -> None:
     logger.debug("Start subscribe for expire node assets id mapping from memory")
 
-    def handle_node_relation_change(org_id):
+    def handle_node_relation_change(org_id: str) -> None:
         root_org_id = Organization.ROOT_ID
         Node.expire_node_all_asset_ids_memory_mapping(org_id)
         Node.expire_node_all_asset_ids_memory_mapping(root_org_id)
 
-    node_assets_mapping_pub_sub.subscribe(handle_node_relation_change)
+    node_assets_mapping_pub_sub.subscribe(
+        handle_node_relation_change,
+        on_reconnect=Node.expire_all_orgs_node_all_asset_ids_memory_mapping,
+        reinit_on_fork=True,
+    )
