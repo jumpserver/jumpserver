@@ -7,7 +7,7 @@ from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APITestCase
 
-from assets.models import Asset, Platform
+from assets.models import Asset, Database, Host, Platform
 from labels.models import Label, LabeledResource
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
@@ -194,6 +194,62 @@ class LabelBindingTests(APITestCase):
         self.assert_bound()
         self.assertTrue(Asset.objects.filter(pk=self.first).exists())
         self.assertTrue(Label.objects.filter(pk=self.label.pk).exists())
+
+    def test_host_delete_clears_asset_labels_before_reimport(self) -> None:
+        host = Host.objects.create(name='ecs-test', address='192.0.2.4', platform=self.platform)
+        host_id = host.pk
+        host.res_labels.create(label=self.label)
+        owner = Label.objects.create(name='owner', value='ops')
+        host.res_labels.create(label=owner)
+        other = LabeledResource.objects.create(
+            label=owner, res_type=ContentType.objects.get_for_model(User), res_id=host_id,
+        )
+
+        response = self.client.delete(f'/api/v1/assets/hosts/{host_id}/')
+        self.assertEqual(response.status_code, 204, response.content)
+        self.assertFalse(Asset.objects.filter(pk=host_id).exists())
+        self.assertCountEqual(LabeledResource.objects.all(), [self.binding, other])
+        self.assertTrue(Label.objects.filter(pk=owner.pk).exists())
+        with tmp_to_org(Organization.default()):
+            imported = Host.objects.create(id=host_id, name='ecs-test', address='192.0.2.4', platform=self.platform)
+            self.assertFalse(imported.get_labels().exists())
+
+    def test_bulk_host_delete_preserves_other_hosts_with_the_same_label(self) -> None:
+        hosts = [
+            Host.objects.create(name=f'host-{i}', address=f'192.0.2.{i}', platform=self.platform)
+            for i in (4, 5, 6)
+        ]
+        links = [host.res_labels.create(label=self.label) for host in hosts]
+        response = self.client.delete(f'/api/v1/assets/hosts/?ids={hosts[0].pk},{hosts[1].pk}')
+        self.assertEqual(response.status_code, 204, response.content)
+        self.assertEqual(Host.objects.get().pk, hosts[2].pk)
+        self.assertCountEqual(LabeledResource.objects.all(), [self.binding, links[2]])
+
+    def test_subtype_queryset_delete_clears_parent_bindings(self) -> None:
+        for i in (4, 5):
+            db = Database.objects.create(name=f'db-{i}', address=f'192.0.2.{i}', platform=self.platform)
+            db.res_labels.create(label=self.label)
+        Database.objects.filter(name__in=['db-4', 'db-5']).delete()
+        self.assertCountEqual(LabeledResource.objects.all(), [self.binding])
+
+    def test_applet_host_delete_clears_both_host_and_asset_bindings(self) -> None:
+        from terminal.models import AppletHost
+
+        with tmp_to_org(Organization.system()):
+            host = AppletHost.objects.create(name='applet', address='192.0.2.4', platform=self.platform)
+            host_id = host.pk
+            label = Label.objects.create(name='env', value='qa')
+            host.res_labels.create(label=label)
+            Asset.objects.get(pk=host_id).res_labels.create(label=label)
+            host.delete()
+            self.assertFalse(LabeledResource.objects.filter(res_id=host_id).exists())
+
+    def test_deleting_only_the_subtype_preserves_parent_bindings(self) -> None:
+        host = Host.objects.create(name='keep-parent', address='192.0.2.4', platform=self.platform)
+        link = host.res_labels.create(label=self.label)
+        host.delete(keep_parents=True)
+        self.assertTrue(Asset.objects.filter(pk=link.res_id).exists())
+        self.assertTrue(LabeledResource.objects.filter(pk=link.pk).exists())
 
     def test_binding_detail_allows_patch_read_and_delete_by_binding_id(self) -> None:
         data = {'res_id': self.second, 'resource': 'ignored'}
