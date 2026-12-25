@@ -3,16 +3,17 @@
 
 import json
 import time
-from collections import defaultdict
+from collections import defaultdict, deque
+from collections.abc import Iterator
 from copy import deepcopy
 from string import hexdigits
 from typing import Any
-from typing import Any
+from uuid import UUID
 
 from django.conf import settings
 from django.core.cache import cache
 from django.utils.translation import gettext_lazy as _
-from ldap3 import SIMPLE, Connection, Entry, Server, Tls
+from ldap3 import BASE, SIMPLE, Connection, Entry, Server, Tls
 from ldap3.core.exceptions import (
     LDAPAttributeError,
     LDAPBindError,
@@ -34,6 +35,7 @@ from common.const import LDAP_AD_ACCOUNT_DISABLE
 from common.db.utils import close_old_connections
 from common.utils import get_logger, timeit
 from common.utils.http import is_true
+from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from settings.const import ImportStatus
 from settings.ldap_tls import LDAPTLSUtil
@@ -56,7 +58,7 @@ LDAP_USER_GROUP_NAME_MAX_LENGTH = 128
 
 
 class LDAPUserGroupMappingError(Exception):
-    """Raised when distinguishedName cannot be mapped to a user group."""
+    """Raised when LDAP group membership cannot be determined."""
 
 
 def is_dn_groups_mapping(mapping):
@@ -252,12 +254,14 @@ class LDAPServerUtil(object):
             logger.debug(e, exc_info=True)
             return None
 
-    def iter_ldap_search_attributes(self):
+    def iter_ldap_search_attributes(self) -> Iterator[str]:
         attr_map = self.config.attr_map or {}
         for attr, mapping in attr_map.items():
             if attr == 'groups' and is_dn_groups_mapping(mapping):
                 continue
-            if mapping:
+            if attr == 'groups' and is_memberof_groups_mapping(mapping):
+                yield 'memberOf'
+            elif mapping:
                 yield mapping
 
     def get_search_filter_extra(self):
@@ -283,7 +287,7 @@ class LDAPServerUtil(object):
             search_filter = '(&{}{})'.format(search_filter, search_filter_extra)
         return search_filter
 
-    def search_user_entries_ou(self, search_ou, paged_cookie=None):
+    def search_user_entries_ou(self, search_ou: str, paged_cookie: bytes | None = None) -> None:
         search_filter = self.get_search_filter()
         attributes = list(self.iter_ldap_search_attributes())
         self.connection.search(
@@ -291,6 +295,8 @@ class LDAPServerUtil(object):
             attributes=attributes, paged_size=self._paged_size,
             paged_cookie=paged_cookie
         )
+        if self.connection.result['result'] != 0:
+            raise LDAPExceptionError(_('LDAP user search failed'))
 
     @staticmethod
     def distinct_user_entries(user_entries):
@@ -329,7 +335,41 @@ class LDAPServerUtil(object):
         user_entries = self.distinct_user_entries(user_entries)
         return user_entries
 
-    def user_entry_to_dict(self, entry):
+    @staticmethod
+    def _member_of(entry: Entry) -> list[str]:
+        values = entry.memberOf.values
+        if any(not isinstance(dn, str) or not dn.strip() for dn in values):
+            raise LDAPUserGroupMappingError(_('Invalid LDAP group membership'))
+        return values
+
+    def _expand_nested_groups(self, users: list[dict], deadline: float) -> None:
+        # Cache only direct edges for this search. A per-user visited set handles
+        # cycles and shared ancestors without leaking memberships across users.
+        parents: dict[str, list[str]] = {}
+        for user in users:
+            groups = user.get('groups')
+            if not groups:
+                continue
+            seen: dict[str, None] = {}
+            pending = deque(groups)
+            while pending:
+                dn = pending.popleft()
+                if dn in seen:
+                    continue
+                seen[dn] = None
+                if dn not in parents:
+                    if time.monotonic() >= deadline:
+                        raise LDAPSocketReceiveError('LDAP group search timed out')
+                    conn = self.connection
+                    conn.search(search_base=dn, search_scope=BASE, search_filter='(objectClass=*)',
+                                attributes=['memberOf'])
+                    if conn.result['result'] != 0 or len(conn.entries) != 1:
+                        raise LDAPUserGroupMappingError(_('Failed to read LDAP parent groups'))
+                    parents[dn] = self._member_of(conn.entries[0])
+                pending.extend(parents[dn])
+            user['groups'] = list(seen)
+
+    def user_entry_to_dict(self, entry: Entry) -> dict:
         user = {}
         attr_map = self.config.attr_map.items()
         for attr, mapping in attr_map:
@@ -337,6 +377,10 @@ class LDAPServerUtil(object):
                 entry_dn = getattr(entry, 'entry_dn', None) or ''
                 user[attr] = [entry_dn] if entry_dn else []
                 user['status'] = ImportStatus.pending
+                continue
+            if attr == 'groups' and is_memberof_groups_mapping(mapping):
+                if hasattr(entry, 'memberOf'):
+                    user[attr] = self._member_of(entry)
                 continue
             if not hasattr(entry, mapping):
                 continue
@@ -347,12 +391,6 @@ class LDAPServerUtil(object):
                 else:
                     value = is_true(value)
 
-            if attr == 'groups' and is_memberof_groups_mapping(mapping):
-                # AD: {'groups': 'memberOf'}
-                if isinstance(value, str) and value:
-                    value = [value]
-                if not isinstance(value, list):
-                    value = []
             user[attr] = value.strip() if isinstance(value, str) else value
             user['status'] = ImportStatus.pending
         return user
@@ -374,12 +412,17 @@ class LDAPServerUtil(object):
         return user_dn
 
     @timeit
-    def search(self, search_users=None, search_value=None):
+    def search(self, search_users: list[str] | None = None, search_value: str | None = None) -> list[dict]:
         logger.info("Search ldap users")
+        deadline = time.monotonic() + settings.AUTH_LDAP_SEARCH_TIMEOUT
         user_entries = self.search_user_entries(
             search_users=search_users, search_value=search_value
         )
         users = self.user_entries_to_dict(user_entries)
+        key = f'AUTH_{self.config.category.upper()}_EXPAND_NESTED_GROUPS'
+        mapping = (self.config.attr_map or {}).get('groups')
+        if getattr(settings, key, False) and is_memberof_groups_mapping(mapping):
+            self._expand_nested_groups(users, deadline)
         return users
 
 
@@ -553,7 +596,7 @@ class LDAPImportUtil(object):
     def _is_dn_groups_mapping(self):
         return is_dn_groups_mapping(self.get_groups_attr_mapping())
 
-    def _get_memberof_group_names(self, groups) -> list:
+    def _get_memberof_group_names(self, groups: list[str]) -> list[str]:
         if not isinstance(groups, list):
             logger.error('Groups type not list')
             return []
@@ -563,8 +606,11 @@ class LDAPImportUtil(object):
                 continue
             if not isinstance(group, str):
                 continue
-            # get group name for AD, Such as: CN=Users,CN=Builtin,DC=jms,DC=com
-            group_name = group.split(',')[0].split('=')[-1]
+            # Escaped commas and equals signs belong to the name, not the DN separators.
+            if '\\' in group and '=' in group:
+                group_name = unescape_dn_attribute_value(parse_dn(group)[0][1])
+            else:
+                group_name = group.split(',', 1)[0].split('=')[-1]
             group_name = f'{self.user_group_name_prefix}{group_name}'.strip()
             group_names.append(group_name)
         return group_names
@@ -594,13 +640,18 @@ class LDAPImportUtil(object):
             return self._get_dn_group_names(groups)
         return self._get_memberof_group_names(groups)
 
-    def perform_import(self, users, orgs):
+    def perform_import(
+        self, users: list[dict], orgs: list[Organization]
+    ) -> tuple[list[User], list[dict], list[str]]:
         logger.info('Start perform import ldap users, count: {}'.format(len(users)))
         errors = []
         objs = []
         new_users = []
+        empty_memberships: set[UUID] = set()
         group_users_mapper = defaultdict(set)
-        for user in users:
+        sync_memberof = is_memberof_groups_mapping(self.get_groups_attr_mapping())
+        for row in users:
+            user = row.copy()
             groups = user.pop('groups', [])
             try:
                 group_names = self.get_user_group_names(groups)
@@ -612,10 +663,14 @@ class LDAPImportUtil(object):
                 errors.append({user['username']: str(e)})
                 logger.error(e)
                 continue
+            # ldap3 returns [] for a requested memberOf with no values. Never
+            # interpret a missing mapping or a failed import as a group exit.
+            if sync_memberof and row.get('groups') == []:
+                empty_memberships.add(obj.pk)
             for group_name in group_names:
                 group_users_mapper[group_name].add(obj)
         for org in orgs:
-            self.bind_org(org, objs, group_users_mapper)
+            self.bind_org(org, objs, group_users_mapper, empty_memberships)
         logger.info('End perform import ldap users')
         # 禁止ldap 不存在的用户的
         disable_usernames = []
@@ -641,39 +696,35 @@ class LDAPImportUtil(object):
         logger.info(f"Disable {len(disable_usernames)} {self.category.upper()} users successfully")
         return disable_usernames
 
-    def exit_user_group(self, user_groups_mapper):
-        # 通过对比查询本次导入用户需要移除的用户组
-        group_remove_users_mapper = defaultdict(set)
-        for user, current_groups in user_groups_mapper.items():
-            old_groups = set(user.groups.filter(name__startswith=self.user_group_name_prefix))
-            exit_groups = old_groups - current_groups
-            logger.debug(f'Ldap user {user} exits user groups {exit_groups}')
-            for g in exit_groups:
-                group_remove_users_mapper[g].add(user)
+    def exit_user_group(self, memberships: dict[UUID, set[UUID]]) -> None:
+        # Read all previous memberships in the target organization in one query,
+        # including users who no longer have any groups.
+        existing = UserGroup.objects.filter(
+            users__in=memberships.keys(), name__startswith=self.user_group_name_prefix
+        ).values_list('id', 'users')
+        removals = defaultdict(set)
+        for group_id, user_id in existing:
+            if group_id not in memberships[user_id]:
+                removals[group_id].add(user_id)
+        for group in UserGroup.objects.filter(id__in=removals.keys()):
+            group.users.remove(*removals[group.pk])
 
-        # 根据用户组统一移除用户
-        for g, rm_users in group_remove_users_mapper.items():
-            g.users.remove(*rm_users)
-
-    def bind_org(self, org, users, group_users_mapper):
-        if not org:
+    def bind_org(
+        self, org: Organization | None, users: list[User],
+        group_users_mapper: dict[str, set[User]], empty_memberships: set[UUID],
+    ) -> None:
+        if not org or org.is_root():
             return
-        if org.is_root():
-            return
-        # add user to org
         for user in users:
             org.add_member(user)
-        # add user to group
         with tmp_to_org(org):
-            user_groups_mapper = defaultdict(set)
-            for group_name, users in group_users_mapper.items():
-                group, created = UserGroup.objects.get_or_create(
-                    name=group_name, defaults={'name': group_name}
-                )
-                for user in users:
-                    user_groups_mapper[user].add(group)
-                group.users.add(*users)
-            self.exit_user_group(user_groups_mapper)
+            memberships: dict[UUID, set[UUID]] = {uid: set() for uid in empty_memberships}
+            for group_name, members in group_users_mapper.items():
+                group, _ = UserGroup.objects.get_or_create(name=group_name)
+                for user in members:
+                    memberships.setdefault(user.pk, set()).add(group.pk)
+                group.users.add(*members)
+            self.exit_user_group(memberships)
 
 
 class LDAPTestUtil(object):

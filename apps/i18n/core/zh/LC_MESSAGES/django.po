@@ -14712,6 +14712,16 @@ msgstr "登录时更新用户信息"
 msgid "Connect timeout (s)"
 msgstr "连接超时时间 (秒)"
 
+#: settings/serializers/auth/ldap.py:111
+#: settings/serializers/auth/ldap_ha.py:78
+msgid "Expand nested groups"
+msgstr "展开嵌套组"
+
+#: settings/serializers/auth/ldap.py:112
+#: settings/serializers/auth/ldap_ha.py:79
+msgid "Include parent groups when mapping groups from memberOf"
+msgstr "通过 memberOf 映射用户组时，将用户同步到所有上级组"
+
 #: settings/serializers/auth/ldap.py:103
 #: settings/serializers/auth/ldap_ha.py:78
 msgid "Strict sync"
@@ -16499,6 +16509,18 @@ msgstr "已同步用户"
 #: settings/templates/ldap/_msg_import_ldap_user.html:22
 msgid "No user synchronization required"
 msgstr "没有用户需要同步"
+
+#: settings/utils/ldap.py:299
+msgid "LDAP user search failed"
+msgstr "LDAP 用户查询失败"
+
+#: settings/utils/ldap.py:342
+msgid "Invalid LDAP group membership"
+msgstr "LDAP 组成员关系无效"
+
+#: settings/utils/ldap.py:367
+msgid "Failed to read LDAP parent groups"
+msgstr "读取 LDAP 上级组失败"
 
 #: settings/utils/ldap.py:90
 msgid "Invalid LDAP distinguishedName encoding"
