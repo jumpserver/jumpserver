@@ -18,7 +18,7 @@ from audits.const import LoginStatusChoices
 from audits.models import UserLoginLog, PasswordChangeLog, OperateLog, FTPLog, JobLog
 from audits.utils import construct_userlogin_usernames
 from common.utils import lazyproperty
-from common.utils.timezone import local_now
+from common.utils.timezone import local_now, local_zero_hour
 from ops.const import JobStatus
 from orgs.caches import OrgResourceStatisticsCache
 from orgs.utils import current_org, filter_org_queryset
@@ -44,7 +44,7 @@ class DateTimeMixin:
 
     @property
     def days_to_datetime(self):
-        t = local_now().replace(hour=0, minute=0, second=0, microsecond=0)
+        t = local_zero_hour()
         if self.days != 1:
             t = t - timezone.timedelta(days=self.days)
         return t

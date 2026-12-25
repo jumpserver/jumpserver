@@ -29,7 +29,8 @@ def local_now_date_display(fmt='%Y-%m-%d'):
 
 
 def local_zero_hour(fmt='%Y-%m-%d'):
-    return datetime.strptime(local_now().strftime(fmt), fmt)
+    dt = datetime.strptime(local_now().strftime(fmt), fmt)
+    return dj_timezone.make_aware(dt, dj_timezone.get_current_timezone())
 
 
 def local_monday():
@@ -68,8 +69,10 @@ def contains_time_period(time_periods, ctime=None):
 
     if ctime is None:
         ctime = local_now()
+    elif dj_timezone.is_aware(ctime):
+        ctime = dj_timezone.localtime(ctime)
     current_time = ctime.strftime('%H:%M')
-    today_time_period = next(filter(lambda x: str(x['id']) == local_now().strftime("%w"), time_periods))
+    today_time_period = next(filter(lambda x: str(x['id']) == ctime.strftime("%w"), time_periods))
     today_time_period = today_time_period['value']
     if not today_time_period:
         return False

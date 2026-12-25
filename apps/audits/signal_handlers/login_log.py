@@ -110,7 +110,7 @@ def on_user_auth_success(sender, user, request, login_type=None, **kwargs):
     check_different_city_login_if_need(user, request)
     username = f"{user.name}({user.username})"
     data = generate_data(username, request, login_type=login_type)
-    request.session['login_time'] = data['datetime'].strftime('%Y-%m-%d %H:%M:%S')
+    request.session['login_time'] = timezone.localtime(data['datetime']).strftime('%Y-%m-%d %H:%M:%S')
     data.update({'mfa': int(user.mfa_enabled), 'status': True})
     instance = write_login_log(**data)
     create_user_session(request, user.id, instance)

@@ -36,6 +36,8 @@ diff_items = risk_items + common_risk_items
 
 def format_datetime(value):
     if isinstance(value, timezone.datetime):
+        if timezone.is_aware(value):
+            value = timezone.localtime(value)
         return value.strftime("%Y-%m-%d %H:%M:%S")
     return value
 

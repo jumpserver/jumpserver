@@ -13,6 +13,7 @@ from functools import reduce, partial
 from itertools import groupby
 from uuid import UUID
 
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django.db.models import QuerySet as DJQuerySet
 from django.db.models import Q
@@ -323,10 +324,14 @@ class ES(object):
 
         if datetime__gte:
             if isinstance(datetime__gte, datetime.datetime):
+                if timezone.is_aware(datetime__gte):
+                    datetime__gte = timezone.localtime(datetime__gte)
                 datetime__gte = datetime__gte.strftime('%Y-%m-%d %H:%M:%S')
             datetime_range['gte'] = datetime__gte
         if datetime__lte:
             if isinstance(datetime__lte, datetime.datetime):
+                if timezone.is_aware(datetime__lte):
+                    datetime__lte = timezone.localtime(datetime__lte)
                 datetime__lte = datetime__lte.strftime('%Y-%m-%d %H:%M:%S')
             datetime_range['lte'] = datetime__lte
         return 'datetime', datetime_range

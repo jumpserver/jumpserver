@@ -56,8 +56,15 @@ class DateRangeMixin:
 
     @property
     def date_range_bounds(self) -> tuple:
-        start = self.start_datetime.date()
-        end = (local_now() + timezone.timedelta(days=1)).date()
+        tz = timezone.get_current_timezone()
+        start = timezone.make_aware(
+            datetime.datetime.combine(self.start_datetime.date(), datetime.time.min),
+            tz,
+        )
+        end = timezone.make_aware(
+            datetime.datetime.combine((local_now() + timezone.timedelta(days=1)).date(), datetime.time.min),
+            tz,
+        )
         return start, end
 
     @lazyproperty
@@ -69,7 +76,7 @@ class DateRangeMixin:
 
     def filter_by_date_range(self, queryset, field_name: str):
         start, end = self.date_range_bounds
-        return queryset.filter(**{f'{field_name}__range': (start, end)})
+        return queryset.filter(**{f'{field_name}__gte': start, f'{field_name}__lt': end})
 
     @lazyproperty
     def dates_metrics_date(self):
@@ -488,7 +495,7 @@ def build_account_automation_report(filters=None, days=7):
         AutomationTypes.change_secret: str(_('Account change secret')),
     }
     grouped = aggregate_by_date(
-        execution_queryset, 'date_start', range_info['date_list'], localtime=True,
+        execution_queryset, 'date_start', range_info['date_list'],
         **{item: Count('id', filter=Q(type=item)) for item in label_map},
     )
     metrics = {}
@@ -515,7 +522,7 @@ def build_account_automation_report(filters=None, days=7):
     }
     change_secret_queryset = execution_queryset.filter(type=AutomationTypes.change_secret)
     result_counts = aggregate_by_date(
-        change_secret_queryset, 'date_start', range_info['date_list'], localtime=True,
+        change_secret_queryset, 'date_start', range_info['date_list'],
         success=Count('id', filter=Q(status=Status.success)),
         failed=Count('id', filter=Q(status=Status.failed)),
     )
@@ -638,7 +645,7 @@ def build_account_statistics_report(filters=None, days=30):
     filtered_changed = filter_by_range(qs.exclude(date_change_secret__isnull=True), 'date_change_secret', range_info)
     grouped_changed = aggregate_by_date(
         filtered_changed, 'date_change_secret', range_info['date_list'],
-        localtime=True, total=Count('id', distinct=True),
+        total=Count('id', distinct=True),
     )
 
     payload = {

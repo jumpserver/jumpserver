@@ -89,8 +89,7 @@ def ts_to_date(ts):
         ts = float(ts)
     except (TypeError, ValueError):
         ts = 0
-    dt = timezone.datetime.fromtimestamp(ts).\
-        replace(tzinfo=timezone.get_current_timezone())
+    dt = timezone.datetime.fromtimestamp(ts, tz=timezone.get_current_timezone())
     return dt.strftime('%Y-%m-%d %H:%M:%S')
 
 
