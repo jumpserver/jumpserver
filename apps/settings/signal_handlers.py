@@ -71,16 +71,18 @@ def subscribe_settings_change(sender, **kwargs):
     setting_pub_sub.subscribe(lambda name: Setting.refresh_item(name))
 
 
-def update_site_url():
-    site_url = Setting.objects.filter(name='SITE_URL').first()
+def update_site_url() -> None:
     host_ip = os.environ.get('HOST_IP')
     if not host_ip:
         return
+    from django.db import IntegrityError
     scheme = 'https' if os.environ.get('HTTPS_PORT') else 'http'
-    if not site_url:
-        site_url = Setting.objects.create(name='SITE_URL')
+    try:
+        site_url, _ = Setting.objects.get_or_create(name='SITE_URL')
+    except IntegrityError:
+        site_url = Setting.objects.get(name='SITE_URL')
 
-    if site_url.cleaned_value == f'http://127.0.0.1' or not site_url.cleaned_value:
+    if site_url.cleaned_value == 'http://127.0.0.1' or not site_url.cleaned_value:
         site_url.cleaned_value = f'{scheme}://{host_ip}'
         site_url.save()
 
@@ -108,21 +110,42 @@ def monkey_patch_settings(sender, **kwargs):
 
 
 @receiver(post_migrate, dispatch_uid='settings.signal_handlers.init_sqlite_db')
-def init_sqlite_db(sender, app_config, **kwargs):
-    if app_config.name != 'settings':
-         return
+def init_sqlite_db(sender: object, app_config: object, **kwargs: object) -> str | None:
+    if getattr(app_config, 'name', None) != 'settings':
+        return None
+    import fcntl
+    import uuid
+
     db_path = settings.LEAK_PASSWORD_DB_PATH
-    if not os.path.isfile(db_path):
-        # 这里处理一下历史数据，有可能用户 copy 了旧的文件到 目录下
-        src = os.path.join(settings.PROJECT_DIR, 'data', 'leak_passwords.db')
-        if not os.path.isfile(src):
-            src = os.path.join(
-                settings.APPS_DIR, 'accounts', 'automations',
-                'check_account', 'leak_passwords.db'
-            )
-        os.makedirs(os.path.dirname(db_path), exist_ok=True)
-        shutil.copy(src, db_path)
-    ensure_unique_passwords(db_path)
+    db_dir = os.path.dirname(db_path)
+    os.makedirs(db_dir, exist_ok=True)
+    lock_path = f'{db_path}.lock'
+    with open(lock_path, 'a+') as lock_file:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        try:
+            if not os.path.isfile(db_path):
+                # 这里处理一下历史数据，有可能用户 copy 了旧的文件到 目录下
+                src = os.path.join(settings.PROJECT_DIR, 'data', 'leak_passwords.db')
+                if not os.path.isfile(src):
+                    src = os.path.join(
+                        settings.APPS_DIR, 'accounts', 'automations',
+                        'check_account', 'leak_passwords.db'
+                    )
+                tmp_path = os.path.join(
+                    db_dir, f'.{os.path.basename(db_path)}.{os.getpid()}.{uuid.uuid4().hex}.tmp'
+                )
+                try:
+                    shutil.copy(src, tmp_path)
+                    os.replace(tmp_path, db_path)
+                except BaseException:
+                    try:
+                        os.unlink(tmp_path)
+                    except OSError:
+                        pass
+                    raise
+            ensure_unique_passwords(db_path)
+        finally:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
     logger.info(f'init sqlite db {db_path}')
     return db_path
 

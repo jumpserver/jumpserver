@@ -157,25 +157,62 @@ class Applet(JMSBaseModel):
     def install_from_dir(
         cls, path: str | os.PathLike[str], builtin: bool = True,
     ) -> tuple['Applet', 'AppletSerializer']:
+        import uuid
+
         from assets.const import AllTypes
+        from common.utils.lock import AcquireFailed, DistributedLock
         from terminal.serializers import AppletSerializer
 
         manifest = cls.validate_pkg(path)
         name = manifest['name']
-        instance = cls.objects.filter(name=name).first()
-        serializer = AppletSerializer(instance=instance, data=manifest)
-        serializer.is_valid(raise_exception=True)
-        instance = serializer.save(builtin=builtin)
-        platform = instance.load_platform_if_need(path)
 
-        pkg_path = default_storage.path('applets/{}'.format(name))
-        if os.path.exists(pkg_path):
-            shutil.rmtree(pkg_path)
-        shutil.copytree(path, pkg_path)
-        # Builtin applets without a platform leave the automation catalog unchanged.
-        if not builtin or platform is not None:
-            AllTypes.reload_automation_methods()
-        return instance, serializer
+        def _install_locked() -> tuple['Applet', 'AppletSerializer']:
+            instance = cls.objects.filter(name=name).first()
+            serializer = AppletSerializer(instance=instance, data=manifest)
+            serializer.is_valid(raise_exception=True)
+            instance = serializer.save(builtin=builtin)
+            platform = instance.load_platform_if_need(path)
+
+            pkg_path = default_storage.path('applets/{}'.format(name))
+            parent_dir = os.path.dirname(pkg_path)
+            os.makedirs(parent_dir, exist_ok=True)
+            token = uuid.uuid4().hex
+            staging_path = os.path.join(parent_dir, f'.{name}.{token}.tmp')
+            backup_path = os.path.join(parent_dir, f'.{name}.{token}.old')
+            moved_backup = False
+            try:
+                shutil.copytree(path, staging_path)
+                if os.path.lexists(pkg_path):
+                    os.rename(pkg_path, backup_path)
+                    moved_backup = True
+                os.rename(staging_path, pkg_path)
+            except BaseException:
+                if moved_backup and os.path.lexists(backup_path) and not os.path.lexists(pkg_path):
+                    os.rename(backup_path, pkg_path)
+                shutil.rmtree(staging_path, ignore_errors=True)
+                raise
+            if moved_backup:
+                shutil.rmtree(backup_path, ignore_errors=True)
+
+            # Builtin applets without a platform leave the automation catalog unchanged.
+            if not builtin or platform is not None:
+                AllTypes.reload_automation_methods()
+            return instance, serializer
+
+        backend = settings.CACHES.get('blocking', {}).get('BACKEND', '')
+        if 'redis' not in backend.lower():
+            return _install_locked()
+
+        lock = DistributedLock(f'terminal:applet:install:{name}', auto_renewal_seconds=60)
+        if not lock.acquire(blocking=True, timeout=60):
+            raise AcquireFailed(f'Timed out acquiring applet install lock for {name}')
+        try:
+            return _install_locked()
+        finally:
+            try:
+                lock.release()
+            except Exception:
+                logger.warning('Failed to release applet install lock for %s', name, exc_info=True)
 
     host_prefer_key_tpl = 'applet_host_prefer_{}'
 
