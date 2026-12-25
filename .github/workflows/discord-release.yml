@@ -20,7 +20,7 @@ permissions:
 jobs:
   send_discord_notification:
     runs-on: ubuntu-latest
-    if: startsWith(inputs.tag_name || github.event.release.tag_name, 'v5.')
+    if: github.repository == 'jumpserver/jumpserver' && startsWith(inputs.tag_name || github.event.release.tag_name, 'v5.')
     steps:
       - name: Send release notification to Discord
         env:

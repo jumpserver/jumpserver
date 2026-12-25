@@ -33,6 +33,7 @@ permissions:
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
+    if: github.repository == 'jumpserver/jumpserver'
 
     steps:
       - name: Lock Pull Request

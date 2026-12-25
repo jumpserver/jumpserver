@@ -12,6 +12,7 @@ permissions:
 jobs:
   check-recent-issues-not-handle:
     runs-on: ubuntu-latest
+    if: github.repository == 'jumpserver/jumpserver'
     steps:
       - name: Check recent issues and send msg
         uses: jumpserver/action-issues-alert@master
