@@ -327,6 +327,7 @@ class Config(dict):
         'AUTH_LDAP_KEY_CONTENT': '',
         'AUTH_LDAP_USER_ATTR_MAP': {"username": "cn", "name": "sn", "email": "mail"},
         'AUTH_LDAP_CONNECT_TIMEOUT': 10,
+        'AUTH_LDAP_SEARCH_TIMEOUT': 1800,
         'AUTH_LDAP_STRICT_SYNC': False,
         'AUTH_LDAP_CACHE_TIMEOUT': 0,
         'AUTH_LDAP_ALWAYS_UPDATE_USER': True,
@@ -579,6 +580,7 @@ class Config(dict):
 
         # Email
         'EMAIL_PROTOCOL': 'smtp',
+        'EMAIL_TIMEOUT': 30,
         'EMAIL_CERT_VERIFY_MODE': 'system',
         'EMAIL_CACERT_CONTENT': '',
         'EMAIL_CUSTOM_USER_CREATED_SUBJECT': _('Create account successfully'),
@@ -737,6 +739,7 @@ class Config(dict):
         # 以及连不上后多少秒内跳过该存储
         'OBJECT_STORAGE_CONNECT_TIMEOUT': 5,
         'OBJECT_STORAGE_READ_TIMEOUT': 60,
+        'OBJECT_STORAGE_RESTORE_TIMEOUT': 300,
         'OBJECT_STORAGE_MAX_ATTEMPTS': 2,
         'OBJECT_STORAGE_UNAVAILABLE_TTL': 60,
         'SECURITY_DATA_CRYPTO_ALGO': None,

@@ -7,6 +7,7 @@ from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 
 from common.exceptions import JMSException
+from common.sdk.http import DEFAULT_TIMEOUT, MAX_ATTEMPTS
 from common.utils import get_logger
 from .base import BaseSMSClient
 
@@ -190,7 +191,7 @@ class CMPPResponseInstance(object):
 
 
 class CMPPClient(object):
-    def __init__(self, host, port, sp_id, sp_secret, src_id, service_id):
+    def __init__(self, host: str, port: int, sp_id: str, sp_secret: str, src_id: str, service_id: str) -> None:
         self.ip = host
         self.port = port
         self.sp_id = sp_id
@@ -199,8 +200,6 @@ class CMPPClient(object):
         self.service_id = service_id
         self._sequence_id = 0
         self._is_connect = False
-        self._times = 3
-        self.__socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._connect()
 
     @property
@@ -209,21 +208,19 @@ class CMPPClient(object):
         self._sequence_id += 1
         return s
 
-    def _connect(self):
-        self.__socket.settimeout(5)
-        error_msg = _('Failed to connect to the CMPP gateway server, err: {}')
-        for i in range(self._times):
+    def _connect(self) -> None:
+        for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
-                self.__socket.connect((self.ip, self.port))
-            except Exception as err:
-                error_msg = error_msg.format(str(err))
-                logger.warning(error_msg)
+                self.__socket = socket.create_connection((self.ip, self.port), timeout=DEFAULT_TIMEOUT[0])
+            except OSError as err:
+                message = _('Failed to connect to the CMPP gateway server, err: {}').format(err)
+                if attempt == MAX_ATTEMPTS:
+                    raise JMSException(message) from None
+                logger.warning(message)
                 time.sleep(1)
             else:
                 self._is_connect = True
-                break
-        else:
-            raise JMSException(error_msg)
+                return
 
     def send(self, instance):
         if isinstance(instance, CMPPBaseRequestInstance):

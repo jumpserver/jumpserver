@@ -9,6 +9,8 @@ from hashlib import md5
 
 from django.conf import settings
 
+from common.sdk.http import request_with_timeout
+
 
 def create_csv_file(filename, headers, rows, ):
     with open(filename, 'w', encoding='utf-8-sig') as f:
@@ -43,8 +45,8 @@ def zip_files(output_file, file_list):
             zipf.write(file, arcname=os.path.basename(file))
 
 
-def download_file(src, path):
-    with requests.get(src, stream=True) as r:
+def download_file(src: str, path: str | os.PathLike[str]) -> None:
+    with request_with_timeout(requests.get, src, stream=True, timeout=(5, 30)) as r:
         r.raise_for_status()
         with open(path, 'wb') as f:
             for chunk in r.iter_content(chunk_size=8192):

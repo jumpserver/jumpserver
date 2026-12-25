@@ -6,9 +6,11 @@ import uuid
 import requests
 
 from collections import OrderedDict
+from typing import Any
 
 from django.conf import settings
 from common.exceptions import JMSException
+from common.sdk.http import request_with_timeout
 from common.utils import get_logger
 
 from .base import BaseSMSClient
@@ -31,7 +33,7 @@ class HuaweiClient:
         formatter = 'UsernameToken Username="{}",PasswordDigest="{}",Nonce="{}",Created="{}"'
         return formatter.format(self.app_key, digestBase64, nonce, now)
 
-    def send_sms(self, receiver, signature, template_id, template_param):
+    def send_sms(self, receiver: str, signature: str, template_id: str, template_param: str) -> dict[str, Any]:
         sms_url = '%s/%s' % (self.url, 'sms/batchSendSms/v1')
         headers = {
             'Authorization': 'WSSE realm="SDP",profile="UsernameToken",type="Appkey"',
@@ -42,7 +44,7 @@ class HuaweiClient:
             'templateParas': template_param, 'signature': signature
         }
         try:
-            response = requests.post(sms_url, headers=headers, data=body)
+            response = request_with_timeout(requests.post, sms_url, headers=headers, data=body)
             msg = response.json()
         except Exception as error:
             raise JMSException(code='response_bad', detail=error)
