@@ -4,6 +4,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from cryptography.exceptions import UnsupportedAlgorithm
 
+from authentication.const import LoginRedirectBackend
 from settings.certificates import certificate_summary
 from settings.const import AUTH_SECRET_FIELDS, AUTH_SECRET_NAMES
 from settings.ldap_key import ldap_key_summary
@@ -39,6 +40,11 @@ class AuthSecretConfiguredField(serializers.BooleanField):
         return bool(submitted.get(name) or instance.get(name))
 
 
+class LoginRedirectBackendField(serializers.ChoiceField):
+    def to_representation(self, value: str) -> str:
+        return LoginRedirectBackend.from_setting(value)
+
+
 class AuthSettingSerializer(serializers.Serializer):
     PREFIX_TITLE = _('Authentication')
 
@@ -69,6 +75,11 @@ class AuthSettingSerializer(serializers.Serializer):
         required=False, allow_blank=True, max_length=1024,
         label=_("Forgot Password URL"),
         help_text=_("The URL for Forgotten Password on the user login page")
+    )
+    LOGIN_REDIRECT_TO_BACKEND = LoginRedirectBackendField(
+        required=False, allow_blank=True, choices=LoginRedirectBackend.choices,
+        label=_('Login redirect target'),
+        help_text=_('Use the first enabled provider if no target is selected or the selected provider is unavailable.')
     )
     LOGIN_REDIRECT_MSG_ENABLED = serializers.BooleanField(
         required=False, label=_("Login redirection"),

@@ -8687,6 +8687,10 @@ msgstr "Xác thực không thành công (tên tài khoản hoặc mật khẩu k
 msgid "Login time has exceeded {} minutes, please login again"
 msgstr "Thời gian đăng nhập đã vượt quá {} phút, vui lòng đăng nhập lại"
 
+#: authentication/const.py:25
+msgid "JumpServer login page"
+msgstr "Trang đăng nhập JumpServer"
+
 #: authentication/const.py:36
 msgid "OTP"
 msgstr "MFA ảo (OTP)"
@@ -14961,6 +14965,18 @@ msgstr "Liên kết quên mật khẩu"
 #: settings/serializers/auth/base.py:39
 msgid "The URL for Forgotten Password on the user login page"
 msgstr "URL quên mật khẩu của trang đăng nhập người dùng"
+
+#: settings/serializers/auth/base.py:81
+msgid "Login redirect target"
+msgstr "Đích chuyển hướng khi đăng nhập"
+
+#: settings/serializers/auth/base.py:82
+msgid ""
+"Use the first enabled provider if no target is selected or the selected "
+"provider is unavailable."
+msgstr ""
+"Nếu chưa chọn đích chuyển hướng hoặc nhà cung cấp đã chọn không khả dụng, hệ"
+" thống sẽ dùng nhà cung cấp danh tính đầu tiên được bật."
 
 #: settings/serializers/auth/base.py:42
 msgid "Login redirection"
