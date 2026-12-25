@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
@@ -32,6 +34,7 @@ class Label(JMSOrgBaseModel):
 
 
 class LabeledResource(JMSOrgBaseModel):
+    label_id: UUID
     label = models.ForeignKey(
         Label,
         on_delete=models.CASCADE,
