@@ -30,6 +30,8 @@ JumpServer 是具备 AI 能力的开源特权访问管理（PAM）平台，为 D
 
 5.x 为活跃维护版本，4.10.x 为 LTS 版本，3.10.x 仅提供关键问题修复。V3 社区版（CE）将于 **2026 年 12 月 31 日**停止维护，企业版（EE）将于 **2028 年 12 月 31 日**停止维护。
 
+JumpServer 使用 [Codacy](https://www.codacy.com/) 分析 Pull Request，并在每次发布时扫描容器镜像中的安全问题。
+
 请查看 [SECURITY.md](../SECURITY.md)，了解版本维护状态和安全漏洞报告方式。
 
 ## 快速开始

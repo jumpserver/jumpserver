@@ -26,6 +26,8 @@ JumpServer es una plataforma de gestión de accesos privilegiados (PAM) de códi
 
 <img alt="Diagrama de arquitectura de JumpServer" src="assets/jumpserver-architecture.gif" />
 
+JumpServer utiliza [Codacy](https://www.codacy.com/) para analizar las pull requests y, en cada lanzamiento, escanear las imágenes de contenedores en busca de problemas de seguridad.
+
 ## Inicio rápido
 
 Prepare un servidor Linux de 64 bits limpio, con al menos 4 núcleos de CPU y 8 GB de RAM.
