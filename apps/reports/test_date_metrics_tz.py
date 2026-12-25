@@ -1,11 +1,12 @@
 from datetime import date, datetime, timezone as dt_timezone
-from types import SimpleNamespace
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from django.db.models import Count
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
+from rest_framework.test import APIRequestFactory
+from rest_framework.views import APIView
 
 from audits.const import LoginStatusChoices, LoginTypeChoices
 from audits.models import UserLoginLog
@@ -13,7 +14,7 @@ from reports.mixins import DateRangeMixin, aggregate_by_date
 
 
 class AggregateByDateTimezoneTests(TestCase):
-    def test_default_buckets_by_local_day_positive_offset(self):
+    def test_default_buckets_by_local_day_positive_offset(self) -> None:
         shanghai = ZoneInfo('Asia/Shanghai')
         local_day = date(2026, 6, 15)
         # 00:30+08:00 is 2026-06-14 16:30 UTC (previous UTC day).
@@ -37,7 +38,7 @@ class AggregateByDateTimezoneTests(TestCase):
             self.assertEqual(utc_data[date(2026, 6, 14)]['total'], 1)
             self.assertEqual(utc_data[local_day]['total'], 0)
 
-    def test_default_buckets_by_local_day_negative_offset(self):
+    def test_default_buckets_by_local_day_negative_offset(self) -> None:
         la = ZoneInfo('America/Los_Angeles')
         local_day = date(2026, 6, 15)
         # 23:30-07:00 is 2026-06-16 06:30 UTC (next UTC day).
@@ -57,25 +58,26 @@ class AggregateByDateTimezoneTests(TestCase):
 
 
 class _DummyQuerySet:
-    def __init__(self):
-        self.filter_kwargs = None
+    def __init__(self) -> None:
+        self.filter_kwargs: dict[str, datetime] | None = None
 
-    def filter(self, **kwargs):
+    def filter(self, **kwargs: datetime) -> '_DummyQuerySet':
         self.filter_kwargs = kwargs
         return self
 
 
 class DateRangeMixinTimezoneTests(SimpleTestCase):
-    def test_filter_by_date_range_uses_aware_local_midnight_bounds(self):
+    def test_filter_by_date_range_uses_aware_local_midnight_bounds(self) -> None:
         shanghai = ZoneInfo('Asia/Shanghai')
         fixed_now_utc = datetime(2026, 6, 15, 4, 0, 0, tzinfo=dt_timezone.utc)  # 2026-06-15 12:00+08:00
 
         with timezone.override(shanghai), patch('django.utils.timezone.now', return_value=fixed_now_utc):
             mixin = DateRangeMixin()
-            mixin.request = SimpleNamespace(query_params={'days': '1'})
+            mixin.request = APIView().initialize_request(APIRequestFactory().get('/', {'days': '1'}))
             qs = _DummyQuerySet()
             mixin.filter_by_date_range(qs, 'date_created')
 
+            assert qs.filter_kwargs is not None
             self.assertEqual(
                 qs.filter_kwargs,
                 {

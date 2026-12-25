@@ -28,12 +28,12 @@ class AssetRequestValidationMixin:
         apply_date_start = attrs.get('apply_date_start')
         apply_date_expired = attrs.get('apply_date_expired')
         required_error = _('This field is required.')
-        errors = {}
-        if apply_date_start is None:
-            errors['apply_date_start'] = required_error
-        if apply_date_expired is None:
-            errors['apply_date_expired'] = required_error
-        if errors:
+        if apply_date_start is None or apply_date_expired is None:
+            errors = {}
+            if apply_date_start is None:
+                errors['apply_date_start'] = required_error
+            if apply_date_expired is None:
+                errors['apply_date_expired'] = required_error
             raise serializers.ValidationError(errors)
 
         if apply_date_expired <= apply_date_start:

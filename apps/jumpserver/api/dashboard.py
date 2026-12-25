@@ -1,4 +1,5 @@
 from collections import defaultdict
+from datetime import timedelta
 
 from django.core.cache import cache
 from django.db.models import Count, Max, F, CharField, Q
@@ -46,7 +47,7 @@ class DateTimeMixin:
     def days_to_datetime(self):
         t = local_zero_hour()
         if self.days != 1:
-            t = t - timezone.timedelta(days=self.days)
+            t = t - timedelta(days=self.days)
         return t
 
     @lazyproperty

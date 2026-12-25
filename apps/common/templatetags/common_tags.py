@@ -3,6 +3,8 @@
 from collections.abc import Mapping
 from typing import TypedDict
 
+from datetime import datetime
+
 from django import template
 from django.conf import settings
 from django.utils import timezone
@@ -89,7 +91,7 @@ def ts_to_date(ts):
         ts = float(ts)
     except (TypeError, ValueError):
         ts = 0
-    dt = timezone.datetime.fromtimestamp(ts, tz=timezone.get_current_timezone())
+    dt = datetime.fromtimestamp(ts, tz=timezone.get_current_timezone())
     return dt.strftime('%Y-%m-%d %H:%M:%S')
 
 

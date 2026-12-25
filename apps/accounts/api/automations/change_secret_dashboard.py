@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 from collections import defaultdict
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 
 from django.core.cache import cache
 from django.http.response import JsonResponse
@@ -63,7 +63,7 @@ class ChangeSecretDashboardApi(APIView):
             tz,
         )
         end = timezone.make_aware(
-            datetime.combine((local_now() + timezone.timedelta(days=1)).date(), time.min),
+            datetime.combine((local_now() + timedelta(days=1)).date(), time.min),
             tz,
         )
         return queryset.filter(**{f'{field_name}__gte': start, f'{field_name}__lt': end})

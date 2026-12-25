@@ -62,7 +62,7 @@ class DateRangeMixin:
             tz,
         )
         end = timezone.make_aware(
-            datetime.datetime.combine((local_now() + timezone.timedelta(days=1)).date(), datetime.time.min),
+            datetime.datetime.combine((local_now() + datetime.timedelta(days=1)).date(), datetime.time.min),
             tz,
         )
         return start, end
@@ -495,7 +495,7 @@ def build_account_automation_report(filters=None, days=7):
         AutomationTypes.change_secret: str(_('Account change secret')),
     }
     grouped = aggregate_by_date(
-        execution_queryset, 'date_start', range_info['date_list'],
+        execution_queryset, 'date_start', range_info['date_list'], localtime=True,
         **{item: Count('id', filter=Q(type=item)) for item in label_map},
     )
     metrics = {}
