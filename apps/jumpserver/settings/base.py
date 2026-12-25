@@ -281,6 +281,18 @@ DB_OPTIONS = {}
 DB_ENGINE = CONFIG.DB_ENGINE.lower()
 if DB_ENGINE == 'vastbase':
     DB_BACKEND = 'django_vastbase_backend'
+elif DB_ENGINE == 'dameng':
+    from django.core.exceptions import ImproperlyConfigured
+
+    if CONFIG.DB_USE_SSL:
+        ssl_path = CONFIG.get('DB_DAMENG_SSL_PATH')
+        if not ssl_path or not os.path.isabs(ssl_path):
+            raise ImproperlyConfigured('DB_USE_SSL requires an absolute DB_DAMENG_SSL_PATH.')
+        DB_OPTIONS['ssl_path'] = {'ssl_path': ssl_path}
+        DB_OPTIONS['ssl_pwd'] = {'ssl_pwd': CONFIG.get('DB_DAMENG_SSL_PASSWORD', '')}
+    DB_BACKEND = 'jumpserver.db.backends.dameng'
+    if schema := CONFIG.get('DB_DAMENG_SCHEMA'):
+        DB_OPTIONS['schema'] = schema
 elif DB_ENGINE == 'mysql' and CONFIG.DB_MYSQL57_COMPAT:
     DB_BACKEND = 'jumpserver.db.backends.mysql57'
 elif DB_ENGINE == 'mysql':

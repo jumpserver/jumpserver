@@ -1,0 +1,327 @@
+from importlib.util import find_spec
+from unittest import TestCase, skipUnless
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from django.core.exceptions import EmptyResultSet
+from django.db import IntegrityError
+from django.db.models.constants import OnConflict
+from django.db.utils import load_backend
+
+
+@skipUnless(find_spec('dmDjango') and find_spec('dmPython'), 'Requires Dameng drivers')
+class DamengBackendTests(TestCase):
+    def wrapper(self, port=5236, **options):
+        backend = load_backend('jumpserver.db.backends.dameng')
+        config = dict(PORT=port, USER='lab', PASSWORD='', HOST='localhost', OPTIONS=options)
+        wrapper = backend.DatabaseWrapper(config)
+        self.assertEqual(config['PORT'], port)
+        return wrapper
+
+    def test_tls_options_are_passed_once(self):
+        db = self.wrapper(ssl_path={'ssl_path': '/certs'}, ssl_pwd={'ssl_pwd': 'test'})
+        params = db.get_connection_params()
+        self.assertNotIn('ssl_path', params)
+        self.assertNotIn('ssl_pwd', params)
+        self.assertEqual(db._connect_params()['ssl_path'], '/certs')
+        self.assertEqual(db._connect_params()['ssl_pwd'], 'test')
+
+    def test_tls_requires_full_session_encryption(self):
+        from django.db import OperationalError
+        db = self.wrapper(ssl_path={'ssl_path': '/certs'})
+        for row in [None, ('0',), ('2',), ('1',)]:
+            conn = Mock()
+            conn.cursor.return_value.fetchone.return_value = row
+            with patch.object(db.Database, 'connect', return_value=conn):
+                if row == ('1',):
+                    self.assertIs(db.get_new_connection(db.get_connection_params()), conn)
+                    conn.close.assert_not_called()
+                else:
+                    with self.assertRaises(OperationalError):
+                        db.get_new_connection(db.get_connection_params())
+                    conn.close.assert_called_once()
+                conn.cursor.return_value.close.assert_called_once()
+
+    def test_catalogs_use_bound_active_schema_and_classify_views(self):
+        db = self.wrapper()
+        owner = "App'Owner"
+        db.connection = SimpleNamespace(current_schema=owner)
+        cursor = Mock()
+        cursor.fetchall.side_effect = [[('BASE',), ('MV',)], [('V',)], [('MV',)]]
+        self.assertEqual(db.introspection.get_table_list(cursor),
+                         [('base', 't'), ('mv', 'v'), ('v', 'v')])
+        self.assertEqual(cursor.execute.call_count, 3)
+        for sql, params in (call.args for call in cursor.execute.call_args_list):
+            self.assertNotIn(owner, sql)
+            self.assertNotIn('NOT EXISTS', sql.upper())
+            self.assertEqual(params, [owner])
+
+    def test_catalog_timeout_is_not_an_empty_schema(self):
+        from django.db import DatabaseError
+        db = self.wrapper()
+        db.connection = SimpleNamespace(current_schema='APP')
+        cursor = Mock()
+        cursor.fetchall.side_effect = [[], DatabaseError('-608')]
+        with self.assertRaisesRegex(DatabaseError, '-608'):
+            db.introspection.get_table_list(cursor)
+
+    def test_catalog_reloads_after_migration(self):
+        db = self.wrapper()
+        db.connection = SimpleNamespace(current_schema='APP')
+        cursor = Mock()
+        cursor.fetchall.side_effect = [[], [], [], [('DJANGO_MIGRATIONS',)], [], []]
+        self.assertEqual(db.introspection.table_names(cursor), [])
+        self.assertEqual(db.introspection.table_names(cursor), ['django_migrations'])
+
+    def test_only_missing_relation_is_reclassified(self):
+        from django.db import DatabaseError, ProgrammingError
+        db = self.wrapper()
+        for code in (-2106, -608, -5504, -6602):
+            cause = db.Database.DatabaseError(SimpleNamespace(code=code))
+            error = DatabaseError('catalog error')
+            error.__cause__ = cause
+            with self.assertRaises(DatabaseError) as caught:
+                db.execute_wrappers[-1](Mock(side_effect=error), 'SELECT 1', (), False, {})
+            if code == -2106:
+                self.assertIsInstance(caught.exception, ProgrammingError)
+                self.assertIs(caught.exception.__cause__, cause)
+            else:
+                self.assertIs(caught.exception, error)
+
+    def test_query_capture_keeps_sql_verb_without_bound_values(self):
+        ops = self.wrapper().ops
+        sql = 'UPDATE "ACCOUNTS_ACCOUNT" SET "_SECRET" = %s'
+        for query in (sql, sql.encode()):
+            self.assertEqual(ops.last_executed_query(Mock(), query, ['private-value']), sql)
+
+    def test_lookup_operators_before_first_cursor(self):
+        db = self.wrapper()
+        self.assertIsNone(db.connection)
+        self.assertIn('exact', db.operators)
+        self.assertIn('contains', db.pattern_ops)
+        self.assertTrue(db.pattern_esc)
+        self.assertIsNone(db.connection)
+
+    def test_connection_arguments(self):
+        for port, expected in [(5236, 5236), ('5241', 5241), ('', 5236)]:
+            with self.subTest(port=port):
+                db = self.wrapper(port)
+                with patch.object(db.Database, 'connect') as connect:
+                    db.get_new_connection(db.get_connection_params())
+                args = connect.call_args.kwargs
+                self.assertEqual(args['port'], expected)
+                self.assertEqual(args['local_code'], 1)
+                self.assertEqual(args['connection_timeout'], 10)
+                self.assertEqual(db.settings_dict['OPTIONS'], {})
+
+    def test_compiler_dispatch_after_connect(self):
+        db = self.wrapper()
+        with patch.object(db.Database, 'connect'):
+            db.get_new_connection(db.get_connection_params())
+        for name in ('SQLCompiler', 'SQLInsertCompiler'):
+            self.assertEqual(db.ops.compiler(name).__module__, 'jumpserver.db.backends.dameng.compiler')
+        self.assertTrue(db.features.supports_ignore_conflicts)
+        self.assertTrue(db.features.supports_update_conflicts)
+        self.assertTrue(db.features.supports_update_conflicts_with_target)
+        self.assertFalse(db.features.supports_select_for_update_with_limit)
+
+    def test_sliced_union_preserves_branch_limits(self):
+        from jumpserver.db.backends.dameng.compiler import SQLCompiler
+
+        db = self.wrapper()
+        branches = [Mock(is_sliced=True, combinator=None, select_for_update=False) for _ in range(2)]
+        compiler = SQLCompiler(Mock(combined_queries=branches), db, 'default')
+        parts = [('SELECT %s FROM DUAL FETCH FIRST 2 ROWS ONLY', [i]) for i in (7, 9)]
+        with patch.object(compiler, '_get_combinator_part_sql', side_effect=parts):
+            (sql,), params = compiler.get_combinator_sql('union', True)
+        self.assertEqual(sql.count('FETCH FIRST 2 ROWS ONLY'), 2)
+        self.assertIn(') dm_part UNION ALL SELECT * FROM (', sql)
+        self.assertEqual(params, [7, 9])
+
+    def test_union_with_empty_branch(self):
+        from jumpserver.db.backends.dameng.compiler import SQLCompiler
+
+        branches = [Mock(is_sliced=True, combinator=None, select_for_update=False) for _ in range(2)]
+        compiler = SQLCompiler(Mock(combined_queries=branches), self.wrapper(), 'default')
+        for keep_duplicates in (True, False):
+            parts = [EmptyResultSet(), ('SELECT %s FROM DUAL', [7])]
+            with patch.object(compiler, '_get_combinator_part_sql', side_effect=parts):
+                (sql,), params = compiler.get_combinator_sql('union', keep_duplicates)
+            self.assertEqual('SELECT DISTINCT' in sql, not keep_duplicates)
+            self.assertEqual(params, [7])
+        with patch.object(compiler, '_get_combinator_part_sql', side_effect=EmptyResultSet):
+            with self.assertRaises(EmptyResultSet):
+                compiler.get_combinator_sql('union', False)
+
+    def test_ignore_only_driver_duplicate_errors(self):
+        from jumpserver.db.backends.dameng.compiler import SQLInsertCompiler
+
+        db = self.wrapper()
+        for code in (-6602, -6609, None):
+            query = Mock(on_conflict=OnConflict.IGNORE, objs=[1, 2], fields=[], raw=False)
+            error = IntegrityError()
+            if code is not None:
+                error.__cause__ = db.Database.IntegrityError(SimpleNamespace(code=code))
+            compiler = SQLInsertCompiler(query, db, 'other')
+            with patch('django.db.transaction.atomic') as atomic, patch(
+                'dmDjango.compiler.SQLInsertCompiler.execute_sql', side_effect=[error, []]
+            ) as insert:
+                if code == -6602:
+                    self.assertEqual(compiler.execute_sql(), [])
+                    self.assertEqual(insert.call_count, 2)
+                else:
+                    with self.assertRaises(IntegrityError) as caught:
+                        compiler.execute_sql()
+                    self.assertIs(caught.exception, error)
+                    self.assertEqual(insert.call_count, 1)
+                self.assertEqual(atomic.call_count, insert.call_count)
+                atomic.assert_called_with(using='other')
+
+    def test_update_conflicts_only_explicit_primary_key(self):
+        from django.db import NotSupportedError
+        from jumpserver.db.backends.dameng import compiler
+
+        db = self.wrapper()
+        pk = Mock()
+        query = Mock(on_conflict=OnConflict.UPDATE, objs=[SimpleNamespace(pk=9, status='ok')],
+                     fields=[], raw=False, unique_fields=[pk], update_fields=[Mock(attname='status')])
+        query.model._meta = SimpleNamespace(pk=pk, parents={})
+        insert = compiler.SQLInsertCompiler(query, db, 'other')
+        error = IntegrityError()
+        error.__cause__ = db.Database.IntegrityError(SimpleNamespace(code=-6602))
+        with patch('django.db.transaction.atomic'), patch.object(compiler, 'QuerySet') as qs, patch(
+            'dmDjango.compiler.SQLInsertCompiler.execute_sql', side_effect=error
+        ):
+            update = qs.return_value.filter.return_value.update
+            update.return_value = 1
+            self.assertEqual(insert.execute_sql([pk]), [(9,)])
+            qs.assert_called_with(query.model, using='other')
+            qs.return_value.filter.assert_called_with(pk=9)
+            update.assert_called_once_with(status='ok')
+            update.return_value = 0
+            with self.assertRaises(IntegrityError):
+                insert.execute_sql()
+            for target in ([], [Mock()], [pk, Mock()]):
+                query.unique_fields = target
+                with self.assertRaises(NotSupportedError):
+                    insert.execute_sql()
+
+    def test_skip_locked_rechecks_candidates_and_restores_query(self):
+        from jumpserver.db.backends.dameng import compiler
+
+        db = self.wrapper()
+        db.in_atomic_block = True
+        query = Mock(select_for_update=True, select_for_update_skip_locked=True, select_for_update_nowait=False,
+                     low_mark=0, high_mark=1, order_by=('priority',), alias_map={},
+                     combinator=None, annotations={}, distinct=False, group_by=None,
+                     extra={}, select_related=False, select_for_update_of=(),
+                     subquery=False, values_select=())
+        query.model._meta.parents = {}
+        for results in ([[], [(9,)]], [[], []]):
+            candidates, first, second = Mock(), Mock(), Mock()
+            query.clone.side_effect = [candidates, first, second]
+            sql = compiler.SQLCompiler(query, db, 'other')
+            with patch.object(compiler, 'QuerySet') as qs, patch.object(sql, 'setup_query'), patch(
+                'dmDjango.compiler.SQLCompiler.execute_sql', side_effect=results
+            ):
+                qs.return_value.values_list.return_value.iterator.return_value = iter([1, 9])
+                self.assertEqual(sql.execute_sql(), results[-1])
+            qs.assert_called_once_with(query.model, query=candidates, using='other')
+            self.assertFalse(candidates.select_for_update)
+            first.add_filter.assert_called_once_with('pk', 1)
+            second.add_filter.assert_called_once_with('pk', 9)
+            self.assertIs(sql.query, query)
+
+    def blocking_query(self):
+        query = Mock(select_for_update=True, select_for_update_skip_locked=False,
+                     select_for_update_nowait=False, low_mark=0, high_mark=1,
+                     order_by=(), default_ordering=True, base_table='session',
+                     alias_map={'session': Mock(), 'user': Mock()},
+                     alias_refcount={'session': 2, 'user': 0}, combinator=None,
+                     annotations={}, distinct=False, group_by=None, extra={},
+                     select_related=False, select_for_update_of=(), subquery=False, values_select=())
+        query.model._meta.parents = {}
+        query.model._meta.ordering = ['-date_created']
+        query.where.connector = 'AND'
+        query.where.negated = False
+        query.where.children = []
+        return query
+
+    def test_blocking_default_order_unused_join_and_error_restore(self):
+        from jumpserver.db.backends.dameng import compiler
+
+        db = self.wrapper()
+        db.in_atomic_block = True
+        query = self.blocking_query()
+        sql = compiler.SQLCompiler(query, db, 'other')
+        candidate, locked = Mock(), Mock(select_for_update=True, select_for_update_skip_locked=False)
+        query.clone.side_effect = [candidate, locked]
+        with patch.object(compiler, 'QuerySet') as qs, patch.object(sql, 'setup_query'), patch(
+            'dmDjango.compiler.SQLCompiler.execute_sql', side_effect=TimeoutError
+        ):
+            qs.return_value.values_list.return_value.iterator.return_value = iter([7])
+            with self.assertRaises(TimeoutError):
+                sql.execute_sql()
+        self.assertFalse(candidate.select_for_update)
+        self.assertTrue(locked.select_for_update)
+        self.assertFalse(locked.select_for_update_skip_locked)
+        locked.add_filter.assert_called_once_with('pk', 7)
+        self.assertIs(sql.query, query)
+
+    def test_pk_lock_single_statement_with_single_valued_join(self):
+        from django.db.models import IntegerField
+        from django.db.models.expressions import Col
+        from django.db.models.lookups import Exact
+        from jumpserver.db.backends.dameng import compiler
+
+        db = self.wrapper()
+        db.in_atomic_block = True
+        query = self.blocking_query()
+        query.alias_refcount['user'] = 1
+        for join in query.alias_map.values():
+            join.join_field = SimpleNamespace(one_to_many=False, many_to_many=False)
+        pk = query.model._meta.pk = IntegerField(primary_key=True)
+        query.where.children = [Exact(Col('session', pk), 7)]
+        sql = compiler.SQLCompiler(query, db, 'other')
+        with patch.object(compiler, 'QuerySet') as qs, patch(
+            'dmDjango.compiler.SQLCompiler.execute_sql', return_value=[(7,)]
+        ) as execute:
+            self.assertEqual(sql.execute_sql(), [(7,)])
+        qs.assert_not_called()
+        execute.assert_called_once()
+        query.clone.return_value.clear_limits.assert_called_once()
+        self.assertIs(sql.query, query)
+
+    def test_unsupported_lock_shapes_use_driver_unchanged(self):
+        from jumpserver.db.backends.dameng import compiler
+
+        db = self.wrapper()
+        db.in_atomic_block = True
+        for override in ({'select_for_update_nowait': True}, {'low_mark': 1, 'high_mark': 2},
+                         {'order_by': ('?',)}, {'order_by': ('user__name',)}, {'distinct': True},
+                         {'alias_refcount': {'session': 2, 'user': 1}}, {'default_ordering': False}):
+            with self.subTest(override=override):
+                query = self.blocking_query()
+                query.configure_mock(**override)
+                sql = compiler.SQLCompiler(query, db, 'other')
+                with patch('dmDjango.compiler.SQLCompiler.execute_sql', return_value=[]) as execute:
+                    self.assertEqual(sql.execute_sql(), [])
+                execute.assert_called_once()
+                query.clone.assert_not_called()
+
+    def test_json_unit_separator_roundtrip(self):
+        from django.db.models import JSONField, TextField
+        from jumpserver.db.backends.dameng.base import escape_json_separator
+
+        db = self.wrapper()
+        field = JSONField()
+        self.assertIn(escape_json_separator, db.ops.get_db_converters(Mock(output_field=field)))
+        self.assertNotIn(escape_json_separator, db.ops.get_db_converters(Mock(output_field=TextField())))
+        for raw in ('{"x":"a\x1fb"}', r'{"x":"a\u001fb"}'):
+            restored = escape_json_separator(raw, None, db)
+            self.assertEqual(field.from_db_value(restored, None, db), {'x': 'a\x1fb'})
+        self.assertIsNone(escape_json_separator(None, None, db))
+
+    def test_explicit_driver_options(self):
+        db = self.wrapper(local_code=0, connection_timeout=30)
+        self.assertEqual(db.get_connection_params(), {'local_code': 0, 'connection_timeout': 30})
