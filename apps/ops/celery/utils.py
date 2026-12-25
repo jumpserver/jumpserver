@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 #
 import json
+import os
 import re
+import socket
+import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
@@ -30,6 +33,10 @@ PERIODIC_TASK_SYNC_LOCK_TIMEOUT = 30
 CELERY_APP_READY_CACHE_KEY_PREFIX = 'CELERY_APP_READY'
 LATEST_WORKER_VERSION_CACHE_KEY = 'ops:celery_latest_worker_version'
 LATEST_WORKER_VERSION_CACHE_TTL = 900
+# Each alive worker refreshes its own heartbeat; an entry not refreshed within
+# this window is treated as an offline worker so a rollback can take over.
+WORKER_VERSION_HEARTBEAT_TTL = 180
+WORKER_VERSION_HEARTBEAT_INTERVAL = 60
 WORKER_VERSION_LOCK_NAME = 'ops:celery_worker_version'
 WORKER_VERSION_LOCK_EXPIRE = 5
 WORKER_VERSION_LOCK_TIMEOUT = 5
@@ -81,33 +88,106 @@ def is_older_worker_version(current_version: str, latest_version: str | None) ->
     return False
 
 
-def get_latest_worker_version() -> str | None:
-    latest = cache.get(LATEST_WORKER_VERSION_CACHE_KEY)
-    return latest if isinstance(latest, str) else None
+def _now_ts() -> float:
+    return time.time()
 
 
-def record_worker_version(version: str | None = None) -> bool:
-    """Record this worker's version if it is at least as new as the cluster high-water mark.
+def get_worker_id() -> str:
+    return f'{socket.gethostname()}:{os.getpid()}'
 
-    Returns ``True`` when this worker is current, or ``False`` when a newer worker
-    version has already been observed in the cluster.
+
+def _prune_worker_version_heartbeats(
+    data: Any, now: float,
+) -> dict[str, dict[str, Any]]:
+    if isinstance(data, str):
+        # High-water mark written by a previous release; keep honouring it
+        # until its cache TTL expires.
+        return {'legacy': {'version': data, 'updated_at': now}}
+    if not isinstance(data, dict):
+        return {}
+    cutoff = now - WORKER_VERSION_HEARTBEAT_TTL
+    heartbeats: dict[str, dict[str, Any]] = {}
+    for worker_id, entry in data.items():
+        if not isinstance(entry, dict):
+            continue
+        version = entry.get('version')
+        updated_at = entry.get('updated_at')
+        if not isinstance(version, str) or not isinstance(updated_at, (int, float)):
+            continue
+        if updated_at < cutoff:
+            continue
+        heartbeats[worker_id] = entry
+    return heartbeats
+
+
+def get_worker_version_heartbeats(now: float | None = None) -> dict[str, dict[str, Any]]:
+    data = cache.get(LATEST_WORKER_VERSION_CACHE_KEY)
+    return _prune_worker_version_heartbeats(data, _now_ts() if now is None else now)
+
+
+def _latest_alive_version(heartbeats: Mapping[str, Mapping[str, Any]]) -> str | None:
+    latest = None
+    for entry in heartbeats.values():
+        version = entry.get('version')
+        if not isinstance(version, str):
+            continue
+        if latest is None or is_older_worker_version(latest, version):
+            latest = version
+    return latest
+
+
+def get_latest_worker_version(now: float | None = None) -> str | None:
+    """Return the newest version among workers with a live heartbeat."""
+    return _latest_alive_version(get_worker_version_heartbeats(now))
+
+
+def record_worker_version(
+    version: str | None = None, worker_id: str | None = None,
+) -> bool:
+    """Record (or refresh) this worker's version heartbeat.
+
+    Returns ``True`` when this worker is at least as new as every worker with a
+    live heartbeat, or ``False`` when a newer worker version is still alive in
+    the cluster. A worker whose heartbeat is no longer refreshed expires, so an
+    old worker may take over again after all newer workers went offline.
     """
     current = version or settings.VERSION
-    latest = get_latest_worker_version()
-    if is_older_worker_version(current, latest):
+    wid = worker_id or get_worker_id()
+    now = _now_ts()
+    if is_older_worker_version(current, get_latest_worker_version(now)):
         return False
-    if latest == current:
-        return True
 
     lock = DistributedLock(WORKER_VERSION_LOCK_NAME, expire=WORKER_VERSION_LOCK_EXPIRE)
     if not lock.acquire(blocking=True, timeout=WORKER_VERSION_LOCK_TIMEOUT):
         return not is_older_worker_version(current, get_latest_worker_version())
     try:
-        latest = get_latest_worker_version()
-        if is_older_worker_version(current, latest):
+        heartbeats = get_worker_version_heartbeats(now)
+        if is_older_worker_version(current, _latest_alive_version(heartbeats)):
             return False
-        cache.set(LATEST_WORKER_VERSION_CACHE_KEY, current, LATEST_WORKER_VERSION_CACHE_TTL)
+        heartbeats[wid] = {'version': current, 'updated_at': now}
+        cache.set(LATEST_WORKER_VERSION_CACHE_KEY, heartbeats, LATEST_WORKER_VERSION_CACHE_TTL)
         return True
+    finally:
+        lock.release()
+
+
+def clear_worker_version_heartbeat(worker_id: str | None = None) -> None:
+    """Drop this worker's heartbeat so a rollback does not wait for its TTL."""
+    wid = worker_id or get_worker_id()
+    now = _now_ts()
+    lock = DistributedLock(WORKER_VERSION_LOCK_NAME, expire=WORKER_VERSION_LOCK_EXPIRE)
+    if not lock.acquire(blocking=True, timeout=WORKER_VERSION_LOCK_TIMEOUT):
+        return
+    try:
+        data = cache.get(LATEST_WORKER_VERSION_CACHE_KEY)
+        if not isinstance(data, dict):
+            return
+        heartbeats = _prune_worker_version_heartbeats(data, now)
+        heartbeats.pop(wid, None)
+        if heartbeats:
+            cache.set(LATEST_WORKER_VERSION_CACHE_KEY, heartbeats, LATEST_WORKER_VERSION_CACHE_TTL)
+        else:
+            cache.delete(LATEST_WORKER_VERSION_CACHE_KEY)
     finally:
         lock.release()
 

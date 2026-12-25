@@ -14,6 +14,7 @@ from django_celery_beat.models import CrontabSchedule, IntervalSchedule, Periodi
 
 from common.utils.lock import AcquireFailed, DistributedLock
 from ops.celery import app as celery_app
+from ops.celery import heatbeat
 from ops.celery.decorator import after_app_shutdown_clean_periodic
 from ops.celery.signal_handler import on_app_ready
 from ops.celery.utils import (
@@ -21,11 +22,14 @@ from ops.celery.utils import (
     PERIODIC_TASK_SYNC_LOCK_EXPIRE,
     PERIODIC_TASK_SYNC_LOCK_NAME,
     PERIODIC_TASK_SYNC_LOCK_TIMEOUT,
+    WORKER_VERSION_HEARTBEAT_INTERVAL,
+    WORKER_VERSION_HEARTBEAT_TTL,
     _lock_periodic_tasks_row,
     create_or_update_celery_periodic_tasks,
     delete_celery_periodic_task_if_task_matches,
     get_app_ready_cache_key,
     get_latest_worker_version,
+    get_worker_version_heartbeats,
     is_older_worker_version,
     record_worker_version,
 )
@@ -243,6 +247,117 @@ class PeriodicTaskMultiNodeTests(TestCase):
             {'ops.tests.shared', 'ops.tests.new_v2'},
         )
         self.assertEqual(cache.get(SYNC_REGISTERED_TASKS_CACHE_KEY), v2_sig)
+
+    def test_newer_worker_still_alive_after_version_cache_ttl_keeps_newer_tasks(self) -> None:
+        CeleryTask.objects.all().delete()
+        tasks_v2 = {'ops.tests.shared': object(), 'ops.tests.new_v2': object()}
+        tasks_v1 = {'ops.tests.shared': object(), 'ops.tests.old_v1': object()}
+        now = 1000.0
+
+        with (
+            override_settings(VERSION='v5.2.1'),
+            patch('ops.celery.utils._now_ts', side_effect=lambda: now),
+            patch('ops.celery.utils.get_worker_id', return_value='new-worker-1'),
+            patch.object(celery_app, 'tasks', tasks_v2),
+        ):
+            sync_registered_tasks()
+
+        # The 900s high-water-mark cache key would have expired by now, but the
+        # newer worker is still online and keeps refreshing its heartbeat.
+        now += 1000
+        with patch('ops.celery.utils._now_ts', side_effect=lambda: now):
+            self.assertTrue(record_worker_version('v5.2.1', worker_id='new-worker-1'))
+
+        # An old worker restarts while the newer worker is still online.
+        with (
+            override_settings(VERSION='v5.2.0'),
+            patch('ops.celery.utils._now_ts', side_effect=lambda: now),
+            patch('ops.celery.utils.get_worker_id', return_value='old-worker-1'),
+            patch.object(celery_app, 'tasks', tasks_v1),
+        ):
+            sync_registered_tasks()
+
+        self.assertEqual(
+            set(CeleryTask.objects.values_list('name', flat=True)),
+            {'ops.tests.shared', 'ops.tests.new_v2'},
+        )
+        self.assertNotIn('old-worker-1', get_worker_version_heartbeats(now))
+
+    def test_old_worker_takes_over_after_all_newer_workers_go_offline(self) -> None:
+        CeleryTask.objects.all().delete()
+        tasks_v2 = {'ops.tests.shared': object(), 'ops.tests.new_v2': object()}
+        tasks_v1 = {'ops.tests.shared': object(), 'ops.tests.old_v1': object()}
+        now = 1000.0
+
+        with (
+            override_settings(VERSION='v5.2.1'),
+            patch('ops.celery.utils._now_ts', side_effect=lambda: now),
+            patch('ops.celery.utils.get_worker_id', return_value='new-worker-1'),
+            patch.object(celery_app, 'tasks', tasks_v2),
+        ):
+            sync_registered_tasks()
+
+        # The newer worker is gone and its heartbeat expires.
+        now += WORKER_VERSION_HEARTBEAT_TTL + 1
+        with (
+            override_settings(VERSION='v5.2.0'),
+            patch('ops.celery.utils._now_ts', side_effect=lambda: now),
+            patch('ops.celery.utils.get_worker_id', return_value='old-worker-1'),
+            patch.object(celery_app, 'tasks', tasks_v1),
+        ):
+            sync_registered_tasks()
+
+        self.assertEqual(
+            set(CeleryTask.objects.values_list('name', flat=True)),
+            {'ops.tests.shared', 'ops.tests.old_v1'},
+        )
+
+    def test_graceful_shutdown_clears_version_heartbeat_for_rollback(self) -> None:
+        now = 1000.0
+        with patch('ops.celery.utils._now_ts', side_effect=lambda: now):
+            record_worker_version('v5.2.1', worker_id='graceful-new-worker')
+            record_worker_version('v5.2.1', worker_id='remaining-new-worker')
+
+        with (
+            patch('ops.celery.utils._now_ts', side_effect=lambda: now),
+            patch('ops.celery.utils.get_worker_id', return_value='graceful-new-worker'),
+        ):
+            worker_shutdown.send(sender=Mock(hostname='worker1@localhost'))
+
+        heartbeats = get_worker_version_heartbeats(now)
+        self.assertNotIn('graceful-new-worker', heartbeats)
+        self.assertIn('remaining-new-worker', heartbeats)
+        self.assertTrue(is_older_worker_version('v5.2.0', get_latest_worker_version(now)))
+
+        with (
+            patch('ops.celery.utils._now_ts', side_effect=lambda: now),
+            patch('ops.celery.utils.get_worker_id', return_value='remaining-new-worker'),
+        ):
+            worker_shutdown.send(sender=Mock(hostname='worker2@localhost'))
+        self.assertEqual(get_worker_version_heartbeats(now), {})
+        with patch('ops.celery.utils._now_ts', side_effect=lambda: now):
+            self.assertTrue(record_worker_version('v5.2.0', worker_id='old-worker-1'))
+
+    def test_heartbeat_signal_refreshes_version_heartbeat_beyond_ttl(self) -> None:
+        now = 1000.0
+        with patch('ops.celery.utils._now_ts', side_effect=lambda: now):
+            self.assertTrue(record_worker_version('v5.2.1', worker_id='heartbeat-worker'))
+
+        now += WORKER_VERSION_HEARTBEAT_TTL + 1
+        self.assertEqual(get_worker_version_heartbeats(now), {})
+
+        sender = SimpleNamespace(eventer=SimpleNamespace(hostname='worker@localhost'))
+        with (
+            patch('ops.celery.utils._now_ts', side_effect=lambda: now),
+            patch('ops.celery.utils.get_worker_id', return_value='heartbeat-worker'),
+            patch.object(heatbeat, '_last_worker_version_heartbeat_at', 0.0),
+            patch.object(heatbeat.time, 'monotonic', return_value=WORKER_VERSION_HEARTBEAT_INTERVAL + 1),
+        ):
+            heatbeat.heartbeat(sender=sender)
+
+        heartbeats = get_worker_version_heartbeats(now)
+        self.assertIn('heartbeat-worker', heartbeats)
+        self.assertEqual(heartbeats['heartbeat-worker']['updated_at'], now)
 
     def test_create_or_update_celery_periodic_tasks_handles_multi_key_invalid_intervals_and_last_run_at(self) -> None:
         self.assertIsNone(create_or_update_celery_periodic_tasks({}))
