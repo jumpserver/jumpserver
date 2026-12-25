@@ -38,6 +38,20 @@ class JobRunIdentityAPITests(JobRunAsTestCase):
         data.update(kwargs)
         return data
 
+    def test_editing_a_scheduled_job_only_updates_its_draft(self) -> None:
+        job = self.make_job(self.bob, self.team, owner=self.bob, is_periodic=True, interval=None, crontab='0 6 * * *')
+        self.use(self.bob, self.team, JOB_PERMS)
+        detail = f'{self.url}{job.id}/'
+        response = self.client.patch(detail, {'args': 'date'}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(response.data['has_unpublished_changes'])
+        self.assertEqual(response.data['latest_revision']['version'], 1)
+        job = self.refresh(job)
+        self.assertTrue(job.is_periodic)
+        self.assertEqual(job.crontab, '0 6 * * *')
+        self.assertEqual(job.owner, self.bob)
+        self.assertFalse(JobExecution.objects.filter(job_template=job).exists())
+
     def test_team_jobs_default_to_the_creator_as_owner(self) -> None:
         self.use(self.bob, self.team, JOB_PERMS)
         response = self.client.post(self.url, self.job_data(), format='json')

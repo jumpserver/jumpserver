@@ -219,8 +219,11 @@ class PeriodTaskSerializerMixin(serializers.Serializer):
             raise serializers.ValidationError(msg)
         return ok
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict) -> dict:
         attrs = super().validate(attrs)
+        # Editing unrelated fields must not clear an existing schedule.
+        if self.partial and not {'is_periodic', 'crontab', 'interval'}.intersection(attrs):
+            return attrs
         if not attrs.get('is_periodic'):
             attrs['interval'] = None
             attrs['crontab'] = ''
