@@ -184,7 +184,8 @@ class ExecutionHostAPITests(WorkspaceScopeTestCase):
         self.assertEqual(retry.retry_of, self.execution)
         self.assertEqual(retry.retry_scope, JobRetryScope.failed)
         self.assertEqual(retry.parameters, {'jms_name': 'x'})
-        self.assertEqual(retry.run_options, {'forks': 3, 'check': True, 'limit': ['db[*]1', 'lb']})
+        self.assertEqual(retry.run_options, {'forks': 3, 'check': True})
+        self.assertEqual(retry.retry_targets, {'db*1': None, 'lb': None})
         self.assertEqual(retry.creator, self.dave)
         self.assertEqual(str(response.data['retry_of']['id']), str(self.execution.id))
 
@@ -192,6 +193,43 @@ class ExecutionHostAPITests(WorkspaceScopeTestCase):
                                     format='json')
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(JobExecution.objects.get(id=response.data['id']).run_options, {'forks': 3, 'check': True})
+
+    def test_retry_matches_asset_identity_and_exact_legacy_names(self) -> None:
+        self.use(self.dave, self.team, JOB_PERMS)
+        JobExecutionHost.objects.filter(execution=self.execution, host='lb').update(asset=self.db)
+        response = self.client.post(f'{self.executions_url}{self.execution.id}/retry/', {}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        retry = JobExecution.objects.get(id=response.data['id'])
+        data = {'all': {'hosts': {
+            'lb': {'jms_asset': {'id': str(self.web.id)}},
+            'renamed': {'jms_asset': {'id': str(self.db.id)}},
+            'successful': {'jms_asset': {'address': 'db*1'}, 'ansible_host': 'lb'},
+            'db*1': {}, 'DB*1': {}, 'db01': {},
+        }, 'children': {'group': {'hosts': {'renamed': {}, 'successful': {}}}}}}
+        limited, _ = limit_inventory_data(data, [], retry_targets=retry.retry_targets)
+        self.assertEqual(set(limited['all']['hosts']), {'renamed', 'db*1'})
+        self.assertEqual(set(limited['all']['children']['group']['hosts']), {'renamed'})
+        limited, _ = limit_inventory_data(data, ['successful'], retry_targets=retry.retry_targets)
+        self.assertEqual(limited['all']['hosts'], {})
+        limited, _ = limit_inventory_data(data, [], retry_targets={})
+        self.assertEqual(limited['all']['hosts'], {})
+
+    def test_deleting_a_template_preserves_team_history_and_hosts(self) -> None:
+        self.job.delete()
+        self.execution.refresh_from_db()
+        self.assertEqual(self.execution.workspace_id, self.team.pk)
+        detail = f'{self.executions_url}{self.execution.id}/'
+        for user in (self.bob, self.dave):
+            self.use(user, self.team, JOB_PERMS)
+            response = self.client.get(detail)
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertIsNone(response.data['job'])
+            self.assertEqual(len(self.client.get(self.hosts_url).data), 3)
+            task = self.client.get(f'/api/v1/ops/job-execution/task-detail/{self.execution.id}/')
+            self.assertEqual(task.status_code, 200, task.data)
+        self.use(self.bob, None, JOB_PERMS)
+        self.assertEqual(self.client.get(detail).status_code, 404)
+        self.assertEqual(list(self.client.get(self.hosts_url).data), [])
 
     def test_retry_needs_failed_hosts_and_the_run_role(self) -> None:
         JobExecutionHost.objects.filter(execution=self.execution).exclude(status=JobHostStatus.ok).delete()

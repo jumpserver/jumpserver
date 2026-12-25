@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+from typing import Any
+
 from django.core.exceptions import ObjectDoesNotExist
 from django.utils.translation import gettext, gettext_lazy as _
 from rest_framework import serializers
@@ -163,7 +165,7 @@ class ProjectVariableSerializer(VariableSerializer):
 class VariableFormDataSerializer(serializers.Serializer):
     parameter_definitions: list
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.parameter_definitions = []
 
@@ -199,10 +201,14 @@ class VariableFormDataSerializer(serializers.Serializer):
             # Runs use the published revision (`revision`, else the latest) unless the
             # draft is asked for, with the parameters of the script or project the
             # template references.
-            from ops.revisions import RevisionError, resolve_run_revisions, run_parameter_definitions
+            from ops.revisions import (
+                RevisionError, draft_project_revision, resolve_run_revisions, run_parameter_definitions,
+            )
             revisions: dict = {}
             version = params.get('revision') or None
-            if template.is_revisioned and template.latest_revision and not is_true(params.get('draft')):
+            if template.is_revisioned and is_true(params.get('draft')):
+                revisions['project_revision'] = draft_project_revision(template)
+            elif template.is_revisioned and template.latest_revision:
                 try:
                     revisions = resolve_run_revisions(template, version=version)
                 except RevisionError as e:

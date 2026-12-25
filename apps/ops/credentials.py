@@ -700,13 +700,14 @@ def resolve_execution_bindings(execution: 'JobExecution') -> RunBindings:
     job = execution.job_template
     if job is None:
         return RunBindings()
-    revision = execution.template_revision
-    if revision is not None:
-        content = revision.content or {}
+    from ops.revisions import run_content
+    revisions = execution.revisions
+    content = run_content(revisions, 'template')
+    if content is not None:
         variable_set_ids = [str(pk) for pk in content.get('variable_sets') or []]
         credential_ids = [str(pk) for pk in content.get('credentials') or []]
         selected = content.get('inventory_credentials') or []
-        source = execution.inventory_revision.content if execution.inventory_revision else {}
+        source = run_content(revisions, 'inventory') or {}
         environment = (source.get('variable_sets') or [], source.get('credentials') or [])
     else:
         variable_set_ids, credential_ids = binding_ids(job)

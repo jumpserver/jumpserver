@@ -10,7 +10,7 @@ from assets.models import Asset, Node, Platform, PlatformAutomation, Protocol
 from labels.models import Label, LabeledResource
 from ops.const import Types
 from ops.credentials import set_template_bindings
-from ops.models import Inventory, JobExecution, JobTemplate, ResourceRevision, Script, Variable, VariableSet
+from ops.models import Inventory, JobExecution, JobExecutionHost, JobTemplate, ResourceRevision, Script, Variable, VariableSet
 from ops.revisions import (
     content_hash, diff_revisions, draft_content, has_unpublished_changes, publish, revert_draft,
 )
@@ -305,6 +305,27 @@ class RunTests(InventoryTestCase):
         with open(path) as f:
             return json.load(f)
 
+    def test_failed_retry_runner_excludes_successful_asset_with_matching_address(self) -> None:
+        self.enterContext(override_settings(ANSIBLE_DIR=self.data_dir))
+        Asset.objects.filter(pk=self.db.pk).update(address=self.web.name)
+        job = self.template()
+        job.assets.add(self.db)
+        publish(job, self.bob)
+        source = self.run_job(job)
+        JobExecution.objects.filter(pk=source.pk).update(status='failed')
+        JobExecutionHost.objects.create(execution=source, asset=self.web, host=self.web.name, status='failed')
+        JobExecutionHost.objects.create(execution=source, asset=self.db, host=self.db.name, status='ok')
+        response = self.client.post(f'{EXECUTIONS}{source.pk}/retry/', {'scope': 'failed'}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        retry = JobExecution.objects.get(pk=response.data['id'])
+        retry.get_runner()
+        with open(retry.inventory_path) as stream:
+            self.assertEqual(list(json.load(stream)['all']['hosts']), [self.web.name])
+        WorkspaceAssetGrant.objects.filter(workspace=self.team, asset=self.web).delete()
+        retry = JobExecution.objects.get(pk=retry.pk)
+        with self.assertRaises(ValueError):
+            retry.get_runner()
+
     def test_inventory_is_module_independent_but_jobs_check_their_module(self) -> None:
         Protocol.objects.filter(asset=self.db).update(name='mysql', port=3306)
         definition = {'ranges': [{'kind': 'assets', 'ids': [str(self.db.id)], 'account': 'ops'}]}
@@ -461,6 +482,12 @@ class RunTests(InventoryTestCase):
         # Templates without the group in their content keep their hash.
         job.refresh_from_db()
         self.assertNotIn('target_group', draft_content(job)[0])
+
+    def test_deleting_an_inventory_removes_its_revisions(self) -> None:
+        inventory = self.inventory({'assets': [str(self.web.id)]})
+        pk = inventory.pk
+        inventory.delete()
+        self.assertFalse(ResourceRevision.objects.filter(resource_type='inventory', resource_id=pk).exists())
 
     def test_templates_use_published_inventory_revisions(self) -> None:
         inventory = self.inventory({'groups': [{'name': 'web', 'assets': [str(self.web.id)]}]})

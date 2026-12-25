@@ -38,7 +38,7 @@ __all__ = [
     'script_content', 'project_content', 'job_template_content', 'inventory_content', 'draft_content',
     'canonical_targets',
     'has_unpublished_changes', 'publish', 'revert_draft', 'get_revision', 'diff_revisions',
-    'resolve_run_revisions', 'revision_job', 'execution_job', 'run_parameter_definitions',
+    'resolve_run_revisions', 'draft_project_revision', 'run_content', 'revision_job', 'execution_job', 'run_parameter_definitions',
     'execution_parameter_definitions', 'merge_parameter_definitions', 'snapshot_project_files', 'project_view',
 ]
 
@@ -633,17 +633,56 @@ def _latest_of(model: type, pk: Any, pinned: int | None, label: str) -> Resource
     return revision
 
 
+class UnavailableRevision(RevisionError):
+    def __init__(self) -> None:
+        super().__init__({'revision': gettext('The original job version is unavailable. Run the latest revision.')})
+
+
+def run_content(revisions: dict, kind: str) -> dict | None:
+    """Read the same immutable inputs for validation, execution and retries."""
+    revision = revisions.get(f'{kind}_revision')
+    if revision is not None:
+        return revision.content or {}
+    return (revisions.get('draft_snapshot') or {}).get(kind)
+
+
+def draft_project_revision(job: JobTemplate) -> ResourceRevision | None:
+    """The project version shared by the draft form and the submitted execution."""
+    if job.type != Types.playbook or job.project is None:
+        return None
+    if job.project_revision or job.project.is_git:
+        return _latest_of(Project, job.project_id, job.project_revision, gettext('Playbook project'))
+    return None
+
+
+def _draft_revisions(job: JobTemplate) -> dict:
+    # Reuse the published content format without publishing or storing secret defaults.
+    snapshot = {'template': job_template_content(job, variables_of(job))}
+    revisions: dict = {'is_draft_run': True, 'draft_snapshot': snapshot}
+    if job.type == Types.adhoc and job.script is not None:
+        snapshot['script'] = script_content(job.script, variables_of(job.script))
+    if job.type == Types.playbook and job.project is not None:
+        revision = draft_project_revision(job)
+        if revision is not None:
+            revisions['project_revision'] = revision
+        else:
+            snapshot['project'], _ = project_content(job.project, variables_of(job.project), job.project.work_dir)
+    if job.inventory is not None:
+        snapshot['inventory'] = inventory_content(job.inventory)
+    return revisions
+
+
 def resolve_run_revisions(job: JobTemplate, *, draft: bool = False, version: int | str | None = None) -> dict:
     """The revision fields of a new execution of `job`.
 
     Normal runs use the given or latest published template revision, and the script
-    or project revision it pins, else their latest published one. Draft runs use the
-    drafts (and record nothing to resolve later).
+    or project revision it pins, else their latest published one. Draft runs store
+    the unpublished inputs on the execution itself.
     """
     if not job.is_revisioned:
         return {}
     if draft:
-        return {'is_draft_run': True}
+        return _draft_revisions(job)
     template_revision = get_revision(job, version)
     if template_revision is None:
         if version not in (None, '', 'latest'):
@@ -668,16 +707,22 @@ def resolve_run_revisions(job: JobTemplate, *, draft: bool = False, version: int
 
 def revision_job(job: JobTemplate, revisions: dict) -> JobTemplate:
     """The template as a run with `revisions` sees it. Never saved."""
-    template_revision = revisions.get('template_revision')
-    script_revision = revisions.get('script_revision')
+    content = run_content(revisions, 'template')
     project_revision = revisions.get('project_revision')
-    inventory_revision = revisions.get('inventory_revision')
-    if template_revision is None and not job.script_id and not project_revision:
+    if content is None and not job.script_id and not project_revision:
         return job
     view = copy.copy(job)
     view._revision_view = True  # type: ignore[attr-defined]
-    if template_revision is not None:
-        content = template_revision.content or {}
+    if content is not None:
+        # Deleted dependencies have SET_NULL revision links. Never fall back to
+        # inline commands, current drafts or a different inventory in that case.
+        for kind in ('script', 'project', 'inventory'):
+            if kind == 'script' and content.get('type') != Types.adhoc:
+                continue
+            if kind == 'project' and content.get('type') != Types.playbook:
+                continue
+            if content.get(kind) and run_content(revisions, kind) is None:
+                raise UnavailableRevision()
         for f in JOB_CONTENT_FIELDS:
             if f in content:
                 setattr(view, f, content[f])
@@ -695,40 +740,37 @@ def revision_job(job: JobTemplate, revisions: dict) -> JobTemplate:
         view.inventory_credentials = content.get('inventory_credentials') or []
         view.inventory_id = content.get('inventory')  # type: ignore[assignment]
         view.inventory_revision = content.get('inventory_revision')
-        if view.inventory_id and inventory_revision is not None:
-            view._inventory_definition = inventory_definition(inventory_revision.content)  # type: ignore[attr-defined]
+        if view.inventory_id:
+            view._inventory_definition = inventory_definition(run_content(revisions, 'inventory'))  # type: ignore[attr-defined]
     if view.type == Types.adhoc and view.script_id:
-        if script_revision is not None:
-            source = script_revision.content or {}
+        source = run_content(revisions, 'script')
+        if source is not None:
             view.module, view.args = source.get('module', view.module), source.get('args', '')
-        elif template_revision is None:
-            # Draft runs run the script draft.
+        elif content is None:
+            # Legacy executions without a snapshot.
             script = Script.objects.filter(pk=view.script_id).first()
             if script is not None:
                 view.module, view.args = script.module, script.args
     if view.type == Types.playbook and view.project_id:
         project = Project.objects.filter(pk=view.project_id).first()
-        if project is not None:
-            view.project = project_view(project, project_revision)
+        if project is None:
+            message = gettext('The {resource} of the job no longer exists')
+            raise RevisionError({'project': message.format(resource=gettext('Playbook project'))})
+        view.project = project_view(project, project_revision)
     return view
 
 
-def execution_job(execution: 'JobExecution') -> Any:
+def execution_job(execution: 'JobExecution') -> JobTemplate | None:
     job = execution.job_template
     if job is None:
         return None
-    if (execution.template_revision_id or execution.script_revision_id or execution.project_revision_id
-            or execution.inventory_revision_id):
-        return revision_job(job, {
-            'template_revision': execution.template_revision, 'script_revision': execution.script_revision,
-            'project_revision': execution.project_revision, 'inventory_revision': execution.inventory_revision,
-        })
-    # Draft runs and executions from before revisions: the template version they were
-    # created with (simple_history keeps older versions).
-    current = job if job.version == execution.job_version else job.get_history(execution.job_version)
-    if current is not None and isinstance(current, JobTemplate) and current.script_id:
-        return revision_job(current, {})
-    return current
+    # History rows lack the target relations required to reconstruct a run.
+    if not execution.draft_snapshot and not execution.template_revision_id:
+        if execution.job_version and job.version != execution.job_version:
+            raise UnavailableRevision()
+        if execution.is_draft_run and execution.material and execution.material != job.material:
+            raise UnavailableRevision()
+    return revision_job(job, execution.revisions)
 
 
 def _secret_defaults(**owner: Any) -> dict[str, str | None]:
@@ -738,35 +780,33 @@ def _secret_defaults(**owner: Any) -> dict[str, str | None]:
     }
 
 
-def _published_definitions(revision: ResourceRevision, **owner: Any) -> list:
+def _snapshot_definitions(content: dict, **owner: Any) -> list:
     secrets = _secret_defaults(**owner)
     return [
         ParameterDefinition.from_dict(item, secrets.get(item.get('var_name')))
-        for item in (revision.content or {}).get('parameters', [])
+        for item in content.get('parameters', [])
     ]
 
 
 def _source_parameter_definitions(job: JobTemplate, revisions: dict) -> list:
     """The parameters of the script or project the run uses, at its revision.
 
-    Normal runs read the script or project revision the run resolved; draft runs (and
-    runs without a resolved revision) read the source's draft parameter rows.
+    Only previews and legacy runs without snapshots read live definitions.
     """
-    template_revision = revisions.get('template_revision')
-    content = (template_revision.content or {}) if template_revision is not None else None
+    content = run_content(revisions, 'template')
     job_type = content.get('type') if content is not None else job.type
     if job_type == Types.adhoc:
         source_id = content.get('script') if content is not None else job.script_id
-        revision, owner = revisions.get('script_revision'), 'script_id'
+        source, owner = run_content(revisions, 'script'), 'script_id'
     elif job_type == Types.playbook:
         source_id = content.get('project') if content is not None else job.project_id
-        revision, owner = revisions.get('project_revision'), 'project_id'
+        source, owner = run_content(revisions, 'project'), 'project_id'
     else:
         return []
     if not source_id:
         return []
-    if revision is not None:
-        return _published_definitions(revision, **{owner: source_id})
+    if source is not None:
+        return _snapshot_definitions(source, **{owner: source_id})
     return list(Variable.objects.filter(**{owner: source_id}))
 
 
@@ -793,20 +833,20 @@ def run_parameter_definitions(job: JobTemplate | None, revisions: dict) -> list:
     the referenced script's or project's, overridden by the template's own."""
     if job is None or job.pk is None:
         return []
-    template_revision = revisions.get('template_revision')
-    if template_revision is None:
+    content = run_content(revisions, 'template')
+    if content is None:
         own = list(Variable.objects.filter(job_template=job))
     else:
-        own = _published_definitions(template_revision, job_template=job)
+        own = _snapshot_definitions(content, job_template=job)
     return merge_parameter_definitions(_source_parameter_definitions(job, revisions), own)
 
 
-def execution_parameter_definitions(execution: 'JobExecution') -> list:
-    return run_parameter_definitions(execution.job_template, {
-        'template_revision': execution.template_revision,
-        'script_revision': execution.script_revision,
-        'project_revision': execution.project_revision,
-    })
+def execution_parameter_definitions(execution: 'JobExecution', *, latest: bool = False) -> list:
+    job = execution.job_template
+    if job is None:
+        return []
+    revisions = resolve_run_revisions(job) if latest else execution.revisions
+    return run_parameter_definitions(job, revisions)
 
 
 def revision_data(revision: ResourceRevision | None) -> dict | None:

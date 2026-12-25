@@ -32,7 +32,6 @@ from common.drf.throttling import FileTransferThrottle
 from common.permissions import IsValidUser
 from common.utils import get_request_ip_or_data
 from ops.celery import app
-from ops.ansible.host_events import exact_host_patterns
 from ops.const import JobRetryScope, Types
 from ops.filters import JobExecutionFilterSet, JobExecutionHostFilterSet, JobTemplateFilterSet
 from ops.models import JobTemplate, JobExecution, JobExecutionHost, JMSPermedInventory
@@ -48,7 +47,7 @@ from ops.api.revision import RevisionViewSetMixin, revision_rbac_perms
 from ops.api.inventory import PREVIEW_PARAMETERS, preview_in_request_workspace
 from ops.serializers.inventory import TemplateTargetPreviewSerializer
 from ops.targets import TargetError, preview_targets as preview_target_hosts
-from ops.revisions import publish, resolve_run_revisions, revision_job, run_parameter_definitions
+from ops.revisions import UnavailableRevision, publish, resolve_run_revisions, revision_job, run_parameter_definitions
 from ops.utils import merge_nodes_and_assets
 from ops.workspace_inventory import WorkspaceInventory, check_workspace_upload_protocols, expand_job_targets
 from ops.workspace_scope import (
@@ -201,7 +200,7 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
         if job.type == Types.upload_file:
             execution.parameters['upload_remote_addr'] = remote_addr
         execution.save()
-        self.check_job_run_perms(cast(User, self.request.user), job, remote_addr)
+        self.check_job_run_perms(cast(User, self.request.user), revision_job(job, revisions), remote_addr)
 
         set_task_to_serializer_data(serializer, execution.id)
         transaction.on_commit(
@@ -323,15 +322,12 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
 
     @extend_schema(parameters=PREVIEW_PARAMETERS, responses=OpenApiTypes.OBJECT)
     @action(methods=['get'], detail=True, url_path='preview-targets')
-    def preview_saved_targets(self, request, *args, **kwargs):
+    def preview_saved_targets(self, request: Request, *args: object, **kwargs: object) -> Response:
         """The hosts a run of this template would target, by group, and the excluded ones
         with the reason. `revision`: `draft` (the default), `latest` or a version number."""
         job = cast(JobTemplate, self.get_object())
         version = request.query_params.get('revision') or 'draft'
-        if version == 'draft':
-            revisions = resolve_run_revisions(job, draft=True)
-        else:
-            revisions = resolve_run_revisions(job, version=version)
+        revisions = {} if version == 'draft' else resolve_run_revisions(job, version=version)
         run_job = revision_job(job, revisions)
         try:
             definition = run_job.get_target_definition()
@@ -390,7 +386,7 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         return queryset.filter(execution_scope_q(workspace, cast(User, self.request.user)))
 
     @action(methods=[POST], detail=True, serializer_class=JobExecutionRetrySerializer, url_path='retry')
-    def retry(self, request, *args, **kwargs):
+    def retry(self, request: Request, *args: object, **kwargs: object) -> Response:
         """Run the job again with the parameters and options of this execution, on all its
         hosts or only on the ones that failed or were unreachable."""
         source = cast(JobExecution, self.get_object())
@@ -415,6 +411,10 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
             if source.is_draft_run:
                 self.check_draft_run_perms(creator, job)
             revisions = {k: v for k, v in source.revisions.items() if v}
+            if not source.template_revision_id and not source.draft_snapshot and (
+                source.is_draft_run or (source.job_version and source.job_version != job.version)
+            ):
+                raise UnavailableRevision()
         run_job = revision_job(job, revisions)
         self.check_job_run_perms(creator, run_job, get_request_ip_or_data(request))
         try:
@@ -429,18 +429,18 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
             if value != SECRET_MASK:
                 parameters.setdefault(key, value)
         run_options = dict(source.run_options or {})
+        retry_targets = source.retry_targets
         if scope == JobRetryScope.failed:
-            hosts = source.failed_host_names()
-            if not hosts:
+            retry_targets = source.failed_targets()
+            if not retry_targets:
                 return Response({'error': _('No host failed in this execution')}, status=400)
-            run_options['limit'] = exact_host_patterns(hosts)
         execution = JobExecution.objects.create(
             job_template=job, job_version=job.version if use_latest or source.template_revision_id else source.job_version,
             material=run_job.material, job_type=Types[run_job.type].value,
             parameters=parameters, secret_parameters=secrets or None,
             run_options=clean_run_options(run_options, run_job.type), **revisions,
             creator=creator, creator_display=str(creator), retry_of=source, retry_scope=scope,
-            org_id=job.org_id,
+            org_id=job.org_id, retry_targets=retry_targets,
         )
         transaction.on_commit(
             lambda: run_ops_job_execution.apply_async((str(execution.id),), task_id=str(execution.id))
@@ -494,7 +494,7 @@ class JobExecutionTaskDetail(APIView):
         'GET': ['ops.view_jobexecution'],
     }
 
-    def get(self, request, **kwargs):
+    def get(self, request: Request, **kwargs: str) -> Response:
         org = get_current_org()
         task_id = str(kwargs.get('task_id'))
 
@@ -509,7 +509,7 @@ class JobExecutionTaskDetail(APIView):
             'is_finished': execution.is_finished,
             'is_success': execution.is_success,
             'time_cost': execution.time_cost,
-            'job_id': execution.job_template.id,
+            'job_id': execution.job_template_id,
             'summary': execution.summary
         })
 

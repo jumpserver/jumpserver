@@ -615,8 +615,9 @@ def sync_before_run(execution: 'JobExecution') -> None:
     job = execution.job_template
     if job is None:
         return
-    if execution.template_revision_id:
-        content = (execution.template_revision.content or {}) if execution.template_revision else {}
+    from ops.revisions import run_content
+    content = run_content(execution.revisions, 'template')
+    if content is not None:
         project_id, pinned = content.get('project'), content.get('project_revision')
     elif execution.is_draft_run:
         project_id, pinned = job.project_id, job.project_revision

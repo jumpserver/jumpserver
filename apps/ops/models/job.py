@@ -525,6 +525,8 @@ class JobExecution(JMSOrgBaseModel):
         JobTemplate, on_delete=models.SET_NULL, related_name='executions', null=True,
         verbose_name=_('Job'),
     )
+    # Keep history scoped even when the job or its workspace is removed.
+    workspace_id = models.UUIDField(null=True, editable=False, db_index=True)
     job_version = models.IntegerField(default=0)
     # The published revisions this execution ran; empty for draft runs, quick commands,
     # file transfers and executions from before revisions (those use `job_version`).
@@ -546,6 +548,8 @@ class JobExecution(JMSOrgBaseModel):
     )
     # A trial run of the unpublished draft.
     is_draft_run = models.BooleanField(default=False, verbose_name=_('Draft run'))
+    # Unpublished inputs belong to the execution, never to the public revision history.
+    draft_snapshot = models.JSONField(null=True, blank=True, editable=False)
     # The credentials and variable sets a run used: ids, names and kinds, never values.
     bindings = models.JSONField(default=dict, blank=True, verbose_name=_('Bindings'))
     parameters = models.JSONField(default=dict, verbose_name=_('Parameters'))
@@ -581,6 +585,14 @@ class JobExecution(JMSOrgBaseModel):
     job_type = models.CharField(max_length=128, choices=Types.choices, default=Types.adhoc,
                                 verbose_name=_("Material Type"))
 
+    # Inventory name -> asset id (or null for older host results without an id).
+    retry_targets = models.JSONField(null=True, editable=False)
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if self._state.adding and self.job_template is not None:
+            self.workspace_id = self.job_template.workspace_id
+        super().save(*args, **kwargs)
+
     # clean up zombie execution
     def get_status_display(self):
         return dict(JobStatus.choices).get(self.status, self.status)
@@ -598,14 +610,13 @@ class JobExecution(JMSOrgBaseModel):
     _current_job_cache: Any = None
 
     @property
-    def current_job(self):
-        """What this execution runs: the template as of its published revision, or, for
-        draft runs and older executions, the template version it was created with."""
+    def current_job(self) -> Any:
+        """Resolve the published revision or draft snapshot used by this execution."""
         if self._current_job_cache is not None:
             return self._current_job_cache
         from ops.revisions import execution_job
         job = execution_job(self)
-        if (self.template_revision_id or self.script_revision_id or self.project_revision_id
+        if (self.draft_snapshot or self.template_revision_id or self.script_revision_id or self.project_revision_id
                 or self.inventory_revision_id):
             # Revisions never change, so the resolved template can be kept.
             self._current_job_cache = job
@@ -617,7 +628,7 @@ class JobExecution(JMSOrgBaseModel):
         return {
             'template_revision': self.template_revision, 'script_revision': self.script_revision,
             'project_revision': self.project_revision, 'inventory_revision': self.inventory_revision,
-            'is_draft_run': self.is_draft_run,
+            'is_draft_run': self.is_draft_run, 'draft_snapshot': self.draft_snapshot,
         }
 
     @cached_property
@@ -838,8 +849,12 @@ class JobExecution(JMSOrgBaseModel):
             self.save(update_fields=['summary', 'result'])
 
         run_options = self.effective_run_options
-        if run_options.get('limit'):
-            skipped = apply_inventory_limit(self.inventory_path, run_options['limit'])
+        targets = self.retry_targets
+        if targets is None and self.retry_scope == JobRetryScope.failed:
+            # Messages queued before retry targets were recorded must still be restricted.
+            targets = self.retry_of.failed_targets() if self.retry_of else {}
+        if run_options.get('limit') or targets is not None:
+            skipped = apply_inventory_limit(self.inventory_path, run_options.get('limit', []), retry_targets=targets)
             if skipped:
                 print(_('Hosts outside the host limit: {hosts}').format(hosts=', '.join(skipped)))
                 self.summary['limit_skipped'] = skipped
@@ -1002,17 +1017,19 @@ class JobExecution(JMSOrgBaseModel):
         JobExecutionHost.objects.filter(execution=self).delete()
         JobExecutionHost.objects.bulk_create(hosts, batch_size=500)
 
-    def failed_host_names(self) -> list[str]:
-        """Hosts that failed or were unreachable, from per-host results or, for executions
-        recorded before them, from the summary."""
+    def failed_targets(self) -> dict[str, str | None]:
+        """Freeze failed hosts by asset id, with exact names for pre-asset results."""
         hosts = JobExecutionHost.objects.filter(execution=self)
-        names = list(hosts.filter(
-            status__in=(JobHostStatus.failed, JobHostStatus.unreachable)
-        ).values_list('host', flat=True))
-        if names or hosts.exists():
-            return names
+        failed = hosts.filter(status__in=(JobHostStatus.failed, JobHostStatus.unreachable))
+        targets = {host: str(pk) if pk else None for host, pk in failed.values_list('host', 'asset_id')}
+        if targets or hosts.exists():
+            return targets
         summary = self.summary or {}
-        return sorted(set(summary.get('failures') or {}) | set(summary.get('dark') or {}))
+        names = sorted(set(summary.get('failures') or {}) | set(summary.get('dark') or {}))
+        return dict.fromkeys(names)
+
+    def failed_host_names(self) -> list[str]:
+        return list(self.failed_targets())
 
     def finish_task(self):
         self.date_finished = timezone.now()
@@ -1201,9 +1218,16 @@ class JobExecution(JMSOrgBaseModel):
             self.bindings = bindings.snapshot
             self.save(update_fields=['bindings'])
 
-    def before_start(self):
+    def before_start(self) -> None:
         if self.is_upload_cancelled():
             raise Exception(_('Task canceled by user'))
+        project = (self.draft_snapshot or {}).get('project')
+        if project is not None:
+            from ops.revisions import project_content, RevisionError
+            current = self.current_job.project
+            content, _stats = project_content(current, [], current.work_dir)
+            if content['files'] != project['files']:
+                raise RevisionError({'project': gettext('The project draft has changed. Start a new draft run.')})
         self.record_bindings()
         if not self.runs_in_team_workspace:
             # The asset pool authorizes team workspace jobs; the inventory enforces it.

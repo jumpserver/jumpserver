@@ -140,6 +140,22 @@ class ScheduledRunTests(JobRunAsTestCase):
         run_scheduled_job(job.id)
         self.assertEqual(self.last_execution(job).creator, self.carol)
 
+    def test_disabling_a_schedule_ignores_queued_messages(self) -> None:
+        job = self.make_scheduled_job(self.bob, self.team)
+        job.is_periodic = False
+        job.save()
+        run_scheduled_job(job.id)
+        self.start_execution.assert_not_called()
+        self.assertFalse(job.executions.exists())
+
+    def test_deleting_assigned_owner_never_falls_back_to_creator(self) -> None:
+        job = self.make_scheduled_job(self.bob, self.team, owner=self.dave)
+        self.dave.delete()
+        self.assertFalse(self.refresh(job).is_periodic)
+        run_scheduled_job(job.id)
+        self.start_execution.assert_not_called()
+        self.assertFalse(job.executions.exists())
+
     def test_removing_the_owner_pauses_the_schedule(self) -> None:
         job = self.make_scheduled_job(self.dave, self.team)
         with self.captureOnCommitCallbacks(execute=True):

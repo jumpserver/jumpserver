@@ -8,7 +8,7 @@ from django.core.exceptions import SuspiciousFileOperation
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import OpenApiExample, extend_schema
+from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -29,7 +29,7 @@ from users.models import User
 from ..exception import PlaybookNoValidEntry
 from ..const import ProjectSourceType
 from ..models import Project
-from ..revisions import publish
+from ..revisions import get_revision, publish
 from .revision import RevisionViewSetMixin, revision_rbac_perms
 from ..workspace_scope import WorkspaceResourcePermission, has_resource_perm, workspace_scope_q
 from workspaces.const import WorkspaceAction
@@ -132,13 +132,19 @@ class ProjectViewSet(RevisionViewSetMixin, BulkCreateModelMixin, BulkDestroyMode
             raise ValidationError({'git_url': str(e)})
         return Response(GitRefsResponseSerializer(data).data)
 
-    @extend_schema(responses=ProjectLayoutSerializer)
+    @extend_schema(parameters=[OpenApiParameter('revision', str)], responses=ProjectLayoutSerializer)
     @action(methods=['get'], detail=True, url_path='layout')
-    def layout(self, request, *args, **kwargs):
+    def layout(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Entry files and directories of the project, and what runs leave out."""
         from ..ansible.runner import UNSAFE_PLAYBOOK_PATTERNS
         playbook = self.get_object()
         work_dir = playbook.work_dir
+        version = request.query_params.get('revision')
+        if version and version != 'draft':
+            revision = get_revision(playbook, version)
+            if revision is None:
+                raise ValidationError({'revision': _('This revision does not exist')})
+            work_dir = revision.snapshot_dir
         data = {
             'default': default_entry(work_dir),
             'entries': list_entries(work_dir),

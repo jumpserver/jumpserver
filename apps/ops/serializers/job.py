@@ -219,7 +219,9 @@ class JobTemplateSerializer(
 
     def validate_entry(self, attrs: dict) -> None:
         """The entry file must be a top-level playbook of the job's project."""
-        if 'playbook_entry' not in attrs and 'project' not in attrs:
+        from ops.revisions import get_revision
+
+        if not any(field in attrs for field in ('playbook_entry', 'project', 'project_revision', 'type')):
             return
         instance = self.instance if isinstance(self.instance, JobTemplate) else None
         job_type = attrs.get('type') or (instance.type if instance else Types.adhoc)
@@ -231,7 +233,9 @@ class JobTemplateSerializer(
         try:
             entry = check_entry_name(entry)
             if entry and playbook is not None:
-                entry = resolve_entry(playbook.work_dir, entry)
+                version = attrs.get('project_revision', instance.project_revision if instance else None)
+                revision = get_revision(playbook, version)
+                entry = resolve_entry(revision.snapshot_dir if revision else playbook.work_dir, entry)
         except PlaybookEntryError as e:
             raise serializers.ValidationError({'playbook_entry': str(e)})
         attrs['playbook_entry'] = entry
@@ -626,7 +630,7 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
             counts[status] = counts.get(status, 0) + 1
         return counts
 
-    def get_rerun(self, obj) -> dict | None:
+    def get_rerun(self, obj: JobExecution) -> dict | None:
         view = self.context.get('view')
         request = self.context.get('request')
         if getattr(view, 'action', None) != 'retrieve' or request is None:
@@ -634,8 +638,11 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
         failed = len(obj.failed_host_names())
         allowed = obj.is_finished and can_rerun_execution(obj, request.user)
         from ops.revisions import execution_parameter_definitions
-        job = obj.job_template
-        secrets = secret_names_to_ask(execution_parameter_definitions(obj), obj.parameters) if allowed and job else []
+        secrets = []
+        if allowed:
+            latest = request.query_params.get('rerun_revision') == 'latest'
+            definitions = execution_parameter_definitions(obj, latest=latest)
+            secrets = secret_names_to_ask(definitions, obj.parameters)
         return {'all': allowed, 'failed': allowed and failed > 0, 'failed_hosts': failed, 'secrets': secrets}
 
     def validate_job_template(self, job_obj):

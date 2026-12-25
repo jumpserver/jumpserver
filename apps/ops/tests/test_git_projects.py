@@ -14,7 +14,7 @@ from ops.git_sync import (
     GitError, GitRemote, GitSession, check_git_host, check_git_ref, host_key_fingerprints, parse_git_url,
     sync_before_run, sync_project,
 )
-from ops.models import Credential, JobExecution, Project
+from ops.models import Credential, JobExecution, Project, Variable
 from ops.revisions import has_unpublished_changes, publish
 from ops.tests.test_workspace_scope import JOB_PERMS, WorkspaceScopeTestCase
 
@@ -389,6 +389,19 @@ class SyncBeforeRunTests(GitProjectTestCase):
         self.sync()
         Project.objects.filter(pk=self.project.pk).update(sync_before_run=True)
         self.job = self.make_job(self.bob, self.team, type=Types.playbook, args='', project=self.project, name='pb')
+
+    def test_draft_form_uses_the_synced_project_parameters(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        Variable.objects.create(name='Draft only', var_name='draft_only', project=self.project, creator=self.bob,
+                                required=True)
+        response = self.client.get('/api/v1/ops/variables/form-data/', {'job': self.job.pk, 'draft': 1})
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['parameters'], [])
+        run = self.client.post('/api/v1/ops/job-executions/', {'job': str(self.job.pk), 'draft': True}, format='json')
+        self.assertEqual(run.status_code, 201, run.data)
+        execution = JobExecution.objects.get(pk=run.data['task_id'])
+        self.assertEqual(execution.parameters, {})
+        self.assertEqual(execution.project_revision.version, 1)
 
     def test_runs_following_the_latest_revision_sync_first(self) -> None:
         execution = self.job.create_execution(self.bob)

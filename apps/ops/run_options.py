@@ -20,7 +20,6 @@ from .const import Types
 MAX_FORKS = 100
 MAX_VERBOSITY = 4
 MAX_TAGS = 32
-# Retrying the failed hosts of a large execution limits the run to each of them by name.
 MAX_LIMIT_PATTERNS = 1000
 # Ansible tag names; commas separate tags on the command line, so they are refused.
 TAG_PATTERN = r'^[\w.\-]{1,64}$'
@@ -140,7 +139,9 @@ def host_matches_limit(name: str, host: dict, patterns: list[str], groups: list[
     return False
 
 
-def limit_inventory_data(data: dict, patterns: list[str]) -> tuple[dict, list[str]]:
+def limit_inventory_data(
+        data: dict, patterns: list[str], *, retry_targets: dict[str, str | None] | None = None,
+) -> tuple[dict, list[str]]:
     """The inventory without the hosts no pattern matches (also left out of the groups),
     and the names it dropped."""
     from ops.targets import group_names_of_hosts
@@ -148,11 +149,19 @@ def limit_inventory_data(data: dict, patterns: list[str]) -> tuple[dict, list[st
     hosts = root.get('hosts', {}) or {}
     groups = group_names_of_hosts(data)
     kept, dropped = {}, []
+    # Retry identity is independent of user-entered wildcard, address and group filters.
+    asset_ids = {pk for pk in (retry_targets or {}).values() if pk}
+    legacy_names = {name for name, pk in (retry_targets or {}).items() if not pk}
     for name, host in hosts.items():
-        if host_matches_limit(name, host or {}, patterns, groups.get(name)):
-            kept[name] = host
-        else:
+        if retry_targets is not None:
+            asset = (host or {}).get('jms_asset') or {}
+            if str(asset.get('id')) not in asset_ids and name not in legacy_names:
+                dropped.append(name)
+                continue
+        if (patterns or retry_targets is None) and not host_matches_limit(name, host or {}, patterns, groups.get(name)):
             dropped.append(name)
+        else:
+            kept[name] = host
     limited = dict(data)
     limited['all'] = {**root, 'hosts': kept}
     children = root.get('children')
@@ -164,12 +173,14 @@ def limit_inventory_data(data: dict, patterns: list[str]) -> tuple[dict, list[st
     return limited, dropped
 
 
-def apply_inventory_limit(path: str, patterns: list[str]) -> list[str]:
+def apply_inventory_limit(
+        path: str, patterns: list[str], *, retry_targets: dict[str, str | None] | None = None,
+) -> list[str]:
     """Narrow the JSON inventory file at ``path`` to the hosts matching ``patterns``.
     Returns the dropped host names; raises when no host is left."""
     with open(path) as stream:
         data = json.load(stream)
-    limited, dropped = limit_inventory_data(data, patterns)
+    limited, dropped = limit_inventory_data(data, patterns, retry_targets=retry_targets)
     if not limited['all']['hosts']:
         raise ValueError(_('No job host matches the host limit'))
     with open(path, 'w') as stream:

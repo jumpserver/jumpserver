@@ -70,7 +70,7 @@ class JobExecutionACLTestCase(SimpleTestCase):
 
         direct_asset = Mock(id='direct-asset')
         node_asset = Mock(id='node-asset')
-        job = Mock(runas='root', team_workspace=None)
+        job = Mock(runas='root', team_workspace=None, is_revisioned=False, script_id=None)
         job.get_target_plan.return_value = Mock(assets=[direct_asset, node_asset], accounts={'node-asset': 'ops'})
         view = JobTemplateViewSet()
         view.request = Mock()

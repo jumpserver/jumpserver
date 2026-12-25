@@ -14,7 +14,7 @@ from ops.models import JobExecution, Project, ResourceRevision, Script, Variable
 from ops.models.revision import project_revision_dir
 from ops.serializers import VariableFormDataSerializer
 from ops.revisions import (
-    content_hash, draft_content, execution_job, has_unpublished_changes, publish, revert_draft,
+    RevisionError, content_hash, draft_content, execution_job, has_unpublished_changes, publish, revert_draft,
 )
 from ops.tests.test_workspace_scope import ADHOC_PERMS, JOB_PERMS, WorkspaceScopeTestCase
 
@@ -171,7 +171,67 @@ class RunRevisionTests(RevisionTestCase):
         execution = self.start(self.job, draft=True)
         self.assertTrue(execution.is_draft_run)
         self.assertIsNone(execution.template_revision)
-        self.assertEqual(execution_job(execution).args, 'df -i')
+        job = execution_job(execution)
+        assert job is not None
+        self.assertEqual(job.args, 'df -i')
+
+    def test_queued_draft_and_retry_keep_original_inputs(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        Variable.objects.create(name='Path', var_name='path', default_value='/tmp', script=self.script,
+                                creator=self.alice)
+        execution = self.start(self.job, draft=True)
+        self.script.args = 'date'
+        self.script.save()
+        Variable.objects.filter(script=self.script).delete()
+        self.job.assets.set([self.db])
+        self.job.script = None
+        self.job.args = 'uptime'
+        self.job.save()
+        response = self.client.post(f'{EXECUTIONS}{execution.id}/retry/', {'scope': 'all'}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertNotIn('draft_snapshot', response.data)
+        for pk in [execution.id, response.data['id']]:
+            run = JobExecution.objects.get(pk=pk)
+            self.assertEqual(run.current_job.args, 'df -h')
+            self.assertEqual(run.material, 'shell:df -h')
+            self.assertEqual(run.target_plan.asset_ids, [self.web.id])
+            self.assertEqual(run.parameters, {'jms_path': '/tmp'})
+
+    def test_legacy_draft_without_snapshot_cannot_retry_a_changed_script(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        source = self.start(self.job, draft=True)
+        source.draft_snapshot = None
+        source.save(update_fields=['draft_snapshot'])
+        self.script.args = 'date'
+        self.script.save()
+        with self.assertRaises(RevisionError):
+            execution_job(JobExecution.objects.get(pk=source.pk))
+        response = self.client.post(f'{EXECUTIONS}{source.id}/retry/', {'scope': 'all'}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('revision', response.data)
+        response = self.client.post(f'{EXECUTIONS}{source.id}/retry/', {'scope': 'all', 'revision': 'latest'},
+                                    format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+
+    def test_missing_source_revision_cannot_run_inline_args(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        self.job.args = 'date'
+        self.job.save()
+        publish(self.job, self.bob)
+        source = self.start(self.job)
+        self.script.delete()
+        response = self.client.post(f'{EXECUTIONS}{source.id}/retry/', {'scope': 'all'}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('revision', response.data)
+        self.assertFalse(JobExecution.objects.filter(retry_of=source).exists())
+
+    def test_task_detail_survives_deleted_job(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        execution = self.start(self.job)
+        self.job.delete()
+        response = self.client.get(f'/api/v1/ops/job-execution/task-detail/{execution.id}/')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIsNone(response.data['job_id'])
 
     def test_runs_use_the_published_targets_and_parameters(self) -> None:
         Variable.objects.create(name='N', var_name='n', default_value='1', job_template=self.job,
@@ -184,6 +244,38 @@ class RunRevisionTests(RevisionTestCase):
         self.assertEqual(list(assets), [self.web])
         with self.assertRaises(RuntimeError):
             execution.current_job.save()
+
+    def test_latest_retry_asks_for_its_own_secret_parameters(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        source = self.start(self.job)
+        JobExecution.objects.filter(pk=source.pk).update(status=JobStatus.success)
+        Variable.objects.create(name='Token', var_name='token', required=True, type='secret',
+                                job_template=self.job, creator=self.bob)
+        publish(self.job, self.bob)
+        url = f'{EXECUTIONS}{source.pk}/'
+        self.assertEqual(self.client.get(url).data['rerun']['secrets'], [])
+        latest = self.client.get(url, {'rerun_revision': 'latest'})
+        self.assertEqual(latest.data['rerun']['secrets'], [
+            {'name': 'Token', 'var_name': 'token', 'required': True},
+        ])
+        response = self.client.post(url + 'retry/', {
+            'scope': 'all', 'revision': 'latest', 'secrets': {'token': 'retry-value'},
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertNotIn('retry-value', str(response.content))
+
+    def test_options_come_from_the_published_revision(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        self.job.run_options = {'check': True, 'limit': ['web*']}
+        self.job.save()
+        publish(self.job, self.bob)
+        self.job.run_options = {}
+        self.job.save()
+        response = self.client.get(f'/api/v1/ops/job-templates/{self.job.pk}/revisions/latest/')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['content']['run_options'], {'check': True, 'limit': ['web*']})
+        execution = self.start(self.job, revision=response.data['version'], run_options={'forks': 2})
+        self.assertEqual(execution.run_options, {'check': True, 'limit': ['web*'], 'forks': 2})
 
     def test_retry_reuses_the_source_revisions_unless_asked_for_the_latest(self) -> None:
         self.use(self.dave, self.team, JOB_PERMS)
@@ -259,6 +351,11 @@ class RunRevisionTests(RevisionTestCase):
         self.assertNotIn('s3cret-token', str(execution.parameters))
         self.assertTrue(execution.secret_parameters)
 
+        self.use(self.bob, self.team, JOB_PERMS)
+        draft = self.start(self.job, draft=True)
+        self.assertTrue(draft.secret_parameters)
+        self.assertNotIn('s3cret-token', str(draft.draft_snapshot))
+
     def test_draft_runs_inherit_the_script_draft_parameters(self) -> None:
         Variable.objects.create(name='Path', var_name='path', default_value='/tmp', script=self.script,
                                 creator=self.alice)
@@ -269,7 +366,7 @@ class RunRevisionTests(RevisionTestCase):
     def test_scheduled_runs_skip_unpublished_templates(self) -> None:
         from ops.job_execution import run_scheduled_job
         self.job.latest_revision = None
-        type(self.job).objects.filter(id=self.job.id).update(latest_revision=None)
+        type(self.job).objects.filter(id=self.job.id).update(latest_revision=None, is_periodic=True)
         with patch('ops.job_execution._run_ops_job_execution') as run:
             run_scheduled_job(self.job.id)
         run.assert_not_called()
@@ -283,6 +380,34 @@ class ProjectRevisionTests(RevisionTestCase):
         write(self.project.work_dir, 'main.yml', '- hosts: all\n  tasks: []\n')
         write(self.project.work_dir, 'roles/a/tasks/main.yml', 'one\n')
         publish(self.project, self.alice)
+
+    def test_draft_form_uses_parameters_of_pinned_project(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        var = Variable.objects.create(name='Region', var_name='region', required=True,
+                                      project=self.project, creator=self.bob)
+        publish(self.project, self.bob)
+        job = self.make_job(self.bob, self.team, type=Types.playbook, args='', project=self.project,
+                            project_revision=2)
+        var.delete()
+        url = f'/api/v1/ops/variables/form-data/?job={job.id}&draft=1'
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual([v['var_name'] for v in response.data['parameters']], ['region'])
+        execution = self.start(job, draft=True, parameters={'region': 'west'})
+        self.assertEqual(execution.parameters, {'jms_region': 'west'})
+
+    def test_draft_refuses_changed_files_and_honors_pinned_projects(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        job = self.make_job(self.bob, self.team, type=Types.playbook, args='', project=self.project)
+        execution = self.start(job, draft=True)
+        write(self.project.work_dir, 'main.yml', '- hosts: localhost\n')
+        with self.assertRaises(RevisionError):
+            execution.before_start()
+
+        job.project_revision = 1
+        job.save()
+        pinned = self.start(job, draft=True)
+        self.assertEqual(pinned.current_job.project.work_dir, project_revision_dir(self.project.id, 1))
 
     def test_runs_use_the_snapshot_and_diff_lists_changed_files(self) -> None:
         snapshot = project_revision_dir(self.project.id, 1)
@@ -335,6 +460,19 @@ class ProjectRevisionTests(RevisionTestCase):
 
 
 class RevisionMigrationTests(RevisionTestCase):
+    def test_backfill_keeps_team_execution_history_after_template_deletion(self) -> None:
+        migration = importlib.import_module('ops.migrations.0040_execution_workspace_retry_targets')
+        job = self.make_job(self.bob, self.team)
+        execution = job.create_execution(self.bob)
+        JobExecution.objects.filter(pk=execution.pk).update(workspace_id=None)
+        orphan = JobExecution.objects.create(job_template=None, creator=self.bob, org_id=self.org.id)
+        migration.backfill_workspace(django_apps, SimpleNamespace(connection=SimpleNamespace(alias='default')))
+        job.delete()
+        execution.refresh_from_db()
+        orphan.refresh_from_db()
+        self.assertEqual(execution.workspace_id, self.team.pk)
+        self.assertIsNone(orphan.workspace_id)
+
     def test_existing_resources_get_revision_one_matching_their_draft(self) -> None:
         migration = importlib.import_module('ops.migrations.0029_publish_existing_resources')
         project = Project.objects.create(name='old', creator=self.alice, workspace=self.team)

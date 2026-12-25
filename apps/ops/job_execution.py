@@ -35,6 +35,9 @@ def run_scheduled_job(job_id: str | UUID) -> None:
     if not job:
         logger.error("Did not get the execution: {}".format(job_id))
         return
+    # Beat may already have queued a message when the schedule was paused.
+    if not job.is_periodic:
+        return
     if not settings.SECURITY_COMMAND_EXECUTION and job.type != Types.upload_file:
         return
     with tmp_to_org(job.org):

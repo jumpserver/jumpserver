@@ -24412,6 +24412,14 @@ msgstr "该脚本不在此工作空间中"
 msgid "The {resource} of the job no longer exists"
 msgstr "作业引用的{resource}已不存在"
 
+#: ops/revisions.py
+msgid "The original job version is unavailable. Run the latest revision."
+msgstr "原作业版本已不可用，请运行最新发布的版本。"
+
+#: ops/models/job.py
+msgid "The project draft has changed. Start a new draft run."
+msgstr "项目草稿已变更，请重新试运行。"
+
 #: ops/api/revision.py
 msgid "This revision does not exist"
 msgstr "该版本不存在"

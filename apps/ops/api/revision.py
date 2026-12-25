@@ -78,7 +78,7 @@ class RevisionViewSetMixin:
         return Response(ResourceRevisionSerializer(queryset, many=True, context=context).data)
 
     @extend_schema(responses=ResourceRevisionDetailSerializer)
-    @action(methods=['get'], detail=True, url_path=r'revisions/(?P<version>\d+)')
+    @action(methods=['get'], detail=True, url_path=r'revisions/(?P<version>\d+|latest)')
     def revision(self, request: Request, *args: Any, version: str = '', **kwargs: Any) -> Response:
         """A published revision with its content."""
         revision = get_revision(self.get_object(), version)

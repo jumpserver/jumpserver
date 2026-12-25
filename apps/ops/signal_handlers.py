@@ -23,7 +23,7 @@ from jumpserver.utils import get_current_request
 from orgs.utils import get_current_org_id, set_current_org, tmp_to_root_org
 from .celery import NOTIFICATION_TASKS, app
 from users.models import User
-from .models import CeleryTaskExecution, CeleryTask, JobTemplate, Project, ResourceRevision, Script
+from .models import CeleryTaskExecution, CeleryTask, Inventory, JobTemplate, Project, ResourceRevision, Script
 from workspaces.models import Workspace, WorkspaceMember
 
 logger = get_logger(__name__)
@@ -313,6 +313,17 @@ def pause_schedules_on_user_disable(sender: type[User], instance: User, **kwargs
     pause_blocked_schedules(scheduled_jobs_owned_by(instance))
 
 
+@receiver(pre_delete, sender=User)
+def pause_schedules_on_owner_delete(sender: type[User], instance: User, **kwargs: Any) -> None:
+    # SET_NULL would otherwise make an assigned owner indistinguishable from a legacy job.
+    from .job_schedule import pause_job_schedule, scheduled_jobs_owned_by
+
+    with tmp_to_root_org():
+        for job in scheduled_jobs_owned_by(instance):
+            pause_job_schedule(job, translation.gettext('The job has no owner'))
+
+
+@receiver(post_delete, sender=Inventory)
 @receiver(post_delete, sender=Script)
 @receiver(post_delete, sender=Project)
 @receiver(post_delete, sender=JobTemplate)

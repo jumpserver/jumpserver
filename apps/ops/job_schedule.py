@@ -67,7 +67,7 @@ def notify_schedule_paused(job: JobTemplate, reason: str) -> None:
             return
     recipients: dict = {}
     owner = job.effective_owner
-    if owner is not None and owner.is_valid:
+    if owner is not None and owner.is_valid and User.objects.filter(pk=owner.pk).exists():
         recipients[owner.id] = owner
     team = job.team_workspace
     if team is not None:

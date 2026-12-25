@@ -162,6 +162,26 @@ class EntryAPITests(WorkspaceScopeTestCase):
         response = self.client.get(f'/api/v1/ops/projects/{self.playbook.id}/layout/')
         self.assertEqual(response.status_code, 404)
 
+    def test_entry_selection_and_validation_use_the_pinned_project(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS + ('ops.view_project',))
+        path = Path(self.playbook.work_dir)
+        (path / 'site.yml').unlink()
+        write(path, 'new.yml')
+        publish(self.playbook, self.alice)
+        url = f'/api/v1/ops/projects/{self.playbook.id}/layout/?revision='
+        for version, expected in [('1', 'site.yml'), ('latest', 'new.yml')]:
+            response = self.client.get(url + version)
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertEqual({e['name'] for e in response.data['entries']}, {'main.yml', 'ping.yml', expected})
+        data = self.job_data(playbook_entry='new.yml', project_revision=1)
+        self.assertEqual(self.client.post(self.url, data, format='json').status_code, 400)
+        data['playbook_entry'] = 'site.yml'
+        response = self.client.post(self.url, data, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        response = self.client.patch(f"{self.url}{response.data['id']}/", {'project_revision': 2}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('playbook_entry', response.data)
+
     def test_jobs_store_a_validated_entry(self) -> None:
         self.use(self.bob, self.team, JOB_PERMS)
         response = self.client.post(self.url, self.job_data(playbook_entry='site.yml'), format='json')

@@ -14,7 +14,7 @@ from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
 
 from common.permissions import IsValidUser
-from ops.models import JobTemplate, JobExecution
+from ops.models import JobExecution
 from ops.workspace_feature import check_quick_run_perm
 from workspaces.const import WorkspaceAction
 from workspaces.models import Workspace
@@ -133,15 +133,16 @@ class WorkspaceResourceSerializerMixin(serializers.Serializer):
 
 def execution_scope_q(workspace: Workspace, user: 'User') -> Q:
     """Executions visible in the workspace."""
-    q = Q(job_template__workspace=workspace)
+    q = Q(workspace_id=workspace.pk)
     if workspace.is_personal:
-        q |= Q(job_template__workspace__isnull=True, creator=user)
+        q |= Q(workspace_id__isnull=True, creator=user)
     return q
 
 
 def _team_workspace_of(execution: JobExecution) -> Workspace | None:
-    job = cast(JobTemplate | None, execution.job_template)
-    return job.team_workspace if job else None
+    if not execution.workspace_id:
+        return None
+    return Workspace.objects.team().filter(pk=execution.workspace_id).first()
 
 
 def can_view_execution(execution: JobExecution, user: 'User') -> bool:
