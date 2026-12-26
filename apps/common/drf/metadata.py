@@ -4,6 +4,8 @@ from __future__ import unicode_literals
 
 import datetime
 from collections import OrderedDict
+from collections.abc import Mapping
+from typing import TYPE_CHECKING
 
 from django.core.exceptions import (
     FieldDoesNotExist, ImproperlyConfigured, PermissionDenied,
@@ -19,6 +21,9 @@ from rest_framework.metadata import SimpleMetadata
 from rest_framework.request import clone_request
 
 from common.serializers.fields import TreeChoicesField
+
+if TYPE_CHECKING:
+    from rest_framework.views import APIView
 
 
 class SimpleMetadataWithFilters(SimpleMetadata):
@@ -164,33 +169,32 @@ class SimpleMetadataWithFilters(SimpleMetadata):
 
         return field_info
 
+    @staticmethod
+    def get_custom_list_filters(view: "APIView") -> dict[str, dict[str, object]]:
+        # OPTIONS describes the list GET. A POST/DELETE or header parameter
+        # cannot be used to narrow the rows returned by the list.
+        fields: dict[str, dict[str, object]] = {}
+        for item in getattr(view, 'custom_filter_fields', ()):
+            if isinstance(item, str):
+                fields[item] = {}
+            elif isinstance(item, dict) and item.get('name'):
+                if item.get('location', item.get('in', 'query')) != 'query':
+                    continue
+                methods = item.get('methods')
+                if methods is None or 'GET' in {method.upper() for method in methods}:
+                    fields[item['name']] = item
+        return fields
+
     @classmethod
-    def get_filters_fields(cls, view):
-        fields = []
-        if getattr(view, "filterset_class", None):
-            filterset_class = view.filterset_class
+    def get_filters_fields(cls, view: "APIView") -> list[str]:
+        filterset_class = getattr(view, "filterset_class", None)
+        if filterset_class:
             meta = getattr(filterset_class, "Meta", None)
-            meta_fields = getattr(meta, "fields", ()) or ()
-            if isinstance(meta_fields, dict):
-                meta_fields = meta_fields.keys()
-            fields = list(meta_fields)
-        elif hasattr(view, "filterset_fields"):
-            fields = view.filterset_fields
-        elif hasattr(view, "filter_fields"):
-            fields = view.filter_fields
+            configured = getattr(meta, "fields", ())
+        else:
+            configured = getattr(view, "filterset_fields", getattr(view, "filter_fields", ()))
 
-        if hasattr(view, "custom_filter_fields"):
-            # 不能写 fields += view.custom_filter_fields
-            # 会改变 view 的 filter_fields
-            custom_fields = [
-                field if isinstance(field, str) else field.get('name')
-                for field in view.custom_filter_fields
-                if isinstance(field, (str, dict))
-            ]
-            fields = list(fields) + [field for field in custom_fields if field]
-
-        if isinstance(fields, dict):
-            fields = list(fields.keys())
+        fields = [*(configured or ()), *cls.get_custom_list_filters(view)]
 
         model = cls.get_filterset_model(view)
         if model is not None and getattr(model._meta, "pk", None) is not None:
@@ -346,16 +350,61 @@ class SimpleMetadataWithFilters(SimpleMetadata):
             return force_str(verbose_name, strings_only=True)
         return field_name.replace("__", " ").replace("_", " ").capitalize()
 
+    # Auto-generated serializer labels such as "Label name" and
+    # "Node instance instance" are not translated by DRF.
+    filter_label_fallbacks = {
+        "app__name": _("Application name"),
+        "app_label": _("Module"),
+        "asset": _("Asset"),
+        "asset_id": _("Asset ID"),
+        "assetpermission": _("Asset permission"),
+        "command_filters": _("Command filter"),
+        "folder": _("Favorite folder"),
+        "format": _("Message format"),
+        "has_read": _("Has read"),
+        "is_finished": _("Is finished"),
+        "label__name": _("Label name"),
+        "label__value": _("Label value"),
+        "mode": _("Mode"),
+        "name": _("Name"),
+        "node": _("Node"),
+        "node_instance__instance": _("Workflow instance"),
+        "only_mine": _("Created by me"),
+        "platform__name": _("Platform name"),
+        "provider__name": _("Provider name"),
+        "res_type": _("Resource type"),
+        "session_id": _("Session ID"),
+        "state": _("Status"),
+        "ticket": _("Ticket"),
+        "title": _("Title"),
+        "type": _("Type"),
+        "user": _("User"),
+        "user_id": _("User ID"),
+        "usergroup": _("User group"),
+        "version": _("Version"),
+    }
+
     @classmethod
-    def get_filters_metadata(cls, view, serializer_fields):
+    def get_filters_metadata(
+        cls, view: "APIView", serializer_fields: Mapping[str, Mapping[str, object]],
+    ) -> OrderedDict[str, dict[str, object]]:
         filterset_class = cls.get_filterset_class(view)
+        supports_or = any(
+            getattr(backend, "or_param", None) == "filter_or"
+            for backend in getattr(view, "filter_backends", ())
+        )
         base_filters = (
-            filterset_class.get_filters()
+            filterset_class.base_filters
             if filterset_class is not None
             else {}
         )
         field_names = cls.get_filters_fields(view)
-        filters_metadata = OrderedDict()
+        custom_fields = cls.get_custom_list_filters(view)
+        labels = getattr(view, "filter_labels", {})
+        meta = getattr(filterset_class, 'Meta', None)
+        scopes = getattr(meta, 'filter_scopes', {})
+        conjoined = getattr(meta, 'conjoined_fields', {})
+        filters_metadata: OrderedDict[str, dict[str, object]] = OrderedDict()
         if not field_names:
             return filters_metadata
         model = cls.get_filterset_model(view)
@@ -367,16 +416,29 @@ class SimpleMetadataWithFilters(SimpleMetadata):
             )
             model_field = cls.resolve_model_field(model, model_field_name)
             serializer_info = serializer_fields.get(field_name, {})
-            field_type = cls.get_filter_field_type(filter_field, model_field)
-            field_info = {
-                "label": cls.get_metadata_field_label(
-                    field_name, serializer_info, filter_field, model_field
-                ),
+            custom = custom_fields.get(field_name, {})
+            field_type = custom.get("type") or cls.get_filter_field_type(filter_field, model_field)
+            label = labels.get(field_name) or cls.get_metadata_field_label(
+                field_name, serializer_info, filter_field, model_field
+            )
+            fallback = cls.filter_label_fallbacks.get(field_name)
+            if fallback and str(label).casefold().replace(" ", "") == field_name.replace("_", ""):
+                label = fallback
+            field_info: dict[str, object] = {
+                "label": force_str(label),
                 "type": field_type,
             }
-            help_text = serializer_info.get("help_text")
+            if field_name in conjoined:
+                field_info["type"] = conjoined[field_name]
+                field_info["conjoined"] = True
+            # A filter can mean something different from the editable field.
+            # Prefer the search-specific explanation, in the request language.
+            help_text = (
+                getattr(filter_field, "extra", {}).get("help_text")
+                or serializer_info.get("help_text")
+            )
             if help_text:
-                field_info["help_text"] = help_text
+                field_info["help_text"] = force_str(help_text)
             choices = (
                 serializer_info.get("choices")
                 or cls.get_filter_choices(filter_field, model_field)
@@ -387,6 +449,22 @@ class SimpleMetadataWithFilters(SimpleMetadata):
             field_info["operators"] = cls.get_field_filter_operators(
                 view, field_name, field_info
             )
+            # Some declared filters are placeholders consumed by a different
+            # backend or view. They cannot be applied to an individual branch.
+            if (
+                supports_or and field_info["operators"]
+                and (filter_field is not None or field_name == "id")
+                and getattr(filter_field, "method", None) != "do_nothing"
+            ):
+                field_info["allow_or"] = True
+            # Keep the original parameter and label for older clients. Options
+            # belong to the filter so inherited filters retain their aliases.
+            display_options = getattr(filter_field, "display_options", None)
+            if display_options:
+                field_info["display_options"] = [
+                    {**option, "label": force_str(option["label"])}
+                    for option in display_options
+                ]
             if filter_field is not None:
                 field_info["lookup"] = filter_field.lookup_expr
                 if filter_field.exclude:
@@ -394,6 +472,29 @@ class SimpleMetadataWithFilters(SimpleMetadata):
                 if getattr(filter_field, "method", None):
                     field_info["custom"] = True
             filters_metadata[field_name] = field_info
+
+        # Attach modifiers to the filters that consume them. Legacy parameters
+        # remain documented, but are not independent search fields.
+        for key, scope in scopes.items():
+            parents = scope["depends_on"]
+            for name in (key, *scope.get("aliases", ())):
+                if name in filters_metadata:
+                    filters_metadata[name]["depends_on"] = parents
+            for parent in parents:
+                if parent not in filters_metadata:
+                    continue
+                field = filters_metadata[parent]
+                field["scope"] = {
+                    "key": key,
+                    "aliases": scope.get("aliases", ()),
+                    "default": scope["default"],
+                    "when": scope.get("when"),
+                    "help_text": filters_metadata.get(key, {}).get("help_text") or field.get("help_text"),
+                    "choices": [
+                        {"value": value, "label": force_str(label)}
+                        for value, label in scope["choices"]
+                    ],
+                }
         return filters_metadata
 
     @classmethod
@@ -501,7 +602,9 @@ class SimpleMetadataWithFilters(SimpleMetadata):
         return getattr(filterset_class, "base_filters", {}).get(field_name)
 
     @classmethod
-    def infer_filter_operators(cls, view, field_name, field_info):
+    def infer_filter_operators(
+        cls, view: "APIView", field_name: str, field_info: Mapping[str, object],
+    ) -> list[str]:
         filter_field = cls.get_filterset_filter(view, field_name)
         field_type = field_info.get("type")
         if (
@@ -511,6 +614,9 @@ class SimpleMetadataWithFilters(SimpleMetadata):
             return list(cls.exact_filter_operators)
         if getattr(filter_field, "method", None):
             return list(cls.exact_filter_operators)
+        if getattr(filter_field, "exclude", False):
+            # Only the declared filter and dynamic value lookups honor exclude.
+            return list(cls.value_filter_operators)
         if field_type == "string" and (
             filter_field is None
             or isinstance(filter_field, drf_filters.CharFilter)

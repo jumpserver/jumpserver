@@ -4,17 +4,19 @@ from django.conf import settings
 from django.db.models import Q, QuerySet
 from django.db.models.functions import Lower
 from django.utils import timezone
+from django.utils.text import format_lazy
 from django.utils.translation import gettext, gettext_lazy as _
 from django_filters import rest_framework as filters
 from rest_framework.exceptions import ValidationError
 
-from common.drf.filters import BaseFilterSet
+from common.drf.filters import BaseFilterSet, ResourceFilter
 from common.utils import is_uuid, text_hmac_sha256
 from rbac.models import Role, OrgRoleBinding, SystemRoleBinding
 from users.models.user import User
 
 
 class UserFilter(BaseFilterSet):
+    is_active = filters.BooleanFilter(label=_('Enabled'))
     email = filters.CharFilter(method='filter_email', label=_('Email'))
     mfa_level = filters.TypedChoiceFilter(
         choices=User.MFA_LEVEL_CHOICES,
@@ -25,36 +27,41 @@ class UserFilter(BaseFilterSet):
         field_name="groups__name", lookup_expr='iexact',
         label=_('User group name')
     )
-    group_id = filters.CharFilter(
+    group_id = filters.UUIDFilter(
         field_name="groups__id", label=_('User group ID')
     )
-    exclude_group_id = filters.CharFilter(
+    exclude_group_id = filters.UUIDFilter(
         field_name="groups__id", exclude=True,
         label=_('Exclude user group ID')
     )
-    system_roles = filters.CharFilter(
-        method='filter_system_roles', label=_('System role name or ID')
+    system_roles = ResourceFilter(
+        method='filter_system_roles', label=_('System role name or ID'),
+        display_labels={'name': _('System role name'), 'id': _('System role ID')},
     )
-    org_roles = filters.CharFilter(
-        method='filter_org_roles', label=_('Org role name or ID')
+    org_roles = ResourceFilter(
+        method='filter_org_roles', label=_('Org role name or ID'),
+        display_labels={'name': _('Org role name'), 'id': _('Org role ID')},
     )
     is_expired = filters.BooleanFilter(
         method='filter_is_expired', label=_('Is expired')
     )
     is_valid = filters.BooleanFilter(
-        method='filter_is_valid', label=_('Is valid')
+        method='filter_is_valid', label=_('Valid'),
+        help_text=_('The user is enabled and has not expired.'),
     )
     is_password_expired = filters.BooleanFilter(
         method='filter_is_password_expired', label=_('Password expired')
     )
     is_long_time_no_login = filters.BooleanFilter(
-        method='filter_long_time', label=_('Long time no login')
+        method='filter_long_time', label=_('Long time no login'),
+        help_text=_('Includes users who have never logged in. The default period is 30 days.'),
     )
     is_never_login = filters.BooleanFilter(
         method='filter_is_never_login', label=_('Never login')
     )
     is_login_blocked = filters.BooleanFilter(
-        method='filter_is_blocked', label=_('Login blocked')
+        method='filter_is_blocked', label=_('Login blocked'),
+        help_text=_('Login is locked after failed password or MFA attempts.'),
     )
 
     class Meta:
@@ -69,6 +76,14 @@ class UserFilter(BaseFilterSet):
             'is_first_login',
             'ukey_sn',
         )
+        filter_scopes = {
+            'no_login_days': {
+                'depends_on': ('is_long_time_no_login',),
+                'when': True,
+                'default': 30,
+                'choices': tuple((days, format_lazy(_('{} days'), days)) for days in (30, 60, 90, 180)),
+            },
+        }
 
     def filter_email(self, queryset, name, value):
         q = Q(email_lookup=text_hmac_sha256(value))

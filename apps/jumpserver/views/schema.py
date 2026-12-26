@@ -6,7 +6,7 @@ from drf_spectacular.contrib.django_filters import DjangoFilterExtension
 from drf_spectacular.openapi import AutoSchema
 from drf_spectacular.generators import SchemaGenerator
 
-from common.drf.filters import CustomFilterBackend
+from common.drf.filters import CustomFilterBackend, LookupFilterBackend
 from rbac.permissions import RBACPermission
 
 
@@ -15,6 +15,26 @@ CHAT_AI_PERMISSIONS_UNSET = object()
 
 class CustomDjangoFilterExtension(DjangoFilterExtension):
     priority = 1
+
+    def get_schema_operation_parameters(
+        self, auto_schema: AutoSchema, *args: object, **kwargs: object,
+    ) -> list[dict[str, object]]:
+        parameters = super().get_schema_operation_parameters(auto_schema, *args, **kwargs)
+        if parameters and isinstance(self.target, LookupFilterBackend):
+            parameters.append({
+                'name': self.target.or_param,
+                'in': 'query',
+                'required': False,
+                'schema': {'type': 'string'},
+                'description': (
+                    'JSON array of OR groups. Each group contains at least two single-field '
+                    'filters with string values. Use fields with allow_or in OPTIONS. '
+                    'Groups and ordinary filters are combined with AND. '
+                    f'Up to {self.target.max_or_terms} values in total.'
+                ),
+                'example': '[[{"name":"1"},{"username":"2"}]]',
+            })
+        return parameters
 
     def _get_explicit_filter_choices(self, filter_field):
         # drf-spectacular 0.29 assumes every choice field has django-filter's
