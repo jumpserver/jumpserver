@@ -35,6 +35,7 @@ class SimpleMetadataWithFilters(SimpleMetadata):
     )
     value_filter_operators = ("exact", "in")
     exact_filter_operators = ("exact",)
+    relation_filters = (drf_filters.ModelChoiceFilter, drf_filters.ModelMultipleChoiceFilter)
     search_filter_operators = ("icontains_any", "icontains_all")
     supported_filter_operators = set(text_filter_operators)
     search_param = "search"
@@ -274,7 +275,9 @@ class SimpleMetadataWithFilters(SimpleMetadata):
         return field
 
     @staticmethod
-    def get_filter_field_type(filter_field, model_field):
+    def get_filter_field_type(
+        filter_field: drf_filters.Filter | None, model_field: models.Field | None,
+    ) -> str:
         if isinstance(
             filter_field,
             (drf_filters.ChoiceFilter, drf_filters.MultipleChoiceFilter),
@@ -291,6 +294,10 @@ class SimpleMetadataWithFilters(SimpleMetadata):
         if isinstance(filter_field, drf_filters.DateFilter):
             return "date"
         if isinstance(filter_field, drf_filters.NumberFilter):
+            # django-filter uses NumberFilter for both integer and decimal
+            # columns. A relation filter can also require whole IDs explicitly.
+            if isinstance(model_field, models.IntegerField) or filter_field.extra.get("decimal_places") == 0:
+                return "integer"
             return "number"
 
         if isinstance(model_field, models.BooleanField):
@@ -446,6 +453,17 @@ class SimpleMetadataWithFilters(SimpleMetadata):
             if choices:
                 field_info["type"] = "choice"
                 field_info["choices"] = choices
+            elif isinstance(filter_field, cls.relation_filters):
+                # A ModelChoiceFilter reads a related key, not a fixed list
+                # of choices. Describe the key without enumerating the table.
+                target = getattr(model_field, "target_field", None)
+                is_pk = getattr(target, "primary_key", False)
+                while isinstance(target, models.OneToOneField):
+                    target = target.target_field
+                if isinstance(target, (models.UUIDField, models.IntegerField)):
+                    field_info["type"] = cls.get_filter_field_type(None, target)
+                    if is_pk and not str(label).endswith("ID"):
+                        field_info["label"] = f"{label} ID"
             field_info["operators"] = cls.get_field_filter_operators(
                 view, field_name, field_info
             )
@@ -607,8 +625,10 @@ class SimpleMetadataWithFilters(SimpleMetadata):
     ) -> list[str]:
         filter_field = cls.get_filterset_filter(view, field_name)
         field_type = field_info.get("type")
+        # Dynamic __in applies to scalar columns only. For a relation the
+        # declared filter handles the key, including its scoped queryset.
         if (
-            isinstance(filter_field, drf_filters.BooleanFilter)
+            isinstance(filter_field, (drf_filters.BooleanFilter, *cls.relation_filters))
             or field_type == "boolean"
         ):
             return list(cls.exact_filter_operators)
