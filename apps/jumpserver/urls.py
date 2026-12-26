@@ -2,7 +2,6 @@
 from __future__ import unicode_literals
 
 import os
-import uuid
 
 import private_storage.urls
 from django.conf import settings
@@ -91,7 +90,7 @@ urlpatterns += [
 ]
 
 DOC_TTL = 60 * 60
-DOC_VERSION = uuid.uuid4().hex
+DOC_VERSION = f"{settings.VERSION}-{'ee' if settings.XPACK_ENABLED else 'ce'}"
 cache_kwargs = {
     'cache_timeout': DOC_TTL,
     'cache_kwargs': {

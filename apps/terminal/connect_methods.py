@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 #
+import copy
 import itertools
 from collections import defaultdict
 from typing import Any
@@ -287,9 +288,16 @@ class ConnectMethodUtil:
         return methods
 
     @classmethod
-    def get_protocols_connect_methods(cls, os='windows'):
-        if cls._all_methods.get('os'):
-            return cls._all_methods['os']
+    def get_protocols_connect_methods(cls, os: str = 'windows') -> dict[str, list[dict[str, Any]]]:
+        cache_key = (
+            os,
+            bool(settings.XPACK_LICENSE_IS_VALID),
+            bool(getattr(settings, 'VIRTUAL_APP_ENABLED', False)),
+            str(settings.VENDOR),
+        )
+        cached = cls._all_methods.get(cache_key)
+        if cached is not None:
+            return copy.deepcopy(cached)
 
         methods = defaultdict(list)
         spec_web_methods = WebMethod.get_spec_methods()
@@ -358,5 +366,5 @@ class ConnectMethodUtil:
                 method['component'] = TerminalType.panda.value
             methods[protocol].extend(virtual_app_methods)
 
-        cls._all_methods[os] = methods
-        return methods
+        cls._all_methods[cache_key] = methods
+        return copy.deepcopy(methods)

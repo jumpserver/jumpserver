@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import shutil
+import tempfile
 import uuid
 from collections import Counter
 from functools import partial
@@ -429,7 +430,7 @@ class UsernameHintsAPI(APIView):
 class ClassifiedHostsAPI(APIView):
     permission_classes = [IsValidUser]
 
-    def post(self, request, **kwargs):
+    def post(self, request: Request, **kwargs: object) -> Response:
         asset_ids = request.data.get('assets', [])
         node_ids = request.data.get('nodes', [])
         runas_policy = request.data.get('runas_policy', 'privileged_first')
@@ -437,8 +438,6 @@ class ClassifiedHostsAPI(APIView):
         module = request.data.get('module', 'shell')
         job_type = request.data.get('type')
         assets = list(Asset.objects.filter(id__in=asset_ids).all())
-        tmp_dir = os.path.join(settings.PROJECT_DIR, 'inventory', str(uuid.uuid4()))
-        os.makedirs(tmp_dir, exist_ok=True)
         inventory = JMSPermedInventory(
             assets=assets,
             nodes=node_ids,
@@ -451,6 +450,7 @@ class ClassifiedHostsAPI(APIView):
                 if job_type == Types.upload_file else None
             )
         )
-        classified_hosts = inventory.get_classified_hosts(tmp_dir)
+        with tempfile.TemporaryDirectory(prefix='jms-inventory-') as tmp_dir:
+            classified_hosts = inventory.get_classified_hosts(tmp_dir)
 
         return Response(data=classified_hosts)

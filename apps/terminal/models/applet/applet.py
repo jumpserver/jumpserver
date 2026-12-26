@@ -254,7 +254,11 @@ class Applet(JMSBaseModel):
 
         prefer_key = self.host_prefer_key_tpl.format(user.id)
         prefer_host_id = cache.get(prefer_key, None)
-        pref_host = [host for host in hosts if host.id == prefer_host_id]
+        pref_host = (
+            [host for host in hosts if str(host.id) == str(prefer_host_id)]
+            if prefer_host_id
+            else []
+        )
 
         if pref_host:
             host = pref_host[0]
