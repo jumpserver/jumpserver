@@ -71,7 +71,8 @@ class EventLoopThread(threading.Thread):
         return self._loop
 
 
-_loop_thread = EventLoopThread()
+_loop_thread_lock = threading.Lock()
+_loop_thread: EventLoopThread | None = EventLoopThread()
 _loop_thread.daemon = True
 _loop_thread.start()
 executor = ThreadPoolExecutor(
@@ -81,6 +82,31 @@ executor = ThreadPoolExecutor(
 _loop_debouncer_func_task_cache = {}
 _loop_debouncer_func_args_cache = {}
 _loop_debouncer_func_task_time_cache = {}
+
+
+def _ensure_loop_thread() -> EventLoopThread:
+    global _loop_thread
+    with _loop_thread_lock:
+        if _loop_thread is None or not _loop_thread.is_alive():
+            thread = EventLoopThread()
+            thread.daemon = True
+            thread.start()
+            _loop_thread = thread
+        return _loop_thread
+
+
+def reset_debouncer_after_fork() -> None:
+    """Clear dead inherited thread/loop/executor handles in a forked worker child."""
+    global _loop_thread, executor
+    with _loop_thread_lock:
+        _loop_thread = None
+        executor = ThreadPoolExecutor(
+            max_workers=10,
+            thread_name_prefix='debouncer'
+        )
+        _loop_debouncer_func_task_cache.clear()
+        _loop_debouncer_func_args_cache.clear()
+        _loop_debouncer_func_task_time_cache.clear()
 
 
 @dataclass
@@ -152,8 +178,8 @@ def _merge_delay_kwargs(target: dict, incoming: dict) -> None:
         target[name] = target.get(name, set()).union(values)
 
 
-def get_loop():
-    return _loop_thread.get_loop()
+def get_loop() -> asyncio.AbstractEventLoop:
+    return _ensure_loop_thread().get_loop()
 
 
 def cancel_or_remove_debouncer_task(cache_key):
@@ -166,7 +192,7 @@ def cancel_or_remove_debouncer_task(cache_key):
         task.cancel()
 
 
-def run_debouncer_func(cache_key, org, ttl, func, *args, **kwargs):
+def run_debouncer_func(cache_key: str, org: Any, ttl: float, func: Callable[..., Any], *args: Any, **kwargs: Any) -> None:
     cancel_or_remove_debouncer_task(cache_key)
     run_func_partial = functools.partial(_run_func_with_org, cache_key, org, func)
 
@@ -184,7 +210,7 @@ def run_debouncer_func(cache_key, org, ttl, func, *args, **kwargs):
             os.getpid(), func.__name__, ))
         return
 
-    loop = _loop_thread.get_loop()
+    loop = _ensure_loop_thread().get_loop()
     _debouncer = Debouncer(run_func_partial, lambda: True, ttl, loop=loop, executor=executor)
     task = asyncio.run_coroutine_threadsafe(_debouncer(*args, **kwargs), loop=loop)
     _loop_debouncer_func_task_cache[cache_key] = task

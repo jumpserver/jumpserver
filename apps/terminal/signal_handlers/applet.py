@@ -60,14 +60,21 @@ class AppletHostPubSub(LazyObject):
 
 
 @receiver(django_ready)
-def subscribe_applet_host_change(sender, **kwargs):
+def subscribe_applet_host_change(sender: object, **kwargs: object) -> None:
     logger.debug("Start subscribe for expire node assets id mapping from memory")
 
-    def on_change(message):
+    def refresh_methods() -> None:
         from terminal.connect_methods import ConnectMethodUtil
         ConnectMethodUtil.refresh_methods()
 
-    applet_host_change_pub_sub.subscribe(on_change)
+    def on_change(message: object) -> None:
+        refresh_methods()
+
+    applet_host_change_pub_sub.subscribe(
+        on_change,
+        on_reconnect=refresh_methods,
+        reinit_on_fork=True,
+    )
 
 
 applet_host_change_pub_sub = AppletHostPubSub()

@@ -1,4 +1,6 @@
 import os
+import uuid
+from typing import Any
 
 import ldap
 from django.conf import settings
@@ -48,13 +50,23 @@ class LDAPTLSUtil:
     def get_cert_file_path(self, filename):
         return safe_join(self.get_cert_dir(), filename)
 
-    def write_cert_file(self, filename, content):
+    def write_cert_file(self, filename: str, content: str) -> str:
         cert_dir = self.get_cert_dir()
         os.makedirs(cert_dir, mode=0o700, exist_ok=True)
         filepath = self.get_cert_file_path(filename)
-        with open(filepath, 'w') as f:
-            f.write(content)
-        os.chmod(filepath, 0o600)
+        tmp_path = os.path.join(cert_dir, f'.{filename}.{os.getpid()}.{uuid.uuid4().hex}.tmp')
+        fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                f.write(content)
+            os.replace(tmp_path, filepath)
+        except BaseException:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+            raise
         return filepath
 
     def remove_cert_file(self, filename):
@@ -82,14 +94,28 @@ class LDAPTLSUtil:
             if content:
                 self.write_cert_file(filename, content)
 
-    def build_global_options(self):
+    def sync_setting_file(self, setting_name: str, content: str | None) -> bool:
+        for content_attr, filename, _ldap_opt in self.FILE_MAP[self.category].values():
+            if content_attr != setting_name:
+                continue
+            if content:
+                self.write_cert_file(filename, content)
+            else:
+                self.remove_cert_file(filename)
+            self.refresh_global_options()
+            return True
+        return False
+
+    def build_global_options(self) -> dict[int, Any]:
+        verify_ssl = getattr(settings, 'VERIFY_EXTERNAL_SSL', CONFIG.VERIFY_EXTERNAL_SSL)
         tls_require_cert = (
-            ldap.OPT_X_TLS_DEMAND if CONFIG.VERIFY_EXTERNAL_SSL else ldap.OPT_X_TLS_NEVER
+            ldap.OPT_X_TLS_DEMAND if verify_ssl else ldap.OPT_X_TLS_NEVER
         )
         referrals_attr = f'{self.prefix}_OPTIONS_OPT_REFERRALS'
-        options = {
+        referrals = getattr(settings, referrals_attr, getattr(CONFIG, referrals_attr))
+        options: dict[int, Any] = {
             ldap.OPT_X_TLS_REQUIRE_CERT: tls_require_cert,
-            ldap.OPT_REFERRALS: getattr(CONFIG, referrals_attr),
+            ldap.OPT_REFERRALS: referrals,
         }
         if self.tls_supports_cert_files():
             for kind, (content_attr, filename, ldap_opt) in self.FILE_MAP[self.category].items():

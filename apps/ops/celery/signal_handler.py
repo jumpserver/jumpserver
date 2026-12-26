@@ -3,15 +3,23 @@
 import os
 
 from celery import subtask
-from celery.signals import worker_ready, worker_shutdown
+from celery.signals import worker_process_init, worker_ready, worker_shutdown
 from django.core.cache import cache
 from django_celery_beat.models import PeriodicTask
 
+from common.decorators import reset_debouncer_after_fork
 from common.utils import get_logger
+from common.utils.connection import reinitialize_pubsubs_after_fork
 from .decorator import get_after_app_ready_tasks, get_after_app_shutdown_clean_tasks
 
 logger = get_logger(__file__)
 safe_str = lambda x: x
+
+
+@worker_process_init.connect
+def on_worker_process_init(**kwargs: object) -> None:
+    reset_debouncer_after_fork()
+    reinitialize_pubsubs_after_fork()
 
 
 @worker_ready.connect

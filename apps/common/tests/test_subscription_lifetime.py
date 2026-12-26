@@ -72,3 +72,53 @@ class SubscriptionLifetimeTests(TestCase):
         self.assertEqual(events, expected[case])
         client.close.assert_called_once_with()
         publisher._new_pubsub.assert_not_called()
+
+    def test_on_reconnect_runs_once_after_retry_and_skips_when_unsubscribed(self) -> None:
+        client = Mock(subscribed=True, connection=object())
+        recovered = Mock(subscribed=True, connection=object())
+        publisher = Mock(spec=connection.RedisPubSub, ch='test')
+        publisher._new_pubsub.return_value = recovered
+        subscription = connection.Subscription(publisher, client)
+        events: list[str] = []
+
+        client.get_message.side_effect = RuntimeError('connection dropped')
+
+        def recovered_poll(timeout: float) -> None:
+            events.append('poll_recovered')
+            subscription.unsubscribe()
+            return None
+
+        recovered.get_message.side_effect = recovered_poll
+
+        def on_reconnect() -> None:
+            events.append('reconnect')
+
+        with (
+            patch.object(connection, 'safe_db_connection', nullcontext),
+            patch.object(connection.logger, 'error'),
+            patch.object(connection.logger, 'info'),
+        ):
+            subscription._handle_msg(lambda item: None, None, lambda: events.append('complete'), on_reconnect=on_reconnect)
+
+        self.assertEqual(events, ['reconnect', 'poll_recovered', 'complete'])
+        publisher._new_pubsub.assert_called_once_with()
+
+        # When unsubscribed during retry, on_reconnect must not run.
+        client2 = Mock(subscribed=True, connection=object())
+        publisher2 = Mock(spec=connection.RedisPubSub, ch='test')
+        sub2 = connection.Subscription(publisher2, client2)
+        reconnect_mock = Mock()
+
+        def drop_and_stop(timeout: float) -> None:
+            sub2.unsubscribe()
+            raise RuntimeError('stopped during read')
+
+        client2.get_message.side_effect = drop_and_stop
+        with (
+            patch.object(connection, 'safe_db_connection', nullcontext),
+            patch.object(connection.logger, 'error'),
+            patch.object(connection.logger, 'info'),
+        ):
+            sub2._handle_msg(lambda item: None, None, None, on_reconnect=reconnect_mock)
+
+        reconnect_mock.assert_not_called()
