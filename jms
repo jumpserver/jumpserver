@@ -7,6 +7,9 @@ import logging.handlers
 import os
 import sys
 import time
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import django
 from django.core import management
@@ -19,6 +22,8 @@ APP_DIR = os.path.join(BASE_DIR, 'apps')
 os.chdir(APP_DIR)
 sys.path.insert(0, APP_DIR)
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "jumpserver.settings")
+# Prevent premature django_ready signals (PubSub threads, DB queries) before migrations complete.
+os.environ["JMS_BOOTSTRAP_SKIP_READY"] = "1"
 django.setup()
 
 try:
@@ -56,11 +61,20 @@ logger = logging.getLogger()
 try:
     make_dirs(os.path.join(BASE_DIR, "data", "static"))
     make_dirs(os.path.join(BASE_DIR, "data", "media"))
-except:
+except OSError:
     pass
 
+STARTUP_PREPARE_LOCK_NAME = 'core:startup:prepare'
+STARTUP_PREPARE_LOCK_TIMEOUT = 600
+LAST_PREPARED_VERSION_CACHE_KEY = 'core:last_prepared_version'
+RESPONSE_CACHE_CLEARED_KEY_PREFIX = 'core:response_cache_cleared'
 
-def check_database_connection():
+
+def _env_flag(name: str) -> bool:
+    return os.environ.get(name, '').strip().lower() in ('1', 'true', 'yes')
+
+
+def check_database_connection() -> None:
     for i in range(60):
         logging.info(f"Check database connection: {i}")
         try:
@@ -79,14 +93,85 @@ def check_database_connection():
     sys.exit(10)
 
 
-def expire_caches():
+def check_redis_connection(max_retries: int = 60) -> bool:
+    import redis
+    from common.utils.connection import get_redis_client
+
+    for i in range(max_retries):
+        try:
+            get_redis_client(cache_alias='blocking').ping()
+            return True
+        except redis.RedisError as exc:
+            logging.info("Check redis connection (%s): %s", i, exc)
+            time.sleep(1)
+    return False
+
+
+@contextmanager
+def _startup_lock(
+    name: str = STARTUP_PREPARE_LOCK_NAME,
+    timeout: int = STARTUP_PREPARE_LOCK_TIMEOUT,
+    *,
+    required: bool = True,
+) -> Iterator[bool]:
+    import redis
+    from common.utils.lock import AcquireFailed, DistributedLock
+
+    if not check_redis_connection(max_retries=60 if required else 5):
+        if required:
+            logging.error("Connection redis failed, exit")
+            sys.exit(11)
+        logging.warning("Redis unavailable; running without distributed lock %s", name)
+        yield False
+        return
+
     try:
+        lock = DistributedLock(name, auto_renewal_seconds=60)
+    except redis.RedisError as exc:
+        if required:
+            raise
+        logging.warning("Redis lock init failed for %s: %s", name, exc)
+        yield False
+        return
+
+    if not lock.acquire(blocking=True, timeout=timeout):
+        raise AcquireFailed(f"Timed out waiting for startup lock {name}")
+    try:
+        yield True
+    finally:
+        try:
+            lock.release()
+        except Exception:
+            logging.warning("Failed to release startup lock %s", name, exc_info=True)
+
+
+def _clear_response_cache() -> None:
+    from django.core.cache import cache
+
+    delete_pattern = getattr(cache, 'delete_pattern', None)
+    if callable(delete_pattern):
+        delete_pattern('views.decorators.cache.cache_page:*')
+    cache.set(f'{RESPONSE_CACHE_CLEARED_KEY_PREFIX}:{settings.VERSION}', 1, timeout=None)
+
+
+def expire_caches(force: bool = False) -> bool:
+    from django.core.cache import cache
+
+    current_version = str(settings.VERSION)
+    try:
+        last_version = cache.get(LAST_PREPARED_VERSION_CACHE_KEY)
+        if not force and not _env_flag('FORCE_EXPIRE_CACHES') and last_version == current_version:
+            logging.info("Skip expire_caches for already prepared version %s", current_version)
+            return True
         management.call_command('expire_caches')
-    except:
-        pass
+        _clear_response_cache()
+        return True
+    except Exception:
+        logging.exception("Expire caches failed")
+        return False
 
 
-def perform_db_migrate():
+def perform_db_migrate() -> None:
     logging.info("Check database structure change ...")
     logging.info("Migrate model change to database ...")
 
@@ -97,16 +182,55 @@ def perform_db_migrate():
         raise e
 
 
-def collect_static():
+def _static_version_marker_path() -> str:
+    return os.path.join(settings.STATIC_ROOT, '.version')
+
+
+def _write_static_version_marker(version: str) -> None:
+    marker_path = _static_version_marker_path()
+    os.makedirs(settings.STATIC_ROOT, exist_ok=True)
+    tmp_path = os.path.join(settings.STATIC_ROOT, f'.version.{os.getpid()}.{uuid.uuid4().hex}.tmp')
+    try:
+        with open(tmp_path, 'w', encoding='utf-8') as stream:
+            stream.write(version)
+        os.replace(tmp_path, marker_path)
+    except BaseException:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+
+
+def _static_is_current(version: str) -> bool:
+    marker_path = _static_version_marker_path()
+    if not os.path.isfile(marker_path):
+        return False
+    try:
+        with open(marker_path, encoding='utf-8') as stream:
+            if stream.read().strip() != version:
+                return False
+        entries = os.listdir(settings.STATIC_ROOT)
+    except OSError:
+        return False
+    return any(name != '.version' and not name.startswith('.version.') for name in entries)
+
+
+def collect_static(force: bool = False) -> None:
+    current_version = str(settings.VERSION)
+    if not force and not _env_flag('FORCE_COLLECT_STATIC') and _static_is_current(current_version):
+        logging.info("Skip collectstatic for already collected version %s", current_version)
+        return
     logging.info("Collect static files")
     try:
-        management.call_command('collectstatic', '--no-input', '-c', verbosity=0, interactive=False)
+        management.call_command('collectstatic', '--no-input', verbosity=0, interactive=False)
+        _write_static_version_marker(current_version)
         logging.info("Collect static files done")
-    except:
-        pass
+    except Exception:
+        logging.exception("Collect static files failed")
 
 
-def compile_i18n_file():
+def compile_i18n_file() -> None:
     django_mo_file = os.path.join(BASE_DIR, 'apps', 'core', 'locale', 'zh', 'LC_MESSAGES', 'django.mo')
     if os.path.exists(django_mo_file):
         return
@@ -121,7 +245,7 @@ def download_ip_db() -> None:
     download_ip_databases(db_base_dir)
 
 
-def install_builtin_applets():
+def install_builtin_applets() -> None:
     logging.info("Install builtin applets")
     try:
         management.call_command('install_builtin_applets', verbosity=0)
@@ -129,31 +253,47 @@ def install_builtin_applets():
         logging.error("Install builtin applets err: {}".format(e))
 
 
-def init_oauth2_provider():
+def init_oauth2_provider() -> None:
     logging.info("Initialize OAuth2 Provider")
     try:
         management.call_command('init_oauth2_provider', verbosity=0)
     except Exception as e:
         logging.error("Initialize OAuth2 Provider err: {}".format(e))
 
-def upgrade_db():
+
+def _upgrade_db_unlocked() -> None:
     collect_static()
     perform_db_migrate()
 
 
-def prepare():
+def upgrade_db() -> None:
+    with _startup_lock(required=False):
+        _upgrade_db_unlocked()
+
+
+def prepare() -> None:
+    from django.core.cache import cache
+
     check_database_connection()
-    upgrade_db()
-    expire_caches()
+    with _startup_lock(required=True):
+        _upgrade_db_unlocked()
+        caches_ok = expire_caches()
+        install_builtin_applets()
+        init_oauth2_provider()
+        if caches_ok:
+            cache.set(LAST_PREPARED_VERSION_CACHE_KEY, str(settings.VERSION), timeout=None)
     download_ip_db()
-    install_builtin_applets()
-    init_oauth2_provider()
 
 
-def start_services():
+def start_services() -> None:
     services = args.services if isinstance(args.services, list) else [args.services]
     if action == 'start' and {'all', 'web'} & set(services):
-        prepare()
+        if _env_flag('SKIP_PREPARE'):
+            logging.info("SKIP_PREPARE enabled; checking database connectivity and IP databases only")
+            check_database_connection()
+            download_ip_db()
+        else:
+            prepare()
     elif action in ('start', 'restart') and {'all', 'task'} & set(services):
         # call_command skips system checks by default. Validate the task
         # services once, before a restart can stop the existing processes.
@@ -171,6 +311,8 @@ def start_services():
         if isinstance(worker, str) and worker.isdigit():
             start_args.extend(['--worker', worker])
 
+    # Allow child service processes (Gunicorn/Celery) to fire django_ready normally.
+    os.environ.pop("JMS_BOOTSTRAP_SKIP_READY", None)
     try:
         management.call_command(action, *services, *start_args)
     except KeyboardInterrupt:
@@ -193,7 +335,7 @@ if __name__ == '__main__':
     )
     parser.add_argument(
         'action', type=str,
-        choices=("start", "stop", "restart", "status", "upgrade_db", "collect_static"),
+        choices=("start", "stop", "restart", "status", "upgrade_db", "collect_static", "prepare"),
         help="Action to run"
     )
     parser.add_argument(
@@ -208,9 +350,11 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
     action = args.action
-    if action == "upgrade_db":
+    if action == "prepare":
+        prepare()
+    elif action == "upgrade_db":
         upgrade_db()
     elif action == "collect_static":
-        collect_static()
+        collect_static(force=True)
     else:
         start_services()

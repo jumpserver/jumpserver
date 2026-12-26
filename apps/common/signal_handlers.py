@@ -144,6 +144,24 @@ def check_migrations_file_prefix_conflict(*args, **kwargs):
 
 
 @receiver(django_ready)
-def clear_response_cache(sender, **kwargs):
+def clear_response_cache(sender: object, **kwargs: object) -> None:
     from django.core.cache import cache
-    cache.delete_pattern('views.decorators.cache.cache_page:*')
+    version_key = f'core:response_cache_cleared:{settings.VERSION}'
+    try:
+        should_clear = settings.DEBUG or cache.add(version_key, 1, timeout=None)
+    except Exception:
+        logger.warning('Failed to check response cache clear marker %s', version_key, exc_info=True)
+        return
+    if not should_clear:
+        return
+    delete_pattern = getattr(cache, 'delete_pattern', None)
+    if callable(delete_pattern):
+        try:
+            delete_pattern('views.decorators.cache.cache_page:*')
+        except Exception:
+            if not settings.DEBUG:
+                try:
+                    cache.delete(version_key)
+                except Exception:
+                    logger.warning('Failed to clear response cache marker %s', version_key, exc_info=True)
+            logger.warning('Failed to clear response cache', exc_info=True)
