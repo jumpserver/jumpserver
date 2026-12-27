@@ -5,6 +5,7 @@ from django.conf import settings
 from drf_spectacular.contrib.django_filters import DjangoFilterExtension
 from drf_spectacular.openapi import AutoSchema
 from drf_spectacular.generators import SchemaGenerator
+from drf_spectacular.utils import Direction
 
 from common.drf.filters import CustomFilterBackend, LookupFilterBackend
 from rbac.permissions import RBACPermission
@@ -451,13 +452,17 @@ class LabeledChoiceFieldExtension(OpenApiSerializerFieldExtension):
     """
     target_class = LabeledChoiceField
 
-    def map_serializer_field(self, auto_schema, direction):
+    def map_serializer_field(self, auto_schema: AutoSchema, direction: Direction) -> dict[str, object]:
         field = self.target
         description = getattr(field, 'help_text', '') or ''
         title = getattr(field, 'label', '') or ''
         choices = list(field.choices)
-        value_schema = build_basic_type(type(next((value for value in choices if value is not None), '')))
-        value_schema['enum'] = choices
+        value_type = type(next((value for value in choices if value is not None), ''))
+        value_schema = build_basic_type(value_type) or {'type': 'string'}
+        # Custom platform choices can be empty when generating the schema.
+        # OpenAPI requires at least one member when enum is present.
+        if choices:
+            value_schema['enum'] = choices
         if None in choices:
             value_schema['nullable'] = True
         

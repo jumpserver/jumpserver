@@ -13,6 +13,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.pagination import LimitOffsetPagination
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.status import HTTP_200_OK
 
@@ -310,9 +311,16 @@ class AssetViewSet(SuggestionMixin, BaseAssetViewSet):
     # Core rejects direct creation on /assets/assets/; use a typed asset API.
     chat_ai_excluded_actions = ('create',)
 
-    @extend_schema(request=serializers.AssetProtocolOptionsSerializer, responses=serializers.ProtocolSerializer(many=True))
-    @action(methods=['post'], detail=False, url_path='protocol-options', permission_classes=[IsValidUser])
-    def protocol_options(self, request):
+    @extend_schema(
+        request=serializers.AssetProtocolOptionsSerializer,
+        responses=serializers.ProtocolSerializer(many=True),
+        filters=False,
+    )
+    @action(
+        methods=['post'], detail=False, url_path='protocol-options',
+        permission_classes=[IsValidUser], pagination_class=None,
+    )
+    def protocol_options(self, request: Request) -> Response:
         serializer = serializers.AssetProtocolOptionsSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         scope = serializer.validated_data
