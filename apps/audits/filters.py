@@ -1,12 +1,12 @@
 from django.apps import apps
 from django.db.models import Q, QuerySet
 from django.utils import translation
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import gettext_lazy as _, pgettext_lazy
 
 from django_filters import rest_framework as drf_filters
 from rest_framework import filters
 from rest_framework.exceptions import ValidationError
-from common.drf.filters import BaseFilterSet, LookupFilterBackend
+from common.drf.filters import BaseFilterSet, LookupFilterBackend, ResourceFilter
 from common.sessions.cache import user_session_manager
 from common.utils import is_uuid, is_ip_address
 from ops.const import JobStatus
@@ -49,8 +49,13 @@ class CurrentOrgMembersFilter(filters.BaseFilterBackend):
 
 
 class UserSessionFilterSet(BaseFilterSet):
-    user = drf_filters.CharFilter(
-        method='filter_user', label=_('User name, username or ID')
+    user = ResourceFilter(
+        method='filter_user', label=_('User name, username or ID'),
+        display_labels={
+            'name': pgettext_lazy('Search field', 'User name'),
+            'username': _('Username'),
+            'id': _('User ID'),
+        },
     )
     is_active = drf_filters.BooleanFilter(
         method='filter_is_active', label=_('Is active')

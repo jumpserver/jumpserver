@@ -15695,12 +15695,12 @@ msgstr "主題"
 #: templates/_theme_switcher.html:2
 msgctxt "theme"
 msgid "Light"
-msgstr "明亮模式"
+msgstr "淺色"
 
 #: templates/_theme_switcher.html:3
 msgctxt "theme"
 msgid "Dark"
-msgstr "暗黑模式"
+msgstr "深色"
 
 #: templates/_theme_switcher.html:4
 msgctxt "theme"
@@ -20480,6 +20480,22 @@ msgstr "系統角色名稱或 ID"
 msgid "Org role name or ID"
 msgstr "組織角色名稱或 ID"
 
+#: users/filters.py:74
+msgid "System role name"
+msgstr "系統角色名稱"
+
+#: users/filters.py:75
+msgid "System role ID"
+msgstr "系統角色 ID"
+
+#: users/filters.py:78
+msgid "Org role name"
+msgstr "組織角色名稱"
+
+#: users/filters.py:79
+msgid "Org role ID"
+msgstr "組織角色 ID"
+
 #: users/filters.py:50
 msgid "Never login"
 msgstr "從未登入"
@@ -23551,3 +23567,188 @@ msgstr "App-Level Token"
 
 #~ msgid "This field may not be null."
 #~ msgstr "此欄位不能為 null。"
+
+#: assets/api/asset/asset.py:71 perms/filters.py:27
+msgid "Platform name"
+msgstr "平台名稱"
+
+#: terminal/api/applet/applet.py:154
+msgid "Host name"
+msgstr "主機名稱"
+
+#: terminal/api/applet/applet.py:155
+msgid "Host address"
+msgstr "主機地址"
+
+#: terminal/api/session/session.py:95
+msgid "Terminal name"
+msgstr "終端名稱"
+
+#: terminal/api/session/session.py:96
+msgid "Terminal ID"
+msgstr "終端 ID"
+
+#: acls/api/common.py:13 audits/filters.py:55 chat_ai/filters.py:15
+msgctxt "Search field"
+msgid "User name"
+msgstr "使用者顯示名稱"
+
+#: tickets/filters.py:48
+msgid "Relevant asset name"
+msgstr "相關資產名稱"
+
+#: tickets/filters.py:49
+msgid "Relevant asset address"
+msgstr "相關資產地址"
+
+#: tickets/filters.py:59
+msgid "Applicant name"
+msgstr "申請人名稱"
+
+#: tickets/filters.py:60
+msgid "Applicant username"
+msgstr "申請人帳號"
+
+#: ops/api/celery.py:90
+msgid "Task comment"
+msgstr "任務備註"
+
+#: perms/filters.py:84 users/filters.py:48
+msgid "Valid"
+msgstr "有效"
+
+#: perms/filters.py:88
+msgid "Outside validity period"
+msgstr "有效期外"
+
+#: perms/filters.py:105 perms/filters.py:108 perms/filters.py:253
+msgid "Include inherited grants"
+msgstr "包含繼承授權"
+
+#: perms/filters.py:211
+msgid "Effective"
+msgstr "已生效"
+
+#: perms/filters.py:225
+msgid "Authorized accounts"
+msgstr "授權帳號"
+
+#: perms/filters.py:229
+msgid "Incomplete rule"
+msgstr "設定不完整"
+
+#: perms/filters.py:85
+msgid "The rule is enabled and within its validity period. Its configuration may be incomplete."
+msgstr "規則已啟用且在有效期內，設定可能仍不完整。"
+
+#: perms/filters.py:89
+msgid "The rule has not started yet or has already expired."
+msgstr "規則尚未生效或已過期。"
+
+#: perms/filters.py:101
+msgid "This scope applies to all user, asset and node filters. Grants can be inherited from user groups or parent nodes."
+msgstr "範圍同時適用於使用者、資產和節點條件。繼承授權來自使用者群組或所屬節點及其上層節點。"
+
+#: perms/filters.py:212
+msgid "The rule is valid and specifies who can access which assets and what actions they can perform."
+msgstr "規則已啟用且在有效期內，授權對象、資產範圍和操作權限均已設定。"
+
+#: perms/filters.py:226
+msgid "Matches rules granting access to the specified accounts or to all accounts."
+msgstr "符合授權給指定帳號或所有帳號的規則。"
+
+#: perms/filters.py:230
+msgid "The rule is missing users or groups, assets or nodes, or allowed actions."
+msgstr "授權對象（使用者或群組）、資產範圍（資產或節點）、操作權限中，至少有一項未設定。"
+
+#: users/filters.py:49
+msgid "The user is enabled and has not expired."
+msgstr "使用者已啟用，且帳號尚未過期。"
+
+#: users/filters.py:56
+msgid "Includes users who have never logged in. The default period is 30 days."
+msgstr "預設統計最近 30 天未登入的使用者，包括從未登入的使用者。"
+
+#: users/filters.py:63
+msgid "Login is locked after failed password or MFA attempts."
+msgstr "密碼或多因子驗證失敗次數過多，登入已被鎖定。"
+
+#: perms/filters.py:253
+msgid "Direct grants only"
+msgstr "僅直接授權"
+
+#: common/drf/metadata.py:363
+msgid "Message format"
+msgstr "訊息格式"
+
+#: common/drf/metadata.py:366
+msgid "Label name"
+msgstr "標籤名稱"
+
+#: common/drf/metadata.py:367
+msgid "Label value"
+msgstr "標籤值"
+
+#: common/drf/metadata.py:372
+msgid "Created by me"
+msgstr "僅我建立"
+
+#: common/drf/metadata.py:374
+msgid "Provider name"
+msgstr "提供者名稱"
+
+#: assets/api/node.py:43
+msgid "Node key"
+msgstr "節點識別碼"
+
+#: accounts/filters.py:180
+msgid "Covers the last 7 days."
+msgstr "統計最近 7 天內的記錄。"
+
+#: accounts/filters.py:181
+msgid "More than 30 days ago or no record yet."
+msgstr "距今超過 30 天，或尚無相關記錄。"
+
+#: terminal/filters.py:194
+msgid "Exclude null storage"
+msgstr "排除空儲存"
+
+#: terminal/filters.py:195
+msgid "Hide the built-in null storage, which does not save commands."
+msgstr "隱藏不儲存命令的內建空儲存（null）。"
+
+#: assets/api/asset/asset.py:135
+msgid "Includes assets created over three months ago that have never been accessed."
+msgstr "包括建立已超過 3 個月且從未存取過的資產。"
+
+#: assets/api/asset/asset.py:139
+msgid "No valid rule grants access directly or through an asset node."
+msgstr "資產既無直接的有效授權，也沒有從所屬節點繼承的有效授權。"
+
+#: users/filters.py:84
+msgid "{} days"
+msgstr "{} 天"
+
+#: tickets/filters.py:38
+msgid "Pending approver ID"
+msgstr "待審批人 ID"
+
+#: tickets/filters.py:39
+msgid "Tickets waiting for this user to review."
+msgstr "等待該使用者審批的工單。"
+
+#: tickets/filters.py:42
+msgid "Past approver ID"
+msgstr "已處理人 ID"
+
+#: tickets/filters.py:43
+msgid "Tickets this user approved, rejected or transferred."
+msgstr "該使用者已同意、駁回或轉交的工單。"
+
+#: accounts/filters.py:206
+msgid "Shared application IDs"
+msgstr "共同授權應用程式 ID"
+
+#: accounts/filters.py:207
+msgid "Only accounts authorized by every listed application."
+msgstr "僅查所有指定應用程式均已授權的帳號。"

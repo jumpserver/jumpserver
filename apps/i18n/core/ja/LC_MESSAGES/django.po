@@ -20929,6 +20929,22 @@ msgstr "システムロール名またはID"
 msgid "Org role name or ID"
 msgstr "組織ロール名またはID"
 
+#: users/filters.py:74
+msgid "System role name"
+msgstr "システムロール名"
+
+#: users/filters.py:75
+msgid "System role ID"
+msgstr "システムロール ID"
+
+#: users/filters.py:78
+msgid "Org role name"
+msgstr "組織ロール名"
+
+#: users/filters.py:79
+msgid "Org role ID"
+msgstr "組織ロール ID"
+
 #: users/filters.py:50
 msgid "Never login"
 msgstr "ログイン履歴なし"
@@ -24001,3 +24017,188 @@ msgstr "期限切れ"
 
 #~ msgid "This field may not be null."
 #~ msgstr "このフィールドに null は指定できません。"
+
+#: assets/api/asset/asset.py:71 perms/filters.py:27
+msgid "Platform name"
+msgstr "プラットフォーム名"
+
+#: terminal/api/applet/applet.py:154
+msgid "Host name"
+msgstr "ホスト名"
+
+#: terminal/api/applet/applet.py:155
+msgid "Host address"
+msgstr "ホストアドレス"
+
+#: terminal/api/session/session.py:95
+msgid "Terminal name"
+msgstr "ターミナル名"
+
+#: terminal/api/session/session.py:96
+msgid "Terminal ID"
+msgstr "ターミナル ID"
+
+#: acls/api/common.py:13 audits/filters.py:55 chat_ai/filters.py:15
+msgctxt "Search field"
+msgid "User name"
+msgstr "ユーザー表示名"
+
+#: tickets/filters.py:48
+msgid "Relevant asset name"
+msgstr "関連するアセット名"
+
+#: tickets/filters.py:49
+msgid "Relevant asset address"
+msgstr "関連するアセットのアドレス"
+
+#: tickets/filters.py:59
+msgid "Applicant name"
+msgstr "申請者名"
+
+#: tickets/filters.py:60
+msgid "Applicant username"
+msgstr "申請者のユーザー名"
+
+#: ops/api/celery.py:90
+msgid "Task comment"
+msgstr "タスクのコメント"
+
+#: perms/filters.py:84 users/filters.py:48
+msgid "Valid"
+msgstr "有効"
+
+#: perms/filters.py:88
+msgid "Outside validity period"
+msgstr "有効期間外"
+
+#: perms/filters.py:105 perms/filters.py:108 perms/filters.py:253
+msgid "Include inherited grants"
+msgstr "継承した権限を含む"
+
+#: perms/filters.py:211
+msgid "Effective"
+msgstr "適用中"
+
+#: perms/filters.py:225
+msgid "Authorized accounts"
+msgstr "許可されたアカウント"
+
+#: perms/filters.py:229
+msgid "Incomplete rule"
+msgstr "設定不備"
+
+#: perms/filters.py:85
+msgid "The rule is enabled and within its validity period. Its configuration may be incomplete."
+msgstr "ルールは有効で、現在は有効期間内です。設定が不足している場合もあります。"
+
+#: perms/filters.py:89
+msgid "The rule has not started yet or has already expired."
+msgstr "ルールの開始前または終了後です。"
+
+#: perms/filters.py:101
+msgid "This scope applies to all user, asset and node filters. Grants can be inherited from user groups or parent nodes."
+msgstr "範囲はユーザー、資産、ノードのすべての条件に適用されます。権限はユーザーグループまたは上位ノードから継承されます。"
+
+#: perms/filters.py:212
+msgid "The rule is valid and specifies who can access which assets and what actions they can perform."
+msgstr "ルールは有効期間内で有効になっており、対象ユーザー、資産の範囲、許可する操作がすべて設定されています。"
+
+#: perms/filters.py:226
+msgid "Matches rules granting access to the specified accounts or to all accounts."
+msgstr "指定のアカウントまたはすべてのアカウントを許可するルールを表示します。"
+
+#: perms/filters.py:230
+msgid "The rule is missing users or groups, assets or nodes, or allowed actions."
+msgstr "ユーザーまたはグループ、資産またはノード、許可する操作のうち、いずれかが未設定です。"
+
+#: users/filters.py:49
+msgid "The user is enabled and has not expired."
+msgstr "ユーザーが有効で、有効期限内です。"
+
+#: users/filters.py:56
+msgid "Includes users who have never logged in. The default period is 30 days."
+msgstr "初期設定では、一度もログインしたことがないユーザーを含め、過去 30 日間にログインしていないユーザーを表示します。"
+
+#: users/filters.py:63
+msgid "Login is locked after failed password or MFA attempts."
+msgstr "パスワードまたは多要素認証の失敗によりログインがロックされています。"
+
+#: perms/filters.py:253
+msgid "Direct grants only"
+msgstr "直接付与のみ"
+
+#: common/drf/metadata.py:363
+msgid "Message format"
+msgstr "メッセージ形式"
+
+#: common/drf/metadata.py:366
+msgid "Label name"
+msgstr "ラベル名"
+
+#: common/drf/metadata.py:367
+msgid "Label value"
+msgstr "ラベル値"
+
+#: common/drf/metadata.py:372
+msgid "Created by me"
+msgstr "自分が作成"
+
+#: common/drf/metadata.py:374
+msgid "Provider name"
+msgstr "プロバイダー名"
+
+#: assets/api/node.py:43
+msgid "Node key"
+msgstr "ノードキー"
+
+#: accounts/filters.py:180
+msgid "Covers the last 7 days."
+msgstr "過去 7 日間の記録を対象とします。"
+
+#: accounts/filters.py:181
+msgid "More than 30 days ago or no record yet."
+msgstr "30 日以上前、またはまだ記録がありません。"
+
+#: terminal/filters.py:194
+msgid "Exclude null storage"
+msgstr "空ストレージを除外"
+
+#: terminal/filters.py:195
+msgid "Hide the built-in null storage, which does not save commands."
+msgstr "コマンドを保存しない組み込みの空ストレージ（null）を非表示にします。"
+
+#: assets/api/asset/asset.py:135
+msgid "Includes assets created over three months ago that have never been accessed."
+msgstr "作成から 3 か月を超え、一度もアクセスされていない資産を含みます。"
+
+#: assets/api/asset/asset.py:139
+msgid "No valid rule grants access directly or through an asset node."
+msgstr "直接または資産ノード経由でアクセスを許可する有効なルールがありません。"
+
+#: users/filters.py:84
+msgid "{} days"
+msgstr "{} 日"
+
+#: tickets/filters.py:38
+msgid "Pending approver ID"
+msgstr "承認待ち担当者 ID"
+
+#: tickets/filters.py:39
+msgid "Tickets waiting for this user to review."
+msgstr "このユーザーの承認を待っているチケットです。"
+
+#: tickets/filters.py:42
+msgid "Past approver ID"
+msgstr "処理済み担当者 ID"
+
+#: tickets/filters.py:43
+msgid "Tickets this user approved, rejected or transferred."
+msgstr "このユーザーが承認、却下または転送したチケットです。"
+
+#: accounts/filters.py:206
+msgid "Shared application IDs"
+msgstr "共通のアプリ ID"
+
+#: accounts/filters.py:207
+msgid "Only accounts authorized by every listed application."
+msgstr "指定したすべてのアプリが許可したアカウントだけを表示します。"

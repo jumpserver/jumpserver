@@ -40,6 +40,7 @@ class NodeViewSet(
 ):
     model = Node
     filterset_fields = ('value', 'key', 'id')
+    filter_labels = {'value': _('Node name'), 'key': _('Node key')}
     search_fields = ('full_value',)
     serializer_class = serializers.NodeSerializer
     rbac_perms = {'match': 'assets.view_node'}
