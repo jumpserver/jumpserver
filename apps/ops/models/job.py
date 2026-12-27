@@ -784,10 +784,20 @@ class JobExecution(JMSOrgBaseModel):
             return
         pid_path = os.path.join(self.private_dir, "local.pid")
         if os.path.exists(pid_path):
-            with open(pid_path) as f:
+            with open(pid_path, encoding="utf-8") as f:
                 try:
-                    pid = f.read()
-                    job_execution_stop_pub_sub.publish(int(pid))
+                    raw = f.read().strip()
+                    payload: int | dict[str, Any]
+                    try:
+                        parsed = json.loads(raw)
+                    except json.JSONDecodeError:
+                        payload = int(raw)
+                    else:
+                        if isinstance(parsed, dict):
+                            payload = parsed
+                        else:
+                            payload = int(parsed)
+                    job_execution_stop_pub_sub.publish(payload)
                 except Exception as e:
                     print(e)
         self.set_error('Job stop by "user cancel"')

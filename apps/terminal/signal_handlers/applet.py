@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models.signals import post_save, post_delete
 from django.dispatch import receiver
 from django.utils.functional import LazyObject
@@ -14,6 +15,19 @@ from ..models import Applet, AppletHost
 logger = get_logger(__file__)
 
 
+def notify_connect_methods_changed() -> None:
+    from terminal.connect_methods import ConnectMethodUtil
+
+    # Clear local cache immediately so same-request and rolled-back TestCase callers see changes.
+    ConnectMethodUtil.refresh_methods()
+    transaction.on_commit(lambda: applet_host_change_pub_sub.publish(True))
+
+
+@receiver(post_save, sender=AppletHost)
+def on_applet_host_save_notify(sender: object, instance: AppletHost, **kwargs: object) -> None:
+    notify_connect_methods_changed()
+
+
 @receiver(post_save, sender=AppletHost)
 @on_transaction_commit
 def on_applet_host_create(sender, instance, created=False, **kwargs):
@@ -23,7 +37,7 @@ def on_applet_host_create(sender, instance, created=False, **kwargs):
     Applet.clear_host_prefer()
     applets = Applet.objects.exclude(name__in=('chrome', 'dbeaver'), builtin=True)
     instance.applets.set(applets)
-    applet_host_change_pub_sub.publish(True)
+    notify_connect_methods_changed()
 
 
 @receiver(post_delete, sender=User)
@@ -36,22 +50,24 @@ def on_user_delete_remove_account(sender, instance, **kwargs):
 
 
 @receiver(post_delete, sender=AppletHost)
-def on_applet_host_delete(sender, instance, **kwargs):
-    applet_host_change_pub_sub.publish(True)
+def on_applet_host_delete(sender: object, instance: AppletHost, **kwargs: object) -> None:
+    notify_connect_methods_changed()
 
 
 @receiver(post_save, sender=Applet)
-def on_applet_create(sender, instance, created=False, **kwargs):
-    if not created or (instance.builtin and instance.name in ('chrome', 'dbeaver')):
-        return
-    hosts = AppletHost.objects.all()
-    instance.hosts.set(hosts)
-    applet_host_change_pub_sub.publish(True)
+def on_applet_create(sender: object, instance: Applet, created: bool = False, **kwargs: object) -> None:
+    try:
+        if not created or (instance.builtin and instance.name in ('chrome', 'dbeaver')):
+            return
+        hosts = AppletHost.objects.all()
+        instance.hosts.set(hosts)
+    finally:
+        notify_connect_methods_changed()
 
 
 @receiver(post_delete, sender=Applet)
-def on_applet_delete(sender, instance, **kwargs):
-    applet_host_change_pub_sub.publish(True)
+def on_applet_delete(sender: object, instance: Applet, **kwargs: object) -> None:
+    notify_connect_methods_changed()
 
 
 class AppletHostPubSub(LazyObject):
