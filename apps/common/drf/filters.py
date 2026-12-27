@@ -1090,7 +1090,9 @@ class LabelFilterBackend(filters.BaseFilterBackend):
 
         return grouped
 
-    def filter_queryset(self, request, queryset, view):
+    def filter_queryset(self, request: "Request", queryset: models.QuerySet, view: "APIView") -> models.QuerySet:
+        from labels.bindings import bound_condition
+
         labels_id = request.query_params.get("labels")
         if not labels_id:
             return queryset
@@ -1114,19 +1116,12 @@ class LabelFilterBackend(filters.BaseFilterBackend):
         if not grouped or any(not label_ids for label_ids in grouped.values()):
             return queryset.none()
 
-        matched_ids = None
         for label_ids in grouped.values():
             resources = model.filter_resources_by_labels(
                 full_resources, label_ids, rel="any"
             )
-            res_ids = resources.values_list("res_id", flat=True)
-            if matched_ids is None:
-                matched_ids = set(res_ids)
-            else:
-                matched_ids &= set(res_ids)
-            if not matched_ids:
-                return queryset.none()
-        queryset = queryset.filter(id__in=matched_ids)
+            # Intersect groups in the database. One label may cover every row.
+            queryset = queryset.filter(bound_condition(queryset, resources))
         return queryset
 
 
