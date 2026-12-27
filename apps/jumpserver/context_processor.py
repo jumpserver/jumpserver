@@ -25,7 +25,7 @@ current_year = datetime.datetime.now().year
 default_context = {
     'DEFAULT_PK': '00000000-0000-0000-0000-000000000000',
     'LOGIN_CAS_logo_logout': static('img/auth/cas_logo.svg'),
-    'LOGIN_WECOM_logo_logout': static('img/auth/wecom_logo.svg'),
+    'LOGIN_WECOM_logo_logout': static('img/auth/wecom_logo.png'),
     'LOGIN_DINGTALK_logo_logout': static('img/auth/dingtalk_logo.svg'),
     'LOGIN_FEISHU_logo_logout': static('img/auth/feishu_logo.svg'),
     'COPYRIGHT': f'{_("FIT2CLOUD")} © 2014-{current_year}',

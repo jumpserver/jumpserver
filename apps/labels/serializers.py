@@ -8,8 +8,7 @@ from common.exceptions import JMSException
 from common.serializers.fields import ObjectRelatedField, LabeledChoiceField
 from common.validators import ProjectUniqueValidator
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
-from .bindings import Selection
-from .const import label_resource_types
+from .const import Selection, label_resource_types
 from .models import Label, LabeledResource
 
 __all__ = [

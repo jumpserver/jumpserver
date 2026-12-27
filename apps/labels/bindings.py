@@ -1,6 +1,5 @@
 """Bounded label edits and resource membership queries."""
 from itertools import batched
-from typing import TypedDict
 
 from django.contrib.contenttypes.models import ContentType
 from django.db import connections, transaction
@@ -15,12 +14,8 @@ from audits.handler import create_or_update_operate_log
 from common.const.signals import OP_LOG_SKIP_SIGNAL
 from common.signals import label_bindings_changed
 from orgs.utils import current_org
+from .const import Selection
 from .models import Label, LabeledResource
-
-
-class Selection(TypedDict):
-    include: list[str]
-    exclude: list[str]
 
 
 def resource_id(rows: QuerySet, field: str | OuterRef = 'res_id') -> Cast | Replace:

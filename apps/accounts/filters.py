@@ -160,9 +160,8 @@ class AccountFilterSet(UUIDFilterMixin, BaseFilterSet):
     has_secret = drf_filters.BooleanFilter(
         method="filter_has_secret", label=_("Has secret")
     )
-    platform = drf_filters.CharFilter(
-        field_name="asset__platform_id", lookup_expr="exact",
-        label=_("Platform ID")
+    platform = drf_filters.NumberFilter(
+        field_name="asset__platform_id", decimal_places=0, label=_("Platform ID")
     )
     category = drf_filters.ChoiceFilter(
         field_name="asset__platform__category", lookup_expr="exact",
