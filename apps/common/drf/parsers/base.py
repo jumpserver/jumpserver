@@ -2,6 +2,7 @@ import abc
 import codecs
 import json
 import re
+from typing import Any
 
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
@@ -83,26 +84,31 @@ class BaseFileParser(BaseParser):
         return s.translate(trans_table)
 
     @classmethod
-    def load_row(cls, row):
+    def load_row(cls, row: list[Any]) -> list[Any]:
         """
         构建json数据前的行处理
         """
         new_row = []
         for col in row:
-            # 转换中文引号
-            col = cls._replace_chinese_quote(col)
             # 列表/字典转换
             if isinstance(col, str) and (
                     (col.startswith('[') and col.endswith(']')) or
                     (col.startswith("{") and col.endswith("}"))
             ):
-                try:
-                    col = json.loads(col)
-                except json.JSONDecodeError as e:
-                    logger.error('Json load error: ', e)
-                    logger.error('col: ', col)
+                col = cls._load_json(col)
             new_row.append(col)
         return new_row
+
+    @classmethod
+    def _load_json(cls, col: str) -> Any:
+        # Valid JSON first, so apostrophes inside its strings survive.
+        for text in (col, cls._replace_chinese_quote(col)):
+            try:
+                return json.loads(text)
+            except json.JSONDecodeError as e:
+                error = e
+        logger.error('Json load error: %s', error)
+        return col
 
     def id_name_to_obj(self, v):
         if not v or not isinstance(v, str):
