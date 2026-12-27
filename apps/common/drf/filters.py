@@ -33,6 +33,7 @@ from common import const
 from common.db.fields import CaseSensitiveCharField, RelatedManager
 
 if TYPE_CHECKING:
+    from django.contrib.contenttypes.fields import GenericForeignKey
     from django.utils.functional import _StrOrPromise
     from rest_framework.request import Request
     from rest_framework.views import APIView
@@ -495,7 +496,10 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
             )
         return cleaned_values
 
-    def resolve_model_field(self, model, field_path, queryset=None):
+    def resolve_model_field(
+        self, model: type[models.Model], field_path: str,
+        queryset: models.QuerySet | None = None,
+    ) -> "models.Field | models.ForeignObjectRel | GenericForeignKey | None":
         filtered_relations = getattr(
             getattr(queryset, 'query', None), '_filtered_relations', {}
         )
@@ -517,9 +521,13 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
                 return None
 
             if index == len(field_names) - 1:
+                # Django resolves both "platform" and "platform_id" to the
+                # relation. Only its explicit ID attribute is a scalar lookup.
+                if isinstance(field, models.ForeignKey) and field_name == field.attname:
+                    return field.target_field
                 return field
 
-            if not getattr(field, "is_relation", False) or not field.related_model:
+            if not field.is_relation or not isinstance(field.related_model, type):
                 return None
             current_model = field.related_model
 
