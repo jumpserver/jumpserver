@@ -114,3 +114,35 @@ class RBACInvalidUUIDParamsTests(TestCase):
             with self.subTest(path=path):
                 response = plain_client.get(path, params)
                 self.assertEqual(response.status_code, 403)
+
+    def test_empty_role_and_clone_from_params_preserve_default_behavior(self) -> None:
+        perm_view = PermissionViewSet.as_view({'get': 'list'})
+        perm_req = self.factory.get('/api/v1/rbac/permissions/', {'role': ''})
+        force_authenticate(perm_req, user=self.user)
+        perm_resp = perm_view(perm_req)
+        self.assertEqual(perm_resp.status_code, 200)
+        self.assertTrue(len(perm_resp.data) > 0)
+
+        role_view = RoleViewSet.as_view({'post': 'create'})
+        role_req = self.factory.post(
+            '/api/v1/rbac/roles/?clone_from=',
+            {'name': f'empty-clone-{uuid.uuid4().hex[:8]}', 'scope': Role.Scope.org},
+            format='json',
+        )
+        force_authenticate(role_req, user=self.user)
+        role_resp = role_view(role_req)
+        self.assertEqual(role_resp.status_code, 201)
+        created = Role.objects.get(id=role_resp.data['id'])
+        self.assertEqual(created.permissions.count(), 0)
+
+        for viewset_cls, kwarg_name in (
+            (SystemRolePermissionsViewSet, 'system_role_pk'),
+            (OrgRolePermissionsViewSet, 'org_role_pk'),
+        ):
+            with self.subTest(viewset=viewset_cls.__name__):
+                nested_view = viewset_cls.as_view({'get': 'list'})
+                nested_req = self.factory.get('/api/v1/rbac/roles/permissions/')
+                force_authenticate(nested_req, user=self.user)
+                nested_resp = nested_view(nested_req, **{kwarg_name: ''})
+                self.assertEqual(nested_resp.status_code, 200)
+                self.assertEqual(nested_resp.data, [])

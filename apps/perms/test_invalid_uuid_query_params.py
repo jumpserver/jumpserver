@@ -113,3 +113,29 @@ class UserPermedAssetsInvalidUUIDQueryParamsTests(TestCase):
                 )
                 self.assertEqual(resp.status_code, 200)
                 self.assertEqual(resp.json(), [])
+
+    def test_empty_uuid_query_params_preserve_default_queries(self) -> None:
+        view = UserAllPermedAssetsApi.as_view()
+        for param in ('id', 'node_id', 'zone'):
+            with self.subTest(endpoint='assets', param=param):
+                request = self.factory.get('/api/v1/perms/users/self/assets/', {param: ''})
+                force_authenticate(request, user=self.superuser)
+                response = view(request, user='self')
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual([row['id'] for row in response.data], [str(self.asset.id)])
+
+        folder = FavoriteFolder.objects.create(user=self.superuser, name='fav-folder-empty')
+        FavoriteAsset.objects.create(user=self.superuser, asset=self.asset, folder=folder)
+        fav_view = UserFavoriteAssetsApi.as_view()
+        fav_request = self.factory.get('/api/v1/perms/users/self/assets/favorite/', {'folder_id': ''})
+        force_authenticate(fav_request, user=self.superuser)
+        fav_response = fav_view(fav_request, user='self')
+        self.assertEqual(fav_response.status_code, 200)
+        self.assertEqual([row['id'] for row in fav_response.data], [str(self.asset.id)])
+
+        tree_resp = self.client.get(
+            '/api/v1/perms/users/self/nodes/children-with-assets/tree/',
+            {'id': ''},
+        )
+        self.assertEqual(tree_resp.status_code, 200)
+        self.assertTrue(len(tree_resp.json()) > 0)
