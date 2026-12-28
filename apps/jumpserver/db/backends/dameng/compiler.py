@@ -1,10 +1,11 @@
 from django.core.exceptions import EmptyResultSet
 from django.db import IntegrityError, NotSupportedError, transaction
-from django.db.models import QuerySet
+from django.db.models import Count, OuterRef, QuerySet, Subquery
 from django.db.models.constants import OnConflict
 from django.db.models.expressions import Col
+from django.db.models.functions import Coalesce
 from django.db.models.lookups import Exact
-from django.db.models.sql.constants import GET_ITERATOR_CHUNK_SIZE, MULTI
+from django.db.models.sql.constants import GET_ITERATOR_CHUNK_SIZE, LOUTER, MULTI
 from dmDjango import compiler  # pyright: ignore[reportMissingImports]
 from dmDjango.compiler import SQLAggregateCompiler, SQLDeleteCompiler, SQLUpdateCompiler  # noqa: F401  # pyright: ignore[reportMissingImports]
 
@@ -47,6 +48,62 @@ class SQLInsertCompiler(compiler.SQLInsertCompiler):
 
 
 class SQLCompiler(compiler.SQLCompiler):
+    def _relation_count_query(self, q):
+        # DM8 rejects grouping full rows containing JSON or TEXT (-6116).
+        # Only move a single, otherwise unused reverse join into a scalar count.
+        if (q.group_by is not True or not q.default_cols or len(q.annotations) != 1
+                or q.distinct or q.extra or q.combinator or q.select_related or q.select_for_update
+                or q.subquery or q.extra_order_by or q.annotation_select_mask is not None):
+            return None
+        name, count = next(iter(q.annotations.items()))
+        if type(count) is not Count or count.filter is not None:
+            return None
+        col, = count.source_expressions
+        if not isinstance(col, Col) or not any(
+                f.get_internal_type() in ('JSONField', 'TextField') for f in q.model._meta.concrete_fields):
+            return None
+        join = q.alias_map.get(col.alias)
+        if (not join or join.join_type != LOUTER or q.alias_refcount[col.alias] != 1
+                or join.filtered_relation or not join.join_field.one_to_many):
+            return None
+        if join.parent_alias != q.base_table and not any(
+                link and link.primary_key and parent._meta.db_table == join.parent_alias
+                for parent, link in q.model._meta.parents.items()):
+            return None
+        if any(n and a not in (q.base_table, join.parent_alias, col.alias)
+               for a, n in q.alias_refcount.items()):
+            return None
+        ordering = q.order_by or (q.model._meta.ordering if q.default_ordering else ())
+        if any(not isinstance(k, str) or '__' in k or k == '?' for k in ordering or ()):
+            return None
+        if any(getattr(term, 'contains_aggregate', False) for term in q.where.children):
+            return None
+        fk = join.join_field.field
+        if (not getattr(fk, 'many_to_one', False) or not fk.target_field.primary_key
+                or fk.model is not col.target.model
+                or join.join_field.get_extra_restriction(col.alias, join.parent_alias) is not None):
+            return None
+        related = QuerySet(fk.model, using=self.using).filter(**{fk.attname: OuterRef('pk')})
+        totals = related.order_by().values(fk.attname).annotate(
+            dm_total=Count(col.target.attname, distinct=count.distinct),
+        ).values('dm_total')
+        outer = q.clone()
+        outer.unref_alias(col.alias)
+        outer.group_by = None
+        outer.add_annotation(Coalesce(Subquery(totals), 0), name)
+        return outer
+
+    def as_sql(self, with_limits=True, with_col_aliases=False):
+        original = self.query
+        query = self._relation_count_query(original)
+        if query is None:
+            return super().as_sql(with_limits, with_col_aliases)
+        self.query = query
+        try:
+            return super().as_sql(with_limits, with_col_aliases)
+        finally:
+            self.query = original
+
     def get_combinator_sql(self, combinator, all):
         branches = self.query.combined_queries
         if (combinator != 'union' or not any(q.is_sliced for q in branches)

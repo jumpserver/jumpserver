@@ -11,6 +11,46 @@ from threading import Event
 from unittest import TestCase, skipUnless
 
 from django.db import connection, models, transaction
+from django.test.utils import isolate_apps
+
+
+@skipUnless(os.environ.get('JMS_DM8_COUNT_TEST') == '1', 'Requires isolated DM8 count fixture')
+class DamengCountTests(TestCase):
+    @isolate_apps('jumpserver.tests')
+    def test_inherited_relation_count_with_json_and_text(self):
+        """PRBASE(id, payload JSON, note TEXT) and PRCHILD(base_ptr_id): IDs 1, 2.
+        PRITEM(id, base_id): two rows for 1 and none for 2.
+        """
+        class Base(models.Model):
+            id = models.IntegerField(primary_key=True)
+            payload = models.JSONField()
+            note = models.TextField()
+
+            class Meta:
+                app_label = 'tests'
+                db_table = 'PRBASE'
+                managed = False
+
+        class Child(Base):
+            class Meta:
+                app_label = 'tests'
+                db_table = 'PRCHILD'
+                managed = False
+
+        class Item(models.Model):
+            base = models.ForeignKey(Base, related_name='items', on_delete=models.CASCADE)
+
+            class Meta:
+                app_label = 'tests'
+                db_table = 'PRITEM'
+                managed = False
+
+        for model in (Base, Child):
+            rows = model.objects.filter(id__in=[1, 2]).annotate(total=models.Count('items'))
+            self.assertEqual([(r.pk, r.total) for r in rows.order_by('pk')], [(1, 2), (2, 0)])
+            self.assertEqual(rows.order_by('-total')[0].pk, 1)
+        grouped = Item.objects.values('base_id').annotate(total=models.Count('pk'))
+        self.assertEqual(list(grouped), [{'base_id': 1, 'total': 2}])
 
 
 @skipUnless(os.environ.get('JMS_DM8_LOCK_TEST') == '1', 'Requires isolated DM8 fixture')

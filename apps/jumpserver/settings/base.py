@@ -288,6 +288,7 @@ elif DB_ENGINE == 'dameng':
         ssl_path = CONFIG.get('DB_DAMENG_SSL_PATH')
         if not isinstance(ssl_path, str) or not os.path.isabs(ssl_path):
             raise ImproperlyConfigured('DB_USE_SSL requires an absolute DB_DAMENG_SSL_PATH.')
+        # dmDjango 3.0.10 reads each TLS option from a nested dict in _connect_params().
         DB_OPTIONS['ssl_path'] = {'ssl_path': ssl_path}
         DB_OPTIONS['ssl_pwd'] = {'ssl_pwd': CONFIG.get('DB_DAMENG_SSL_PASSWORD', '')}
     DB_BACKEND = 'jumpserver.db.backends.dameng'
