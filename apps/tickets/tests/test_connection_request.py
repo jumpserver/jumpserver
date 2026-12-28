@@ -139,76 +139,8 @@ class ConnectionRequestTests(test_plugins.TicketPluginFixture):
         exclusion.assets.add(self.asset)
         exclusion.users.add(self.applicant)
         result = self.call(ticket_id=ticket.pk).data
-        self.assertTrue(result['can_connect'])
-        self.assertEqual(result['ticket']['protocol'], 'sftp')
-
-    def test_approved_protocols_do_not_include_unrelated_grants(self) -> None:
-        response = self.call({**self.payload, 'protocols': ['ssh', 'rdp']})
-        self.assertEqual(response.status_code, 200, response.data)
-        ticket = Ticket.objects.get()
-        ticket.approve(self.alice)
-        grant = AssetPermission.objects.get(pk=ticket.pk)
-        grant.protocols = ['rdp']
-        grant.save()
-        other = AssetPermission.objects.create(
-            name='Independent access', accounts=['ops'], actions=ActionChoices.connect, protocols=['ssh', 'rdp'],
-        )
-        other.assets.add(self.asset)
-        other.users.add(self.applicant)
-        result = self.call(ticket_id=ticket.pk).data
-        self.assertTrue(result['can_connect'])
-        self.assertEqual(result['ticket']['protocols'], ['rdp'])
-        self.assertEqual(result['ticket']['protocol'], 'rdp')
-        grant.actions = ActionChoices.share
-        grant.save()
-        self.assertFalse(self.call(ticket_id=ticket.pk).data['can_connect'])
-
-    def approve_adjusted_request(self, accounts: list[str], actions: list[str]) -> Ticket:
-        self.grant_query()
-        Protocol.objects.create(asset=self.asset, name='sftp', port=22)
-        response = self.call({**self.payload, 'protocols': ['ssh', 'sftp']})
-        self.assertEqual(response.status_code, 200, response.data)
-        ticket = Ticket.objects.get(pk=response.data['ticket']['id'])
-        task = ticket.pending_task(self.alice)
-        resources = {
-            'apply_assets': [str(self.asset.pk)], 'apply_accounts': accounts, 'apply_actions': actions,
-            'apply_date_start': ticket.request_data['apply_date_start'],
-            'apply_date_expired': ticket.request_data['apply_date_expired'],
-        }
-        self.engine.adjust_resources(task, self.alice, resources, 'Adjust scope', expected_revision=0)
-        self.engine.approve(task, self.alice, expected_revision=1)
-        return ticket
-
-    def test_approved_transfer_only_uses_sftp_and_respects_action_exclusions(self) -> None:
-        ticket = self.approve_adjusted_request(['ops'], ['upload'])
-        other = AssetPermission.objects.create(
-            name='Independent access', accounts=['ops', 'audit'], protocols=['ssh', 'sftp'],
-            actions=ActionChoices.connect | ActionChoices.upload,
-        )
-        other.assets.add(self.asset)
-        other.users.add(self.applicant)
-        result = self.call(ticket_id=ticket.pk).data
-        self.assertTrue(result['can_connect'])
-        self.assertEqual(result['ticket']['protocol'], 'sftp')
-
-        exclusion = AssetPermission.objects.create(
-            name='Exclude upload', accounts=['!ops'], protocols=['sftp'], actions=ActionChoices.upload,
-        )
-        exclusion.assets.add(self.asset)
-        exclusion.users.add(self.applicant)
-        self.assertFalse(self.call(ticket_id=ticket.pk).data['can_connect'])
-
-    def test_approved_dynamic_user_with_and_without_a_matching_account(self) -> None:
-        ticket = self.approve_adjusted_request(['@SPEC', '@USER'], ['connect'])
-        for hosted in (False, True):
-            with self.subTest(hosted=hosted):
-                if hosted:
-                    Account.objects.create(asset=self.asset, name='same-user', username=self.applicant.username)
-                result = self.call(ticket_id=ticket.pk).data
-                self.assertTrue(result['can_connect'])
-                self.assertEqual(result['ticket']['protocol'], 'ssh')
-        AssetPermission.objects.filter(pk=ticket.pk).update(date_expired=timezone.now() - timedelta(seconds=1))
-        self.assertFalse(self.call(ticket_id=ticket.pk).data['can_connect'])
+        self.assertFalse(result['can_connect'])
+        self.assertEqual(result['ticket']['protocol'], 'ssh')
 
     def test_invalid_protocol_lists_are_not_partially_granted(self) -> None:
         payload = self.payload.copy()

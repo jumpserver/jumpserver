@@ -18,10 +18,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from assets.models import Asset
-from authentication.models import ConnectionToken
 from common.permissions import IsValidLicense
 from orgs.utils import current_org, tmp_to_org, tmp_to_root_org
-from perms.models import AssetPermission
+from perms.const import ActionChoices
 from perms.utils import PermAssetDetailUtil
 from tickets.const import TICKET_DETAIL_URL, TicketState, TicketType
 from tickets.models import Ticket, Workflow, WorkflowEvent
@@ -116,30 +115,16 @@ def reapply_values(ticket: Ticket) -> dict:
     }
 
 
-def first_connectable_protocol(
-    detail: PermAssetDetailUtil, grant: AssetPermission, protocols: list[str],
-) -> str | None:
-    # Resolve reviewer-selected aliases (including @USER) just as the token service does.
-    approved = detail.get_permed_accounts_from_perms([grant], detail.user, detail.asset)
-    approved_actions = {account.alias: account.actions for account in approved}
-    for protocol in protocols:
-        for account in detail.get_permed_accounts_for_user(protocol=protocol):
-            # Count only approved actions still effective after exclusions and other grants.
-            account.actions &= approved_actions.get(account.alias, 0)
-            if ConnectionToken.has_account_permission(account, protocol):
-                return protocol
-    return None
-
-
 def connection_status(ticket: Ticket, asset: Asset, user: User) -> dict:
     state = {TicketState.expired: 'closed', TicketState.error: 'failed'}.get(ticket.state, ticket.state)
     reason = ''
     if state == TicketState.rejected:
         reason = ticket.approval_tasks.filter(state='rejected').values_list('comment', flat=True).first() or ''
     data = ticket.request_data
-    protocols = data['apply_protocols']
+    protocol = data['apply_protocols'][0]
     info: dict = {
-        'id': str(ticket.pk), 'serial_num': ticket.serial_num, 'protocol': protocols[0], 'protocols': protocols,
+        'id': str(ticket.pk), 'serial_num': ticket.serial_num, 'protocol': protocol,
+        'protocols': data['apply_protocols'],
         'accounts': data['apply_accounts'], 'date_start': data['apply_date_start'],
         'date_expired': data['apply_date_expired'],
         'assignees': [str(person) for person in ticket.current_assignees] if state == TicketState.pending else [],
@@ -152,13 +137,12 @@ def connection_status(ticket: Ticket, asset: Asset, user: User) -> dict:
         detail = PermAssetDetailUtil(user, asset)
         grant = next((p for p in detail.user_asset_perms if p.from_ticket and p.pk == ticket.pk), None)
         if grant:
-            granted = [name for name in protocols if grant.allows_protocol(name)]
-            info.update(accounts=grant.accounts, protocols=granted, date_start=grant.date_start.isoformat(),
+            info.update(accounts=grant.accounts, date_start=grant.date_start.isoformat(),
                         date_expired=grant.date_expired.isoformat())
-            if granted:
-                protocol = first_connectable_protocol(detail, grant, granted)
-                info['protocol'] = protocol or granted[0]
-                can_connect = protocol is not None
+            can_connect = any(
+                account.username in grant.accounts and bool(account.actions & ActionChoices.connect)
+                for account in detail.get_permed_accounts_for_user(protocol=protocol)
+            )
     elif state in (TicketState.rejected, TicketState.closed, 'failed'):
         info['reapply'] = reapply_values(ticket)
     return {'state': state, 'can_connect': can_connect, 'ticket': info}

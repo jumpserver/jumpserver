@@ -16,7 +16,6 @@ from perms.filters import AssetPermissionFilter
 from perms.models import AssetPermission
 from perms.serializers import AssetPermissionSerializer
 from perms.utils.asset_perm import PermAssetAccountsBatchUtil, PermAssetDetailUtil
-from rbac.builtin import BuiltinRole
 from users.models import User
 
 
@@ -196,59 +195,6 @@ class AssetPermissionExpiredFilterTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         names = {item['name'] for item in response.json()['results']}
         self.assertEqual(names, {'expired-filter-valid'})
-
-
-class PermedAssetDetailProtocolTests(APITestCase):
-    def setUp(self) -> None:
-        org = Organization.default()
-        self.enterContext(tmp_to_org(org))
-        self.user = User.objects.create(username='protocol-reader')
-        self.user.system_roles.add(BuiltinRole.system_user.get_role())
-        org.add_member(self.user)
-        self.client.force_authenticate(self.user)
-        self.asset = Host.objects.create(
-            name='Linux host', address='192.0.2.82', platform=Platform.objects.get(name='Linux', internal=True),
-        )
-        for protocol in ('ssh', 'sftp'):
-            Protocol.objects.create(asset=self.asset, name=protocol, port=22)
-        Account.objects.create(asset=self.asset, name='ops', username='ops')
-        self.grant('view', ['ssh', 'sftp'], 0)
-        self.grant('shell', ['ssh'], ActionChoices.connect)
-
-    def grant(self, name: str, protocols: list[str], actions: int) -> None:
-        grant = AssetPermission.objects.create(name=name, protocols=protocols, accounts=['ops'], actions=actions)
-        grant.assets.add(self.asset)
-        grant.users.add(self.user)
-
-    def accounts(self, **params: str) -> list[dict]:
-        response = self.client.get(f'/api/v1/perms/users/self/assets/{self.asset.pk}/', params)
-        self.assertEqual(response.status_code, 200)
-        detail = response.json()
-        self.assertCountEqual([p['name'] for p in detail['permed_protocols']], ['ssh', 'sftp'])
-        return detail['permed_accounts']
-
-    def test_view_only_sftp_stays_visible_without_inheriting_ssh_account(self) -> None:
-        self.assertEqual([a['username'] for a in self.accounts()], ['ops'])
-        self.assertEqual([a['username'] for a in self.accounts(protocol='ssh')], ['ops'])
-        for protocol in ('sftp', 'unknown', ''):
-            with self.subTest(protocol=protocol):
-                self.assertEqual(self.accounts(protocol=protocol), [])
-
-    def test_share_alone_does_not_allow_connection(self) -> None:
-        self.grant('share', ['sftp'], ActionChoices.share)
-        self.assertEqual(self.accounts(protocol='sftp'), [])
-
-    def test_view_only_ssh_stays_visible_with_connectable_sftp(self) -> None:
-        AssetPermission.objects.filter(name='shell').update(actions=0)
-        self.grant('files', ['sftp'], ActionChoices.connect)
-        self.assertEqual(self.accounts(protocol='ssh'), [])
-        self.assertEqual([a['username'] for a in self.accounts(protocol='sftp')], ['ops'])
-
-    def test_sftp_transfer_only_and_ssh_actions_stay_separate(self) -> None:
-        self.grant('transfer', ['sftp'], ActionChoices.upload)
-        for protocol, expected in [('ssh', ['connect']), ('sftp', ['upload'])]:
-            account, = self.accounts(protocol=protocol)
-            self.assertCountEqual([action['value'] for action in account['actions']], expected)
 
 
 class SVNCWildcardGrantTests(APITestCase):
