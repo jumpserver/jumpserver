@@ -1,10 +1,12 @@
 import json
 import os
 import tempfile
+import uuid
 from unittest.mock import patch
 
 from django.contrib.contenttypes.models import ContentType
 from django.test import override_settings
+from django.utils.translation import gettext
 
 from assets.models import Asset, Node, Platform, PlatformAutomation, Protocol
 from labels.models import Label, LabeledResource
@@ -17,7 +19,7 @@ from ops.revisions import (
 from ops.run_options import limit_inventory_data
 from ops.ansible.host_events import exact_host_patterns
 from ops.targets import (
-    TargetError, canonical_definition, clean_definition, evaluate_targets, normalize_definition, structure_inventory,
+    TargetError, canonical_definition, clean_definition, clean_ranges, evaluate_targets, normalize_definition, structure_inventory,
 )
 from ops.tests.test_workspace_scope import JOB_PERMS, WorkspaceScopeTestCase
 from workspaces.const import WorkspaceAssetAction
@@ -84,6 +86,8 @@ class DefinitionTests(InventoryTestCase):
             ({'groups': [{'name': 'web', 'vars': {'port': {'nested': 1}}}]}, 'groups.0.vars'),
             ({'groups': [{'name': 'web', 'selector': {'address': '10.*'}}]}, 'groups.0.selector'),
             ({'assets': ['not-a-uuid']}, 'assets'),
+            ({'default_account': 'ops,root'}, 'default_account'),
+            ({'default_account': ['ops']}, 'default_account'),
             ({'hosts': []}, 'targets'),
             ({'assets': [str(self.prod.id)]}, 'targets'),  # a label id is not an asset
         ]
@@ -199,6 +203,86 @@ class CanonicalTests(InventoryTestCase):
         self.assertFalse(has_unpublished_changes(inventory))
 
 class EvaluationTests(InventoryTestCase):
+    def test_inventory_direct_accounts_win_without_changing_order_or_groups(self) -> None:
+        web, db = str(self.web.pk), str(self.db.pk)
+        node = Node.org_root().create_child('app')
+        self.web.nodes.add(node)
+        self.db.nodes.add(node)
+        ranges = [
+            {'kind': 'nodes', 'ids': [str(node.pk)], 'account': 'node', 'group': 'app'},
+            {'kind': 'labels', 'ids': [str(self.prod.pk)], 'account': 'label', 'group': 'prod'},
+            {'kind': 'assets', 'ids': [db, web], 'account': ''},
+            {'kind': 'assets', 'ids': [web], 'account': 'direct', 'group': 'web'},
+            {'kind': 'assets', 'ids': [web], 'account': 'later'},
+        ]
+
+        def resolve(items: list[dict]) -> dict:
+            plan = evaluate_targets({'default_account': 'fallback', 'ranges': items},
+                                    workspace=self.team, user=None, account_mode='inventory')
+            self.assertCountEqual(plan.asset_ids, [self.web.pk, self.db.pk])
+            self.assertEqual(plan.groups_of(self.web.pk), ['app', 'prod', 'web'])
+            return plan.accounts
+
+        self.assertEqual(resolve(ranges), {web: 'direct', db: 'node'})
+        self.assertEqual(resolve(ranges[3:] + ranges[:3]), {web: 'direct', db: 'node'})
+        ranges[3]['account'] = ''
+        self.assertEqual(resolve(ranges[:-1]), {web: 'node', db: 'node'})
+        ranges[0]['account'] = ''
+        self.assertEqual(resolve(ranges[:-1]), {web: 'label', db: 'fallback'})
+
+    def test_required_only_accepts_booleans_on_explicit_assets(self) -> None:
+        row = {'kind': 'assets', 'ids': [str(self.web.pk)], 'account': 'ops'}
+        self.assertEqual(clean_ranges([{**row, 'required': False}]), [row])
+        for invalid in ({'required': 'false'}, {'kind': 'nodes', 'required': True},
+                        {'kind': 'labels', 'required': True}):
+            with self.assertRaises(TargetError):
+                clean_ranges([{**row, **invalid}])
+
+    def test_single_assets_do_not_exhaust_the_dynamic_rule_limit(self) -> None:
+        items = [{'kind': 'assets', 'ids': [str(uuid.uuid4())], 'account': f'user_{i}'} for i in range(60)]
+        self.assertEqual(clean_ranges(items), items)
+        with self.assertRaises(TargetError):
+            clean_ranges(items, overrides=True)
+        with self.assertRaises(TargetError):
+            clean_ranges([dict(item, kind='nodes') for item in items])
+
+
+    def test_named_ranges_union_members_and_keep_first_account(self) -> None:
+        node = Node.org_root().create_child('inventory-node')
+        self.web.nodes.add(node)
+        self.db.nodes.add(node)
+        selector = {'nodes': [str(node.pk)], 'labels': [str(self.prod.pk)], 'platforms': [self.platform.pk]}
+        definition = clean_definition({
+            'default_account': 'deploy',
+            'ranges': [
+                {'kind': 'selector', 'selector': selector, 'account': 'ops', 'group': 'prod'},
+                {'kind': 'labels', 'ids': [str(self.prod.pk)], 'account': 'other', 'group': 'app'},
+                {'kind': 'assets', 'ids': [str(self.web.pk), str(self.db.pk)], 'group': 'app'},
+            ],
+            'groups': [{'name': 'app', 'vars': {'port': 80}}],
+        })
+        self.assertEqual(normalize_definition(definition), definition)
+        plan = evaluate_targets(definition, workspace=self.team, user=None, account_mode='inventory')
+        self.assertEqual(plan.asset_ids, [self.web.pk, self.db.pk])
+        self.assertEqual(plan.accounts, {str(self.web.pk): 'ops', str(self.db.pk): 'deploy'})
+        self.assertEqual([(g.name, g.asset_ids) for g in plan.groups],
+                         [('app', [self.web.pk, self.db.pk]), ('prod', [self.web.pk])])
+        self.assertEqual(plan.groups[0].vars, {'jms_port': 80})
+        self.assertEqual(plan.groups_of(self.web.pk), ['app', 'prod'])
+
+    def test_bad_range_groups_and_filters_are_rejected(self) -> None:
+        row = {'kind': 'assets', 'ids': [str(self.web.pk)], 'account': 'ops'}
+        for invalid in [
+            {**row, 'group': 'all'}, {**row, 'group': 'a-b'}, {**row, 'group': []},
+            {'kind': 'selector', 'selector': {}}, {'kind': 'selector', 'selector': {'labels': ['broken']}},
+            {'kind': 'selector', 'selector': {'platforms': [self.platform.pk]}, 'ids': []},
+        ]:
+            with self.subTest(invalid=invalid), self.assertRaises(TargetError):
+                clean_definition({'ranges': [invalid]})
+        with self.assertRaises(TargetError):
+            clean_ranges([{**row, 'group': 'app'}], overrides=True)
+
+
     def test_team_selectors_stay_in_the_asset_pool(self) -> None:
         other = Platform.objects.create(name='Other Linux')
         PlatformAutomation.objects.update_or_create(platform=other, defaults={'ansible_enabled': True})
@@ -417,7 +501,7 @@ class RunTests(InventoryTestCase):
         self.assertEqual(self.client.patch(url, {'account_overrides': []}, format='json').status_code, 400)
 
     def test_inline_groups_variable_sets_and_parameters(self) -> None:
-        job = self.template(args='echo {{ jms_region }} {{ jms_port }}')
+        job = self.template(args='echo {{ region }} {{ port }} {{ tier }}')
         job.target_groups = [{'name': 'web', 'assets': [str(self.web.id)], 'nodes': [], 'selector': {},
                               'vars': {'port': '8080', 'size': 'group'}}]
         job.target_vars = {'region': 'target'}
@@ -435,7 +519,7 @@ class RunTests(InventoryTestCase):
         self.assertEqual(execution.inventory_vars, {'jms_region': 'target', 'jms_tier': 'gold'})
         self.assertNotIn('jms_size', execution.extra_vars)
         self.assertEqual(execution.extra_vars['jms_tier'], 'param')
-        self.assertEqual(execution.rendered_args, 'echo target 8080')
+        self.assertEqual(execution.rendered_args, 'echo target 8080 param')
         data = self.write_inventory(execution)
         self.assertEqual(list(data['all']['children']['web']['hosts']), ['pool-web'])
         self.assertEqual(data['all']['children']['web']['vars'], {'jms_port': '8080', 'jms_size': 'group'})
@@ -456,7 +540,7 @@ class RunTests(InventoryTestCase):
         self.assertEqual(job.latest_revision.content['target_group'], 'db')
         execution = self.run_job(job)
         self.assertEqual(execution.target_group, 'db')
-        self.assertEqual(execution.rendered_args, 'echo target 3306')
+        self.assertEqual(execution.rendered_args, 'echo target 3306 param')
 
     def test_target_groups_of_ad_hoc_templates(self) -> None:
         inventory = self.inventory({'groups': [{'name': 'web', 'assets': [str(self.web.id)]}]})
@@ -488,6 +572,201 @@ class RunTests(InventoryTestCase):
         pk = inventory.pk
         inventory.delete()
         self.assertFalse(ResourceRevision.objects.filter(resource_type='inventory', resource_id=pk).exists())
+
+    def test_required_asset_survives_dynamic_membership_changes_and_blocks_partial_runs(self) -> None:
+        self.enterContext(override_settings(ANSIBLE_DIR=self.data_dir))
+        web, db = str(self.web.pk), str(self.db.pk)
+        node = Node.org_root().create_child('app')
+        self.web.nodes.add(node)
+        self.db.nodes.add(node)
+        inventory = self.inventory({'default_account': 'ops', 'ranges': [
+            {'kind': 'nodes', 'ids': [str(node.pk)]},
+            {'kind': 'labels', 'ids': [str(self.prod.pk)]},
+            {'kind': 'assets', 'ids': [web], 'required': True},
+        ]})
+        job = self.template(inventory=inventory, account_mode='inventory')
+        publish(job, self.bob)
+        self.use(self.bob, self.team, INVENTORY_PERMS + JOB_PERMS)
+        url = f'{INVENTORIES}{inventory.pk}/preview/?revision=latest'
+        preview = self.client.get(url).data
+        self.assertFalse(preview['required_error'])
+        hosts = {h['asset_id']: h for h in preview['hosts']}
+        self.assertTrue(hosts[web]['required'])
+        self.assertFalse(hosts[db]['required'])
+        self.assertCountEqual(hosts[web]['sources'], ['nodes', 'labels', 'assets'])
+        self.web.nodes.remove(node)
+        LabeledResource.objects.filter(label=self.prod, res_id=web).delete()
+        run = self.run_job(job)
+        self.assertEqual(run.target_plan.sources[web], ['assets'])
+        run.get_runner()
+        self.assertEqual({h['asset_id'] for h in run.inventory_hosts.values()}, {web, db})
+
+        denied = self.run_job(job)
+        WorkspaceAssetGrant.objects.filter(workspace=self.team, asset=self.web).delete()
+        self.use(self.bob, self.team, INVENTORY_PERMS + JOB_PERMS)
+        preview = self.client.get(url).data
+        self.assertEqual([h['asset_id'] for h in preview['hosts']], [db])
+        self.assertIn(self.web.name, preview['required_error'])
+        self.assertIn(POOL_ERROR, preview['required_error'])
+        quick = self.client.get(f'{INVENTORIES}{inventory.pk}/quick-targets/').data
+        self.assertIn(self.web.name, quick['required_error'])
+        with patch('ops.ansible.runner.AdHocRunner') as runner:
+            with self.assertRaisesRegex(ValueError, 'Required assets unavailable'):
+                denied.get_runner()
+            runner.assert_not_called()
+        self.assertFalse(os.path.exists(denied.inventory_path))
+
+    def test_required_missing_inactive_and_account_unavailable(self) -> None:
+        self.enterContext(override_settings(ANSIBLE_DIR=self.data_dir))
+        web, db = str(self.web.pk), str(self.db.pk)
+        inventory = self.inventory({'default_account': 'ops', 'assets': [db], 'ranges': [
+            {'kind': 'assets', 'ids': [web], 'account': 'unavailable', 'required': True},
+        ]})
+        job = self.template(inventory=inventory, account_mode='inventory')
+        publish(job, self.bob)
+        for state in ['account', 'inactive', 'deleted']:
+            with self.subTest(state=state):
+                if state == 'inactive':
+                    Asset.objects.filter(pk=web).update(is_active=False)
+                elif state == 'deleted':
+                    Asset.objects.filter(pk=web).delete()
+                run = self.run_job(job)
+                with self.assertRaisesRegex(ValueError, 'Required assets unavailable'):
+                    run.get_runner()
+                self.use(self.bob, self.team, INVENTORY_PERMS + JOB_PERMS)
+                preview = self.client.get(f'{INVENTORIES}{inventory.pk}/preview/?revision=latest').data
+                self.assertIn(web if state == 'deleted' else self.web.name, preview['required_error'])
+                if state == 'deleted':
+                    self.assertIn(gettext('Asset not found'), preview['required_error'])
+                elif state == 'inactive':
+                    self.assertIn(gettext('The asset is inactive'), preview['required_error'])
+                else:
+                    self.assertIn(gettext('No account available'), preview['required_error'])
+                self.assertEqual(preview['runnable'], 1)
+
+    def test_quick_runs_keep_required_assets_until_execution(self) -> None:
+        self.enterContext(override_settings(ANSIBLE_DIR=self.data_dir))
+        self.use(self.bob, self.team, JOB_PERMS)
+        web, db = str(self.web.pk), str(self.db.pk)
+        data = {
+            'type': Types.adhoc, 'module': 'shell', 'args': 'id', 'instant': True,
+            'is_periodic': False, 'assets': [web, db], 'account_mode': 'custom',
+            'account_overrides': [
+                {'kind': 'assets', 'ids': [web], 'account': 'ops', 'required': True},
+                {'kind': 'assets', 'ids': [db], 'account': 'ops'},
+            ],
+        }
+        response = self.client.post(TEMPLATES, data, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        run = JobExecution.objects.get(pk=response.data['task_id'])
+        self.assertEqual(run.current_job.get_target_plan().required_ids, {web})
+        WorkspaceAssetGrant.objects.filter(workspace=self.team, asset=self.web).delete()
+        with self.assertRaisesRegex(ValueError, 'Required assets unavailable'):
+            run.get_runner()
+
+    def test_inventory_preview_and_run_agree_on_asset_account_priority(self) -> None:
+        web = str(self.web.pk)
+        definition = {
+            'default_account': 'ops',
+            'ranges': [
+                {'kind': 'labels', 'ids': [str(self.prod.pk)], 'account': 'missing'},
+                {'kind': 'assets', 'ids': [web], 'account': 'ops'},
+            ],
+        }
+        inventory = self.inventory(definition)
+        job = self.template(inventory=inventory, account_mode='inventory')
+        publish(job, self.bob)
+        self.use(self.bob, self.team, INVENTORY_PERMS + JOB_PERMS)
+        for preview in (
+            self.client.post(INVENTORIES + 'preview/', {'definition': definition}, format='json'),
+            self.client.get(f'{INVENTORIES}{inventory.pk}/preview/?revision=latest'),
+        ):
+            self.assertEqual(preview.status_code, 200, preview.data)
+            self.assertEqual([(h['asset_id'], h['account']) for h in preview.data['hosts']], [(web, 'ops')])
+        execution = self.run_job(job)
+        self.assertEqual(execution.target_plan.accounts, {web: 'ops'})
+        self.assertEqual(execution.inventory.select_account(self.web).username, 'ops')
+
+    def test_inventory_accounts_follow_published_revisions_and_never_fall_back(self) -> None:
+        self.use(self.bob, self.team, INVENTORY_PERMS + JOB_PERMS)
+        definition = {
+            'default_account': ' ops ',
+            'groups': [{'name': 'web', 'assets': [str(self.web.id)]}],
+            'ranges': [{'kind': 'assets', 'ids': [str(self.db.id)], 'account': 'missing'}],
+        }
+        created = self.client.post(INVENTORIES, {'name': 'prod', 'definition': definition}, format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        inventory = Inventory.objects.get(pk=created.data['id'])
+        self.assertEqual(inventory.definition['default_account'], 'ops')
+        data = {'inventory': str(inventory.id), 'module': 'shell', 'type': 'adhoc', 'account_mode': 'inventory'}
+        response = self.client.post(TEMPLATES, {**data, 'name': 'test', 'args': 'id', 'is_periodic': False},
+                                    format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        job = JobTemplate.objects.get(pk=response.data['id'])
+        self.assertEqual(job.account_mode, 'inventory')
+        self.assertNotIn('runas', job.latest_revision.content)
+        self.assertNotIn('runas_policy', job.latest_revision.content)
+        url = f'{TEMPLATES}{job.pk}/'
+        for bad in ({'inventory': None}, {'target_group': 'web'}, {'account_overrides': definition['ranges']}):
+            self.assertEqual(self.client.patch(url, bad, format='json').status_code, 400)
+        inventory.definition = {**inventory.definition, 'default_account': 'missing'}
+        inventory.save()
+        for preview in (
+            self.client.get(f'{INVENTORIES}{inventory.pk}/preview/?revision=latest'),
+            self.client.post(f'{TEMPLATES}preview-targets/', data, format='json'),
+            self.client.get(url + 'preview-targets/'),
+        ):
+            self.assertEqual(preview.status_code, 200, preview.data)
+            self.assertEqual([h['account'] for h in preview.data['hosts']], ['ops'])
+            self.assertEqual([h['account'] for h in preview.data['excluded']], ['missing'])
+        for draft in (False, True):
+            execution = self.run_job(job, draft=draft)
+            self.assertEqual(execution.inventory_revision.version, 1)
+            self.assertEqual(execution.acl_account(self.web), 'ops')
+            self.assertEqual(execution.inventory.select_account(self.web).username, 'ops')
+            self.assertIsNone(execution.inventory.select_account(self.db))
+        publish(inventory, self.bob)
+        self.assertIsNone(self.run_job(job).inventory.select_account(self.web))
+        job.inventory_revision = 1
+        job.save()
+        publish(job, self.bob)
+        self.assertEqual(self.run_job(job).acl_account(self.web), 'ops')
+        self.assertEqual(self.run_job(job, draft=True).acl_account(self.web), 'ops')
+        revert_draft(inventory, ResourceRevision.objects.get(resource_id=inventory.id, version=1), self.bob)
+        self.assertEqual(inventory.definition['default_account'], 'ops')
+
+    def test_inventory_alone_is_enough_for_preview_and_create(self) -> None:
+        self.use(self.bob, self.team, INVENTORY_PERMS + JOB_PERMS)
+        inventory = self.inventory({'assets': [str(self.web.pk)], 'default_account': 'ops'})
+        data = {'inventory': str(inventory.id), 'module': 'shell', 'type': 'adhoc'}
+        preview = self.client.post(f'{TEMPLATES}preview-targets/', data, format='json')
+        self.assertEqual(preview.status_code, 200, preview.data)
+        self.assertEqual([h['account'] for h in preview.data['hosts']], ['ops'])
+        data = {**data, 'name': 'simple', 'args': 'id', 'is_periodic': False}
+        response = self.client.post(TEMPLATES, data, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        job = JobTemplate.objects.get(pk=response.data['id'])
+        self.assertEqual(job.account_mode, 'inventory')
+        self.assertEqual(self.run_job(job).acl_account(self.web), 'ops')
+        inline = {'targets': {'default_account': 'ops', 'assets': [str(self.web.pk)]}}
+        for url in (TEMPLATES, f'{TEMPLATES}preview-targets/'):
+            invalid = self.client.post(url, {**data, **inline, 'inventory': None}, format='json')
+            self.assertEqual(invalid.status_code, 400)
+            self.assertIn('targets', invalid.data)
+
+    def test_only_inventory_mode_uses_the_inventory_default(self) -> None:
+        inventory = self.inventory({'assets': [str(self.web.pk)]})
+        job = self.template(inventory=inventory, account_mode='inventory', runas='ops')
+        job.assets.clear()
+        publish(job, self.bob)
+        self.assertIsNone(self.run_job(job).inventory.select_account(self.web))
+        inventory.definition['default_account'] = 'missing'
+        inventory.save()
+        publish(inventory, self.bob)
+        job.account_mode = 'inherit'
+        job.save()
+        publish(job, self.bob)
+        self.assertEqual(self.run_job(job).inventory.select_account(self.web).username, 'ops')
 
     def test_templates_use_published_inventory_revisions(self) -> None:
         inventory = self.inventory({'groups': [{'name': 'web', 'assets': [str(self.web.id)]}]})
@@ -534,9 +813,27 @@ class RunTests(InventoryTestCase):
 
 
 class APITests(InventoryTestCase):
+    def test_grouped_filters_survive_publish_and_preview(self) -> None:
+        self.use(self.alice, self.team, INVENTORY_PERMS)
+        selector = {'labels': [str(self.prod.pk)], 'platforms': [self.platform.pk]}
+        ranges = [{'kind': 'selector', 'selector': selector, 'account': 'ops', 'group': 'web'}]
+        result = self.client.post(INVENTORIES, {'name': 'dynamic', 'definition': {'ranges': ranges}}, format='json')
+        self.assertEqual(result.status_code, 201, result.data)
+        url = f"{INVENTORIES}{result.data['id']}/"
+        saved = self.client.get(url).data
+        self.assertEqual(saved['definition']['ranges'], ranges)
+        self.assertEqual(saved['summary']['selectors'], 1)
+        self.assertEqual(saved['summary']['groups'], 1)
+        self.assertIn(str(self.prod.pk), saved['refs']['labels'])
+        self.assertIn(str(self.platform.pk), saved['refs']['platforms'])
+        preview = self.client.get(url + 'preview/?revision=latest')
+        self.assertEqual(preview.status_code, 200, preview.data)
+        self.assertEqual([h['groups'] for h in preview.data['hosts']], [['web']])
+
+
     def test_inventory_api_previews_and_deletion(self) -> None:
         self.use(self.erin, self.team, INVENTORY_PERMS)
-        definition = {'assets': [str(self.secret.id)],
+        definition = {'assets': [str(self.secret.id)], 'default_account': 'ops',
                       'groups': [{'name': 'prod', 'selector': {'labels': [str(self.prod.id)]}, 'vars': {'tier': 'a'}}]}
         self.assertEqual(self.client.post(INVENTORIES, {'name': 'x', 'definition': definition},
                                           format='json').status_code, 403)
@@ -633,3 +930,65 @@ class APITests(InventoryTestCase):
         }, format='json')
         self.assertEqual(response.status_code, 400)
         self.assertIn('targets', response.data)
+
+    def test_quick_targets_use_published_accounts_and_action_permissions(self) -> None:
+        web, db = str(self.web.id), str(self.db.id)
+        WorkspaceAssetGrant.objects.filter(workspace=self.team, asset=self.db).update(
+            accounts=['root'], actions=WorkspaceAssetAction.execute | WorkspaceAssetAction.upload)
+        inventory = self.inventory({
+            'default_account': 'ops', 'assets': [web],
+            'ranges': [{'kind': 'assets', 'ids': [db], 'account': 'root'}],
+        })
+        inventory.definition = {}
+        inventory.save()
+        url = f'{INVENTORIES}{inventory.id}/quick-targets/'
+        self.use(self.erin, self.team, INVENTORY_PERMS)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.use(self.bob, perms=INVENTORY_PERMS)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.use(self.bob, self.team, INVENTORY_PERMS + JOB_PERMS)
+        result = self.client.get(url)
+        self.assertEqual(result.status_code, 200, result.data)
+        accounts = {str(h['id']): h['account'] for h in result.data['runnable']}
+        self.assertEqual(accounts, {web: 'ops', db: 'root'}, result.data)
+        result = self.client.get(url, {'action': 'upload'})
+        self.assertEqual([str(h['id']) for h in result.data['runnable']], [db], result.data)
+        self.assertEqual([str(h['id']) for h in result.data['error']], [web])
+        self.assertFalse(JobTemplate.objects.exists())
+
+    def test_quick_inventory_selectors_follow_upload_grants_and_skip_inactive_assets(self) -> None:
+        self.use(self.bob, self.team, INVENTORY_PERMS + JOB_PERMS)
+        WorkspaceAssetGrant.objects.filter(workspace=self.team, asset=self.web).update(
+            actions=WorkspaceAssetAction.upload)
+        inventory = self.inventory({
+            'default_account': 'ops', 'assets': [str(self.db.id)],
+            'ranges': [{'kind': 'labels', 'ids': [str(self.prod.id)]}],
+        })
+        Asset.objects.filter(pk=self.db.id).update(is_active=False)
+        url = f'{INVENTORIES}{inventory.id}/quick-targets/'
+        command = self.client.get(url)
+        self.assertEqual(command.data['runnable'], [])
+        self.assertEqual([str(h['id']) for h in command.data['error']], [str(self.db.id)])
+        upload = self.client.get(url, {'action': 'upload'})
+        self.assertEqual([str(h['id']) for h in upload.data['runnable']], [str(self.web.id)])
+
+    def test_quick_runs_freeze_exact_accounts_for_confirmed_assets(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        web, db = str(self.web.id), str(self.db.id)
+        rules = [{'kind': 'assets', 'ids': [web], 'account': 'ops'},
+                 {'kind': 'assets', 'ids': [db], 'account': 'root'}]
+        data = {'type': Types.adhoc, 'module': 'shell', 'args': 'id', 'instant': True,
+                'is_periodic': False, 'assets': [web, db], 'account_mode': 'custom'}
+        for invalid in (rules[:1], rules + rules[:1], [{**rules[0], 'kind': 'labels'}, rules[1]]):
+            result = self.client.post(TEMPLATES, {**data, 'account_overrides': invalid}, format='json')
+            self.assertEqual(result.status_code, 400, result.data)
+        for job_type in (Types.adhoc, Types.upload_file):
+            result = self.client.post(TEMPLATES, {
+                **data, 'instant': job_type == Types.adhoc, 'type': job_type, 'account_overrides': rules,
+            }, format='json')
+            self.assertEqual(result.status_code, 201, result.data)
+            job = JobTemplate.objects.get(type=job_type)
+            self.assertEqual(job.runas, '')
+            self.assertEqual(job.get_target_plan().accounts, {web: 'ops', db: 'root'})
+            # 'ops' is granted on db, but must never replace the requested 'root'.
+            self.assertIsNone(job.inventory_builder.select_account(self.db))

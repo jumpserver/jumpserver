@@ -35,6 +35,7 @@ from common.utils import get_request_ip_or_data
 from ops.celery import app
 from ops.const import JobRetryScope, Types
 from ops.filters import JobExecutionFilterSet, JobExecutionHostFilterSet, JobTemplateFilterSet
+from ops.job_hooks import JobEvent, dispatch_job_event
 from ops.models import JobTemplate, JobExecution, JobExecutionHost, JMSPermedInventory
 from ops.models.job import check_upload_permission, match_rejected_login_asset_acl
 from ops.serializers.job import (
@@ -75,6 +76,14 @@ from perms.utils.asset_perm import PermAssetAccountsBatchUtil
 from jumpserver.settings import get_file_md5
 
 logger = logging.getLogger(__name__)
+
+
+def enqueue_execution(execution: JobExecution) -> None:
+    # Only after request validation and authorization, including save-and-run.
+    dispatch_job_event(execution, JobEvent.accepted)
+    transaction.on_commit(
+        lambda: run_ops_job_execution.apply_async((str(execution.id),), task_id=str(execution.id))
+    )
 
 
 def set_task_to_serializer_data(serializer, task_id):
@@ -234,11 +243,7 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
         self.check_job_run_perms(cast(User, self.request.user), revision_job(job, revisions), remote_addr)
 
         set_task_to_serializer_data(serializer, execution.id)
-        transaction.on_commit(
-            lambda: run_ops_job_execution.apply_async(
-                (str(execution.id),), task_id=str(execution.id)
-            )
-        )
+        enqueue_execution(execution)
 
     @staticmethod
     def get_duplicates_files(files):
@@ -405,9 +410,7 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         )
 
         set_task_to_serializer_data(serializer, instance.id)
-        transaction.on_commit(
-            lambda: run_ops_job_execution.apply_async((str(instance.id),), task_id=str(instance.id))
-        )
+        enqueue_execution(instance)
 
     def get_queryset(self) -> QuerySet[JobExecution]:
         queryset = super().get_queryset()
@@ -475,43 +478,30 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
             creator=creator, creator_display=str(creator), retry_of=source, retry_scope=scope,
             org_id=job.org_id, retry_targets=retry_targets,
         )
-        transaction.on_commit(
-            lambda: run_ops_job_execution.apply_async((str(execution.id),), task_id=str(execution.id))
-        )
+        enqueue_execution(execution)
         data = JobExecutionSerializer(execution, context=self.get_serializer_context()).data
         data['task_id'] = str(execution.id)
         return Response(data, status=201)
 
     @action(methods=[POST], detail=False, serializer_class=JobTaskStopSerializer, permission_classes=[IsValidUser, ],
             url_path='stop')
-    def stop(self, request, *args, **kwargs):
+    @transaction.atomic
+    def stop(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.data)
         if not serializer.is_valid():
             return Response({'error': serializer.errors}, status=400)
-        task_id = serializer.validated_data['task_id']
-        instance = JobExecution.objects.filter(task_id=task_id).first()
+        task_id = str(serializer.validated_data['task_id'])
+        instance = JobExecution.objects.select_for_update().filter(task_id=task_id).first()
         if instance is None or not can_stop_execution(instance, cast(User, request.user)):
             return Response(
                 {'error': _("The task is being created and cannot be interrupted. Please try again later.")},
                 status=400
             )
-        try:
-            task = AsyncResult(task_id, app=app)
-            inspect = app.control.inspect()
-
-            for worker in inspect.registered().keys():
-                if not worker.startswith('ansible'):
-                    continue
-                if task_id not in [at['id'] for at in inspect.active().get(worker, [])]:
-                    # 在队列中未执行使用revoke执行
-                    task.revoke(terminate=True)
-                    instance.set_error('Job stop by "revoke task {}"'.format(task_id))
-                    return Response({'task_id': task_id}, status=200)
-        except Exception as e:
-            instance.set_error(str(e))
-            return Response({'error': f'Error while stopping the task {task_id}: {e}'}, status=400)
-
-        instance.stop()
+        if not instance.is_finished:
+            instance.stop()
+            if not instance.date_start:
+                # Best effort only. The database claim also rejects queued deliveries.
+                transaction.on_commit(lambda: AsyncResult(task_id, app=app).revoke(), robust=True)
         return Response({'task_id': task_id}, status=200)
 
 

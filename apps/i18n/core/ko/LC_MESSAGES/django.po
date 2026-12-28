@@ -11952,16 +11952,9 @@ msgstr "버전 관리 URL"
 msgid "Variable name"
 msgstr "변수명"
 
-#: ops/models/variable.py:12 ops/serializers/variable.py:23
-msgid ""
-"The variable name used in the script will have a fixed prefix jms_ added to "
-"the input variable name. For example, if the input variable name is name, "
-"the resulting environment variable will be jms_name, and it can be "
-"referenced in the script using {{ jms_name }}"
-msgstr ""
-"스크립트에서 사용되는 변수 이름, 고정 접두사 jms_ + 입력된 변수명, 예를 들어 "
-"변수명 name이면 최종 생성 환경 변수는 jms_name이 되며, 스크립트에서 참조할 때"
-"는 {{ jms_name }}를 사용합니다."
+#: ops/models/variable.py:13
+msgid "Use {{ region }} or {{ jms_region }} in scripts and {{ jms_region }} in playbooks. Shell scripts can read target environment variables such as $HOME and $HTTP_PROXY."
+msgstr "스크립트에서는 {{ region }} 또는 {{ jms_region }}, Playbook에서는 {{ jms_region }}을 사용하세요. 셸은 대상 호스트의 $HOME 및 $HTTP_PROXY 같은 환경 변수를 읽을 수 있습니다."
 
 #: ops/models/variable.py:16 ops/serializers/variable.py:32
 msgid "Default Value"
@@ -25427,3 +25420,75 @@ msgstr "인벤토리 자격 증명"
 #: ops/credentials.py
 msgid "Select credentials from the chosen inventory revision"
 msgstr "선택한 인벤토리 버전에서 자격 증명을 선택하세요"
+
+#: ops/targets.py
+#, python-brace-format
+msgid "Required assets unavailable. Execution blocked. {assets}"
+msgstr "필수 자산을 사용할 수 없어 실행이 차단되었습니다. {assets}"
+
+#: ops/models/job.py
+msgid "Parameter sources"
+msgstr "매개변수 출처"
+
+#: ops/serializers/variable.py
+msgid "Leave empty to use the bound variable"
+msgstr "비워 두면 연결된 변수를 사용합니다"
+
+#: ops/job_inputs.py
+msgid "Invalid input type"
+msgstr "입력 유형이 잘못되었습니다"
+
+#: ops/job_inputs.py
+msgid "Invalid input mapping"
+msgstr "매개변수 출처 설정이 잘못되었습니다"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: invalid input mapping"
+msgstr "{name}의 출처 설정이 잘못되었습니다"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: select a bound credential of the requested type"
+msgstr "{name}에 필요한 유형의 연결된 자격 증명을 선택하세요"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: select an available variable"
+msgstr "{name}에 사용할 수 있는 변수를 선택하세요"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: enter a non-secret value"
+msgstr "{name}에 비밀이 아닌 값을 입력하세요"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: scheduled jobs cannot prompt at run time"
+msgstr "예약 작업은 실행 전에 {name}을 설정하세요"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "Unknown parameters: {names}"
+msgstr "선언되지 않은 매개변수 {names}"
+
+#: ops/parameters.py
+#, python-brace-format
+msgid "{name} is bound by the job"
+msgstr "작업에 연결된 {name}은 실행 시 변경할 수 없습니다"
+
+#: ops/ansible/target_environment.py
+msgid "This module does not support target environment variables"
+msgstr "이 모듈은 대상 환경 변수를 지원하지 않습니다"
+
+#: ops/ansible/target_environment.py
+msgid "Cannot apply the environment to this playbook import"
+msgstr "이 플레이북 가져오기에 환경 변수를 적용할 수 없습니다"
+
+#: ops/ansible/target_environment.py
+msgid "Expected a list of plays"
+msgstr "플레이 목록이 필요합니다"
+
+#: ops/models/credential.py
+msgid "Username and password"
+msgstr "사용자 이름 및 비밀번호"

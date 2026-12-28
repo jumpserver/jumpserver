@@ -1,4 +1,5 @@
 import os
+from copy import copy
 from typing import Any
 
 from django.utils.translation import gettext_lazy as _
@@ -8,21 +9,25 @@ from common.serializers import WritableNestedModelSerializer
 from common.serializers.fields import LabeledChoiceField, ObjectRelatedField, ReadableHiddenField
 from common.serializers.mixin import CommonBulkModelSerializer
 from ops.const import GitRefType, GitSyncStatus, ProjectSourceType
-from ops.models import Credential, CredentialKind, Project
+from ops.models import Credential, CredentialKind, Project, Variable
 from ops.serializers.variable import ProjectVariableSerializer
 from ops.workspace_scope import WorkspaceResourceSerializerMixin
 from .revision import RevisionFieldsMixin
 
 
-def parse_playbook_name(path):
-    file_name = os.path.split(path)[-1]
-    return file_name.split(".")[-2]
+class ManifestMetadataSerializer(serializers.Serializer):
+    version = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    description = serializers.CharField(read_only=True)
 
 
 class ProjectSerializer(RevisionFieldsMixin, WorkspaceResourceSerializerMixin, CommonBulkModelSerializer, WritableNestedModelSerializer):
     name = serializers.CharField(max_length=128, label=_('Name'))
     creator = ReadableHiddenField(default=serializers.CreateOnlyDefault(serializers.CurrentUserDefault()))
     path = serializers.FileField(required=False)
+    manifest = ManifestMetadataSerializer(read_only=True, allow_null=True)
+    initial_content = serializers.CharField(required=False, write_only=True, trim_whitespace=False,
+                                            max_length=65536, label=_('Script content'))
     variable = ProjectVariableSerializer(many=True, required=False, allow_null=True, label=_('Variable'))
     source_type = LabeledChoiceField(
         choices=ProjectSourceType.choices, required=False, label=_('Source type'),
@@ -42,15 +47,57 @@ class ProjectSerializer(RevisionFieldsMixin, WorkspaceResourceSerializerMixin, C
         from ops.git_sync import host_key_fingerprints
         return host_key_fingerprints(getattr(obj, 'git_host_key', '') or '')
 
-    def to_internal_value(self, data):
+    def to_internal_value(self, data: Any) -> dict:
         name = data.get('name', False)
         if not name and data.get('path'):
-            data['name'] = parse_playbook_name(data['path'].name)
+            # A deep QueryDict copy would try to copy temporary upload file handles.
+            data = copy(data)
+            data['name'] = os.path.splitext(data['path'].name)[0]
         return super().to_internal_value(data)
+
+    def to_representation(self, instance: Project) -> dict:
+        data = super().to_representation(instance)
+        if instance.manifest and instance.latest_revision:
+            # Reuse the editor's parameter format without persisting rows from Git.
+            variables = [Variable(project=instance, **item) for item in instance.latest_revision.content['parameters']]
+            data['variable'] = [
+                {key: value for key, value in row.items() if key != 'id'}
+                for row in ProjectVariableSerializer(variables, many=True, context=self.context).data
+            ]
+        return data
+
+    def create(self, validated_data: dict) -> Project:
+        validated_data.pop('initial_content', None)
+        return super().create(validated_data)
 
     def validate(self, attrs: dict) -> dict:
         attrs = super().validate(attrs)
         self.validate_git(attrs)
+        instance = self.instance if isinstance(self.instance, Project) else None
+        kind = attrs.get('kind', getattr(instance, 'kind', 'playbook'))
+        if 'initial_content' in attrs and (
+            instance or kind != 'script' or attrs.get('source_type') == ProjectSourceType.git or attrs.get('path')
+        ):
+            raise serializers.ValidationError({'initial_content': _('Only for new built-in scripts')})
+        if instance and instance.manifest:
+            for field in ('variable', 'default_entry', 'kind'):
+                if field in attrs:
+                    raise serializers.ValidationError({field: _('Edit this field in .jumpserver/manifest.json')})
+        if instance and kind != instance.kind and (not instance.is_git or instance.latest_revision_id):
+            raise serializers.ValidationError({'kind': _('The project type cannot change')})
+        if entry := attrs.get('default_entry'):
+            from ops.playbook_entry import PlaybookEntryError, check_entry_name, check_script_name, project_entries
+            try:
+                if kind == 'script':
+                    check_script_name(entry)
+                else:
+                    check_entry_name(entry)
+                if instance and not instance.is_git:
+                    _default, entries = project_entries(instance.work_dir, kind)
+                    if not any(item['name'] == entry for item in entries):
+                        raise PlaybookEntryError(_('Entry file not found: {}').format(entry))
+            except PlaybookEntryError as exc:
+                raise serializers.ValidationError({'default_entry': str(exc)}) from exc
         return attrs
 
     def validate_git(self, attrs: dict) -> None:
@@ -100,7 +147,7 @@ class ProjectSerializer(RevisionFieldsMixin, WorkspaceResourceSerializerMixin, C
         fields_m2m = ['variable']
         fields = read_only_fields + fields_m2m + [
             "id", 'path', "name", "comment", "creator",
-            'workspace_id',
+            'workspace_id', 'kind', 'default_entry', 'initial_content', 'manifest',
             'source_type', 'git_url', 'git_ref_type', 'git_ref', 'git_credential', 'sync_before_run',
         ]
         extra_kwargs = {
@@ -133,11 +180,13 @@ class TaskIdSerializer(serializers.Serializer):
 
 class PlaybookEntrySerializer(serializers.Serializer):
     name = serializers.CharField(read_only=True, label=_('Entry file'))
+    module = serializers.CharField(read_only=True)
     plays = serializers.IntegerField(read_only=True, label=_('Plays'))
     is_default = serializers.BooleanField(read_only=True, label=_('Default entry'))
 
 
 class ProjectLayoutSerializer(serializers.Serializer):
+    kind = serializers.CharField(read_only=True)
     default = serializers.CharField(
         read_only=True, label=_('Default entry'), help_text=_('The entry of jobs that name none'),
     )
@@ -188,3 +237,22 @@ class ProjectFileUpdateSerializer(serializers.Serializer):
         if ('new_name' in attrs) == ('content' in attrs):
             raise serializers.ValidationError({'new_name': _('Provide exactly one of new_name or content.')})
         return attrs
+
+
+class ProjectCatalogSerializer(RevisionFieldsMixin):
+    """Workspace project metadata without the contents or parameters of a script."""
+    id = serializers.UUIDField(read_only=True)
+    name = serializers.CharField(read_only=True, label=_('Name'))
+    comment = serializers.CharField(read_only=True, allow_null=True, label=_('Comment'))
+    created_by = serializers.CharField(read_only=True, label=_('Created by'))
+    date_created = serializers.DateTimeField(read_only=True, label=_('Date created'))
+    date_updated = serializers.DateTimeField(read_only=True, label=_('Date updated'))
+    model = serializers.CharField(source='revision_type', read_only=True)
+    kind = LabeledChoiceField(choices=Project.KIND_CHOICES, read_only=True, default='script',
+                              label=_('Type'))
+    source_type = LabeledChoiceField(choices=ProjectSourceType.choices, read_only=True,
+                                     default=ProjectSourceType.builtin, label=_('Source type'))
+    sync_status = LabeledChoiceField(choices=GitSyncStatus.choices, read_only=True, label=_('Sync status'))
+    git_commit = serializers.CharField(read_only=True)
+    sync_error = serializers.CharField(read_only=True)
+    last_synced_at = serializers.DateTimeField(read_only=True, allow_null=True)

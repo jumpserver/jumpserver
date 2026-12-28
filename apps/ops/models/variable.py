@@ -5,14 +5,17 @@ from common.db.fields import EncryptTextField
 from common.db.models import JMSBaseModel
 from ops.const import FieldType
 
+VARIABLE_REFERENCE_HELP = _(
+    'Use {{ region }} or {{ jms_region }} in scripts and {{ jms_region }} in playbooks. '
+    'Shell scripts can read target environment variables such as $HOME and $HTTP_PROXY.'
+)
+
 
 class Variable(JMSBaseModel):
     name = models.CharField(max_length=1024, verbose_name=_('Name'), null=True)
     var_name = models.CharField(
         max_length=1024, null=True, verbose_name=_('Variable name'),
-        help_text=_("The variable name used in the script will have a fixed prefix jms_ added to the input variable "
-                    "name. For example, if the input variable name is name, the resulting environment variable will "
-                    "be jms_name, and it can be referenced in the script using {{ jms_name }}")
+        help_text=VARIABLE_REFERENCE_HELP,
     )
     default_value = models.CharField(max_length=2048, verbose_name=_('Default Value'), null=True)
     creator = models.ForeignKey('users.User', verbose_name=_("Creator"), on_delete=models.SET_NULL, null=True)

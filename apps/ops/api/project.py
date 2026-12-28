@@ -6,12 +6,14 @@ from typing import Any, TextIO, cast
 from django.conf import settings
 from django.core.exceptions import SuspiciousFileOperation
 from django.db import transaction
+from django.db.models import Q, QuerySet, Value
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.request import Request
 from rest_framework.serializers import BaseSerializer
 from rest_framework_bulk.mixins import BulkCreateModelMixin, BulkDestroyModelMixin
@@ -23,22 +25,23 @@ from common.utils import is_uuid
 from common.utils.http import is_true
 from common.utils.yml import atomic_dump_text
 from common.utils.zip import safe_extract_zip
-from ops.filters import ProjectFilterSet
+from ops.filters import ProjectCatalogFilterSet, ProjectFilterSet
 from rbac.permissions import RBACPermission
 from users.models import User
 from ..exception import PlaybookNoValidEntry
 from ..const import ProjectSourceType
-from ..models import Project
-from ..revisions import get_revision, publish
+from ..models import Project, Script
+from ..revisions import get_revision, project_view, publish, restore_parameters
+from ..project_manifest import ManifestError, read_manifest
 from .revision import RevisionViewSetMixin, revision_rbac_perms
 from ..workspace_scope import WorkspaceResourcePermission, has_resource_perm, workspace_scope_q
 from workspaces.const import WorkspaceAction
 from workspaces.utils import get_request_workspace
-from ..playbook_entry import default_entry, list_entries, project_layout
+from ..playbook_entry import project_entries, project_layout
 from ..serializers.project import (
     GitRefsResponseSerializer, GitRefsSerializer, ProjectFileCreateSerializer, ProjectFileDeleteResponseSerializer,
     ProjectFileNodeSerializer, ProjectFileUpdateSerializer, ProjectLayoutSerializer, ProjectSerializer,
-    TaskIdSerializer,
+    ProjectCatalogSerializer, TaskIdSerializer,
 )
 from workspaces.utils import check_workspace_perm
 
@@ -53,16 +56,17 @@ def unzip_playbook(src, dest):
     safe_extract_zip(src, dest)
 
 
-GIT_SOURCE_FIELDS = ('git_url', 'git_ref_type', 'git_ref', 'git_credential_id')
+GIT_SOURCE_FIELDS = ('kind', 'git_url', 'git_ref_type', 'git_ref', 'git_credential_id', 'default_entry')
 
 
-def queue_project_sync(project: Project, user: User | None) -> str:
+def queue_project_sync(project: Project, user: User | None, *, detect_kind: bool = False) -> str:
     """Sync a Git project in a celery task once the transaction commits; returns the task id."""
     import uuid
     from ..tasks import sync_project_task
     task_id = str(uuid.uuid4())
     args = (str(project.id), str(user.id) if user else None)
-    transaction.on_commit(lambda: sync_project_task.apply_async(args, task_id=task_id))
+    kwargs = {'detect_kind': True} if detect_kind else {}
+    transaction.on_commit(lambda: sync_project_task.apply_async(args, kwargs=kwargs, task_id=task_id))
     return task_id
 
 
@@ -92,6 +96,73 @@ class ProjectViewSet(RevisionViewSetMixin, BulkCreateModelMixin, BulkDestroyMode
         **RevisionViewSetMixin.workspace_actions,
         'sync': WorkspaceAction.edit, 'reset_host_key': WorkspaceAction.edit,
     }
+
+    @extend_schema(responses=ProjectCatalogSerializer(many=True), parameters=[
+        OpenApiParameter(key, str) for key in ('id', 'search', 'name', 'kind', 'comment', 'source_type', 'creator', 'order')
+    ])
+    @action(methods=['get'], detail=False, permission_classes=[WorkspaceResourcePermission],
+            serializer_class=ProjectCatalogSerializer, filterset_class=ProjectCatalogFilterSet, filter_backends=[])
+    def catalog(self, request: Request) -> Response:
+        """One page of file projects and older scripts, checking each model's read permission."""
+        user = cast(User, request.user)
+        scope = workspace_scope_q(get_request_workspace(request), user)
+        params = request.query_params
+        querysets: dict[str, QuerySet] = {}
+        if user.has_perm('ops.view_project'):
+            querysets['project'] = Project.objects.filter(scope)
+        if user.has_perm('ops.view_script'):
+            querysets['script'] = Script.objects.filter(scope).annotate(
+                kind=Value('script'), source_type=Value('builtin'),
+            )
+        if not querysets:
+            raise PermissionDenied()
+        key = params.get('id') or params.get('id__exact', '')
+        model, _, pk = key.partition(':') if ':' in key else ('project', '', key)
+        if key and (model not in ('script', 'project') or not is_uuid(pk)):
+            raise ValidationError({'id': gettext('Invalid ID')})
+        creator = params.get('creator') or params.get('creator__exact')
+        if creator and not is_uuid(creator):
+            raise ValidationError({'creator': gettext('Invalid ID')})
+        order = params.get('order') or params.get('ordering') or '-date_updated'
+        if order.removeprefix('-') not in self.ordering_fields:
+            order = '-date_updated'
+        pages = []
+        for resource, qs in querysets.items():
+            if key and model != resource:
+                continue
+            if key:
+                qs = qs.filter(pk=pk)
+            if creator:
+                qs = qs.filter(creator_id=creator)
+            if is_true(params.get('only_mine')):
+                qs = qs.filter(creator=user)
+            if search := params.get('search'):
+                qs = qs.filter(Q(name__icontains=search) | Q(comment__icontains=search))
+            for field in ('name', 'comment', 'kind', 'source_type'):
+                if exact := params.get(field + '__exact'):
+                    qs = qs.filter(**{field: exact})
+                elif value := params.get(field):
+                    lookup = field + '__iexact' if field in ('name', 'comment') else field
+                    qs = qs.filter(**{lookup: value})
+                if field in ('name', 'comment') and (text := params.get(field + '__icontains')):
+                    qs = qs.filter(**{field + '__icontains': text})
+            # Order and paginate the combined IDs before loading files or revision metadata.
+            pages.append(qs.order_by().annotate(resource=Value(resource)).values(
+                'id', 'resource', *self.ordering_fields,
+            ))
+        rows = (pages[0].union(*pages[1:], all=True).order_by(order, 'id', 'resource')
+                if pages else Project.objects.none().values('id'))
+        pager = LimitOffsetPagination()
+        pager.default_limit = settings.DEFAULT_PAGE_SIZE
+        pager.max_limit = settings.MAX_PAGE_SIZE
+        page = pager.paginate_queryset(rows, request) or []
+        objects = {}
+        for resource, qs in querysets.items():
+            ids = [item['id'] for item in page if item['resource'] == resource]
+            for obj in qs.filter(pk__in=ids).select_related('latest_revision'):
+                objects[resource, obj.pk] = obj
+        items = [objects[k] for row in page if (k := (row['resource'], row['id'])) in objects]
+        return pager.get_paginated_response(ProjectCatalogSerializer(items, many=True).data)
 
     @extend_schema(request=None, responses=TaskIdSerializer)
     @action(methods=['post'], detail=True, url_path='sync')
@@ -144,10 +215,11 @@ class ProjectViewSet(RevisionViewSetMixin, BulkCreateModelMixin, BulkDestroyMode
             revision = get_revision(playbook, version)
             if revision is None:
                 raise ValidationError({'revision': _('This revision does not exist')})
-            work_dir = revision.snapshot_dir
+            playbook = project_view(playbook, revision)
+            work_dir = playbook.work_dir
+        default, entries = project_entries(work_dir, playbook.kind, playbook.default_entry)
         data = {
-            'default': default_entry(work_dir),
-            'entries': list_entries(work_dir),
+            'kind': playbook.kind, 'default': default, 'entries': entries,
             **project_layout(work_dir, UNSAFE_PLAYBOOK_PATTERNS),
         }
         return Response(ProjectLayoutSerializer(data).data)
@@ -179,13 +251,13 @@ class ProjectViewSet(RevisionViewSetMixin, BulkCreateModelMixin, BulkDestroyMode
             queryset = queryset.filter(creator=user)
         return queryset
 
-    def perform_create(self, serializer):
+    def perform_create(self, serializer: BaseSerializer) -> None:
         user = cast(User, self.request.user)
         if serializer.validated_data.get('source_type') == ProjectSourceType.git:
             # The first sync publishes the first revision; until then templates cannot use it.
             instance = serializer.save()
             os.makedirs(instance.draft_dir, exist_ok=True)
-            queue_project_sync(instance, user)
+            queue_project_sync(instance, user, detect_kind='kind' not in self.request.data)
             return
         self.create_project(serializer)
         # New projects start published, so templates can run them right away.
@@ -200,7 +272,8 @@ class ProjectViewSet(RevisionViewSetMixin, BulkCreateModelMixin, BulkDestroyMode
         if isinstance(instance, Project) and instance.is_git and changed:
             queue_project_sync(instance, cast(User, self.request.user))
 
-    def create_project(self, serializer):
+    def create_project(self, serializer: BaseSerializer) -> None:
+        content = serializer.validated_data.get('initial_content')
         base_path = safe_join(settings.DATA_DIR, "ops", "playbook")
         clone_id = self.request.query_params.get('clone_from')
 
@@ -215,14 +288,14 @@ class ProjectViewSet(RevisionViewSetMixin, BulkCreateModelMixin, BulkDestroyMode
             if not os.path.isdir(src_path):
                 raise JMSException(code='invalid_playbook_id', detail={"msg": gettext("clone playbook file not found")})
 
-            def reject_symlinks(directory, names):
+            def reject_symlinks(directory: str, names: list[str]) -> list[str]:
                 if os.path.islink(directory) or any(
                     os.path.islink(os.path.join(directory, name)) for name in names
                 ):
                     raise JMSException(code='invalid_file_path', detail={"msg": _("Invalid file path")})
                 return []
 
-            instance = serializer.save()
+            instance = serializer.save(kind=clone_from.kind, default_entry=clone_from.default_entry)
             dest_path = safe_join(base_path, str(instance.id))
             destination_exists = os.path.lexists(dest_path)
             try:
@@ -244,9 +317,24 @@ class ProjectViewSet(RevisionViewSetMixin, BulkCreateModelMixin, BulkDestroyMode
                 except RuntimeError:
                     raise JMSException(code='invalid_playbook_file', detail={"msg": gettext("Unzip failed")})
 
-                # Any top-level playbook may be the entry; jobs choose which one runs.
-                if not list_entries(dest_path):
-                    raise PlaybookNoValidEntry
+                try:
+                    manifest = read_manifest(dest_path)
+                except ManifestError as exc:
+                    raise ValidationError({'path': str(exc)}) from exc
+                if manifest:
+                    # ZIP imports are editable snapshots, not linked repositories.
+                    instance.kind = manifest.kind
+                    instance.default_entry = manifest.entry
+                    instance.comment = instance.comment or manifest.description
+                    instance.save(update_fields=['kind', 'default_entry', 'comment'])
+                    restore_parameters(instance, manifest.parameters, cast(User, self.request.user))
+                else:
+                    if 'kind' not in self.request.data and not project_entries(dest_path, 'playbook')[1]:
+                        instance.kind = 'script'
+                        instance.save(update_fields=['kind'])
+                    _default, entries = project_entries(dest_path, instance.kind, instance.default_entry)
+                    if not entries or (instance.default_entry and not any(e['is_default'] for e in entries)):
+                        raise PlaybookNoValidEntry
             except Exception:
                 # The request transaction rolls back the model, but not files.
                 try:
@@ -259,8 +347,15 @@ class ProjectViewSet(RevisionViewSetMixin, BulkCreateModelMixin, BulkDestroyMode
         else:
             dest_path = safe_join(base_path, str(instance.id))
             os.makedirs(dest_path)
-            with open(safe_join(dest_path, 'main.yml'), 'w') as f:
-                f.write('## write your playbook here')
+            script = instance.kind == 'script'
+            name = instance.default_entry or ('main.sh' if script else 'main.yml')
+            path = safe_join(dest_path, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'w', encoding='utf-8') as f:
+                if script:
+                    f.write(content or '# Write your script here\n')
+                else:
+                    f.write('- hosts: all\n  tasks: []\n' if instance.default_entry else '## write your playbook here')
 
 
 class ProjectFileViewSet(JMSGenericViewSet):
@@ -378,7 +473,7 @@ class ProjectFileViewSet(JMSGenericViewSet):
         def find_new_name(p, is_file=False):
             if not p:
                 if is_file:
-                    p = 'new_file.yml'
+                    p = 'new_file.sh' if playbook.kind == 'script' else 'new_file.yml'
                 else:
                     p = 'new_dir'
             np = safe_join(full_path, p)

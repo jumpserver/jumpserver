@@ -12080,16 +12080,9 @@ msgstr "バージョン管理 URL"
 msgid "Variable name"
 msgstr "変数名"
 
-#: ops/models/variable.py:12 ops/serializers/variable.py:23
-msgid ""
-"The variable name used in the script will have a fixed prefix jms_ added to "
-"the input variable name. For example, if the input variable name is name, "
-"the resulting environment variable will be jms_name, and it can be "
-"referenced in the script using {{ jms_name }}"
-msgstr ""
-"スクリプトで使用する変数名は、固定接頭辞 jms_ + 入力された変数名となります。"
-"例えば、変数名が name の場合、最終的に生成される環境変数は jms_name となりま"
-"す。スクリプト内で引用する際は {{ jms_name }} を使用します。"
+#: ops/models/variable.py:13
+msgid "Use {{ region }} or {{ jms_region }} in scripts and {{ jms_region }} in playbooks. Shell scripts can read target environment variables such as $HOME and $HTTP_PROXY."
+msgstr "スクリプトでは {{ region }} または {{ jms_region }}、Playbook では {{ jms_region }} を使います。シェルでは対象ホストの $HOME や $HTTP_PROXY を参照できます。"
 
 #: ops/models/variable.py:16 ops/serializers/variable.py:32
 msgid "Default Value"
@@ -25673,3 +25666,75 @@ msgstr "インベントリの認証情報"
 #: ops/credentials.py
 msgid "Select credentials from the chosen inventory revision"
 msgstr "選択したインベントリのバージョンに含まれる認証情報を選択してください"
+
+#: ops/targets.py
+#, python-brace-format
+msgid "Required assets unavailable. Execution blocked. {assets}"
+msgstr "必須の資産が利用できないため、実行を中止しました。{assets}"
+
+#: ops/models/job.py
+msgid "Parameter sources"
+msgstr "パラメーターの取得元"
+
+#: ops/serializers/variable.py
+msgid "Leave empty to use the bound variable"
+msgstr "空欄の場合は関連付けた変数を使用します"
+
+#: ops/job_inputs.py
+msgid "Invalid input type"
+msgstr "入力の種類が無効です"
+
+#: ops/job_inputs.py
+msgid "Invalid input mapping"
+msgstr "パラメーターの取得元が無効です"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: invalid input mapping"
+msgstr "{name} の取得元が無効です"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: select a bound credential of the requested type"
+msgstr "{name} に指定の種類の関連付け済み認証情報を選択してください"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: select an available variable"
+msgstr "{name} に利用可能な変数を選択してください"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: enter a non-secret value"
+msgstr "{name} に機密でない値を入力してください"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: scheduled jobs cannot prompt at run time"
+msgstr "定期ジョブでは実行前に {name} を設定してください"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "Unknown parameters: {names}"
+msgstr "未定義のパラメーター {names}"
+
+#: ops/parameters.py
+#, python-brace-format
+msgid "{name} is bound by the job"
+msgstr "{name} はジョブで設定済みのため変更できません"
+
+#: ops/ansible/target_environment.py
+msgid "This module does not support target environment variables"
+msgstr "このモジュールは対象ホストの環境変数に対応していません"
+
+#: ops/ansible/target_environment.py
+msgid "Cannot apply the environment to this playbook import"
+msgstr "この Playbook のインポートに環境変数を適用できません"
+
+#: ops/ansible/target_environment.py
+msgid "Expected a list of plays"
+msgstr "Play のリストが必要です"
+
+#: ops/models/credential.py
+msgid "Username and password"
+msgstr "ユーザー名とパスワード"

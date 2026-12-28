@@ -1,5 +1,6 @@
 from typing import Any
 
+from django.db import IntegrityError, transaction
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
@@ -37,6 +38,10 @@ def build_settings_serializer() -> type[serializers.Serializer]:
 
 
 class WorkspaceSerializer(CommonModelSerializer):
+    slug = serializers.RegexField(
+        Workspace.SLUG_PATTERN, max_length=64, required=False, allow_blank=True, allow_null=True,
+        label=_('Slug'), help_text=_('Generated if omitted. Cannot be changed after creation.'),
+    )
     type = LabeledChoiceField(choices=WorkspaceType.choices, read_only=True, label=_('Type'))
     my_role = serializers.SerializerMethodField(label=_('My role'))
     my_actions = serializers.SerializerMethodField(
@@ -60,7 +65,10 @@ class WorkspaceSerializer(CommonModelSerializer):
 
     class Meta:
         model = Workspace
-        fields_mini = ['id', 'name', 'type']
+        # DRF's compound validator requires slug even when omitted and cannot infer
+        # the selected organization. validate_slug checks the actual org instead.
+        validators = []
+        fields_mini = ['id', 'name', 'slug', 'type']
         fields_small = fields_mini + [
             'org_id', 'org_name', 'is_active', 'my_role', 'my_actions', 'capabilities', 'members_amount', 'comment',
             'date_created', 'date_updated', 'created_by',
@@ -101,6 +109,17 @@ class WorkspaceSerializer(CommonModelSerializer):
             for feature in get_workspace_features() if feature.capabilities
         }
 
+    def validate_slug(self, slug: str | None) -> str | None:
+        if self.instance:
+            if slug != self.instance.slug:
+                raise serializers.ValidationError(_('The workspace slug cannot be changed'))
+            return slug
+        if not slug:
+            return None
+        if Workspace.objects.in_org(self.context['org_id']).filter(slug=slug).exists():
+            raise serializers.ValidationError(_('A workspace with this slug already exists'))
+        return slug
+
     def validate_name(self, name: str) -> str:
         org_id = self.instance.org_id if self.instance else self.context.get('org_id', '')
         if self.instance and self.instance.is_personal:
@@ -128,7 +147,15 @@ class WorkspaceSerializer(CommonModelSerializer):
         owners = validated_data.pop('owner_users', None)
         request = self.context['request']
         validated_data.update({'type': WorkspaceType.team, 'org_id': self.context['org_id']})
-        workspace = super().create(validated_data)
+        try:
+            with transaction.atomic():
+                workspace = super().create(validated_data)
+        except IntegrityError:
+            # The database arbitrates simultaneous requests for the same slug.
+            slug = validated_data.get('slug')
+            if slug and Workspace.objects.in_org(validated_data['org_id']).filter(slug=slug).exists():
+                raise serializers.ValidationError({'slug': _('A workspace with this slug already exists')})
+            raise
         owners = owners or [request.user]
         WorkspaceMember.objects.bulk_create([
             WorkspaceMember(

@@ -127,6 +127,25 @@ class KindField:
 
 def _kinds() -> dict[str, dict]:
     return {
+        CredentialKind.username_password: {
+            'fields': [
+                KindField('username', _('Username'), required=True),
+                KindField('password', _('Password'), secret=True, required=True),
+            ],
+            'injectors': {'env': {'AUTH_USERNAME': 'username', 'AUTH_PASSWORD': 'password'}},
+            'help': '',
+        },
+        CredentialKind.ssh_key: {
+            'fields': [
+                KindField('ssh_key', _('SSH private key'), secret=True, required=True, multiline=True),
+                KindField('ssh_key_passphrase', _('SSH key passphrase'), secret=True),
+            ],
+            'injectors': {
+                'file_env': {'AUTH_KEY_FILE': 'ssh_key'},
+                'env': {'AUTH_KEY_PASSPHRASE': 'ssh_key_passphrase'},
+            },
+            'help': '',
+        },
         CredentialKind.git: {
             'fields': [
                 KindField('username', _('Username')),
@@ -246,6 +265,8 @@ def clean_credential_inputs(kind: str, given: dict | None, current: dict | None 
     inputs: dict[str, str] = {}
     for f in fields:
         if f.name in clear:
+            if f.required:
+                errors[f.name] = _('{name} is required').format(name=f.label)
             continue
         value = given.get(f.name)
         if f.secret and _is_kept(value):
@@ -486,6 +507,10 @@ class RunBindings:
     variables: dict[str, Any] = field(default_factory=dict)
     variable_sources: dict[str, VariableSet] = field(default_factory=dict)
     extra_vars: dict[str, Any] = field(default_factory=dict)
+    defaults: dict[str, Any] = field(default_factory=dict)
+    required: set[str] = field(default_factory=set)
+    parameter_names: set[str] = field(default_factory=set)
+    remote_names: set[str] = field(default_factory=set)
     env: dict[str, str] = field(default_factory=dict)
     # (file name in the credentials directory, content)
     files: list[tuple[str, str]] = field(default_factory=list)
@@ -513,6 +538,12 @@ class RunBindings:
             if key in provided and is_empty(value):
                 continue
             merged[key] = value
+        for key, value in self.defaults.items():
+            if is_empty(merged.get(key)):
+                merged[key] = value
+        for key in self.required:
+            if is_empty(merged.get(key)):
+                raise BindingError(_('{name} is required').format(name=key))
         merged.update(self.extra_vars)
         return merged
 
@@ -700,28 +731,18 @@ def resolve_execution_bindings(execution: 'JobExecution') -> RunBindings:
     job = execution.job_template
     if job is None:
         return RunBindings()
-    from ops.revisions import run_content
+    from ops.job_inputs import input_resources
+    from ops.revisions import run_parameter_definitions
     revisions = execution.revisions
-    content = run_content(revisions, 'template')
-    if content is not None:
-        variable_set_ids = [str(pk) for pk in content.get('variable_sets') or []]
-        credential_ids = [str(pk) for pk in content.get('credentials') or []]
-        selected = content.get('inventory_credentials') or []
-        source = run_content(revisions, 'inventory') or {}
-        environment = (source.get('variable_sets') or [], source.get('credentials') or [])
-    else:
-        variable_set_ids, credential_ids = binding_ids(job)
-        selected = job.inventory_credentials
-        environment = binding_ids(job.inventory) if job.inventory_id else ([], [])
-    variable_set_ids, credential_ids = merge_environment_ids(
-        environment, selected, variable_set_ids, credential_ids,
-    )
+    _, variable_set_ids, credential_ids, _globals = input_resources(job, revisions)
     parameters = execution.parameters if isinstance(execution.parameters, dict) else {}
     try:
         target_var_names = execution.target_plan.var_names
     except Exception:  # The run fails on the same error when it builds the inventory.
         target_var_names = set()
-    return resolve_bindings(
+    bindings = resolve_bindings(
         variable_set_ids, credential_ids, workspace_id=job.workspace_id, job_type=execution.current_job.type,
         parameter_names=parameters.keys(), target_var_names=target_var_names,
     )
+    run_parameter_definitions(job, revisions, bindings=bindings)
+    return bindings

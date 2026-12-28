@@ -1,3 +1,4 @@
+import json
 import os
 import socket
 import stat
@@ -170,6 +171,28 @@ class GitProjectTestCase(WorkspaceScopeTestCase):
 
 
 class GitSyncTests(GitProjectTestCase):
+    def test_script_repository_tracks_entries_and_syncs_before_run(self) -> None:
+        self.project.kind = 'script'
+        self.project.sync_before_run = True
+        self.project.save()
+        self.repo.commit({'main.yml': None, 'tools/run.py': 'print(1)'})
+        self.sync()
+        job = self.make_job(self.bob, self.team, project=self.project, args='', module=None)
+        execution = job.create_execution(self.bob)
+        self.assertEqual(execution.current_job.args, 'print(1)')
+        self.repo.commit({'tools/run.py': 'print(2)'})
+        sync_before_run(execution)
+        execution.refresh_from_db()
+        self.assertEqual(execution.current_job.args, 'print(2)')
+        self.assertEqual(execution.material, 'python:print(2)')
+        self.project.default_entry = 'tools/run.py'
+        self.project.save(update_fields=['default_entry'])
+        self.repo.commit({'tools/run.py': None, 'other.sh': 'echo other'})
+        with self.assertRaises(GitError):
+            self.sync()
+        self.assertEqual(Path(self.project.work_dir, 'tools/run.py').read_text(), 'print(2)')
+
+
     def test_new_commits_are_published_and_unchanged_ones_are_not(self) -> None:
         result = self.sync()
         self.assertEqual((result.commit, result.created, result.revision.version), (self.first, True, 1))
@@ -448,3 +471,149 @@ class SyncBeforeRunTests(GitProjectTestCase):
         with patch('ops.git_sync.sync_project') as sync:
             sync_before_run(execution)
         sync.assert_not_called()
+
+
+class ManifestTests(GitProjectTestCase):
+    path = '.jumpserver/manifest.json'
+
+    def test_manifest_controls_script_and_pinned_job_inputs(self) -> None:
+        from ops.revisions import resolve_run_revisions, revision_job, run_parameter_definitions
+        data = {
+            'version': 1, 'kind': 'script', 'name': 'Deployment', 'description': 'Test',
+            'entry': 'bin/run.py', 'parameters': [
+                {'name': 'VERSION', 'label': 'Version', 'type': 'text', 'required': True},
+                {'name': 'ENV', 'type': 'select', 'options': ['dev', 'prod'], 'default': 'dev'},
+                {'name': 'HTTP_PROXY', 'usage': 'environment'},
+                {'name': 'REGISTRY', 'usage': 'credential', 'credential_kind': 'username_password'},
+            ],
+        }
+        self.repo.commit({self.path: json.dumps(data), 'bin/run.py': 'print(1)', 'main.sh': 'echo other'})
+        first = self.sync().revision
+        self.assertEqual(self.project.kind, 'script')
+        self.assertEqual(self.project.default_entry, 'bin/run.py')
+        self.assertFalse(self.sync().created)
+        self.assertEqual(first.content['parameters'][2]['extra_args'], {'usage': 'environment'})
+        self.assertEqual(first.content['parameters'][3]['extra_args']['credential_kind'], 'username_password')
+        job = self.make_job(self.bob, self.team, project=self.project, args='', module=None, project_revision=1)
+        data.update(entry='main.sh', parameters=[{'name': 'NEW'}])
+        self.repo.commit({self.path: json.dumps(data)})
+        latest = self.sync().revision
+        self.assertEqual(latest.content['parameters'][0]['var_name'], 'NEW')
+        revisions = resolve_run_revisions(job)
+        self.assertEqual(revision_job(job, revisions).args, 'print(1)')
+        self.assertEqual(run_parameter_definitions(job, revisions)[1].default_value, 'dev')
+        self.use(self.bob, self.team, PROJECT_PERMS)
+        url = f'{PROJECTS}{self.project.pk}/'
+        detail = self.client.get(url).data
+        self.assertEqual(detail['manifest']['name'], 'Deployment')
+        self.assertEqual(detail['variable'][0]['var_name'], 'NEW')
+        self.assertEqual(self.client.get('/api/v1/ops/variables/form-data/', {'project': str(self.project.pk)})
+                         .data['parameters'][0]['var_name'], 'NEW')
+        for field in ({'default_entry': 'bin/run.py'}, {'variable': []}, {'kind': 'playbook'}):
+            self.assertEqual(self.client.patch(url, field, format='json').status_code, 400)
+        self.assertEqual(self.client.patch(url, {'comment': 'local'}, format='json').status_code, 200)
+
+    def test_auto_detects_a_plain_script_repository_on_creation(self) -> None:
+        from ops.tasks import sync_project_task
+        self.repo.commit({'main.yml': None, 'check.py': 'print(1)'})
+        self.use(self.bob, self.team, PROJECT_PERMS)
+        with patch('ops.tasks.sync_project_task.apply_async') as task, self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(PROJECTS, {
+                'name': 'auto', 'source_type': 'git', 'git_url': self.repo.url, 'git_ref': 'main',
+            }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        result = sync_project_task(*task.call_args.args[0], **task.call_args.kwargs['kwargs'])
+        self.assertTrue(result['ok'], result)
+        obj = Project.objects.get(pk=response.data['id'])
+        self.assertEqual(obj.kind, 'script')
+        self.assertFalse(obj.manifest)
+
+    def test_bad_commits_leave_the_previous_playbook_and_inputs_intact(self) -> None:
+        Variable.objects.create(name='Manual', var_name='LOCAL', project=self.project, creator=self.bob)
+        data = {'version': 1, 'kind': 'playbook', 'entry': 'main.yml', 'parameters': [{'name': 'VERSION'}]}
+        self.repo.commit({self.path: json.dumps(data)})
+        revision = self.sync().revision
+        self.assertEqual([v['var_name'] for v in revision.content['parameters']], ['VERSION'])
+        for invalid in ['{', json.dumps(dict(data, entry='missing.yml')), json.dumps(dict(data, version=2)),
+                        json.dumps(dict(data, parameters=[{'name': 'TOKEN', 'type': 'secret', 'default': 'private'}]))]:
+            self.repo.commit({self.path: invalid, 'main.yml': PLAY + '# changed'})
+            with self.assertRaisesRegex(GitError, 'manifest.json'):
+                self.sync()
+            self.project.refresh_from_db()
+            self.assertEqual(self.project.latest_revision, revision)
+            self.assertEqual(self.project.git_commit, revision.commit)
+            self.assertNotIn('private', self.project.sync_error)
+            self.assertEqual(Path(self.project.work_dir, 'main.yml').read_text(), PLAY)
+        self.repo.commit({self.path: None})
+        manual = self.sync().revision
+        self.assertNotIn('manifest', manual.content)
+        self.assertEqual([v['var_name'] for v in manual.content['parameters']], ['LOCAL'])
+
+    def test_failed_publication_restores_files_and_settings(self) -> None:
+        from ops.revisions import RevisionError
+        revision = self.sync().revision
+        self.repo.commit({self.path: json.dumps({'version': 1, 'kind': 'playbook', 'entry': 'new.yml'}),
+                          'new.yml': PLAY})
+        with patch('ops.revisions.publish', side_effect=RevisionError({'files': 'publish error'})):
+            with self.assertRaisesRegex(GitError, 'publish error'):
+                self.sync()
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.latest_revision, revision)
+        self.assertEqual(self.project.default_entry, '')
+        self.assertFalse(Path(self.project.work_dir, 'new.yml').exists())
+        self.assertEqual(self.sync().revision.version, 2)
+
+    def test_manifest_secret_does_not_pick_up_manual_defaults(self) -> None:
+        from ops.revisions import resolve_run_revisions, run_parameter_definitions
+        Variable.objects.create(name='Token', var_name='TOKEN', type='secret', secret_default='local-only',
+                                project=self.project, creator=self.alice)
+        self.repo.commit({self.path: json.dumps({
+            'version': 1, 'kind': 'playbook', 'parameters': [{'name': 'TOKEN', 'type': 'secret'}],
+        })})
+        self.sync()
+        job = self.make_job(self.bob, self.team, type=Types.playbook, project=self.project, args='')
+        variables = run_parameter_definitions(job, resolve_run_revisions(job))
+        self.assertEqual(len(variables), 1)
+        self.assertIsNone(variables[0].secret_default)
+
+    def test_validation(self) -> None:
+        from ops.project_manifest import ManifestError, read_manifest
+        path = Path(self.repo.work, self.path)
+        path.parent.mkdir()
+        for params in [
+            [{'name': 'x'}, {'name': 'jms_x'}], [{'name': 'ansible_user'}], [{'name': 'x', 'required': 'false'}],
+            [{'name': 'x', 'type': 'select', 'options': ['yes'], 'default': 'no'}],
+            [{'name': 'x', 'usage': 'credential', 'credential_kind': 'generic', 'default': 'no'}],
+            [{'name': 'x', 'usage': 'credential', 'credential_kind': 'unknown'}],
+            [{'name': 'x', 'type': 'secret', 'secret_default': 'no'}],
+        ]:
+            path.write_text(json.dumps({'version': 1, 'kind': 'playbook', 'parameters': params}))
+            with self.assertRaises(ManifestError):
+                read_manifest(self.repo.work)
+
+    def test_zip_imports_are_editable(self) -> None:
+        from io import BytesIO
+        from zipfile import ZipFile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.use(self.bob, self.team, PROJECT_PERMS)
+        for name, files, kind in [
+            ('play', {'main.yml': PLAY}, 'playbook'),
+            ('simple', {'one.sh': 'id'}, 'script'),
+            ('both', {'main.yml': PLAY, 'check.py': 'print(1)', self.path: json.dumps({
+                'version': 1, 'kind': 'script', 'entry': 'check.py', 'parameters': [{'name': 'REGION'}],
+            })}, 'script'),
+        ]:
+            buffer = BytesIO()
+            with ZipFile(buffer, 'w') as archive:
+                for key, value in files.items():
+                    archive.writestr(key, value)
+            upload = SimpleUploadedFile(name + '.zip', buffer.getvalue(), content_type='application/zip')
+            result = self.client.post(PROJECTS, {'path': upload}, format='multipart')
+            self.assertEqual(result.status_code, 201, (name, result.data))
+            obj = Project.objects.get(pk=result.data['id'])
+            self.addCleanup(obj.path.delete, save=False)
+            self.assertEqual(obj.kind, kind)
+            self.assertIsNone(obj.manifest)
+            if name == 'both':
+                self.assertEqual(Variable.objects.get(project=obj).var_name, 'REGION')
+                self.assertEqual(obj.default_entry, 'check.py')

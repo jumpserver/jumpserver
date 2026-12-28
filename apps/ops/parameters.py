@@ -248,7 +248,8 @@ def typed_default(var: Any) -> Any:
 
 def check_definition(kind: str, rules: dict) -> dict:
     """Validated type settings of a parameter, kept in `extra_args`."""
-    cleaned: dict[str, Any] = {}
+    from ops.job_inputs import input_rules
+    cleaned = input_rules(kind, rules)
     if kind in (FieldType.select, FieldType.multi_select):
         options = parse_options(rules)
         if not options:
@@ -345,6 +346,10 @@ def resolve_run_parameters(
         key = prefixed(name)
         defined.update({name, key, unprefixed(name)})
         label = var.name or name
+        if getattr(var, 'input_source', 'auto') not in ('auto', 'runtime'):
+            if _given(given, name)[0] or _given(secrets, name)[0]:
+                errors[name] = _('{name} is bound by the job').format(name=label)
+            continue
         if var.type == FieldType.secret:
             found, value = _given(secrets, name)
             if not found or is_empty(value) or value == SECRET_MASK:
@@ -358,6 +363,8 @@ def resolve_run_parameters(
             if not found:
                 value = typed_default(var)
         if is_empty(value):
+            if getattr(var, 'input_provided', False):
+                continue
             if var.required:
                 errors[name] = _('{name} is required').format(name=label)
                 continue
@@ -402,10 +409,12 @@ def secret_names_to_ask(variables: Iterable[Any], parameters: dict | None) -> li
     parameters = parameters or {}
     names = []
     for var in variables:
+        if getattr(var, 'input_source', 'auto') not in ('auto', 'runtime'):
+            continue
         if var.type != FieldType.secret or var.secret_default:
             continue
         key = prefixed(var.var_name or '')
-        if parameters.get(key) == SECRET_MASK or var.required:
+        if parameters.get(key) == SECRET_MASK or (var.required and not getattr(var, 'input_provided', False)):
             names.append({'var_name': var.var_name, 'name': var.name or var.var_name, 'required': var.required})
     return names
 

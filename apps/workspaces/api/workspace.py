@@ -3,8 +3,9 @@ from typing import cast
 from django.db.models import Q, QuerySet
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -80,6 +81,20 @@ class MyWorkspaceViewSet(JMSModelViewSet):
         ensure_org_selected()
         self.drop_admin_fields(serializer)
         serializer.save()
+
+    @extend_schema(parameters=[OpenApiParameter('org_id', str, required=False)])
+    @action(detail=False, methods=['get'], url_path=r'by-slug/(?P<slug>[a-z0-9-]+)')
+    def by_slug(self, request: Request, slug: str) -> Response:
+        # Use the same visibility rules as UUID retrieval, including administrator access.
+        queryset = self.get_queryset().filter(slug=slug)
+        if org_id := request.query_params.get('org_id'):
+            queryset = queryset.filter(org_id=org_id)
+        try:
+            workspace = queryset.get()
+        except (Workspace.DoesNotExist, Workspace.MultipleObjectsReturned):
+            raise NotFound()
+        self.check_object_permissions(request, workspace)
+        return Response(self.get_serializer(workspace).data)
 
     @staticmethod
     def drop_admin_fields(serializer: WorkspaceSerializer) -> None:

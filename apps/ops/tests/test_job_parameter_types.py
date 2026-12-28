@@ -216,6 +216,23 @@ class ParameterRunAPITests(WorkspaceScopeTestCase):
         return self.client.post(self.executions_url, {'job': str(self.job.id), 'parameters': parameters},
                                 format='json')
 
+    def test_short_script_references_only_expand_declared_names_once(self) -> None:
+        self.job.args = (
+            'echo {{count}} {{ jms_count }} {{ envs }} {{ token }} "$HOME" '
+            '{{ username }} {{ job_id }} {{ unknown }} {{ count + 1 }}'
+        )
+        self.job.save()
+        publish(self.job, self.bob)
+        self.use(self.dave, self.team, JOB_PERMS)
+        response = self.run_job({'count': 5, 'envs': ['test'], 'token': '{{ count }}'})
+        self.assertEqual(response.status_code, 201, response.data)
+        execution = JobExecution.objects.get(id=response.data['task_id'])
+        self.assertEqual(execution.rendered_args, (
+            'echo 5 5 test {{ count }} "$HOME" {{ username }} {{ job_id }} {{ unknown }} {{ count + 1 }}'
+        ))
+        self.assertNotIn('count', execution.runner_extra_vars)
+        self.assertNotIn('{{ count }}', execution.secret_masker.text(execution.rendered_args))
+
     def test_runs_validate_values_and_keep_secrets_out_of_parameters(self) -> None:
         self.use(self.dave, self.team, JOB_PERMS)
         response = self.run_job({'count': 20, 'envs': ['dev']})

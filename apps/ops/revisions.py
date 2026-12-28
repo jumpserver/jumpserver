@@ -31,6 +31,7 @@ from ops.credentials import BindingError, binding_ids, inventory_resources, set_
 
 if TYPE_CHECKING:
     from ops.models import JobExecution
+    from ops.project_manifest import ProjectManifest
     from users.models import User
 
 __all__ = [
@@ -185,6 +186,11 @@ def project_content(project: Any, variables: Iterable[Any], work_dir: str,
     content: dict[str, Any] = {
         'comment': project.comment or '', 'parameters': parameter_definitions(variables), 'files': files,
     }
+    # Keep the hashes of existing Playbook revisions stable.
+    if getattr(project, 'kind', 'playbook') == 'script':
+        content['kind'] = 'script'
+    if getattr(project, 'default_entry', ''):
+        content['default_entry'] = project.default_entry
     if is_git:
         content['git'] = {
             'url': project.git_url, 'ref_type': project.git_ref_type, 'ref': project.git_ref,
@@ -215,11 +221,16 @@ def canonical_targets(groups: Any, target_vars: Any) -> dict:
 def inventory_definition(content: dict | None) -> dict:
     """The target definition in the content of an inventory revision."""
     content = content or {}
-    return {key: content[key] for key in ('assets', 'nodes', 'groups', 'vars', 'ranges') if key in content}
+    keys = ('assets', 'nodes', 'groups', 'vars', 'ranges', 'default_account')
+    return {key: content[key] for key in keys if key in content}
 
 
 def job_template_content(job: Any, variables: Iterable[Any]) -> dict:
     content: dict[str, Any] = {f: getattr(job, f) for f in JOB_CONTENT_FIELDS}
+    if getattr(job, 'hooks', None):
+        content['hooks'] = job.hooks
+    if getattr(job, 'input_bindings', None):
+        content['input_bindings'] = job.input_bindings
     content['args'] = content['args'] or ''
     content['chdir'] = content['chdir'] or ''
     content['run_options'] = content['run_options'] or {}
@@ -239,6 +250,9 @@ def job_template_content(job: Any, variables: Iterable[Any]) -> dict:
         content.setdefault('targets', {})['ranges'] = job.target_ranges
     if getattr(job, 'account_mode', 'inherit') != 'inherit':
         content['account_mode'] = job.account_mode
+        if job.account_mode == 'inventory':
+            # An inventory job has no independent username or fallback policy.
+            del content['runas'], content['runas_policy']
     if getattr(job, 'account_overrides', None):
         content['account_overrides'] = job.account_overrides
     if getattr(job, 'target_group', None):
@@ -348,6 +362,7 @@ def project_view(project: Project, revision: ResourceRevision | None) -> Project
     if revision is None:
         return project
     view = copy.copy(project)
+    view.default_entry = (revision.content or {}).get('default_entry', '')
     view._snapshot_dir = revision.snapshot_dir  # type: ignore[attr-defined]
     return view
 
@@ -376,7 +391,8 @@ def get_revision(resource: Any, version: int | str | None) -> ResourceRevision |
     return revisions_of(resource).filter(version=number).first()
 
 
-def publish(resource: Any, user: 'User | None', changelog: str = '') -> tuple[ResourceRevision, bool]:
+def publish(resource: Any, user: 'User | None', changelog: str = '', *,
+            manifest: 'ProjectManifest | None' = None) -> tuple[ResourceRevision, bool]:
     """Publish the draft; returns the revision and whether it is new."""
     model = type(resource)
     with transaction.atomic():
@@ -384,11 +400,21 @@ def publish(resource: Any, user: 'User | None', changelog: str = '') -> tuple[Re
         locked = model.objects.select_for_update().get(pk=resource.pk)
         latest = locked.latest_revision
         content, stats = draft_content(locked)
+        if manifest is not None:
+            # Keep the manual definitions intact for older revisions and repositories
+            # that later remove the manifest. A commit owns only its declarations.
+            content['manifest'] = manifest.metadata
+            content['parameters'] = manifest.parameters
         digest = content_hash(content)
         if latest is not None and latest.content_hash == digest:
             return latest, False
         version = (revisions_of(locked).order_by('-version').values_list('version', flat=True).first() or 0) + 1
         if isinstance(locked, Project):
+            if locked.default_entry or locked.kind == 'script':
+                from ops.playbook_entry import project_entries
+                _default, entries = project_entries(locked.draft_dir, locked.kind, locked.default_entry)
+                if not entries or (locked.default_entry and not any(e['is_default'] for e in entries)):
+                    raise RevisionError({'default_entry': _('Choose an existing entry file')})
             snapshot_project_files(
                 locked.draft_dir, project_revision_dir(locked.pk, version), content['files'],
                 previous_dir=latest.snapshot_dir if latest else None,
@@ -438,6 +464,7 @@ def revert_draft(resource: Any, revision: ResourceRevision, user: 'User | None')
             resource.comment = content.get('comment', '')
             resource.save()
         elif isinstance(resource, Project):
+            resource.default_entry = content.get('default_entry', '')
             resource.comment = content.get('comment', '')
             resource.save()
             replace_tree(revision.snapshot_dir, resource.draft_dir)
@@ -466,6 +493,8 @@ def revert_draft(resource: Any, revision: ResourceRevision, user: 'User | None')
             inventory_id = content.get('inventory')
             inventory_exists = bool(inventory_id) and Inventory.objects.filter(
                 pk=inventory_id, workspace_id=resource.workspace_id).exists()
+            resource.hooks = content.get('hooks') or []
+            resource.input_bindings = content.get('input_bindings') or {}
             resource.inventory_credentials = content.get('inventory_credentials', []) if inventory_exists else []
             resource.inventory_id = inventory_id if inventory_exists else None
             resource.inventory_revision = content.get('inventory_revision') if inventory_exists else None
@@ -648,7 +677,7 @@ def run_content(revisions: dict, kind: str) -> dict | None:
 
 def draft_project_revision(job: JobTemplate) -> ResourceRevision | None:
     """The project version shared by the draft form and the submitted execution."""
-    if job.type != Types.playbook or job.project is None:
+    if job.project is None:
         return None
     if job.project_revision or job.project.is_git:
         return _latest_of(Project, job.project_id, job.project_revision, gettext('Playbook project'))
@@ -661,14 +690,20 @@ def _draft_revisions(job: JobTemplate) -> dict:
     revisions: dict = {'is_draft_run': True, 'draft_snapshot': snapshot}
     if job.type == Types.adhoc and job.script is not None:
         snapshot['script'] = script_content(job.script, variables_of(job.script))
-    if job.type == Types.playbook and job.project is not None:
+    if job.project is not None:
         revision = draft_project_revision(job)
         if revision is not None:
             revisions['project_revision'] = revision
         else:
             snapshot['project'], _ = project_content(job.project, variables_of(job.project), job.project.work_dir)
     if job.inventory is not None:
-        snapshot['inventory'] = inventory_content(job.inventory)
+        # Inventory jobs preview and run the selected published version, even on Save and run.
+        if job.account_mode == 'inventory':
+            revisions['inventory_revision'] = _latest_of(
+                Inventory, job.inventory_id, job.inventory_revision, gettext('Inventory'),
+            )
+        else:
+            snapshot['inventory'] = inventory_content(job.inventory)
     return revisions
 
 
@@ -694,7 +729,7 @@ def resolve_run_revisions(job: JobTemplate, *, draft: bool = False, version: int
         revisions['script_revision'] = _latest_of(
             Script, content['script'], content.get('script_revision'), gettext('Script'),
         )
-    if content.get('type') == Types.playbook and content.get('project'):
+    if content.get('project'):
         revisions['project_revision'] = _latest_of(
             Project, content['project'], content.get('project_revision'), gettext('Playbook project'),
         )
@@ -719,8 +754,6 @@ def revision_job(job: JobTemplate, revisions: dict) -> JobTemplate:
         for kind in ('script', 'project', 'inventory'):
             if kind == 'script' and content.get('type') != Types.adhoc:
                 continue
-            if kind == 'project' and content.get('type') != Types.playbook:
-                continue
             if content.get(kind) and run_content(revisions, kind) is None:
                 raise UnavailableRevision()
         for f in JOB_CONTENT_FIELDS:
@@ -737,6 +770,8 @@ def revision_job(job: JobTemplate, revisions: dict) -> JobTemplate:
         view.account_overrides = content.get('account_overrides') or []
         view._revision_target_extra = (targets.get('groups') or [], targets.get('vars') or {})  # type: ignore[attr-defined]
         view.target_group = content.get('target_group') or ''  # type: ignore[assignment]
+        view.hooks = content.get('hooks') or []
+        view.input_bindings = content.get('input_bindings') or {}
         view.inventory_credentials = content.get('inventory_credentials') or []
         view.inventory_id = content.get('inventory')  # type: ignore[assignment]
         view.inventory_revision = content.get('inventory_revision')
@@ -751,12 +786,24 @@ def revision_job(job: JobTemplate, revisions: dict) -> JobTemplate:
             script = Script.objects.filter(pk=view.script_id).first()
             if script is not None:
                 view.module, view.args = script.module, script.args
-    if view.type == Types.playbook and view.project_id:
+    if view.project_id:
         project = Project.objects.filter(pk=view.project_id).first()
         if project is None:
             message = gettext('The {resource} of the job no longer exists')
             raise RevisionError({'project': message.format(resource=gettext('Playbook project'))})
+        source = run_content(revisions, 'project')
+        if source is not None:
+            project.default_entry = source.get('default_entry', '')
         view.project = project_view(project, project_revision)
+        if view.type == Types.adhoc and project.kind == 'script':
+            from ops.playbook_entry import PlaybookEntryError, read_script, script_module
+            try:
+                entry = view.project.resolve_entry(view.playbook_entry)
+                view.args = read_script(view.project.work_dir, entry)
+                view.module = view.module or script_module(entry)
+                view.playbook_entry = entry
+            except PlaybookEntryError as exc:
+                raise RevisionError({'playbook_entry': str(exc)}) from exc
     return view
 
 
@@ -781,7 +828,7 @@ def _secret_defaults(**owner: Any) -> dict[str, str | None]:
 
 
 def _snapshot_definitions(content: dict, **owner: Any) -> list:
-    secrets = _secret_defaults(**owner)
+    secrets = {} if content.get('manifest') else _secret_defaults(**owner)
     return [
         ParameterDefinition.from_dict(item, secrets.get(item.get('var_name')))
         for item in content.get('parameters', [])
@@ -795,12 +842,13 @@ def _source_parameter_definitions(job: JobTemplate, revisions: dict) -> list:
     """
     content = run_content(revisions, 'template')
     job_type = content.get('type') if content is not None else job.type
-    if job_type == Types.adhoc:
+    project_id = content.get('project') if content is not None else job.project_id
+    if job_type == Types.playbook or project_id:
+        source_id = project_id
+        source, owner = run_content(revisions, 'project'), 'project_id'
+    elif job_type == Types.adhoc:
         source_id = content.get('script') if content is not None else job.script_id
         source, owner = run_content(revisions, 'script'), 'script_id'
-    elif job_type == Types.playbook:
-        source_id = content.get('project') if content is not None else job.project_id
-        source, owner = run_content(revisions, 'project'), 'project_id'
     else:
         return []
     if not source_id:
@@ -828,7 +876,7 @@ def merge_parameter_definitions(inherited: Iterable[Any], own: Iterable[Any]) ->
     return merged
 
 
-def run_parameter_definitions(job: JobTemplate | None, revisions: dict) -> list:
+def run_parameter_definitions(job: JobTemplate | None, revisions: dict, *, bindings: Any = None) -> list:
     """The parameter definitions a run with `revisions` checks its values against:
     the referenced script's or project's, overridden by the template's own."""
     if job is None or job.pk is None:
@@ -838,7 +886,9 @@ def run_parameter_definitions(job: JobTemplate | None, revisions: dict) -> list:
         own = list(Variable.objects.filter(job_template=job))
     else:
         own = _snapshot_definitions(content, job_template=job)
-    return merge_parameter_definitions(_source_parameter_definitions(job, revisions), own)
+    from ops.job_inputs import prepare_inputs
+    definitions = merge_parameter_definitions(_source_parameter_definitions(job, revisions), own)
+    return prepare_inputs(job, revisions, definitions, bindings)
 
 
 def execution_parameter_definitions(execution: 'JobExecution', *, latest: bool = False) -> list:

@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from django.db import connection
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 
 from ops.const import Types
 from ops.credentials import (
@@ -167,12 +167,37 @@ class EncryptionAndAPITests(CredentialTestCase):
         response = self.client.patch(url, {'variables': [{'name': 'token', 'secret': True}]}, format='json')
         self.assertEqual(response.status_code, 400, response.data)
 
+    def test_grouped_variables_and_required_secrets(self) -> None:
+        self.use(self.bob, self.team, ALL_PERMS)
+        for kind, inputs, secret in (
+            ('username_password', {'username': 'operator', 'password': 'private-value'}, 'password'),
+            ('ssh_key', {'ssh_key': SSH_KEY}, 'ssh_key'),
+        ):
+            response = self.client.post(CREDENTIALS, {
+                'name': kind, 'kind': kind, 'group': 'prod', 'inputs': inputs,
+            }, format='json')
+            self.assertEqual(response.status_code, 201, response.data)
+            self.assertEqual(response.data['group'], 'prod')
+            self.assertNotIn(inputs[secret], str(response.data))
+            self.assertIn(secret, response.data['inputs_set'])
+            self.assertTrue(response.data['injectors'])
+            url = f"{CREDENTIALS}{response.data['id']}/"
+            self.assertEqual(self.client.patch(url, {'clear_inputs': [secret]}, format='json').status_code, 400)
+            response = self.client.patch(url, {'group': 'dev'}, format='json')
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertEqual(Credential.objects.get(pk=response.data['id']).inputs, inputs)
+        response = self.client.post(VARIABLE_SETS, {
+            'name': 'region', 'group': 'prod', 'variables': [{'name': 'region', 'value': 'east'}],
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['group'], 'prod')
+
     def test_kinds_metadata(self) -> None:
         self.use(self.erin, self.team, CREDENTIAL_PERMS)
         response = self.client.get(f'{CREDENTIALS}kinds/')
         self.assertEqual(response.status_code, 200, response.data)
         kinds = {k['value']: k for k in response.data}
-        self.assertEqual(set(kinds), {'git', 'http_token', 'vault', 'generic'})
+        self.assertEqual(set(kinds), {'git', 'http_token', 'vault', 'generic', 'username_password', 'ssh_key'})
         self.assertTrue(kinds['generic']['user_fields'])
         self.assertFalse(kinds['vault']['user_injectors'])
         self.assertTrue(next(f for f in kinds['git']['fields'] if f['name'] == 'ssh_key')['multiline'])
@@ -620,6 +645,82 @@ class EnvironmentTests(CredentialTestCase):
         self.assertEqual(response.status_code, 201, response.data)
         return JobExecution.objects.get(pk=response.data['task_id'])
 
+    def test_bound_inputs_follow_the_revision_without_recording_secrets(self) -> None:
+        script = Script.objects.create(name='example', module='shell', args='echo {{ jms_region }}',
+                                       workspace=self.team, creator=self.bob)
+        Variable.objects.create(script=script, name='Region', var_name='region', required=True)
+        Variable.objects.create(script=script, name='Token', var_name='token', type='secret', required=True)
+        Variable.objects.create(script=script, name='Proxy', var_name='HTTP_PROXY', required=True,
+                                extra_args={'usage': 'environment'})
+        Variable.objects.create(script=script, name='API', var_name='api', required=True,
+                                extra_args={'usage': 'credential', 'credential_kind': 'generic'})
+        publish(script, self.bob)
+        mapping = {'token': {'source': 'variable', 'name': 'db_password'},
+                   'HTTP_PROXY': {'source': 'value', 'value': 'http://proxy:8080'},
+                   'api': {'source': 'credential', 'id': str(self.api.pk)}}
+        job = self.create_job(script=str(script.pk), input_bindings=mapping, inventory_credentials=[str(self.api.pk)])
+        execution = self.run_job(job)
+        form = self.client.get(f'/api/v1/ops/variables/form-data/?job={job.pk}')
+        self.assertEqual(form.status_code, 200, form.data)
+        self.assertEqual([item['var_name'] for item in form.data['parameters']], ['region'])
+        self.assertFalse(form.data['parameters'][0]['required'])
+        self.assertNotIn('vs-secret-pw', str(form.data))
+        self.assertEqual(execution.rendered_args, 'echo eu')
+        self.assertEqual(execution.extra_vars['jms_token'], 'vs-secret-pw')
+        self.assertEqual(execution.extra_vars['jms_HTTP_PROXY'], 'http://proxy:8080')
+        self.assertEqual(execution.run_bindings.remote_names, {'HTTP_PROXY'})
+        self.assertNotIn('HTTP_PROXY', execution.run_bindings.env)
+        self.assertIn('API_TOKEN', execution.run_bindings.env)
+        self.assertNotIn('vs-secret-pw', str(execution.parameters))
+        self.assertNotIn('vs-secret-pw', str(job.latest_revision.content))
+        self.assertEqual(self.run_job(job, parameters={'region': 'us'}).rendered_args, 'echo us')
+        response = self.client.post(EXECUTIONS, {'job': str(job.pk), 'parameters': {'token': 'x'}}, format='json')
+        self.assertEqual(response.status_code, 400)
+        for change in ({'inventory_credentials': []}, {'input_bindings': {}},
+                       {'input_bindings': {**mapping, 'token': {'source': 'value', 'value': 'secret'}}}):
+            response = self.client.patch(TEMPLATES + str(job.pk) + '/', change, format='json')
+            self.assertEqual(response.status_code, 400, response.data)
+
+    def test_job_input_types_and_schedule(self) -> None:
+        job = self.create_job(variable=[
+            {'name': 'Zone', 'var_name': 'zone', 'type': 'text', 'required': True},
+            {'name': 'Count', 'var_name': 'count', 'type': 'number', 'required': True},
+            {'name': 'Tier', 'var_name': 'tier', 'type': 'text', 'required': True},
+        ], input_bindings={'zone': {'source': 'runtime'}, 'count': {'source': 'value', 'value': 0}})
+        execution = self.run_job(job, parameters={'zone': 'west'})
+        self.assertEqual(execution.extra_vars['jms_count'], 0)
+        self.assertEqual(execution.inventory_vars['jms_tier'], 'prod')
+        response = self.client.post(EXECUTIONS, {'job': str(job.pk)}, format='json')
+        self.assertEqual(response.status_code, 400)
+        response = self.client.patch(TEMPLATES + str(job.pk) + '/', {'is_periodic': True, 'interval': 300},
+                                     format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('input_bindings', response.data)
+
+    def test_scheduled_inputs_keep_published_sources_and_follow_rotation(self) -> None:
+        from ops.job_execution import _prepare_scheduled_execution
+        job = self.create_job(
+            is_periodic=True, interval=300, args='echo {{ jms_zone }}',
+            variable=[{'name': 'Zone', 'var_name': 'zone', 'type': 'text', 'required': True}],
+            input_bindings={'zone': {'source': 'variable', 'name': 'region'}},
+        )
+        first = job.latest_revision
+        assert first is not None
+        job.input_bindings = {'zone': {'source': 'value', 'value': 'draft'}}
+        job.save()
+        self.base.variables = [{'name': 'region', 'value': 'west'}]
+        self.base.save()
+        execution = _prepare_scheduled_execution(job.pk)
+        self.assertIsNotNone(execution)
+        assert execution is not None
+        self.assertEqual(execution.rendered_args, 'echo west')
+        self.assertNotIn('jms_zone', execution.parameters)
+        publish(job, self.bob)
+        self.assertEqual(self.run_job(job).rendered_args, 'echo draft')
+        revert_draft(job, first, self.bob)
+        job.refresh_from_db()
+        self.assertEqual(job.input_bindings, {'zone': {'source': 'variable', 'name': 'region'}})
+
     def test_environment_inherits_variables_and_only_selected_credentials(self) -> None:
         job = self.create_job()
         execution = self.run_job(job)
@@ -708,3 +809,42 @@ class EnvironmentTests(CredentialTestCase):
                      {'inventory_credentials': [str(self.api.pk)], 'credentials': [str(self.api.pk)]}):
             response = self.client.patch(f'{TEMPLATES}{job.pk}/', data, format='json')
             self.assertEqual(response.status_code, 400, response.data)
+
+
+class TargetEnvironmentTests(SimpleTestCase):
+    def test_commands_use_remote_environment_only(self) -> None:
+        from ops.ansible.target_environment import stage_command
+        from ops.job_inputs import check_remote_name
+        with tempfile.TemporaryDirectory() as directory:
+            params = {'module': 'shell', 'module_args': 'echo ok', 'host_pattern': 'all',
+                      'private_data_dir': directory, 'envvars': {}}
+            stage_command(params, {'HTTP_PROXY', 'no_proxy'})
+            play = json.loads((Path(directory) / 'project/command.json').read_text())[0]
+            self.assertEqual(play['environment'], {'HTTP_PROXY': '{{ jms_HTTP_PROXY }}', 'no_proxy': '{{ jms_no_proxy }}'})
+            self.assertEqual(play['tasks'], [{'shell': 'echo ok'}])
+            self.assertEqual(params['envvars'], {})
+            self.assertNotIn('module', params)
+        for key in ['PATH', 'LD_PRELOAD', 'GIT_PROXY']:
+            with self.assertRaises(BindingError):
+                check_remote_name(key)
+        with self.assertRaises(BindingError):
+            check_env_name('HTTP_PROXY')
+
+    def test_staged_playbook_environment_keeps_tags_and_local_settings(self) -> None:
+        import yaml
+        from ops.ansible.target_environment import stage_environment
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            entry = root / 'site.yml'
+            entry.write_text('- import_playbook: child.yml\n')
+            child = root / 'child.yml'
+            child.write_text('- hosts: all\n  environment: {NO_PROXY: internal}\n  vars: {x: !unsafe literal}\n')
+            stage_environment(root, entry.name, {'HTTP_PROXY', 'NO_PROXY'})
+            text = child.read_text()
+            self.assertIn('!unsafe', text)
+            play = yaml.safe_load(text.replace('!unsafe', ''))[0]
+            self.assertEqual(play['environment'][0]['HTTP_PROXY'], '{{ jms_HTTP_PROXY }}')
+            self.assertEqual(play['environment'][1], {'NO_PROXY': 'internal'})
+            entry.write_text('- import_playbook: ../outside.yml\n')
+            with self.assertRaises(ValueError):
+                stage_environment(root, entry.name, {'HTTP_PROXY'})

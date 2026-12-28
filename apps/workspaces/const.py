@@ -52,6 +52,10 @@ class WorkspaceAssetAction(BitChoices):
     upload = bit(2), _('Upload files')
 
     @classmethod
+    def is_tree(cls) -> bool:
+        return True
+
+    @classmethod
     def all(cls) -> int:
         return cls.execute | cls.upload
 

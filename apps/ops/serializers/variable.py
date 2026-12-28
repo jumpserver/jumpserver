@@ -4,7 +4,7 @@ from typing import Any
 from django.core.exceptions import ObjectDoesNotExist
 from django.utils.translation import gettext, gettext_lazy as _
 from rest_framework import serializers
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from common.serializers.fields import ReadableHiddenField, LabeledChoiceField
 from common.serializers.mixin import CommonBulkModelSerializer
@@ -15,6 +15,7 @@ from ops.parameters import (
     ParameterError, check_definition, check_var_name, coerce_value, parse_options, stored_default, typed_default,
 )
 from ops.models import Variable, Script, JobTemplate, Project
+from ops.models.variable import VARIABLE_REFERENCE_HELP
 from ops.serializers.mixin import FieldAliasMixin
 
 __all__ = [
@@ -29,9 +30,7 @@ class VariableSerializer(FieldAliasMixin, CommonBulkModelSerializer):
     name = serializers.CharField(max_length=1024, label=_('Name'), required=True)
     var_name = serializers.CharField(
         max_length=1024, required=True, label=_('Variable name'),
-        help_text=_("The variable name used in the script will have a fixed prefix jms_ added to the input variable "
-                    "name. For example, if the input variable name is name, the resulting environment variable will "
-                    "be jms_name, and it can be referenced in the script using {{ jms_name }}")
+        help_text=VARIABLE_REFERENCE_HELP,
     )
     creator = ReadableHiddenField(default=serializers.CurrentUserDefault())
     type = LabeledChoiceField(
@@ -86,17 +85,23 @@ class VariableSerializer(FieldAliasMixin, CommonBulkModelSerializer):
             return True, data.get(key)
         return False, None
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict) -> dict:
         attrs = super().validate(attrs)
         instance = self.instance if isinstance(self.instance, Variable) else None
         kind = attrs.get('type') or (instance.type if instance else FieldType.text)
-        rules = dict(attrs.pop('rules', None) or {})
+        existing = instance.extra_args if instance and instance.type == kind else {}
+        rules = dict(attrs.pop('rules', existing) or {})
         if 'extra_args' in attrs:
             rules['options'] = attrs.pop('extra_args')
         elif instance is not None and 'options' not in rules:
             rules['options'] = (instance.extra_args or {}).get('options', '')
         try:
             attrs['extra_args'] = check_definition(kind, rules)
+            if rules.get('usage') == 'environment':
+                from ops.job_inputs import check_remote_name
+                check_remote_name(attrs.get('var_name') or getattr(instance, 'var_name', ''))
+            if rules.get('usage') == 'credential':
+                attrs['default_value'] = None
         except ParameterError as e:
             raise serializers.ValidationError({'extra_args': str(e)})
 
@@ -215,9 +220,33 @@ class VariableFormDataSerializer(serializers.Serializer):
                     if version:
                         raise ValidationError(e.detail)
                     revisions = {'template_revision': template.latest_revision}
-            variables = run_parameter_definitions(template, revisions)
+            try:
+                variables = run_parameter_definitions(template, revisions)
+            except ParameterError as exc:
+                raise ValidationError({'parameters': str(exc)})
 
-        dynamic_fields = [var.form_data for var in variables]
+        elif playbook and is_uuid(playbook) and not adhoc and not job:
+            project = Project.objects.select_related('latest_revision').filter(pk=playbook).first()
+            if project and project.manifest and project.latest_revision:
+                from ops.revisions import ParameterDefinition
+                from ops.workspace_scope import has_resource_perm
+                from workspaces.const import WorkspaceAction
+                if not (request.user.has_perm('ops.view_project') and
+                        has_resource_perm(project, request.user, WorkspaceAction.view)):
+                    raise PermissionDenied()
+                variables = [ParameterDefinition.from_dict(item) for item in project.latest_revision.content['parameters']]
+
+        dynamic_fields = []
+        for var in variables:
+            if (var.extra_args or {}).get('usage') == 'credential':
+                continue
+            if getattr(var, 'input_source', 'auto') not in ('auto', 'runtime'):
+                continue
+            data = var.form_data
+            if getattr(var, 'input_provided', False):
+                data['required'] = False
+                data['help_text'] = gettext('Leave empty to use the bound variable')
+            dynamic_fields.append(data)
         # The run dialog lists these to build its form (with inherited parameters).
         self.parameter_definitions = dynamic_fields
 

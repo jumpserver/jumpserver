@@ -8,6 +8,7 @@ from rest_framework.exceptions import ErrorDetail
 from assets.models import Asset, Node
 from common.serializers import WritableNestedModelSerializer
 from common.serializers.fields import LabeledChoiceField, ReadableHiddenField, ObjectRelatedField
+from ops.job_hooks import ACTIONS, JobEvent
 from ops.mixin import PeriodTaskSerializerMixin
 from ops.const import FieldType, JobHostStatus, JobRetryScope, JobRunAs, JobStatus, JobTrigger, Types
 from ops.credentials import (
@@ -17,13 +18,15 @@ from ops.credentials import (
 from ops.models import (
     Credential, Inventory, JobTemplate, JobExecution, JobExecutionHost, Project, Script, Variable, VariableSet,
 )
-from ops.playbook_entry import PlaybookEntryError, check_entry_name, resolve_entry
+from ops.playbook_entry import PlaybookEntryError, SCRIPT_MODULES, check_entry_name, read_script, resolve_entry
 from ops.run_options import RunOptionsField, clean_run_options, merge_run_options
 from ops.parameters import ParameterError, prefixed, resolve_run_parameters, secret_names_to_ask
 from ops.serializers import JobTemplateVariableSerializer
 from ops.serializers.mixin import FieldAliasMixin
 from ops.serializers.revision import RevisionFieldsMixin
-from ops.serializers.inventory import ACCOUNT_MODES, AccountOverridesField, TargetDefinitionField, environment_summary
+from ops.serializers.inventory import (
+    ACCOUNT_MODES, AccountOverridesField, TargetDefinitionField, environment_summary, uses_inventory_accounts,
+)
 from ops.targets import definition_refs, definition_var_names, is_empty_definition
 from ops.workspace_scope import WorkspaceResourceSerializerMixin, workspace_scope_q
 from workspaces.const import WorkspaceAction
@@ -59,6 +62,23 @@ def inline_targets(job: JobTemplate) -> dict:
     }
 
 
+class JobHookSerializer(serializers.Serializer):
+    event = serializers.ChoiceField(choices=JobEvent.choices)
+    action = serializers.ChoiceField(choices=tuple(ACTIONS))
+    recipients = serializers.ListField(
+        child=serializers.ChoiceField(choices=('executor', 'owner')), allow_empty=False, max_length=2,
+    )
+    channels = serializers.ListField(
+        child=serializers.ChoiceField(choices=('email', 'site_msg')), allow_empty=False, max_length=2,
+    )
+
+    def to_internal_value(self, data: Any) -> dict:
+        # A PATCH replaces the entire list, so each rule still has to be complete.
+        if isinstance(data, dict) and set(data) != set(self.fields):
+            raise serializers.ValidationError(_('Invalid data'))
+        return super().to_internal_value(data)
+
+
 class JobTemplateSerializer(
     RevisionFieldsMixin, FieldAliasMixin, WorkspaceResourceSerializerMixin, BulkOrgResourceModelSerializer, PeriodTaskSerializerMixin,
     WritableNestedModelSerializer,
@@ -84,6 +104,7 @@ class JobTemplateSerializer(
         queryset=User.objects, required=False, allow_null=True, default=None, attrs=('id', 'name', 'username'),
         label=_('Owner'), help_text=_('Scheduled runs use this identity when they run as the owner'),
     )
+    hooks = serializers.ListField(child=JobHookSerializer(), required=False, max_length=32)
     run_options = RunOptionsField(help_text=_('Default Ansible options of runs: forks, dry run, diff, tags, host limit'))
     variable_sets = ObjectRelatedField(
         queryset=VariableSet.objects, many=True, required=False, label=_('Variable sets'),
@@ -99,6 +120,9 @@ class JobTemplateSerializer(
     inventory = ObjectRelatedField(
         queryset=Inventory.objects, required=False, allow_null=True, attrs=('id', 'name'), label=_('Inventory'),
         help_text=_('Jobs using a workspace inventory have no inline targets'),
+    )
+    input_bindings = serializers.DictField(
+        child=serializers.DictField(), required=False, label=_('Parameter sources'),
     )
     inventory_credentials = serializers.ListField(
         child=serializers.UUIDField(), required=False, label=_('Inventory credentials'),
@@ -121,7 +145,7 @@ class JobTemplateSerializer(
     )
     field_aliases = {'playbook': 'project'}
 
-    def to_internal_value(self, data):
+    def to_internal_value(self, data: dict) -> dict:
         instant = data.get('instant', False)
         job_type = data.get('type', '')
         _uid = str(uuid.uuid4()).split('-')[-1]
@@ -129,7 +153,12 @@ class JobTemplateSerializer(
             data['name'] = f'job-{_uid}'
         if job_type == 'upload_file':
             data['name'] = f'upload_file-{_uid}'
-        return super().to_internal_value(data)
+        # Check the submitted keys before serializer defaults add job-level account settings.
+        inventory_only = self.instance is None and uses_inventory_accounts(data)
+        attrs = super().to_internal_value(data)
+        if inventory_only:
+            attrs['account_mode'] = 'inventory'
+        return attrs
 
     def get_request_user(self):
         request = self.context.get('request')
@@ -221,24 +250,34 @@ class JobTemplateSerializer(
         attrs['owner'] = owner
 
     def validate_entry(self, attrs: dict) -> None:
-        """The entry file must be a top-level playbook of the job's project."""
-        from ops.revisions import get_revision
+        """Validate the selected file against the same revision used for execution."""
+        from ops.revisions import get_revision, project_view
 
-        if not any(field in attrs for field in ('playbook_entry', 'project', 'project_revision', 'type')):
+        if not any(field in attrs for field in ('playbook_entry', 'project', 'project_revision', 'type', 'script', 'module')):
             return
         instance = self.instance if isinstance(self.instance, JobTemplate) else None
         job_type = attrs.get('type') or (instance.type if instance else Types.adhoc)
-        if job_type != Types.playbook:
+        project = attrs.get('project', instance.project if instance else None)
+        if project is None:
             attrs['playbook_entry'] = ''
             return
-        playbook = attrs['project'] if 'project' in attrs else (instance.project if instance else None)
+        script = attrs.get('script', instance.script if instance else None)
+        expected = Types.adhoc if project.kind == 'script' else Types.playbook
+        if job_type != expected or script is not None:
+            raise serializers.ValidationError({'project': _('The project does not match the job type')})
         entry = attrs.get('playbook_entry', instance.playbook_entry if instance else '')
+        version = attrs.get('project_revision', instance.project_revision if instance else None)
+        view = project_view(project, get_revision(project, version))
         try:
-            entry = check_entry_name(entry)
-            if entry and playbook is not None:
-                version = attrs.get('project_revision', instance.project_revision if instance else None)
-                revision = get_revision(playbook, version)
-                entry = resolve_entry(revision.snapshot_dir if revision else playbook.work_dir, entry)
+            if project.kind == 'script':
+                read_script(view.work_dir, view.resolve_entry(entry))
+                if not instance or instance.project_id != project.pk:
+                    attrs.setdefault('module', None)
+                if attrs.get('module') and attrs['module'] not in SCRIPT_MODULES.values():
+                    raise serializers.ValidationError({'module': _('Invalid script module')})
+                attrs['args'] = ''
+            elif entry:
+                entry = resolve_entry(view.work_dir, check_entry_name(entry))
         except PlaybookEntryError as e:
             raise serializers.ValidationError({'playbook_entry': str(e)})
         attrs['playbook_entry'] = entry
@@ -257,9 +296,9 @@ class JobTemplateSerializer(
         return current
 
     def validate_targets_source(self, attrs: dict) -> None:
-        """An inventory of the workspace, or inline targets; quick runs have plain targets."""
+        """An inventory of the workspace, or inline targets; quick runs freeze assets and accounts."""
         watched = ('targets', 'inventory', 'assets', 'nodes', 'inventory_revision', 'instant', 'type',
-                   'account_mode', 'account_overrides')
+                   'account_mode', 'account_overrides', 'target_group')
         if not any(name in attrs for name in watched):
             return
         instance = self.instance if isinstance(self.instance, JobTemplate) else None
@@ -269,14 +308,30 @@ class JobTemplateSerializer(
             (attrs.get('type') or (instance.type if instance else None)) == Types.upload_file
         mode = attrs.get('account_mode', instance.account_mode if instance else 'inherit')
         overrides = attrs.get('account_overrides', instance.account_overrides if instance else [])
+        if mode == 'inventory':
+            if inventory is None:
+                raise serializers.ValidationError({'inventory': _('This field is required.')})
+            if attrs.get('target_group') or attrs.get('account_overrides'):
+                raise serializers.ValidationError({'inventory': _('Invalid targets')})
+            attrs['target_group'] = ''
         if mode == 'custom' and not overrides:
             raise serializers.ValidationError({'account_overrides': _('This field is required.')})
         if mode != 'custom':
             attrs['account_overrides'] = []
         if quick and (inventory is not None or targets.get('groups') or targets.get('vars')
-                      or targets.get('ranges') or mode != 'inherit'):
+                      or targets.get('ranges') or mode not in ('inherit', 'custom')):
             raise serializers.ValidationError({'targets': _(
                 'Quick commands and file transfers run on assets and nodes, without inventories, groups or vars')})
+        if quick and mode == 'custom':
+            # A quick run may only carry one exact account per confirmed asset. No
+            # dynamic selectors, missing assignments or fallback to another account.
+            ids = [pk for rule in overrides for pk in rule['ids']]
+            if (targets.get('nodes') or any(rule['kind'] != 'assets' for rule in overrides)
+                    or len(ids) != len(set(ids)) or set(ids) != set(targets['assets'])):
+                raise serializers.ValidationError({'account_overrides': _('Invalid targets')})
+            usernames = {rule['account'] for rule in overrides}
+            attrs['runas'] = next(iter(usernames)) if len(usernames) == 1 else ''
+            attrs['runas_policy'] = 'skip'
         if inventory is None:
             if attrs.get('inventory_revision'):
                 raise serializers.ValidationError({'inventory_revision': _('Choose an inventory first')})
@@ -341,25 +396,32 @@ class JobTemplateSerializer(
         links = sorted(instance.variable_set_links.all(), key=lambda link: link.order)
         return [link.variable_set for link in links], [link.credential for link in instance.credential_links.all()]
 
-    def parameter_names(self, attrs: dict, instance: JobTemplate | None) -> set[str]:
-        """Names of the template's own parameters and of those it inherits."""
+    def input_definitions(self, attrs: dict, instance: JobTemplate | None, job_type: str) -> list:
+        from ops.revisions import ParameterDefinition, get_revision, merge_parameter_definitions, variables_of
+        own: list = variables_of(instance) if instance is not None else []
         if 'variable' in attrs:
-            names = {item.get('var_name') or '' for item in attrs.get('variable') or []}
-        else:
-            names = set(Variable.objects.filter(job_template=instance).values_list('var_name', flat=True)) \
-                if instance is not None else set()
-        script = attrs['script'] if 'script' in attrs else (instance.script if instance else None)
-        project = attrs['project'] if 'project' in attrs else (instance.project if instance else None)
-        if script is not None:
-            names.update(Variable.objects.filter(script=script).values_list('var_name', flat=True))
-        if project is not None:
-            names.update(Variable.objects.filter(project=project).values_list('var_name', flat=True))
-        return {name for name in names if name}
+            saved = {item.var_name: item.secret_default for item in own}
+            own = [ParameterDefinition.from_dict(item, item.get('secret_default', saved.get(item.get('var_name'))))
+                   for item in attrs.get('variable') or []]
+        project = attrs.get('project', getattr(instance, 'project', None))
+        key = 'project' if job_type == Types.playbook or project else 'script'
+        resource = attrs.get(key, getattr(instance, key, None))
+        if not resource:
+            return own
+        pin = key + '_revision'
+        revision = get_revision(resource, attrs.get(pin, getattr(instance, pin, None)))
+        inherited: list = variables_of(resource)
+        if revision:
+            secrets = {} if revision.content.get('manifest') else {item.var_name: item.secret_default for item in inherited}
+            inherited = [ParameterDefinition.from_dict(item, secrets.get(item.get('var_name')))
+                         for item in revision.content.get('parameters', [])]
+        return merge_parameter_definitions(inherited, own)
 
     def validate_bindings(self, attrs: dict) -> None:
         """Bound credentials and variable sets: same workspace, no clashing extra vars."""
         watched = ('variable_sets', 'credentials', 'variable', 'script', 'project', 'type', 'targets',
-                   'inventory', 'inventory_revision', 'inventory_credentials')
+                   'inventory', 'inventory_revision', 'inventory_credentials', 'input_bindings',
+                   'script_revision', 'project_revision', 'is_periodic')
         if not any(name in attrs for name in watched):
             return
         instance = self.instance if isinstance(self.instance, JobTemplate) else None
@@ -370,8 +432,6 @@ class JobTemplateSerializer(
         if 'inventory' in attrs and (not inventory or not instance or instance.inventory_id != inventory.id):
             attrs.setdefault('inventory_credentials', [])
         selected = attrs.get('inventory_credentials', instance.inventory_credentials if instance else [])
-        if not variable_sets and not credentials and not inventory and not selected:
-            return
         workspace = attrs.get('workspace') or (instance.workspace if instance and instance.workspace_id else None)
         job_type = attrs.get('type') or (instance.type if instance else Types.adhoc)
         try:
@@ -384,14 +444,24 @@ class JobTemplateSerializer(
                 variable_sets, credentials = inventory_resources(
                     inventory, {'variable_sets': group_ids, 'credentials': credential_ids},
                 )
+            from ops.job_inputs import input_values, validate_mapping
+            definitions = self.input_definitions(attrs, instance, job_type)
+            names = [v.var_name for v in definitions if (v.extra_args or {}).get('usage') != 'credential']
             check_template_bindings(
                 workspace.id if isinstance(workspace, Workspace) else None, job_type,
-                variable_sets, credentials, self.parameter_names(attrs, instance),
+                variable_sets, credentials, names,
                 target_var_names=self.target_var_names(attrs, instance),
             )
+            mapping = attrs.get('input_bindings', instance.input_bindings if instance else {})
+            targets = source if inventory else self.merged_targets(attrs, instance)
+            available = input_values(variable_sets, targets.get('vars') or {})
+            periodic = attrs.get('is_periodic', instance.is_periodic if instance else False)
+            validate_mapping(mapping, definitions, credentials, available, periodic)
         except BindingError as e:
             detail = e.args[0] if e.args else str(e)
             raise serializers.ValidationError(detail if isinstance(detail, dict) else {'credentials': detail})
+        except ParameterError as e:
+            raise serializers.ValidationError({'input_bindings': str(e)})
 
     @staticmethod
     def apply_targets(validated_data: dict) -> None:
@@ -483,14 +553,18 @@ class JobTemplateSerializer(
                     }
         return list(provided.values())
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict) -> dict:
         attrs = super().validate(attrs)
+        if attrs.get('hooks', getattr(self.instance, 'hooks', [])) and (
+                attrs.get('instant', getattr(self.instance, 'instant', False)) or
+                attrs.get('type', getattr(self.instance, 'type', None)) == Types.upload_file):
+            raise serializers.ValidationError({'hooks': _('Invalid job type')})
         self.validate_targets_source(attrs)
         self.validate_target_group_of(attrs)
-        self.validate_bindings(attrs)
         self.validate_workspace_playbook(attrs)
         self.validate_workspace_script(attrs)
         self.validate_pinned_revisions(attrs)
+        self.validate_bindings(attrs)
         self.validate_entry(attrs)
         self.validate_run_identity(attrs)
         if 'run_options' in attrs:
@@ -518,9 +592,9 @@ class JobTemplateSerializer(
             "timeout", "chdir", "comment", "summary",
             "is_periodic", "interval", "crontab", "nodes",
             "run_after_save", "parameters", "periodic_variable",
-            "workspace_id", "run_as", "owner", "run_options", "playbook_entry",
+            "workspace_id", "run_as", "owner", "run_options", "playbook_entry", "hooks",
             "script", "script_revision", "project_revision",
-            "variable_sets", "credentials", "binding_variables",
+            "input_bindings", "variable_sets", "credentials", "binding_variables",
             "inventory", "inventory_revision", "inventory_credentials", "environment", "targets", "target_refs", "target_group",
         ] + fields_m2m
         extra_kwargs = {
@@ -542,7 +616,7 @@ class JobExecutionResultSerializer(serializers.ModelSerializer):
 
 
 class JobTaskStopSerializer(serializers.Serializer):
-    task_id = serializers.CharField(max_length=128)
+    task_id = serializers.UUIDField()
 
     class Meta:
         ref_name = "JobTaskStopSerializer"
@@ -601,7 +675,7 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
     class Meta:
         model = JobExecution
         read_only_fields = ["id", "workspace_id", "task_id", "timedelta", "time_cost",
-                            'is_finished', 'date_start', 'date_finished',
+                            'is_finished', 'status', 'date_start', 'date_finished',
                             'date_created', 'is_success', 'job_type',
                             'summary', 'material', 'creator_display', 'trigger',
                             'retry_of', 'retry_scope', 'host_counts', 'rerun', 'playbook_entry',
@@ -644,7 +718,10 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
         secrets = []
         if allowed:
             latest = request.query_params.get('rerun_revision') == 'latest'
-            definitions = execution_parameter_definitions(obj, latest=latest)
+            try:
+                definitions = execution_parameter_definitions(obj, latest=latest)
+            except ParameterError:
+                return {'all': False, 'failed': False, 'failed_hosts': failed, 'secrets': []}
             secrets = secret_names_to_ask(definitions, obj.parameters)
         return {'all': allowed, 'failed': allowed and failed > 0, 'failed_hosts': failed, 'secrets': secrets}
 
@@ -683,10 +760,10 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
         attrs.update(resolve_run_revisions(job, draft=draft, version=version))
         self.run_job = revision_job(job, attrs)
 
-    def update_parameters(self, attrs):
+    def update_parameters(self, attrs: dict) -> None:
         job = attrs.get('job_template')
-        variables = self.get_job_variables(job, attrs)
         try:
+            variables = self.get_job_variables(job, attrs)
             parameters, secrets = resolve_run_parameters(variables, attrs.get('parameters') or {})
         except ParameterError as e:
             raise serializers.ValidationError({'parameters': e.args[0]})

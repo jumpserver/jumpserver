@@ -10,17 +10,20 @@ from ops.credentials import BindingError, check_template_bindings, inventory_res
 from ops.models import Credential, Inventory, Script, VariableSet
 from ops.serializers.credential import UsedByMixin, binding_error
 from ops.serializers.revision import RevisionFieldsMixin
-from ops.targets import TargetError, clean_definition, clean_ranges, definition_refs, definition_var_names, normalize_definition
+from ops.targets import (
+    TargetError, clean_definition, clean_ranges, definition_refs, definition_var_names, is_empty_definition,
+    normalize_definition,
+)
 from ops.workspace_scope import WorkspaceResourceSerializerMixin
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 
 __all__ = [
-    'AccountOverridesField', 'ACCOUNT_MODES', 'TargetDefinitionField', 'InventorySerializer',
+    'AccountOverridesField', 'ACCOUNT_MODES', 'uses_inventory_accounts', 'TargetDefinitionField', 'InventorySerializer',
     'TargetPreviewSerializer', 'TemplateTargetPreviewSerializer', 'definition_summary', 'environment_summary',
 ]
 
 DEFINITION_HELP = _(
-    '{ranges: [{kind: assets/nodes/labels, ids, account}], assets, nodes, groups, vars}. '
+    '{ranges: [{kind: assets/nodes/labels/selector, ids or selector, account, group}], assets, nodes, groups, vars}. '
     'The first matching range with a username sets the account.'
 )
 
@@ -42,7 +45,7 @@ def definition_summary(definition: dict | None) -> dict:
         'assets': count('assets'),
         'nodes': count('nodes'),
         'groups': len(definition['groups']),
-        'selectors': sum(1 for r in ranges if r['kind'] == 'labels') +
+        'selectors': sum(1 for r in ranges if r['kind'] in ('labels', 'selector')) +
                      sum(1 for g in definition['groups'] if g.get('selector')),
         'vars': len(definition['vars']) + sum(len(g['vars']) for g in definition['groups']),
     }
@@ -51,11 +54,18 @@ def definition_summary(definition: dict | None) -> dict:
 class TargetDefinitionField(serializers.Field):
     """A target definition (see ops.targets), validated and normalized."""
 
-    def __init__(self, **kwargs):
-        kwargs.setdefault('help_text', DEFINITION_HELP)
+    def __init__(self, *, inventory: bool = False, **kwargs: Any) -> None:
+        self.inventory = inventory
+        kwargs.setdefault('help_text', _(
+            '{default_account, ranges: [{kind: assets/nodes/labels/selector, ids or selector, account, group}], assets, nodes, groups, vars}. '
+            'An explicit asset username takes precedence over the first matching range with a username, '
+            'then the default account. Set required=true on an asset range to block runs if any of its assets is unavailable.'
+        ) if inventory else DEFINITION_HELP)
         super().__init__(**kwargs)
 
     def to_internal_value(self, data: Any) -> dict:
+        if not self.inventory and isinstance(data, dict) and 'default_account' in data:
+            raise serializers.ValidationError(_('Invalid targets'))
         try:
             return clean_definition(data)
         except TargetError as e:
@@ -83,7 +93,7 @@ class InventorySerializer(
     DetailOnlyMixin, UsedByMixin, RevisionFieldsMixin, WorkspaceResourceSerializerMixin, BulkOrgResourceModelSerializer,
 ):
     creator = ReadableHiddenField(default=serializers.CreateOnlyDefault(serializers.CurrentUserDefault()))
-    definition = TargetDefinitionField(required=False, label=_('Definition'))
+    definition = TargetDefinitionField(inventory=True, required=False, label=_('Definition'))
     variable_sets = ObjectRelatedField(queryset=VariableSet.objects, many=True, required=False,
                                        label=_('Variable sets'))
     credentials = ObjectRelatedField(queryset=Credential.objects, many=True, required=False,
@@ -148,7 +158,14 @@ class InventorySerializer(
         return definition_refs(obj.definition)
 
 
-ACCOUNT_MODES = ('inherit', 'uniform', 'custom')
+ACCOUNT_MODES = ('inventory', 'inherit', 'uniform', 'custom')
+
+
+def uses_inventory_accounts(data: dict) -> bool:
+    # Older API clients pass job-level account settings. Keep their behavior.
+    return bool(data.get('inventory')) and not any(
+        key in data for key in ('runas', 'runas_policy', 'account_mode', 'account_overrides', 'target_group')
+    )
 
 
 class AccountOverridesField(serializers.ListField):
@@ -160,7 +177,7 @@ class AccountOverridesField(serializers.ListField):
 
 
 class TargetPreviewSerializer(serializers.Serializer):
-    definition = TargetDefinitionField(required=False, label=_('Definition'))
+    definition = TargetDefinitionField(inventory=True, required=False, label=_('Definition'))
 
 
 class TemplateTargetPreviewSerializer(serializers.Serializer):
@@ -189,6 +206,13 @@ class TemplateTargetPreviewSerializer(serializers.Serializer):
         inventory = attrs.get('inventory')
         request = self.context['request']
         workspace = get_request_workspace(request)
+        if uses_inventory_accounts(self.initial_data):
+            attrs['account_mode'] = 'inventory'
+        if attrs['account_mode'] == 'inventory':
+            if inventory is None:
+                raise serializers.ValidationError({'inventory': _('This field is required.')})
+            if attrs.get('target_group') or attrs.get('account_overrides') or not is_empty_definition(attrs.get('targets')):
+                raise serializers.ValidationError({'inventory': _('Invalid targets')})
         scope = workspace_scope_q(workspace, request.user)
         script = attrs.get('script')
         if attrs['type'] == 'playbook':

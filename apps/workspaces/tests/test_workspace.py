@@ -140,6 +140,45 @@ class MyWorkspaceApiTests(WorkspaceTestCase):
         self.assertEqual(workspace.org_id, str(self.org.id))
         self.assertEqual(get_workspace_role(workspace, self.carol), WorkspaceRole.owner)
 
+    def test_slug_is_stable_and_unique_within_the_organization(self) -> None:
+        self.login(self.carol, 'workspaces.add_workspace')
+        for slug in ('personal', 'UPPER', 'invalid_slug', 'a--b', 'sre'):
+            response = self.client.post(self.url, {'name': 'Web', 'slug': slug}, format='json')
+            self.assertEqual(response.status_code, 400, response.content)
+        response = self.client.post(self.url, {'name': 'Web', 'slug': 'prod-ops'}, format='json')
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()['slug'], 'prod-ops')
+        url = f"{self.url}{response.json()['id']}/"
+        self.assertEqual(self.client.patch(url, {'slug': 'other'}, format='json').status_code, 400)
+        self.assertEqual(self.client.patch(url, {'name': 'Web 2'}, format='json').json()['slug'], 'prod-ops')
+        other = Workspace.objects.create(org_id=self.other_org.id, name='Other', slug='prod-ops')
+        self.assertEqual(other.slug, 'prod-ops')
+
+    def test_slug_lookup_respects_visibility_and_organization(self) -> None:
+        url = f'{self.url}by-slug/sre/'
+        self.login(self.bob)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['id'], str(self.team.pk))
+        self.assertEqual(self.client.get(url, {'org_id': str(self.other_org.id)}).status_code, 404)
+        self.login(self.carol)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.login(self.admin, 'workspaces.view_workspace')
+        self.assertEqual(self.client.get(url).status_code, 200)
+        Workspace.objects.create(name='SRE', org_id=self.other_org.id)
+        self.client.credentials(HTTP_X_JMS_ORG=Organization.ROOT_ID)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        response = self.client.get(url, {'org_id': str(self.org.id)})
+        self.assertEqual(response.json()['id'], str(self.team.id))
+
+    def test_generated_slugs_for_existing_clients(self) -> None:
+        self.assertEqual(self.team.slug, 'sre')
+        for name in ('中文', 'Personal', 'SRE!', 'New Space'):
+            team = Workspace.objects.create(name=name, org_id=self.org.id)
+            self.assertTrue(team.slug and Workspace.valid_slug(team.slug))
+            self.assertNotEqual(team.slug, self.team.slug)
+        self.assertIsNone(Workspace.objects.get_or_create_personal(self.bob).slug)
+
     def test_create_rejects_duplicate_name_in_org(self) -> None:
         self.login(self.carol, 'workspaces.add_workspace')
 

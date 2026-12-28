@@ -12211,17 +12211,9 @@ msgstr "URL VCS"
 msgid "Variable name"
 msgstr "Nome da variável"
 
-#: ops/models/variable.py:12 ops/serializers/variable.py:23
-msgid ""
-"The variable name used in the script will have a fixed prefix jms_ added to "
-"the input variable name. For example, if the input variable name is name, "
-"the resulting environment variable will be jms_name, and it can be "
-"referenced in the script using {{ jms_name }}"
-msgstr ""
-"No nome das variáveis usadas no script, fixe o prefixo jms_ + o nome da "
-"variável de entrada. Por exemplo, se o nome da variável for name, a variável "
-"de ambiente gerada será jms_name. Ao referenciar no script, utilize "
-"{{ jms_name }}."
+#: ops/models/variable.py:13
+msgid "Use {{ region }} or {{ jms_region }} in scripts and {{ jms_region }} in playbooks. Shell scripts can read target environment variables such as $HOME and $HTTP_PROXY."
+msgstr "Use {{ region }} ou {{ jms_region }} em scripts e {{ jms_region }} em playbooks. Scripts de shell podem ler variáveis do destino como $HOME e $HTTP_PROXY."
 
 #: ops/models/variable.py:16 ops/serializers/variable.py:32
 msgid "Default Value"
@@ -26091,3 +26083,75 @@ msgstr "Credenciais do inventário"
 #: ops/credentials.py
 msgid "Select credentials from the chosen inventory revision"
 msgstr "Selecione as credenciais da versão de inventário escolhida"
+
+#: ops/targets.py
+#, python-brace-format
+msgid "Required assets unavailable. Execution blocked. {assets}"
+msgstr "Execução bloqueada. Ativos obrigatórios indisponíveis: {assets}"
+
+#: ops/models/job.py
+msgid "Parameter sources"
+msgstr "Fontes dos parâmetros"
+
+#: ops/serializers/variable.py
+msgid "Leave empty to use the bound variable"
+msgstr "Deixe em branco para usar a variável vinculada"
+
+#: ops/job_inputs.py
+msgid "Invalid input type"
+msgstr "Tipo de entrada inválido"
+
+#: ops/job_inputs.py
+msgid "Invalid input mapping"
+msgstr "Mapeamento de entrada inválido"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: invalid input mapping"
+msgstr "Mapeamento inválido de {name}"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: select a bound credential of the requested type"
+msgstr "Selecione uma credencial vinculada do tipo necessário para {name}"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: select an available variable"
+msgstr "Selecione uma variável disponível para {name}"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: enter a non-secret value"
+msgstr "Insira um valor não secreto para {name}"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: scheduled jobs cannot prompt at run time"
+msgstr "Defina {name} antes de executar a tarefa agendada"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "Unknown parameters: {names}"
+msgstr "Parâmetros desconhecidos {names}"
+
+#: ops/parameters.py
+#, python-brace-format
+msgid "{name} is bound by the job"
+msgstr "A tarefa já define {name}"
+
+#: ops/ansible/target_environment.py
+msgid "This module does not support target environment variables"
+msgstr "O módulo não aceita variáveis de ambiente do destino"
+
+#: ops/ansible/target_environment.py
+msgid "Cannot apply the environment to this playbook import"
+msgstr "Não foi possível aplicar o ambiente ao playbook importado"
+
+#: ops/ansible/target_environment.py
+msgid "Expected a list of plays"
+msgstr "Esperava-se uma lista de plays"
+
+#: ops/models/credential.py
+msgid "Username and password"
+msgstr "Usuário e senha"

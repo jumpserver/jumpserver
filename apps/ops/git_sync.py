@@ -2,7 +2,7 @@
 
 A sync fetches the configured branch, tag or commit into a cache repository
 (`DATA_DIR/ops/projects/<id>/git/`), checks the commit's tree like an uploaded zip
-(no symbolic links, bounded size and file count, a playbook entry), exports it to
+(no symbolic links, bounded size and file count, a project entry), exports it to
 the project draft and publishes it. Publishing content equal to the latest revision
 creates no revision, so syncing an unchanged commit only records the sync time.
 
@@ -30,12 +30,14 @@ from typing import TYPE_CHECKING, Any, Iterator
 from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext
 
 from common.utils import get_logger
 from ops.const import GitRefType, GitSyncStatus, Types
 from ops.models import Credential, CredentialKind, Project, ResourceRevision
+from ops.project_manifest import ManifestError, read_manifest
 
 if TYPE_CHECKING:
     from ops.models import JobExecution
@@ -468,11 +470,22 @@ def _export(session: GitSession, repo: str, commit: str, dest: str) -> None:
                     path=os.path.relpath(os.path.join(root, name), dest)))
 
 
-def _replace_draft(src: str, draft: str) -> None:
+@contextmanager
+def _replace_draft(src: str | None, draft: str) -> Iterator[None]:
+    if src is None:
+        yield
+        return
     old = f'{draft}.old-{uuid.uuid4().hex[:8]}'
     if os.path.lexists(draft):
         os.rename(draft, old)
-    os.rename(src, draft)
+    try:
+        os.rename(src, draft)
+        yield
+    except BaseException:
+        shutil.rmtree(draft, ignore_errors=True)
+        if os.path.lexists(old):
+            os.rename(old, draft)
+        raise
     shutil.rmtree(old, ignore_errors=True)
 
 
@@ -504,11 +517,11 @@ def _sync_changelog(session: GitSession, repo: str, commit: str) -> str:
     return f'{commit[:7]} {subject}'.strip()[:1024]
 
 
-def sync_project(project: Project, user: 'User | None' = None, log: Any = print, wait: bool = True) -> SyncResult:
+def sync_project(project: Project, user: 'User | None' = None, log: Any = print, wait: bool = True, *,
+                 detect_kind: bool = False) -> SyncResult:
     """Sync a Git project and publish a new commit. Raises GitError (also recorded on
     the project as `sync_error`), or SyncAlreadyRunning without waiting when `wait` is
     false and another sync holds the project."""
-    from ops.playbook_entry import list_entries
     from ops.revisions import RevisionError, publish
 
     if not project.is_git:
@@ -517,11 +530,15 @@ def sync_project(project: Project, user: 'User | None' = None, log: Any = print,
         project.refresh_from_db()
         Project.objects.filter(pk=project.pk).update(sync_status=GitSyncStatus.running)
         try:
-            result = _sync_locked(project, user, log, list_entries, publish)
+            result = _sync_locked(project, user, log, publish, detect_kind)
         except RevisionError as e:
             error = GitError(' '.join(str(v) for v in _flatten(e.detail)))
             _record_failure(project, error)
             raise error
+        except ManifestError as exc:
+            error = GitError(str(exc))
+            _record_failure(project, error)
+            raise error from exc
         except GitError as e:
             _record_failure(project, e)
             raise
@@ -547,7 +564,7 @@ def _record_failure(project: Project, error: GitError) -> None:
     )
 
 
-def _sync_locked(project: Project, user: 'User | None', log: Any, list_entries: Any, publish: Any) -> SyncResult:
+def _sync_locked(project: Project, user: 'User | None', log: Any, publish: Any, detect_kind: bool) -> SyncResult:
     remote = parse_git_url(project.git_url)
     ref = check_git_ref(project.git_ref_type, project.git_ref)
     check_git_host(remote)
@@ -575,25 +592,46 @@ def _sync_locked(project: Project, user: 'User | None', log: Any, list_entries: 
         unchanged = (
             latest is not None and latest.commit == commit and commit == project.git_commit and os.path.isdir(draft)
         )
-        if not unchanged:
-            submodules = _check_tree(session, repo, commit)
-            if submodules:
-                log(gettext('Submodules are not synced: {paths}').format(paths=', '.join(submodules[:20])))
-            tmp = f'{draft}.sync-{uuid.uuid4().hex[:8]}'
-            try:
+        tmp = None if unchanged else f'{draft}.sync-{uuid.uuid4().hex[:8]}'
+        try:
+            if tmp:
+                submodules = _check_tree(session, repo, commit)
+                if submodules:
+                    log(gettext('Submodules are not synced: {paths}').format(paths=', '.join(submodules[:20])))
                 _export(session, repo, commit, tmp)
-                if not list_entries(tmp):
+            root_dir = tmp or draft
+            manifest = read_manifest(root_dir)
+            kind, entry = project.kind, project.default_entry
+            if manifest:
+                if latest and manifest.kind != kind:
+                    raise GitError(gettext('The project type cannot change'))
+                kind, entry = manifest.kind, manifest.entry
+            else:
+                from ops.playbook_entry import project_entries
+                if project.manifest:
+                    entry = ''
+                _, entries = project_entries(root_dir, kind, entry)
+                if detect_kind and not latest and not entry and not entries and kind == 'playbook':
+                    _, scripts = project_entries(root_dir, 'script')
+                    if scripts:
+                        kind, entries = 'script', scripts
+                if entry and not any(item['is_default'] for item in entries):
+                    raise GitError(gettext('Entry file not found: {}').format(entry))
+                if not entries and kind == 'script':
+                    raise GitError(gettext('The repository has no script entry'))
+                if not entries:
                     raise GitError(gettext('The repository has no playbook entry at its top level'))
-                _replace_draft(tmp, draft)
-            finally:
+            changelog = _sync_changelog(session, repo, commit)
+            with _replace_draft(tmp, draft), transaction.atomic():
+                Project.objects.filter(pk=project.pk).update(git_commit=commit, kind=kind, default_entry=entry)
+                if tmp:
+                    for line in project.check_dangerous_keywords():
+                        log(gettext("Line {line} of {file} contains the dangerous keyword '{keyword}'").format(**line))
+                revision, created = publish(project, user, changelog, manifest=manifest)
+            project.git_commit, project.kind, project.default_entry = commit, kind, entry
+        finally:
+            if tmp:
                 shutil.rmtree(tmp, ignore_errors=True)
-            Project.objects.filter(pk=project.pk).update(git_commit=commit)
-            project.git_commit = commit
-            for line in project.check_dangerous_keywords():
-                log(gettext("Line {line} of {file} contains the dangerous keyword '{keyword}'").format(**line))
-        changelog = _sync_changelog(session, repo, commit)
-    # Equal content (an unchanged commit) publishes nothing.
-    revision, created = publish(project, user, changelog)
     Project.objects.filter(pk=project.pk).update(
         sync_status=GitSyncStatus.success, sync_error='', last_synced_at=timezone.now(),
     )
@@ -608,9 +646,9 @@ def _sync_locked(project: Project, user: 'User | None', log: Any, list_entries: 
 
 
 def sync_before_run(execution: 'JobExecution') -> None:
-    """Sync the Git project of a playbook run that follows the latest project revision,
+    """Sync the Git project of a project run that follows the latest project revision,
     when the project syncs before runs. Retries and pinned revisions do not sync."""
-    if execution.job_type != Types.playbook or getattr(execution, 'retry_of_id', None):
+    if execution.job_type not in (Types.playbook, Types.adhoc) or getattr(execution, 'retry_of_id', None):
         return
     job = execution.job_template
     if job is None:
@@ -639,6 +677,8 @@ def sync_before_run(execution: 'JobExecution') -> None:
         execution._current_job_cache = None
         if 'inventory' in vars(execution):
             del execution.inventory
-        execution.save(update_fields=['project_revision'])
+        if execution.job_type == Types.adhoc:
+            execution.material = execution.current_job.material
+        execution.save(update_fields=['project_revision', 'material'])
         print(gettext('The run uses revision {version} ({commit})').format(
             version=revision.version, commit=result.commit[:7]))

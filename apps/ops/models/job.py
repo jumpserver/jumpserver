@@ -3,7 +3,9 @@ import logging
 import os
 import re
 import shlex
+import shutil
 import sys
+import time
 import traceback
 import uuid
 from collections import defaultdict
@@ -13,7 +15,7 @@ from typing import Any, TYPE_CHECKING, cast
 
 from celery import current_task
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext, gettext_lazy as _
@@ -34,6 +36,7 @@ from ops.ansible.utils import escape_jinja2_syntax, neutralize_jinja2_syntax, qu
 
 """stop all ssh child processes of the given ansible process pid."""
 from ops.ansible.exception import CommandInBlackListException
+from ops.job_hooks import JobEvent, dispatch_job_event
 from ops.mixin import PeriodTaskModelMixin
 from ops.variables import *
 from ops.const import (
@@ -47,7 +50,7 @@ from ops.database import (
 from ops.ansible.host_events import build_host_results, inventory_host_map
 from ops.run_options import apply_inventory_limit, clean_run_options, merge_run_options, runner_kwargs
 from ops.playbook_entry import PlaybookEntryError
-from ops.parameters import SECRET_MASK, SecretMasker, masking_output, render_arg_value
+from ops.parameters import SECRET_MASK, SecretMasker, masking_output, prefixed, render_arg_value
 from ops.utils import merge_nodes_and_assets
 from orgs.mixins.models import JMSOrgBaseModel
 from perms.models import AssetPermission
@@ -61,6 +64,7 @@ from workspaces.const import WorkspaceAssetAction
 from .revision import WorkspaceResource
 
 if TYPE_CHECKING:
+    from simple_history.manager import HistoryManager
     from workspaces.models import Workspace
     from ops.workspace_inventory import WorkspaceInventory
     from ops.ansible.callback import DefaultCallback
@@ -189,7 +193,9 @@ class JMSPermedInventory(JMSInventory):
     def select_account(self, asset: Asset) -> Account | None:
         # A range names exactly one granted username. Never substitute another account.
         username = self.target_plan.accounts.get(str(asset.id)) if self.target_plan else None
-        if username:
+        if username is not None:
+            if not username:
+                return None
             return next((a for a in self.get_asset_sorted_accounts(asset) if a.username == username), None)
         return super().select_account(asset)
 
@@ -294,7 +300,7 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     )
     # Default Ansible run options (see ops.run_options); runs may override them.
     run_options = models.JSONField(default=dict, blank=True, verbose_name=_('Run options'))
-    # The playbook file a playbook job runs; empty runs the project's main.yml (ops.playbook_entry).
+    # Project entry override. Empty follows the project's versioned default.
     playbook_entry = models.CharField(max_length=128, default='', blank=True, verbose_name=_('Entry file'))
     variable_sets = models.ManyToManyField(
         'ops.VariableSet', through='ops.JobTemplateVariableSet', blank=True, related_name='job_templates',
@@ -312,7 +318,9 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     )
     # Published revision of the inventory to run; empty runs its latest published revision.
     inventory_revision = models.PositiveIntegerField(null=True, blank=True, verbose_name=_('Inventory revision'))
+    hooks = models.JSONField(default=list, blank=True, verbose_name=_('Job hooks'))
     # Only these explicitly selected credentials may be injected from the resolved inventory.
+    input_bindings = models.JSONField(default=dict, blank=True, verbose_name=_('Parameter sources'))
     inventory_credentials = models.JSONField(default=list, blank=True, verbose_name=_('Inventory credentials'))
     target_ranges = models.JSONField(default=list, blank=True, verbose_name=_('Targets'))
     account_mode = models.CharField(max_length=16, default='inherit', verbose_name=_('Run as policy'))
@@ -322,7 +330,10 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     # Ad hoc commands: run on the hosts of this target group only; empty runs on all.
     target_group = models.CharField(max_length=64, blank=True, default='', verbose_name=_('Target group'))
     version = models.IntegerField(default=0)
-    history = JobTemplateHistoricalRecords(excluded_fields=['latest_revision'])
+    if TYPE_CHECKING:
+        history: HistoryManager
+    else:
+        history = JobTemplateHistoricalRecords(excluded_fields=['latest_revision'])
 
     workspace_id: 'uuid.UUID | None'
     owner_id: 'uuid.UUID | None'
@@ -397,8 +408,7 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
         return workspace
 
     def get_target_definition(self) -> dict:
-        """The target definition to run on: the inventory's (at the revision the run
-        resolved, else its draft), or the inline targets (see ops.targets)."""
+        """Use the run snapshot, the selected inventory revision, or legacy draft/inline targets."""
         from ops.models.inventory import Inventory
         from ops.targets import TargetError
         if self.inventory_id:
@@ -408,6 +418,12 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
             inventory = Inventory.objects.filter(pk=self.inventory_id).first()
             if inventory is None:
                 raise TargetError({'inventory': gettext('The inventory of the job no longer exists')})
+            if self.account_mode == 'inventory':
+                from ops.revisions import get_revision, inventory_definition
+                revision = get_revision(inventory, self.inventory_revision)
+                if revision is None:
+                    raise TargetError({'inventory_revision': gettext('This revision does not exist')})
+                return inventory_definition(revision.content)
             return inventory.definition or {}
         assets, nodes = self.get_targets()
         extra = getattr(self, '_revision_target_extra', None)
@@ -424,6 +440,7 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
         return evaluate_targets(
             self.get_target_definition(), workspace=self.team_workspace, user=self.creator,
             account_mode=self.account_mode, account_overrides=self.account_overrides,
+            upload=self.type == Types.upload_file,
         )
 
     @property
@@ -464,6 +481,8 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     def material(self) -> str:
         if self.type == 'adhoc':
             module, args = self.module, self.args
+            if self.project_id and not getattr(self, '_revision_view', False):
+                return '{}:{}'.format(self.project.name, self.playbook_entry or self.project.default_entry)
             if self.script_id and not getattr(self, '_revision_view', False):
                 # The draft of a template that runs a script shows the script draft.
                 script = self.script
@@ -592,6 +611,9 @@ class JobExecution(JMSOrgBaseModel):
     def save(self, *args: Any, **kwargs: Any) -> None:
         if self._state.adding and self.job_template is not None:
             self.workspace_id = self.job_template.workspace_id
+            # The API publishes manual runs with this id, including retries.
+            if self.trigger == JobTrigger.manual and not self.task_id:
+                self.task_id = self.id
         super().save(*args, **kwargs)
 
     # clean up zombie execution
@@ -731,15 +753,23 @@ class JobExecution(JMSOrgBaseModel):
         return value
 
     @cached_property
-    def rendered_args(self):
-        def replace_variable(match):
+    def rendered_args(self) -> str:
+        def replace_variable(match: re.Match[str]) -> str:
             name = match.group(1)
-            if name in self.extra_vars:
-                return render_arg_value(self.extra_vars[name])
-            return render_arg_value(self.uniform_inventory_value(name))
+            key = prefixed(name)
+            if key != name:
+                # Only declared inputs and bound variables get shorthand. Leave
+                # unrelated template syntax, built-ins and arbitrary API keys alone.
+                if key in (JMS_USERNAME, JMS_JOB_ID, JMS_JOB_NAME) or not (
+                    key in self.run_bindings.parameter_names or key in self.inventory_var_names
+                ):
+                    return match.group(0)
+            if key in self.extra_vars:
+                return render_arg_value(self.extra_vars[key])
+            return render_arg_value(self.uniform_inventory_value(key))
 
-        # Substitute plain names once; never evaluate user-supplied Jinja expressions.
-        return re.sub(r'{{\s*(jms_\w+)\s*}}', replace_variable, self.current_job.args or '')
+        # One pass, plain identifiers only. Never evaluate values as expressions.
+        return re.sub(r'{{\s*([A-Za-z_]\w*)\s*}}', replace_variable, self.current_job.args or '')
 
     def compile_shell(self):
         if self.current_job.type != 'adhoc':
@@ -818,6 +848,12 @@ class JobExecution(JMSOrgBaseModel):
 
         return module, shell
 
+    def _save_progress(self) -> None:
+        # Stop may have finalized the row during inventory preparation.
+        JobExecution.objects.filter(pk=self.pk, date_finished__isnull=True).update(
+            summary=self.summary, result=self.result,
+        )
+
     def get_runner(self) -> 'AdHocRunner | PlaybookRunner | UploadFileRunner':
         from ops.ansible.runner import AdHocRunner, PlaybookRunner, UploadFileRunner
 
@@ -831,11 +867,24 @@ class JobExecution(JMSOrgBaseModel):
             if groups:
                 # Hosts per target group, as built (before the host limit).
                 self.summary['groups'] = groups
-                self.save(update_fields=['summary', 'result'])
+                self._save_progress()
         if len(inv.exclude_hosts) > 0:
             self.summary.update({"excludes": inv.exclude_hosts})
             self.result.update({"excludes": inv.exclude_hosts})
-            self.save()
+            self._save_progress()
+
+        # Check the actual generated inventory before any runner can start. Explicit
+        # host limits and failed-host retries narrow the run, never expand it.
+        if self.target_plan.required_ids:
+            available = read_inventory_hosts(self.inventory_path)
+            error = self.target_plan.required_error(
+                (host['asset_id'] for host in available.values()),
+                ({'asset_id': host.get('jms_asset', {}).get('id'), 'name': name, 'error': host['error']}
+                 for name, host in inv.exclude_host_details.items()),
+            )
+            if error:
+                shutil.rmtree(os.path.dirname(self.inventory_path), ignore_errors=True)
+                raise ValueError(error)
 
         target_group = self.target_group
         if target_group:
@@ -847,7 +896,7 @@ class JobExecution(JMSOrgBaseModel):
                 print(gettext('Hosts outside the target group {name}: {hosts}').format(
                     name=target_group, hosts=', '.join(skipped)))
                 self.summary['target_group_skipped'] = skipped
-            self.save(update_fields=['summary', 'result'])
+            self._save_progress()
 
         run_options = self.effective_run_options
         targets = self.retry_targets
@@ -859,7 +908,7 @@ class JobExecution(JMSOrgBaseModel):
             if skipped:
                 print(_('Hosts outside the host limit: {hosts}').format(hosts=', '.join(skipped)))
                 self.summary['limit_skipped'] = skipped
-                self.save(update_fields=['summary', 'result'])
+                self._save_progress()
         # The callback deletes the inventory once Ansible starts; keep what links hosts to assets.
         self.inventory_hosts = read_inventory_hosts(self.inventory_path)
         option_kwargs = runner_kwargs(run_options, self.current_job.type)
@@ -867,6 +916,9 @@ class JobExecution(JMSOrgBaseModel):
         extra_vars = self.runner_extra_vars
 
         if self.current_job.type == Types.adhoc:
+            if self.current_job.project_id and self.playbook_entry != self.current_job.playbook_entry:
+                self.playbook_entry = self.current_job.playbook_entry
+                self.save(update_fields=['playbook_entry'])
             module, args = self.compile_shell()
 
             runner = AdHocRunner(
@@ -910,8 +962,11 @@ class JobExecution(JMSOrgBaseModel):
             )
         else:
             raise Exception("unsupported job type")
-        if not isinstance(runner, UploadFileRunner) and self.run_bindings.env:
-            runner.envs.update(self.run_bindings.env)
+        if not isinstance(runner, UploadFileRunner):
+            runner.remote_names = {name for name in self.run_bindings.remote_names
+                                   if extra_vars.get('jms_' + name) not in (None, '')}
+            if self.run_bindings.env:
+                runner.envs.update(self.run_bindings.env)
         return runner
 
     @property
@@ -964,19 +1019,28 @@ class JobExecution(JMSOrgBaseModel):
         job_name = self.current_job.name if self.current_job.name else 'instant'
         return os.path.join(settings.ANSIBLE_DIR, job_name, uniq)
 
-    def set_error(self, error):
-        this = self.__class__.objects.get(id=self.id)  # 重新获取一次，避免数据库超时连接超时
+    @transaction.atomic
+    def set_error(self, error: object, *, cancelled: bool = False) -> None:
+        this = JobExecution.objects.select_for_update().get(pk=self.pk)
+        if this.date_finished is not None:
+            return
         this.status = JobStatus.failed
+        if cancelled:
+            this.summary['cancelled'] = True
         this.summary.update({'error': self.secret_masker.text(str(error))})
-        this.finish_task()
+        this.finish_task(cancelled=cancelled)
 
-    def set_result(self, cb):
+    @transaction.atomic
+    def set_result(self, cb: 'DefaultCallback') -> None:
         status_mapper = {
             'successful': JobStatus.success,
             # stop() records user cancellation as a terminal failure.
             'canceled': JobStatus.failed,
         }
-        this = self.__class__.objects.get(id=self.id)
+        this = JobExecution.objects.select_for_update().get(pk=self.pk)
+        # A cancellation may already have finalized the run while Ansible was exiting.
+        if this.date_finished is not None:
+            return
         this.status = status_mapper.get(cb.status, cb.status)
         this.summary.update(cb.summary)
         if this.result:
@@ -988,7 +1052,8 @@ class JobExecution(JMSOrgBaseModel):
         this.result = self.secret_masker.data(this.result)
         this.summary = self.secret_masker.data(this.summary)
         try:
-            self.save_host_results(cb)
+            with transaction.atomic():
+                self.save_host_results(cb)
         except Exception as e:  # The summary and the log still tell the outcome.
             logging.error('Failed to save the host results of execution %s: %s', self.id, e, exc_info=True)
         # Ansible may preserve non-UTF-8 bytes as surrogates, which PostgreSQL JSON rejects.
@@ -996,7 +1061,7 @@ class JobExecution(JMSOrgBaseModel):
             value = json.dumps(getattr(this, field), ensure_ascii=False)
             value = value.encode('utf-8', errors='replace').decode('utf-8')
             setattr(this, field, json.loads(value))
-        this.finish_task()
+        this.finish_task(cancelled=cb.status == 'canceled')
 
     def save_host_results(self, cb) -> None:
         """Per-host results of the run, from the callback's bounded per-host records."""
@@ -1007,8 +1072,13 @@ class JobExecution(JMSOrgBaseModel):
                                   getattr(self, 'inventory_hosts', {}) or {})
         asset_ids = {str(row['asset_id']) for row in rows if row['asset_id']}
         existing = {str(pk) for pk in Asset.objects.filter(id__in=asset_ids).values_list('id', flat=True)}
+        # A runner timeout does not confirm termination on the remote host.
+        # Keep completed outcomes and exclude uncertain ones from failed-only retries.
+        pending = getattr(cb, 'running_hosts', {}) if getattr(cb, 'status', None) == JobStatus.timeout else {}
         hosts = []
         for row in rows:
+            if row['host'] in pending:
+                row.update(status=JobHostStatus.timeout, date_finished=None, duration=None)
             asset_id = str(row.pop('asset_id') or '')
             row = self.secret_masker.data(row)
             hosts.append(JobExecutionHost(
@@ -1032,7 +1102,8 @@ class JobExecution(JMSOrgBaseModel):
     def failed_host_names(self) -> list[str]:
         return list(self.failed_targets())
 
-    def finish_task(self):
+    def finish_task(self, *, cancelled: bool = False) -> None:
+        first_finish = self.date_finished is None
         self.date_finished = timezone.now()
         # Secret values are only kept while the run needs them.
         self.secret_parameters = None
@@ -1040,12 +1111,12 @@ class JobExecution(JMSOrgBaseModel):
         if self.status in (JobStatus.failed, JobStatus.timeout):
             from notifications.webhooks import triggers
             triggers.job_execution_failed(self)
+        if first_finish:
+            dispatch_job_event(self, JobEvent.terminal(self.status, cancelled))
 
-    def set_celery_id(self):
-        if not current_task:
-            return
-        task_id = current_task.request.root_id
-        self.task_id = task_id
+    def set_celery_id(self) -> None:
+        if current_task and current_task.request.id:
+            self.task_id = current_task.request.id
 
     def match_command_group(self, acl: CommandFilterACL, asset: Asset) -> bool:
         for cg in acl.command_groups.all():
@@ -1070,7 +1141,7 @@ class JobExecution(JMSOrgBaseModel):
                         'unexecuted': len(self.inventory.assets),
                         'error_code': 'command_acl_rejected',
                     })
-                    self.save(update_fields=['summary'])
+                    JobExecution.objects.filter(pk=self.pk, date_finished__isnull=True).update(summary=self.summary)
                     raise Exception("command is rejected by ACL")
                 elif acl.is_action(CommandFilterACL.ActionChoices.warning):
                     command = {
@@ -1092,7 +1163,7 @@ class JobExecution(JMSOrgBaseModel):
         return False
 
     def acl_account(self, asset: Asset) -> str:
-        return self.target_plan.accounts.get(str(asset.id)) or self.current_job.runas or ''
+        return self.target_plan.accounts.get(str(asset.id), self.current_job.runas or '')
 
     def check_command_acl(self) -> None:
         for asset in self.inventory.assets:
@@ -1240,7 +1311,13 @@ class JobExecution(JMSOrgBaseModel):
 
         self.date_start = timezone.now()
         self.set_celery_id()
-        self.save()
+        if self._state.adding:
+            self.save()
+        elif not JobExecution.objects.filter(
+            pk=self.pk, status=JobStatus.running, date_start__isnull=True, date_finished__isnull=True,
+        ).update(date_start=self.date_start, task_id=self.task_id):
+            # Only one delivery can claim the run, even across workers.
+            return None
         # Before the inventory and the runner: a new commit changes the project revision.
         from ops.git_sync import sync_before_run
         sync_before_run(self)
@@ -1261,8 +1338,16 @@ class JobExecution(JMSOrgBaseModel):
                 # Also catch cancellation while the runner is still preparing its transport.
                 kwargs['cancel_callback'] = self.is_upload_cancelled
             else:
+                # Stop can arrive before the runner has a PID or SSH metadata.
+                if self.stop_requested():
+                    # The runner normally removes this per-run directory, including
+                    # generated keys. It never starts when stopped during preparation.
+                    shutil.rmtree(os.path.dirname(self.inventory_path), ignore_errors=True)
+                    return None
+                kwargs['cancel_callback'] = self.stop_requested
                 # get_ansible_log_verbosity still lets DEBUG_ANSIBLE override it.
                 kwargs.setdefault('verbosity', self.effective_run_options.get('verbosity', 0))
+            dispatch_job_event(self, JobEvent.started)
             with masking_output(self.secret_masker):
                 cb = runner.run(**kwargs)
             self.set_result(cb)
@@ -1283,8 +1368,22 @@ class JobExecution(JMSOrgBaseModel):
             if scrub:
                 bindings.remove_files(self.private_dir)
 
-    def stop(self):
+    _next_stop_check = 0.0
+
+    def stop_requested(self) -> bool:
+        now = time.monotonic()
+        if now < self._next_stop_check:
+            return False
+        if not JobExecution.objects.filter(pk=self.pk, date_finished__isnull=True).exists():
+            return True
+        self._next_stop_check = now + 1
+        return False
+
+    def stop(self) -> None:
         from ops.signal_handlers import job_execution_stop_pub_sub
+        if not self.date_start:
+            self.set_error('Job stop by "user cancel"', cancelled=True)
+            return
         remote_path = os.path.join(self.private_dir, 'remote.json')
         try:
             with open(remote_path) as stream:
@@ -1302,7 +1401,7 @@ class JobExecution(JMSOrgBaseModel):
             except FileNotFoundError:
                 pass  # The runner has already finished and cleaned its directory.
             job_execution_stop_pub_sub.publish(remote)
-            self.set_error('Job stop by "user cancel"')
+            self.set_error('Job stop by "user cancel"', cancelled=True)
             return
         pid_path = os.path.join(self.private_dir, "local.pid")
         if os.path.exists(pid_path):
@@ -1312,7 +1411,7 @@ class JobExecution(JMSOrgBaseModel):
                     job_execution_stop_pub_sub.publish(int(pid))
                 except Exception as e:
                     print(e)
-        self.set_error('Job stop by "user cancel"')
+        self.set_error('Job stop by "user cancel"', cancelled=True)
 
     class Meta:
         verbose_name = _("Job Execution")

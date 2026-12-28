@@ -125,6 +125,9 @@ def _dependency_revision(model: type, pk: Any, pinned: int | None, user: 'User')
 def _project_bundle(project: Project, revision: ResourceRevision) -> dict[str, Any]:
     content = revision.content or {}
     bundle: dict[str, Any] = {'parameters': _parameters(content), 'files': sorted(content.get('files') or {})}
+    for key in ('kind', 'default_entry'):
+        if key in content:
+            bundle[key] = content[key]
     if content.get('git'):
         # Copies are built-in projects; the repository is shown where the files came from.
         bundle['git'] = {k: content['git'].get(k) for k in ('url', 'ref_type', 'ref', 'commit')}
@@ -195,7 +198,7 @@ def _template_bundle(revision: ResourceRevision, user: 'User') -> tuple[dict, st
             'module': source.get('module') or 'shell', 'args': source.get('args') or '',
             'parameters': _parameters(source),
         }
-    elif content['type'] == Types.playbook:
+    elif content['type'] == Types.playbook or content.get('project'):
         if not content.get('project'):
             raise ValidationError({'resource': _('The job has no playbook project')})
         project, project_revision = _dependency_revision(
@@ -309,7 +312,10 @@ def _create_script(data: dict, name: str, comment: str, workspace: Workspace, us
 
 def _create_project(data: dict, files_dir: str, name: str, comment: str, workspace: Workspace,
                     user: 'User', created: list[str]) -> Project:
-    project = Project.objects.create(source_type=ProjectSourceType.builtin, **_common(name, comment, workspace, user))
+    project = Project.objects.create(
+        source_type=ProjectSourceType.builtin, kind=data.get('kind', 'playbook'),
+        default_entry=data.get('default_entry', ''), **_common(name, comment, workspace, user),
+    )
     copy_tree(files_dir, project.draft_dir)
     created.append(project.draft_dir)
     create_variables(data.get('parameters') or [], user, project=project)
@@ -335,6 +341,9 @@ def _copy_template(item: LibraryItem, name: str, workspace: Workspace, user: 'Us
             created_dirs,
         )
         dependencies.append(project)
+        if project.kind == 'script':
+            # NULL follows the entry's interpreter. The model default is Shell.
+            fields['module'] = content.get('module')
         fields.update(project=project, project_revision=1 if data.get('pinned') else None)
     org_id = workspace.org_id if workspace.is_team else str(current_org.id)
     with tmp_to_org(org_id):

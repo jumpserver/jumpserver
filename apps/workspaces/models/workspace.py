@@ -1,9 +1,11 @@
+import re
 import uuid
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, models, transaction
 from django.db.models import Q
+from django.utils.text import slugify
 from django.utils.translation import gettext_lazy as _
 
 from common.db.models import JMSBaseModel
@@ -80,6 +82,9 @@ class Workspace(JMSBaseModel):
     managed by workspace roles rather than by the job creator.
     """
     name = models.CharField(max_length=128, verbose_name=_('Name'))
+    SLUG_PATTERN = r'^(?!personal$)[a-z0-9]+(?:-[a-z0-9]+)*$'
+    # Personal spaces share the virtual URL segment "personal" and have no stored slug.
+    slug = models.SlugField(max_length=64, null=True, blank=True, db_index=False, verbose_name=_('Slug'))
     type = models.CharField(
         max_length=16, choices=WorkspaceType.choices, default=WorkspaceType.team,
         verbose_name=_('Type'),
@@ -105,6 +110,9 @@ class Workspace(JMSBaseModel):
     class Meta:
         verbose_name = _('Workspace')
         ordering = ['type', 'name']
+        constraints = [
+            models.UniqueConstraint(fields=['org_id', 'slug'], name='workspace_org_slug_unique'),
+        ]
 
     def __str__(self) -> str:
         return self.name
@@ -148,11 +156,35 @@ class Workspace(JMSBaseModel):
             if not self.org_id or self.org_id == Organization.ROOT_ID:
                 raise ValidationError({'org_id': _('A team workspace must belong to an organization')})
 
-    def save(self, *args, **kwargs) -> None:
+    def generate_slug(self) -> str:
+        base = slugify(self.name.replace('_', '-'))[:64].rstrip('-')
+        spaces = Workspace.objects.in_org(self.org_id)
+        if not base or base == 'personal':
+            base = 'team'
+        elif not spaces.filter(slug=base).exists():
+            return base
+        suffix = str(self.pk)[:8]
+        while spaces.filter(slug=f'{base[:55].rstrip("-")}-{suffix}').exists():
+            suffix = uuid.uuid4().hex[:8]
+        return f'{base[:55].rstrip("-")}-{suffix}'
+
+    @staticmethod
+    def valid_slug(value: str) -> bool:
+        return len(value) <= 64 and bool(re.fullmatch(Workspace.SLUG_PATTERN, value))
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
         # Callers may pass Organization.id (a UUID); keep the in-memory value comparable.
         self.org_id = str(self.org_id) if self.org_id else ''
         # Keep the personal/team invariants even for writes that skip serializers.
         self.clean()
+        if self.is_personal:
+            self.slug = None
+        elif self._state.adding and not self.slug:
+            self.slug = self.generate_slug()
+        elif not self.slug or not self.valid_slug(self.slug):
+            raise ValidationError({'slug': _('Invalid slug')})
+        elif not self._state.adding and Workspace.objects.filter(pk=self.pk).exclude(slug=self.slug).exists():
+            raise ValidationError({'slug': _('The workspace slug cannot be changed')})
         super().save(*args, **kwargs)
 
 

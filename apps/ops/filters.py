@@ -1,4 +1,4 @@
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as filters
 
@@ -9,16 +9,18 @@ from ops.models import Script, JobTemplate, JobExecution, JobExecutionHost, Proj
 
 class JobTemplateFilterSet(BaseFilterSet):
     execution_source = filters.ChoiceFilter(
-        choices=[('inline', _('Command')), ('script', _('Script')), ('playbook', _('Playbook project'))],
+        choices=[('inline', _('Command')), ('script', _('Script')), ('playbook', _('Playbook project')), ('project', _('Project'))],
         label=_('Type'), method='filter_execution_source',
     )
 
     @staticmethod
     def filter_execution_source(queryset: QuerySet, name: str, value: str) -> QuerySet:
         # Keep type=adhoc compatible with clients that expect both commands and scripts.
+        if value == 'project':
+            return queryset.filter(Q(project__isnull=False) | Q(script__isnull=False) | Q(type=Types.playbook))
         if value == 'playbook':
             return queryset.filter(type=Types.playbook)
-        return queryset.filter(type=Types.adhoc, script__isnull=value == 'inline')
+        return queryset.filter(type=Types.adhoc, project__isnull=True, script__isnull=value == 'inline')
 
     class Meta:
         model = JobTemplate
@@ -50,8 +52,16 @@ class ProjectFilterSet(BaseFilterSet):
     class Meta:
         model = Project
         fields = [
-            'id', 'name', 'creator', 'source_type', 'comment',
+            'id', 'name', 'creator', 'source_type', 'kind', 'comment',
         ]
+
+
+class ProjectCatalogFilterSet(ProjectFilterSet):
+    class Meta(ProjectFilterSet.Meta):
+        fields_operator = {
+            'id': ['exact'], 'creator': ['exact'], 'kind': ['exact'], 'source_type': ['exact'],
+            'name': ['icontains', 'exact'], 'comment': ['icontains', 'exact'],
+        }
 
 
 class JobExecutionFilterSet(BaseFilterSet):

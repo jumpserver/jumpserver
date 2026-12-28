@@ -3,6 +3,7 @@ import os
 import shutil
 import uuid
 from pathlib import Path
+from typing import Any
 
 from django.conf import settings
 from django.utils._os import safe_join
@@ -23,6 +24,7 @@ from .docker import (
 )
 from .exception import CommandInBlackListException
 from .interface import interface
+from .target_environment import stage_command, stage_environment
 from .execution import use_ansible_ssh_executor
 from .utils import escape_jinja2_syntax, neutralize_jinja2_syntax, quote_ansible_module_arg
 
@@ -43,6 +45,7 @@ UNSAFE_PLAYBOOK_PATTERNS = (
 
 
 class AdHocRunner:
+    remote_names: set[str] | None = None
     cmd_modules_choices = ('shell', 'raw', 'command', 'script', 'win_shell')
     need_local_connection_modules_choices = (*DATABASE_JOB_MODULES, 'huawei')
 
@@ -78,7 +81,7 @@ class AdHocRunner:
         if self.job_module in self.need_local_connection_modules_choices:
             self.envs.update({"ANSIBLE_SUPER_MODE": "1"})
 
-    def run(self, verbosity=0, **kwargs):
+    def run(self, verbosity: int = 0, **kwargs: Any) -> DefaultCallback:
         self.check_module()
         self.set_local_connection()
         verbosity = get_ansible_log_verbosity(verbosity)
@@ -106,11 +109,18 @@ class AdHocRunner:
             **self.run_kwargs,
             **kwargs,
         }
-        interface.run(**run_kwargs)
+        command = stage_command(run_kwargs, self.remote_names) if self.remote_names else None
+        try:
+            interface.run(**run_kwargs)
+        finally:
+            if command:
+                command.unlink(missing_ok=True)
         return self.cb
 
 
 class PlaybookRunner:
+    remote_names: set[str] | None = None
+
     def __init__(
             self, inventory, playbook, project_dir='/tmp/', callback=None, extra_vars=None,
             safety_mode=None, inventory_safety=None, run_kwargs=None, entry=None,
@@ -196,11 +206,13 @@ class PlaybookRunner:
     def playbook_project_dir(self):
         return os.path.join(self.project_dir, 'project')
 
-    def run(self, verbosity=0, **kwargs):
+    def run(self, verbosity: int = 0, **kwargs: Any) -> DefaultCallback:
         if not os.path.exists(self.project_dir):
             os.makedirs(self.project_dir, mode=0o755)
         self.copy_playbook()
         self.prepare_safe_inputs()
+        if self.remote_names:
+            stage_environment(Path(self.playbook_project_dir), self.playbook, self.remote_names)
 
         verbosity = get_ansible_log_verbosity(verbosity)
         private_env = safe_join(self.project_dir, 'env')

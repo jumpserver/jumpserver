@@ -3,18 +3,18 @@ structure it gives the generated Ansible inventory.
 
 A target definition, shared by inventories and the inline targets of job templates::
 
-    {'assets': [id], 'nodes': [id],
-     'ranges': [{'kind': 'labels', 'ids': [id], 'account': 'ops'}],
+    {'assets': [id], 'nodes': [id], 'default_account': 'ops',
+     'ranges': [{'kind': 'labels', 'ids': [id], 'account': 'ops', 'group': 'web'}],
      'groups': [{'name': 'web', 'assets': [id], 'nodes': [id],
                  'selector': {'nodes': [id], 'labels': [id], 'platforms': [id]},
                  'vars': {'http_port': '8080'}}],
      'vars': {'ntp_server': '10.0.0.1'}}
 
-Hosts of a group are its assets, the assets under its nodes and the assets its selector
-matches. A selector matches active assets that are under one of its nodes, carry every
-one of its labels and run one of its platforms; criteria left empty do not filter, and
+A named range contributes its members to that group. Legacy group assets, nodes and
+selector matches are combined with those members. A selector matches active assets
+under one of its nodes, with all its labels and one of its platforms. Empty criteria do not filter, and
 a selector without criteria matches nothing. Selectors only look at the assets the job
-may use: the asset pool of a team workspace (grants with the execute action), the
+may use: the asset pool of a team workspace (grants for the requested action), the
 user's permitted assets otherwise. Static assets and nodes are taken as given; hosts the
 job may not use are excluded when the inventory is built, with the reason, as before.
 
@@ -112,6 +112,7 @@ def canonical_definition(definition: dict) -> dict:
             'vars': sorted_vars(group.get('vars')),
         })
     return {
+        **({'default_account': definition['default_account']} if 'default_account' in definition else {}),
         **({'ranges': definition['ranges']} if definition.get('ranges') else {}),
         'assets': ids(definition.get('assets')),
         'nodes': ids(definition.get('nodes')),
@@ -228,22 +229,57 @@ def clean_ranges(value: Any, *, overrides: bool = False) -> list[dict]:
     """Ordered ranges. Overrides select accounts only and never add targets."""
     if not isinstance(value, list):
         raise TargetError({'ranges': _('Enter a list')})
+    # A direct asset can have its own username without consuming a dynamic rule slot.
     if len(value) > MAX_GROUPS:
-        raise TargetError({'ranges': _('Add at most {count} groups').format(count=MAX_GROUPS)})
+        single_assets = sum(
+            1 for row in value if isinstance(row, dict) and row.get('kind') == 'assets'
+            and isinstance(row.get('ids'), list) and len(row['ids']) == 1
+        )
+        if overrides or len(value) - single_assets > MAX_GROUPS or single_assets > MAX_REFERENCES:
+            raise TargetError({'ranges': _('Add at most {count} groups').format(count=MAX_GROUPS)})
     result = []
     errors: dict = {}
     for i, item in enumerate(value):
         path = f'ranges.{i}'
-        if not isinstance(item, dict) or set(item) - {'kind', 'ids', 'account'} or \
-                item.get('kind') not in ('assets', 'nodes', 'labels'):
+        if not isinstance(item, dict):
             raise TargetError({path: _('Invalid selector')})
-        ids = _uuid_list(item.get('ids'), errors, path)
+        kind = item.get('kind')
+        allowed = {'kind', 'account'}
+        if not overrides:
+            allowed.add('group')
+        row: dict[str, Any] = {'kind': kind}
+        if kind == 'assets' and 'required' in item:
+            allowed.add('required')
+            if not isinstance(item['required'], bool):
+                errors[path] = _('Invalid targets')
+            elif item['required']:
+                row['required'] = True
+        if kind == 'selector' and not overrides:
+            allowed.add('selector')
+            row['selector'] = _clean_selector(item.get('selector'), errors, path)
+            if not row['selector']:
+                errors[path] = _('Invalid selector')
+        elif kind in ('assets', 'nodes', 'labels'):
+            allowed.add('ids')
+            row['ids'] = _uuid_list(item.get('ids'), errors, path)
+            if not row['ids']:
+                errors[path] = _('Invalid targets')
+        else:
+            raise TargetError({path: _('Invalid selector')})
+        if set(item) - allowed:
+            raise TargetError({path: _('Invalid selector')})
         account = item.get('account', '')
-        if not ids or not isinstance(account, str) or len(account) > 128 or any(
+        if not isinstance(account, str) or len(account) > 128 or any(
                 char in account for char in (',', '\n', '\r', '\x00')) or (overrides and not account.strip()):
             errors[path] = _('Invalid targets')
             continue
-        result.append({'kind': item['kind'], 'ids': ids, 'account': account.strip()})
+        row['account'] = account.strip()
+        group = item.get('group', '')
+        if not isinstance(group, str):
+            errors[path] = _('Invalid group')
+        elif group.strip():
+            row['group'] = group.strip()
+        result.append(row)
     if errors:
         raise TargetError(errors)
     if overrides:
@@ -260,7 +296,7 @@ def clean_definition(data: Any, *, check_references: bool = True) -> dict:
     if not isinstance(data, dict):
         raise TargetError({'targets': _('Invalid targets')})
     errors: dict[str, Any] = {}
-    unknown = set(data) - {'assets', 'nodes', 'groups', 'vars', 'ranges'}
+    unknown = set(data) - {'assets', 'nodes', 'groups', 'vars', 'ranges', 'default_account'}
     if unknown:
         errors['targets'] = _('Unknown keys: {keys}').format(keys=', '.join(sorted(str(k) for k in unknown)))
     definition = {
@@ -269,12 +305,22 @@ def clean_definition(data: Any, *, check_references: bool = True) -> dict:
         'groups': [],
         'vars': _clean_vars(data.get('vars'), errors, 'vars'),
     }
+    if 'default_account' in data:
+        account = data['default_account']
+        if not isinstance(account, str) or len(account) > 128 or any(c in account for c in ',\n\r\x00'):
+            errors['default_account'] = _('Invalid targets')
+        elif account.strip():
+            definition['default_account'] = account.strip()
     if 'ranges' in data:
         definition['ranges'] = clean_ranges(data['ranges'])
     groups = data.get('groups') or []
     if not isinstance(groups, list):
         errors['groups'] = _('Enter a list')
         groups = []
+    # Named ranges share a group, even when there are no group variables.
+    declared = {str(g.get('name') or '').strip() for g in groups if isinstance(g, dict)}
+    referenced = dict.fromkeys(r['group'] for r in definition.get('ranges', []) if r.get('group'))
+    groups = groups + [{'name': name} for name in referenced if name not in declared]
     if len(groups) > MAX_GROUPS:
         errors['groups'] = _('Add at most {count} groups').format(count=MAX_GROUPS)
         groups = []
@@ -376,15 +422,21 @@ def _collect_ids(definition: dict) -> dict[str, list]:
     nodes = set(definition.get('nodes') or [])
     labels: set[str] = set()
     platforms: set[int] = set()
-    for item in definition.get('ranges', []):
-        {'assets': assets, 'nodes': nodes, 'labels': labels}[item['kind']].update(item['ids'])
-    for group in definition.get('groups') or []:
-        assets.update(group.get('assets') or [])
-        nodes.update(group.get('nodes') or [])
-        selector = group.get('selector') or {}
+
+    def collect_selector(selector: dict) -> None:
         nodes.update(selector.get('nodes') or [])
         labels.update(selector.get('labels') or [])
         platforms.update(selector.get('platforms') or [])
+
+    for item in definition.get('ranges', []):
+        if item['kind'] == 'selector':
+            collect_selector(item['selector'])
+        else:
+            {'assets': assets, 'nodes': nodes, 'labels': labels}[item['kind']].update(item['ids'])
+    for group in definition.get('groups') or []:
+        assets.update(group.get('assets') or [])
+        nodes.update(group.get('nodes') or [])
+        collect_selector(group.get('selector') or {})
     return {
         'assets': sorted(assets), 'nodes': sorted(nodes), 'labels': sorted(labels), 'platforms': sorted(platforms),
     }
@@ -444,6 +496,35 @@ class TargetPlan:
     vars: dict[str, Any] = field(default_factory=dict)
     missing: dict[str, list] = field(default_factory=dict)
     accounts: dict[str, str] = field(default_factory=dict)
+    required_ids: set[str] = field(default_factory=set)
+    sources: dict[str, list[str]] = field(default_factory=dict)
+
+    def host_info(self, asset_id: Any) -> dict:
+        key = str(asset_id)
+        return {'required': key in self.required_ids, 'sources': self.sources.get(key, [])}
+
+    def required_error(self, runnable: Iterable[Any], excluded: Iterable[dict]) -> str:
+        if not self.required_ids:
+            return ''
+        unavailable = self.required_ids.difference(str(pk) for pk in runnable)
+        if not unavailable:
+            return ''
+        reasons = {str(item.get('asset_id')): item for item in excluded}
+        # Inactive assets never enter the generated inventory.
+        from assets.models import Asset
+        display_ids = sorted(unavailable)[:5]
+        unresolved = (set(display_ids) - reasons.keys()).intersection(map(str, self.asset_ids))
+        for asset in Asset.objects.filter(pk__in=unresolved, is_active=False):
+            reasons[str(asset.pk)] = {'name': asset.name, 'error': _('The asset is inactive')}
+        details = []
+        for pk in display_ids:
+            item = reasons.get(pk) or {}
+            name = item.get('name') or pk
+            reason = _('Asset not found') if pk in self.missing.get('assets', []) else item.get('error')
+            details.append(f'{name} ({reason})' if reason else name)
+        if len(unavailable) > len(details):
+            details.append('…')
+        return _('Required assets unavailable. Execution blocked. {assets}').format(assets=', '.join(details))
 
     @property
     def assets(self) -> list['Asset']:
@@ -500,7 +581,8 @@ def _prefixed_vars(values: dict | None) -> dict[str, Any]:
 class _Scope:
     """The assets a job may use, for selectors, and node expansion."""
 
-    def __init__(self, workspace: 'Workspace | None', user: 'User | None'):
+    def __init__(self, workspace: 'Workspace | None', user: 'User | None', upload: bool) -> None:
+        self.upload = upload
         self.workspace = workspace
         self.user = user
         self._pool: set | None = None
@@ -510,7 +592,8 @@ class _Scope:
             from workspaces.asset_pool import get_workspace_asset_accounts
             from workspaces.const import WorkspaceAssetAction
             assert self.workspace is not None
-            self._pool = set(get_workspace_asset_accounts(self.workspace, WorkspaceAssetAction.execute))
+            action = WorkspaceAssetAction.upload if self.upload else WorkspaceAssetAction.execute
+            self._pool = set(get_workspace_asset_accounts(self.workspace, action))
         return self._pool
 
     def candidates(self):
@@ -554,6 +637,7 @@ def _label_asset_ids(label_ids: list[str]) -> set[uuid.UUID] | None:
 def evaluate_targets(
         definition: dict | None, *, workspace: 'Workspace | None', user: 'User | None',
         account_mode: str = 'inherit', account_overrides: list[dict] | None = None,
+        upload: bool = False,
 ) -> TargetPlan:
     """Evaluate a definition: `workspace` is the team workspace whose asset pool the job
     uses, if any; otherwise selectors and nodes use the permissions of `user`."""
@@ -562,7 +646,7 @@ def evaluate_targets(
     overrides = account_overrides if account_mode == 'custom' and account_overrides else []
     ranges = definition.get('ranges', [])
     refs = _collect_ids({**definition, 'ranges': ranges + overrides})
-    scope = _Scope(workspace, user)
+    scope = _Scope(workspace, user, upload)
     nodes = {str(n.id): n for n in Node.objects.filter(id__in=refs['nodes'])} if refs['nodes'] else {}
     known_assets = set(
         str(pk) for pk in Asset.objects.filter(id__in=refs['assets']).values_list('id', flat=True)
@@ -582,9 +666,12 @@ def evaluate_targets(
         plan.missing['nodes'] = missing_nodes
     seen: set[uuid.UUID] = set()
 
-    def add(ids: Iterable[uuid.UUID]) -> list[uuid.UUID]:
+    def add(ids: Iterable[uuid.UUID], source: str) -> list[uuid.UUID]:
         members = list(dict.fromkeys(ids))
         for pk in members:
+            sources = plan.sources.setdefault(str(pk), [])
+            if source not in sources:
+                sources.append(source)
             if pk not in seen:
                 seen.add(pk)
                 plan.asset_ids.append(pk)
@@ -595,7 +682,28 @@ def evaluate_targets(
         ids += scope.node_assets([nodes[pk] for pk in node_ids if pk in nodes])
         return ids
 
+    def select(selector: dict) -> list[uuid.UUID]:
+        if not selector:
+            return []
+        queryset = scope.candidates().filter(is_active=True)
+        selected_nodes = [nodes[pk] for pk in selector.get('nodes') or [] if pk in nodes]
+        if selector.get('nodes'):
+            if not selected_nodes:
+                queryset = queryset.none()
+            else:
+                queryset = queryset.filter(
+                    id__in=Node.get_nodes_all_assets(*selected_nodes).values_list('id', flat=True))
+        if selector.get('platforms'):
+            queryset = queryset.filter(platform_id__in=selector['platforms'])
+        matched = list(queryset.order_by('name').values_list('id', flat=True).distinct())
+        if selector.get('labels'):
+            labelled = _label_asset_ids(selector['labels']) or set()
+            matched = [pk for pk in matched if pk in labelled]
+        return matched
+
     def members_of(item: dict) -> list[uuid.UUID]:
+        if item['kind'] == 'selector':
+            return select(item['selector'])
         ids = item['ids']
         if item['kind'] == 'assets':
             return static(ids, [])
@@ -604,33 +712,42 @@ def evaluate_targets(
         matched = _label_asset_ids(ids) or set()
         return list(scope.candidates().filter(id__in=matched).order_by('name').values_list('id', flat=True))
 
-    add(static(definition['assets'], definition['nodes']))
+    def add_static(data: dict) -> list[uuid.UUID]:
+        return add(static(data['assets'], []), 'assets') + add(static([], data['nodes']), 'nodes')
+
+    add_static(definition)
+    grouped: dict[str, list[uuid.UUID]] = {}
+    asset_accounts: dict[str, str] = {}
     for item in ranges:
-        for pk in add(members_of(item)):
-            if account_mode != 'uniform' and item['account']:
-                plan.accounts.setdefault(str(pk), item['account'])
+        members = add(members_of(item), item['kind'])
+        # Keep even deleted IDs. They cannot appear among resolved members.
+        if item.get('required'):
+            plan.required_ids.update(item['ids'])
+        if item.get('group'):
+            grouped.setdefault(item['group'], []).extend(members)
+        if account_mode != 'uniform' and item['account']:
+            # Inventory accounts prefer explicit assets. Inline jobs retain ordered matching.
+            direct = account_mode == 'inventory' and item['kind'] == 'assets'
+            accounts = asset_accounts if direct else plan.accounts
+            for pk in members:
+                accounts.setdefault(str(pk), item['account'])
     for group in definition['groups']:
-        ids = static(group['assets'], group['nodes'])
-        selector = group.get('selector') or {}
-        if any(selector.get(key) for key in SELECTOR_KEYS):
-            queryset = scope.candidates().filter(is_active=True)
-            selected_nodes = [nodes[pk] for pk in selector.get('nodes') or [] if pk in nodes]
-            if selector.get('nodes'):
-                if not selected_nodes:
-                    queryset = queryset.none()
-                else:
-                    queryset = queryset.filter(
-                        id__in=Node.get_nodes_all_assets(*selected_nodes).values_list('id', flat=True))
-            if selector.get('platforms'):
-                queryset = queryset.filter(platform_id__in=selector['platforms'])
-            matched = list(queryset.order_by('name').values_list('id', flat=True).distinct())
-            if selector.get('labels'):
-                labelled = _label_asset_ids(selector['labels']) or set()
-                matched = [pk for pk in matched if pk in labelled]
-            ids += matched
-        plan.groups.append(TargetGroup(name=group['name'], asset_ids=add(ids), vars=_prefixed_vars(group['vars'])))
+        ids = grouped.get(group['name'], [])
+        ids.extend(add_static(group))
+        ids.extend(add(select(group.get('selector') or {}), 'selector'))
+        plan.groups.append(TargetGroup(
+            name=group['name'], asset_ids=list(dict.fromkeys(ids)), vars=_prefixed_vars(group['vars']),
+        ))
+    # Inventory jobs use exact usernames, including for hosts added only by a group.
+    # An empty username explicitly skips the host instead of falling back to job.runas.
+    if account_mode == 'inventory':
+        plan.accounts.update(asset_accounts)
+        for pk in plan.asset_ids:
+            plan.accounts.setdefault(str(pk), definition.get('default_account', ''))
     # Explicit job overrides win over inventory defaults. First match wins within each list.
     for item in reversed(overrides):
+        if item.get('required'):
+            plan.required_ids.update(item['ids'])
         for pk in members_of(item):
             if pk in seen:
                 plan.accounts[str(pk)] = item['account']
@@ -750,6 +867,9 @@ def preview_targets(
                 'name': asset.name, 'asset_id': str(pk), 'error': _('The asset is inactive'),
                 'groups': plan.groups_of(pk),
             })
+    for host in hosts + excluded:
+        host.update(plan.host_info(host['asset_id']))
+    required_error = plan.required_error((host['asset_id'] for host in hosts), excluded)
     groups = [{
         'name': group.name,
         'hosts': sum(1 for h in hosts if group.name in h['groups']),
@@ -759,6 +879,7 @@ def preview_targets(
     ungrouped = sum(1 for h in hosts if not h['groups'])
     return {
         'preflight': bool(module),
+        'required_error': required_error,
         'total': len(hosts) + len(excluded),
         'runnable': len(hosts),
         'excluded_count': len(excluded),

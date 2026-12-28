@@ -244,6 +244,18 @@ class LibraryJobTemplateTests(LibraryTestCase):
         self.assertFalse(Script.objects.filter(workspace=self.team, name='disk (3)').exists())
         self.assertFalse(JobTemplate.objects.filter(workspace=self.team, name='uptime copy 2').exists())
 
+    def test_script_project_copy_keeps_the_entry_and_automatic_module(self) -> None:
+        project = self.make_playbook(self.team, kind='script', default_entry='run.py')
+        with open(os.path.join(project.work_dir, 'run.py'), 'w') as f:
+            f.write('print(123)')
+        publish(project, self.alice)
+        job = self.make_template(type=Types.adhoc, project=project, module=None, args='')
+        response = self.copy(self.publish_item(job), self.carol)
+        self.assertEqual(response.status_code, 201, response.data)
+        copied = JobTemplate.objects.get(id=response.data['id'])
+        self.assertEqual((copied.project.kind, copied.project.default_entry), ('script', 'run.py'))
+        self.assertIsNone(copied.module)
+
     def test_playbook_templates_bring_their_project_files(self) -> None:
         project = self.make_playbook(self.team)
         with open(os.path.join(project.work_dir, 'site.yml'), 'w') as f:

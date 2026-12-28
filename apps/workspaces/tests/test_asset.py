@@ -314,6 +314,13 @@ class WorkspaceAssetGrantApiTests(WorkspaceAssetTestCase):
         self.login(self.carol)
         self.assertEqual(self.client.get(self.url).json(), [])
 
+    def test_grant_form_offers_execute_and_upload(self) -> None:
+        self.login(self.admin, 'workspaces.add_workspaceassetgrant', 'workspaces.view_workspaceassetgrant')
+        response = self.client.options(self.url)
+        self.assertEqual(response.status_code, 200, response.content)
+        tree = response.json()['actions']['POST']['actions']['tree']
+        self.assertEqual([choice['value'] for choice in tree[0]['children']], ['execute', 'upload'])
+
     def test_admin_adds_assets_and_nodes(self) -> None:
         node = Node.org_root()
         self.login(self.admin, 'workspaces.add_workspaceassetgrant')

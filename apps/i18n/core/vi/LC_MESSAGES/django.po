@@ -12115,16 +12115,9 @@ msgstr "URL VCS"
 msgid "Variable name"
 msgstr "Tên biến"
 
-#: ops/models/variable.py:12 ops/serializers/variable.py:23
-msgid ""
-"The variable name used in the script will have a fixed prefix jms_ added to "
-"the input variable name. For example, if the input variable name is name, "
-"the resulting environment variable will be jms_name, and it can be "
-"referenced in the script using {{ jms_name }}"
-msgstr ""
-"Tên biến sử dụng trong script, tiền tố cố định jms_ + tên biến đầu vào, ví "
-"dụ: tên biến là name, thì biến môi trường cuối cùng sẽ là jms_name, khi tham "
-"chiếu trong script sẽ sử dụng {{ jms_name }}"
+#: ops/models/variable.py:13
+msgid "Use {{ region }} or {{ jms_region }} in scripts and {{ jms_region }} in playbooks. Shell scripts can read target environment variables such as $HOME and $HTTP_PROXY."
+msgstr "Dùng {{ region }} hoặc {{ jms_region }} trong tập lệnh và {{ jms_region }} trong playbook. Shell có thể đọc biến môi trường trên máy đích như $HOME và $HTTP_PROXY."
 
 #: ops/models/variable.py:16 ops/serializers/variable.py:32
 msgid "Default Value"
@@ -25835,3 +25828,75 @@ msgstr "Thông tin xác thực của danh sách đích"
 #: ops/credentials.py
 msgid "Select credentials from the chosen inventory revision"
 msgstr "Chọn thông tin xác thực từ phiên bản danh sách đích đã chọn"
+
+#: ops/targets.py
+#, python-brace-format
+msgid "Required assets unavailable. Execution blocked. {assets}"
+msgstr "Đã chặn thực thi vì các tài sản bắt buộc không khả dụng. {assets}"
+
+#: ops/models/job.py
+msgid "Parameter sources"
+msgstr "Nguồn tham số"
+
+#: ops/serializers/variable.py
+msgid "Leave empty to use the bound variable"
+msgstr "Để trống để dùng biến đã liên kết"
+
+#: ops/job_inputs.py
+msgid "Invalid input type"
+msgstr "Loại đầu vào không hợp lệ"
+
+#: ops/job_inputs.py
+msgid "Invalid input mapping"
+msgstr "Ánh xạ đầu vào không hợp lệ"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: invalid input mapping"
+msgstr "Ánh xạ không hợp lệ cho {name}"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: select a bound credential of the requested type"
+msgstr "Chọn thông tin xác thực đã liên kết đúng loại cho {name}"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: select an available variable"
+msgstr "Chọn biến khả dụng cho {name}"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: enter a non-secret value"
+msgstr "Nhập giá trị không nhạy cảm cho {name}"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: scheduled jobs cannot prompt at run time"
+msgstr "Cấu hình {name} trước khi chạy tác vụ theo lịch"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "Unknown parameters: {names}"
+msgstr "Tham số không xác định {names}"
+
+#: ops/parameters.py
+#, python-brace-format
+msgid "{name} is bound by the job"
+msgstr "Công việc đã liên kết {name}"
+
+#: ops/ansible/target_environment.py
+msgid "This module does not support target environment variables"
+msgstr "Mô-đun không hỗ trợ biến môi trường máy đích"
+
+#: ops/ansible/target_environment.py
+msgid "Cannot apply the environment to this playbook import"
+msgstr "Không thể áp dụng môi trường cho playbook được nhập"
+
+#: ops/ansible/target_environment.py
+msgid "Expected a list of plays"
+msgstr "Cần một danh sách play"
+
+#: ops/models/credential.py
+msgid "Username and password"
+msgstr "Tên người dùng và mật khẩu"

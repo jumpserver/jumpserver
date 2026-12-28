@@ -77,8 +77,8 @@ class CredentialViewSet(BoundResourceViewSetMixin, BulkDestroyModelMixin, JMSMod
     queryset = Credential.objects.all()
     serializer_class = CredentialSerializer
     permission_classes = (RBACPermission, WorkspaceResourcePermission)
-    search_fields = ('name', 'comment')
-    filterset_fields = ('id', 'name', 'kind')
+    search_fields = ('name', 'group', 'comment')
+    filterset_fields = ('id', 'name', 'group', 'kind')
     ordering_fields = ('name', 'kind', 'date_created', 'date_updated')  # pyright: ignore[reportAssignmentType]
     rbac_perms = {'kinds': 'ops.view_credential'}
 
@@ -92,6 +92,6 @@ class VariableSetViewSet(BoundResourceViewSetMixin, BulkDestroyModelMixin, JMSMo
     queryset = VariableSet.objects.all()
     serializer_class = VariableSetSerializer
     permission_classes = (RBACPermission, WorkspaceResourcePermission)
-    search_fields = ('name', 'comment')
-    filterset_fields = ('id', 'name')
+    search_fields = ('name', 'group', 'comment')
+    filterset_fields = ('id', 'name', 'group')
     ordering_fields = ('name', 'date_created', 'date_updated')  # pyright: ignore[reportAssignmentType]

@@ -1,4 +1,4 @@
-"""Site messages of the job center about workspaces."""
+"""Workspace notifications for job schedules and executions."""
 from typing import TYPE_CHECKING
 
 from django.utils.html import format_html, format_html_join
@@ -7,10 +7,11 @@ from django.utils.translation import gettext
 from workspaces.notifications import WorkspaceSiteMessage, link_html
 
 if TYPE_CHECKING:
-    from ops.models import JobTemplate
+    from ops.job_hooks import JobEvent
+    from ops.models import JobExecution, JobTemplate
     from users.models import User
 
-__all__ = ['JobSchedulePausedMsg']
+__all__ = ['JobSchedulePausedMsg', 'JobEventMessage']
 
 
 class JobSchedulePausedMsg(WorkspaceSiteMessage):
@@ -47,3 +48,22 @@ class JobSchedulePausedMsg(WorkspaceSiteMessage):
         if job is None or job.creator is None:
             raise NotImplementedError
         return cls(job.creator, job, gettext('The job has no owner'))
+
+
+class JobEventMessage(WorkspaceSiteMessage):
+    def __init__(self, user: 'User', name: str, execution: 'JobExecution', event: 'JobEvent') -> None:
+        super().__init__(user)
+        self.name = ' '.join(name.splitlines())
+        self.execution_id = execution.pk
+        self.workspace_id = execution.workspace_id
+        self.org_id = str(execution.org_id)
+        self.event = event
+
+    def get_html_msg(self) -> dict:
+        subject = f'{gettext("Job")} · {self.name} · {self.event.label}'
+        message = format_html(
+            '<p>{}</p>{}', subject,
+            link_html(f'/jobs/executions/{self.execution_id}?workspace={self.workspace_id}',
+                      self.org_id, gettext('Job Execution')),
+        )
+        return {'subject': subject, 'message': message}

@@ -139,6 +139,32 @@ class ExecutionHostAPITests(WorkspaceScopeTestCase):
         self.execution.inventory_hosts = {self.web.name: {'asset_id': str(self.web.id), 'address': '10.0.0.1'}}
         self.execution.save_host_results(cb)
 
+    def test_timeout_only_marks_hosts_still_waiting_for_a_result(self) -> None:
+        cb = run_callback([
+            event('runner_on_start', 'done'),
+            event('runner_on_ok', 'done', res={'changed': True}),
+            event('runner_on_failed', 'failed', res={'msg': 'error'}),
+            event('runner_on_start', 'pending'),
+            event('runner_on_ok', 'partial'),
+            event('runner_on_start', 'partial', task='second'),
+        ])
+        cb.status_handler({'status': 'timeout'})
+        self.execution.set_result(cb)
+        hosts = {row.host: row for row in JobExecutionHost.objects.filter(execution=self.execution)}
+        self.assertEqual(hosts['done'].status, JobHostStatus.changed)
+        self.assertEqual(hosts['failed'].status, JobHostStatus.failed)
+        for name in ('pending', 'partial'):
+            self.assertEqual(hosts[name].status, JobHostStatus.timeout)
+            self.assertIsNone(hosts[name].date_finished)
+            self.assertIsNone(hosts[name].duration)
+        self.assertEqual(hosts['partial'].ok, 1)
+        self.assertEqual(self.execution.failed_host_names(), ['failed'])
+        self.use(self.bob, self.team, JOB_PERMS)
+        detail = self.client.get(f'{self.executions_url}{self.execution.id}/')
+        self.assertEqual(detail.data['status'], 'timeout')
+        self.assertEqual(detail.data['host_counts']['timeout'], 2)
+        self.assertEqual(detail.data['rerun']['failed_hosts'], 1)
+
     def test_host_results_are_saved_and_linked_to_assets(self) -> None:
         hosts = {host.host: host for host in JobExecutionHost.objects.filter(execution=self.execution)}
         self.assertEqual(set(hosts), {self.web.name, 'db*1', 'lb'})

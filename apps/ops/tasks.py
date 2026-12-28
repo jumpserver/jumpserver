@@ -92,7 +92,8 @@ def project_sync_activity_callback(self, project_id, *args, **kwargs):
     activity_callback=project_sync_activity_callback,
     description=_('Fetch the files of a Git project and publish a new commit as a revision'),
 )
-def sync_project_task(project_id: str | UUID, user_id: str | UUID | None = None) -> dict:
+def sync_project_task(project_id: str | UUID, user_id: str | UUID | None = None, *,
+                      detect_kind: bool = False) -> dict:
     """Sync a Git project; the task log shows the progress, the project the result."""
     from users.models import User
     from .git_sync import GitError, SyncAlreadyRunning, sync_project
@@ -104,7 +105,7 @@ def sync_project_task(project_id: str | UUID, user_id: str | UUID | None = None)
         return {'ok': False}
     user = get_object_or_none(User, id=user_id) if user_id else None
     try:
-        result = sync_project(project, user, wait=False)
+        result = sync_project(project, user, wait=False, detect_kind=detect_kind)
     except SyncAlreadyRunning as e:
         # The running sync publishes what this one would have; don't hold a worker for it.
         print(str(e))

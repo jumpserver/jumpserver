@@ -1,4 +1,5 @@
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.test import override_settings
 
@@ -119,6 +120,18 @@ class ScheduledRunTests(JobRunAsTestCase):
     def last_execution(self, job: JobTemplate) -> JobExecution:
         return JobExecution.objects.filter(job_template=job).latest('date_created')
 
+    def test_scheduled_redelivery_does_not_create_a_second_run(self) -> None:
+        job = self.make_scheduled_job(self.bob, self.team)
+        with patch('ops.job_execution.current_task') as task, patch('ops.models.job.current_task', task):
+            task.request.id = str(uuid4())
+            run_scheduled_job(job.id)
+            run_scheduled_job(job.id)
+            self.assertEqual(job.executions.count(), 1)
+            task.request.id = str(uuid4())
+            run_scheduled_job(job.id)
+            self.assertEqual(job.executions.count(), 2)
+        self.assertEqual(self.start_execution.call_count, 2)
+
     def test_owner_mode_runs_as_the_owner(self) -> None:
         job = self.make_scheduled_job(self.bob, self.team, owner=self.dave)
         run_scheduled_job(job.id)
@@ -222,3 +235,38 @@ class JobSchedulePausedMsgTests(WorkspaceScopeTestCase):
         self.assertIn(
             f'https://jms.example.com/ui/#/jobs/job/{job.id}?workspace={self.team.id}&amp;oid={self.org.id}', html,
         )
+
+
+@override_settings(SECURITY_COMMAND_EXECUTION=True)
+class JobScheduleUpdateTests(WorkspaceScopeTestCase):
+    def test_patch_keeps_beat_in_sync_without_postponing_the_next_run(self) -> None:
+        job = self.make_job(self.bob, self.team, is_periodic=True, interval=1)
+        self.use(self.bob, self.team, JOB_PERMS)
+        url = f'/api/v1/ops/job-templates/{job.pk}/'
+        task = job.schedule
+        assert task is not None
+        baseline = task.last_run_at
+        self.assertIsNotNone(baseline)
+        response = self.client.patch(url, {'comment': 'updated'}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        task.refresh_from_db()
+        self.assertEqual(task.last_run_at, baseline)
+
+        for change in ({'interval': 2}, {'crontab': '15 6 * * *'}, {'interval': 3}):
+            with self.subTest(change=change):
+                response = self.client.patch(url, change, format='json')
+                self.assertEqual(response.status_code, 200, response.data)
+                job.refresh_from_db()
+                self.assertTrue(job.is_periodic)
+                self.assertEqual(job.interval, change.get('interval'))
+                self.assertEqual(job.crontab, change.get('crontab', ''))
+                task.refresh_from_db()
+                self.assertTrue(task.enabled)
+                if job.crontab:
+                    self.assertIsNone(task.interval)
+                    assert task.crontab is not None
+                    self.assertEqual((task.crontab.minute, task.crontab.hour), ('15', '6'))
+                else:
+                    self.assertIsNone(task.crontab)
+                    assert task.interval is not None
+                    self.assertEqual(task.interval.every, job.interval * 3600)

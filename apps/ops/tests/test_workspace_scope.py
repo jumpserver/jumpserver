@@ -217,6 +217,8 @@ class JobScopeTests(WorkspaceScopeTestCase):
             self.assertEqual(response.status_code, 200, response.data)
             self.assertEqual(response.data['count'], 1)
             self.assertEqual(response.data['results'][0]['name'], name)
+        references = self.client.get(self.url, {'execution_source': 'project'}).data
+        self.assertCountEqual([row['name'] for row in references], ['reference', 'project'])
         self.assertEqual(len(self.client.get(self.url, {'type': 'adhoc'}).data), 2)
         self.assertEqual(self.client.get(self.url, {'execution_source': 'unknown'}).status_code, 400)
 
@@ -330,6 +332,95 @@ class JobScopeTests(WorkspaceScopeTestCase):
         detail = self.client.get(f'/api/v1/ops/job-execution/task-detail/{execution.id}/')
         self.assertEqual(detail.status_code, 404)
 
+    def test_queued_stop_prevents_start_and_late_callbacks_do_not_change_the_result(self) -> None:
+        from ops.ansible.callback import DefaultCallback
+        from ops.job_execution import run_existing_execution
+
+        job = self.make_job(self.bob, self.team)
+        execution = job.create_execution(creator=self.bob)
+        self.use(self.bob, self.team, JOB_PERMS)
+        url = f'{self.executions_url}stop/'
+        with patch('ops.api.job.AsyncResult') as task, self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url, {'task_id': str(execution.id)}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        task.return_value.revoke.assert_called_once_with()
+        execution.refresh_from_db()
+        finished = execution.date_finished
+        self.assertIsNotNone(finished)
+        with patch.object(JobExecution, 'before_start') as before:
+            run_existing_execution(execution.id)
+            before.assert_not_called()
+        for status in ('canceled', 'success'):
+            callback = DefaultCallback()
+            callback.status = status
+            execution.set_result(callback)
+        execution.refresh_from_db()
+        self.assertTrue(execution.is_finished)
+        self.assertEqual(execution.status, 'failed')
+        self.assertIsNone(execution.date_start)
+        self.assertTrue(execution.summary['cancelled'])
+        self.assertEqual(execution.date_finished, finished)
+        self.assertEqual(execution.summary['error'], 'Job stop by "user cancel"')
+
+    def test_stopping_a_finished_run_is_a_noop(self) -> None:
+        from ops.ansible.callback import DefaultCallback
+
+        job = self.make_job(self.bob, self.team)
+        execution = job.create_execution(creator=self.bob)
+        callback = DefaultCallback()
+        callback.status = 'success'
+        execution.set_result(callback)
+        self.use(self.bob, self.team, JOB_PERMS)
+        with patch.object(JobExecution, 'stop') as stop:
+            response = self.client.post(
+                f'{self.executions_url}stop/', {'task_id': str(execution.id)}, format='json',
+            )
+            self.assertEqual(response.status_code, 200, response.data)
+            stop.assert_not_called()
+        execution.refresh_from_db()
+        self.assertTrue(execution.is_success)
+
+    def test_stopping_during_preparation_skips_the_runner_and_removes_inventory(self) -> None:
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import Mock
+
+        job = self.make_job(self.bob, self.team)
+        execution = job.create_execution(creator=self.bob)
+        runner = Mock()
+
+        def prepare() -> Mock:
+            inventory = Path(execution.inventory_path)
+            inventory.parent.mkdir(parents=True)
+            inventory.write_text('{}')
+            execution.stop()
+            execution.summary = {'excludes': {}}
+            execution._save_progress()
+            return runner
+
+        with TemporaryDirectory() as root, override_settings(ANSIBLE_DIR=root), \
+                patch.object(execution, 'before_start'), patch.object(execution, 'get_runner', side_effect=prepare), \
+                patch('assets.automations.base.manager.SSHTunnelManager'), patch('ops.models.job.TaskLogCallback'):
+            execution.start()
+            runner.run.assert_not_called()
+            self.assertFalse(Path(execution.inventory_path).exists())
+        execution.refresh_from_db()
+        self.assertTrue(execution.summary['cancelled'])
+        self.assertTrue(execution.is_finished)
+
+    def test_manual_delivery_can_only_claim_an_execution_once(self) -> None:
+        from ops.job_execution import run_existing_execution
+
+        job = self.make_job(self.bob, self.team)
+        execution = job.create_execution(creator=self.bob)
+        with patch.object(JobExecution, 'before_start', side_effect=RuntimeError('setup failed')) as before:
+            with patch.object(JobExecution, 'set_error'):
+                stale = JobExecution.objects.get(pk=execution.pk)
+                run_existing_execution(execution.id)
+                stale.start()
+                run_existing_execution(execution.id)
+            before.assert_called_once()
+
     def test_stopping_others_executions_needs_the_stop_role(self) -> None:
         job = self.make_job(self.bob, self.team)
         execution = job.create_execution(creator=self.bob)
@@ -422,3 +513,39 @@ class WorkspaceLifecycleTests(WorkspaceScopeTestCase):
 
     def test_team_workspace_type_constant(self) -> None:
         self.assertEqual(self.team.type, WorkspaceType.team)
+
+
+class ProjectCatalogTests(WorkspaceScopeTestCase):
+    url = '/api/v1/ops/projects/catalog/'
+
+    def test_mixed_page_permissions_and_lookup(self) -> None:
+        script = Script.objects.create(name='alpha', creator=self.bob, workspace=self.team, args='private')
+        project = Project.objects.create(name='beta', kind='script', creator=self.bob, workspace=self.team)
+        Project.objects.create(name='deploy', creator=self.bob, workspace=self.team)
+        Script.objects.create(name='mine', creator=self.alice)
+        self.use(self.bob, self.team)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        for perm, expected in [('ops.view_script', ['alpha']), ('ops.view_project', ['beta', 'deploy'])]:
+            self.use(self.bob, self.team, (perm,))
+            result = self.client.get(self.url, {'order': 'name'})
+            self.assertEqual(result.status_code, 200, result.data)
+            self.assertEqual([row['name'] for row in result.data['results']], expected)
+        self.use(self.bob, self.team, ('ops.view_script', 'ops.view_project'))
+        metadata = self.client.options(self.url)
+        self.assertEqual(metadata.status_code, 200)
+        self.assertIn('kind', metadata.data['actions']['GET'])
+        result = self.client.get(self.url, {'kind': 'script', 'limit': 1, 'offset': 1, 'order': 'name'})
+        self.assertEqual(result.data['count'], 2)
+        self.assertEqual(result.data['results'][0]['id'], str(project.pk))
+        row = self.client.get(self.url, {'id': 'script:' + str(script.pk)}).data['results'][0]
+        self.assertEqual(row['kind']['value'], 'script')
+        self.assertEqual(row['model'], 'script')
+        self.assertEqual(row['source_type']['value'], 'builtin')
+        self.assertNotIn('args', row)
+        self.assertEqual(self.client.get(self.url, {'search': 'bet'}).data['count'], 1)
+        self.assertEqual(self.client.get(self.url, {'name__icontains': 'ph'}).data['count'], 1)
+        self.assertEqual(self.client.get(self.url, {'kind__exact': 'playbook'}).data['count'], 1)
+        self.assertEqual(self.client.get(self.url, {'creator': str(self.alice.pk)}).data['count'], 0)
+        self.assertEqual(self.client.get(self.url, {'order': 'source_type'}).data['count'], 3)
+        self.assertEqual(self.client.get(self.url, {'id': 'script:bad-id'}).status_code, 400)
+        self.assertEqual(self.client.get(self.url, {'id': str(project.pk)}).data['count'], 1)

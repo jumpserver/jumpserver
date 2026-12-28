@@ -1,4 +1,4 @@
-"""Entry playbooks and the layout of playbook projects.
+"""Entry files and the layout of Playbook and script projects.
 
 A project may hold several playbooks at its top level; a job names the one it runs
 (`Job.playbook_entry`). An empty entry keeps the historical behaviour: the first of
@@ -146,3 +146,69 @@ def project_layout(work_dir: str, blocked_names) -> dict:
                 if name in dirs:
                     dirs.remove(name)
     return {'directories': directories, 'excluded': sorted(blocked)}
+
+
+SCRIPT_MODULES = {'.sh': 'shell', '.bash': 'shell', '.py': 'python', '.ps1': 'win_shell'}
+SCRIPT_NAMES = tuple('main' + ext for ext in SCRIPT_MODULES)
+MAX_SCRIPT_SIZE = 65536
+
+
+def script_module(name: str) -> str:
+    return SCRIPT_MODULES.get(os.path.splitext(name)[1].lower(), '')
+
+
+def check_script_name(name: str) -> str:
+    parts = name.split('/')
+    if (parts[0] == 'root' or len(name) > MAX_ENTRY_LENGTH or not script_module(name)
+            or any(not ENTRY_NAME_PATTERN.fullmatch(part) for part in parts)):
+        raise PlaybookEntryError(_('Invalid script entry file: {}').format(name))
+    return name
+
+
+def read_script(work_dir: str, entry: str) -> str:
+    """Use only the selected text file, never a checkout path as a shell command."""
+    path = work_dir
+    for part in check_script_name(entry).split('/'):
+        path = os.path.join(path, part)
+        if os.path.islink(path):
+            raise PlaybookEntryError(_('Invalid file path'))
+    if not os.path.isfile(path):
+        raise PlaybookEntryError(_('Script entry file not found: {}').format(entry))
+    try:
+        with open(path, encoding='utf-8-sig') as stream:
+            text = stream.read(MAX_SCRIPT_SIZE + 1)
+    except (OSError, UnicodeError) as exc:
+        raise PlaybookEntryError(_('Cannot read script entry: {}').format(entry)) from exc
+    if len(text) > MAX_SCRIPT_SIZE or '\x00' in text or not text.strip():
+        raise PlaybookEntryError(_('Invalid script content: {}').format(entry))
+    return text
+
+
+def project_entries(work_dir: str, kind: str, configured: str = '') -> tuple[str, list[dict]]:
+    """A missing explicit default must never silently select a different program."""
+    if kind == 'script':
+        entries: list[dict] = []
+        for root, dirs, files in os.walk(work_dir):
+            dirs[:] = [d for d in dirs if ENTRY_NAME_PATTERN.fullmatch(d) and not os.path.islink(os.path.join(root, d))]
+            for name in files:
+                path = os.path.join(root, name)
+                relative = os.path.relpath(path, work_dir)
+                if not script_module(name) or os.path.islink(path) or not os.path.isfile(path):
+                    continue
+                try:
+                    check_script_name(relative)
+                except PlaybookEntryError:
+                    continue
+                entries.append({'name': relative, 'module': script_module(name)})
+        entries.sort(key=lambda item: item['name'])
+        names = {item['name'] for item in entries}
+        default = next((name for name in SCRIPT_NAMES if name in names), '')
+    else:
+        entries = list_entries(work_dir)
+        default = default_entry(work_dir)
+    if not default and len(entries) == 1:
+        default = entries[0]['name']
+    default = configured or default
+    for item in entries:
+        item['is_default'] = item['name'] == default
+    return default, entries

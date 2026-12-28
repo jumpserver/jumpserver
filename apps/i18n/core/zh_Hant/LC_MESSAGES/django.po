@@ -11719,15 +11719,9 @@ msgstr "版本控制地址"
 msgid "Variable name"
 msgstr "變數名"
 
-#: ops/models/variable.py:12 ops/serializers/variable.py:23
-msgid ""
-"The variable name used in the script will have a fixed prefix jms_ added to "
-"the input variable name. For example, if the input variable name is name, "
-"the resulting environment variable will be jms_name, and it can be "
-"referenced in the script using {{ jms_name }}"
-msgstr ""
-"在腳本中使用的變數名稱，固定前綴為 jms_ + 輸入的變數名，例如變數名為 name，則"
-"最終生成的環境變數為 jms_name。在腳本中引用時使用 {{ jms_name }}。"
+#: ops/models/variable.py:13
+msgid "Use {{ region }} or {{ jms_region }} in scripts and {{ jms_region }} in playbooks. Shell scripts can read target environment variables such as $HOME and $HTTP_PROXY."
+msgstr "指令碼中可用 {{ region }} 或 {{ jms_region }}，Playbook 中用 {{ jms_region }}。Shell 指令碼可直接讀取目標主機的環境變數，例如 $HOME 和 $HTTP_PROXY。"
 
 #: ops/models/variable.py:16 ops/serializers/variable.py:32
 msgid "Default Value"
@@ -24980,3 +24974,127 @@ msgstr "清單憑據"
 #: ops/credentials.py
 msgid "Select credentials from the chosen inventory revision"
 msgstr "請從所選清單版本中選擇憑據"
+
+#: ops/targets.py
+#, python-brace-format
+msgid "Required assets unavailable. Execution blocked. {assets}"
+msgstr "以下必要資產無法使用，已阻止執行。{assets}"
+
+#: ops/models/job.py
+msgid "Parameter sources"
+msgstr "參數來源"
+
+#: ops/serializers/variable.py
+msgid "Leave empty to use the bound variable"
+msgstr "留空則使用已綁定的變數"
+
+#: ops/job_inputs.py
+msgid "Invalid input type"
+msgstr "參數用途或類型無效"
+
+#: ops/job_inputs.py
+msgid "Invalid input mapping"
+msgstr "參數來源設定無效"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: invalid input mapping"
+msgstr "{name} 的參數來源設定無效"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: select a bound credential of the requested type"
+msgstr "請為 {name} 選擇符合類型的已綁定憑證"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: select an available variable"
+msgstr "請為 {name} 選擇可用變數"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: enter a non-secret value"
+msgstr "請為 {name} 輸入非敏感值"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: scheduled jobs cannot prompt at run time"
+msgstr "定時任務無法在執行時填寫 {name}，請預先設定"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "Unknown parameters: {names}"
+msgstr "存在未宣告的參數 {names}"
+
+#: ops/parameters.py
+#, python-brace-format
+msgid "{name} is bound by the job"
+msgstr "{name} 已在作業中綁定，執行時無法修改"
+
+#: ops/ansible/target_environment.py
+msgid "This module does not support target environment variables"
+msgstr "此模組不支援目標端環境變數"
+
+#: ops/ansible/target_environment.py
+msgid "Cannot apply the environment to this playbook import"
+msgstr "此 Playbook 匯入無法套用環境變數"
+
+#: ops/ansible/target_environment.py
+msgid "Expected a list of plays"
+msgstr "Playbook 頂層應為 Play 清單"
+
+#: ops/models/credential.py
+msgid "Username and password"
+msgstr "使用者名稱與密碼"
+
+#: ops/playbook_entry.py
+msgid "Invalid script entry file: {}"
+msgstr "指令碼入口檔案無效：{}"
+
+#: ops/playbook_entry.py
+msgid "Script entry file not found: {}"
+msgstr "找不到指令碼入口檔案：{}"
+
+#: ops/playbook_entry.py
+msgid "Cannot read script entry: {}"
+msgstr "無法讀取指令碼入口檔案：{}"
+
+#: ops/playbook_entry.py
+msgid "Invalid script content: {}"
+msgstr "指令碼 {} 內容為空、含有空字元或超過 65536 個字元"
+
+#: ops/models/project.py
+msgid "Choose an entry file"
+msgstr "請選擇入口檔案"
+
+#: ops/serializers/project.py
+msgid "Script content"
+msgstr "指令碼內容"
+
+#: ops/serializers/project.py
+msgid "Only for new built-in scripts"
+msgstr "僅在建立內建指令碼專案時可以填寫指令碼內容"
+
+#: ops/serializers/project.py
+msgid "The project type cannot change"
+msgstr "專案建立後無法修改類型"
+
+#: ops/serializers/project.py
+msgid "Entry file not found: {}"
+msgstr "找不到入口檔案：{}"
+
+#: ops/serializers/job.py
+msgid "The project does not match the job type"
+msgstr "專案與作業類型不符"
+
+#: ops/serializers/job.py
+msgid "Invalid script module"
+msgstr "請選擇指令碼支援的執行方式"
+
+#: ops/git_sync.py
+msgid "The repository has no script entry"
+msgstr "儲存庫中沒有可用的指令碼入口檔案"
+
+#: ops/revisions.py
+msgid "Choose an existing entry file"
+msgstr "請選擇現有的入口檔案"

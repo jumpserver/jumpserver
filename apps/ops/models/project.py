@@ -30,6 +30,10 @@ class Project(WorkspaceResource, JMSBaseModel):
 
     id = models.UUIDField(default=uuid.uuid4, primary_key=True)
     name = models.CharField(max_length=128, verbose_name=_('Name'), null=True)
+    KIND_CHOICES = [('playbook', _('Playbook')), ('script', _('Script'))]
+    kind = models.CharField(max_length=16, choices=KIND_CHOICES,
+                            default='playbook', verbose_name=_('Type'))
+    default_entry = models.CharField(max_length=128, default='', blank=True, verbose_name=_('Default entry'))
     path = PrivateFileField(upload_to='playbooks/')
     creator = models.ForeignKey('users.User', verbose_name=_("Creator"), on_delete=models.SET_NULL, null=True)
     comment = models.CharField(max_length=1024, default='', verbose_name=_('Comment'), null=True, blank=True)
@@ -105,20 +109,33 @@ class Project(WorkspaceResource, JMSBaseModel):
 
     @property
     def entry(self) -> str:
-        work_dir = self.work_dir
-        for f in os.listdir(work_dir):
-            if f in self.entry_filenames:
-                return os.path.join(work_dir, f)
-        raise PlaybookNoValidEntry
+        from ops.playbook_entry import PlaybookEntryError
+        try:
+            return os.path.join(self.work_dir, self.resolve_entry())
+        except PlaybookEntryError as exc:
+            raise PlaybookNoValidEntry from exc
 
     def resolve_entry(self, entry: str = '') -> str:
         """The entry file a run uses, relative to the project; see ops.playbook_entry."""
-        from ops.playbook_entry import resolve_entry
-        return resolve_entry(self.work_dir, entry)
+        from ops.playbook_entry import PlaybookEntryError, check_script_name, project_entries, resolve_entry
+        selected = entry or self.default_entry
+        if not selected:
+            selected, _entries = project_entries(self.work_dir, self.kind)
+        if self.kind == 'script':
+            if not selected:
+                raise PlaybookEntryError(_('Choose an entry file'))
+            return check_script_name(selected)
+        return resolve_entry(self.work_dir, '' if selected == 'main' else selected)
 
     @property
     def is_git(self) -> bool:
         return self.source_type == ProjectSourceType.git
+
+    @property
+    def manifest(self) -> dict | None:
+        if self.is_git and self.latest_revision:
+            return self.latest_revision.content.get('manifest')
+        return None
 
     @property
     def draft_dir(self) -> str:

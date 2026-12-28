@@ -60,7 +60,7 @@ class CredentialSerializer(UsedByMixin, WorkspaceResourceSerializerMixin, Common
         model = Credential
         read_only_fields = ['id', 'created_by', 'date_created', 'date_updated', 'used_by']
         fields = read_only_fields + [
-            'name', 'kind', 'inputs', 'clear_inputs', 'injectors', 'comment', 'creator', 'workspace_id',
+            'name', 'group', 'kind', 'inputs', 'clear_inputs', 'injectors', 'comment', 'creator', 'workspace_id',
         ]
 
     def validate(self, attrs: dict) -> dict:
@@ -112,7 +112,7 @@ class VariableSetSerializer(UsedByMixin, WorkspaceResourceSerializerMixin, Commo
     class Meta:
         model = VariableSet
         read_only_fields = ['id', 'created_by', 'date_created', 'date_updated', 'used_by']
-        fields = read_only_fields + ['name', 'variables', 'comment', 'creator', 'workspace_id']
+        fields = read_only_fields + ['name', 'group', 'variables', 'comment', 'creator', 'workspace_id']
 
     def validate(self, attrs: dict) -> dict:
         attrs = super().validate(attrs)

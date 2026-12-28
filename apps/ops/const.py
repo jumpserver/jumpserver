@@ -137,6 +137,7 @@ class JobTrigger(models.TextChoices):
 
 
 class JobHostStatus(models.TextChoices):
+    timeout = 'timeout', _('Timeout')
     ok = 'ok', _('OK')
     changed = 'changed', _('Changed')
     failed = 'failed', _('Failed')

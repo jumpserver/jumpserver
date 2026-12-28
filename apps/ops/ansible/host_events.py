@@ -17,7 +17,7 @@ TRUNCATED_MARK = '\n… (truncated, see the full log)'
 
 STAT_KEYS = ('ok', 'changed', 'failures', 'dark', 'skipped', 'rescued', 'ignored')
 # Host statuses, most severe first.
-HOST_STATUSES = ('unreachable', 'failed', 'changed', 'ok', 'skipped')
+HOST_STATUSES = ('unreachable', 'failed', 'timeout', 'changed', 'ok', 'skipped')
 FAILED_TASK_STATUSES = ('failed', 'unreachable')
 
 

@@ -18,7 +18,7 @@ from common.utils.timezone import local_now
 logger = get_logger(__name__)
 
 
-def create_or_update_celery_periodic_tasks(tasks):
+def create_or_update_celery_periodic_tasks(tasks: dict) -> tuple[PeriodicTask, bool] | None:
     """
     :param tasks: {
         'add-every-monday-morning': {
@@ -83,7 +83,7 @@ def create_or_update_celery_periodic_tasks(tasks):
             ), {'name': name})
             return
 
-        defaults = dict(
+        defaults: dict[str, object] = dict(
             interval=interval,
             crontab=crontab,
             name=name,
@@ -91,8 +91,13 @@ def create_or_update_celery_periodic_tasks(tasks):
             args=json.dumps(detail.get('args', [])),
             kwargs=json.dumps(detail.get('kwargs', {})),
             description=detail.get('description') or '',
-            last_run_at=last_run_at,
         )
+        # Keep Beat's cursor on ordinary edits. Reset it only for a new,
+        # re-enabled or rescheduled task.
+        if not PeriodicTask.objects.filter(
+            name=name, enabled=True, interval=interval, crontab=crontab,
+        ).exists():
+            defaults['last_run_at'] = last_run_at
         enabled = detail.get('enabled')
         if enabled is not None:
             defaults["enabled"] = enabled

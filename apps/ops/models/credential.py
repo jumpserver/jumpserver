@@ -16,6 +16,8 @@ __all__ = ['Credential', 'CredentialKind', 'VariableSet', 'JobTemplateVariableSe
 
 
 class CredentialKind(models.TextChoices):
+    username_password = 'username_password', _('Username and password')
+    ssh_key = 'ssh_key', _('SSH private key')
     git = 'git', _('Git')
     http_token = 'http_token', _('HTTP token')
     vault = 'vault', _('Ansible Vault')
@@ -26,6 +28,7 @@ class Credential(JMSBaseModel):
     # The operate log diffs a fingerprint of these and shows ****** instead.
     _OPERATE_LOG_SECRET_FIELDS = ('inputs',)
     name = models.CharField(max_length=128, verbose_name=_('Name'))
+    group = models.CharField(max_length=128, blank=True, default='', verbose_name=_('Group'))
     kind = models.CharField(max_length=32, choices=CredentialKind.choices, verbose_name=_('Kind'))
     # Every input, secret or not, is encrypted; see ops.credentials for the fields of each kind.
     inputs = EncryptJsonDictTextField(default=dict, blank=True, verbose_name=_('Inputs'))
@@ -52,6 +55,7 @@ class Credential(JMSBaseModel):
 class VariableSet(JMSBaseModel):
     _OPERATE_LOG_SECRET_FIELDS = ('secret_values',)
     name = models.CharField(max_length=128, verbose_name=_('Name'))
+    group = models.CharField(max_length=128, blank=True, default='', verbose_name=_('Group'))
     # Ordered [{'name', 'value', 'secret'}]; secret items keep '' here and their value in `secret_values`.
     variables = models.JSONField(default=list, blank=True, verbose_name=_('Variables'))
     secret_values = EncryptJsonDictTextField(default=dict, blank=True, verbose_name=_('Secret values'))
