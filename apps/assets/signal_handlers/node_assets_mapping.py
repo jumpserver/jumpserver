@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 #
 
+from collections.abc import Iterable
 from typing import Any
 
+from django.db import transaction
 from django.db.models.signals import (
     post_save, post_delete, m2m_changed
 )
@@ -37,16 +39,28 @@ def expire_node_assets_mapping(org_ids=()):
 
 
 @receiver(post_save, sender=Node)
-def on_node_post_create(sender, instance, created, update_fields, **kwargs):
+def on_node_post_create(
+    sender: type, instance: Node, created: bool,
+    update_fields: Iterable[str] | None, using: str | None = None, **kwargs: Any,
+) -> None:
     if created:
         need_expire = True
     elif update_fields and 'key' in update_fields:
+        need_expire = True
+    elif getattr(instance, '_key_changed', False):
+        # Node.save() records key changes for full saves such as node moves.
         need_expire = True
     else:
         need_expire = False
 
     if need_expire:
-        expire_node_assets_mapping.delay(org_ids=(instance.org_id,))
+        org_id = instance.org_id
+        # Expire after commit so other processes cannot reload the mapping
+        # before the moved keys are visible in the database.
+        transaction.on_commit(
+            lambda: expire_node_assets_mapping.delay(org_ids=(org_id,)),
+            using=using,
+        )
 
 
 @receiver(post_delete, sender=Node)
