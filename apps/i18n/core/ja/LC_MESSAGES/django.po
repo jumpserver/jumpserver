@@ -5674,6 +5674,12 @@ msgstr ""
 "SSH ホストキーの検証に失敗しました。アセットのホストキーが意図どおり変更され"
 "たか確認してください"
 
+#: assets/automations/base/manager.py:885
+msgid ""
+"TLS certificate verification failed. Check the CA certificate, server "
+"certificate chain, and hostname."
+msgstr "TLS 証明書の検証に失敗しました。CA 証明書、サーバーの証明書チェーン、ホスト名を確認してください。"
+
 #: assets/automations/base/manager.py:815
 msgid "Connection timed out; check the network, port, or gateway"
 msgstr ""

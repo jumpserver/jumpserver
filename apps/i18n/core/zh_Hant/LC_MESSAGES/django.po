@@ -130,7 +130,7 @@ msgstr "不支援該用戶端協議或設定格式。"
 
 #: accounts/api/account/personal.py:94
 msgid "Inactive personal credentials cannot be tested"
-msgstr "無法測試未啓用的個人憑據"
+msgstr "無法測試未啟用的個人憑據"
 
 #: accounts/api/account/template.py:20 assets/api/asset/asset.py:93
 #: assets/serializers/asset/common.py:183 assets/serializers/platform.py:268
@@ -762,7 +762,7 @@ msgstr "SSH 證書"
 #: authentication/models/access_key.py:45 authentication/notifications.py:17
 #: authentication/notifications.py:141
 msgid "Access key"
-msgstr "訪問密鑰"
+msgstr "存取金鑰"
 
 #: accounts/const/account.py:10 authentication/backends/passkey/models.py:16
 #: authentication/models/sso_token.py:14
@@ -3009,7 +3009,7 @@ msgstr "無效使用者"
 
 #: accounts/personal_credentials.py:209
 msgid "Asset is inactive"
-msgstr "資產未啓用"
+msgstr "資產未啟用"
 
 #: accounts/personal_credentials.py:212
 msgid "Protocol is not supported for personal credentials"
@@ -3164,11 +3164,11 @@ msgstr "關閉"
 
 #: accounts/risk_handlers.py:21
 msgid "Disable remote"
-msgstr "禁用遠程"
+msgstr "禁用遠端"
 
 #: accounts/risk_handlers.py:22 accounts/risk_handlers.py:24
 msgid "Delete remote"
-msgstr "刪除遠程"
+msgstr "刪除遠端"
 
 #: accounts/risk_handlers.py:23
 msgid "Delete account"
@@ -4479,7 +4479,7 @@ msgstr "URL 中不能包含片段。"
 
 #: accounts/webhooks.py:86
 msgid "URL port must be between 1 and 65535."
-msgstr "URL 端口必須介於 1 到 65535 之間。"
+msgstr "URL 連接埠必須介於 1 到 65535 之間。"
 
 #: accounts/webhooks.py:95
 msgid "URL resolves to a forbidden address."
@@ -5100,7 +5100,7 @@ msgstr "請至少選擇一名通知接收人。"
 #: acls/serializers/login_asset_acl.py:159
 #: xpack/plugins/facelive/context.py:146
 msgid "Face recognition is disabled"
-msgstr "人臉識別未啓用"
+msgstr "人臉識別未啟用"
 
 #: acls/serializers/login_asset_acl.py:161
 msgid "Secret rotation after session end is disabled"
@@ -5597,6 +5597,12 @@ msgid ""
 "expected"
 msgstr "SSH 主機金鑰驗證失敗，請確認資產主機金鑰是否發生了預期變更"
 
+#: assets/automations/base/manager.py:885
+msgid ""
+"TLS certificate verification failed. Check the CA certificate, server "
+"certificate chain, and hostname."
+msgstr "TLS 憑證驗證失敗，請檢查 CA 憑證、伺服器憑證鏈和主機名稱"
+
 #: assets/automations/base/manager.py:815
 msgid "Connection timed out; check the network, port, or gateway"
 msgstr "連線逾時，請檢查網路、連接埠或閘道"
@@ -6085,7 +6091,7 @@ msgid ""
 "via TLS.<br>NLA<br>This mode uses TLS encryption and requires the username "
 "and password to be given in advance"
 msgstr ""
-"連接的安全層：<br>Any<br>根據客戶端和伺服器支援的安全協議自動選擇安全模式"
+"連接的安全層：<br>Any<br>根據用戶端和伺服器支援的安全協議自動選擇安全模式"
 "<br>RDP<br>傳統的 RDP 加密模式。通常僅用於較舊的 Windows 伺服器或需要標準 "
 "Windows 登入螢幕的情況<br>TLS<br>通過 TLS 實現的 RDP 認證和加密<br>NLA<br>此"
 "模式使用 TLS 加密，並要求提前提供使用者名稱和密碼<br>"
@@ -6116,11 +6122,11 @@ msgstr "請輸入有效的 RDS 負載平衡資訊，例如 tsv://MS Terminal Ser
 
 #: assets/const/protocol.py:125
 msgid "Local VNC port"
-msgstr "本機 VNC 端口"
+msgstr "本機 VNC 連接埠"
 
 #: assets/const/protocol.py:126
 msgid "VNC port on the JumpVNC agent loopback address."
-msgstr "JumpVNC Agent 本機迴環地址監聽的 VNC 端口。"
+msgstr "JumpVNC Agent 本機迴環地址監聽的 VNC 連接埠。"
 
 #: assets/const/protocol.py:137
 msgid "Username prompt"
@@ -6782,7 +6788,7 @@ msgstr "資產中批次更新平台，不符合平台類型跳過的資產"
 #: assets/serializers/asset/common.py:49 assets/serializers/platform.py:106
 #: assets/serializers/platform.py:109
 msgid "Port must be between 1 and 65535."
-msgstr "端口號必須在 1 到 65535 之間。"
+msgstr "連接埠必須在 1 到 65535 之間。"
 
 #: assets/serializers/asset/common.py:54 assets/serializers/platform.py:215
 msgid "Protocols, format is [\"protocol/port\"]"
@@ -6844,7 +6850,7 @@ msgstr "使用 ClickHouse HTTP 時必須啟用 ClickHouse Native 協議。"
 
 #: assets/serializers/asset/common.py:394
 msgid "Only one ClickHouse HTTP port is allowed."
-msgstr "僅允許設定一個 ClickHouse HTTP 端口。"
+msgstr "僅允許設定一個 ClickHouse HTTP 連接埠。"
 
 #: assets/serializers/asset/common.py:400
 msgid "Protocol is required: {}"
@@ -7088,7 +7094,7 @@ msgstr "埠來自地址"
 
 #: assets/serializers/platform.py:111
 msgid "Configure the ClickHouse HTTP port on the asset."
-msgstr "請在資產上設定 ClickHouse HTTP 端口。"
+msgstr "請在資產上設定 ClickHouse HTTP 連接埠。"
 
 #: assets/serializers/platform.py:119
 msgid "Invalid choice."
@@ -8108,7 +8114,7 @@ msgstr "模板無效"
 
 #: authentication/api/access_key.py:39
 msgid "Access keys can be created at most 10"
-msgstr "最多可以建立10個訪問金鑰"
+msgstr "最多可以建立 10 個存取金鑰"
 
 #: authentication/api/agent_client_user.py:29
 msgid "Agent MCP client"
@@ -8275,7 +8281,7 @@ msgstr "連接權限已失效"
 
 #: authentication/api/rdp_login.py:51
 msgid "An enabled Applet connection is required"
-msgstr "需要已啓用的遠程應用連接"
+msgstr "需要已啟用的遠程應用連接"
 
 #: authentication/api/rdp_login.py:57
 msgid "A Tinker component must be bound to this host"
@@ -8357,7 +8363,7 @@ msgstr "令牌無效。"
 
 #: authentication/backends/drf.py:103
 msgid "User is inactive or expired."
-msgstr "使用者未啓用或已過期。"
+msgstr "使用者未啟用或已過期。"
 
 #: authentication/backends/ldap.py:200
 msgid "failed to map the username to a DN."
@@ -9295,7 +9301,7 @@ msgstr "虛擬應用提供者需要支援 SSH 的主機"
 
 #: authentication/serializers/connect_token_secret.py:301
 msgid "Virtual app provider requires an active SSH account"
-msgstr "虛擬應用提供者需要已啓用的 SSH 帳號"
+msgstr "虛擬應用提供者需要已啟用的 SSH 帳號"
 
 #: authentication/serializers/connection_token.py:38
 msgid "This field cannot be submitted."
@@ -9976,7 +9982,7 @@ msgstr "人臉識別失敗"
 
 #: authentication/templates/authentication/face_capture.html:68
 msgid "Failed to start face recognition"
-msgstr "啓動人臉識別失敗"
+msgstr "啟動人臉識別失敗"
 
 #: authentication/templates/authentication/face_capture.html:65
 msgid "Face the camera and make sure your face is clearly visible."
@@ -10368,7 +10374,7 @@ msgstr "只有 Kael 終端服務帳號可以訪問執行時儲存。"
 
 #: chat_ai/api/runtime_store.py:137
 msgid "Invalid runtime store access key."
-msgstr "無效的執行時儲存訪問密鑰。"
+msgstr "執行時儲存的存取金鑰無效。"
 
 #: chat_ai/api/runtime_store.py:214
 msgid "Invalid runtime store commit integrity."
@@ -10626,7 +10632,7 @@ msgstr "編碼資料為 text"
 
 #: common/db/fields.py:191
 msgid "Encrypt field using Secret Key"
-msgstr "加密的欄位"
+msgstr "以 Secret Key 加密的欄位"
 
 #: common/db/fields.py:416
 msgid "Unsupported filter model."
@@ -12517,7 +12523,7 @@ msgstr "傳送資產授權即將到期通知"
 msgid ""
 "Check due asset permission expiration-soon notices every minute and enqueue "
 "notifications"
-msgstr "每分鐘檢查需要傳送的資產授權到期提醒，並將通知加入隊列"
+msgstr "每分鐘檢查需要傳送的資產授權到期提醒，並將通知加入佇列"
 
 #: perms/tasks.py:173 tickets/plugins/file_transfer/execution.py:214
 #: tickets/tasks.py:33 tickets/tasks.py:59
@@ -13541,7 +13547,7 @@ msgstr "當前資產總數"
 
 #: reports/services/audit_data.py:651
 msgid "Currently Enabled Assets"
-msgstr "當前啓用資產"
+msgstr "目前啟用資產"
 
 #: reports/services/audit_data.py:652
 msgid "Assets with Latest Check Successful"
@@ -13580,7 +13586,7 @@ msgstr "個"
 
 #: reports/services/audit_data.py:683
 msgid "Currently Enabled Accounts"
-msgstr "當前啓用帳號"
+msgstr "目前啟用帳號"
 
 #: reports/services/audit_data.py:684
 msgid "Managed Accounts with Latest Check Successful"
@@ -15135,19 +15141,19 @@ msgstr "手機"
 
 #: settings/serializers/auth/sms.py:55
 msgid "Access Key ID"
-msgstr "訪問密鑰 ID"
+msgstr "存取金鑰 ID"
 
 #: settings/serializers/auth/sms.py:57
 msgid "Access Key Secret"
-msgstr "訪問密鑰密文"
+msgstr "存取金鑰密文"
 
 #: settings/serializers/auth/sms.py:64
 msgid "Secret ID"
-msgstr "密鑰 ID"
+msgstr "金鑰 ID"
 
 #: settings/serializers/auth/sms.py:65
 msgid "Secret Key"
-msgstr "密鑰"
+msgstr "金鑰"
 
 #: settings/serializers/auth/sms.py:66
 msgid "SDK APP ID"
@@ -15527,12 +15533,12 @@ msgstr "地域"
 
 #: settings/serializers/feature.py:320 terminal/serializers/storage.py:33
 msgid "Access key ID"
-msgstr "訪問密鑰 ID（AK）"
+msgstr "存取金鑰 ID（AK）"
 
 #: settings/serializers/feature.py:324 terminal/serializers/storage.py:37
 #: xpack/plugins/cloud/serializers/account_attrs.py:35
 msgid "Access key secret"
-msgstr "訪問密鑰密文（SK）"
+msgstr "存取金鑰密文（SK）"
 
 #: settings/serializers/feature.py:336
 msgid "Unknown field"
@@ -16416,8 +16422,8 @@ msgid ""
 "endpoint<br/>If enabled, the Luna page will display the DB client launch "
 "method when connecting to assets"
 msgstr ""
-"* 您可以在服務端點中單獨配置服務地址和端口<br/>如果啟用，Luna 介面將在連接資"
-"產時顯示 DB 客戶端啟動方法"
+"* 您可以在服務端點中單獨配置服務地址和連接埠<br/>如果啟用，Luna 介面將在連接資"
+"產時顯示 DB 用戶端啟動方法"
 
 #: settings/serializers/terminal.py:63
 msgid ""
@@ -16425,20 +16431,20 @@ msgid ""
 "endpoint<br/>If enabled, the Luna page will display the download rdp file "
 "button and RDP Client launch method when connecting to assets"
 msgstr ""
-"* 您可以在服務端點中單獨配置服務地址和端口<br/>如果啟用，Luna 介面將在連接資"
-"產時顯示下載 rdp 文件按鈕和 RDP 客戶端啟動方法"
+"* 您可以在服務端點中單獨配置服務地址和連接埠<br/>如果啟用，Luna 介面將在連接資"
+"產時顯示下載 rdp 文件按鈕和 RDP 用戶端啟動方法"
 
 #: settings/serializers/terminal.py:70
 msgid "Client connection"
-msgstr "客戶端連接"
+msgstr "用戶端連接"
 
 #: settings/serializers/terminal.py:72
 msgid ""
 "* Allow connecting to the KoKo component via SSH client<br/>If enabled, the "
 "Luna page will display the SSH client launch method when connecting to assets"
 msgstr ""
-"* 允許透過 SSH 客戶端連接到 KoKo 元件<br/>如果啟用，則在連接到資產時，Luna 介"
-"面將顯示 SSH 客戶端啟動方法"
+"* 允許透過 SSH 用戶端連接到 KoKo 元件<br/>如果啟用，則在連接到資產時，Luna 介"
+"面將顯示 SSH 用戶端啟動方法"
 
 #: settings/serializers/tool.py:10
 msgid "Tool"
@@ -17099,7 +17105,7 @@ msgstr "應用主機的終端必須為 Tinker"
 
 #: terminal/automations/deploy_applet_host/__init__.py:122
 msgid "Tinker component has no active access key"
-msgstr "Tinker 組件沒有已啓用的訪問密鑰"
+msgstr "Tinker 組件沒有已啟用的存取金鑰"
 
 #: terminal/automations/deploy_applet_host/__init__.py:140
 #: terminal/automations/deploy_applet_host/__init__.py:158
@@ -17140,7 +17146,7 @@ msgstr "資料庫用戶端"
 
 #: terminal/connect_methods.py:38
 msgid "Remote Desktop"
-msgstr "遠程桌面用戶端"
+msgstr "遠端桌面用戶端"
 
 #: terminal/connect_methods.py:39
 msgid "RDP Guide"
@@ -17148,7 +17154,7 @@ msgstr "RDP 連接嚮導"
 
 #: terminal/connect_methods.py:42
 msgid "VNC Client"
-msgstr "VNC 客戶端"
+msgstr "VNC 用戶端"
 
 #: terminal/connect_methods.py:43
 msgid "VNC Guide"
@@ -17537,7 +17543,7 @@ msgstr "Magnus 連接埠"
 
 #: terminal/models/component/endpoint.py:22
 msgid "VNC port"
-msgstr "VNC 端口"
+msgstr "VNC 連接埠"
 
 #: terminal/models/component/endpoint.py:30
 #: terminal/models/component/endpoint.py:120
@@ -17737,13 +17743,13 @@ msgstr "部署應用提供者需要 Linux 主機"
 
 #: terminal/models/virtualapp/provider.py:114
 msgid "A valid SSH port different from the Panda API port is required"
-msgstr "必須設定有效的 SSH 端口，且不能與 Panda API 端口相同"
+msgstr "必須設定有效的 SSH 連接埠，且不能與 Panda API 連接埠相同"
 
 #: terminal/models/virtualapp/provider.py:117
 msgid ""
 "An active root or privileged SSH account with a password or private key is "
 "required"
-msgstr "需要已啓用且配置了密碼或私鑰的 root 或特權 SSH 帳號"
+msgstr "需要已啟用且配置了密碼或私鑰的 root 或特權 SSH 帳號"
 
 #: terminal/models/virtualapp/provider.py:120
 msgid ""
@@ -17763,7 +17769,7 @@ msgstr "請選擇已載入到應用提供者上的 Panda 鏡像，或準備 Inst
 
 #: terminal/models/virtualapp/provider.py:135
 msgid "Container port range must not include the SSH port"
-msgstr "容器端口範圍不能包含 SSH 端口"
+msgstr "容器連接埠範圍不能包含 SSH 連接埠"
 
 #: terminal/models/virtualapp/provider.py:157
 #: terminal/models/virtualapp/virtualapp.py:179
@@ -18123,7 +18129,7 @@ msgstr "請輸入有效的 Docker 鏡像引用"
 
 #: terminal/serializers/virtualapp_provider.py:79
 msgid "Use a port range between 1 and 65535, excluding the Panda API port 9001"
-msgstr "請使用 1 到 65535 之間的端口範圍，且不能包含 Panda API 端口 9001"
+msgstr "請使用 1 到 65535 之間的連接埠範圍，且不能包含 Panda API 連接埠 9001"
 
 #: terminal/serializers/virtualapp_provider.py:125
 msgid "Deployment"
@@ -22299,7 +22305,7 @@ msgstr "華東-宿遷"
 #: xpack/plugins/cloud/providers/lan.py:80
 #, python-format
 msgid "Port \"%(port)s\" of instance IP \"%(ip)s\" is not reachable"
-msgstr "實例 IP %(ip)s 的端口%(port)s 無法訪問"
+msgstr "實例 IP %(ip)s 的連接埠 %(port)s 無法連線"
 
 #: xpack/plugins/cloud/providers/scp.py:111
 msgid "Empty"
@@ -22348,7 +22354,7 @@ msgstr "區域必須為 JSON 物件。"
 
 #: xpack/plugins/cloud/serializers/account_attrs.py:32
 msgid "Access key id"
-msgstr "訪問密鑰 ID"
+msgstr "存取金鑰 ID"
 
 #: xpack/plugins/cloud/serializers/account_attrs.py:40
 msgid "Sync cloud tags"
@@ -22613,23 +22619,23 @@ msgstr "OpenCV 圖像必須為 BGR 格式"
 
 #: xpack/plugins/facelive/backend.py:74 xpack/plugins/facelive/backend.py:111
 msgid "Camera frame resolution is too low"
-msgstr "攝像頭畫面解析度過低"
+msgstr "攝影機畫面解析度過低"
 
 #: xpack/plugins/facelive/backend.py:97 xpack/plugins/facelive/backend.py:104
 msgid "Invalid camera frame"
-msgstr "無效的攝像頭畫面"
+msgstr "無效的攝影機畫面"
 
 #: xpack/plugins/facelive/backend.py:100
 msgid "Camera frame is empty or too large"
-msgstr "攝像頭畫面為空或過大"
+msgstr "攝影機畫面為空或過大"
 
 #: xpack/plugins/facelive/backend.py:106
 msgid "Camera frame is too large"
-msgstr "攝像頭畫面過大"
+msgstr "攝影機畫面過大"
 
 #: xpack/plugins/facelive/backend.py:109
 msgid "Unable to decode camera frame"
-msgstr "無法解碼攝像頭畫面"
+msgstr "無法解碼攝影機畫面"
 
 #: xpack/plugins/facelive/backend.py:183
 msgid "Multiple similar faces detected; keep only one person in view"
@@ -22658,7 +22664,7 @@ msgstr "請張嘴後閉嘴"
 
 #: xpack/plugins/facelive/challenge.py:65
 msgid "Look straight at the camera"
-msgstr "請正視攝像頭"
+msgstr "請正視攝影機"
 
 #: xpack/plugins/facelive/codec.py:31
 msgid "Face vector is invalid"
@@ -22698,7 +22704,7 @@ msgstr "不支援此訊息類型"
 
 #: xpack/plugins/facelive/consumer.py:76
 msgid "Camera frame is missing"
-msgstr "缺少攝像頭畫面"
+msgstr "缺少攝影機畫面"
 
 #: xpack/plugins/facelive/consumer.py:119
 msgid "Face recognition service is unavailable"
@@ -22764,7 +22770,7 @@ msgstr "ONNX Runtime 不可用"
 #: xpack/plugins/facelive/liveness.py:93
 msgid ""
 "GPU liveness was requested but no accelerated ONNX provider is available"
-msgstr "已啓用 GPU 活體檢測，但沒有可用的 ONNX 加速推理後端"
+msgstr "已啟用 GPU 活體檢測，但沒有可用的 ONNX 加速推理後端"
 
 #: xpack/plugins/facelive/liveness.py:118
 msgid "FACE_LIVENESS_LIVE_INDEX is outside model output"
@@ -22785,7 +22791,7 @@ msgstr "未知的活體檢測模式：%(mode)s"
 
 #: xpack/plugins/facelive/monitor.py:128
 msgid "Camera monitoring connection closed"
-msgstr "攝像頭監控連接已關閉"
+msgstr "攝影機監控連接已關閉"
 
 #: xpack/plugins/facelive/monitor.py:135
 msgid "Face monitor state is unavailable"
@@ -22809,15 +22815,15 @@ msgstr "未在規定時間內完成活體檢測動作"
 
 #: xpack/plugins/facelive/sessions.py:96
 msgid "Place one face fully inside the camera area"
-msgstr "請將一張人臉完整置於攝像頭畫面內"
+msgstr "請將一張人臉完整置於攝影機畫面內"
 
 #: xpack/plugins/facelive/sessions.py:103
 msgid "Move closer to the camera"
-msgstr "請靠近攝像頭"
+msgstr "請靠近攝影機"
 
 #: xpack/plugins/facelive/sessions.py:109
 msgid "Frozen or replayed camera frames detected"
-msgstr "檢測到凍結或重放的攝像頭畫面"
+msgstr "檢測到凍結或重放的攝影機畫面"
 
 #: xpack/plugins/facelive/sessions.py:121
 msgid "The stored face template uses a different model; bind the face again"
@@ -22833,7 +22839,7 @@ msgstr "採集過程中人臉發生變化"
 
 #: xpack/plugins/facelive/sessions.py:152
 msgid "Liveness passed once; online face monitoring is now active"
-msgstr "活體檢測已通過，線上人臉監控已啓用"
+msgstr "活體檢測已通過，線上人臉監控已啟用"
 
 #: xpack/plugins/facelive/sessions.py:216
 #, python-format
@@ -22856,7 +22862,7 @@ msgstr "人臉身份驗證、活體檢測和動作驗證均已通過"
 #: xpack/plugins/facelive/sessions.py:273
 #, python-format
 msgid "%(name)s is in the camera area"
-msgstr "%(name)s 位於攝像頭畫面內"
+msgstr "%(name)s 位於攝影機畫面內"
 
 #: xpack/plugins/facelive/sessions.py:277
 msgid "Target face is not visible"
@@ -22873,13 +22879,13 @@ msgstr "受監控的會話已暫停"
 #: xpack/plugins/facelive/sessions.py:287
 #, python-format
 msgid "Target left the camera area; callback in %(seconds)ss"
-msgstr "目標已離開攝像頭畫面，將在 %(seconds)s 秒後觸發回調"
+msgstr "目標已離開攝影機畫面，將在 %(seconds)s 秒後觸發回呼"
 
 #: xpack/plugins/facelive/sessions.py:324
 #: xpack/plugins/facelive/sessions.py:330
 #: xpack/plugins/facelive/sessions.py:337
 msgid "Repeated camera frame detected"
-msgstr "檢測到重復的攝像頭畫面"
+msgstr "檢測到重複的攝影機畫面"
 
 #: xpack/plugins/facelive/sessions.py:480
 msgid "Waiting for the selected face to match"
@@ -23120,7 +23126,7 @@ msgstr "已啟用的日誌目錄為空"
 #: xpack/plugins/jdmc/backup_errors.py
 msgctxt "JDMC backup error"
 msgid "no existing enabled log directories to backup"
-msgstr "沒有已存在且已啓用的日誌目錄可供備份"
+msgstr "沒有已存在且已啟用的日誌目錄可供備份"
 
 #: xpack/plugins/jdmc/backup_errors.py
 msgctxt "JDMC backup error"

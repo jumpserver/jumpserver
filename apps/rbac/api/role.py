@@ -1,5 +1,3 @@
-import uuid
-
 from django.db.models import Q, Count
 from django.utils.translation import gettext as _
 from rest_framework.decorators import action
@@ -7,6 +5,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.generics import get_object_or_404
 
 from common.api import JMSModelViewSet
+from common.utils import parse_uuid
 from orgs.utils import current_org
 from .permission import PermissionViewSet
 from ..filters import RoleFilter
@@ -55,11 +54,10 @@ class RoleViewSet(JMSModelViewSet):
         clone_from = self.request.query_params.get('clone_from')
         if not clone_from:
             return
-        try:
-            clone_from = uuid.UUID(clone_from)
-        except (TypeError, ValueError, AttributeError):
+        clone_from_id = parse_uuid(clone_from)
+        if clone_from_id is None:
             return
-        clone = Role.objects.filter(id=clone_from).first()
+        clone = Role.objects.filter(id=clone_from_id).first()
         if not clone:
             return
         instance.permissions.set(clone.get_permissions())

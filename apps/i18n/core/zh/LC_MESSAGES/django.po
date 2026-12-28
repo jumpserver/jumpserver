@@ -5592,6 +5592,12 @@ msgid ""
 "expected"
 msgstr "SSH 主机密钥校验失败，请确认资产主机密钥是否发生了预期变更"
 
+#: assets/automations/base/manager.py:885
+msgid ""
+"TLS certificate verification failed. Check the CA certificate, server "
+"certificate chain, and hostname."
+msgstr "TLS 证书校验失败，请检查 CA 证书、服务端证书链和主机名"
+
 #: assets/automations/base/manager.py:815
 msgid "Connection timed out; check the network, port, or gateway"
 msgstr "连接超时，请检查网络、端口或网关"

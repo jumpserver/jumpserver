@@ -5841,6 +5841,15 @@ msgstr ""
 "Échec de la vérification de la clé d'hôte SSH ; vérifiez que la clé d'hôte "
 "de l'actif a changé comme prévu"
 
+#: assets/automations/base/manager.py:885
+msgid ""
+"TLS certificate verification failed. Check the CA certificate, server "
+"certificate chain, and hostname."
+msgstr ""
+"Échec de la vérification du certificat TLS. Vérifiez le certificat de "
+"l’autorité de certification, la chaîne de certificats du serveur et le nom "
+"d’hôte."
+
 #: assets/automations/base/manager.py:815
 msgid "Connection timed out; check the network, port, or gateway"
 msgstr ""

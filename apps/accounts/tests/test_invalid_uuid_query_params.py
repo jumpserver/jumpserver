@@ -29,7 +29,7 @@ from accounts.models import (
 from accounts.tests.base import CredentialTestCase
 from assets.models import Asset, Platform
 from authentication.const import ConfirmType
-from common.utils import UUID_PATTERN, is_uuid
+from common.utils import UUID_PATTERN, is_uuid, parse_uuid
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from rbac.builtin import BuiltinRole
@@ -68,6 +68,18 @@ class AccountInvalidUUIDQueryParamsTests(TestCase):
         for bad_id in (*INVALID_UUIDS, '12345678-1234-1234-1234-123456789012\n'):
             with self.subTest(value=bad_id):
                 self.assertFalse(is_uuid(bad_id))
+
+    def test_parse_uuid_returns_uuid_or_none(self) -> None:
+        self.assertEqual(parse_uuid(self.asset.id), self.asset.id)
+        self.assertEqual(parse_uuid(str(self.asset.id)), self.asset.id)
+        self.assertEqual(parse_uuid(str(self.asset.id).upper()), self.asset.id)
+        self.assertIsNone(parse_uuid(''))
+        self.assertIsNone(parse_uuid(None))
+        self.assertIsNone(parse_uuid('   '))
+        self.assertIsNone(parse_uuid([]))
+        for bad_id in (*INVALID_UUIDS, '12345678-1234-1234-1234-123456789012\n'):
+            with self.subTest(value=bad_id):
+                self.assertIsNone(parse_uuid(bad_id))
 
     def test_account_list_invalid_asset_param_returns_404(self) -> None:
         view = AccountViewSet.as_view({'get': 'list'})

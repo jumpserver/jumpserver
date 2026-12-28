@@ -269,6 +269,7 @@ OAUTH2_PROVIDER = {
     'DEFAULT_SCOPES': ['read', 'write'],
     'ALLOWED_REDIRECT_URI_SCHEMES': ['https', 'jms2'],
     'PKCE_REQUIRED': True,
+    'COMPLIANT_BCP_RFC9700_PASSWORD_GRANT': True,
     'ACCESS_TOKEN_EXPIRE_SECONDS': 60 * 60,
     # Desktop login expiry is enforced by ClientLoginSession, not token cleanup.
     'REFRESH_TOKEN_EXPIRE_SECONDS': None,

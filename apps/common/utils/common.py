@@ -161,6 +161,17 @@ def is_uuid(seq):
     return False
 
 
+def parse_uuid(value: object) -> uuid.UUID | None:
+    if isinstance(value, uuid.UUID):
+        return value
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        return None
+
+
 def get_request_ip(request):
     if settings.TRUSTED_IP_VERIFY_ENABLED:
         login_ip = get_trusted_request_ip(request)
