@@ -5597,6 +5597,12 @@ msgid ""
 "expected"
 msgstr "SSH 主機金鑰驗證失敗，請確認資產主機金鑰是否發生了預期變更"
 
+#: assets/automations/base/manager.py:885
+msgid ""
+"TLS certificate verification failed. Check the CA certificate, server "
+"certificate chain, and hostname."
+msgstr "TLS 憑證驗證失敗，請檢查 CA 憑證、伺服器憑證鏈和主機名稱"
+
 #: assets/automations/base/manager.py:815
 msgid "Connection timed out; check the network, port, or gateway"
 msgstr "連線逾時，請檢查網路、連接埠或閘道"

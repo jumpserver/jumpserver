@@ -5758,6 +5758,14 @@ msgstr ""
 "Falha na verificação da chave de host SSH, confirme se a chave de host do "
 "ativo foi alterada conforme o esperado"
 
+#: assets/automations/base/manager.py:885
+msgid ""
+"TLS certificate verification failed. Check the CA certificate, server "
+"certificate chain, and hostname."
+msgstr ""
+"Falha na verificação do certificado TLS. Verifique o certificado da CA, a "
+"cadeia de certificados do servidor e o nome do host."
+
 #: assets/automations/base/manager.py:815
 msgid "Connection timed out; check the network, port, or gateway"
 msgstr "Conexão expirou, verifique a rede, a porta ou o gateway"
