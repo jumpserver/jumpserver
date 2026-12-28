@@ -16,6 +16,7 @@ from perms.const import ActionChoices
 from perms.models import AssetPermission
 from rbac.models import Permission, Role, RoleBinding
 from tickets.models import Ticket
+from tickets.plugins import get_ticket_plugin
 from tickets.tests import test_plugins, test_resource_adjustment, test_workflow_concurrency
 from users.models import User
 
@@ -76,6 +77,7 @@ class ConnectionRequestTests(test_plugins.TicketPluginFixture):
         self.assertEqual(ticket.comment, 'Investigate')
         self.assertEqual(submitted.data['ticket']['id'], str(ticket.pk))
         self.assertEqual(submitted.data['ticket']['accounts'], ['ops'])
+        self.assertEqual(submitted.data['ticket']['protocols'], ['ssh'])
         self.assertEqual(submitted.data['ticket']['date_start'], ticket.request_data['apply_date_start'])
         self.assertEqual(submitted.data['ticket']['date_expired'], ticket.request_data['apply_date_expired'])
         self.assertNotIn('reapply', submitted.data['ticket'])
@@ -104,6 +106,121 @@ class ConnectionRequestTests(test_plugins.TicketPluginFixture):
         grant.is_active = False
         grant.save()
         self.assertFalse(self.call(ticket_id=ticket.pk).data['can_connect'])
+
+    def test_multiple_protocols_share_one_ticket_and_grant(self) -> None:
+        Protocol.objects.create(asset=self.asset, name='sftp', port=22)
+        self.assertIn('sftp', self.call().data['protocols'])
+        payload = {**self.payload, 'protocols': ['ssh', 'sftp', 'ssh']}
+        del payload['protocol']
+        response = self.call(payload)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(self.call(payload).data, response.data)
+        self.assertEqual(self.call({**payload, 'protocols': ['all']}).status_code, 400)
+        ticket = Ticket.objects.get()
+        self.assertEqual(ticket.request_data['apply_protocols'], ['ssh', 'sftp'])
+        self.assertEqual(response.data['ticket']['protocols'], ['ssh', 'sftp'])
+        self.assertEqual(response.data['ticket']['protocol'], 'ssh')
+        items = get_ticket_plugin(ticket.type).request_items(ticket)
+        methods = next(item['value'] for item in items if item['name'] == 'apply_protocols')
+        self.assertEqual(len(methods), 2)
+        self.assertEqual(methods[1], 'SFTP')
+        ticket.approve(self.alice)
+        grant = AssetPermission.objects.get(from_ticket=True)
+        self.assertEqual(grant.protocols, ['ssh', 'sftp'])
+        self.assertEqual(grant.actions, ActionChoices.connect | ActionChoices.share)
+        result = self.call(ticket_id=ticket.pk).data
+        self.assertTrue(result['can_connect'])
+        self.assertEqual(result['ticket']['protocol'], 'ssh')
+        self.assertEqual(result['ticket']['protocols'], ['ssh', 'sftp'])
+
+        exclusion = AssetPermission.objects.create(
+            name='Exclude SSH', accounts=['!ops'], actions=ActionChoices.connect, protocols=['ssh'],
+        )
+        exclusion.assets.add(self.asset)
+        exclusion.users.add(self.applicant)
+        result = self.call(ticket_id=ticket.pk).data
+        self.assertTrue(result['can_connect'])
+        self.assertEqual(result['ticket']['protocol'], 'sftp')
+
+    def test_approved_protocols_do_not_include_unrelated_grants(self) -> None:
+        response = self.call({**self.payload, 'protocols': ['ssh', 'rdp']})
+        self.assertEqual(response.status_code, 200, response.data)
+        ticket = Ticket.objects.get()
+        ticket.approve(self.alice)
+        grant = AssetPermission.objects.get(pk=ticket.pk)
+        grant.protocols = ['rdp']
+        grant.save()
+        other = AssetPermission.objects.create(
+            name='Independent access', accounts=['ops'], actions=ActionChoices.connect, protocols=['ssh', 'rdp'],
+        )
+        other.assets.add(self.asset)
+        other.users.add(self.applicant)
+        result = self.call(ticket_id=ticket.pk).data
+        self.assertTrue(result['can_connect'])
+        self.assertEqual(result['ticket']['protocols'], ['rdp'])
+        self.assertEqual(result['ticket']['protocol'], 'rdp')
+        grant.actions = ActionChoices.share
+        grant.save()
+        self.assertFalse(self.call(ticket_id=ticket.pk).data['can_connect'])
+
+    def approve_adjusted_request(self, accounts: list[str], actions: list[str]) -> Ticket:
+        self.grant_query()
+        Protocol.objects.create(asset=self.asset, name='sftp', port=22)
+        response = self.call({**self.payload, 'protocols': ['ssh', 'sftp']})
+        self.assertEqual(response.status_code, 200, response.data)
+        ticket = Ticket.objects.get(pk=response.data['ticket']['id'])
+        task = ticket.pending_task(self.alice)
+        resources = {
+            'apply_assets': [str(self.asset.pk)], 'apply_accounts': accounts, 'apply_actions': actions,
+            'apply_date_start': ticket.request_data['apply_date_start'],
+            'apply_date_expired': ticket.request_data['apply_date_expired'],
+        }
+        self.engine.adjust_resources(task, self.alice, resources, 'Adjust scope', expected_revision=0)
+        self.engine.approve(task, self.alice, expected_revision=1)
+        return ticket
+
+    def test_approved_transfer_only_uses_sftp_and_respects_action_exclusions(self) -> None:
+        ticket = self.approve_adjusted_request(['ops'], ['upload'])
+        other = AssetPermission.objects.create(
+            name='Independent access', accounts=['ops', 'audit'], protocols=['ssh', 'sftp'],
+            actions=ActionChoices.connect | ActionChoices.upload,
+        )
+        other.assets.add(self.asset)
+        other.users.add(self.applicant)
+        result = self.call(ticket_id=ticket.pk).data
+        self.assertTrue(result['can_connect'])
+        self.assertEqual(result['ticket']['protocol'], 'sftp')
+
+        exclusion = AssetPermission.objects.create(
+            name='Exclude upload', accounts=['!ops'], protocols=['sftp'], actions=ActionChoices.upload,
+        )
+        exclusion.assets.add(self.asset)
+        exclusion.users.add(self.applicant)
+        self.assertFalse(self.call(ticket_id=ticket.pk).data['can_connect'])
+
+    def test_approved_dynamic_user_with_and_without_a_matching_account(self) -> None:
+        ticket = self.approve_adjusted_request(['@SPEC', '@USER'], ['connect'])
+        for hosted in (False, True):
+            with self.subTest(hosted=hosted):
+                if hosted:
+                    Account.objects.create(asset=self.asset, name='same-user', username=self.applicant.username)
+                result = self.call(ticket_id=ticket.pk).data
+                self.assertTrue(result['can_connect'])
+                self.assertEqual(result['ticket']['protocol'], 'ssh')
+        AssetPermission.objects.filter(pk=ticket.pk).update(date_expired=timezone.now() - timedelta(seconds=1))
+        self.assertFalse(self.call(ticket_id=ticket.pk).data['can_connect'])
+
+    def test_invalid_protocol_lists_are_not_partially_granted(self) -> None:
+        payload = self.payload.copy()
+        del payload['protocol']
+        for fields in (
+            {}, {'protocols': []}, {'protocols': 'ssh'}, {'protocols': ['']}, {'protocols': ['all']},
+            {'protocols': ['ssh', 'all']}, {'protocols': ['ssh', 'unknown']}, {'protocols': ['ssh', 'sftp']},
+            {'protocols': ['rdp', 'ssh'], 'protocol': 'ssh'}, {'protocols': [], 'protocol': 'ssh'},
+        ):
+            with self.subTest(fields=fields):
+                self.assertEqual(self.call({**payload, **fields}).status_code, 400)
+        self.assertFalse(Ticket.objects.exists())
 
     def test_license_and_ticket_switch_required_before_read_or_submission(self) -> None:
         for disabled in ({'XPACK_LICENSE_IS_VALID': False}, {'TICKETS_ENABLED': False}):
@@ -135,7 +252,7 @@ class ConnectionRequestTests(test_plugins.TicketPluginFixture):
         ticket.reject(self.alice, comment='No change window')
         response = self.call(ticket_id=ticket.pk)
         self.assertEqual(response.data['ticket']['reason'], 'No change window')
-        self.assertEqual(response.data['ticket']['reapply'], original)
+        self.assertEqual(response.data['ticket']['reapply'], {**original, 'protocols': ['ssh']})
         self.assertEqual(self.call(user=self.alice, ticket_id=ticket.pk).status_code, 404)
         self.assertEqual(response.data['state'], 'rejected')
         self.assertEqual(self.call().data['state'], 'ready')
@@ -147,7 +264,7 @@ class ConnectionRequestTests(test_plugins.TicketPluginFixture):
         latest.close(user=self.applicant)
         closed = self.call(ticket_id=latest.pk).data
         self.assertEqual(closed['state'], 'closed')
-        self.assertEqual(closed['ticket']['reapply'], changed)
+        self.assertEqual(closed['ticket']['reapply'], {**changed, 'protocols': ['ssh']})
         self.assertEqual(self.call().data['state'], 'ready')
 
     def test_failed_ticket_without_saved_unit_uses_requested_period(self) -> None:
@@ -156,10 +273,11 @@ class ConnectionRequestTests(test_plugins.TicketPluginFixture):
         Ticket.objects.filter(pk=ticket.pk).update(state='error', meta={'connection_asset': str(self.asset.pk)})
         result = self.call(ticket_id=ticket.pk).data
         self.assertEqual(result['state'], 'failed')
-        self.assertEqual(result['ticket']['reapply'], self.payload)
+        self.assertEqual(result['ticket']['reapply'], {**self.payload, 'protocols': ['ssh']})
 
     def test_adjustment_changes_status_but_not_the_original_application(self) -> None:
         self.grant_query()
+        payload = {**self.payload, 'protocols': ['ssh', 'rdp']}
         now = timezone.now()
         resources = {
             'apply_assets': [str(self.asset.pk)], 'apply_accounts': ['audit'],
@@ -168,7 +286,7 @@ class ConnectionRequestTests(test_plugins.TicketPluginFixture):
         }
         for approve in (False, True):
             with self.subTest(approve=approve):
-                submitted = self.call(self.payload)
+                submitted = self.call(payload)
                 ticket = Ticket.objects.get(pk=submitted.data['ticket']['id'])
                 task = ticket.pending_task(self.alice)
                 self.engine.adjust_resources(task, self.alice, resources, 'Restrict to audit', expected_revision=0)
@@ -178,12 +296,13 @@ class ConnectionRequestTests(test_plugins.TicketPluginFixture):
                     ticket.reject(self.alice)
                 result = self.call(ticket_id=ticket.pk).data
                 self.assertEqual(result['ticket']['accounts'], ['audit'])
+                self.assertEqual(result['ticket']['protocols'], ['ssh', 'rdp'])
                 self.assertEqual(datetime.fromisoformat(result['ticket']['date_expired']), now + timedelta(minutes=30))
                 if approve:
                     self.assertTrue(result['can_connect'])
                     self.assertEqual(AssetPermission.objects.get(pk=ticket.pk).actions, ActionChoices.connect)
                 else:
-                    self.assertEqual(result['ticket']['reapply'], self.payload)
+                    self.assertEqual(result['ticket']['reapply'], payload)
 
     @override_settings(SECURITY_SESSION_SHARE=False)
     def test_resume_keeps_selected_protocol_and_granted_scope(self) -> None:

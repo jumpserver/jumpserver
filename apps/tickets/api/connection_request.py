@@ -18,9 +18,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from assets.models import Asset
+from authentication.models import ConnectionToken
 from common.permissions import IsValidLicense
 from orgs.utils import current_org, tmp_to_org, tmp_to_root_org
-from perms.const import ActionChoices
+from perms.models import AssetPermission
 from perms.utils import PermAssetDetailUtil
 from tickets.const import TICKET_DETAIL_URL, TicketState, TicketType
 from tickets.models import Ticket, Workflow, WorkflowEvent
@@ -34,17 +35,34 @@ from users.models import User
 
 class ConnectionRequestSerializer(RequestSerializer):
     accounts = serializers.ListField(child=serializers.CharField(max_length=128), allow_empty=False, max_length=100)
-    protocol = serializers.CharField(max_length=32)
+    protocol = serializers.CharField(max_length=32, required=False, help_text='Single-protocol alternative to protocols.')
+    protocols = serializers.ListField(
+        child=serializers.CharField(max_length=32), allow_empty=False, max_length=100, required=False,
+        help_text='Requested protocols in order of preference. Required unless protocol is supplied.',
+    )
     workflow_id = serializers.UUIDField()
     duration = serializers.IntegerField(min_value=1, max_value=999999)
     unit = serializers.ChoiceField(choices=('hour', 'day'))
     comment = serializers.CharField(allow_blank=True, default='', max_length=4096)
+
+    def validate(self, attrs: dict) -> dict:
+        protocol = attrs.get('protocol')
+        if 'protocols' in attrs:
+            attrs['protocols'] = list(dict.fromkeys(attrs['protocols']))
+            if protocol and protocol != attrs['protocols'][0]:
+                raise ValidationError({'protocol': 'Must match the first item in protocols.'})
+        elif protocol:
+            attrs['protocols'] = [protocol]
+        else:
+            raise ValidationError({'protocols': self.fields['protocols'].error_messages['required']})
+        return attrs
 
 
 class ConnectionTicketSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     serial_num = serializers.CharField()
     protocol = serializers.CharField()
+    protocols = serializers.ListField(child=serializers.CharField())
     accounts = serializers.ListField(child=serializers.CharField())
     date_start = serializers.DateTimeField()
     date_expired = serializers.DateTimeField()
@@ -92,9 +110,25 @@ def reapply_values(ticket: Ticket) -> dict:
     unit = ticket.meta.get('connection_unit') or ('hour' if period % timedelta(days=1) else 'day')
     return {
         'accounts': original['apply_accounts'], 'protocol': original['apply_protocols'][0],
+        'protocols': original['apply_protocols'],
         'workflow_id': str(ticket.serializable_value('workflow')), 'comment': ticket.comment,
         'duration': period // (timedelta(hours=1) if unit == 'hour' else timedelta(days=1)), 'unit': unit,
     }
+
+
+def first_connectable_protocol(
+    detail: PermAssetDetailUtil, grant: AssetPermission, protocols: list[str],
+) -> str | None:
+    # Resolve reviewer-selected aliases (including @USER) just as the token service does.
+    approved = detail.get_permed_accounts_from_perms([grant], detail.user, detail.asset)
+    approved_actions = {account.alias: account.actions for account in approved}
+    for protocol in protocols:
+        for account in detail.get_permed_accounts_for_user(protocol=protocol):
+            # Count only approved actions still effective after exclusions and other grants.
+            account.actions &= approved_actions.get(account.alias, 0)
+            if ConnectionToken.has_account_permission(account, protocol):
+                return protocol
+    return None
 
 
 def connection_status(ticket: Ticket, asset: Asset, user: User) -> dict:
@@ -103,9 +137,9 @@ def connection_status(ticket: Ticket, asset: Asset, user: User) -> dict:
     if state == TicketState.rejected:
         reason = ticket.approval_tasks.filter(state='rejected').values_list('comment', flat=True).first() or ''
     data = ticket.request_data
-    protocol = data['apply_protocols'][0]
+    protocols = data['apply_protocols']
     info: dict = {
-        'id': str(ticket.pk), 'serial_num': ticket.serial_num, 'protocol': protocol,
+        'id': str(ticket.pk), 'serial_num': ticket.serial_num, 'protocol': protocols[0], 'protocols': protocols,
         'accounts': data['apply_accounts'], 'date_start': data['apply_date_start'],
         'date_expired': data['apply_date_expired'],
         'assignees': [str(person) for person in ticket.current_assignees] if state == TicketState.pending else [],
@@ -118,12 +152,13 @@ def connection_status(ticket: Ticket, asset: Asset, user: User) -> dict:
         detail = PermAssetDetailUtil(user, asset)
         grant = next((p for p in detail.user_asset_perms if p.from_ticket and p.pk == ticket.pk), None)
         if grant:
-            info.update(accounts=grant.accounts, date_start=grant.date_start.isoformat(),
+            granted = [name for name in protocols if grant.allows_protocol(name)]
+            info.update(accounts=grant.accounts, protocols=granted, date_start=grant.date_start.isoformat(),
                         date_expired=grant.date_expired.isoformat())
-            can_connect = any(
-                account.username in grant.accounts and bool(account.actions & ActionChoices.connect)
-                for account in detail.get_permed_accounts_for_user(protocol=protocol)
-            )
+            if granted:
+                protocol = first_connectable_protocol(detail, grant, granted)
+                info['protocol'] = protocol or granted[0]
+                can_connect = protocol is not None
     elif state in (TicketState.rejected, TicketState.closed, 'failed'):
         info['reapply'] = reapply_values(ticket)
     return {'state': state, 'can_connect': can_connect, 'ticket': info}
@@ -133,8 +168,6 @@ def submit_connection_request(request: Request, asset: Asset, data: dict) -> Tic
     accounts = list(dict.fromkeys(data['accounts']))
     if not set(accounts).issubset(connection_accounts(asset)):
         raise ValidationError({'accounts': gettext('Select existing active accounts on the requested assets.')})
-    if data['protocol'] not in protocol_options([asset.pk])['available_protocols']:
-        raise ValidationError({'protocol': gettext('Select protocols supported by every selected asset.')})
     if str(data['workflow_id']) not in {flow['id'] for flow in connection_workflows(asset.org_id)}:
         raise ValidationError({'workflow_id': gettext('Select an enabled, published workflow for this organization and type.')})
     start = timezone.now()
@@ -144,7 +177,7 @@ def submit_connection_request(request: Request, asset: Asset, data: dict) -> Tic
         'title': f"{gettext('Apply for asset')} - {asset.name}"[:256], 'comment': data['comment'],
         'request_data': {
             'apply_assets': [str(asset.pk)], 'apply_accounts': accounts,
-            'apply_protocols': [data['protocol']], 'apply_actions': ['connect', 'share'],
+            'apply_protocols': data['protocols'], 'apply_actions': ['connect', 'share'],
             'apply_date_start': start.isoformat(), 'apply_date_expired': (start + duration).isoformat(),
         },
     }
@@ -190,6 +223,9 @@ class ConnectionRequestApi(APIView):
                 applicant=request.user, org_id=org_id, type=TicketType.apply_asset, meta__connection_asset=str(asset_id),
             )
             if data is not None:
+                if not set(data['protocols']).issubset(protocol_options([asset.pk])['available_protocols']):
+                    field = 'protocols' if 'protocols' in request.data else 'protocol'
+                    raise ValidationError({field: gettext('Select protocols supported by every selected asset.')})
                 # Serialize double clicks across tabs even before the first ticket exists.
                 User.objects.select_for_update().only('pk').get(pk=request.user.pk)
             if data is None and 'ticket_id' in request.query_params:

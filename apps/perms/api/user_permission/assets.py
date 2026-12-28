@@ -6,6 +6,7 @@ from django.db import connections
 from django.db.models import F, FilteredRelation, Q, QuerySet, Value
 from django.db.models.functions import Coalesce, NullIf
 from django.utils.translation import gettext_lazy as _
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework.exceptions import ValidationError
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.request import Request
@@ -13,6 +14,7 @@ from rest_framework.response import Response
 from rest_framework.serializers import ListSerializer
 
 from assets.models import Asset, FavoriteAsset, FavoriteFolder, MyAsset, Node, Protocol
+from authentication.models import ConnectionToken
 from common.api.mixin import ExtraFilterFieldsMixin
 from common.drf.filters import SearchFilter
 from common.exceptions import JMSObjectDoesNotExist
@@ -42,16 +44,33 @@ logger = get_logger(__name__)
 LARGE_GRANT_THRESHOLD = 1000
 
 
+@extend_schema_view(get=extend_schema(parameters=[
+    OpenApiParameter('protocol', description=(
+        'Limit permed_accounts to accounts that can connect over this protocol. '
+        'Keep permed_protocols unchanged even when no account can connect.'
+    )),
+]))
 class UserPermedAssetRetrieveApi(SelfOrPKUserMixin, RetrieveAPIView):
     serializer_class = serializers.AssetPermedDetailSerializer
 
-    def get_object(self):
+    def get_object(self) -> Asset:
         with tmp_to_root_org():
             asset_id = self.kwargs.get('pk')
             util = PermAssetDetailUtil(self.user, asset_id)
             asset = util.asset
-            asset.permed_accounts = util.get_permed_accounts_for_user()
-            asset.permed_protocols = util.get_permed_protocols_for_user()
+            protocols = util.get_permed_protocols_for_user()
+            protocol = self.request.query_params.get('protocol')
+            if protocol is None:
+                accounts = util.get_permed_accounts_for_user()
+            elif any(p.name == protocol for p in protocols):
+                accounts = [
+                    account for account in util.get_permed_accounts_for_user(protocol=protocol)
+                    if ConnectionToken.has_account_permission(account, protocol)
+                ]
+            else:
+                accounts = []
+            setattr(asset, 'permed_accounts', accounts)
+            setattr(asset, 'permed_protocols', protocols)
             return asset
 
 
