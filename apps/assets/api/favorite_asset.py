@@ -188,7 +188,7 @@ class FavoriteAssetViewSet(BulkModelViewSet):
 
         if not isinstance(request.user, User):
             raise NotAuthenticated()
-        return Response(UserPermAssetUtil(request.user).refresh_favorite_assets())
+        return Response(UserPermAssetUtil.reconcile_favorites(request.user, force=True))
 
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """With compact=1, return only the folder and display fields used by the favorite tree."""

@@ -277,7 +277,7 @@ class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
         # A list-linked type tree without a target searches its node labels only.
         tree_search = bool(options['tree_search']) and (view != 'types' or 'tree_target' in request.query_params)
         if view == 'favorites':
-            util = FavoriteAssetQuery(self.user, authorized_only=self.authorized_favorites_only)
+            util = FavoriteAssetQuery.for_tree(self.user, authorized_only=self.authorized_favorites_only)
             assets = util.get_assets() if tree_search else util.candidates
         else:
             util = self.query_asset_util
@@ -351,7 +351,7 @@ class UserFavoriteAssetsApi(BaseUserPermedAssetsApi):
     pagination_class = LimitedPermedAssetPagination
 
     def get_assets(self) -> QuerySet[Asset]:
-        query = FavoriteAssetQuery(self.user, authorized_only=self.authorized_favorites_only)
+        query = FavoriteAssetQuery.for_tree(self.user, authorized_only=self.authorized_favorites_only)
         folder_id = self.request.query_params.get('folder_id')
         if not is_uuid(folder_id):
             return query.get_assets()
