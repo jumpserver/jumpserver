@@ -56,6 +56,10 @@ class DamengCountTests(TestCase):
         ).order_by('-total', 'pk')
         self.assertEqual([(r.pk, vars(r)['total'], vars(r)['recent'], vars(r)['latest'])
                           for r in summaries], [(1, 2, 1, 11), (2, 0, 0, None)])
+        filtered = Base.objects.filter(items__id__in=[10, 11]).distinct().annotate(
+            total=models.Count('items', distinct=True), latest=models.Max('items__id'),
+        )
+        self.assertEqual([(r.pk, vars(r)['total'], vars(r)['latest']) for r in filtered], [(1, 2, 11)])
         joined = Item.objects.select_related('base').annotate(n=models.Count('base__items', distinct=True))
         self.assertEqual([(r.base.pk, vars(r)['n']) for r in joined], [(1, 2), (1, 2)])
         with transaction.atomic():

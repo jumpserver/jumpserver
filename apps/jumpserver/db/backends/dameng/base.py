@@ -145,6 +145,14 @@ class DatabaseWrapper(DamengDatabaseWrapper):
             conn.close()
             raise
 
+    def _connect_params(self):
+        params = super()._connect_params()
+        # Normalize before dmPython receives the driver-specific TLS options.
+        option = self.settings_dict['OPTIONS'].get('ssl_pwd', {}).get('ssl_pwd')
+        if type(option) is int:
+            params['ssl_pwd'] = str(option)
+        return params
+
     def get_connection_params(self):
         params = super().get_connection_params()
         # dmDjango passes these explicitly from _connect_params(), too.

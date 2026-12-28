@@ -48,6 +48,12 @@ class DamengBackendTests(TestCase):
         self.assertEqual(db._connect_params()['ssl_path'], '/certs')
         self.assertEqual(db._connect_params()['ssl_pwd'], 'test')
 
+    def test_numeric_tls_password(self):
+        for value in (0, 123456, '0012'):
+            with self.subTest(value=value):
+                db = self.wrapper(ssl_pwd={'ssl_pwd': value})
+                self.assertEqual(db._connect_params()['ssl_pwd'], str(value))
+
     def test_tls_requires_full_session_encryption(self):
         from django.db import OperationalError
         db = self.wrapper(ssl_path={'ssl_path': '/certs'})

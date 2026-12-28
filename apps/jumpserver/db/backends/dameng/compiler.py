@@ -73,7 +73,7 @@ class SQLCompiler(compiler.SQLCompiler):
                 or not any(isinstance(a, Count) for a in q.annotations.values())
                 or not (q.select_related or len(q.annotations) > 1
                         or any(getattr(a, 'filter', None) is not None for a in q.annotations.values()))
-                or q.distinct or q.extra or q.combinator or q.select_for_update
+                or q.distinct_fields or q.extra or q.combinator or q.select_for_update
                 or q.subquery or q.extra_order_by or q.annotation_select_mask is not None
                 or q.model._meta.parents or q.where.contains_aggregate
                 or not all(type(a) in (Count, Max) for a in q.annotations.values())):
@@ -85,6 +85,9 @@ class SQLCompiler(compiler.SQLCompiler):
             return None
         outer = q.clone()
         outer.group_by = None
+        # The outer query now returns one row per PK. Preserve DISTINCT
+        # inside Count expressions, not across the full JSON/TEXT projection.
+        outer.distinct = False
         # Grouping suppresses Meta.ordering in Django. Do not reintroduce it.
         if not q.order_by:
             outer.clear_ordering(force=True)
