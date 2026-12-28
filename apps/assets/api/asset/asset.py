@@ -23,7 +23,9 @@ from assets import serializers
 from assets.api.list_tree import AssetTreeListViewSet
 from assets.clickhouse import CLICKHOUSE_HTTP_PROTOCOL
 from assets.exceptions import NotSupportedTemporarilyError
-from assets.filters import AssetPlatformFilterMixin, IpInFilterBackend, NodeFilterBackend, ProtocolFilter
+from assets.filters import (
+    AssetPlatformFilterMixin, IpInFilterBackend, NodeFilterBackend, ProtocolFilter, get_name_option,
+)
 from assets.models import Asset, Gateway, Node, Platform, Protocol
 from assets.serializers.asset.page import AssetPageSerializer
 from assets.tasks import test_assets_connectivity_manual, update_assets_hardware_info_manual
@@ -233,6 +235,13 @@ class BaseAssetViewSet(AssetTreeListViewSet):
         instance.accounts.update(su_from_id=None)
         instance.delete()
 
+    def list(self, request: Request, *args: object, **kwargs: object) -> Response:
+        if self.filterset_class is AssetFilterSet and get_name_option(request) == 'protocols':
+            self.page_no_limit = True
+            queryset = self.filter_queryset(self.get_queryset())
+            return Response({'results': ProtocolFilter.options(queryset)})
+        return super().list(request, *args, **kwargs)
+
     def get_queryset(self):
         queryset = super().get_queryset()
         if queryset.model.__name__ != 'Asset':
@@ -274,6 +283,8 @@ class BaseAssetViewSet(AssetTreeListViewSet):
         return page
 
     def setup_eager_loading(self, queryset: QuerySet, is_paginated: bool = False) -> QuerySet | list:
+        if self.page_no_limit and get_name_option(self.request) == 'protocols':
+            return queryset
         if is_paginated and self._asset_page:
             fields = None
             if any(key in self.request.query_params for key in ('fields', 'fields!', 'fields_size')):
