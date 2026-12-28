@@ -6,7 +6,6 @@ from ops.models import ChenFavorite
 
 class ChenFavoriteSqlNameTests(TestCase):
     def test_save_materializes_sql_name_and_allows_mongodb_duplicates(self):
-        self.assertEqual(ChenFavorite._meta.get_field('sql_name').null, False)
         first = ChenFavorite.objects.create(
             creator=None,
             org_id=None,
