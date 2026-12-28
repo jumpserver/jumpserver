@@ -306,7 +306,7 @@ def get_user_asset_tree_metrics(
     asset_ids = _uuid_values(item['id'] for item in resources if item['type'] == 'asset')
     visible_asset_ids: set[UUID] = set()
     if tree == 'favorite':
-        favorites_query = FavoriteAssetQuery(user, authorized_only=authorized_only)
+        favorites_query = FavoriteAssetQuery.for_tree(user, authorized_only=authorized_only)
         node_counts = get_favorite_tree_counts(favorites_query, node_ids)
         if asset_ids:
             favorites = favorites_query.get_favorites().filter(asset_id__in=asset_ids)

@@ -122,10 +122,11 @@ class UserFavoriteTreeApi(SelfOrPKUserMixin, ListAPIView):
         results.extend(self._folder_node(folder) for folder in folders)
         data: dict[str, object] = {'results': results}
         include_counts = bool(results) and query['include_asset_count']
+        # Lina can request just the folder structure, then fetch counts separately.
+        util = FavoriteAssetQuery.for_tree(user, authorized_only=self.authorized_favorites_only)
         if not (include_counts or include_assets or asset_id):
             return Response(data)
 
-        util = FavoriteAssetQuery(user, authorized_only=self.authorized_favorites_only)
         if include_counts:
             if recursive:
                 parents = {folder.id: folder.parent_id for folder in folders}
