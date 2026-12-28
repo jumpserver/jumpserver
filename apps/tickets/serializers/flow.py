@@ -1,15 +1,23 @@
+from typing import Any
+
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from common.serializers.fields import LabeledChoiceField, JSONManyToManyField, ObjectRelatedField
 from orgs.mixins.serializers import OrgResourceModelSerializerMixin
-from orgs.models import Organization
 from orgs.utils import get_current_org_id
 from tickets.const import TicketLevel, TicketType
 from tickets.models import TicketFlow, ApprovalRule
 from users.models import User
 
 __all__ = ['TicketFlowSerializer', 'TicketFlowOptionSerializer']
+
+
+class TicketFlowNameField(serializers.CharField):
+    def get_attribute(self, instance: object) -> str | None:
+        if isinstance(instance, TicketFlow):
+            return str(instance)
+        return super().get_attribute(instance)
 
 
 class TicketFlowApproveSerializer(serializers.ModelSerializer):
@@ -31,7 +39,7 @@ class TicketFlowApproveSerializer(serializers.ModelSerializer):
 
 
 class TicketFlowSerializer(OrgResourceModelSerializerMixin):
-    name = serializers.CharField(
+    name = TicketFlowNameField(
         required=True, allow_blank=False, max_length=128, label=_('Name')
     )
     type = LabeledChoiceField(
@@ -53,8 +61,31 @@ class TicketFlowSerializer(OrgResourceModelSerializerMixin):
         fields = fields_small + ['rules', 'cc_users']
         read_only_fields = ['created_by', 'date_created', 'date_updated']
 
-    def validate(self, attrs):
+    def to_representation(self, instance: TicketFlow) -> dict[str, Any]:
+        data = super().to_representation(instance)
+        # The edit form assigns approval levels by list position.
+        if 'rules' in data:
+            data['rules'].sort(key=lambda rule: rule['level'])
+        return data
+
+    def _inherit_missing_fields(self, flow: TicketFlow, attrs: dict[str, Any]) -> None:
+        attrs.setdefault('name', str(flow))
+        attrs.setdefault('approval_level', flow.approval_level)
+        if 'cc_users' not in attrs:
+            attrs['cc_users'] = flow.cc_users.all()
+        if 'rules' not in attrs:
+            rules = [{'users': rule.users.value} for rule in flow.rules.order_by('level')]
+            try:
+                attrs['rules'] = self.fields['rules'].run_validation(rules)
+            except serializers.ValidationError as exc:
+                raise serializers.ValidationError({'rules': exc.detail}) from exc
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         attrs = super().validate(attrs)
+        # An inherited flow becomes a new record, so PATCH must carry over omitted fields.
+        if self.partial and self.instance and self.instance.is_inherited:
+            self._inherit_missing_fields(self.instance, attrs)
+
         name = attrs.get('name', getattr(self.instance, 'name', ''))
         ticket_type = attrs.get(
             'type', getattr(self.instance, 'type', TicketType.apply_asset)
@@ -63,17 +94,17 @@ class TicketFlowSerializer(OrgResourceModelSerializerMixin):
         flows = TicketFlow.objects.filter(
             org_id=current_org_id, name__iexact=name, type=ticket_type
         )
-        if self.instance and self.instance.org_id == current_org_id:
+        if self.instance and str(self.instance.org_id) == current_org_id:
             flows = flows.exclude(id=self.instance.id)
         if flows.exists():
             error = _('A ticket flow with the same name and type already exists')
             raise serializers.ValidationError({'name': error})
 
-        approval_level = attrs.get(
-            'approval_level', getattr(self.instance, 'approval_level', TicketLevel.one)
-        )
+        current_level = getattr(self.instance, 'approval_level', TicketLevel.one)
+        approval_level = attrs.get('approval_level', current_level)
         rules = attrs.get('rules')
-        if rules is not None and len(rules) != approval_level:
+        rule_count = len(rules) if rules is not None else current_level
+        if rule_count != approval_level:
             error = _('The number of approval rules must match the approval level')
             raise serializers.ValidationError({'rules': error})
         return attrs
@@ -97,17 +128,18 @@ class TicketFlowSerializer(OrgResourceModelSerializerMixin):
         validated_data['type'] = TicketType.apply_asset
         return self.create_or_update('create', validated_data)
 
-    def update(self, instance, validated_data):
-        current_org_id = str(get_current_org_id())
-        root_org_id = Organization.ROOT_ID
-        if instance.org_id == root_org_id and current_org_id != root_org_id:
-            instance = self.create(validated_data)
-        else:
-            instance = self.create_or_update('update', validated_data, instance)
-        return instance
+    def update(self, instance: TicketFlow, validated_data: dict[str, Any]) -> TicketFlow:
+        validated_data.pop('id', None)
+        if instance.is_inherited:
+            validated_data['type'] = instance.type
+            return self.create_or_update('create', validated_data)
+        if 'rules' not in validated_data:
+            return super().update(instance, validated_data)
+        return self.create_or_update('update', validated_data, instance)
 
 
 class TicketFlowOptionSerializer(serializers.ModelSerializer):
+    name = TicketFlowNameField(read_only=True, label=_('Name'))
     type = LabeledChoiceField(choices=TicketType.choices, read_only=True, label=_('Type'))
     approval_level = LabeledChoiceField(
         choices=TicketLevel.choices, read_only=True, label=_('Approve level')
