@@ -1,16 +1,19 @@
 from django.db import transaction
 from django.utils.functional import cached_property
-from rest_framework import status, viewsets
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers, status, viewsets
 from rest_framework.exceptions import NotFound
 from rest_framework.parsers import JSONParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.renderers import JSONRenderer
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from common.drf.filters import LookupFilterBackend, SearchFilter
 from tickets.models import TicketForm
 from tickets.serializers.ticket_form import (
-    TicketFormBulkDeleteSerializer, TicketFormSerializer, TicketFormSummarySerializer, form_organizations,
+    TicketFormBulkDeleteSerializer, TicketFormDeleteSerializer, TicketFormSerializer, TicketFormSummarySerializer,
+    check_form_version, form_organizations,
 )
 
 
@@ -31,7 +34,9 @@ class TicketFormViewSet(viewsets.ModelViewSet):
     def get_serializer_context(self):
         return {**super().get_serializer_context(), 'organizations': self.organizations}
 
-    def get_serializer_class(self):
+    def get_serializer_class(self) -> type[serializers.BaseSerializer]:
+        if self.action == 'destroy':
+            return TicketFormDeleteSerializer
         if self.action == 'bulk_destroy':
             return TicketFormBulkDeleteSerializer
         return TicketFormSummarySerializer if self.action == 'list' else TicketFormSerializer
@@ -55,19 +60,33 @@ class TicketFormViewSet(viewsets.ModelViewSet):
     def update(self, request, *args, **kwargs):
         return super().update(request, *args, **kwargs)
 
+    @extend_schema(description=(
+        'Send the original date_updated value in the JSON body. '
+        'If the form has changed, deletion returns 409 and requires a new confirmation.'
+    ))
     @transaction.atomic
-    def destroy(self, request, *args, **kwargs):
+    def destroy(self, request: Request, *args: object, **kwargs: object) -> Response:
         return super().destroy(request, *args, **kwargs)
 
+    def perform_destroy(self, instance: TicketForm) -> None:
+        serializer = self.get_serializer(data=self.request.data)
+        serializer.is_valid(raise_exception=True)
+        check_form_version(instance, serializer.validated_data['date_updated'])
+        super().perform_destroy(instance)
+
     @transaction.atomic
-    def bulk_destroy(self, request, *args, **kwargs):
+    def bulk_destroy(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        forms = self.get_queryset().filter(kind=data['kind'], pk__in=data['ids']).only('id').order_by('pk')
-        # Evaluate the locking query before deleting any part of the selection.
-        if len(forms) != len(data['ids']):
+        versions = {item['id']: item['date_updated'] for item in data['forms']}
+        forms = self.get_queryset().filter(kind=data['kind'], pk__in=versions)
+        forms = forms.only('id', 'date_updated').order_by('pk')
+        # Lock the complete selection before checking versions or deleting any rows.
+        if len(forms) != len(data['forms']):
             raise NotFound()
+        for form in forms:
+            check_form_version(form, versions[form.pk])
         forms.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
