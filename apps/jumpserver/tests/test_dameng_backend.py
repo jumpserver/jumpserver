@@ -175,6 +175,54 @@ class DamengBackendTests(TestCase):
             with self.assertRaises(EmptyResultSet):
                 compiler.get_combinator_sql('union', False)
 
+    def test_relation_count_rewrite_boundaries(self):
+        from django.db import models
+        from django.db.models.functions import Coalesce
+        from django.test.utils import isolate_apps
+        from jumpserver.db.backends.dameng.compiler import SQLCompiler
+
+        with isolate_apps('jumpserver.tests'):
+            class Document(models.Model):
+                payload = models.JSONField()
+
+                class Meta:
+                    app_label = 'tests'
+
+            class Folder(models.Model):
+                class Meta:
+                    app_label = 'tests'
+
+            class Entry(models.Model):
+                document = models.ForeignKey(Document, related_name='entries', on_delete=models.CASCADE)
+                folder = models.ForeignKey(Folder, related_name='entries', on_delete=models.CASCADE)
+
+                class Meta:
+                    app_label = 'tests'
+
+            rows = Document.objects.annotate(total=models.Count('entries'))
+            query = rows.query
+            compiler = SQLCompiler(query, self.wrapper(), 'default')
+            refs = query.alias_refcount.copy()
+            rewritten = compiler._relation_count_query(query)
+            self.assertIsNotNone(rewritten)
+            self.assertIsNone(rewritten.group_by)
+            self.assertIsInstance(rewritten.annotations['total'], Coalesce)
+            self.assertIsInstance(query.annotations['total'], models.Count)
+            self.assertEqual(query.alias_refcount, refs)
+
+            cases = {
+                'multiple annotations': rows.annotate(other=models.Count('pk')),
+                'filtered count': Document.objects.annotate(
+                    total=models.Count('entries', filter=models.Q(entries__id__gt=1)),
+                ),
+                'no JSON or TEXT': Folder.objects.annotate(total=models.Count('entries')),
+                'grouped FK': Entry.objects.values('folder_id').annotate(total=models.Count('pk')),
+                'having': rows.filter(total__gt=0),
+            }
+            for label, queryset in cases.items():
+                with self.subTest(label=label):
+                    self.assertIsNone(compiler._relation_count_query(queryset.query))
+
     def test_ignore_only_driver_duplicate_errors(self):
         from jumpserver.db.backends.dameng.compiler import SQLInsertCompiler
 
