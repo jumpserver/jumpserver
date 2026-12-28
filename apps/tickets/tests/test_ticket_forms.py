@@ -2,9 +2,11 @@ from datetime import timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
+from django.db import transaction
 from django.test import TestCase, TransactionTestCase, skipUnlessDBFeature
 from django.urls import resolve
 from django.utils import timezone
+from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from assets.models import Protocol
@@ -16,6 +18,7 @@ from tickets.api.ticket_form import TicketFormViewSet
 from tickets.models import Ticket, TicketForm, WorkflowInstance
 from tickets.tests import test_plugins, test_workflow_concurrency
 from tickets.workflow.errors import WorkflowConfigurationError
+from users.models import User
 
 
 class FormRequests:
@@ -30,7 +33,7 @@ class FormRequests:
             user.expire_rbac_perms_cache()
         self.data = {'kind': 'draft', 'org_id': self.org.id, 'type': 'apply_asset'}
 
-    def call(self, action, data=None, pk=None, user=None):
+    def call(self, action: str, data: dict | None = None, pk: str | None = None, user: User | None = None) -> Response:
         method = {'create': 'post', 'update': 'put', 'destroy': 'delete', 'open': 'post'}.get(action, 'get')
         factory = APIRequestFactory()
         request = getattr(factory, method)('/', data or {}, format='json')
@@ -39,18 +42,21 @@ class FormRequests:
             view = TicketViewSet.as_view({'post': 'open'}, **TicketViewSet.open.kwargs)
         else:
             view = TicketFormViewSet.as_view({method: action})
-        return view(request, **({'pk': str(pk)} if pk else {}))
+        # Match ATOMIC_REQUESTS so an expected 4xx only rolls back its own request.
+        with transaction.atomic():
+            return view(request, **({'pk': str(pk)} if pk else {}))
 
     def create_form(self, **kwargs):
         response = self.call('create', {**self.data, **kwargs})
         self.assertEqual(response.status_code, 201, response.data)
         return response.data
 
-    def bulk_delete(self, data):
+    def bulk_delete(self, data: dict) -> Response:
         path = '/api/v1/tickets/ticket-forms/'
         request = APIRequestFactory().delete(path, data, format='json')
         force_authenticate(request, self.applicant)
-        return resolve(path).func(request)
+        with transaction.atomic():
+            return resolve(path).func(request)
 
     def submission(self, draft):
         test_plugins.TicketPluginTests.create_account(self)
@@ -67,7 +73,7 @@ class FormRequests:
 class TicketFormTests(FormRequests, TestCase):
     setUpTestData = test_plugins.TicketPluginTests.__dict__['setUpTestData']
 
-    def test_partial_draft_crud_and_list_without_ticket_side_effects(self):
+    def test_partial_draft_crud_and_list_without_ticket_side_effects(self) -> None:
         self.assertNotIn(TicketForm._meta.object_name, MODELS_NEED_RECORD)
         draft = self.create_form(owner=str(self.alice.pk))
         pk = draft['id']
@@ -84,36 +90,60 @@ class TicketFormTests(FormRequests, TestCase):
         self.assertNotIn('request_data', result.data['results'][0])
         self.assertEqual(self.call('retrieve', pk=pk).data['title'], 'Edited')
         self.assertEqual(result['Cache-Control'], 'no-store')
-        self.assertEqual(self.call('destroy', pk=pk).status_code, 204)
+        self.assertEqual(self.call('destroy', {'date_updated': response.data['date_updated']}, pk).status_code, 204)
         self.assertFalse(Ticket.objects.exists())
         self.assertFalse(WorkflowInstance.objects.exists())
 
-    def test_bulk_delete_only_selected_forms_of_each_kind(self):
+    def test_delete_requires_the_current_form_version(self) -> None:
         for kind in ('draft', 'template'):
-            ids = [self.create_form(kind=kind, name='Saved')['id'] for _ in range(3)]
-            response = self.bulk_delete({'kind': kind, 'ids': ids[:2]})
-            self.assertEqual(response.status_code, 204, response.data)
-            self.assertEqual(str(TicketForm.objects.get(kind=kind).pk), ids[2])
+            form = self.create_form(kind=kind, name='Saved')
+            pk = form['id']
+            updated = self.call('update', {**form, 'title': 'Edited'}, pk)
+            self.assertEqual(updated.status_code, 200, updated.data)
+            self.assertEqual(self.call('destroy', pk=pk).status_code, 400)
+            self.assertEqual(self.call('destroy', {'date_updated': form['date_updated']}, pk).status_code, 409)
+            self.assertEqual(TicketForm.objects.get(pk=pk).title, 'Edited')
+            self.assertEqual(self.call('destroy', {'date_updated': updated.data['date_updated']}, pk).status_code, 204)
+            self.assertFalse(TicketForm.objects.filter(pk=pk).exists())
 
-    def test_bulk_delete_requires_an_explicit_bounded_selection(self):
-        pk = self.create_form()['id']
+    def test_bulk_delete_requires_current_versions_for_all_selected_forms(self) -> None:
+        for kind in ('draft', 'template'):
+            forms = [self.create_form(kind=kind, name='Saved') for _ in range(3)]
+            selected = [{'id': f['id'], 'date_updated': f['date_updated']} for f in forms[:2]]
+            updated = self.call('update', {**forms[1], 'title': 'Edited'}, forms[1]['id'])
+            self.assertEqual(updated.status_code, 200, updated.data)
+            self.assertEqual(self.bulk_delete({'kind': kind, 'forms': selected}).status_code, 409)
+            self.assertEqual(TicketForm.objects.filter(kind=kind).count(), 3)
+            self.assertEqual(TicketForm.objects.get(pk=forms[1]['id']).title, 'Edited')
+            selected[1]['date_updated'] = updated.data['date_updated']
+            response = self.bulk_delete({'kind': kind, 'forms': selected})
+            self.assertEqual(response.status_code, 204, response.data)
+            self.assertEqual(str(TicketForm.objects.get(kind=kind).pk), forms[2]['id'])
+
+    def test_bulk_delete_requires_an_explicit_bounded_selection(self) -> None:
+        draft = self.create_form()
+        pk = draft['id']
+        item = {'id': pk, 'date_updated': draft['date_updated']}
         for data in (
-            {}, {'ids': [pk]}, {'kind': 'all', 'ids': [pk]}, {'kind': 'draft'},
-            {'kind': 'draft', 'ids': []}, {'kind': 'draft', 'ids': [pk, 'invalid']},
-            {'kind': 'draft', 'ids': [pk] * 101},
+            {}, {'forms': [item]}, {'kind': 'all', 'forms': [item]}, {'kind': 'draft'},
+            {'kind': 'draft', 'ids': [pk]}, {'kind': 'draft', 'forms': []},
+            {'kind': 'draft', 'forms': [{'id': pk}]},
+            {'kind': 'draft', 'forms': [item, {**item, 'id': 'invalid'}]},
+            {'kind': 'draft', 'forms': [item] * 101},
         ):
             with self.subTest(data=data):
                 self.assertEqual(self.bulk_delete(data).status_code, 400)
                 self.assertTrue(TicketForm.objects.filter(pk=pk).exists())
 
-    def test_bulk_delete_rejects_the_entire_selection_if_any_form_is_unavailable(self):
-        draft = self.create_form()['id']
+    def test_bulk_delete_rejects_the_entire_selection_if_any_form_is_unavailable(self) -> None:
+        draft = self.create_form()
+        item = {'id': draft['id'], 'date_updated': draft['date_updated']}
         template = self.create_form(kind='template', name='Saved')['id']
         other_user = TicketForm.objects.create(owner=self.alice, **self.data)
         other_org = TicketForm.objects.create(owner=self.applicant, **{**self.data, 'org_id': self.other_org.id})
-        for invalid in (template, other_user.pk, other_org.pk, uuid4(), draft):
+        for invalid in (template, other_user.pk, other_org.pk, uuid4(), draft['id']):
             with self.subTest(invalid=invalid):
-                response = self.bulk_delete({'kind': 'draft', 'ids': [draft, str(invalid)]})
+                response = self.bulk_delete({'kind': 'draft', 'forms': [item, {**item, 'id': str(invalid)}]})
                 self.assertEqual(response.status_code, 404)
                 self.assertEqual(TicketForm.objects.count(), 4)
 
