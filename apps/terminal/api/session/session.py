@@ -31,7 +31,7 @@ from audits.utils import record_operate_log_and_activity_log
 from common.api import AsyncApiMixin, ReportExportMixin
 from common.const.http import GET, POST
 from common.db.utils import close_idle_db_connections
-from common.drf.filters import BaseFilterSet
+from common.drf.filters import BaseFilterSet, ResourceFilter
 from common.drf.filters import DatetimeRangeFilterBackend
 from common.drf.renders import PassthroughRenderer
 from common.drf.throttling import FileTransferThrottle
@@ -89,8 +89,12 @@ class SessionFilterSet(BaseFilterSet):
     account = filters.CharFilter(
         lookup_expr='iexact', label=gettext_lazy('Account name')
     )
-    terminal = filters.CharFilter(
-        method='filter_terminal', label=gettext_lazy('Terminal name or ID')
+    terminal = ResourceFilter(
+        method='filter_terminal', label=gettext_lazy('Terminal name or ID'),
+        display_labels={
+            'name': gettext_lazy('Terminal name'),
+            'id': gettext_lazy('Terminal ID'),
+        },
     )
 
     class Meta:

@@ -355,6 +355,7 @@ class Config(dict):
         'AUTH_LDAP_CONNECT_TIMEOUT': 10,
         'AUTH_LDAP_SEARCH_TIMEOUT': 1800,
         'AUTH_LDAP_STRICT_SYNC': False,
+        'AUTH_LDAP_EXPAND_NESTED_GROUPS': False,
         'AUTH_LDAP_CACHE_TIMEOUT': 0,
         'AUTH_LDAP_ALWAYS_UPDATE_USER': True,
         'AUTH_LDAP_SEARCH_PAGED_SIZE': 1000,
@@ -380,6 +381,7 @@ class Config(dict):
         'AUTH_LDAP_HA_USER_ATTR_MAP': {"username": "cn", "name": "sn", "email": "mail"},
         'AUTH_LDAP_HA_CONNECT_TIMEOUT': 10,
         'AUTH_LDAP_HA_STRICT_SYNC': False,
+        'AUTH_LDAP_HA_EXPAND_NESTED_GROUPS': False,
         'AUTH_LDAP_HA_CACHE_TIMEOUT': 0,
         'AUTH_LDAP_HA_ALWAYS_UPDATE_USER': True,
         'AUTH_LDAP_HA_SEARCH_PAGED_SIZE': 1000,
@@ -580,7 +582,7 @@ class Config(dict):
         },
         'SLACK_ORG_IDS': [DEFAULT_ID],
 
-        'LOGIN_REDIRECT_TO_BACKEND': '',  # 'OPENID / CAS / SAML2
+        'LOGIN_REDIRECT_TO_BACKEND': '',  # Auto (empty), DIRECT, OPENID, CAS, SAML2 or OAUTH2
         'LOGIN_REDIRECT_MSG_ENABLED': True,
 
         # 人脸识别

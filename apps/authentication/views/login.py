@@ -30,9 +30,9 @@ from users.utils import (
     redirect_user_first_login_or_index
 )
 from .. import mixins, errors
-from ..const import RSA_PRIVATE_KEY, RSA_PUBLIC_KEY, USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD
+from ..const import LoginRedirectBackend, RSA_PRIVATE_KEY, RSA_PUBLIC_KEY, USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD
 from ..forms import get_user_login_form_cls, LoginConfirmReasonForm
-from ..utils import get_auth_methods
+from ..utils import AuthMethod, get_auth_methods
 
 __all__ = [
     'UserLoginView', 'UserLogoutView',
@@ -47,7 +47,7 @@ class UserLoginContextMixin:
     request: HttpRequest
     error_origin: str
 
-    def get_support_auth_methods(self):
+    def get_support_auth_methods(self) -> list[AuthMethod]:
         query_params = self.request.GET.copy()
         query_params.pop('admin', None)
         query_string = query_params.urlencode()
@@ -129,24 +129,20 @@ class UserLoginView(mixins.AuthMixin, UserLoginContextMixin, FormView):
     redirect_field_name = 'next'
     template_name = 'authentication/login.html'
 
-    def redirect_third_party_auth_if_need(self, request):
+    def redirect_third_party_auth_if_need(self, request: HttpRequest) -> str | None:
         # show jumpserver login page if request http://{JUMP-SERVER}/?admin=1
         if self.request.GET.get("admin", 0):
             return None
 
-        auth_types = [m for m in self.get_support_auth_methods() if m.get('auto_redirect')]
+        login_to = LoginRedirectBackend.from_setting(settings.LOGIN_REDIRECT_TO_BACKEND)
+        if login_to == LoginRedirectBackend.DIRECT:
+            return None
+
+        auth_types = [m for m in self.get_support_auth_methods() if m.get('redirect_backend')]
         if not auth_types:
             return None
 
-        # 明确直接登录哪个
-        login_to = settings.LOGIN_REDIRECT_TO_BACKEND.upper()
-        if login_to == 'DIRECT':
-            return None
-
-        auth_method = next(filter(lambda x: x['name'] == login_to, auth_types), None)
-        if not auth_method:
-            auth_method = auth_types[0]
-
+        auth_method = next((m for m in auth_types if m.get('redirect_backend') == login_to), auth_types[0])
         auth_name, redirect_url = auth_method['name'], auth_method['url']
         next_url = request.GET.get('next') or '/'
         next_url = safe_next_url(next_url, request=request)

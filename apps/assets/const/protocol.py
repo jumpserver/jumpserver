@@ -1,4 +1,4 @@
-from typing import TypeGuard
+from typing import TypeGuard, TypedDict
 
 from django.conf import settings
 from django.db import models
@@ -30,6 +30,11 @@ def is_valid_rdp_load_balance_info(value: object) -> TypeGuard[str]:
             for prefix in RDS_ROUTING_TOKEN_PREFIXES
         )
     )
+
+
+class ProtocolOption(TypedDict):
+    label: str
+    value: str
 
 
 class Protocol(ChoicesMixin, models.TextChoices):
@@ -484,14 +489,15 @@ class Protocol(ChoicesMixin, models.TextChoices):
         }
 
     @classmethod
-    @cached_method(ttl=600)
-    def protocols(cls):
-        protocols = []
+    def protocols(cls) -> list[ProtocolOption]:
+        # Only the built-in settings are static. Read custom names on each
+        # request so changes made in another worker are visible immediately.
+        labels = {}
         xpack_enabled = settings.XPACK_ENABLED
         for protocol, config in cls.settings().items():
             if not xpack_enabled and config.get('xpack', False):
                 continue
-            protocols.append({'label': protocol.label, 'value': protocol.value})
+            labels[protocol.value] = protocol.label
 
         from assets.models.platform import PlatformProtocol
         custom_protocols = (
@@ -500,13 +506,10 @@ class Protocol(ChoicesMixin, models.TextChoices):
             .values_list('name', flat=True)
             .distinct()
         )
-        for protocol in custom_protocols:
-            if protocol not in protocols:
-                if not protocol:
-                    continue
-                label = protocol[0].upper() + protocol[1:]
-                protocols.append({'label': label, 'value': protocol})
-        return protocols
+        for name in custom_protocols:
+            if name and name not in labels:
+                labels[name] = name[0].upper() + name[1:]
+        return [{'label': label, 'value': value} for value, label in labels.items()]
 
     @classmethod
     @cached_method(ttl=600)

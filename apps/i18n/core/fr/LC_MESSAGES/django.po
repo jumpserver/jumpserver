@@ -8839,6 +8839,10 @@ msgstr "Échec de l'authentification, mot de passe incorrect"
 msgid "Login time has exceeded {} minutes, please login again"
 msgstr "Le délai de connexion a dépassé {} minutes, veuillez vous reconnecter"
 
+#: authentication/const.py:25
+msgid "JumpServer login page"
+msgstr "Page de connexion de JumpServer"
+
 #: authentication/const.py:36
 msgid "OTP"
 msgstr "MFA virtuelle (OTP)"
@@ -15228,6 +15232,18 @@ msgstr "URL de mot de passe oublié"
 msgid "The URL for Forgotten Password on the user login page"
 msgstr "L'URL pour le mot de passe oublié sur la page de connexion utilisateur"
 
+#: settings/serializers/auth/base.py:81
+msgid "Login redirect target"
+msgstr "Destination de la redirection à la connexion"
+
+#: settings/serializers/auth/base.py:82
+msgid ""
+"Use the first enabled provider if no target is selected or the selected "
+"provider is unavailable."
+msgstr ""
+"Si aucune destination n’est sélectionnée ou si le fournisseur sélectionné "
+"est indisponible, le premier fournisseur d’identité activé est utilisé."
+
 #: settings/serializers/auth/base.py:42
 msgid "Login redirection"
 msgstr "Avis de redirection à la connexion"
@@ -21518,6 +21534,22 @@ msgstr "Nom ou ID du rôle système"
 msgid "Org role name or ID"
 msgstr "Nom ou ID du rôle d'organisation"
 
+#: users/filters.py:74
+msgid "System role name"
+msgstr "Nom du rôle système"
+
+#: users/filters.py:75
+msgid "System role ID"
+msgstr "ID du rôle système"
+
+#: users/filters.py:78
+msgid "Org role name"
+msgstr "Nom du rôle d'organisation"
+
+#: users/filters.py:79
+msgid "Org role ID"
+msgstr "ID du rôle d'organisation"
+
 #: users/filters.py:50
 msgid "Never login"
 msgstr "Jamais connecté"
@@ -24676,3 +24708,188 @@ msgstr "Expiré"
 
 #~ msgid "This field may not be null."
 #~ msgstr "Ce champ ne peut pas être nul."
+
+#: assets/api/asset/asset.py:71 perms/filters.py:27
+msgid "Platform name"
+msgstr "Nom de la plateforme"
+
+#: terminal/api/applet/applet.py:154
+msgid "Host name"
+msgstr "Nom d’hôte"
+
+#: terminal/api/applet/applet.py:155
+msgid "Host address"
+msgstr "Adresse de l’hôte"
+
+#: terminal/api/session/session.py:95
+msgid "Terminal name"
+msgstr "Nom du composant"
+
+#: terminal/api/session/session.py:96
+msgid "Terminal ID"
+msgstr "ID du composant"
+
+#: acls/api/common.py:13 audits/filters.py:55 chat_ai/filters.py:15
+msgctxt "Search field"
+msgid "User name"
+msgstr "Nom d’affichage de l’utilisateur"
+
+#: tickets/filters.py:48
+msgid "Relevant asset name"
+msgstr "Nom de l’actif concerné"
+
+#: tickets/filters.py:49
+msgid "Relevant asset address"
+msgstr "Adresse de l’actif concerné"
+
+#: tickets/filters.py:59
+msgid "Applicant name"
+msgstr "Nom du demandeur"
+
+#: tickets/filters.py:60
+msgid "Applicant username"
+msgstr "Nom d’utilisateur du demandeur"
+
+#: ops/api/celery.py:90
+msgid "Task comment"
+msgstr "Commentaire de la tâche"
+
+#: perms/filters.py:84 users/filters.py:48
+msgid "Valid"
+msgstr "Valide"
+
+#: perms/filters.py:88
+msgid "Outside validity period"
+msgstr "Hors période de validité"
+
+#: perms/filters.py:105 perms/filters.py:108 perms/filters.py:253
+msgid "Include inherited grants"
+msgstr "Inclure les droits hérités"
+
+#: perms/filters.py:211
+msgid "Effective"
+msgstr "En vigueur"
+
+#: perms/filters.py:225
+msgid "Authorized accounts"
+msgstr "Comptes autorisés"
+
+#: perms/filters.py:229
+msgid "Incomplete rule"
+msgstr "Règle incomplète"
+
+#: perms/filters.py:85
+msgid "The rule is enabled and within its validity period. Its configuration may be incomplete."
+msgstr "La règle est activée et dans sa période de validité. Sa configuration peut être incomplète."
+
+#: perms/filters.py:89
+msgid "The rule has not started yet or has already expired."
+msgstr "La règle n’a pas encore pris effet ou a déjà expiré."
+
+#: perms/filters.py:101
+msgid "This scope applies to all user, asset and node filters. Grants can be inherited from user groups or parent nodes."
+msgstr "La portée s’applique aux filtres d’utilisateur, d’actif et de nœud. Les droits sont hérités des groupes ou des nœuds parents."
+
+#: perms/filters.py:212
+msgid "The rule is valid and specifies who can access which assets and what actions they can perform."
+msgstr "La règle est valide et définit qui peut accéder à quels actifs et quelles actions sont autorisées."
+
+#: perms/filters.py:226
+msgid "Matches rules granting access to the specified accounts or to all accounts."
+msgstr "Inclut les règles autorisant les comptes indiqués ou tous les comptes."
+
+#: perms/filters.py:230
+msgid "The rule is missing users or groups, assets or nodes, or allowed actions."
+msgstr "Il manque des utilisateurs ou groupes, des actifs ou nœuds, ou des actions autorisées."
+
+#: users/filters.py:49
+msgid "The user is enabled and has not expired."
+msgstr "Le compte est activé et n’a pas expiré."
+
+#: users/filters.py:56
+msgid "Includes users who have never logged in. The default period is 30 days."
+msgstr "Inclut les utilisateurs qui ne se sont jamais connectés. La période par défaut est de 30 jours."
+
+#: users/filters.py:63
+msgid "Login is locked after failed password or MFA attempts."
+msgstr "La connexion est bloquée après plusieurs échecs de mot de passe ou d’authentification multifacteur."
+
+#: perms/filters.py:253
+msgid "Direct grants only"
+msgstr "Autorisations directes uniquement"
+
+#: common/drf/metadata.py:363
+msgid "Message format"
+msgstr "Format du message"
+
+#: common/drf/metadata.py:366
+msgid "Label name"
+msgstr "Nom du libellé"
+
+#: common/drf/metadata.py:367
+msgid "Label value"
+msgstr "Valeur du libellé"
+
+#: common/drf/metadata.py:372
+msgid "Created by me"
+msgstr "Créés par moi"
+
+#: common/drf/metadata.py:374
+msgid "Provider name"
+msgstr "Nom du fournisseur"
+
+#: assets/api/node.py:43
+msgid "Node key"
+msgstr "Clé du nœud"
+
+#: accounts/filters.py:180
+msgid "Covers the last 7 days."
+msgstr "Couvre les 7 derniers jours."
+
+#: accounts/filters.py:181
+msgid "More than 30 days ago or no record yet."
+msgstr "Il y a plus de 30 jours ou aucun enregistrement."
+
+#: terminal/filters.py:194
+msgid "Exclude null storage"
+msgstr "Exclure le stockage nul"
+
+#: terminal/filters.py:195
+msgid "Hide the built-in null storage, which does not save commands."
+msgstr "Masquer le stockage nul intégré, qui ne conserve aucune commande."
+
+#: assets/api/asset/asset.py:135
+msgid "Includes assets created over three months ago that have never been accessed."
+msgstr "Inclut les actifs créés il y a plus de trois mois et auxquels personne n’a jamais accédé."
+
+#: assets/api/asset/asset.py:139
+msgid "No valid rule grants access directly or through an asset node."
+msgstr "Aucune règle valide n’accorde d’accès direct ou via un nœud d’actifs."
+
+#: users/filters.py:84
+msgid "{} days"
+msgstr "{} jours"
+
+#: tickets/filters.py:38
+msgid "Pending approver ID"
+msgstr "ID du valideur attendu"
+
+#: tickets/filters.py:39
+msgid "Tickets waiting for this user to review."
+msgstr "Tickets en attente de validation par cet utilisateur."
+
+#: tickets/filters.py:42
+msgid "Past approver ID"
+msgstr "ID du valideur précédent"
+
+#: tickets/filters.py:43
+msgid "Tickets this user approved, rejected or transferred."
+msgstr "Tickets que cet utilisateur a approuvés, refusés ou transférés."
+
+#: accounts/filters.py:206
+msgid "Shared application IDs"
+msgstr "ID des applications communes"
+
+#: accounts/filters.py:207
+msgid "Only accounts authorized by every listed application."
+msgstr "Seuls les comptes autorisés par toutes les applications indiquées sont inclus."

@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db.models import TextChoices
 from django.utils.translation import gettext_lazy as _
 
@@ -17,6 +18,25 @@ OIDC_SIGNING_ALGORITHMS = (
     'PS256', 'PS384', 'PS512',
     'ES256', 'ES384', 'ES512',
 )
+
+
+class LoginRedirectBackend(TextChoices):
+    AUTO = '', _('Auto')
+    DIRECT = 'DIRECT', _('JumpServer login page')
+    OPENID = 'OPENID', 'OIDC'
+    CAS = 'CAS', 'CAS'
+    SAML2 = 'SAML2', 'SAML 2.0'
+    OAUTH2 = 'OAUTH2', 'OAuth2'
+
+    @classmethod
+    def from_setting(cls, value: str) -> str:
+        backend = value.strip().upper()
+        if backend in cls.values:
+            return backend
+        # Older deployments could specify the OAuth2 provider's display name.
+        if backend == settings.AUTH_OAUTH2_PROVIDER.upper():
+            return cls.OAUTH2
+        return cls.AUTO
 
 
 class ConfirmType(TextChoices):

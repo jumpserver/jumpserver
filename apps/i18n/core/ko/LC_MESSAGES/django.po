@@ -8554,6 +8554,10 @@ msgstr "인증 실패 (사용자 이름 또는 비밀번호가 올바르지 않�
 msgid "Login time has exceeded {} minutes, please login again"
 msgstr "로그인 시간이 {} 분을 초과했습니다. 다시 로그인 해주세요"
 
+#: authentication/const.py:25
+msgid "JumpServer login page"
+msgstr "JumpServer 로그인 페이지"
+
 #: authentication/const.py:36
 msgid "OTP"
 msgstr "가상 MFA(OTP)"
@@ -14726,6 +14730,17 @@ msgstr "비밀번호를 잊으셨나요? 링크"
 msgid "The URL for Forgotten Password on the user login page"
 msgstr "사용자 로그인 페이지에서 비밀번호를 잊으셨나요? URL"
 
+#: settings/serializers/auth/base.py:81
+msgid "Login redirect target"
+msgstr "로그인 시 이동할 페이지"
+
+#: settings/serializers/auth/base.py:82
+msgid ""
+"Use the first enabled provider if no target is selected or the selected "
+"provider is unavailable."
+msgstr ""
+"이동할 페이지를 선택하지 않았거나 선택한 인증 방식을 사용할 수 없는 경우, 활성화된 인증 방식 중 첫 번째 방식을 사용합니다."
+
 #: settings/serializers/auth/base.py:42
 msgid "Login redirection"
 msgstr "로그인 시 페이지 이동 안내"
@@ -20679,6 +20694,22 @@ msgstr "시스템 역할 이름 또는 ID"
 msgid "Org role name or ID"
 msgstr "조직 역할 이름 또는 ID"
 
+#: users/filters.py:74
+msgid "System role name"
+msgstr "시스템 역할 이름"
+
+#: users/filters.py:75
+msgid "System role ID"
+msgstr "시스템 역할 ID"
+
+#: users/filters.py:78
+msgid "Org role name"
+msgstr "조직 역할 이름"
+
+#: users/filters.py:79
+msgid "Org role ID"
+msgstr "조직 역할 ID"
+
 #: users/filters.py:50
 msgid "Never login"
 msgstr "로그인 이력 없음"
@@ -23743,3 +23774,188 @@ msgstr "만료됨"
 
 #~ msgid "This field may not be null."
 #~ msgstr "이 필드는 null일 수 없습니다."
+
+#: assets/api/asset/asset.py:71 perms/filters.py:27
+msgid "Platform name"
+msgstr "플랫폼 이름"
+
+#: terminal/api/applet/applet.py:154
+msgid "Host name"
+msgstr "호스트 이름"
+
+#: terminal/api/applet/applet.py:155
+msgid "Host address"
+msgstr "호스트 주소"
+
+#: terminal/api/session/session.py:95
+msgid "Terminal name"
+msgstr "터미널 이름"
+
+#: terminal/api/session/session.py:96
+msgid "Terminal ID"
+msgstr "터미널 ID"
+
+#: acls/api/common.py:13 audits/filters.py:55 chat_ai/filters.py:15
+msgctxt "Search field"
+msgid "User name"
+msgstr "사용자 표시 이름"
+
+#: tickets/filters.py:48
+msgid "Relevant asset name"
+msgstr "관련 자산 이름"
+
+#: tickets/filters.py:49
+msgid "Relevant asset address"
+msgstr "관련 자산 주소"
+
+#: tickets/filters.py:59
+msgid "Applicant name"
+msgstr "신청자 이름"
+
+#: tickets/filters.py:60
+msgid "Applicant username"
+msgstr "신청자 사용자명"
+
+#: ops/api/celery.py:90
+msgid "Task comment"
+msgstr "작업 설명"
+
+#: perms/filters.py:84 users/filters.py:48
+msgid "Valid"
+msgstr "유효"
+
+#: perms/filters.py:88
+msgid "Outside validity period"
+msgstr "유효기간 외"
+
+#: perms/filters.py:105 perms/filters.py:108 perms/filters.py:253
+msgid "Include inherited grants"
+msgstr "상속된 권한 포함"
+
+#: perms/filters.py:211
+msgid "Effective"
+msgstr "적용 중"
+
+#: perms/filters.py:225
+msgid "Authorized accounts"
+msgstr "허용된 계정"
+
+#: perms/filters.py:229
+msgid "Incomplete rule"
+msgstr "설정 미완료"
+
+#: perms/filters.py:85
+msgid "The rule is enabled and within its validity period. Its configuration may be incomplete."
+msgstr "규칙이 활성화되어 있고 유효기간 내에 있습니다. 설정이 완료되지 않았을 수도 있습니다."
+
+#: perms/filters.py:89
+msgid "The rule has not started yet or has already expired."
+msgstr "규칙이 아직 시작되지 않았거나 이미 만료되었습니다."
+
+#: perms/filters.py:101
+msgid "This scope applies to all user, asset and node filters. Grants can be inherited from user groups or parent nodes."
+msgstr "범위는 모든 사용자, 자산 및 노드 필터에 적용됩니다. 권한은 사용자 그룹 또는 상위 노드에서 상속됩니다."
+
+#: perms/filters.py:212
+msgid "The rule is valid and specifies who can access which assets and what actions they can perform."
+msgstr "규칙이 유효하며 접근 대상 사용자, 자산 범위, 허용 작업이 모두 설정되었습니다."
+
+#: perms/filters.py:226
+msgid "Matches rules granting access to the specified accounts or to all accounts."
+msgstr "지정한 계정 또는 모든 계정에 접근을 허용한 규칙을 찾습니다."
+
+#: perms/filters.py:230
+msgid "The rule is missing users or groups, assets or nodes, or allowed actions."
+msgstr "사용자 또는 그룹, 자산 또는 노드, 허용 작업 중 하나 이상이 설정되지 않았습니다."
+
+#: users/filters.py:49
+msgid "The user is enabled and has not expired."
+msgstr "사용자가 활성화되어 있고 만료되지 않았습니다."
+
+#: users/filters.py:56
+msgid "Includes users who have never logged in. The default period is 30 days."
+msgstr "로그인한 적이 없는 사용자를 포함합니다. 기본 기간은 30일입니다."
+
+#: users/filters.py:63
+msgid "Login is locked after failed password or MFA attempts."
+msgstr "비밀번호 또는 다중 인증 실패로 로그인이 잠겼습니다."
+
+#: perms/filters.py:253
+msgid "Direct grants only"
+msgstr "직접 부여한 권한만"
+
+#: common/drf/metadata.py:363
+msgid "Message format"
+msgstr "메시지 형식"
+
+#: common/drf/metadata.py:366
+msgid "Label name"
+msgstr "레이블 이름"
+
+#: common/drf/metadata.py:367
+msgid "Label value"
+msgstr "레이블 값"
+
+#: common/drf/metadata.py:372
+msgid "Created by me"
+msgstr "내가 생성"
+
+#: common/drf/metadata.py:374
+msgid "Provider name"
+msgstr "공급자 이름"
+
+#: assets/api/node.py:43
+msgid "Node key"
+msgstr "노드 키"
+
+#: accounts/filters.py:180
+msgid "Covers the last 7 days."
+msgstr "최근 7일간의 기록을 포함합니다."
+
+#: accounts/filters.py:181
+msgid "More than 30 days ago or no record yet."
+msgstr "30일이 지났거나 아직 기록이 없습니다."
+
+#: terminal/filters.py:194
+msgid "Exclude null storage"
+msgstr "빈 스토리지 제외"
+
+#: terminal/filters.py:195
+msgid "Hide the built-in null storage, which does not save commands."
+msgstr "명령을 저장하지 않는 기본 null 스토리지를 숨깁니다."
+
+#: assets/api/asset/asset.py:135
+msgid "Includes assets created over three months ago that have never been accessed."
+msgstr "생성된 지 3개월이 넘고 한 번도 접근한 적이 없는 자산을 포함합니다."
+
+#: assets/api/asset/asset.py:139
+msgid "No valid rule grants access directly or through an asset node."
+msgstr "직접 또는 자산 노드를 통해 접근 권한을 부여하는 유효한 규칙이 없습니다."
+
+#: users/filters.py:84
+msgid "{} days"
+msgstr "{}일"
+
+#: tickets/filters.py:38
+msgid "Pending approver ID"
+msgstr "승인 대기 담당자 ID"
+
+#: tickets/filters.py:39
+msgid "Tickets waiting for this user to review."
+msgstr "이 사용자의 승인을 기다리는 티켓입니다."
+
+#: tickets/filters.py:42
+msgid "Past approver ID"
+msgstr "이전 처리자 ID"
+
+#: tickets/filters.py:43
+msgid "Tickets this user approved, rejected or transferred."
+msgstr "이 사용자가 승인, 거부 또는 이관한 티켓입니다."
+
+#: accounts/filters.py:206
+msgid "Shared application IDs"
+msgstr "공동 승인 앱 ID"
+
+#: accounts/filters.py:207
+msgid "Only accounts authorized by every listed application."
+msgstr "지정한 모든 앱에서 승인한 계정만 표시합니다."
