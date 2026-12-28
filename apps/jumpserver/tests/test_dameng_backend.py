@@ -58,6 +58,41 @@ class DamengBackendTests(TestCase):
         self.assertEqual(config['PORT'], port)
         return wrapper
 
+    def test_chen_favorite_migration_ddl(self):
+        import runpy
+        from pathlib import Path
+
+        from django.conf import settings
+        from django.db import NotSupportedError, models
+        from django.db.migrations.state import ModelState, ProjectState
+
+        # Compile the actual CreateModel without importing ops or starting Celery.
+        path = Path(__file__).resolve().parents[2] / 'ops/migrations/0012_chen_favorite.py'
+        migration = runpy.run_path(str(path))['Migration']('0012_chen_favorite', 'ops')
+        state = ProjectState()
+        app, user = settings.AUTH_USER_MODEL.split('.')
+        state.add_model(ModelState(app, user, [('id', models.UUIDField(primary_key=True))]))
+        migration.operations[0].state_forwards('ops', state)
+        favorite = state.apps.get_model('ops', 'ChenFavorite')
+        db = self.wrapper()
+        self.assertTrue(db.features.supports_stored_generated_columns)
+        with db.schema_editor(collect_sql=True, atomic=False) as editor:
+            editor.create_model(favorite)
+            # The very next operation copies old rows with raw INSERT SELECT.
+            ddl = '\n'.join(editor.collected_sql).upper()
+            self.assertNotIn(' STORED', ddl)
+            self.assertIn('BEFORE INSERT OR UPDATE', ddl)
+            self.assertIn(':NEW."SQL_NAME" := CASE', ddl)
+            self.assertIn(':NEW."MODULE"', ddl)
+            self.assertIn("'MONGODB_FILTER'", ddl)
+            self.assertIn('THEN NULL ELSE :NEW."NAME"', ddl)
+            with self.assertRaises(NotSupportedError):
+                editor.add_field(favorite, favorite._meta.get_field('sql_name'))
+        ddl = '\n'.join(editor.collected_sql).upper()
+        self.assertIn('CREATE UNIQUE INDEX "OPS_CHEN_SQL_NAME_UNIQ"', ddl)
+        self.assertIn('CASE WHEN "ORG_ID" IS NULL OR "CREATOR_ID" IS NULL OR '
+                      '"SQL_NAME" IS NULL THEN "ID" ELSE NULL END', ddl)
+
     def test_schema_is_applied_after_connect(self):
         db = self.wrapper(schema='app_owner')
         self.assertNotIn('schema', db.get_connection_params())

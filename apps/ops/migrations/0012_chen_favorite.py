@@ -59,7 +59,12 @@ class Migration(migrations.Migration):
                                            default='private', max_length=64)),
                 ('date_created', models.DateTimeField(auto_now_add=True, null=True)),
                 ('date_updated', models.DateTimeField(auto_now=True)),
-                ('sql_name', models.CharField(editable=False, max_length=128)),
+                ('sql_name', models.GeneratedField(
+                    expression=models.Case(
+                        models.When(module='mongodb_filter', then=models.Value(None)), default=models.F('name'),
+                    ),
+                    output_field=models.CharField(max_length=128), db_persist=True, null=True,
+                )),
             ],
             options={
                 'default_permissions': (),
@@ -76,11 +81,10 @@ class Migration(migrations.Migration):
         migrations.RunSQL(
             """
             INSERT INTO ops_chenfavorite
-                (id, creator_id, org_id, name, content, module, scope, date_created, date_updated, sql_name)
+                (id, creator_id, org_id, name, content, module, scope, date_created, date_updated)
             SELECT id, creator_id, NULL, name, args,
                    CASE WHEN module = 'oceanbase' THEN 'oceanbase-mysql' ELSE module END,
-                   scope, date_created, date_updated,
-                   CASE WHEN module = 'mongodb_filter' THEN CAST(id AS VARCHAR(36)) ELSE name END
+                   scope, date_created, date_updated
               FROM ops_adhoc
              WHERE module IN ('mysql', 'mariadb', 'postgresql', 'sqlserver', 'oracle',
                               'dameng', 'db2', 'clickhouse', 'oceanbase')

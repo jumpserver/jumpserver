@@ -6,6 +6,8 @@ from dmDjango.base import DatabaseWrapper as DamengDatabaseWrapper  # pyright: i
 from dmDjango.introspection import DatabaseIntrospection as DamengIntrospection  # pyright: ignore[reportMissingImports]
 from dmDjango.operations import DatabaseOperations as DamengOperations  # pyright: ignore[reportMissingImports]
 
+from .schema import DatabaseSchemaEditor
+
 
 def escape_json_separator(value, expression, connection):
     # DM can return a literal unit separator inside JSON strings. Restore its
@@ -79,6 +81,8 @@ class DatabaseIntrospection(DamengIntrospection):
 
 
 class DatabaseWrapper(DamengDatabaseWrapper):
+    SchemaEditorClass = DatabaseSchemaEditor
+
     def __init__(self, settings_dict, alias='default'):
         # YAML may supply integers; dmDjango calls strip() on these values.
         numeric = {k: str(settings_dict[k]) for k in ('PORT', 'USER', 'PASSWORD')
@@ -94,6 +98,8 @@ class DatabaseWrapper(DamengDatabaseWrapper):
         self.features.supports_select_for_update_with_limit = True
         # Sliced Prefetch uses ROW_NUMBER() partitioned by the parent key.
         self.features.supports_over_clause = True
+        # The schema editor maintains stored values via BEFORE row triggers.
+        self.features.supports_stored_generated_columns = True
         self.features.supports_ignore_conflicts = True
         self.features.supports_update_conflicts = True
         self.features.supports_update_conflicts_with_target = True

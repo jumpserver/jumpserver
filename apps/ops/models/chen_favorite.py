@@ -35,21 +35,14 @@ class ChenFavorite(models.Model):
     date_created = models.DateTimeField(auto_now_add=True, null=True)
     date_updated = models.DateTimeField(auto_now=True)
 
-    # Store a deterministic per-row value for MongoDB filters so their names
-    # don't collide on backends (including DM8) where NULLs compare equal in a
-    # composite unique constraint. SQL favorites retain name-based uniqueness.
-    sql_name = models.CharField(max_length=128, editable=False)
-
-    def save(self, *args, **kwargs):
-        self.sql_name = (
-            str(self.pk)
-            if self.module == self.Module.mongodb_filter
-            else self.name
-        )
-        update_fields = kwargs.get('update_fields')
-        if update_fields is not None and 'sql_name' not in update_fields:
-            kwargs['update_fields'] = [*update_fields, 'sql_name']
-        return super().save(*args, **kwargs)
+    # MySQL has no partial unique indexes. NULL lets MongoDB filters share a name.
+    sql_name = models.GeneratedField(
+        expression=models.Case(
+            models.When(module=Module.mongodb_filter, then=models.Value(None)),
+            default=models.F('name'),
+        ),
+        output_field=models.CharField(max_length=128), db_persist=True, null=True,
+    )
 
     class Meta:
         default_permissions = ()

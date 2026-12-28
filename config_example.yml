@@ -78,7 +78,10 @@ DB_NAME: jumpserver
 # DB_USE_SSL: true
 # DB_DAMENG_SSL_PATH: /run/dm-client-certs
 # DB_DAMENG_SSL_PASSWORD: ''
-# TLS requires server ENABLE_ENCRYPT=1 and SELECT on SYS.V$DM_INI.
+# TLS requires ENABLE_ENCRYPT=1 and SELECT on SYS.V$DM_INI; mode 5 is not supported.
+# Give the migration owner CREATE TRIGGER and CREATE INDEX for generated fields.
+# Preview schemas with a plain sql_name column require a separate rebuild or conversion.
+# Re-running migrate will not recreate objects for an already applied ops.0012.
 # This post-login check does not enforce hostname matching or prevent downgrade before login.
 
 # Experimental, unsupported MySQL 5.7.13+ compatibility; requires DB_ENGINE: mysql.
