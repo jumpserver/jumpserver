@@ -67,6 +67,15 @@ DB_USER: jumpserver
 DB_PASSWORD:
 DB_NAME: jumpserver
 
+# Dameng DM8 (Linux xpack): DB_ENGINE: dameng, DB_PORT: 5236.
+# Quote numeric credentials. Use the schema owner for installation/migrations.
+# DB_DAMENG_SCHEMA: APP_OWNER  # Optional runtime schema, not a DDL grant.
+# DB_USE_SSL: true
+# DB_DAMENG_SSL_PATH: /run/dm-client-certs
+# DB_DAMENG_SSL_PASSWORD: ''
+# TLS requires server ENABLE_ENCRYPT=1 and SELECT on SYS.V$DM_INI.
+# This post-login check does not enforce hostname matching or prevent downgrade before login.
+
 # Experimental, unsupported MySQL 5.7.13+ compatibility; requires DB_ENGINE: mysql.
 # Enable only when upgrading MySQL is impossible. Users must resolve compatibility issues themselves.
 # MySQL 5.7.13+ 实验性兼容模式，默认关闭，仅 DB_ENGINE: mysql 时生效；不支持 MySQL 5.6。

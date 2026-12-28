@@ -29,6 +29,30 @@ class DatabaseOperations(DamengOperations):
 
 
 class DatabaseIntrospection(DamengIntrospection):
+    def _require_owner(self):
+        # dmDjango reads USER_* catalogs. Never let a migration mistake a
+        # missing constraint in the login schema for one in the target schema.
+        from django.db import NotSupportedError
+        db = self.connection
+        if db.connection.current_schema.upper() != db.settings_dict['USER'].upper():
+            raise NotSupportedError('Dameng migration introspection requires the schema owner login.')
+
+    def get_constraints(self, cursor, table_name):
+        self._require_owner()
+        return super().get_constraints(cursor, table_name)
+
+    def get_table_description(self, cursor, table_name):
+        self._require_owner()
+        return super().get_table_description(cursor, table_name)
+
+    def get_key_columns(self, cursor, table_name):
+        self._require_owner()
+        return super().get_key_columns(cursor, table_name)
+
+    def get_sequences(self, cursor, table_name, table_fields=()):
+        self._require_owner()
+        return super().get_sequences(cursor, table_name, table_fields)
+
     def get_table_list(self, cursor):
         # Avoid dmDjango 3.0.10's correlated dictionary scan (-608 on DM8).
         # All three catalogs must refer to the active schema, not the login user.
@@ -48,14 +72,18 @@ class DatabaseIntrospection(DamengIntrospection):
 
 class DatabaseWrapper(DamengDatabaseWrapper):
     def __init__(self, settings_dict, alias='default'):
-        # dmDjango calls strip() on the port before converting it to int.
-        if isinstance(settings_dict.get('PORT'), int):
-            settings_dict = {**settings_dict, 'PORT': str(settings_dict['PORT'])}
+        # YAML may supply integers; dmDjango calls strip() on these values.
+        numeric = {k: str(settings_dict[k]) for k in ('PORT', 'USER', 'PASSWORD')
+                   if type(settings_dict.get(k)) is int}
+        if numeric:
+            settings_dict = {**settings_dict, **numeric}
         super().__init__(settings_dict, alias)
         # dmDjango constructs concrete ops/features instances in its initializer.
         self.execute_wrappers.append(self.classify_missing_table)
         self.ops = DatabaseOperations(self)
         self.introspection = DatabaseIntrospection(self)
+        # DM8 accepts FETCH FIRST ... FOR UPDATE, unlike the driver default.
+        self.features.supports_select_for_update_with_limit = True
         self.features.supports_ignore_conflicts = True
         self.features.supports_update_conflicts = True
         self.features.supports_update_conflicts_with_target = True
@@ -65,6 +93,12 @@ class DatabaseWrapper(DamengDatabaseWrapper):
         self.operators = dialect.operators
         self.pattern_esc = dialect.pattern_esc
         self.pattern_ops = dialect.pattern_ops
+
+    def schema_editor(self, *args, **kwargs):
+        if self.settings_dict['OPTIONS'].get('schema'):
+            self.ensure_connection()
+            self.introspection._require_owner()
+        return super().schema_editor(*args, **kwargs)
 
     def classify_missing_table(self, execute, sql, params, many, context):
         # Before initial migrations, missing relations must be ProgrammingError.
@@ -119,5 +153,5 @@ class DatabaseWrapper(DamengDatabaseWrapper):
         # dmPython otherwise applies the raw name before the first cursor opens.
         params.pop('schema', None)
         params.setdefault('local_code', 1)
-        params.setdefault('connection_timeout', 10)
+        # connection_timeout limits statement execution, not login. Keep driver defaults.
         return params

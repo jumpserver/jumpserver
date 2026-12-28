@@ -1,6 +1,6 @@
 from django.core.exceptions import EmptyResultSet
 from django.db import IntegrityError, NotSupportedError, transaction
-from django.db.models import Count, OuterRef, QuerySet, Subquery
+from django.db.models import Count, Max, OuterRef, QuerySet, Subquery
 from django.db.models.constants import OnConflict
 from django.db.models.expressions import Col
 from django.db.models.functions import Coalesce
@@ -11,6 +11,13 @@ from dmDjango.compiler import SQLAggregateCompiler, SQLDeleteCompiler, SQLUpdate
 
 
 class SQLInsertCompiler(compiler.SQLInsertCompiler):
+    def _duplicate(self, exc):
+        cause = exc.__cause__
+        args = getattr(cause, 'args', ())
+        return isinstance(cause, self.connection.Database.IntegrityError) and bool(args) and (
+            getattr(args[0], 'code', None) == -6602
+        )
+
     def execute_sql(self, returning_fields=None):
         update = self.query.on_conflict == OnConflict.UPDATE
         if not update and self.query.on_conflict != OnConflict.IGNORE:
@@ -22,6 +29,20 @@ class SQLInsertCompiler(compiler.SQLInsertCompiler):
                     or any(f != opts.pk for f in returning_fields or ())):
                 raise NotSupportedError('Dameng bulk update requires an explicit primary key target.')
 
+        # Common case for automatic M2M tables: one bulk insert and savepoint.
+        # Roll the whole attempt back before retrying individual conflicts.
+        if len(self.query.objs) > 1:
+            batch = self.query.clone()
+            batch.on_conflict = None
+            try:
+                with transaction.atomic(using=self.using):
+                    compiler.SQLInsertCompiler(batch, self.connection, self.using).execute_sql()
+            except IntegrityError as exc:
+                if not self._duplicate(exc):
+                    raise
+            else:
+                return [(obj.pk,) for obj in self.query.objs] if update and returning_fields else []
+
         # bulk_create owns the batch transaction. Roll back only duplicate rows.
         for obj in self.query.objs:
             row = self.query.clone()
@@ -31,10 +52,7 @@ class SQLInsertCompiler(compiler.SQLInsertCompiler):
                 with transaction.atomic(using=self.using):
                     compiler.SQLInsertCompiler(row, self.connection, self.using).execute_sql()
             except IntegrityError as exc:
-                cause = exc.__cause__
-                cause_args = getattr(cause, 'args', ())
-                if not (isinstance(cause, self.connection.Database.IntegrityError)
-                        and cause_args and getattr(cause_args[0], 'code', None) == -6602):
+                if not self._duplicate(exc):
                     raise
                 if update:
                     # Never turn a collision on another unique key into an insert.
@@ -48,6 +66,56 @@ class SQLInsertCompiler(compiler.SQLInsertCompiler):
 
 
 class SQLCompiler(compiler.SQLCompiler):
+    def _grouped_annotations(self, q):
+        # Preserve the original joins and aggregate filters inside each scalar
+        # query. Group by the PK alone, never the eager-loaded JSON/TEXT rows.
+        if (q.group_by is not True or not q.default_cols or not q.annotations
+                or not any(isinstance(a, Count) for a in q.annotations.values())
+                or not (q.select_related or len(q.annotations) > 1
+                        or any(getattr(a, 'filter', None) is not None for a in q.annotations.values()))
+                or q.distinct or q.extra or q.combinator or q.select_for_update
+                or q.subquery or q.extra_order_by or q.annotation_select_mask is not None
+                or q.model._meta.parents or q.where.contains_aggregate
+                or not all(type(a) in (Count, Max) for a in q.annotations.values())):
+            return None
+        if not q.select_related and not any(
+                f.get_internal_type() in ('JSONField', 'TextField') for f in q.model._meta.concrete_fields):
+            return None
+        if any(not isinstance(k, str) or '__' in k or k == '?' for k in q.order_by):
+            return None
+        outer = q.clone()
+        outer.group_by = None
+        # Grouping suppresses Meta.ordering in Django. Do not reintroduce it.
+        if not q.order_by:
+            outer.clear_ordering(force=True)
+        # A related predicate may multiply rows. Preserve eligibility with a
+        # PK semi-join rather than projecting the original joins on the outside.
+        if q.where:
+            eligible = q.clone()
+            eligible.clear_limits()
+            eligible.clear_ordering(force=True)
+            eligible.select_related = False
+            eligible.group_by = None
+            eligible.set_values(['pk'])
+            outer.clear_where()
+            outer.add_filter('pk__in', eligible)
+        for alias in outer.alias_map:
+            if alias != q.base_table:
+                outer.alias_refcount[alias] = 0
+        for name, aggregate in q.annotations.items():
+            inner = q.clone()
+            inner.clear_limits()
+            inner.clear_ordering(force=True)
+            inner.select_related = False
+            inner.group_by = None
+            inner.set_values(['pk'])
+            inner.set_group_by()
+            inner.set_annotation_mask([name])
+            inner.set_values([name])
+            scalar = Subquery(QuerySet(q.model, query=inner, using=self.using).filter(pk=OuterRef('pk')))
+            outer.add_annotation(Coalesce(scalar, 0) if isinstance(aggregate, Count) else scalar, name)
+        return outer
+
     def _relation_count_query(self, q):
         # DM8 rejects grouping full rows containing JSON or TEXT (-6116).
         # Only move a single, otherwise unused reverse join into a scalar count.
@@ -96,6 +164,8 @@ class SQLCompiler(compiler.SQLCompiler):
     def as_sql(self, with_limits=True, with_col_aliases=False):
         original = self.query
         query = self._relation_count_query(original)
+        if query is None:
+            query = self._grouped_annotations(original)
         if query is None:
             return super().as_sql(with_limits, with_col_aliases)
         self.query = query

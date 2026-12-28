@@ -49,6 +49,18 @@ class DamengCountTests(TestCase):
             rows = model.objects.filter(id__in=[1, 2]).annotate(total=models.Count('items'))
             self.assertEqual([(r.pk, vars(r)['total']) for r in rows.order_by('pk')], [(1, 2), (2, 0)])
             self.assertEqual(rows.order_by('-total')[0].pk, 1)
+        summaries = Base.objects.filter(pk__in=[1, 2]).annotate(
+            total=models.Count('items', distinct=True),
+            recent=models.Count('items', filter=models.Q(items__id__gt=10), distinct=True),
+            latest=models.Max('items__id', filter=models.Q(items__id__gt=10)),
+        ).order_by('-total', 'pk')
+        self.assertEqual([(r.pk, vars(r)['total'], vars(r)['recent'], vars(r)['latest'])
+                          for r in summaries], [(1, 2, 1, 11), (2, 0, 0, None)])
+        joined = Item.objects.select_related('base').annotate(n=models.Count('base__items', distinct=True))
+        self.assertEqual([(r.base.pk, vars(r)['n']) for r in joined], [(1, 2), (1, 2)])
+        with transaction.atomic():
+            item = Item.objects.select_for_update().select_related('base').filter(pk=10).first()
+            self.assertEqual(item.base.pk if item else None, 1)
         grouped = Item.objects.values('base_id').annotate(total=models.Count('pk'))
         self.assertEqual(list(grouped), [{'base_id': 1, 'total': 2}])
 
@@ -90,7 +102,11 @@ class DamengLockTests(TestCase):
 
         with ThreadPoolExecutor(max_workers=1) as pool:
             with transaction.atomic():
-                Probe.objects.select_for_update().get(pk=1)
+                self.assertTrue(Probe.objects.select_for_update().filter(pk=1).exists())
+                self.assertEqual(pool.submit(first, True).result(timeout=5), 2)
+            with transaction.atomic():
+                page = Probe.objects.order_by('pk').select_for_update().values_list('pk', flat=True)
+                self.assertEqual(list(page[:1]), [1])
                 self.assertEqual(pool.submit(first, True).result(timeout=5), 2)
                 Probe.objects.select_for_update().get(pk=2)
                 self.assertIsNone(pool.submit(first, True).result(timeout=5))

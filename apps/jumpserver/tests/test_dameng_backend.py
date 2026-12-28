@@ -133,8 +133,24 @@ class DamengBackendTests(TestCase):
                 args = connect.call_args.kwargs
                 self.assertEqual(args['port'], expected)
                 self.assertEqual(args['local_code'], 1)
-                self.assertEqual(args['connection_timeout'], 10)
+                self.assertNotIn('connection_timeout', args)
+                self.assertTrue(db.features.supports_select_for_update_with_limit)
                 self.assertEqual(db.settings_dict['OPTIONS'], {})
+
+    def test_numeric_credentials_are_normalized_without_mutating_settings(self):
+        config = dict(PORT=5236, USER=123, PASSWORD=456, HOST='localhost', OPTIONS={})
+        db = load_backend('jumpserver.db.backends.dameng').DatabaseWrapper(config)
+        params = db._connect_params()
+        self.assertEqual((params['user'], params['password']), ('123', '456'))
+        self.assertEqual(config['PASSWORD'], 456)
+
+    def test_cross_owner_catalogs_fail_closed(self):
+        from django.db import NotSupportedError
+        db = self.wrapper(schema='APP_OWNER')
+        db.connection = SimpleNamespace(current_schema='APP_OWNER')
+        for method in ('get_constraints', 'get_table_description', 'get_key_columns', 'get_sequences'):
+            with self.subTest(method=method), self.assertRaises(NotSupportedError):
+                getattr(db.introspection, method)(Mock(), 'sample')
 
     def test_compiler_dispatch_after_connect(self):
         db = self.wrapper()
@@ -145,7 +161,7 @@ class DamengBackendTests(TestCase):
         self.assertTrue(db.features.supports_ignore_conflicts)
         self.assertTrue(db.features.supports_update_conflicts)
         self.assertTrue(db.features.supports_update_conflicts_with_target)
-        self.assertFalse(db.features.supports_select_for_update_with_limit)
+        self.assertTrue(db.features.supports_select_for_update_with_limit)
 
     def test_sliced_union_preserves_branch_limits(self):
         from jumpserver.db.backends.dameng.compiler import SQLCompiler
@@ -223,6 +239,18 @@ class DamengBackendTests(TestCase):
                 with self.subTest(label=label):
                     self.assertIsNone(compiler._relation_count_query(queryset.query))
 
+    def test_bulk_ignore_attempts_one_batch_before_fallback(self):
+        from jumpserver.db.backends.dameng.compiler import SQLInsertCompiler
+        query = Mock(on_conflict=OnConflict.IGNORE, objs=[1, 2])
+        with patch('django.db.transaction.atomic') as atomic, patch(
+            'dmDjango.compiler.SQLInsertCompiler.execute_sql', return_value=[]
+        ) as insert:
+            self.assertEqual(SQLInsertCompiler(query, self.wrapper(), 'other').execute_sql(), [])
+        atomic.assert_called_once_with(using='other')
+        insert.assert_called_once()
+        self.assertIsNone(query.clone.return_value.on_conflict)
+        self.assertEqual(query.on_conflict, OnConflict.IGNORE)
+
     def test_ignore_only_driver_duplicate_errors(self):
         from jumpserver.db.backends.dameng.compiler import SQLInsertCompiler
 
@@ -234,11 +262,11 @@ class DamengBackendTests(TestCase):
                 error.__cause__ = db.Database.IntegrityError(SimpleNamespace(code=code))
             compiler = SQLInsertCompiler(query, db, 'other')
             with patch('django.db.transaction.atomic') as atomic, patch(
-                'dmDjango.compiler.SQLInsertCompiler.execute_sql', side_effect=[error, []]
+                'dmDjango.compiler.SQLInsertCompiler.execute_sql', side_effect=[error, error, []]
             ) as insert:
                 if code == -6602:
                     self.assertEqual(compiler.execute_sql(), [])
-                    self.assertEqual(insert.call_count, 2)
+                    self.assertEqual(insert.call_count, 3)
                 else:
                     with self.assertRaises(IntegrityError) as caught:
                         compiler.execute_sql()
