@@ -1,5 +1,4 @@
 from collections import defaultdict
-from uuid import UUID
 
 from django.db.models import Case, CharField, F, OuterRef, Subquery, Value, When
 from django.db.models.functions import Coalesce
@@ -10,6 +9,7 @@ from accounts import serializers
 from accounts.const import ApplicationCommandEvent, ApplicationEvent
 from accounts.models import ApplicationAudit, ApplicationCommand, ApplicationEventDelivery, CredentialRotationEvent
 from common.drf.filters import DatetimeRangeFilterBackend
+from common.utils import parse_uuid
 from orgs.mixins.api import OrgReadonlyModelViewSet
 
 __all__ = ['ApplicationEventLogViewSet']
@@ -17,6 +17,7 @@ __all__ = ['ApplicationEventLogViewSet']
 
 class ApplicationEventLogViewSet(OrgReadonlyModelViewSet):
     model = ApplicationAudit
+    perm_model = ApplicationAudit
     serializer_class = serializers.ApplicationEventLogSerializer
     rbac_perms = {
         'list': 'audits.view_integrationapplicationlog',
@@ -55,9 +56,8 @@ class ApplicationEventLogViewSet(OrgReadonlyModelViewSet):
                 raise ValidationError({'event_source': _('Unsupported application event source.')})
             queryset = queryset.filter(event_source=source)
         if params.get('application'):
-            try:
-                application_id = UUID(params['application'])
-            except ValueError:
+            application_id = parse_uuid(params['application'])
+            if application_id is None:
                 raise ValidationError({'application': _('Invalid application ID.')})
             queryset = queryset.filter(application_relations__application_id=application_id).distinct()
         return queryset
@@ -84,6 +84,7 @@ class ApplicationEventLogViewSet(OrgReadonlyModelViewSet):
         for delivery in ApplicationEventDelivery.objects.filter(event_id__in=ids, org_id__in=orgs).select_related('audit').prefetch_related('attempts'):
             deliveries[delivery.event_id].append(delivery)
         application = self.request.query_params.get('application')
-        context.update(protocol_records=records, webhook_deliveries=deliveries,
-                       application_id=str(UUID(application)) if application else None)
+        parsed_application = parse_uuid(application)
+        application_id = str(parsed_application) if parsed_application is not None else None
+        context.update(protocol_records=records, webhook_deliveries=deliveries, application_id=application_id)
         return super().get_serializer(rows if kwargs.get('many') else instance, *args, **kwargs)

@@ -1,11 +1,11 @@
 import abc
 from typing import Any
-from uuid import UUID
 
 from django.conf import settings
 from django.db import connections
 from django.db.models import F, FilteredRelation, Q, QuerySet, Value
 from django.db.models.functions import Coalesce, NullIf
+from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import ValidationError
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.request import Request
@@ -15,8 +15,9 @@ from rest_framework.serializers import ListSerializer
 from assets.models import Asset, FavoriteAsset, FavoriteFolder, MyAsset, Node, Protocol
 from common.api.mixin import ExtraFilterFieldsMixin
 from common.drf.filters import SearchFilter
+from common.exceptions import JMSObjectDoesNotExist
 from common.tree import TREE_SEARCH_LIMIT
-from common.utils import get_logger, lazyproperty, is_uuid
+from common.utils import get_logger, lazyproperty, parse_uuid
 from orgs.utils import current_org, tmp_to_root_org
 from perms import serializers
 from perms.filters import PermedAssetFilterSet
@@ -319,11 +320,18 @@ class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
 
     def get_assets(self) -> QuerySet[Asset]:
         node_id = self.request.query_params.get('node_id')
-        if node_id and is_uuid(node_id):
-            _, assets = UserPermAssetUtil.get_node_list_assets(self.user, node_id)
+        if node_id:
+            node_uuid = parse_uuid(node_id)
+            if node_uuid is None:
+                raise JMSObjectDoesNotExist(object_name=_('PermNode'))
+            __, assets = UserPermAssetUtil.get_node_list_assets(self.user, node_uuid)
             return assets
-        if self.request.query_params.get('id') and self.user.is_superuser:
-            return Asset.objects.filter(id=self.request.query_params['id'])
+        asset_id = self.request.query_params.get('id')
+        if asset_id and self.user.is_superuser:
+            asset_uuid = parse_uuid(asset_id)
+            if asset_uuid is None:
+                return Asset.objects.none()
+            return Asset.objects.filter(id=asset_uuid)
         if self._project_page or self.include_favorite:
             if self._project_page and self.has_search:
                 return self._search_granted_assets(tree_search=False)
@@ -352,11 +360,14 @@ class UserFavoriteAssetsApi(BaseUserPermedAssetsApi):
 
     def get_assets(self) -> QuerySet[Asset]:
         query = FavoriteAssetQuery.for_tree(self.user, authorized_only=self.authorized_favorites_only)
-        folder_id = self.request.query_params.get('folder_id')
-        if not is_uuid(folder_id):
+        folder_id_raw = self.request.query_params.get('folder_id')
+        if not folder_id_raw:
             return query.get_assets()
+        folder_id = parse_uuid(folder_id_raw)
+        if folder_id is None:
+            return Asset.objects.none()
         folders = FavoriteFolder.objects.filter(user=self.user).values_list('id', 'parent_id')
-        folder_ids = FavoriteFolder.subtree_ids([UUID(folder_id)], folders)
+        folder_ids = FavoriteFolder.subtree_ids([folder_id], folders)
         return query.get_assets(folder_ids)
 
 
