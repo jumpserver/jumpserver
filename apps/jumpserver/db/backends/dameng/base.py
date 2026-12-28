@@ -1,8 +1,8 @@
 from django.db import ProgrammingError
 from django.db.backends.base.introspection import TableInfo
-from dmDjango.base import DatabaseWrapper as DamengDatabaseWrapper
-from dmDjango.introspection import DatabaseIntrospection as DamengIntrospection
-from dmDjango.operations import DatabaseOperations as DamengOperations
+from dmDjango.base import DatabaseWrapper as DamengDatabaseWrapper  # pyright: ignore[reportMissingImports]
+from dmDjango.introspection import DatabaseIntrospection as DamengIntrospection  # pyright: ignore[reportMissingImports]
+from dmDjango.operations import DatabaseOperations as DamengOperations  # pyright: ignore[reportMissingImports]
 
 
 def escape_json_separator(value, expression, connection):
@@ -71,8 +71,9 @@ class DatabaseWrapper(DamengDatabaseWrapper):
             return execute(sql, params, many, context)
         except DatabaseError as exc:
             cause = exc.__cause__
-            if (isinstance(cause, self.Database.DatabaseError) and cause.args
-                    and getattr(cause.args[0], 'code', None) == -2106):
+            cause_args = getattr(cause, 'args', ())
+            if (isinstance(cause, self.Database.DatabaseError) and cause_args
+                    and getattr(cause_args[0], 'code', None) == -2106):
                 raise ProgrammingError(*exc.args) from cause
             raise
 

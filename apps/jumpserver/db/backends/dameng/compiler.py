@@ -5,8 +5,8 @@ from django.db.models.constants import OnConflict
 from django.db.models.expressions import Col
 from django.db.models.lookups import Exact
 from django.db.models.sql.constants import GET_ITERATOR_CHUNK_SIZE, MULTI
-from dmDjango import compiler
-from dmDjango.compiler import SQLAggregateCompiler, SQLDeleteCompiler, SQLUpdateCompiler  # noqa: F401
+from dmDjango import compiler  # pyright: ignore[reportMissingImports]
+from dmDjango.compiler import SQLAggregateCompiler, SQLDeleteCompiler, SQLUpdateCompiler  # noqa: F401  # pyright: ignore[reportMissingImports]
 
 
 class SQLInsertCompiler(compiler.SQLInsertCompiler):
@@ -31,8 +31,9 @@ class SQLInsertCompiler(compiler.SQLInsertCompiler):
                     compiler.SQLInsertCompiler(row, self.connection, self.using).execute_sql()
             except IntegrityError as exc:
                 cause = exc.__cause__
+                cause_args = getattr(cause, 'args', ())
                 if not (isinstance(cause, self.connection.Database.IntegrityError)
-                        and cause.args and getattr(cause.args[0], 'code', None) == -6602):
+                        and cause_args and getattr(cause_args[0], 'code', None) == -6602):
                     raise
                 if update:
                     # Never turn a collision on another unique key into an insert.
