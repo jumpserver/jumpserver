@@ -320,34 +320,32 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
 
     @action(methods=[POST], detail=False, serializer_class=JobTaskStopSerializer, permission_classes=[IsValidUser, ],
             url_path='stop')
-    def stop(self, request, *args, **kwargs):
+    def stop(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.data)
         if not serializer.is_valid():
             return Response({'error': serializer.errors}, status=400)
         task_id = serializer.validated_data['task_id']
         try:
-            user = request.user
+            user = cast(User, request.user)
             if user.has_perm("audits.view_joblog"):
                 instance = get_object_or_404(JobExecution, task_id=task_id)
             else:
-                instance = get_object_or_404(JobExecution, task_id=task_id, creator=request.user)
+                instance = get_object_or_404(JobExecution, task_id=task_id, creator=user)
         except Http404:
             return Response(
                 {'error': _("The task is being created and cannot be interrupted. Please try again later.")},
                 status=400
             )
         try:
-            task = AsyncResult(task_id, app=app)
             inspect = app.control.inspect()
-
-            for worker in inspect.registered().keys():
-                if not worker.startswith('ansible'):
-                    continue
-                if task_id not in [at['id'] for at in inspect.active().get(worker, [])]:
-                    # 在队列中未执行使用revoke执行
-                    task.revoke(terminate=True)
-                    instance.set_error('Job stop by "revoke task {}"'.format(task_id))
-                    return Response({'task_id': task_id}, status=200)
+            workers = {name for name in (inspect.registered() or {}) if name.startswith('ansible')}
+            active = (inspect.active() or {}) if workers else {}
+            # A worker can join between the two snapshots. Check all active replies.
+            running = any(task['id'] == task_id for tasks in active.values() for task in tasks)
+            if workers and workers.issubset(active) and not running:
+                AsyncResult(task_id, app=app).revoke(terminate=True)
+                instance.set_error('Job stop by "revoke task {}"'.format(task_id))
+                return Response({'task_id': task_id}, status=200)
         except Exception as e:
             instance.set_error(str(e))
             return Response({'error': f'Error while stopping the task {task_id}: {e}'}, status=400)
