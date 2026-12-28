@@ -278,18 +278,23 @@ class DamengBackendTests(TestCase):
                 class Meta:
                     app_label = 'tests'
 
-            from django.db.models.fields.related_descriptors import _filter_prefetch_queryset
-            db = self.wrapper()
             from django.db import connections
+            db = self.wrapper()
             connections['dm_preview'] = db
+            compiled = []
+
+            def capture(compiler, *args, **kwargs):
+                compiled.append(compiler.as_sql())
+                return []
+
             try:
-                preview = _filter_prefetch_queryset(
-                    Entry.objects.using('dm_preview').order_by('id')[:3], 'document',
-                    [Document(pk=1), Document(pk=2)],
-                )
-                sql, params = SQLCompiler(preview.query, db, 'dm_preview').as_sql()
+                preview = models.Prefetch('entries', queryset=Entry.objects.using('dm_preview').order_by('id')[:3],
+                                          to_attr='preview')
+                with patch.object(SQLCompiler, 'execute_sql', capture):
+                    models.prefetch_related_objects([Document(pk=1), Document(pk=2)], preview)
             finally:
                 del connections['dm_preview']
+            (sql, params), = compiled
             self.assertIn('ROW_NUMBER() OVER (PARTITION BY', sql.upper())
             self.assertIn('QUALIFY', sql.upper())
             self.assertEqual(tuple(params[-2:]), (0, 3))
