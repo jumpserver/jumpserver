@@ -5711,6 +5711,14 @@ msgstr ""
 "Quá trình xác minh khóa máy chủ SSH thất bại, vui lòng xác nhận xem khóa máy "
 "chủ của tài sản đã có thay đổi như dự kiến hay chưa"
 
+#: assets/automations/base/manager.py:885
+msgid ""
+"TLS certificate verification failed. Check the CA certificate, server "
+"certificate chain, and hostname."
+msgstr ""
+"Không thể xác minh chứng chỉ TLS. Hãy kiểm tra chứng chỉ CA, chuỗi chứng "
+"chỉ của máy chủ và tên máy chủ."
+
 #: assets/automations/base/manager.py:815
 msgid "Connection timed out; check the network, port, or gateway"
 msgstr "Kết nối quá thời gian chờ, vui lòng kiểm tra mạng, cổng hoặc gateway"

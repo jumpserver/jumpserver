@@ -5659,6 +5659,14 @@ msgstr ""
 "SSH host key verification failed. Please confirm whether the asset host key "
 "has changed as expected"
 
+#: assets/automations/base/manager.py:885
+msgid ""
+"TLS certificate verification failed. Check the CA certificate, server "
+"certificate chain, and hostname."
+msgstr ""
+"TLS certificate verification failed. Check the CA certificate, server "
+"certificate chain, and hostname."
+
 #: assets/automations/base/manager.py:815
 msgid "Connection timed out; check the network, port, or gateway"
 msgstr "Connection timed out. Please check the network, port, or gateway"

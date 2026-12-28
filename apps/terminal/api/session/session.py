@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 #
+import io
 import os
 import tarfile
+import tempfile
+import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -224,17 +227,28 @@ class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
         offline_filename = '{}.tar'.format(session.id)
         offline_path = os.path.join(dir_path, offline_filename)
 
-        meta_path = os.path.join(dir_path, meta_filename)
-        with open(meta_path, 'wt') as f:
-            serializer = serializers.SessionDisplaySerializer(session)
-            data = data_to_json(serializer.data)
-            f.write(data)
+        serializer = serializers.SessionDisplaySerializer(session)
+        meta_bytes = data_to_json(serializer.data).encode('utf-8')
 
         # 打包大文件比较耗时, 先释放数据库连接
         close_idle_db_connections()
-        with tarfile.open(offline_path, 'w') as f:
-            f.add(replay_path, arcname=replay_filename)
-            f.add(meta_path, arcname=meta_filename)
+        temporary_fd, temporary_path = tempfile.mkstemp(
+            prefix='{}.temporary-'.format(offline_filename), dir=dir_path
+        )
+        os.close(temporary_fd)
+        try:
+            with tarfile.open(temporary_path, 'w') as f:
+                f.add(replay_path, arcname=replay_filename)
+                meta_info = tarfile.TarInfo(name=meta_filename)
+                meta_info.size = len(meta_bytes)
+                meta_info.mode = 0o644
+                meta_info.mtime = int(time.time())
+                f.addfile(meta_info, io.BytesIO(meta_bytes))
+            os.chmod(temporary_path, 0o644)
+            os.replace(temporary_path, offline_path)
+        finally:
+            if os.path.exists(temporary_path):
+                os.remove(temporary_path)
         return offline_path
 
     @action(methods=[GET], detail=True, renderer_classes=(PassthroughRenderer,), url_path='replay/download',
