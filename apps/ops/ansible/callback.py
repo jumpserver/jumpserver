@@ -1,8 +1,12 @@
 import json
+import logging
 import os
+import queue
+import threading
 import time
 from collections import defaultdict
 from functools import reduce
+from uuid import UUID
 
 from django.conf import settings
 
@@ -332,34 +336,74 @@ class DefaultCallback:
 
 
 class TaskLogCallback(DefaultCallback):
-    """Persist Ansible output with credential verification outcomes for a task."""
+    """Keep task log I/O off the thread consuming ansible-runner events."""
 
-    def __init__(self, task_id=None):
+    _LOG_QUEUE_SIZE = 4096
+    _LOG_BATCH_SIZE = 64
+
+    def __init__(self, task_id: str | UUID | None = None) -> None:
         super().__init__()
         self.task_id = task_id
-        self.task_log = None
+        self._log_queue: queue.Queue[str] = queue.Queue(maxsize=self._LOG_QUEUE_SIZE)
+        self._log_thread: threading.Thread | None = None
+        self._last_pid: tuple[str, int] | None = None
 
-    def open_task_log(self):
-        if not self.task_log and self.task_id:
+    def write_pid(self, pid: int) -> None:
+        if not self.private_data_dir:
+            return
+        key = (self.private_data_dir, pid)
+        if key == self._last_pid:
+            return
+        # Keep the legacy stop signal available without polling the shared filesystem.
+        super().write_pid(pid)
+        self._last_pid = key
+
+    def write_task_output(self, output: object) -> None:
+        if not self.task_id or not output:
+            return
+        line = str(output)
+        if not line.endswith(('\n', '\r')):
+            line += '\n'
+        if self._log_thread is None:
+            writer = threading.Thread(target=self._write_task_log, name='ansible-task-log', daemon=True)
+            writer.start()
+            self._log_thread = writer
+        try:
+            self._log_queue.put(line)
+        except queue.ShutDown:
+            # The writer reports its own errors. Keep processing host results.
+            return
+
+    def _next_log_batch(self) -> str:
+        # Wait only for the first entry so live logs never wait for a full batch.
+        lines = [self._log_queue.get()]
+        while len(lines) < self._LOG_BATCH_SIZE:
+            try:
+                lines.append(self._log_queue.get_nowait())
+            except (queue.Empty, queue.ShutDown):
+                break
+        return ''.join(lines)
+
+    def _write_task_log(self) -> None:
+        try:
             path = get_ansible_task_log_path(self.task_id)
-            self.task_log = open(path, 'a', encoding='utf-8', buffering=1)
-
-    def write_task_output(self, output):
-        if not output:
+            with open(path, 'a', encoding='utf-8') as log:
+                while True:
+                    log.write(self._next_log_batch())
+                    log.flush()
+        except queue.ShutDown:
             return
-        self.open_task_log()
-        if not self.task_log:
-            return
-        output = str(output)
-        self.task_log.write(output)
-        if not output.endswith(('\n', '\r')):
-            self.task_log.write('\n')
-        self.task_log.flush()
+        except Exception:
+            # Release producers blocked on a full queue if opening or writing fails.
+            self._log_queue.shutdown(immediate=True)
+            logging.getLogger(__name__).exception('Failed to write Ansible task log for %s', self.task_id)
 
     def event_handler(self, data, **kwargs):
         self.write_task_output(self.format_task_output(data))
         return super().event_handler(data, **kwargs)
 
-    def close(self):
-        if self.task_log and not self.task_log.closed:
-            self.task_log.close()
+    def close(self) -> None:
+        # Normal shutdown drains pending output before the Celery end marker is appended.
+        self._log_queue.shutdown()
+        if self._log_thread is not None:
+            self._log_thread.join()
