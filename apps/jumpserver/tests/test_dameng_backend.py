@@ -310,7 +310,7 @@ class DamengBackendTests(TestCase):
                 query.clone.assert_not_called()
 
     def test_json_unit_separator_roundtrip(self):
-        from django.db.models import JSONField, TextField
+        from django.db.models import JSONField, TextField, Value
         from jumpserver.db.backends.dameng.base import escape_json_separator
 
         db = self.wrapper()
@@ -319,7 +319,7 @@ class DamengBackendTests(TestCase):
         self.assertNotIn(escape_json_separator, db.ops.get_db_converters(Mock(output_field=TextField())))
         for raw in ('{"x":"a\x1fb"}', r'{"x":"a\u001fb"}'):
             restored = escape_json_separator(raw, None, db)
-            self.assertEqual(field.from_db_value(restored, None, db), {'x': 'a\x1fb'})
+            self.assertEqual(field.from_db_value(restored, Value('json'), db), {'x': 'a\x1fb'})
         self.assertIsNone(escape_json_separator(None, None, db))
 
     def test_explicit_driver_options(self):

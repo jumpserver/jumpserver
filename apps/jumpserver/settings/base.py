@@ -286,7 +286,7 @@ elif DB_ENGINE == 'dameng':
 
     if CONFIG.DB_USE_SSL:
         ssl_path = CONFIG.get('DB_DAMENG_SSL_PATH')
-        if not ssl_path or not os.path.isabs(ssl_path):
+        if not isinstance(ssl_path, str) or not os.path.isabs(ssl_path):
             raise ImproperlyConfigured('DB_USE_SSL requires an absolute DB_DAMENG_SSL_PATH.')
         DB_OPTIONS['ssl_path'] = {'ssl_path': ssl_path}
         DB_OPTIONS['ssl_pwd'] = {'ssl_pwd': CONFIG.get('DB_DAMENG_SSL_PASSWORD', '')}
