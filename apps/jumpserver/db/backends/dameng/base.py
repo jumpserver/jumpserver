@@ -1,3 +1,5 @@
+import re
+
 from django.db import ProgrammingError
 from django.db.backends.base.introspection import TableInfo
 from dmDjango.base import DatabaseWrapper as DamengDatabaseWrapper  # pyright: ignore[reportMissingImports]
@@ -82,16 +84,28 @@ class DatabaseWrapper(DamengDatabaseWrapper):
         from django.db import OperationalError
 
         conn = super().get_new_connection(conn_params)
-        if 'ssl_path' not in self.settings_dict['OPTIONS']:
+        options = self.settings_dict['OPTIONS']
+        schema = options.get('schema')
+        ssl_enabled = 'ssl_path' in options
+        if not schema and not ssl_enabled:
             return conn
-        # dmPython accepts a certificate path even on plaintext listeners.
-        # Check the running value, not the value pending a server restart.
         try:
             with closing(conn.cursor()) as cursor:
-                cursor.execute("SELECT PARA_VALUE FROM SYS.V$DM_INI WHERE PARA_NAME='ENABLE_ENCRYPT'")
-                row = cursor.fetchone()
-                if not row or str(row[0]) != '1':
-                    raise OperationalError('Dameng TLS requires ENABLE_ENCRYPT=1.')
+                if schema:
+                    if not isinstance(schema, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_$#]*', schema):
+                        raise OperationalError('Invalid DB_DAMENG_SCHEMA identifier.')
+                    cursor.execute(f'ALTER SESSION SET CURRENT_SCHEMA = "{schema.upper()}"')
+                    cursor.execute('SELECT CURRENT_SCHEMA FROM SYS.DUAL')
+                    row = cursor.fetchone()
+                    if not row or str(row[0]).upper() != schema.upper():
+                        raise OperationalError('Dameng schema switch failed.')
+                if ssl_enabled:
+                    # dmPython accepts a certificate path even on plaintext listeners.
+                    # Check the running value, not the value pending a server restart.
+                    cursor.execute("SELECT PARA_VALUE FROM SYS.V$DM_INI WHERE PARA_NAME='ENABLE_ENCRYPT'")
+                    row = cursor.fetchone()
+                    if not row or str(row[0]) != '1':
+                        raise OperationalError('Dameng TLS requires ENABLE_ENCRYPT=1.')
             return conn
         except Exception:
             conn.close()

@@ -1,7 +1,7 @@
 from importlib.util import find_spec
-from unittest import TestCase, skipUnless
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest import TestCase, skipUnless
+from unittest.mock import Mock, call, patch
 
 from django.core.exceptions import EmptyResultSet
 from django.db import IntegrityError
@@ -17,6 +17,27 @@ class DamengBackendTests(TestCase):
         wrapper = backend.DatabaseWrapper(config)
         self.assertEqual(config['PORT'], port)
         return wrapper
+
+    def test_schema_is_applied_after_connect(self):
+        db = self.wrapper(schema='APP_OWNER')
+        conn = Mock()
+        conn.cursor.return_value.fetchone.return_value = ('APP_OWNER',)
+        with patch.object(db.Database, 'connect', return_value=conn):
+            self.assertIs(db.get_new_connection(db.get_connection_params()), conn)
+        cursor = conn.cursor.return_value
+        cursor.execute.assert_has_calls([
+            call('ALTER SESSION SET CURRENT_SCHEMA = "APP_OWNER"'),
+            call('SELECT CURRENT_SCHEMA FROM SYS.DUAL'),
+        ])
+        conn.close.assert_not_called()
+
+    def test_schema_identifier_is_validated(self):
+        db = self.wrapper(schema='APP; DROP TABLE USERS')
+        conn = Mock()
+        with patch.object(db.Database, 'connect', return_value=conn):
+            with self.assertRaisesRegex(Exception, 'Invalid DB_DAMENG_SCHEMA'):
+                db.get_new_connection(db.get_connection_params())
+        conn.close.assert_called_once()
 
     def test_tls_options_are_passed_once(self):
         db = self.wrapper(ssl_path={'ssl_path': '/certs'}, ssl_pwd={'ssl_pwd': 'test'})
