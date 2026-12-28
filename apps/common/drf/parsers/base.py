@@ -10,7 +10,7 @@ from rest_framework import status
 from rest_framework.exceptions import ParseError, APIException
 from rest_framework.parsers import BaseParser
 
-from common.serializers.fields import ObjectRelatedField, LabeledChoiceField
+from common.serializers.fields import ObjectRelatedField, LabeledChoiceField, PhoneField
 from common.utils import get_logger
 
 logger = get_logger(__file__)
@@ -26,7 +26,7 @@ class BaseFileParser(BaseParser):
     FILE_CONTENT_MAX_LENGTH = 1024 * 1024 * 10
 
     serializer_cls = None
-    serializer_fields = None
+    serializer_fields: Any = None
     obj_pattern = re.compile(r'^(.+)\(([a-z0-9-]+)\)$')
 
     def check_content_length(self, meta):
@@ -83,15 +83,20 @@ class BaseFileParser(BaseParser):
         })
         return s.translate(trans_table)
 
+    @staticmethod
+    def _is_text_field(field) -> bool:
+        # PhoneField is a CharField, but it is exported as a JSON object.
+        return isinstance(field, serializers.CharField) and not isinstance(field, PhoneField)
+
     @classmethod
-    def load_row(cls, row: list[Any]) -> list[Any]:
+    def load_row(cls, row: list[Any], fields: list[Any]) -> list[Any]:
         """
         构建json数据前的行处理
         """
         new_row = []
-        for col in row:
+        for col, field in zip(row, fields):
             # 列表/字典转换
-            if isinstance(col, str) and (
+            if isinstance(col, str) and not cls._is_text_field(field) and (
                     (col.startswith('[') and col.endswith(']')) or
                     (col.startswith("{") and col.endswith("}"))
             ):
@@ -161,11 +166,12 @@ class BaseFileParser(BaseParser):
 
     def generate_data(self, fields_name, rows):
         data = []
+        fields = [self.serializer_fields.get(name) for name in fields_name]
         for row in rows:
             # 空行不处理
             if not any(row):
                 continue
-            row = self.load_row(row)
+            row = self.load_row(row, fields)
             row_data = dict(zip(fields_name, row))
             row_data = self.process_row_data(row_data)
             data.append(row_data)
