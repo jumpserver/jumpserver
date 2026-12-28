@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import shutil
+import tempfile
 import time
 from collections import defaultdict
 from collections.abc import Callable
@@ -537,32 +538,33 @@ class PlaybookPrepareMixin:
         if not path_dir:
             return host
 
-        specific = host.get("jms_asset", {}).get("secret_info", {})
+        asset = host.get("jms_asset", {})
+        secret_info = asset.get("secret_info", {})
         cert_fields = ("ca_cert", "client_key", "client_cert")
-        filtered = list(filter(lambda x: specific.get(x), cert_fields))
+        filtered = [field for field in cert_fields if secret_info.get(field)]
         if not filtered:
             return host
 
-        cert_dir = os.path.join(path_dir, "certs")
-        if not os.path.exists(cert_dir):
-            os.makedirs(cert_dir, 0o700, True)
+        # All assets in a batch share path_dir and Ansible reads the files only after inventory generation.
+        cert_root = os.path.join(path_dir, "certs")
+        os.makedirs(cert_root, mode=0o700, exist_ok=True)
+        asset_id = safe_runtime_dir_name(asset.get("id"))
+        cert_dir = tempfile.mkdtemp(prefix=f"{asset_id}-", dir=cert_root)
 
-        client_cert = specific.get("client_cert")
-        client_key = specific.get("client_key")
-        for f in filtered:
-            result = self.write_cert_to_file(os.path.join(cert_dir, f), specific.get(f))
-            host["jms_asset"]["secret_info"][f] = result
+        client_cert = secret_info.get("client_cert")
+        client_key = secret_info.get("client_key")
+        for field in filtered:
+            secret_info[field] = self.write_cert_to_file(os.path.join(cert_dir, field), secret_info[field])
 
         if client_cert and client_key:
             combined = "{}\n{}".format(
                 client_cert.rstrip("\n"),
                 client_key.lstrip("\n"),
             )
-            result = self.write_cert_to_file(
+            secret_info["client_cert_key"] = self.write_cert_to_file(
                 os.path.join(cert_dir, "client_cert_key.pem"),
                 combined,
             )
-            host["jms_asset"]["secret_info"]["client_cert_key"] = result
         return host
 
     @staticmethod
@@ -873,6 +875,15 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
         )):
             return _(
                 "SSH host key verification failed; verify that the asset host key changed as expected"
+            )
+        # PyMongo includes the server selection timeout alongside the TLS failure.
+        if any(item in normalized for item in (
+                'certificate_verify_failed', 'certificate verify failed',
+                'certificate verification failed', 'sslcertverificationerror',
+        )):
+            return _(
+                "TLS certificate verification failed. Check the CA certificate, "
+                "server certificate chain, and hostname."
             )
         if re.search(r'(?<![\w])(?:timed out|timeout)(?![\w])', normalized):
             return _(

@@ -5602,6 +5602,12 @@ msgstr ""
 "SSH 호스트 키 검증에 실패했습니다. 자산 호스트 키에 예상된 변경이 발생했는지 "
 "확인하세요."
 
+#: assets/automations/base/manager.py:885
+msgid ""
+"TLS certificate verification failed. Check the CA certificate, server "
+"certificate chain, and hostname."
+msgstr "TLS 인증서 검증에 실패했습니다. CA 인증서, 서버 인증서 체인 및 호스트 이름을 확인하세요."
+
 #: assets/automations/base/manager.py:815
 msgid "Connection timed out; check the network, port, or gateway"
 msgstr ""

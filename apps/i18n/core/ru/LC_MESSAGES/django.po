@@ -5755,6 +5755,14 @@ msgstr ""
 "Ошибка проверки ключа SSH-хоста. Убедитесь, что ключ хоста актива изменился "
 "ожидаемым образом."
 
+#: assets/automations/base/manager.py:885
+msgid ""
+"TLS certificate verification failed. Check the CA certificate, server "
+"certificate chain, and hostname."
+msgstr ""
+"Не удалось проверить сертификат TLS. Проверьте сертификат центра "
+"сертификации, цепочку сертификатов сервера и имя хоста."
+
 #: assets/automations/base/manager.py:815
 msgid "Connection timed out; check the network, port, or gateway"
 msgstr "Таймаут соединения: проверьте сеть, порт или шлюз."
