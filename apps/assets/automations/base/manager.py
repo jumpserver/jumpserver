@@ -7,6 +7,7 @@ import shutil
 import time
 from collections import defaultdict
 from socket import gethostname
+from uuid import UUID
 
 import yaml
 from celery import current_task
@@ -22,8 +23,9 @@ from common.db.utils import safe_atomic_db_connection
 from common.tasks import send_mail_async
 from common.utils import get_logger, lazyproperty, is_openssh_format_key, ssh_pubkey_gen
 from libs.ansible.modules_utils.ssh_tunnel import TimeoutSSHTunnelForwarder
-from ops.ansible import JMSInventory, DefaultCallback, SuperPlaybookRunner
+from ops.ansible import JMSInventory, SuperPlaybookRunner, TaskLogCallback
 from ops.ansible.interface import interface
+from ops.ansible.utils import get_ansible_task_log_path
 from users.utils import activate_user_language
 
 logger = get_logger(__name__)
@@ -154,7 +156,7 @@ class SSHTunnelManager:
                 pass
 
 
-class PlaybookCallback(DefaultCallback):
+class PlaybookCallback(TaskLogCallback):
     STAGE_MAPPERS = {
         'ping': (1, gettext_noop("Testing connectivity and credentials")),
         'verify_account': (1, gettext_noop("Verifying account credentials")),
@@ -162,41 +164,21 @@ class PlaybookCallback(DefaultCallback):
         'gather_accounts': (1, gettext_noop("Collecting account information")),
     }
 
-    def __init__(self, task_type='', task_id=None):
-        super().__init__()
+    def __init__(self, task_type: str = '', task_id: str | UUID | None = None) -> None:
+        super().__init__(task_id)
         self.task_type = str(task_type)
         self.announced_hosts = set()
         self.current_stage = 0
-        self.ansible_task_id = task_id
-        self.ansible_log = None
 
-    def open_ansible_log(self):
-        if not self.ansible_log and self.ansible_task_id:
-            from ops.ansible.utils import get_ansible_task_log_path
-            log_path = get_ansible_task_log_path(self.ansible_task_id)
-            self.ansible_log = open(
-                log_path, 'a', encoding='utf-8', buffering=1
-            )
-
-    def write_ansible_output(self, output):
-        if not output:
+    def write_ansible_output(self, output: object) -> None:
+        # Write the batch heading before gateway setup, which may cancel before runner.run().
+        if not self.task_id or not output:
             return
-        self.open_ansible_log()
-        if not self.ansible_log:
-            return
-        output = str(output)
-        self.ansible_log.write(output)
-        if not output.endswith(('\n', '\r')):
-            self.ansible_log.write('\n')
-        self.ansible_log.flush()
-
-    def event_handler(self, data, **kwargs):
-        self.write_ansible_output(data.get('stdout'))
-        return super().event_handler(data, **kwargs)
-
-    def close(self):
-        if self.ansible_log and not self.ansible_log.closed:
-            self.ansible_log.close()
+        line = str(output)
+        with open(get_ansible_task_log_path(self.task_id), 'a', encoding='utf-8') as log:
+            log.write(line)
+            if not line.endswith(('\n', '\r')):
+                log.write('\n')
 
     def get_stage(self, task):
         task = str(task or '').lower()

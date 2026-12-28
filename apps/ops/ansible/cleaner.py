@@ -1,5 +1,7 @@
+import errno
 import os
 import shutil
+import time
 from functools import wraps
 
 from django.conf import settings
@@ -12,11 +14,24 @@ class WorkPostRunCleaner:
     def clean_dir(self):
         raise NotImplemented
 
-    def clean_post_run(self):
+    def clean_post_run(self) -> None:
         if settings.DEBUG_DEV:
             return
-        if self.clean_dir and os.path.exists(self.clean_dir):
-            shutil.rmtree(self.clean_dir)
+        path = self.clean_dir
+        if not path:
+            return
+
+        # A late write can leave the directory nonempty between the scan and rmdir.
+        for delay in (0.1, 0.3, None):
+            if not os.path.exists(path):
+                return
+            try:
+                shutil.rmtree(path)
+                return
+            except OSError as exc:
+                if delay is None or exc.errno not in (errno.ENOTEMPTY, errno.EBUSY):
+                    raise
+                time.sleep(delay)
 
 
 def cleanup_post_run(func):
