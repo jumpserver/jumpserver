@@ -68,6 +68,8 @@ DB_PASSWORD:
 DB_NAME: jumpserver
 
 # Dameng DM8 (Linux xpack): DB_ENGINE: dameng, DB_PORT: 5236.
+# Size sort buffers, temporary space and CPU for large-field comparisons.
+# Use the schema owner for any startup command that runs migrations.
 # Requires ENABLE_BLOB_CMP_FLAG=1 on the DM8 server for TEXT/JSON DISTINCT
 # and TEXT grouping (login ACL, asset/permission lists, AI audit). Confirm with
 # the DBA before deployment; the application does not change server settings.

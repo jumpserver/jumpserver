@@ -9,6 +9,46 @@ from django.db.models.constants import OnConflict
 from django.db.utils import load_backend
 
 
+class DamengSettingsTests(TestCase):
+    def test_tls_and_schema_settings_without_driver(self):
+        import json
+        import os
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        probe = '''
+import json, os, sys
+from unittest.mock import patch
+from jumpserver.conf import Config, ConfigCrypto, ConfigManager
+config = Config(dict(SECRET_KEY='test-key', BOOTSTRAP_TOKEN='test-token', DB_ENGINE='dameng',
+                     DB_DAMENG_SCHEMA='APP', DB_USE_SSL=True, **json.loads(sys.stdin.read())))
+config['DB_DAMENG_SSL_PASSWORD'] = ConfigCrypto(os.environ['SECRET_ENCRYPT_KEY']).encrypt('0012')
+with patch.object(ConfigManager, 'load_user_config', return_value=config):
+    from jumpserver.settings.base import DATABASES
+print(json.dumps(DATABASES['default']['OPTIONS']))
+'''
+        env = {k: v for k, v in os.environ.items() if not k.startswith('DB_')}
+        env['SECRET_ENCRYPT_KEY'] = 'test-config-key'
+        absolute = str(Path.cwd().resolve())
+        for path in (None, 'relative/certs', absolute):
+            with self.subTest(path=path):
+                result = subprocess.run(
+                    [sys.executable, '-c', probe], cwd=Path(__file__).resolve().parents[2], env=env,
+                    input=json.dumps({'DB_DAMENG_SSL_PATH': path} if path else {}),
+                    capture_output=True, text=True, timeout=30,
+                )
+                if path != absolute:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn('ImproperlyConfigured: DB_USE_SSL requires an absolute', result.stderr)
+                    continue
+                self.assertEqual(result.returncode, 0, result.stderr)
+                options = json.loads(result.stdout.splitlines()[-1])
+                self.assertEqual(options['schema'], 'APP')
+                self.assertEqual(options['ssl_path'], {'ssl_path': absolute})
+                self.assertEqual(options['ssl_pwd'], {'ssl_pwd': '0012'})
+
+
 @skipUnless(find_spec('dmDjango') and find_spec('dmPython'), 'Requires Dameng drivers')
 class DamengBackendTests(TestCase):
     def wrapper(self, port=5236, **options):
@@ -22,6 +62,7 @@ class DamengBackendTests(TestCase):
         db = self.wrapper(schema='app_owner')
         self.assertNotIn('schema', db.get_connection_params())
         conn = Mock()
+        conn.current_schema = 'APP_OWNER'
         conn.cursor.return_value.fetchone.return_value = ('APP_OWNER',)
         with patch.object(db.Database, 'connect', return_value=conn):
             self.assertIs(db.get_new_connection(db.get_connection_params()), conn)
@@ -53,6 +94,21 @@ class DamengBackendTests(TestCase):
             with self.subTest(value=value):
                 db = self.wrapper(ssl_pwd={'ssl_pwd': value})
                 self.assertEqual(db._connect_params()['ssl_pwd'], str(value))
+
+    def test_invalid_tls_option_is_a_configuration_error(self):
+        from django.core.exceptions import ImproperlyConfigured
+        with self.assertRaises(ImproperlyConfigured):
+            self.wrapper(ssl_pwd='invalid')._connect_params()
+
+    def test_missing_or_stale_schema_fails_closed(self):
+        from django.db import OperationalError
+        db = self.wrapper(schema='APP_OWNER')
+        for conn in (None, SimpleNamespace(current_schema=None), SimpleNamespace(current_schema='LAB')):
+            db.connection = conn
+            with self.assertRaises(OperationalError):
+                db.introspection.get_table_list(Mock())
+            with self.assertRaises(OperationalError):
+                db.introspection._require_owner()
 
     def test_tls_requires_full_session_encryption(self):
         from django.db import OperationalError
@@ -209,6 +265,7 @@ class DamengBackendTests(TestCase):
 
                 class Meta:
                     app_label = 'tests'
+                    ordering = ['-pk']
 
             class Folder(models.Model):
                 class Meta:
@@ -221,6 +278,22 @@ class DamengBackendTests(TestCase):
                 class Meta:
                     app_label = 'tests'
 
+            from django.db.models.fields.related_descriptors import _filter_prefetch_queryset
+            db = self.wrapper()
+            from django.db import connections
+            connections['dm_preview'] = db
+            try:
+                preview = _filter_prefetch_queryset(
+                    Entry.objects.using('dm_preview').order_by('id')[:3], 'document',
+                    [Document(pk=1), Document(pk=2)],
+                )
+                sql, params = SQLCompiler(preview.query, db, 'dm_preview').as_sql()
+            finally:
+                del connections['dm_preview']
+            self.assertIn('ROW_NUMBER() OVER (PARTITION BY', sql.upper())
+            self.assertIn('QUALIFY', sql.upper())
+            self.assertEqual(tuple(params[-2:]), (0, 3))
+
             rows = Document.objects.annotate(total=models.Count('entries'))
             query = rows.query
             compiler = SQLCompiler(query, self.wrapper(), 'default')
@@ -228,7 +301,23 @@ class DamengBackendTests(TestCase):
             rewritten = compiler._relation_count_query(query)
             self.assertIsNotNone(rewritten)
             self.assertIsNone(rewritten.group_by)
+            self.assertFalse(rewritten.default_ordering)
+            self.assertTrue(query.default_ordering)
+            explicit = compiler._relation_count_query(rows.order_by('pk').query)
+            self.assertEqual(explicit.order_by, ('pk',))
             self.assertIsInstance(rewritten.annotations['total'], Coalesce)
+
+            multiple = Document.objects.filter(entries__id__gt=0).distinct().annotate(
+                total=models.Count('entries', distinct=True), latest=models.Max('entries__id'),
+            ).query
+            grouped = compiler._grouped_annotations(multiple)
+            self.assertFalse(grouped.default_ordering)
+            self.assertFalse(grouped.distinct)
+            self.assertTrue(multiple.distinct)
+            self.assertFalse(grouped.annotations['latest'].query.distinct)
+            self.assertEqual(grouped.where.children[0].lookup_name, 'in')
+            self.assertTrue(getattr(grouped.annotations['total'].get_source_expressions()[0]
+                                    .query.annotations['total'], 'distinct'))
             self.assertIsInstance(query.annotations['total'], models.Count)
             self.assertEqual(query.alias_refcount, refs)
 
@@ -252,7 +341,7 @@ class DamengBackendTests(TestCase):
             'dmDjango.compiler.SQLInsertCompiler.execute_sql', return_value=[]
         ) as insert:
             self.assertEqual(SQLInsertCompiler(query, self.wrapper(), 'other').execute_sql(), [])
-        atomic.assert_called_once_with(using='other')
+        atomic.assert_called_once_with(using='other', savepoint=True)
         insert.assert_called_once()
         self.assertIsNone(query.clone.return_value.on_conflict)
         self.assertEqual(query.on_conflict, OnConflict.IGNORE)
@@ -279,7 +368,7 @@ class DamengBackendTests(TestCase):
                     self.assertIs(caught.exception, error)
                     self.assertEqual(insert.call_count, 1)
                 self.assertEqual(atomic.call_count, insert.call_count)
-                atomic.assert_called_with(using='other')
+                atomic.assert_called_with(using='other', savepoint=True)
 
     def test_update_conflicts_only_explicit_primary_key(self):
         from django.db import NotSupportedError

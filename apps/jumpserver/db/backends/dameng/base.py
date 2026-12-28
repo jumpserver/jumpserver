@@ -29,12 +29,20 @@ class DatabaseOperations(DamengOperations):
 
 
 class DatabaseIntrospection(DamengIntrospection):
+    def _active_schema(self):
+        from django.db import OperationalError
+        schema = getattr(self.connection.connection, 'current_schema', None)
+        expected = self.connection.settings_dict['OPTIONS'].get('schema')
+        if not isinstance(schema, str) or not schema or (expected and schema.upper() != expected.upper()):
+            raise OperationalError('Missing or inconsistent Dameng session schema.')
+        return schema
+
     def _require_owner(self):
         # dmDjango reads USER_* catalogs. Never let a migration mistake a
         # missing constraint in the login schema for one in the target schema.
         from django.db import NotSupportedError
         db = self.connection
-        if db.connection.current_schema.upper() != db.settings_dict['USER'].upper():
+        if self._active_schema().upper() != db.settings_dict['USER'].upper():
             raise NotSupportedError('Dameng migration introspection requires the schema owner login.')
 
     def get_constraints(self, cursor, table_name):
@@ -56,7 +64,7 @@ class DatabaseIntrospection(DamengIntrospection):
     def get_table_list(self, cursor):
         # Avoid dmDjango 3.0.10's correlated dictionary scan (-608 on DM8).
         # All three catalogs must refer to the active schema, not the login user.
-        owner = self.connection.connection.current_schema
+        owner = self._active_schema()
 
         def names(sql):
             cursor.execute(sql, [owner])
@@ -84,6 +92,8 @@ class DatabaseWrapper(DamengDatabaseWrapper):
         self.introspection = DatabaseIntrospection(self)
         # DM8 accepts FETCH FIRST ... FOR UPDATE, unlike the driver default.
         self.features.supports_select_for_update_with_limit = True
+        # Sliced Prefetch uses ROW_NUMBER() partitioned by the parent key.
+        self.features.supports_over_clause = True
         self.features.supports_ignore_conflicts = True
         self.features.supports_update_conflicts = True
         self.features.supports_update_conflicts_with_target = True
@@ -131,7 +141,9 @@ class DatabaseWrapper(DamengDatabaseWrapper):
                     cursor.execute(f'ALTER SESSION SET CURRENT_SCHEMA = "{schema.upper()}"')
                     cursor.execute("SELECT SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')")
                     row = cursor.fetchone()
-                    if not row or str(row[0]).upper() != schema.upper():
+                    current = getattr(conn, 'current_schema', None)
+                    if (not row or str(row[0]).upper() != schema.upper()
+                            or not isinstance(current, str) or current.upper() != schema.upper()):
                         raise OperationalError('Dameng schema switch failed.')
                 if ssl_enabled:
                     # dmPython accepts a certificate path even on plaintext listeners.
@@ -146,9 +158,12 @@ class DatabaseWrapper(DamengDatabaseWrapper):
             raise
 
     def _connect_params(self):
+        from django.core.exceptions import ImproperlyConfigured
+        password = self.settings_dict['OPTIONS'].get('ssl_pwd', {})
+        if not isinstance(password, dict):
+            raise ImproperlyConfigured('Dameng ssl_pwd must be a nested option.')
         params = super()._connect_params()
-        # Normalize before dmPython receives the driver-specific TLS options.
-        option = self.settings_dict['OPTIONS'].get('ssl_pwd', {}).get('ssl_pwd')
+        option = password.get('ssl_pwd')
         if type(option) is int:
             params['ssl_pwd'] = str(option)
         return params

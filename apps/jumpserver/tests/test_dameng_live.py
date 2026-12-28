@@ -69,6 +69,92 @@ class DamengCountTests(TestCase):
         self.assertEqual(list(grouped), [{'base_id': 1, 'total': 2}])
 
 
+@skipUnless(os.environ.get('JMS_DM8_WRITE_TEST') == '1', 'Requires disposable DM8 write fixtures')
+class DamengWriteTests(TestCase):
+    """Run in a fresh process with DB_CONSTRAINT=0 and jumpserver.rewriting.db loaded.
+
+    Requires empty PRPOLICY(id INT PK), PRACCOUNT(id INT PK, name VARCHAR(20)),
+    PRBIND(id INT PK, policy_id INT, account_id INT), PRWRITE(id INT PK, amount INT).
+    Use a disposable schema: the conflict test commits its rows.
+    """
+    @isolate_apps('jumpserver.tests')
+    def test_conflicts_commit_even_without_default_savepoints(self):
+        from jumpserver.rewriting import db
+        self.assertEqual(os.environ.get('DB_CONSTRAINT'), '0')
+        self.assertIs(transaction.atomic, db.atomic)
+        self.assertTrue(connection.get_autocommit())
+
+        class Write(models.Model):
+            id = models.IntegerField(primary_key=True)
+            amount = models.IntegerField()
+
+            class Meta:
+                app_label = 'tests'
+                db_table = 'PRWRITE'
+                managed = False
+
+        for start, size in ((1, 2), (3, 1)):
+            Write.objects.create(pk=start, amount=1)
+            rows = [Write(pk=start + 1, amount=2), Write(pk=start, amount=3)]
+            Write.objects.bulk_create(rows, batch_size=size, ignore_conflicts=True)
+            values = Write.objects.filter(pk__in=[start, start + 1]).order_by('pk').values_list('amount', flat=True)
+            connection.close()
+            self.assertEqual(list(values), [1, 2])
+            Write.objects.bulk_create([Write(pk=start, amount=4), Write(pk=start + 10, amount=5)],
+                                      batch_size=size, update_conflicts=True, unique_fields=['id'],
+                                      update_fields=['amount'])
+            connection.close()
+            self.assertEqual(list(values.all()), [4, 2])
+            self.assertEqual(Write.objects.get(pk=start + 10).amount, 5)
+
+    @isolate_apps('jumpserver.tests')
+    def test_sliced_m2m_preview_per_policy(self):
+        class Account(models.Model):
+            id = models.IntegerField(primary_key=True)
+            name = models.CharField(max_length=20)
+
+            class Meta:
+                app_label = 'tests'
+                db_table = 'PRACCOUNT'
+                managed = False
+
+        class Policy(models.Model):
+            id = models.IntegerField(primary_key=True)
+            accounts = models.ManyToManyField(Account, through='Binding')
+
+            class Meta:
+                app_label = 'tests'
+                db_table = 'PRPOLICY'
+                managed = False
+
+        class Binding(models.Model):
+            id = models.IntegerField(primary_key=True)
+            policy = models.ForeignKey(Policy, on_delete=models.CASCADE)
+            account = models.ForeignKey(Account, on_delete=models.CASCADE)
+
+            class Meta:
+                app_label = 'tests'
+                db_table = 'PRBIND'
+                managed = False
+
+        with transaction.atomic():
+            for pk in (1, 2):
+                Policy.objects.create(pk=pk)
+                for n, name in enumerate(('z', 'b', 'a', 'b', 'c'), 1):
+                    key = pk * 10 + n
+                    Account.objects.create(pk=key, name=name)
+                    Binding.objects.create(pk=key, policy_id=pk, account_id=key)
+            preview = models.Prefetch('accounts', queryset=Account.objects.order_by('name', 'id')[:3],
+                                      to_attr='preview')
+            rows = Policy.objects.order_by('pk').annotate(
+                total=models.Count('accounts', distinct=True),
+            ).prefetch_related(preview)
+            expected = [(1, 5, [13, 12, 14]), (2, 5, [23, 22, 24])]
+            for page, want in ((rows[:1], expected[:1]), (rows[1:2], expected[1:]), (rows, expected)):
+                self.assertEqual([(r.pk, vars(r)['total'], [a.pk for a in vars(r)['preview']]) for r in page], want)
+            transaction.set_rollback(True)
+
+
 @skipUnless(os.environ.get('JMS_DM8_LOCK_TEST') == '1', 'Requires isolated DM8 fixture')
 class DamengLockTests(TestCase):
     def test_ordered_first_under_contention(self):

@@ -30,12 +30,13 @@ class SQLInsertCompiler(compiler.SQLInsertCompiler):
                 raise NotSupportedError('Dameng bulk update requires an explicit primary key target.')
 
         # Common case for automatic M2M tables: one bulk insert and savepoint.
-        # Roll the whole attempt back before retrying individual conflicts.
+        # DB_CONSTRAINT=0 changes atomic()'s default to savepoint=False.
+        # Both retries must isolate duplicates from bulk_create's transaction.
         if len(self.query.objs) > 1:
             batch = self.query.clone()
             batch.on_conflict = None
             try:
-                with transaction.atomic(using=self.using):
+                with transaction.atomic(using=self.using, savepoint=True):
                     compiler.SQLInsertCompiler(batch, self.connection, self.using).execute_sql()
             except IntegrityError as exc:
                 if not self._duplicate(exc):
@@ -49,7 +50,7 @@ class SQLInsertCompiler(compiler.SQLInsertCompiler):
             row.on_conflict = None
             row.insert_values(list(self.query.fields), [obj], self.query.raw)
             try:
-                with transaction.atomic(using=self.using):
+                with transaction.atomic(using=self.using, savepoint=True):
                     compiler.SQLInsertCompiler(row, self.connection, self.using).execute_sql()
             except IntegrityError as exc:
                 if not self._duplicate(exc):
@@ -75,7 +76,7 @@ class SQLCompiler(compiler.SQLCompiler):
                         or any(getattr(a, 'filter', None) is not None for a in q.annotations.values()))
                 or q.distinct_fields or q.extra or q.combinator or q.select_for_update
                 or q.subquery or q.extra_order_by or q.annotation_select_mask is not None
-                or q.model._meta.parents or q.where.contains_aggregate
+                or q.model._meta.parents or q.where.contains_aggregate or q._filtered_relations
                 or not all(type(a) in (Count, Max) for a in q.annotations.values())):
             return None
         if not q.select_related and not any(
@@ -109,6 +110,8 @@ class SQLCompiler(compiler.SQLCompiler):
             inner = q.clone()
             inner.clear_limits()
             inner.clear_ordering(force=True)
+            # One group per correlated PK; keep DISTINCT only on aggregates.
+            inner.distinct = False
             inner.select_related = False
             inner.group_by = None
             inner.set_values(['pk'])
@@ -161,6 +164,8 @@ class SQLCompiler(compiler.SQLCompiler):
         outer = q.clone()
         outer.unref_alias(col.alias)
         outer.group_by = None
+        if not q.order_by:
+            outer.clear_ordering(force=True)
         outer.add_annotation(Coalesce(Subquery(totals), 0), name)
         return outer
 
