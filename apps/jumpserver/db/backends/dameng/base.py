@@ -95,7 +95,7 @@ class DatabaseWrapper(DamengDatabaseWrapper):
                     if not isinstance(schema, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_$#]*', schema):
                         raise OperationalError('Invalid DB_DAMENG_SCHEMA identifier.')
                     cursor.execute(f'ALTER SESSION SET CURRENT_SCHEMA = "{schema.upper()}"')
-                    cursor.execute('SELECT CURRENT_SCHEMA FROM SYS.DUAL')
+                    cursor.execute("SELECT SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')")
                     row = cursor.fetchone()
                     if not row or str(row[0]).upper() != schema.upper():
                         raise OperationalError('Dameng schema switch failed.')
@@ -116,6 +116,8 @@ class DatabaseWrapper(DamengDatabaseWrapper):
         # dmDjango passes these explicitly from _connect_params(), too.
         params.pop('ssl_path', None)
         params.pop('ssl_pwd', None)
+        # dmPython otherwise applies the raw name before the first cursor opens.
+        params.pop('schema', None)
         params.setdefault('local_code', 1)
         params.setdefault('connection_timeout', 10)
         return params

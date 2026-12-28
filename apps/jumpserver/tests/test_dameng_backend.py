@@ -19,7 +19,8 @@ class DamengBackendTests(TestCase):
         return wrapper
 
     def test_schema_is_applied_after_connect(self):
-        db = self.wrapper(schema='APP_OWNER')
+        db = self.wrapper(schema='app_owner')
+        self.assertNotIn('schema', db.get_connection_params())
         conn = Mock()
         conn.cursor.return_value.fetchone.return_value = ('APP_OWNER',)
         with patch.object(db.Database, 'connect', return_value=conn):
@@ -27,7 +28,7 @@ class DamengBackendTests(TestCase):
         cursor = conn.cursor.return_value
         cursor.execute.assert_has_calls([
             call('ALTER SESSION SET CURRENT_SCHEMA = "APP_OWNER"'),
-            call('SELECT CURRENT_SCHEMA FROM SYS.DUAL'),
+            call("SELECT SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')"),
         ])
         conn.close.assert_not_called()
 
