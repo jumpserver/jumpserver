@@ -47,7 +47,7 @@ class DamengCountTests(TestCase):
 
         for model in (Base, Child):
             rows = model.objects.filter(id__in=[1, 2]).annotate(total=models.Count('items'))
-            self.assertEqual([(r.pk, r.total) for r in rows.order_by('pk')], [(1, 2), (2, 0)])
+            self.assertEqual([(r.pk, vars(r)['total']) for r in rows.order_by('pk')], [(1, 2), (2, 0)])
             self.assertEqual(rows.order_by('-total')[0].pk, 1)
         grouped = Item.objects.values('base_id').annotate(total=models.Count('pk'))
         self.assertEqual(list(grouped), [{'base_id': 1, 'total': 2}])

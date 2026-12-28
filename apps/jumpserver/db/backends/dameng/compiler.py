@@ -85,7 +85,7 @@ class SQLCompiler(compiler.SQLCompiler):
             return None
         related = QuerySet(fk.model, using=self.using).filter(**{fk.attname: OuterRef('pk')})
         totals = related.order_by().values(fk.attname).annotate(
-            dm_total=Count(col.target.attname, distinct=count.distinct),
+            dm_total=Count(col.target.attname, distinct=getattr(count, 'distinct')),
         ).values('dm_total')
         outer = q.clone()
         outer.unref_alias(col.alias)
