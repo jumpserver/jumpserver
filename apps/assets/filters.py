@@ -5,12 +5,22 @@ from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as drf_filters
 from rest_framework import filters
 from rest_framework.exceptions import ValidationError
+from rest_framework.request import Request
 
-from assets.clickhouse import CLICKHOUSE_HTTP_DEFAULT_PORT
+from assets.clickhouse import CLICKHOUSE_HTTP_DEFAULT_PORT, CLICKHOUSE_HTTP_PROTOCOL
 from assets.const import GATEWAY_NAME, Protocol as ProtocolName
+from assets.const.protocol import ProtocolOption
 from assets.models import Asset, Platform, PlatformProtocol, Protocol
 from assets.utils import get_node_from_request, is_query_node_all_assets
 from common.drf.filters import LookupFilterBackend
+
+
+def get_name_option(request: Request) -> str | None:
+    params = request.query_params
+    if request.method != 'GET' or 'tree_view' in params or params.get('format') in ('csv', 'xlsx'):
+        return None
+    option = params.get('name_options')
+    return option if option in ('platform', 'protocols') else None
 
 
 class ProtocolFilter(drf_filters.CharFilter):
@@ -20,6 +30,29 @@ class ProtocolFilter(drf_filters.CharFilter):
 
     def __init__(self) -> None:
         super().__init__(method=self.match, lookup_expr='icontains', label=_('Protocols'))
+
+    @staticmethod
+    def platform_protocols() -> QuerySet[PlatformProtocol]:
+        return PlatformProtocol.objects.exclude(
+            platform__internal=True, name=ProtocolName.svnc, primary=False, required=False, default=False,
+        )
+
+    @staticmethod
+    def options(queryset: QuerySet[Asset] | QuerySet[Platform]) -> list[ProtocolOption]:
+        # Keep the list's authorization and filters in SQL. Selecting pairs from
+        # the endpoint table avoids combining ports from different protocols.
+        ids = queryset.order_by().values('pk')
+        if queryset.model is Platform:
+            endpoints = ProtocolFilter.platform_protocols().filter(platform_id__in=ids)
+        else:
+            endpoints = Protocol.objects.filter(asset_id__in=ids)
+        pairs = endpoints.order_by('name', 'port').values_list('name', 'port').distinct()
+        labels = dict(ProtocolName.choices)
+        labels[CLICKHOUSE_HTTP_PROTOCOL] = 'ClickHouse HTTP'
+        return [
+            {'label': f'{labels.get(name, name)}/{port}', 'value': f'{name}/{port}'}
+            for name, port in pairs
+        ]
 
     @staticmethod
     def match[T: (Asset, Platform)](queryset: QuerySet[T], name: str, value: str) -> QuerySet[T]:
@@ -54,9 +87,7 @@ class ProtocolFilter(drf_filters.CharFilter):
 
         # Match both parts on one endpoint without duplicating list rows.
         if platform:
-            endpoints = PlatformProtocol.objects.filter(platform_id=OuterRef('pk')).exclude(
-                platform__internal=True, name=ProtocolName.svnc, primary=False, required=False, default=False,
-            )
+            endpoints = ProtocolFilter.platform_protocols().filter(platform_id=OuterRef('pk'))
             return queryset.filter(Exists(endpoints.filter(matches)))
         return queryset.filter(Exists(Protocol.objects.filter(matches, asset_id=OuterRef('pk'))))
 

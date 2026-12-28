@@ -10,12 +10,13 @@ from rest_framework import generics
 from rest_framework import serializers
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import ValidationError
 
 from assets.automations.methods import automation_params_serializer
 from assets.const import AllTypes
-from assets.filters import ProtocolFilter
+from assets.filters import ProtocolFilter, get_name_option
 from assets.icons import PLATFORM_ICONS, icon_url
 from assets.models import (
     Platform, PlatformPackage, Node, Asset, PlatformProtocol, PlatformAutomation,
@@ -76,6 +77,12 @@ class AssetPlatformViewSet(JMSModelViewSet):
         'upload': 'assets.add_platform',
     }
     page_no_limit = True
+
+    def list(self, request: Request, *args: object, **kwargs: object) -> Response:
+        if get_name_option(request) == 'protocols':
+            queryset = self.filter_queryset(self.get_queryset())
+            return Response({'results': ProtocolFilter.options(queryset)})
+        return super().list(request, *args, **kwargs)
 
     @action(methods=['get'], detail=False)
     def icons(self, request, *args, **kwargs):

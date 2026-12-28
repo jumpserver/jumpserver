@@ -12,6 +12,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import ListSerializer
 
+from assets.filters import ProtocolFilter, get_name_option
 from assets.models import Asset, FavoriteAsset, FavoriteFolder, MyAsset, Node, Protocol
 from common.api.mixin import ExtraFilterFieldsMixin
 from common.drf.filters import SearchFilter
@@ -60,6 +61,7 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
     perm_model = Asset
     pagination_class = AllPermedAssetPagination
     _project_page = False
+    _name_option: str | None = None
     ordering = []
     search_fields = (
         'name', 'address', 'comment',
@@ -73,7 +75,7 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
         if getattr(self, 'swagger_fake_view', False):
             return Asset.objects.none()
         assets = self.with_user_values(self.get_assets())
-        if self._project_page:
+        if self._project_page or self._name_option:
             return self.with_search_values(assets)
         return self.serializer_class.setup_eager_loading(assets)
 
@@ -195,16 +197,26 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
         return isinstance(self.paginator, AllPermedAssetPagination) and bool(self.paginator.get_limit(request))
 
     def list(self, request: Request, *args: object, **kwargs: object) -> Response:
+        self._name_option = get_name_option(request)
         self._project_page = self._can_project_page(request)
         raw = request.query_params.get('connectable_protocols')
         supported = None
         if raw is not None:
             protocols = [p.strip() for p in raw.split(',') if p.strip()]
-            if not self._project_page or not protocols:
+            if not (self._project_page or self._name_option) or not protocols:
                 raise ValidationError({'connectable_protocols': 'Expected protocols on a paginated asset list.'})
             # This is a display filter on configured protocols. The normal
             # connection flow still checks the user's protocol and account grants.
             supported = Protocol.objects.filter(name__in=protocols).order_by().values('asset_id')
+
+        if self._name_option:
+            assets = self.filter_queryset(self.get_queryset())
+            if supported is not None:
+                assets = assets.filter(is_active=True, pk__in=supported)
+            if self._name_option == 'protocols':
+                return Response({'results': ProtocolFilter.options(assets)})
+            names = assets.order_by('platform__name').values_list('platform__name', flat=True).distinct()
+            return Response({'results': [{'label': name, 'value': name} for name in names]})
 
         paginator = self.paginator
         if not self._project_page or not isinstance(paginator, AllPermedAssetPagination):
@@ -327,12 +339,12 @@ class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
             __, assets = UserPermAssetUtil.get_node_list_assets(self.user, node_uuid)
             return assets
         asset_id = self.request.query_params.get('id')
-        if asset_id and self.user.is_superuser:
+        if not self._name_option and asset_id and self.user.is_superuser:
             asset_uuid = parse_uuid(asset_id)
             if asset_uuid is None:
                 return Asset.objects.none()
             return Asset.objects.filter(id=asset_uuid)
-        if self._project_page or self.include_favorite:
+        if self._project_page or self._name_option or self.include_favorite:
             if self._project_page and self.has_search:
                 return self._search_granted_assets(tree_search=False)
             util = self.query_asset_util
@@ -359,7 +371,11 @@ class UserFavoriteAssetsApi(BaseUserPermedAssetsApi):
     pagination_class = LimitedPermedAssetPagination
 
     def get_assets(self) -> QuerySet[Asset]:
-        query = FavoriteAssetQuery.for_tree(self.user, authorized_only=self.authorized_favorites_only)
+        if self._name_option:
+            # Check live grants without reconciling or modifying saved favorites.
+            query = FavoriteAssetQuery(self.user, authorized_only=True)
+        else:
+            query = FavoriteAssetQuery.for_tree(self.user, authorized_only=self.authorized_favorites_only)
         folder_id_raw = self.request.query_params.get('folder_id')
         if not folder_id_raw:
             return query.get_assets()
