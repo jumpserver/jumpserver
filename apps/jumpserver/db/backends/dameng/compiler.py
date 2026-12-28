@@ -1,13 +1,13 @@
-from django.core.exceptions import EmptyResultSet
+from django.core.exceptions import EmptyResultSet, FieldDoesNotExist
 from django.db import IntegrityError, NotSupportedError, transaction
 from django.db.models import Count, Max, OuterRef, QuerySet, Subquery
 from django.db.models.constants import OnConflict
-from django.db.models.expressions import Col
+from django.db.models.expressions import Col, Star
 from django.db.models.functions import Coalesce
 from django.db.models.lookups import Exact
 from django.db.models.sql.constants import GET_ITERATOR_CHUNK_SIZE, LOUTER, MULTI
 from dmDjango import compiler  # pyright: ignore[reportMissingImports]
-from dmDjango.compiler import SQLAggregateCompiler, SQLDeleteCompiler, SQLUpdateCompiler  # noqa: F401  # pyright: ignore[reportMissingImports]
+from dmDjango.compiler import SQLDeleteCompiler, SQLUpdateCompiler  # noqa: F401  # pyright: ignore[reportMissingImports]
 
 
 class SQLInsertCompiler(compiler.SQLInsertCompiler):
@@ -66,23 +66,94 @@ class SQLInsertCompiler(compiler.SQLInsertCompiler):
         return []
 
 
+class SQLAggregateCompiler(compiler.SQLAggregateCompiler):
+    def as_sql(self):
+        # Django keeps the entire model projection for DISTINCT count(). For
+        # one group per PK, COUNT(*) needs only the keys, even with OFFSET.
+        original = self.query
+        inner = original.inner_query
+        count = original.annotation_select.get('__count')
+        if (len(original.annotation_select) != 1 or type(count) is not Count
+                or count.filter is not None or getattr(count, 'distinct')
+                or not isinstance(count.get_source_expressions()[0], Star)
+                or not inner.distinct or inner.distinct_fields or inner.group_by is not True
+                or not inner.default_cols or inner.extra or inner.combinator or inner._filtered_relations
+                or inner.extra_order_by or not inner.annotations or inner.model._meta.parents
+                or not all(type(a) in (Count, Max) for a in inner.annotations.values())
+                or not SQLCompiler._single_valued_ordering(inner) or not SQLCompiler._simple_having(inner)
+                or not any(f.get_internal_type() in ('JSONField', 'TextField')
+                           for f in inner.model._meta.concrete_fields)):
+            return super().as_sql()
+        keys = inner.clone()
+        keys.clear_ordering(force=True)
+        keys.distinct = False
+        keys.group_by = None
+        keys.set_values(['pk'])
+        keys.set_group_by()
+        self.query = original.clone()
+        self.query.inner_query = keys
+        try:
+            return super().as_sql()
+        finally:
+            self.query = original
+
+
 class SQLCompiler(compiler.SQLCompiler):
+    @staticmethod
+    def _single_valued_ordering(q):
+        # A reverse or M2M sort can introduce multiple groups per PK. Bare
+        # relation names can also expand to the related model's Meta.ordering.
+        for key in q.order_by:
+            if not isinstance(key, str) or key == '?':
+                return False
+            name = key.removeprefix('-')
+            if name in q.annotations:
+                continue
+            opts = q.model._meta
+            parts = name.split('__')
+            try:
+                for part in parts[:-1]:
+                    field = opts.get_field(part)
+                    if not field.concrete or not (field.many_to_one or field.one_to_one):
+                        return False
+                    opts = field.related_model._meta
+                last = opts.pk if parts[-1] == 'pk' else opts.get_field(parts[-1])
+            except FieldDoesNotExist:
+                return False
+            if not last.concrete or last.many_to_many or (last.is_relation and parts[-1] == last.name):
+                return False
+        return True
+
+    @staticmethod
+    def _simple_having(q):
+        # Mixed predicates can add non-PK grouping columns. Only allow
+        # comparisons between selected aggregates and literal values.
+        if q.where.contains_over_clause:
+            return False
+        if not q.where.contains_aggregate:
+            return True
+        _, having, _ = q.where.split_having_qualify()
+        return bool(having) and all(
+            getattr(term, 'lhs', None) in q.annotations.values() and term.rhs_is_direct_value()
+            for term in having.children
+        )
+
     def _grouped_annotations(self, q):
         # Preserve the original joins and aggregate filters inside each scalar
         # query. Group by the PK alone, never the eager-loaded JSON/TEXT rows.
         if (q.group_by is not True or not q.default_cols or not q.annotations
                 or not any(isinstance(a, Count) for a in q.annotations.values())
-                or not (q.select_related or len(q.annotations) > 1
+                or not (q.distinct or q.select_related or len(q.annotations) > 1 or q.where.contains_aggregate
                         or any(getattr(a, 'filter', None) is not None for a in q.annotations.values()))
                 or q.distinct_fields or q.extra or q.combinator or q.select_for_update
                 or q.subquery or q.extra_order_by or q.annotation_select_mask is not None
-                or q.model._meta.parents or q.where.contains_aggregate or q._filtered_relations
+                or q.model._meta.parents or q._filtered_relations
                 or not all(type(a) in (Count, Max) for a in q.annotations.values())):
             return None
         if not q.select_related and not any(
                 f.get_internal_type() in ('JSONField', 'TextField') for f in q.model._meta.concrete_fields):
             return None
-        if any(not isinstance(k, str) or '__' in k or k == '?' for k in q.order_by):
+        if not self._single_valued_ordering(q) or not self._simple_having(q):
             return None
         outer = q.clone()
         outer.group_by = None
@@ -101,6 +172,8 @@ class SQLCompiler(compiler.SQLCompiler):
             eligible.select_related = False
             eligible.group_by = None
             eligible.set_values(['pk'])
+            if q.where.contains_aggregate:
+                eligible.set_group_by()
             outer.clear_where()
             outer.add_filter('pk__in', eligible)
         for alias in outer.alias_map:

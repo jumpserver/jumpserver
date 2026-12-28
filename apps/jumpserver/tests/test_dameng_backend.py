@@ -299,7 +299,18 @@ class DamengBackendTests(TestCase):
             self.assertIn('QUALIFY', sql.upper())
             self.assertEqual(tuple(params[-2:]), (0, 3))
 
+            ordered = Entry.objects.select_related('document').annotate(n=models.Count('document__entries'))
+            compiler = SQLCompiler(ordered.query, db, 'default')
+            forward = ordered.order_by('-document__id', 'pk').query
+            self.assertEqual(compiler._grouped_annotations(forward).order_by, forward.order_by)
+            for key in ('document__entries__id', 'document', '?'):
+                self.assertIsNone(compiler._grouped_annotations(ordered.order_by(key).query))
+
             rows = Document.objects.annotate(total=models.Count('entries'))
+            self.assertIsNotNone(compiler._grouped_annotations(rows.distinct().query))
+            self.assertIsNotNone(compiler._grouped_annotations(rows.filter(total__gt=0).query))
+            mixed = rows.filter(models.Q(total__gt=0) | models.Q(pk=1))
+            self.assertIsNone(compiler._grouped_annotations(mixed.query))
             query = rows.query
             compiler = SQLCompiler(query, self.wrapper(), 'default')
             refs = query.alias_refcount.copy()
@@ -315,6 +326,24 @@ class DamengBackendTests(TestCase):
             multiple = Document.objects.filter(entries__id__gt=0).distinct().annotate(
                 total=models.Count('entries', distinct=True), latest=models.Max('entries__id'),
             ).query
+            from jumpserver.db.backends.dameng.compiler import SQLAggregateCompiler
+            connections['dm_count'] = db
+            compiled.clear()
+
+            def capture_count(comp, *args, **kwargs):
+                compiled.append(comp.as_sql())
+                return (1,)
+
+            try:
+                with patch.object(SQLAggregateCompiler, 'execute_sql', capture_count):
+                    rows.using('dm_count').distinct().order_by('-total')[1:3].count()
+                    rows.using('dm_count').values('payload').distinct().count()
+            finally:
+                del connections['dm_count']
+            self.assertNotIn('PAYLOAD', compiled[0][0].upper())
+            self.assertIn('GROUP BY', compiled[0][0].upper())
+            self.assertIn('OFFSET', compiled[0][0].upper())
+            self.assertIn('PAYLOAD', compiled[1][0].upper())
             grouped = compiler._grouped_annotations(multiple)
             self.assertFalse(grouped.default_ordering)
             self.assertFalse(grouped.distinct)

@@ -59,9 +59,21 @@ class DamengCountTests(TestCase):
         filtered = Base.objects.filter(items__id__in=[10, 11]).distinct().annotate(
             total=models.Count('items', distinct=True), latest=models.Max('items__id'),
         )
+        self.assertEqual(filtered.count(), 1)
+        self.assertEqual(filtered.order_by('-total')[:1].count(), 1)
+        self.assertEqual(filtered.order_by('pk')[1:2].count(), 0)
         self.assertEqual([(r.pk, vars(r)['total'], vars(r)['latest']) for r in filtered], [(1, 2, 11)])
+        single = Base.objects.distinct().annotate(total=models.Count('items')).order_by('pk')
+        self.assertEqual(single.count(), 2)
+        self.assertEqual(single[1:2].count(), 1)
+        self.assertEqual([(r.pk, vars(r)['total']) for r in single], [(1, 2), (2, 0)])
+        self.assertEqual([r.pk for r in summaries.filter(recent__gt=0)], [1])
+        self.assertEqual([r.pk for r in summaries.filter(total=0)], [2])
         joined = Item.objects.select_related('base').annotate(n=models.Count('base__items', distinct=True))
         self.assertEqual([(r.base.pk, vars(r)['n']) for r in joined], [(1, 2), (1, 2)])
+        for key in ('base__id', '-base__note'):
+            ordered = joined.order_by(key, '-pk')
+            self.assertEqual([(r.pk, vars(r)['n']) for r in ordered], [(11, 2), (10, 2)])
         with transaction.atomic():
             item = Item.objects.select_for_update().select_related('base').filter(pk=10).first()
             self.assertEqual(item.base.pk if item else None, 1)
