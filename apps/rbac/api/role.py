@@ -2,8 +2,10 @@ from django.db.models import Q, Count
 from django.utils.translation import gettext as _
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.generics import get_object_or_404
 
 from common.api import JMSModelViewSet
+from common.utils import parse_uuid
 from orgs.utils import current_org
 from .permission import PermissionViewSet
 from ..filters import RoleFilter
@@ -52,7 +54,10 @@ class RoleViewSet(JMSModelViewSet):
         clone_from = self.request.query_params.get('clone_from')
         if not clone_from:
             return
-        clone = Role.objects.filter(id=clone_from).first()
+        clone_from_id = parse_uuid(clone_from)
+        if clone_from_id is None:
+            return
+        clone = Role.objects.filter(id=clone_from_id).first()
         if not clone:
             return
         instance.permissions.set(clone.get_permissions())
@@ -131,18 +136,20 @@ class OrgRoleViewSet(RoleViewSet):
 
 
 class BaseRolePermissionsViewSet(PermissionViewSet):
-    model = None
-    role_pk = None
+    model: type[Role] | None = None
+    role_pk: str | None = None
     filterset_fields = []
     http_method_names = ['get', 'option']
     check_disabled = False
 
     def get_queryset(self):
+        if self.model is None or not self.role_pk:
+            return Role.objects.none()
         role_id = self.kwargs.get(self.role_pk)
         if not role_id:
             return self.model.objects.none()
 
-        role = self.model.objects.get(id=role_id)
+        role = get_object_or_404(self.model, id=role_id)
         self.scope = role.scope
         self.check_disabled = role.builtin
         queryset = role.get_permissions() \
