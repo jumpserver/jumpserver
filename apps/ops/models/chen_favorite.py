@@ -43,7 +43,7 @@ class ChenFavorite(models.Model):
     def save(self, *args, **kwargs):
         self.sql_name = (
             str(self.pk)
-            if self.org_id is None or self.module == self.Module.mongodb_filter
+            if self.module == self.Module.mongodb_filter
             else self.name
         )
         update_fields = kwargs.get('update_fields')
