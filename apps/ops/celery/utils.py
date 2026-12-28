@@ -126,12 +126,21 @@ def get_worker_version_heartbeats(now: float | None = None) -> dict[str, dict[st
 
 
 def _latest_alive_version(heartbeats: Mapping[str, Mapping[str, Any]]) -> str | None:
-    latest = None
+    latest: str | None = None
+    latest_parsed = False
     for entry in heartbeats.values():
         version = entry.get('version')
         if not isinstance(version, str):
             continue
-        if latest is None or is_older_worker_version(latest, version):
+        is_parsed = _parse_version(version) is not None
+        if latest is None:
+            latest = version
+            latest_parsed = is_parsed
+            continue
+        if is_parsed and not latest_parsed:
+            latest = version
+            latest_parsed = True
+        elif is_parsed and is_older_worker_version(latest, version):
             latest = version
     return latest
 
@@ -161,6 +170,7 @@ def record_worker_version(
     if not lock.acquire(blocking=True, timeout=WORKER_VERSION_LOCK_TIMEOUT):
         return not is_older_worker_version(current, get_latest_worker_version())
     try:
+        now = _now_ts()
         heartbeats = get_worker_version_heartbeats(now)
         if is_older_worker_version(current, _latest_alive_version(heartbeats)):
             return False
@@ -174,7 +184,6 @@ def record_worker_version(
 def clear_worker_version_heartbeat(worker_id: str | None = None) -> None:
     """Drop this worker's heartbeat so a rollback does not wait for its TTL."""
     wid = worker_id or get_worker_id()
-    now = _now_ts()
     lock = DistributedLock(WORKER_VERSION_LOCK_NAME, expire=WORKER_VERSION_LOCK_EXPIRE)
     if not lock.acquire(blocking=True, timeout=WORKER_VERSION_LOCK_TIMEOUT):
         return
@@ -182,7 +191,7 @@ def clear_worker_version_heartbeat(worker_id: str | None = None) -> None:
         data = cache.get(LATEST_WORKER_VERSION_CACHE_KEY)
         if not isinstance(data, dict):
             return
-        heartbeats = _prune_worker_version_heartbeats(data, now)
+        heartbeats = _prune_worker_version_heartbeats(data, _now_ts())
         heartbeats.pop(wid, None)
         if heartbeats:
             cache.set(LATEST_WORKER_VERSION_CACHE_KEY, heartbeats, LATEST_WORKER_VERSION_CACHE_TTL)

@@ -2,9 +2,11 @@ import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from celery.exceptions import Retry
 from celery.signals import worker_shutdown
 from django.core.cache import cache
 from django.db import connections, transaction
@@ -19,6 +21,7 @@ from ops.celery.decorator import after_app_shutdown_clean_periodic
 from ops.celery.signal_handler import on_app_ready
 from ops.celery.utils import (
     LATEST_WORKER_VERSION_CACHE_KEY,
+    LATEST_WORKER_VERSION_CACHE_TTL,
     PERIODIC_TASK_SYNC_LOCK_EXPIRE,
     PERIODIC_TASK_SYNC_LOCK_NAME,
     PERIODIC_TASK_SYNC_LOCK_TIMEOUT,
@@ -42,6 +45,8 @@ from ops.signal_handlers import (
 from ops.tasks import (
     CLEAN_CELERY_PERIODIC_TASKS_LOCK_NAME,
     CREATE_OR_UPDATE_REGISTERED_PERIODIC_TASKS_LOCK_NAME,
+    STALE_WORKER_MAX_RETRIES,
+    STALE_WORKER_RETRY_COUNTDOWN,
     clean_celery_periodic_tasks,
     create_or_update_registered_periodic_tasks,
 )
@@ -340,24 +345,92 @@ class PeriodicTaskMultiNodeTests(TestCase):
 
     def test_heartbeat_signal_refreshes_version_heartbeat_beyond_ttl(self) -> None:
         now = 1000.0
+        monotonic = 5.0
+        heartbeat_file = Path('/tmp/worker_heartbeat_worker')
+        self.addCleanup(heartbeat_file.unlink, missing_ok=True)
         with patch('ops.celery.utils._now_ts', side_effect=lambda: now):
             self.assertTrue(record_worker_version('v5.2.1', worker_id='heartbeat-worker'))
 
-        now += WORKER_VERSION_HEARTBEAT_TTL + 1
-        self.assertEqual(get_worker_version_heartbeats(now), {})
-
         sender = SimpleNamespace(eventer=SimpleNamespace(hostname='worker@localhost'))
         with (
+            override_settings(VERSION='v5.2.1'),
             patch('ops.celery.utils._now_ts', side_effect=lambda: now),
             patch('ops.celery.utils.get_worker_id', return_value='heartbeat-worker'),
-            patch.object(heatbeat, '_last_worker_version_heartbeat_at', 0.0),
-            patch.object(heatbeat.time, 'monotonic', return_value=WORKER_VERSION_HEARTBEAT_INTERVAL + 1),
+            patch.object(heatbeat, '_last_worker_version_heartbeat_at', None),
+            patch.object(heatbeat.time, 'monotonic', side_effect=lambda: monotonic),
         ):
-            heatbeat.heartbeat(sender=sender)
+            step = WORKER_VERSION_HEARTBEAT_INTERVAL + 1
+            while now - 1000.0 <= LATEST_WORKER_VERSION_CACHE_TTL:
+                now += step
+                monotonic += step
+                heatbeat.heartbeat(sender=sender)
 
         heartbeats = get_worker_version_heartbeats(now)
         self.assertIn('heartbeat-worker', heartbeats)
+        self.assertEqual(heartbeats['heartbeat-worker']['version'], 'v5.2.1')
         self.assertEqual(heartbeats['heartbeat-worker']['updated_at'], now)
+        self.assertTrue(is_older_worker_version('v5.2.0', get_latest_worker_version(now)))
+
+    def test_heartbeat_refresh_retries_on_next_tick_after_failure_and_low_monotonic(self) -> None:
+        monotonic = 5.0
+        with (
+            patch.object(heatbeat, '_last_worker_version_heartbeat_at', None),
+            patch.object(heatbeat.time, 'monotonic', side_effect=lambda: monotonic),
+            patch(
+                'ops.celery.heatbeat.record_worker_version',
+                side_effect=[RuntimeError('redis down'), True],
+            ) as mock_record,
+        ):
+            heatbeat._refresh_worker_version_heartbeat()
+            self.assertEqual(mock_record.call_count, 1)
+            self.assertIsNone(heatbeat._last_worker_version_heartbeat_at)
+
+            # Next 10s heartbeat tick retries immediately instead of waiting 60s.
+            monotonic += 10.0
+            heatbeat._refresh_worker_version_heartbeat()
+            self.assertEqual(mock_record.call_count, 2)
+            self.assertEqual(heatbeat._last_worker_version_heartbeat_at, 15.0)
+
+            # Subsequent tick within the interval is throttled.
+            monotonic += 10.0
+            heatbeat._refresh_worker_version_heartbeat()
+            self.assertEqual(mock_record.call_count, 2)
+
+    def test_worker_ready_registers_version_heartbeat_immediately(self) -> None:
+        now = 2000.0
+        ready_file = Path('/tmp/worker_ready_ansible')
+        self.addCleanup(ready_file.unlink, missing_ok=True)
+        sender = SimpleNamespace(
+            hostname='ansible@localhost',
+            task_consumer=SimpleNamespace(queues=[SimpleNamespace(name='ansible')]),
+        )
+        with (
+            override_settings(VERSION='v5.2.1'),
+            patch('ops.celery.utils._now_ts', side_effect=lambda: now),
+            patch('ops.celery.utils.get_worker_id', return_value='ansible-worker'),
+            patch.object(heatbeat, '_last_worker_version_heartbeat_at', None),
+            patch.object(heatbeat.time, 'monotonic', return_value=5.0),
+        ):
+            heatbeat.worker_ready(sender=sender)
+
+        heartbeats = get_worker_version_heartbeats(now)
+        self.assertIn('ansible-worker', heartbeats)
+        self.assertEqual(heartbeats['ansible-worker']['version'], 'v5.2.1')
+        self.assertEqual(heartbeats['ansible-worker']['updated_at'], now)
+
+    def test_non_semver_worker_version_does_not_shadow_semver_version(self) -> None:
+        now = 3000.0
+        cache.set(
+            LATEST_WORKER_VERSION_CACHE_KEY,
+            {
+                'dev-worker': {'version': 'dev', 'updated_at': now},
+                'release-worker': {'version': 'v5.2.1', 'updated_at': now},
+            },
+            LATEST_WORKER_VERSION_CACHE_TTL,
+        )
+        self.assertEqual(get_latest_worker_version(now), 'v5.2.1')
+        with patch('ops.celery.utils._now_ts', side_effect=lambda: now):
+            self.assertFalse(record_worker_version('v5.2.0', worker_id='old-worker'))
 
     def test_create_or_update_celery_periodic_tasks_handles_multi_key_invalid_intervals_and_last_run_at(self) -> None:
         self.assertIsNone(create_or_update_celery_periodic_tasks({}))
@@ -494,6 +567,65 @@ class PeriodicTaskMultiNodeTests(TestCase):
         ):
             create_or_update_registered_periodic_tasks()
             create_mock.assert_called_once_with(sample_def)
+
+    def test_stale_worker_requeues_startup_periodic_tasks_with_bounded_retries(self) -> None:
+        interval = IntervalSchedule.objects.create(every=60, period=IntervalSchedule.SECONDS)
+        stale_name = 'ops.tests.stale_retry_task'
+        PeriodicTask.objects.create(name=stale_name, task=stale_name, interval=interval)
+
+        v_new = 'v5.2.1'
+        v_new_key = get_app_ready_cache_key(v_new)
+        self.addCleanup(cache.delete, v_new_key)
+        record_worker_version(v_new)
+
+        for task_obj, lock_name in (
+            (clean_celery_periodic_tasks, CLEAN_CELERY_PERIODIC_TASKS_LOCK_NAME),
+            (
+                create_or_update_registered_periodic_tasks,
+                CREATE_OR_UPDATE_REGISTERED_PERIODIC_TASKS_LOCK_NAME,
+            ),
+        ):
+            with self.subTest(task=task_obj.name):
+                cache.set(v_new_key, 1, 60)
+                task_obj.push_request(id='req-stale-1', called_directly=False, retries=0)
+                try:
+                    with (
+                        override_settings(VERSION='v5.2.0'),
+                        patch.object(task_obj, 'retry', side_effect=Retry('requeue')) as mock_retry,
+                    ):
+                        with self.assertRaises(Retry):
+                            task_obj.run()
+                finally:
+                    task_obj.pop_request()
+
+                mock_retry.assert_called_once_with(
+                    countdown=STALE_WORKER_RETRY_COUNTDOWN,
+                    max_retries=STALE_WORKER_MAX_RETRIES,
+                )
+                self.assertIsNone(cache.get(v_new_key))
+                self.assertTrue(PeriodicTask.objects.filter(name=stale_name).exists())
+
+                # Distributed lock was released even when retry raised.
+                lock = DistributedLock(lock_name, expire=5)
+                self.assertTrue(lock.acquire(blocking=False))
+                lock.release()
+
+                # Once retries are exhausted, skip cleanly without failing the task.
+                task_obj.push_request(
+                    id='req-stale-max',
+                    called_directly=False,
+                    retries=STALE_WORKER_MAX_RETRIES,
+                )
+                try:
+                    with (
+                        override_settings(VERSION='v5.2.0'),
+                        patch.object(task_obj, 'retry') as mock_retry,
+                    ):
+                        task_obj.run()
+                finally:
+                    task_obj.pop_request()
+                mock_retry.assert_not_called()
+                self.assertTrue(PeriodicTask.objects.filter(name=stale_name).exists())
 
     def test_version_comparison_handles_semver_prerelease_and_non_semver(self) -> None:
         self.assertTrue(is_older_worker_version('v5.2.0', 'v5.2.1'))
@@ -673,12 +805,12 @@ class PeriodicTaskConcurrencyTests(TransactionTestCase):
         versions = ['v5.2.0', 'v5.2.1', 'v5.2.0', 'v5.2.1', 'v5.2.0', 'v5.2.1']
         barrier = threading.Barrier(len(versions))
 
-        def record(ver: str) -> None:
+        def record(idx: int, ver: str) -> None:
             barrier.wait(timeout=10)
-            record_worker_version(ver)
+            record_worker_version(ver, worker_id=f'worker-{idx}')
 
         with ThreadPoolExecutor(max_workers=len(versions)) as executor:
-            futures = [executor.submit(record, ver) for ver in versions]
+            futures = [executor.submit(record, idx, ver) for idx, ver in enumerate(versions)]
             for future in futures:
                 future.result(timeout=15)
 

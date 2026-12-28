@@ -36,14 +36,30 @@ logger = get_logger(__file__)
 CLEAN_CELERY_PERIODIC_TASKS_LOCK_NAME = 'ops:clean_celery_periodic_tasks'
 CREATE_OR_UPDATE_REGISTERED_PERIODIC_TASKS_LOCK_NAME = 'ops:create_or_update_registered_periodic_tasks'
 STARTUP_PERIODIC_TASK_LOCK_EXPIRE = 60
+STALE_WORKER_RETRY_COUNTDOWN = 5
+STALE_WORKER_MAX_RETRIES = 12
 
 
-def _skip_if_stale_worker_version(action: str) -> bool:
+def _skip_if_stale_worker_version(action: str, task_name: str | None = None) -> bool:
     if not is_stale_worker_version():
         return False
     latest_version = get_latest_worker_version()
     if latest_version:
         cache.delete(get_app_ready_cache_key(latest_version))
+    task = app.tasks.get(task_name) if task_name else None
+    if (
+        task is not None
+        and not task.request.called_directly
+        and (task.request.retries or 0) < STALE_WORKER_MAX_RETRIES
+    ):
+        logger.info(
+            gettext('Requeuing %(action)s: a newer worker version is active.'),
+            {'action': action},
+        )
+        raise task.retry(
+            countdown=STALE_WORKER_RETRY_COUNTDOWN,
+            max_retries=STALE_WORKER_MAX_RETRIES,
+        )
     logger.info(
         gettext('Skipped %(action)s: a newer worker version is active.'),
         {'action': action},
@@ -117,7 +133,10 @@ def clean_celery_periodic_tasks() -> None:
         return
 
     try:
-        if _skip_if_stale_worker_version('cleaning periodic tasks'):
+        if _skip_if_stale_worker_version(
+            'cleaning periodic tasks',
+            task_name='ops.tasks.clean_celery_periodic_tasks',
+        ):
             return
         logger.info(gettext('Checking periodic tasks; tasks still registered in the worker will be kept.'))
         register_tasks = list(PeriodicTask.objects.all())
@@ -168,7 +187,10 @@ def create_or_update_registered_periodic_tasks() -> None:
         return
 
     try:
-        if _skip_if_stale_worker_version('periodic task registration'):
+        if _skip_if_stale_worker_version(
+            'periodic task registration',
+            task_name='ops.tasks.create_or_update_registered_periodic_tasks',
+        ):
             return
         logger.info(gettext('Starting periodic task registration.'))
         checked = created = updated = skipped = 0

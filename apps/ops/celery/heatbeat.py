@@ -1,8 +1,9 @@
 import os
 import time
 from pathlib import Path
+from typing import Any
 
-from celery.signals import heartbeat_sent, worker_ready, worker_shutdown
+from celery import signals
 
 from .utils import (
     WORKER_VERSION_HEARTBEAT_INTERVAL,
@@ -11,36 +12,41 @@ from .utils import (
 )
 
 _runtime_terminal = None
-_last_worker_version_heartbeat_at = 0.0
+_last_worker_version_heartbeat_at: float | None = None
 
 
-def _refresh_worker_version_heartbeat() -> None:
+def _refresh_worker_version_heartbeat(force: bool = False) -> None:
     global _last_worker_version_heartbeat_at
     now = time.monotonic()
-    if now - _last_worker_version_heartbeat_at < WORKER_VERSION_HEARTBEAT_INTERVAL:
+    if (
+        not force
+        and _last_worker_version_heartbeat_at is not None
+        and now - _last_worker_version_heartbeat_at < WORKER_VERSION_HEARTBEAT_INTERVAL
+    ):
         return
-    _last_worker_version_heartbeat_at = now
     try:
         record_worker_version()
     except Exception:
         # The heartbeat is retried on the next tick; never break the worker
         # event heartbeat because of a cache outage.
-        pass
+        return
+    _last_worker_version_heartbeat_at = now
 
 
-@heartbeat_sent.connect
-def heartbeat(sender, **kwargs):
+@signals.heartbeat_sent.connect
+def heartbeat(sender: Any, **kwargs: Any) -> None:
     worker_name = sender.eventer.hostname.split('@')[0]
     heartbeat_path = Path('/tmp/worker_heartbeat_{}'.format(worker_name))
     heartbeat_path.touch()
     _refresh_worker_version_heartbeat()
 
 
-@worker_ready.connect
-def worker_ready(sender, **kwargs):
+@signals.worker_ready.connect
+def worker_ready(sender: Any, **kwargs: Any) -> None:
     worker_name = sender.hostname.split('@')[0]
     ready_path = Path('/tmp/worker_ready_{}'.format(worker_name))
     ready_path.touch()
+    _refresh_worker_version_heartbeat(force=True)
     # The default service owns the Celery component heartbeat. An
     # ansible-only worker must not advertise that component as online.
     queues = sender.task_consumer.queues
@@ -51,12 +57,13 @@ def worker_ready(sender, **kwargs):
         _runtime_terminal[1].start_runtime_heartbeat()
 
 
-@worker_shutdown.connect
-def worker_shutdown(sender, **kwargs):
-    global _runtime_terminal
+@signals.worker_shutdown.connect
+def worker_shutdown(sender: Any, **kwargs: Any) -> None:
+    global _runtime_terminal, _last_worker_version_heartbeat_at
     if _runtime_terminal is not None and _runtime_terminal[0] == os.getpid():
         _runtime_terminal[1].stop_runtime_heartbeat()
         _runtime_terminal = None
+    _last_worker_version_heartbeat_at = None
     worker_name = sender.hostname.split('@')[0]
     for signal in ['ready', 'heartbeat']:
         path = Path('/tmp/worker_{}_{}'.format(signal, worker_name))
