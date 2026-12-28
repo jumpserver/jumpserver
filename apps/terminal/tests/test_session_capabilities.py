@@ -1,18 +1,49 @@
 from datetime import timedelta
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
-from rest_framework.test import APIRequestFactory
+from rest_framework.test import APIRequestFactory, APITestCase
 
 from orgs.models import Organization
-from terminal.models import Session, Terminal
+from terminal.models import Session, Task, Terminal
 from terminal.runtime_stats import StatSerializer
 from terminal.serializers import SessionDisplaySerializer, SessionSerializer
 from terminal.tasks import clean_orphan_session
 from users.models import User
+
+
+class SessionLockTests(APITestCase):
+    lock_url = '/api/v1/terminal/tasks/toggle-lock-session/'
+    ticket_url = '/api/v1/terminal/tasks/toggle-lock-session-for-ticket/'
+
+    def setUp(self) -> None:
+        self.client.force_authenticate(User.objects.create_superuser(username='session-lock-admin'))
+
+    def test_invalid_session_id_is_rejected_on_both_routes(self) -> None:
+        for url in (self.lock_url, self.ticket_url):
+            for value in ('bad', 'a' * 40, 'a' * 41):
+                with self.subTest(url=url, session_id=value):
+                    response = self.client.post(url, {'session_id': value, 'task_name': 'lock_session'}, format='json')
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn('session_id', response.data)
+        self.assertFalse(Task.objects.exists())
+
+    def test_valid_session_id_preserves_lookup_and_approval_checks(self) -> None:
+        data = {'session_id': str(uuid4()), 'task_name': 'lock_session'}
+        self.assertEqual(self.client.post(self.lock_url, data, format='json').json(), {'ok': []})
+        self.assertEqual(self.client.post(self.ticket_url, data, format='json').status_code, 403)
+        session = Session.objects.create(org_id=Organization.DEFAULT_ID)
+        data['session_id'] = str(session.pk)
+        with patch('terminal.api.session.task.is_session_approver', return_value=True):
+            for url in (self.lock_url, self.ticket_url):
+                with self.subTest(url=url):
+                    response = self.client.post(url, data, format='json')
+                    self.assertEqual(response.json(), {'ok': [str(session.pk)]})
+        self.assertEqual(Task.objects.filter(name='lock_session', args=str(session.pk)).count(), 2)
 
 
 @override_settings(CHANGE_SECRET_AFTER_SESSION_END=False)
