@@ -156,6 +156,9 @@ class JobTemplateSerializer(
         # Check the submitted keys before serializer defaults add job-level account settings.
         inventory_only = self.instance is None and uses_inventory_accounts(data)
         attrs = super().to_internal_value(data)
+        # The editor omits hooks on PUT. Only an explicit empty list should clear them.
+        if 'hooks' not in data:
+            attrs.pop('hooks', None)
         if inventory_only:
             attrs['account_mode'] = 'inventory'
         return attrs

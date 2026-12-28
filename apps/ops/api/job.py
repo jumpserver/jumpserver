@@ -5,7 +5,7 @@ import shutil
 import uuid
 from collections import Counter
 from functools import partial
-from typing import cast
+from typing import Any, cast
 
 from celery.result import AsyncResult
 from django.conf import settings
@@ -188,6 +188,12 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
                 self.ordering = ('-last_used', 'pk')
             queryset = queryset.annotate(last_status=Subquery(latest.values('status')[:1]))
         return queryset
+
+    def paginate_queryset(self, queryset: Any) -> list | None:
+        if self.action == 'list':
+            # Reloading the page by IDs loses the per-user favorite, last use and execution status.
+            queryset.custom = True
+        return super().paginate_queryset(queryset)
 
     @action(methods=[POST], detail=True)
     def favorite(self, request: Request, pk: str | None = None) -> Response:

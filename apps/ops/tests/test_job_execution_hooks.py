@@ -65,6 +65,22 @@ class JobExecutionHookTests(JobRunAsTestCase):
         self.assertEqual(response.data['hooks'], [])
         self.send.assert_not_called()
 
+    def test_edit_preserves_hooks_unless_explicitly_cleared(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        rule = notify('finished')
+        job = self.make_job(self.bob, self.team, hooks=[rule])
+        url = f'/api/v1/ops/job-templates/{job.pk}/'
+        data = {
+            'name': job.name, 'type': 'adhoc', 'module': 'shell', 'args': 'uptime',
+            'assets': [str(self.web.pk)], 'runas': 'ops', 'runas_policy': 'skip',
+            'is_periodic': True, 'interval': 24,
+        }
+        for changes, expected in [({}, [rule]), ({'hooks': []}, [])]:
+            response = self.client.put(url, {**data, **changes}, format='json')
+            self.assertEqual(response.status_code, 200, response.data)
+            job.refresh_from_db()
+            self.assertEqual(job.hooks, expected)
+
     def test_accepted_started_and_result_use_distinct_boundaries(self) -> None:
         job = self.make_job(self.bob, self.team, args='sensitive command', hooks=[
             notify('accepted', 'email'), notify('started'), notify('success', 'email'), notify('finished'),

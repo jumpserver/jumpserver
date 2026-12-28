@@ -166,6 +166,8 @@ class JobScopeTests(WorkspaceScopeTestCase):
             self.assertEqual(result.status_code, 200, result.data)
         query = {'workspace_scope': 'joined', 'favorites': '1'}
         self.assertTrue(self.client.get(self.url, query).data[0]['is_favorite'])
+        page = self.client.get(self.url, {**query, 'limit': 1}).data
+        self.assertTrue(page['results'][0]['is_favorite'])
         self.use(self.bob, self.team, JOB_PERMS)
         self.assertEqual(self.client.get(self.url, query).data, [])
         self.use(self.erin, self.team, JOB_PERMS)
@@ -191,6 +193,13 @@ class JobScopeTests(WorkspaceScopeTestCase):
         self.assertEqual([row['name'] for row in rows], ['Z', 'A'])
         self.assertTrue(all(row['last_used'] for row in rows))
         self.assertEqual(rows[1]['last_status']['value'], 'failed')
+        page = self.client.get(self.url, {
+            'workspace_scope': 'joined', 'recent': '1', 'limit': 1, 'offset': 1,
+        }).data
+        row = page['results'][0]
+        self.assertEqual(row['name'], 'A')
+        self.assertEqual(row['last_used'], rows[1]['last_used'])
+        self.assertEqual(row['last_status']['value'], 'failed')
 
     def test_schedules_filter_all_joined_workspaces(self) -> None:
         mine = self.make_job(self.bob, Workspace.objects.get_or_create_personal(self.bob), name='mine')
