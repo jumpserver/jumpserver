@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 #
+from uuid import UUID
+
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -7,7 +9,7 @@ from common.db.fields import JSONManyToManyField, RelatedManager
 from common.db.models import JMSBaseModel
 from orgs.mixins.models import OrgModelMixin
 from orgs.models import Organization
-from orgs.utils import tmp_to_org, current_org
+from orgs.utils import tmp_to_org, tmp_to_root_org, current_org
 from users.models import User
 from ..const import TicketType, TicketLevel
 
@@ -62,23 +64,22 @@ class TicketFlow(JMSBaseModel, OrgModelMixin):
     def __str__(self):
         return self.name or self.get_type_display()
 
-    @classmethod
-    def get_org_related_flows(cls, org_id=None):
-        if org_id:
-            with tmp_to_org(org_id):
-                flows = cls.objects.all()
-        else:
-            flows = cls.objects.all()
+    @property
+    def is_inherited(self) -> bool:
+        return str(self.org_id) == Organization.ROOT_ID and not current_org.is_root()
 
-        # A flow in the current organization only overrides a global flow with
-        # the same type and name. Different named flows of the same type must
-        # remain available after multiple flows per type became supported.
-        current_flow_keys = list(flows.values_list('type', 'name'))
-        root_id = Organization.ROOT_ID
-        with tmp_to_org(root_id):
-            diff_global_flows = cls.objects.filter(org_id=root_id)
-            for flow_type, name in current_flow_keys:
-                diff_global_flows = diff_global_flows.exclude(
-                    type=flow_type, name__iexact=name
-                )
-        return flows | diff_global_flows
+    @classmethod
+    def get_org_related_flows(
+            cls, org_id: str | UUID | Organization | None = None
+    ) -> models.QuerySet['TicketFlow']:
+        with tmp_to_org(org_id):
+            flows = cls.objects.all()
+            if current_org.is_root():
+                return flows
+
+        # Global flows are a fallback only for types the organization has not configured.
+        with tmp_to_root_org():
+            global_flows = cls.objects.filter(org_id=Organization.ROOT_ID).exclude(
+                type__in=flows.values('type')
+            )
+        return flows | global_flows
