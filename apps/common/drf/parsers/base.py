@@ -84,12 +84,12 @@ class BaseFileParser(BaseParser):
         return s.translate(trans_table)
 
     @staticmethod
-    def _is_text_field(field) -> bool:
+    def _is_text_field(field: serializers.Field | None) -> bool:
         # PhoneField is a CharField, but it is exported as a JSON object.
         return isinstance(field, serializers.CharField) and not isinstance(field, PhoneField)
 
     @classmethod
-    def load_row(cls, row: list[Any], fields: list[Any]) -> list[Any]:
+    def load_row(cls, row: list[Any], fields: list[serializers.Field | None]) -> list[Any]:
         """
         构建json数据前的行处理
         """
