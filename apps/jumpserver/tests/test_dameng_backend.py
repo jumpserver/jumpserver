@@ -103,6 +103,90 @@ class DamengBackendTests(TestCase):
         self.assertIn('CASE WHEN "ORG_ID" IS NULL OR "CREATOR_ID" IS NULL OR '
                       '"SQL_NAME" IS NULL THEN "ID" ELSE NULL END', ddl)
 
+    def _nullable_unique_model(self, named):
+        from django.db import models
+        from django.db.migrations.state import ModelState, ProjectState
+
+        fields = ('name', 'owner')
+        options = {'unique_together': {fields}}
+        if named:
+            options = {'constraints': [models.UniqueConstraint(fields=fields, name='demo_name_owner_uniq')]}
+        state = ProjectState()
+        state.add_model(ModelState('probe', 'Demo', [
+            ('id', models.IntegerField(primary_key=True)),
+            ('name', models.CharField(max_length=32)),
+            ('owner', models.IntegerField(null=True)),
+            ('extra', models.IntegerField(null=True)),
+        ], options=options))
+        return state.apps.get_model('probe', 'Demo')
+
+    def test_nullable_plain_unique_uses_pk_null_discriminator(self):
+        db = self.wrapper()
+        model = self._nullable_unique_model(named=True)
+        with db.schema_editor(collect_sql=True, atomic=False) as editor:
+            editor.create_model(model)
+        ddl = '\n'.join(editor.collected_sql).upper()
+        self.assertIn('CASE WHEN "NAME" IS NULL OR "OWNER" IS NULL THEN "ID" ELSE NULL END', ddl)
+        self.assertIn('CREATE UNIQUE INDEX "DEMO_NAME_OWNER_UNIQ"', ddl)
+
+    def test_nullable_unique_survives_unrelated_column_drop(self):
+        for named in (False, True):
+            model = self._nullable_unique_model(named)
+            with self.subTest(named=named), self.wrapper().schema_editor(collect_sql=True, atomic=False) as editor:
+                editor.remove_field(model, model._meta.get_field('extra'))
+                ddl = '\n'.join(editor.collected_sql).upper()
+                self.assertLess(ddl.index('DROP INDEX'), ddl.index('DROP COLUMN'))
+                self.assertLess(ddl.index('DROP COLUMN'), ddl.index('CREATE UNIQUE INDEX'))
+                self.assertIn('THEN "ID" ELSE NULL END', ddl)
+
+    def test_nullable_unique_removal_handles_pending_and_existing_indexes(self):
+        for named in (False, True):
+            model = self._nullable_unique_model(named)
+            for pending in (False, True):
+                with self.subTest(named=named, pending=pending), self.wrapper().schema_editor(
+                    collect_sql=True, atomic=False
+                ) as editor:
+                    if pending:
+                        editor.create_model(model)
+                    if named:
+                        editor.remove_constraint(model, model._meta.constraints[0])
+                    else:
+                        editor.alter_unique_together(model, model._meta.unique_together, set())
+                ddl = '\n'.join(editor.collected_sql).upper()
+                self.assertNotIn('CREATE UNIQUE INDEX', ddl)
+                self.assertEqual(ddl.count('DROP INDEX'), int(not pending))
+
+    def test_nullable_unique_rebuild_uses_new_column(self):
+        from django.db import models
+
+        model = self._nullable_unique_model(named=False)
+        old = model._meta.get_field('owner')
+        new = models.IntegerField(null=True, db_column='new_owner')
+        new.set_attributes_from_name('owner')
+        new.model = model
+        with self.wrapper().schema_editor(collect_sql=True, atomic=False) as editor:
+            editor.alter_field(model, old, new)
+            sql = editor.collected_sql[-1].upper()
+            self.assertIn('CREATE UNIQUE INDEX', sql)
+            self.assertIn('"NEW_OWNER" IS NULL', sql)
+            self.assertNotIn('"OWNER"', sql)
+
+    def test_nullable_unique_restored_after_failed_alter(self):
+        from django.db import models
+        from dmDjango.schema import DatabaseSchemaEditor as DriverEditor
+
+        model = self._nullable_unique_model(named=True)
+        old = model._meta.get_field('name')
+        new = models.CharField(max_length=64)
+        new.set_attributes_from_name('name')
+        new.model = model
+        with self.wrapper().schema_editor(collect_sql=True, atomic=False) as editor:
+            with patch.object(DriverEditor, 'alter_field', side_effect=RuntimeError('modify failed')):
+                with self.assertRaisesRegex(RuntimeError, 'modify failed'):
+                    editor.alter_field(model, old, new)
+            self.assertIn('DROP INDEX', editor.collected_sql[0].upper())
+            self.assertIn('CREATE UNIQUE INDEX "DEMO_NAME_OWNER_UNIQ"', editor.collected_sql[-1].upper())
+
     def test_large_field_check_only_classifies_dm_comparison_error(self):
         from django.db import DatabaseError
 

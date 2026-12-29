@@ -49,6 +49,49 @@ class DatabaseSchemaEditor(DamengSchemaEditor):
             raise NotSupportedError('Adding a stored generated field requires a backfill on Dameng.')
         return super().add_field(model, field)
 
+    def remove_field(self, model, field):
+        if not field.column:
+            return super().remove_field(model, field)
+        # DM8 DROP COLUMN CASCADE also removes unrelated function indexes
+        # (ops.0003 drops org_id after creating UNIQUE(name, creator_id)).
+        restore = []
+        try:
+            for fields, name in self._unique_sets(model):
+                if field in fields or not self._uses_function_index(fields):
+                    continue
+                self._drop_function_index(model, fields, name)
+                restore.append(self._create_unique_sql(model, fields, name))
+            return super().remove_field(model, field)
+        finally:
+            for sql in restore:
+                self.execute(sql)
+
+    def _unique_name(self, model, fields):
+        return str(self._unique_constraint_name(
+            model._meta.db_table, [field.column for field in fields], quote=False
+        ))
+
+    def _unique_sets(self, model):
+        for names in model._meta.unique_together:
+            yield [model._meta.get_field(n) for n in names], None
+        for constraint in model._meta.total_unique_constraints:
+            yield [model._meta.get_field(n) for n in constraint.fields], constraint.name
+
+    def _drop_function_index(self, model, fields, name):
+        # A preceding CreateModel in the same migration may still be pending.
+        sql = self._create_unique_sql(model, fields, name)
+        if sql in self.deferred_sql:
+            self.deferred_sql.remove(sql)
+        else:
+            self.execute(self._delete_index_sql(model, name or self._unique_name(model, fields)))
+
+    def _delete_composed_index(self, model, fields, constraint_kwargs, sql):
+        # The extra CASE key prevents Django's exact column-list lookup.
+        columns = [model._meta.get_field(n) for n in fields]
+        if constraint_kwargs.get('unique') and self._uses_function_index(columns):
+            return self._drop_function_index(model, columns, None)
+        return super()._delete_composed_index(model, fields, constraint_kwargs, sql)
+
     def alter_field(self, model, old_field, new_field, strict=False):
         # DM8 accepts the rename but invalidates the trigger (-7160 on the next write).
         if old_field.column != new_field.column:
@@ -64,29 +107,69 @@ class DatabaseSchemaEditor(DamengSchemaEditor):
                         'Renaming a stored generated column or its dependencies requires '
                         'rebuilding the Dameng trigger.'
                     )
-        return super().alter_field(model, old_field, new_field, strict=strict)
+        if not self._field_should_be_altered(old_field, new_field):
+            return super().alter_field(model, old_field, new_field, strict=strict)
+        # DM8 rejects MODIFY on any column referenced by a function index,
+        # including the discriminator PK. Rebuild before subsequent RunPython.
+        rebuild = []
+        try:
+            for fields, name in self._unique_sets(model):
+                if not old_field.primary_key and old_field not in fields:
+                    continue
+                updated = [new_field if f == old_field else f for f in fields]
+                if self._uses_function_index(fields):
+                    self._drop_function_index(model, fields, name)
+                elif self._uses_function_index(updated):
+                    self.execute(self._delete_unique_sql(model, name or self._unique_name(model, fields)))
+                else:
+                    continue
+                rebuild.append((fields, updated, name))
+            result = super().alter_field(model, old_field, new_field, strict=strict)
+        except Exception:
+            # Django discards deferred SQL on exception; restore immediately.
+            for fields, _, name in rebuild:
+                self.execute(self._create_unique_sql(model, fields, name))
+            raise
+        for _, updated, name in rebuild:
+            self.execute(self._create_unique_sql(new_field.model, updated, name))
+        return result
+
+    @staticmethod
+    def _uses_function_index(fields):
+        return any(f.generated for f in fields) or (len(fields) > 1 and any(f.null for f in fields))
 
     def _unique_sql(self, model, fields, name, **kwargs):
-        if not any(f.generated for f in fields):
+        if not self._uses_function_index(fields):
             return super()._unique_sql(model, fields, name, **kwargs)
         self.deferred_sql.append(self._create_unique_sql(model, fields, name, **kwargs))
         return None
 
     def _create_unique_sql(self, model, fields, name=None, **kwargs):
-        if not any(f.generated for f in fields):
+        if not self._uses_function_index(fields):
             return super()._create_unique_sql(model, fields, name, **kwargs)
-        if not name or any(kwargs.values()) or kwargs.get('nulls_distinct') is not None:
-            raise NotSupportedError('Expected a plain named generated-field unique constraint.')
-        columns = [self.quote_name(f.column) for f in fields]
-        # DM8 treats partially NULL keys as equal. Include the PK only when
-        # any key part is NULL, preserving uniqueness for fully populated keys.
+        if not name:
+            name = self._unique_name(model, fields)
+        if any(kwargs.values()) or kwargs.get('nulls_distinct') is not None:
+            raise NotSupportedError(
+                'Dameng nullable or generated unique constraints must be plain named indexes.'
+            )
+        columns = [self.quote_name(field.column) for field in fields]
+        # DM8 treats NULL key parts as equal. Include the PK only when any key
+        # part is NULL, preserving Django's multiple-NULL uniqueness semantics
+        # while keeping fully populated keys genuinely unique.
         missing = ' OR '.join(f'{column} IS NULL' for column in columns)
-        columns.append(f'CASE WHEN {missing} THEN {self.quote_name(model._meta.pk.column)} ELSE NULL END')
+        columns.append(
+            f'CASE WHEN {missing} THEN {self.quote_name(model._meta.pk.column)} ELSE NULL END'
+        )
         return (f'CREATE UNIQUE INDEX {self.quote_name(name)} ON '
                 f'{self.quote_name(model._meta.db_table)} ({", ".join(columns)})')
 
     def remove_constraint(self, model, constraint):
-        if any(model._meta.get_field(n).generated for n in getattr(constraint, 'fields', ())):
-            self.execute(self._delete_index_sql(model, constraint.name))
-            return
+        from django.db.models import UniqueConstraint
+
+        # RemoveConstraint passes the target model without this constraint.
+        if isinstance(constraint, UniqueConstraint) and not constraint.condition and constraint.fields:
+            fields = [model._meta.get_field(n) for n in constraint.fields]
+            if self._uses_function_index(fields):
+                return self._drop_function_index(model, fields, constraint.name)
         return super().remove_constraint(model, constraint)
