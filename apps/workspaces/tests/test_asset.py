@@ -184,6 +184,7 @@ class GrantValidityTests(WorkspaceAssetTestCase):
         self.assertEqual(str(grant.org_id), str(self.org.id))
 
 
+@override_settings(WORKSPACE_ASSET_APPROVAL_ENABLED=True)
 class WorkspaceAssetRequestApiTests(WorkspaceAssetTestCase):
     url = '/api/v1/workspaces/asset-requests/'
 
@@ -301,6 +302,13 @@ class WorkspaceAssetRequestApiTests(WorkspaceAssetTestCase):
 
 
 class WorkspaceAssetGrantApiTests(WorkspaceAssetTestCase):
+    def test_approval_routes_disabled_by_default(self) -> None:
+        self.login(self.bob)
+        for endpoint in ('asset-requests', 'auto-approval-rules'):
+            url = f'/api/v1/workspaces/{endpoint}/'
+            self.assertEqual(self.client.post(url, {}, format='json').status_code, 403)
+            self.assertEqual(self.client.get(url).status_code, 403)
+
     url = '/api/v1/workspaces/asset-grants/'
 
     def setUp(self) -> None:
@@ -365,6 +373,7 @@ class WorkspaceAssetGrantApiTests(WorkspaceAssetTestCase):
         self.assertEqual(self.client.delete(f'{self.url}{self.grant.id}/').status_code, 204)
 
 
+@override_settings(WORKSPACE_ASSET_APPROVAL_ENABLED=True)
 class AutoApprovalRuleApiTests(WorkspaceAssetTestCase):
     url = '/api/v1/workspaces/auto-approval-rules/'
 
@@ -392,6 +401,7 @@ class OrgLeaveTests(WorkspaceAssetTestCase):
         self.assertTrue(WorkspaceMember.objects.filter(user=self.alice, workspace=self.team).exists())
 
 
+@override_settings(WORKSPACE_ASSET_APPROVAL_ENABLED=True)
 class ApproverTests(WorkspaceAssetTestCase):
     requests_url = '/api/v1/workspaces/asset-requests/'
 

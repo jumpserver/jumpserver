@@ -1,10 +1,12 @@
 from typing import Any, cast
 
+from django.conf import settings
 from django.db.models import Q, QuerySet
 from django.utils.translation import gettext_lazy as _
 from rest_framework import mixins, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
@@ -143,10 +145,16 @@ class WorkspaceAssetGrantViewSet(JMSModelViewSet):
         instance.delete()
 
 
+class AssetApprovalEnabled(BasePermission):
+    """Only direct administrator grants are available in this release."""
+    def has_permission(self, request: Request, view: Any) -> bool:
+        return bool(getattr(settings, 'WORKSPACE_ASSET_APPROVAL_ENABLED', False))
+
+
 class WorkspaceAssetRequestViewSet(JMSModelViewSet):
     """Members request assets for a team workspace; administrators process them."""
     serializer_class = WorkspaceAssetRequestSerializer
-    permission_classes = (IsValidUser,)
+    permission_classes = (IsValidUser, AssetApprovalEnabled)
     http_method_names = ['get', 'post', 'head', 'options']
     filterset_fields = ('workspace', 'status', 'applicant')
     search_fields = ('applicant_display', 'reason')
@@ -221,6 +229,7 @@ class WorkspaceAssetRequestViewSet(JMSModelViewSet):
 
 
 class WorkspaceAssetAutoApprovalRuleViewSet(OrgBulkModelViewSet):
+    permission_classes = (*OrgBulkModelViewSet.permission_classes, AssetApprovalEnabled)
     model = WorkspaceAssetAutoApprovalRule
     serializer_class = WorkspaceAssetAutoApprovalRuleSerializer
     filterset_fields = ('name', 'is_active')
