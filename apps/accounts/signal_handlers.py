@@ -13,7 +13,6 @@ from accounts.const import ChangeSecretRecordStatusChoice, SecretType, Source
 from audits.const import ActivityChoices
 from audits.signal_handlers import create_activities
 from common.decorators import merge_delay_run
-from common.signals import django_ready
 from common.utils import get_logger, i18n_fmt
 from common.utils.connection import RedisPubSub
 from notifications.webhooks import triggers
@@ -160,13 +159,6 @@ class VaultPubSub(LazyObject):
 
 
 vault_pub_sub = VaultPubSub()
-
-
-@receiver(django_ready)
-def subscribe_vault_change(sender, **kwargs):
-    logger.debug("Start subscribe vault change")
-
-    vault_pub_sub.subscribe(lambda name: refresh_vault_client())
 
 
 @receiver(setting_changed)

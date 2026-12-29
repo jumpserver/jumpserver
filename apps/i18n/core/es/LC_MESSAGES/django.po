@@ -15333,13 +15333,13 @@ msgstr "ID de agente"
 
 #: settings/serializers/auth/dingtalk.py:14 settings/serializers/auth/sms.py:72
 msgid "App Key"
-msgstr "Clave de aplicación"
+msgstr "Clave de la aplicación (App Key)"
 
 #: settings/serializers/auth/dingtalk.py:15
 #: settings/serializers/auth/feishu.py:16 settings/serializers/auth/lark.py:15
 #: settings/serializers/auth/sms.py:73 settings/serializers/auth/wecom.py:15
 msgid "App Secret"
-msgstr "Secreto de la aplicación"
+msgstr "Secreto de la aplicación (App Secret)"
 
 #: settings/serializers/auth/dingtalk.py:16
 msgid "Dingtalk"

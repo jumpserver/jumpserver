@@ -10,8 +10,9 @@ from rest_framework.mixins import ListModelMixin, UpdateModelMixin, RetrieveMode
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.viewsets import ViewSet
 
-from common.api import JMSGenericViewSet
+from common.api import JMSGenericViewSet, RenderToJsonMixin
 from common.permissions import OnlySuperUser, IsValidUser
 from common.views.template import (
     _get_data_template_path, _get_edit_template_path, get_template_editable_source,
@@ -163,7 +164,7 @@ def get_all_test_messages(request):
 
 
 @method_decorator(transaction.non_atomic_requests, name='dispatch')
-class TemplateViewSet(JMSGenericViewSet):
+class TemplateViewSet(RenderToJsonMixin, ViewSet):
     permission_classes = [OnlySuperUser]
 
     def list(self, request):

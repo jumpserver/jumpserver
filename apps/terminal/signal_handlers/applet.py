@@ -4,14 +4,10 @@ from django.utils.functional import LazyObject
 
 from accounts.models import Account
 from common.decorators import on_transaction_commit
-from common.signals import django_ready
-from common.utils import get_logger
 from common.utils.connection import RedisPubSub
 from orgs.utils import tmp_to_builtin_org
 from users.models import User
 from ..models import Applet, AppletHost
-
-logger = get_logger(__file__)
 
 
 @receiver(post_save, sender=AppletHost)
@@ -57,17 +53,6 @@ def on_applet_delete(sender, instance, **kwargs):
 class AppletHostPubSub(LazyObject):
     def _setup(self):
         self._wrapped = RedisPubSub('fm.applet_host_change')
-
-
-@receiver(django_ready)
-def subscribe_applet_host_change(sender, **kwargs):
-    logger.debug("Start subscribe for expire node assets id mapping from memory")
-
-    def on_change(message):
-        from terminal.connect_methods import ConnectMethodUtil
-        ConnectMethodUtil.refresh_methods()
-
-    applet_host_change_pub_sub.subscribe(on_change)
 
 
 applet_host_change_pub_sub = AppletHostPubSub()
