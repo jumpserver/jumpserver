@@ -55,6 +55,7 @@ class LabelContentTypeResourceViewSet(JMSModelViewSet):
     rbac_perms = {
         'default': 'labels.view_labeledresource',
         'update': 'labels.change_labeledresource',
+        'destroy': 'labels.delete_labeledresource',
     }
     ordering_fields = ('res_type', 'date_created')
 
@@ -81,6 +82,15 @@ class LabelContentTypeResourceViewSet(JMSModelViewSet):
         if keyword:
             queryset = content_type.filter_queryset(queryset, keyword)
         return queryset
+
+    def perform_destroy(self, instance):
+        binding = get_object_or_404(
+            LabeledResource,
+            label_id=self.kwargs['label'],
+            res_type_id=self.kwargs['res_type'],
+            res_id=str(instance.pk),
+        )
+        binding.delete()
 
     @staticmethod
     def validate_res_ids(content_type: ContentType, res_ids: list):

@@ -16,7 +16,9 @@ from assets.const import AllTypes
 from assets.models import (
     Platform, PlatformPackage, Node, Asset, PlatformProtocol, PlatformAutomation,
 )
-from assets.serializers import PlatformSerializer, PlatformProtocolSerializer, PlatformListSerializer
+from assets.serializers import (
+    PlatformSerializer, PlatformProtocolSerializer, PlatformProtocolCreateSerializer, PlatformListSerializer,
+)
 from assets.utils.platform_package import (
     locate_package_root,
 )
@@ -190,11 +192,20 @@ class AssetPlatformViewSet(JMSModelViewSet):
 
 class PlatformProtocolViewSet(JMSModelViewSet):
     queryset = PlatformProtocol.objects.all()
-    serializer_class = PlatformProtocolSerializer
+    serializer_classes = {
+        'post': PlatformProtocolCreateSerializer,
+        'default': PlatformProtocolSerializer,
+    }
     filterset_fields = ['name', 'platform__name']
     rbac_perms = {
-        '*': 'assets.add_platform'
+        'create': 'assets.change_platform',
+        '*': 'assets.add_platform',
     }
+
+    def perform_create(self, serializer):
+        if serializer.validated_data['platform'].internal:
+            self.permission_denied(self.request, message={"detail": "Internal platform"})
+        super().perform_create(serializer)
 
 
 class PlatformAutomationMethodsApi(generics.ListAPIView):
