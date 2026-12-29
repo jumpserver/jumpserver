@@ -69,7 +69,7 @@ class JobLogSerializer(JobExecutionSerializer):
         read_only_fields = [
             "id", "material", 'job_type', "time_cost", 'date_start',
             'date_finished', 'date_created',
-            'is_finished', 'is_success',
+            'is_finished', 'is_success', 'status',
             'task_id', 'creator_name', 'creator_id'
         ]
         fields = read_only_fields + []

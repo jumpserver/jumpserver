@@ -146,7 +146,7 @@ class AssetFilterSet(AssetPlatformFilterMixin, BaseFilterSet):
         fields = [
             "id", "name", "address",
             "cidrs", "exclude_zone",
-            "protocols", "comment", "is_active", "zone",
+            "protocols", "comment", "is_active", "connectivity", "zone",
             "type", "exclude_type", "category", "exclude_category",
             "platform", "exclude_platform",
             "is_gateway", "gateway_enabled", "ping_enabled",

@@ -48,7 +48,7 @@ class PermedAssetFilterSet(AssetPlatformFilterMixin, BaseFilterSet):
         model = Asset
         fields = [
             'id', 'name', 'address', 'platform', 'type', 'category', 'protocols',
-            'zone', 'is_active', 'comment', 'user_name', 'user_comment',
+            'zone', 'is_active', 'connectivity', 'comment', 'user_name', 'user_comment',
         ]
         fields_operator = {
             'platform': ('exact',),

@@ -2,11 +2,12 @@
 #
 import re
 import logging
-from django.db.models import Count, Q, QuerySet
+from django.db.models import Case, Count, OuterRef, Q, QuerySet, Subquery, Value, When
+from django.db.models.lookups import Exact
 
 from django.shortcuts import get_object_or_404
 from django.core.cache import cache
-from django.utils.translation import gettext as _, gettext_lazy
+from django.utils.translation import gettext as _, gettext_lazy, pgettext_lazy
 from django_celery_beat.models import PeriodicTask
 from django_filters import rest_framework as drf_filters
 from rest_framework import viewsets, mixins, status, serializers
@@ -15,7 +16,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from common.api import CommonApiMixin
-from common.drf.filters import BaseFilterSet, ResourceFilter
+from common.const.choices import Status
+from common.drf.filters import BaseFilterSet, LookupFilterBackend, ResourceFilter
 from common.drf.suggestions import SuggestionListMixin, is_option_request
 from common.exceptions import JMSException
 from common.utils.timezone import local_now
@@ -92,6 +94,30 @@ class CeleryTaskFilterSet(BaseFilterSet):
             'comment': gettext_lazy('Task comment'),
         },
     )
+    state = drf_filters.ChoiceFilter(
+        method='filter_state', label=gettext_lazy('Status'),
+        choices=(
+            ('green', gettext_lazy('Normal')),
+            ('yellow', gettext_lazy('Warning')),
+            ('red', gettext_lazy('Failed')),
+        ),
+    )
+
+    @staticmethod
+    def filter_state(queryset: QuerySet[CeleryTask], name: str, value: str) -> QuerySet[CeleryTask]:
+        # Match compute_state_color before pagination. Only a state filter needs
+        # these indexed lookups, each bounded to the five latest executions.
+        recent = CeleryTaskExecution.objects.filter(name=OuterRef('name')).order_by(
+            '-date_published', '-id'
+        ).values('state')
+        state = Case(*(
+            When(
+                Exact(Subquery(recent[index:index + 1]), Value('FAILURE')),
+                then=Value('red' if index == 0 else 'yellow'),
+            )
+            for index in range(5)
+        ), default=Value('green'))
+        return queryset.alias(recent_state=state).filter(recent_state=value)
 
     @staticmethod
     def filter_name(queryset: QuerySet[CeleryTask], name: str, value: str) -> QuerySet[CeleryTask]:
@@ -106,7 +132,7 @@ class CeleryTaskFilterSet(BaseFilterSet):
 
     class Meta:
         model = CeleryTask
-        fields = ['name']
+        fields = ['name', 'state']
         fields_operator = {
             'name': ('icontains',),
         }
@@ -186,13 +212,13 @@ class CeleryTaskViewSet(
             i.state = summary_state_dict.get(i.name, {}).get('state', 'green')
         return queryset
 
-    def filter_queryset(self, queryset):
+    def filter_queryset(self, queryset: QuerySet[CeleryTask]) -> QuerySet[CeleryTask]:
         search = self.request.query_params.get('search')
         if search:
             queryset = CeleryTaskFilterSet.filter_name(queryset, 'name', search)
-        else:
-            queryset = super().filter_queryset(queryset)
-        return queryset
+            # The regular SearchFilter would discard translated comment matches.
+            return LookupFilterBackend().filter_queryset(self.request, queryset, self)
+        return super().filter_queryset(queryset)
 
     def list(self, request: Request, *args: object, **kwargs: object) -> Response:
         if is_option_request(request):
@@ -231,10 +257,10 @@ class CeleryTaskViewSet(
 
 class CeleryTaskExecutionFilterSet(BaseFilterSet):
     state = drf_filters.ChoiceFilter(choices=(
-        ('PENDING', gettext_lazy('Pending')),
-        ('RECEIVED', gettext_lazy('Pending')),
+        ('PENDING', Status.pending.label),
+        ('RECEIVED', pgettext_lazy('Celery task state', 'Received')),
         ('RUNNING', gettext_lazy('Running')),
-        ('STARTED', gettext_lazy('Running')),
+        ('STARTED', pgettext_lazy('Celery task state', 'Started')),
         ('SUCCESS', gettext_lazy('Success')),
         ('FAILURE', gettext_lazy('Failed')),
         ('RETRY', gettext_lazy('Retry')),

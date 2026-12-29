@@ -157,6 +157,8 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
         'limit', 'offset', 'order', 'fields', 'fields!', 'fields_size', 'search', 'display',
         'type', 'category', 'protocols', 'protocols__exact', 'platform', 'zone', 'zone__exact',
         'is_active', 'connectable_protocols',
+        'connectivity', 'connectivity__exact', 'connectivity__in',
+        'connectivity!', 'connectivity__exact!', 'connectivity__in!',
         'name', 'address', 'comment', 'user_name', 'user_comment', 'node_id', 'include_favorite',
         'q', 'search__icontains_any', 'search__icontains_all',
     } | {
