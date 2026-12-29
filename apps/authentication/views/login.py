@@ -26,6 +26,7 @@ from django.views.generic.edit import FormView
 
 from common.utils import FlashMessageUtil, safe_next_url, get_logger
 from tickets.workflow.errors import WorkflowConfigurationError
+from users.models import User
 from users.utils import (
     redirect_user_first_login_or_index
 )
@@ -178,6 +179,11 @@ class UserLoginView(mixins.AuthMixin, UserLoginContextMixin, FormView):
             )
             return redirect(first_login_url)
 
+        # Here is_staff means authenticated and valid. Django can still identify
+        # an expired or disabled account, so end that session before a new login.
+        if request.user.is_authenticated:
+            auth_logout(request)
+
         next_page = request.GET.get(self.redirect_field_name)
         if next_page:
             request.session[self.redirect_field_name] = next_page
@@ -189,6 +195,22 @@ class UserLoginView(mixins.AuthMixin, UserLoginContextMixin, FormView):
             return redirect(redirect_url)
         request.session.set_test_cookie()
         return super().get(request, *args, **kwargs)
+
+    def _check_auth_user_is_valid(self, username: str, password: str, public_key: str) -> User:
+        user = super()._check_auth_user_is_valid(username, password, public_key)
+        request = self.request
+        # A different tab may have signed in since the form was opened. Discard
+        # the previous identity before writing this user's approval and MFA state.
+        pending_id = request.session.get('user_id')
+        if (request.user.is_authenticated and request.user.pk != user.pk) or (
+            pending_id and str(pending_id) != str(user.pk)
+        ):
+            next_page = request.session.get(self.redirect_field_name)
+            auth_logout(request)
+            if next_page:
+                request.session[self.redirect_field_name] = next_page
+            request.session['auth_backend'] = getattr(user, 'backend', settings.AUTH_BACKEND_MODEL)
+        return user
 
     def form_valid(self, form):
         if not self.request.session.test_cookie_worked():
