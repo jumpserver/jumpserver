@@ -9,11 +9,10 @@ from django.db.models.signals import (
     post_save, post_delete, m2m_changed
 )
 from django.dispatch import receiver
-from django.utils.functional import lazy
+from django.utils.functional import SimpleLazyObject
 
 from assets.models import Node, Asset
 from common.decorators import merge_delay_run
-from common.signals import django_ready
 from common.utils import get_logger
 from common.utils.connection import RedisPubSub
 from orgs.models import Organization
@@ -22,7 +21,7 @@ logger = get_logger(__name__)
 
 # clear node assets mapping for memory
 # ------------------------------------
-node_assets_mapping_pub_sub = lazy(lambda: RedisPubSub('fm.node_asset_mapping'), RedisPubSub)()
+node_assets_mapping_pub_sub = SimpleLazyObject(lambda: RedisPubSub('fm.node_asset_mapping'))
 
 
 @merge_delay_run(ttl=30)
@@ -76,13 +75,9 @@ def on_node_asset_change(
         expire_node_assets_mapping.delay(org_ids=(instance.org_id,))
 
 
-@receiver(django_ready)
-def subscribe_node_assets_mapping_expire(sender, **kwargs):
-    logger.debug("Start subscribe for expire node assets id mapping from memory")
-
-    def handle_node_relation_change(org_id):
-        root_org_id = Organization.ROOT_ID
-        Node.expire_node_all_asset_ids_memory_mapping(org_id)
-        Node.expire_node_all_asset_ids_memory_mapping(root_org_id)
-
-    node_assets_mapping_pub_sub.subscribe(handle_node_relation_change)
+def handle_node_relation_change(org_id: str | None) -> None:
+    if org_id is None:
+        Node.expire_all_orgs_node_all_asset_ids_memory_mapping()
+        return
+    Node.expire_node_all_asset_ids_memory_mapping(org_id)
+    Node.expire_node_all_asset_ids_memory_mapping(Organization.ROOT_ID)

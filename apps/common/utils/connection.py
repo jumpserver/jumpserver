@@ -16,6 +16,8 @@ logger = get_logger(__name__)
 
 PUBSUB_POLL_INTERVAL = 0.2
 
+InvalidationHandlers = dict[str, Callable[[Any], None]]
+
 
 def get_redis_client(db=0, *, cache_alias='default'):
     client = caches[cache_alias].client.get_client()
@@ -61,6 +63,11 @@ class RedisPubSub:
         self.redis.publish(self.ch, data_json)
         return True
 
+    @classmethod
+    def subscribe_invalidations(cls, handlers: InvalidationHandlers) -> 'Subscription':
+        """Share one reader for fast local invalidations. None requests a full refresh."""
+        return cls(list(handlers)).subscribe(handlers)
+
 
 class Subscription:
     def __init__(self, pb: RedisPubSub, sub: PubSub):
@@ -74,9 +81,24 @@ class Subscription:
     def unsubscribed(self):
         return self._stopped.is_set()
 
+    @staticmethod
+    def _handle_invalidation(handlers: InvalidationHandlers, msg: dict[str, Any]) -> None:
+        if msg['type'] not in ('message', 'subscribe'):
+            return
+        channel = msg['channel']
+        try:
+            if isinstance(channel, bytes):
+                channel = channel.decode()
+            # Redis cannot replay missed invalidations. Flush each cache on its
+            # SUBSCRIBE acknowledgement, including transparent redis-py reconnects.
+            item = json.loads(msg['data']) if msg['type'] == 'message' else None
+            handlers[channel](item)
+        except Exception:
+            logger.exception('Local cache invalidation failed for %s', channel)
+
     def _handle_msg(
         self,
-        _next: Callable[[Any], object],
+        _next: Callable[[Any], object] | InvalidationHandlers,
         error: Callable[[dict[str, Any], Any], object] | None,
         complete: Callable[[], object] | None,
     ) -> None:
@@ -93,6 +115,7 @@ class Subscription:
         if complete is None:
             complete = lambda: None
 
+        rejections = 0
         try:
             while not self.unsubscribed:
                 try:
@@ -106,7 +129,13 @@ class Subscription:
                         try:
                             if self.unsubscribed:
                                 break
-                            if not msg or msg['type'] != 'message':
+                            if not msg:
+                                continue
+                            if isinstance(_next, dict):
+                                rejections = 0
+                                self._handle_invalidation(_next, msg)
+                                continue
+                            if msg['type'] != 'message':
                                 continue
                             item = None
                             try:
@@ -124,6 +153,12 @@ class Subscription:
                     if self.unsubscribed:
                         break
                     logger.error('Consume msg error: {}'.format(e))
+                    # A rejected SUBSCRIBE surfaces on the first read, after
+                    # _new_pubsub has returned. Avoid a tight reconnect loop.
+                    if isinstance(_next, dict) and isinstance(e, redis.ResponseError):
+                        rejections += 1
+                        if self._stopped.wait(min(rejections * 2, 30) + random.uniform(0, 1)):
+                            break
                     if not self.retry():
                         break
         finally:

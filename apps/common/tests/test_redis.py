@@ -8,17 +8,81 @@ import time
 import unittest
 from contextlib import nullcontext
 from copy import deepcopy
+from functools import partial
 from queue import Queue
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 from django.conf import settings
 from django.test import override_settings
 from django_redis.pool import ConnectionFactory
-from redis.exceptions import ConnectionError, TimeoutError
+from redis.exceptions import ConnectionError, ResponseError, TimeoutError
 
-from common.utils.connection import RedisPubSub, get_redis_client
+from common.utils.connection import RedisPubSub, Subscription, get_redis_client
 from common.utils.lock import DistributedLock
+
+
+class LocalCacheInvalidationTests(unittest.TestCase):
+    def test_repeated_subscription_rejections_back_off_and_stop_on_unsubscribe(self) -> None:
+        publisher = Mock(spec=RedisPubSub, ch=['a', 'b'])
+        client = Mock(subscribed=True)
+        client.get_message.side_effect = ResponseError('subscription rejected')
+        publisher._new_pubsub.side_effect = [client, Mock(subscribed=False)]
+        subscription = Subscription(publisher, client)
+        waits: list[float] = []
+
+        def wait(delay: float) -> bool:
+            waits.append(delay)
+            if len(waits) == 2:
+                subscription.unsubscribe()
+            return subscription.unsubscribed
+
+        with (
+            patch.object(subscription._stopped, 'wait', wait),
+            patch('common.utils.connection.logger.error'),
+            patch('common.utils.connection.random.uniform', return_value=0),
+        ):
+            subscription._handle_msg({'a': Mock(), 'b': Mock()}, None, None)
+        self.assertEqual(waits, [2, 4])
+        publisher._new_pubsub.assert_called_once_with()
+
+    def test_only_local_caches_share_the_reader_and_node_updates_stay_scoped(self) -> None:
+        from accounts.backends import vault_client
+        from assets.models import Node
+        from common.signal_handlers import subscribe_local_cache_invalidations
+        from django.utils.functional import empty
+        from orgs.models import Organization
+        from terminal.connect_methods import ConnectMethodUtil
+
+        with patch.object(RedisPubSub, 'subscribe_invalidations') as subscribe:
+            subscribe_local_cache_invalidations(sender=type(self))
+        subscribe.assert_called_once()
+        handlers = subscribe.call_args.args[0]
+        self.assertEqual(set(handlers), {
+            'fm.orgs_mapping', 'fm.node_asset_mapping', 'fm.applet_host_change', 'refresh_vault',
+        })
+
+        self.enterContext(patch.object(Organization, 'orgs_mapping', {'org': object()}))
+        self.enterContext(patch.object(ConnectMethodUtil, '_all_methods', {'os': object()}))
+        self.enterContext(patch.object(vault_client, '_wrapped', object()))
+        self.enterContext(patch.object(Node, 'orgid_nodekey_assetsid_mapping', {}))
+        self.enterContext(patch.object(Node, '_mapping_cache_metadata', {}))
+        for org in ('org', 'other', Organization.ROOT_ID):
+            Node.set_node_all_asset_ids_mapping_to_memory(org, {'node': ['asset']})
+        handlers['fm.node_asset_mapping']('org')
+        self.assertEqual(set(Node.orgid_nodekey_assetsid_mapping), {'other'})
+        self.assertEqual(set(Node._mapping_cache_metadata), {'other'})
+        self.assertTrue(Organization.orgs_mapping)
+        self.assertTrue(ConnectMethodUtil._all_methods)
+        self.assertIsNot(vault_client._wrapped, empty)
+
+        for invalidate in handlers.values():
+            invalidate(None)
+        self.assertFalse(Node.orgid_nodekey_assetsid_mapping)
+        self.assertFalse(Node._mapping_cache_metadata)
+        self.assertIsNone(Organization.orgs_mapping)
+        self.assertFalse(ConnectMethodUtil._all_methods)
+        self.assertIs(vault_client._wrapped, empty)
 
 
 class BlackholeHandler(socketserver.StreamRequestHandler):
@@ -178,3 +242,59 @@ class RedisBlockingIntegrationTests(unittest.TestCase):
                 finally:
                     subscription.unsubscribe()
                     self.assertTrue(completed.wait(2))
+
+    def test_shared_invalidations_recover_without_disturbing_other_subscriptions(self) -> None:
+        events: Queue[tuple[str, object]] = Queue()
+        channels = [f'test:{uuid4()}' for _ in range(4)]
+
+        def record(channel: str, item: object) -> None:
+            if item == 'fail':
+                raise RuntimeError('failed invalidation')
+            events.put((channel, item))
+
+        def readers() -> dict[int, str]:
+            rows = self.client.client_list()
+            assert isinstance(rows, list)
+            clients = [c for c in rows if int(c['sub'])]
+            self.assertEqual(len(clients), 2)
+            return {int(c['sub']): c['id'] for c in clients}
+
+        def expect_refresh() -> None:
+            self.assertCountEqual(
+                [events.get(timeout=4) for _ in channels], [(channel, None) for channel in channels],
+            )
+
+        separate_channel = f'test:{uuid4()}'
+        separate = self.enterContext(self.client.pubsub())
+        separate.subscribe(separate_channel)
+        self.assertEqual(separate.get_message(timeout=2), {
+            'type': 'subscribe', 'pattern': None, 'channel': separate_channel.encode(), 'data': 1,
+        })
+        subscription = RedisPubSub.subscribe_invalidations({ch: partial(record, ch) for ch in channels})
+        self.addCleanup(subscription.unsubscribe)
+        expect_refresh()
+        before = readers()
+        self.assertEqual(set(before), {1, 4})
+
+        with patch('common.utils.connection.logger.exception') as log:
+            self.client.publish(channels[0], b'bad json')
+            self.client.publish(channels[1], b'"fail"')
+            self.client.publish(channels[2], b'"ok"')
+            self.assertEqual(events.get(timeout=2), (channels[2], 'ok'))
+            self.assertEqual(log.call_count, 2)
+        self.assertEqual(readers(), before)
+
+        # Drop only the shared socket on this test's dedicated Redis server.
+        with patch('common.utils.connection.logger.error'):
+            self.assertEqual(self.client.client_kill_filter(_id=before[4]), 1)
+            expect_refresh()
+        after = readers()
+        self.assertNotEqual(after[4], before[4])
+        self.assertEqual(after[1], before[1])
+        self.client.publish(separate_channel, b'still live')
+        self.assertEqual(separate.get_message(timeout=2), {
+            'type': 'message', 'pattern': None, 'channel': separate_channel.encode(), 'data': b'still live',
+        })
+        for ch in channels:
+            self.assertEqual(self.client.publish(ch, b'"live"'), 1)
+            self.assertEqual(events.get(timeout=2), (ch, 'live'))
