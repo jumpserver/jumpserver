@@ -3348,7 +3348,15 @@ msgstr "Modificar contraseña y añadir"
 msgid "Invalid risk type: %(type)s"
 msgstr "Tipo de riesgo no válido: %(type)s"
 
-#: accounts/risk_handlers.py:129
+#: accounts/risk_handlers.py:60
+msgid "The last discovery did not find this account on the asset."
+msgstr "La última detección no encontró esta cuenta en el activo."
+
+#: accounts/risk_handlers.py:147
+msgid "Check the Ansible executor address, SSH private key and known_hosts file."
+msgstr "Comprueba la dirección del ejecutor de Ansible, la clave privada SSH y el archivo known_hosts."
+
+#: accounts/risk_handlers.py:140
 msgid "Execution failed: {}"
 msgstr "Ejecutar fallido: {}"
 

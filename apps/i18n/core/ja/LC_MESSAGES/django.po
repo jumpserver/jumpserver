@@ -3269,7 +3269,15 @@ msgstr "パスワードを変更して追加する"
 msgid "Invalid risk type: %(type)s"
 msgstr "無効なリスクの種類：%(type)s"
 
-#: accounts/risk_handlers.py:129
+#: accounts/risk_handlers.py:60
+msgid "The last discovery did not find this account on the asset."
+msgstr "直近のアカウント検出で、資産上にこのアカウントが見つかりませんでした。"
+
+#: accounts/risk_handlers.py:147
+msgid "Check the Ansible executor address, SSH private key and known_hosts file."
+msgstr "Ansible 実行環境のアドレス、SSH 秘密鍵、known_hosts ファイルを確認してください。"
+
+#: accounts/risk_handlers.py:140
 msgid "Execution failed: {}"
 msgstr "実行失敗：{}"
 

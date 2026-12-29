@@ -2,7 +2,7 @@
 #
 import re
 
-from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet, Value
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as drf_filters
 from rest_framework import filters
@@ -26,6 +26,8 @@ class ProtocolFilter(drf_filters.CharFilter):
     """Match the protocol and port shown together in asset and platform lists."""
 
     operators = ('icontains', 'icontains_any', 'exact', 'in')
+    _native_label = 'ClickHouse Native'
+    _http_label = 'ClickHouse HTTP'
 
     def __init__(self, *, exact: bool = False) -> None:
         super().__init__(method=self.match, lookup_expr='exact' if exact else 'icontains', label=_('Protocols'))
@@ -37,16 +39,31 @@ class ProtocolFilter(drf_filters.CharFilter):
         )
 
     @staticmethod
-    def options(queryset: QuerySet[Asset] | QuerySet[Platform], request: Request) -> list[ProtocolOption]:
+    def _default_http_endpoint() -> Q:
+        # Lina shows a default HTTP endpoint alongside the native ClickHouse
+        # protocol only on platforms without an explicit HTTP endpoint.
+        explicit = PlatformProtocol.objects.filter(platform_id=OuterRef('platform_id'), name=CLICKHOUSE_HTTP_PROTOCOL)
+        return Q(~Exists(explicit), name=ProtocolName.clickhouse)
+
+    @classmethod
+    def _matches_default_http(cls, term: str, port: str) -> bool:
+        return term.replace('_', ' ') in cls._http_label.casefold() and port in str(CLICKHOUSE_HTTP_DEFAULT_PORT)
+
+    @classmethod
+    def options(cls, queryset: QuerySet[Asset] | QuerySet[Platform], request: Request) -> list[ProtocolOption]:
         # Keep the list's authorization and filters in SQL. Selecting pairs from
         # the endpoint table avoids combining ports from different protocols.
         ids = queryset.order_by().values('pk')
-        if queryset.model is Platform:
-            endpoints = ProtocolFilter.platform_protocols().filter(platform_id__in=ids)
+        platform = queryset.model is Platform
+        labels = dict(ProtocolName.choices)
+        labels[CLICKHOUSE_HTTP_PROTOCOL] = cls._http_label
+        if platform:
+            endpoints = cls.platform_protocols().filter(platform_id__in=ids)
+            labels[ProtocolName.clickhouse] = cls._native_label
         else:
             endpoints = Protocol.objects.filter(asset_id__in=ids)
-        labels = dict(ProtocolName.choices)
-        labels[CLICKHOUSE_HTTP_PROTOCOL] = 'ClickHouse HTTP'
+        match = Q()
+        term = number = ''
         keyword = option_search(request)
         if keyword:
             # Match the same display names and pasted separators as the editor.
@@ -55,7 +72,6 @@ class ProtocolFilter(drf_filters.CharFilter):
             term, number = term.strip().casefold(), number.strip()
             if number and not number.isdecimal():
                 return []
-            match = Q()
             if term:
                 aliases = [key for key, label in labels.items() if term in str(label).casefold()]
                 match = Q(name__icontains=term) | Q(name__in=aliases)
@@ -63,8 +79,14 @@ class ProtocolFilter(drf_filters.CharFilter):
                 match &= Q(port__contains=number)
             elif not slash and term.isdecimal():
                 match |= Q(port__contains=term)
-            endpoints = endpoints.filter(match)
-        pairs = endpoints.order_by('name', 'port').values_list('name', 'port').distinct()[:option_limit(request)]
+                term, number = '', term
+        pairs = endpoints.filter(match).order_by().values_list('name', 'port').distinct()
+        if platform and cls._matches_default_http(term, number):
+            implicit = endpoints.filter(cls._default_http_endpoint()).order_by().values_list(
+                Value(CLICKHOUSE_HTTP_PROTOCOL), Value(CLICKHOUSE_HTTP_DEFAULT_PORT),
+            )
+            pairs = pairs.union(implicit)
+        pairs = pairs.order_by('name', 'port')[:option_limit(request)]
         return [
             {'label': f'{labels.get(name, name)}/{port}', 'value': f'{name}/{port}'}
             for name, port in pairs
@@ -81,10 +103,17 @@ class ProtocolFilter(drf_filters.CharFilter):
             protocol, port = protocol.strip(), port.strip()
             if not (protocol or port) or (port and not port.isdecimal()):
                 continue
+            if protocol.casefold() == self._http_label.casefold():
+                protocol = CLICKHOUSE_HTTP_PROTOCOL
             if self.lookup_expr == 'exact':
-                # A selected pair must match one stored endpoint, including its full port.
+                # A selected pair must match one displayed endpoint, including its full port.
                 if not protocol or (slash and (not port or len(port) > 5)):
                     continue
+                if platform and protocol.casefold() == self._native_label.casefold():
+                    protocol = ProtocolName.clickhouse
+                if platform and protocol.casefold() == CLICKHOUSE_HTTP_PROTOCOL:
+                    if not port or int(port) == CLICKHOUSE_HTTP_DEFAULT_PORT:
+                        matches |= self._default_http_endpoint()
                 pair = Q(name__iexact=protocol)
                 if port:
                     pair &= Q(port=int(port))
@@ -99,10 +128,10 @@ class ProtocolFilter(drf_filters.CharFilter):
                 # Lina displays the native and default HTTP endpoints together.
                 # Actual HTTP ports are stored separately on each asset.
                 label = protocol.casefold().replace('_', ' ')
-                if label and label in 'clickhouse native':
+                if label and label in self._native_label.casefold():
                     pair |= Q(name=ProtocolName.clickhouse)
-                if label in 'clickhouse http' and port in str(CLICKHOUSE_HTTP_DEFAULT_PORT):
-                    matches |= Q(name=ProtocolName.clickhouse)
+                if self._matches_default_http(label, port):
+                    matches |= self._default_http_endpoint()
             if port:
                 pair &= Q(port__contains=port)
             matches |= pair

@@ -3233,7 +3233,15 @@ msgstr "비밀번호 변경 및 추가"
 msgid "Invalid risk type: %(type)s"
 msgstr "유효하지 않은 위험 유형: %(type)s"
 
-#: accounts/risk_handlers.py:129
+#: accounts/risk_handlers.py:60
+msgid "The last discovery did not find this account on the asset."
+msgstr "최근 계정 검색에서 자산에 이 계정이 발견되지 않았습니다."
+
+#: accounts/risk_handlers.py:147
+msgid "Check the Ansible executor address, SSH private key and known_hosts file."
+msgstr "Ansible 실행기 주소, SSH 개인 키 및 known_hosts 파일을 확인하세요."
+
+#: accounts/risk_handlers.py:140
 msgid "Execution failed: {}"
 msgstr "실행 실패: {}"
 

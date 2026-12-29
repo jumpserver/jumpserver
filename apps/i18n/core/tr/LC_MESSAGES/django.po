@@ -3281,7 +3281,15 @@ msgstr "Parolayı değiştir ve ekle"
 msgid "Invalid risk type: %(type)s"
 msgstr "Geçersiz risk türü: %(type)s"
 
-#: accounts/risk_handlers.py:129
+#: accounts/risk_handlers.py:60
+msgid "The last discovery did not find this account on the asset."
+msgstr "Son keşifte bu hesap varlık üzerinde bulunamadı."
+
+#: accounts/risk_handlers.py:147
+msgid "Check the Ansible executor address, SSH private key and known_hosts file."
+msgstr "Ansible çalıştırıcısının adresini, SSH özel anahtarını ve known_hosts dosyasını kontrol edin."
+
+#: accounts/risk_handlers.py:140
 msgid "Execution failed: {}"
 msgstr "Yürütme başarısız oldu: {}"
 
