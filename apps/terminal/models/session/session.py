@@ -2,7 +2,8 @@ from __future__ import unicode_literals
 
 import os
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
@@ -10,13 +11,16 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.storage import default_storage
+from django.core.files.uploadedfile import UploadedFile
 from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from redis.exceptions import RedisError
 
 from accounts.models import Account
 from assets.models import Asset
 from common.utils import get_object_or_none, lazyproperty
+from common.utils.lock import AcquireFailed, DistributedLock
 from orgs.mixins.models import OrgModelMixin
 from terminal.const import SessionType, TerminalType, LoginFrom
 from users.models import User
@@ -25,6 +29,7 @@ from users.models import User
 class Session(OrgModelMixin):
     if TYPE_CHECKING:
         get_login_from_display: Callable[[], str]
+        terminal_id: uuid.UUID | None
 
     id = models.UUIDField(default=uuid.uuid4, primary_key=True)
     user = models.CharField(max_length=128, verbose_name=_("User"), db_index=True)
@@ -187,7 +192,75 @@ class Session(OrgModelMixin):
     def get_replay_part_file_local_storage_path(self, filename):
         return os.path.join(self.upload_to, self.get_replay_part_file_relative_path(filename))
 
-    def save_replay_to_storage_with_version(self, f, version=2):
+    @staticmethod
+    def is_replay_metadata(session_id: str, path: str) -> bool:
+        return os.path.basename(path) in (f'{session_id}.replay.json', f'{session_id}.replay.sig')
+
+    @staticmethod
+    def replay_metadata_revision(session_id: str) -> str:
+        # A new random value on cache eviction also invalidates any in-flight downloads.
+        try:
+            token = cache.get_or_set(f'replay-revision:{session_id}', lambda: uuid.uuid4().hex, timeout=3600)
+        except RedisError as exc:
+            raise OSError('Recording metadata revision unavailable') from exc
+        if not token:
+            raise OSError('Recording metadata revision unavailable')
+        return token
+
+    @staticmethod
+    def invalidate_replay_metadata(session_id: str) -> None:
+        cache.delete(f'replay-revision:{session_id}')
+
+    @staticmethod
+    @contextmanager
+    def replay_metadata_lock(session_id: str) -> Iterator[None]:
+        # Bound the wait, not the lease. A slow backend must not outlive the lock.
+        try:
+            lock = DistributedLock(f'replay-metadata:{session_id}')
+            if not lock.acquire(timeout=5):
+                raise AcquireFailed
+            try:
+                yield
+            finally:
+                lock.release()
+        except (AcquireFailed, RedisError) as exc:
+            raise BlockingIOError('Recording metadata is temporarily unavailable') from exc
+
+    @staticmethod
+    def _check_replay_replacement(source: str, target: str) -> None:
+        from common.storage.replay import SessionPartReplayStorageHandler
+
+        # Either half can arrive first. Do not let a delayed legacy upload
+        # discard the signed manifest while its signature is still in flight.
+        if not os.path.exists(os.path.splitext(target)[0] + '.sig'):
+            try:
+                _, existing = SessionPartReplayStorageHandler.read_manifest(target)
+            except (FileNotFoundError, ValueError, RecursionError):
+                return
+            if 'signature_version' not in existing:
+                return
+        try:
+            _, incoming = SessionPartReplayStorageHandler.read_manifest(source)
+        except (ValueError, RecursionError) as exc:
+            raise OSError('Invalid replacement for signed recording') from exc
+        if 'signature_version' not in incoming:
+            raise OSError('Cannot replace a signed recording with an unsigned manifest')
+
+    def _save_replay_metadata(self, path: str, upload: UploadedFile) -> None:
+        temporary = os.path.join(os.path.dirname(path), f'.upload-{uuid.uuid4().hex}')
+        name = default_storage.save(temporary, upload)
+        try:
+            source, target = default_storage.path(name), default_storage.path(path)
+            with self.replay_metadata_lock(str(self.id)):
+                if path.endswith('.replay.json'):
+                    self._check_replay_replacement(source, target)
+                os.replace(source, target)
+        finally:
+            default_storage.delete(name)
+
+    def save_replay_to_storage_with_version(
+            self, f: UploadedFile, version: int = 2,
+    ) -> tuple[str, None] | tuple[None, OSError]:
         if version <= 4:
             # compatible old API and deprecated in future version
             suffix = self.SUFFIX_MAP.get(version, '.cast.gz')
@@ -198,18 +271,24 @@ class Session(OrgModelMixin):
             filename = f.name
             rel_path = self.get_replay_part_file_relative_path(filename)
             local_path = self.get_replay_part_file_local_storage_path(filename)
+        # Never pair an incoming file with its counterpart from the playback cache.
+        metadata = self.is_replay_metadata(str(self.id), rel_path)
+        saved_path = local_path
+        if metadata and settings.SERVER_REPLAY_STORAGE:
+            saved_path = os.path.join(os.path.dirname(local_path), '.pending', os.path.basename(local_path))
         try:
-            name = default_storage.save(local_path, f)
-            absolute_saved_path = default_storage.path(name)
-            absolute_local_path = default_storage.path(local_path)
-            if absolute_saved_path != absolute_local_path:
-                os.rename(absolute_saved_path, absolute_local_path)
+            if metadata:
+                self._save_replay_metadata(saved_path, f)
+            else:
+                name = default_storage.save(saved_path, f)
+                if name != saved_path:
+                    os.replace(default_storage.path(name), default_storage.path(saved_path))
         except OSError as e:
             return None, e
 
         if settings.SERVER_REPLAY_STORAGE:
             from terminal.tasks import upload_session_replay_file_to_external_storage
-            upload_session_replay_file_to_external_storage.delay(str(self.id), local_path, rel_path)
+            upload_session_replay_file_to_external_storage.delay(str(self.id), saved_path, rel_path)
         return local_path, None
 
     @classmethod

@@ -182,12 +182,15 @@ class Terminal(StorageMixin, TerminalStatusMixin, JMSBaseModel):
         }
 
     @property
-    def config(self):
+    def config(self) -> dict:
+        from terminal.utils.replay_pki import component_chain
+
         configs = {}
         for k in dir(settings):
             if not k.startswith('TERMINAL'):
                 continue
             configs[k] = getattr(settings, k)
+        configs['REPLAY_SIGNING_CERTIFICATE'] = component_chain()
         configs.update(self.get_command_storage_setting())
         configs.update(self.get_replay_storage_setting())
         configs.update(self.get_login_title_setting())
@@ -205,6 +208,7 @@ class Terminal(StorageMixin, TerminalStatusMixin, JMSBaseModel):
             )
         configs.update(self.get_xpack_license())
         configs.update({
+            'TERMINAL_ID': str(self.id),
             'SECURITY_MAX_IDLE_TIME': settings.SECURITY_MAX_IDLE_TIME,
             'SECURITY_SESSION_SHARE': settings.SECURITY_SESSION_SHARE,
             'FTP_FILE_MAX_STORE': settings.FTP_FILE_MAX_STORE,

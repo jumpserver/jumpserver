@@ -2,7 +2,9 @@ import os
 import shutil
 import tempfile
 import uuid
+from pathlib import Path
 from types import SimpleNamespace
+from typing import BinaryIO
 from unittest.mock import Mock, call, patch
 
 from botocore.exceptions import ClientError, ConnectTimeoutError, EndpointConnectionError
@@ -293,6 +295,69 @@ class ObjectStorageLookupTests(SimpleTestCase):
 
 LOCMEM_CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
                              'LOCATION': 'replay-storage-tests'}}
+
+
+class ReplayUpdateStorageTests(SimpleTestCase):
+    def test_azure_replaces_the_exact_blob_with_file_contents(self) -> None:
+        from common.storage.jms_storage.azure import AzureStorage
+
+        storage = AzureStorage({})
+        client = Mock()
+        storage.client = client
+        client.get_blob_client.return_value.exists.return_value = False
+        self.assertFalse(storage.exists_strict('session.sig'))
+        client.get_blob_client.assert_called_once_with('session.sig')
+        uploads = {}
+
+        def upload(name: str, source: BinaryIO, overwrite: bool) -> None:
+            self.assertTrue(overwrite)
+            uploads[name] = source.read()
+
+        client.upload_blob.side_effect = upload
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory, 'previous.sig')
+            source.write_bytes(b'signature')
+            self.assertEqual(storage.upload(str(source), 'session.sig'), (True, None))
+        self.assertEqual(uploads, {'session.sig': b'signature'})
+
+    def test_sftp_reads_and_checks_the_same_path_as_upload(self) -> None:
+        from common.storage.jms_storage.sftp import SFTPStorage
+
+        storage = object.__new__(SFTPStorage)
+        storage.sftp_root_path = '/replays'
+        client = Mock()
+        storage.sftp = client
+        client.stat.return_value.st_mode = None
+        self.assertTrue(storage.exists_strict('day/session.sig'))
+        client.stat.assert_called_once_with('/replays/day/session.sig')
+        with tempfile.TemporaryDirectory() as directory:
+            target = os.path.join(directory, 'previous.sig')
+            self.assertEqual(storage.download('day/session.sig', target), (True, None))
+            client.get.assert_called_once_with('/replays/day/session.sig', target)
+        client.stat.side_effect = [FileNotFoundError, PermissionError]
+        self.assertFalse(storage.exists_strict('day/session.sig'))
+        with self.assertRaises(PermissionError):
+            storage.exists_strict('day/session.sig')
+
+    def test_metadata_probes_distinguish_absence_from_storage_errors(self) -> None:
+        from common.storage.jms_storage.ftp import FTPStorage
+        from common.storage.jms_storage.obs import OBSStorage
+        from common.storage.jms_storage.oss import OSSStorage
+
+        ftp = object.__new__(FTPStorage)
+        ftp.client = Mock()
+        ftp.client.nlst.side_effect = [['day/session.sig.bak'], PermissionError]
+        obs = OBSStorage({})
+        obs.obsClient = Mock()
+        obs.obsClient.getObjectMetadata.side_effect = [SimpleNamespace(status=404), SimpleNamespace(status=503)]
+        oss = OSSStorage({})
+        oss.client = Mock()
+        oss.client.object_exists.side_effect = [False, TimeoutError]
+        for storage in (ftp, obs, oss):
+            with self.subTest(storage=type(storage).__name__):
+                self.assertFalse(storage.exists_strict('day/session.sig'))
+                with self.assertRaises(OSError):
+                    storage.exists_strict('day/session.sig')
 
 
 @override_settings(CACHES=LOCMEM_CACHES)

@@ -10,16 +10,20 @@ class ObjectStorage(metaclass=abc.ABCMeta):
         return None, None
 
     @abc.abstractmethod
-    def download(self, src, target):
-        pass
+    def download(self, src: str, target: str) -> tuple[bool, Exception | str | None]:
+        raise NotImplementedError
 
     @abc.abstractmethod
     def delete(self, path):
         pass
 
     @abc.abstractmethod
-    def exists(self, path):
-        pass
+    def exists(self, path: str) -> bool:
+        raise NotImplementedError
+
+    def exists_strict(self, path: str) -> bool:
+        """Return False only for a missing object. A failed probe must raise."""
+        return self.exists(path)
 
     def is_valid(self, src, target):
         ok, msg = self.upload(src=src, target=target)

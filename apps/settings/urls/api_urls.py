@@ -5,12 +5,14 @@ from django.urls import path
 from rest_framework_bulk.routes import BulkRouter
 
 from .. import api
+from ..api.replay_certificate import ReplayCertificateAPI
 
 app_name = 'common'
 router = BulkRouter()
 router.register(r'leak-passwords', api.LeakPasswordViewSet, 'leak-passwords')
 
 urlpatterns = [
+    path('replay-certificate/', ReplayCertificateAPI.as_view(), name='replay-certificate'),
     path('secret/clear/', api.ServiceSecretClearAPI.as_view(), name='service-secret-clear'),
     path('auth/secret/clear/', api.AuthSecretClearAPI.as_view(), name='auth-secret-clear'),
     path('oidc/certificate/clear/', api.OIDCCertificateClearAPI.as_view(), name='oidc-certificate-clear'),

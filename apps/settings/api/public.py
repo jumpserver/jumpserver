@@ -47,6 +47,9 @@ class PublicSettingApi(OpenPublicSettingApi):
     serializer_class = serializers.PrivateSettingSerializer
 
     def get_object(self) -> dict[str, Any]:
+        from terminal.utils.replay_pki import signing_pins
+        from terminal.utils.replay_signature import replay_signing_key
+
         if self.request.user.is_org_admin:
             SECURITY_PASSWORD_EXPIRATION_TIME = settings.SECURITY_PASSWORD_EXPIRATION_TIME_ADMIN
         else:
@@ -59,6 +62,8 @@ class PublicSettingApi(OpenPublicSettingApi):
             and gateway_issuer_available()
         )
         values.update({
+            'REPLAY_SIGNING_KEY': replay_signing_key(),
+            'REPLAY_SIGNING_CERTIFICATES': signing_pins(),
             "JUMPGATE_SSO_ENABLED": console_enabled,
             "JUMPWAF_SSO_ENABLED": console_enabled,
             "MFA_METHODS_STATUS": get_mfa_method_status(),

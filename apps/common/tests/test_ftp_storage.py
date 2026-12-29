@@ -2,9 +2,10 @@ import os
 import socket
 import socketserver
 import tempfile
+from ftplib import error_perm
 from threading import Thread
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase, override_settings
 
@@ -114,6 +115,29 @@ class FTPStorageTimeoutTests(SimpleTestCase):
 
 
 class FTPStorageExistsTests(SimpleTestCase):
+    def test_strict_probe_distinguishes_missing_parents_from_denied_listings(self):
+        storage = object.__new__(FTPStorage)
+        client = Mock()
+        storage.client = client
+        path = 'day/session/recording.sig'
+        denied = error_perm('550 Cannot list')
+        for listings, expected in (
+            ([[]], False),
+            ([['day/session/recording.sig']], True),
+            ([denied, ['day/other']], False),
+            ([denied, denied, []], False),
+            ([denied, ['day/session']], None),
+            ([denied, denied, denied], None),
+            ([error_perm('530 Not logged in')], None),
+        ):
+            with self.subTest(listings=listings):
+                client.nlst.side_effect = listings
+                if expected is None:
+                    with self.assertRaises(error_perm):
+                        storage.exists_strict(path)
+                else:
+                    self.assertEqual(storage.exists_strict(path), expected)
+
     def test_exists_on_new_connection(self):
         # 新连接默认是 ASCII 模式, 部分 FTP 服务此时拒绝 SIZE, 存在的文件不能被判断为不存在
         port = start_fake_ftp_server(self, {'FTP_FILES/a.txt': b'hello'})

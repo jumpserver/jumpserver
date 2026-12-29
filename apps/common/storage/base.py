@@ -1,5 +1,6 @@
 import os
 import tempfile
+from collections.abc import Callable
 
 from django.conf import settings
 from django.core.files.storage import default_storage
@@ -7,7 +8,8 @@ from django.core.files.storage import default_storage
 from common.db.utils import close_idle_db_connections
 from common.storage import jms_storage
 from common.utils import get_logger, make_dirs
-from terminal.models import ReplayStorage
+from terminal.models import ReplayStorage, Session
+from .jms_storage.base import ObjectStorage
 
 logger = get_logger(__name__)
 
@@ -46,7 +48,20 @@ def get_object_storages(preferred=None):
     return ObjectStorages(configs, preferred)
 
 
-def download_to_file(storage, remote_path, target_path):
+def _install_download(temporary: str, target: str, session_id: str, revision: str | None) -> bool:
+    if revision is None:
+        os.replace(temporary, target)
+        return True
+    with Session.replay_metadata_lock(session_id):
+        if revision != Session.replay_metadata_revision(session_id):
+            return False
+        os.replace(temporary, target)
+        return True
+
+
+def download_to_file(
+        storage: ObjectStorage, remote_path: str, target_path: str, validator: Callable[[str], object] | None = None,
+) -> tuple[bool, Exception | str | None]:
     """
     先下载到同目录的临时文件, 成功后再改名为目标文件 (改名是原子操作)。
     下载中途失败时不会留下不完整的目标文件, 否则之后它会被当成已下载的文件返回
@@ -57,11 +72,23 @@ def download_to_file(storage, remote_path, target_path):
     )
     os.close(fd)
     os.remove(tmp_path)
+    name = os.path.basename(target_path)
+    session_id = name.partition('.replay.')[0]
+    guarded = settings.SERVER_REPLAY_STORAGE and Session.is_replay_metadata(session_id, name)
     try:
-        ok, err = storage.download(remote_path, tmp_path)
-        if ok:
-            os.replace(tmp_path, target_path)
-        return ok, err
+        # Keep network I/O outside the lock. If a publication completed while
+        # we were fetching, discard its predecessor and fetch the current file.
+        for _ in range(2):
+            revision = Session.replay_metadata_revision(session_id) if guarded else None
+            ok, err = storage.download(remote_path, tmp_path)
+            if not ok:
+                return ok, err
+            if validator is not None:
+                validator(tmp_path)
+            if _install_download(tmp_path, target_path, session_id, revision):
+                return ok, err
+            os.remove(tmp_path)
+        raise OSError('Recording metadata changed during download')
     finally:
         if os.path.exists(tmp_path):
             os.remove(tmp_path)

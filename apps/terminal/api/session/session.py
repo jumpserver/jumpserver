@@ -13,7 +13,7 @@ from django.core.cache import cache
 from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import F, QuerySet
-from django.http import FileResponse, HttpResponse
+from django.http import FileResponse, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, reverse
 from django.utils import translation
 from django.utils.encoding import escape_uri_path
@@ -253,12 +253,19 @@ class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
     @action(methods=[GET], detail=True, renderer_classes=(PassthroughRenderer,), url_path='replay/download',
             throttle_classes=[FileTransferThrottle],
             url_name='replay-download')
-    def download(self, request, *args, **kwargs):
+    def download(self, request: Request, *args: object, **kwargs: object) -> HttpResponse | FileResponse:
         session = self.get_object()
-        return self.build_replay_download_response(session, request)
+        try:
+            return self.build_replay_download_response(session, request)
+        except ValueError:
+            return JsonResponse({'error': gettext('Invalid replay metadata.')}, status=422)
+        except OSError:
+            return JsonResponse({'error': gettext('Replay files are unavailable.')}, status=503)
 
     @classmethod
-    def build_replay_download_response(cls, session, request, before_send=None):
+    def build_replay_download_response(
+            cls, session: Session, request: Request, before_send: Callable[[], None] | None = None,
+    ) -> HttpResponse | FileResponse:
         storage = ReplayStorageHandler(session)
         local_path, url = storage.get_file_path_url()
         if local_path is None:
@@ -268,8 +275,8 @@ class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
         # 如果获取的录像文件类型是 .replay.json 则使用 part 的方式下载
         if url.endswith('.replay.json'):
             # part 的方式录像存储, 通过 part_storage 的方式下载
-            part_storage = SessionPartReplayStorageHandler(session)
-            offline_abs_path = part_storage.prepare_offline_tar_file()
+            part_storage = SessionPartReplayStorageHandler(session, storage.manifest_storage)
+            offline_abs_path = part_storage.prepare_offline_tar_file(local_path)
         else:
             offline_abs_path = cls.prepare_offline_file(session, local_path)
         if before_send:
@@ -350,6 +357,7 @@ class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
 
 
 class SessionReplayViewSet(AsyncApiMixin, viewsets.ViewSet):
+    _stale_part = False
     serializer_class = serializers.ReplaySerializer
     view_replay_cache_key = "SESSION_REPLAY_VIEW_{}_{}"
     session = None
@@ -381,7 +389,8 @@ class SessionReplayViewSet(AsyncApiMixin, viewsets.ViewSet):
         if not name:
             msg = "Failed save replay `{}`: {}".format(session_id, err)
             logger.error(msg)
-            return Response({'msg': str(err)}, status=HTTP_400_BAD_REQUEST)
+            code = HTTP_503_SERVICE_UNAVAILABLE if isinstance(err, BlockingIOError) else HTTP_400_BAD_REQUEST
+            return Response({'msg': str(err)}, status=code)
         url = default_storage.url(name)
         return Response({'url': url}, status=HTTP_201_CREATED)
 
@@ -422,21 +431,51 @@ class SessionReplayViewSet(AsyncApiMixin, viewsets.ViewSet):
             return False
         return True
 
-    def async_callback(self, *args, **kwargs):
-        session_id = kwargs.get('pk')
-        cache_data = cache.get(self.async_cache_key) or {}
-        response = cache_data.get('resp') or {}
-        response_data = response.get('data') or {}
-        if (
-                cache_data.get('status') != 'ok'
-                or not 200 <= response.get('status', 0) < 300
-        ):
-            return
-        if not response_data.get('type'):
-            return
+    def is_need_refresh(self) -> bool:
+        return self._stale_part or super().is_need_refresh()
 
-        session = get_object_or_404(Session, id=session_id)
+    def _refresh_part(self, handler: Callable[..., Response], *args: object, **kwargs: object) -> Response:
+        # Let the existing async task owner download and hash the part once.
+        self._stale_part = True
+        try:
+            return super().do_async(handler, *args, **kwargs)
+        finally:
+            self._stale_part = False
+
+    def do_async(self, handler: Callable[..., Response], *args: object, **kwargs: object) -> Response:
+        response = super().do_async(handler, *args, **kwargs)
+        if not 200 <= response.status_code < 300 or not response.data.get('type'):
+            return response
+
+        session = get_object_or_404(Session, id=kwargs.get('pk'))
         self._record_replay_view(session)
+        part_filename = self.request.query_params.get('part_filename')
+        if part_filename:
+            # Reuse the URL and the background digest only for the same file revision.
+            storage = SessionPartReplayStorageHandler(session)
+            data = dict(response.data)
+            digest = data.pop('_part_digest', None)
+            check_digest = self.request.query_params.get('verify_sha256') == '1'
+            if check_digest:
+                data['part_sha256'] = None
+            try:
+                path = default_storage.path(storage.get_local_part_path(part_filename))
+                info = os.lstat(path)
+                data['part_size'] = storage.get_part_size(
+                    path, info,
+                    legacy_gzip=self.request.query_params.get('size_basis') == 'uncompressed',
+                )
+                if check_digest and isinstance(digest, dict):
+                    if digest.get('revision') != storage.part_revision(info):
+                        return self._refresh_part(handler, *args, **kwargs)
+                    data['part_sha256'] = digest.get('sha256')
+            except FileNotFoundError:
+                # Offloading a part removes the local copy but not its cached URL.
+                return self._refresh_part(handler, *args, **kwargs)
+            except (ValueError, OSError):
+                data.setdefault('part_size', None)
+            response.data = data
+        return response
 
     def _record_replay_view(self, session):
         detail = i18n_fmt(
@@ -451,7 +490,7 @@ class SessionReplayViewSet(AsyncApiMixin, viewsets.ViewSet):
         )
         cache.set(key, 1, 10)
 
-    def retrieve(self, request, *args, **kwargs):
+    def retrieve(self, request: Request, *args: object, **kwargs: object) -> Response:
         session_id = kwargs.get('pk')
         session = get_object_or_404(Session, id=session_id)
         part_filename = request.query_params.get('part_filename')
@@ -466,6 +505,20 @@ class SessionReplayViewSet(AsyncApiMixin, viewsets.ViewSet):
             # url => error message
             return Response({"error": url}, status=404)
         data = self.get_replay_data(session, url)
+        if part_filename:
+            # The first pass runs in the existing asynchronous preparation task.
+            if request.query_params.get('verify_sha256') == '1':
+                try:
+                    path = default_storage.path(local_path)
+                    data['_part_digest'] = SessionPartReplayStorageHandler.get_part_digest(path)
+                except (OSError, ValueError):
+                    data['_part_digest'] = None
+            return Response(data)
+        if data['type'] == 'parts':
+            parts = SessionPartReplayStorageHandler(session, storage.manifest_storage)
+            data.update(parts.get_playback_manifest(local_path))
+        else:
+            data['signature'] = {'status': 'unsigned'}
         return Response(data)
 
     def index(self, request, *args, **kwargs):
