@@ -1,12 +1,35 @@
 import re
 
-from django.db import ProgrammingError
+from django.core import checks
+from django.db import DatabaseError, ProgrammingError
 from django.db.backends.base.introspection import TableInfo
 from dmDjango.base import DatabaseWrapper as DamengDatabaseWrapper  # pyright: ignore[reportMissingImports]
 from dmDjango.introspection import DatabaseIntrospection as DamengIntrospection  # pyright: ignore[reportMissingImports]
 from dmDjango.operations import DatabaseOperations as DamengOperations  # pyright: ignore[reportMissingImports]
+from dmDjango.validation import DatabaseValidation as DamengValidation  # pyright: ignore[reportMissingImports]
 
 from .schema import DatabaseSchemaEditor
+
+
+class DatabaseValidation(DamengValidation):
+    def check(self, **kwargs):
+        errors = super().check(**kwargs)
+        # Probe the actual operation with no application tables or catalog grants.
+        # Only explicit Django database checks run this, not every connection.
+        try:
+            with self.connection.cursor() as cursor:
+                cursor.execute("SELECT DISTINCT CAST('x' AS CLOB)")
+                cursor.fetchone()
+        except DatabaseError as exc:
+            args = getattr(exc.__cause__, 'args', ())
+            if not args or getattr(args[0], 'code', None) != -2685:
+                raise
+            errors.append(checks.Error(
+                'Dameng cannot compare large fields for DISTINCT.',
+                hint='Ask the DBA to review sort resources and enable ENABLE_BLOB_CMP_FLAG=1.',
+                id='dameng.E001',
+            ))
+        return errors
 
 
 def escape_json_separator(value, expression, connection):
@@ -92,6 +115,7 @@ class DatabaseWrapper(DamengDatabaseWrapper):
         super().__init__(settings_dict, alias)
         # dmDjango constructs concrete ops/features instances in its initializer.
         self.execute_wrappers.append(self.classify_missing_table)
+        self.validation = DatabaseValidation(self)
         self.ops = DatabaseOperations(self)
         self.introspection = DatabaseIntrospection(self)
         # DM8 accepts FETCH FIRST ... FOR UPDATE, unlike the driver default.
@@ -118,7 +142,6 @@ class DatabaseWrapper(DamengDatabaseWrapper):
 
     def classify_missing_table(self, execute, sql, params, many, context):
         # Before initial migrations, missing relations must be ProgrammingError.
-        from django.db import DatabaseError
         try:
             return execute(sql, params, many, context)
         except DatabaseError as exc:

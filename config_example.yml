@@ -73,7 +73,10 @@ DB_NAME: jumpserver
 # Requires ENABLE_BLOB_CMP_FLAG=1 on the DM8 server for TEXT/JSON DISTINCT
 # and TEXT grouping (login ACL, asset/permission lists, AI audit). Confirm with
 # the DBA before deployment; the application does not change server settings.
-# Quote numeric credentials. Use the schema owner for installation/migrations.
+# Run `python apps/manage.py check --database default` before starting services.
+# dameng.E001 means the read-only CLOB DISTINCT probe failed (DM8 -2685).
+# Quote numeric credentials. Stored generated fields are emulated for nullable
+# columns at table creation; adding one to an existing table is unsupported.
 # DB_DAMENG_SCHEMA: APP_OWNER  # Optional runtime schema, not a DDL grant.
 # DB_USE_SSL: true
 # DB_DAMENG_SSL_PATH: /run/dm-client-certs

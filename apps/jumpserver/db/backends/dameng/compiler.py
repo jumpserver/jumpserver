@@ -1,11 +1,11 @@
 from django.core.exceptions import EmptyResultSet, FieldDoesNotExist
 from django.db import IntegrityError, NotSupportedError, transaction
-from django.db.models import Count, Max, OuterRef, QuerySet, Subquery
+from django.db.models import Count, Max, OuterRef, QuerySet, Subquery, Value
 from django.db.models.constants import OnConflict
 from django.db.models.expressions import Col, Star
 from django.db.models.functions import Coalesce
 from django.db.models.lookups import Exact
-from django.db.models.sql.constants import GET_ITERATOR_CHUNK_SIZE, LOUTER, MULTI
+from django.db.models.sql.constants import GET_ITERATOR_CHUNK_SIZE, LOUTER, MULTI, SINGLE
 from dmDjango import compiler  # pyright: ignore[reportMissingImports]
 from dmDjango.compiler import SQLDeleteCompiler, SQLUpdateCompiler  # noqa: F401  # pyright: ignore[reportMissingImports]
 
@@ -244,6 +244,11 @@ class SQLCompiler(compiler.SQLCompiler):
 
     def as_sql(self, with_limits=True, with_col_aliases=False):
         original = self.query
+        # DM8 limits candidates before skipping locks. execute_sql() removes
+        # limits for safe PK rechecks; never silently underfill other shapes.
+        if (with_limits and original.select_for_update and original.select_for_update_skip_locked
+                and original.is_sliced and self.connection.in_atomic_block):
+            raise NotSupportedError('Dameng cannot safely combine SKIP LOCKED with this LIMIT/OFFSET.')
         query = self._relation_count_query(original)
         if query is None:
             query = self._grouped_annotations(original)
@@ -280,13 +285,19 @@ class SQLCompiler(compiler.SQLCompiler):
 
     def execute_sql(self, result_type=MULTI, chunked_fetch=False, chunk_size=GET_ITERATOR_CHUNK_SIZE):
         q = self.query
-        if not (result_type == MULTI and q.select_for_update and self.connection.in_atomic_block
+        # Django's exists() clears ordering and selects a constant with LIMIT 1.
+        exists = (result_type == SINGLE and q.select_for_update_skip_locked
+                  and not q.default_cols and not q.select and list(q.annotations) == ['a']
+                  and isinstance(q.annotations['a'], Value))
+        if not ((result_type == MULTI or exists) and q.select_for_update and self.connection.in_atomic_block
                 and q.low_mark == 0 and q.high_mark == 1 and not q.select_for_update_nowait
-                and not (q.combinator or q.annotations or q.distinct or q.group_by or q.extra
-                         or q.select_related or q.select_for_update_of or q.subquery or q.values_select)):
+                and not (q.combinator or (q.annotations and not exists) or q.distinct or q.group_by or q.extra
+                         or q.select_related or q.select_for_update_of or q.subquery
+                         or (q.values_select and not q.select_for_update_skip_locked))):
             return super().execute_sql(result_type, chunked_fetch, chunk_size)
         ordering = q.order_by or (q.default_ordering and q.model._meta.ordering)
-        if not ordering or not all(isinstance(k, str) and '__' not in k and k != '?' for k in ordering):
+        if not exists and (not ordering or not all(
+                isinstance(k, str) and '__' not in k and k != '?' for k in ordering)):
             return super().execute_sql(result_type, chunked_fetch, chunk_size)
         # A direct primary-key equality and only single-valued joins already
         # bound the result to one row. Preserve the original locking statement.
@@ -321,9 +332,9 @@ class SQLCompiler(compiler.SQLCompiler):
                 self.query = q.clone()
                 self.query.clear_limits()
                 self.query.add_filter('pk', pk)
-                rows = super().execute_sql(MULTI)
+                rows = super().execute_sql(result_type)
                 if rows:
                     return rows
-            return []
+            return None if exists else []
         finally:
             self.query = q

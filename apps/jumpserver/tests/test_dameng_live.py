@@ -197,7 +197,21 @@ class DamengLockTests(TestCase):
             try:
                 with transaction.atomic(), connection.execute_wrapper(observe):
                     self.assertNotEqual(session_id(), holder)
-                    row = Probe.objects.order_by('pk').select_for_update(skip_locked=skip).first()
+                    rows = Probe.objects.order_by('pk').select_for_update(skip_locked=skip)
+                    ids = None
+                    if skip:
+                        from django.db import NotSupportedError
+                        with self.assertRaisesRegex(NotSupportedError, 'SKIP LOCKED'):
+                            list(rows[:2])
+                        with self.assertRaisesRegex(NotSupportedError, 'SKIP LOCKED'):
+                            list(rows[1:2])
+                        available = rows.exists()
+                        ids = list(rows.values_list('pk', flat=True)[:1])
+                        self.assertEqual(available, bool(ids))
+                        self.assertIn(ids, ([], [2]))
+                    row = rows.first()
+                    if skip:
+                        self.assertEqual(ids, [row.pk] if row else [])
                     return row.pk if row else None
             finally:
                 connection.close()

@@ -93,6 +93,24 @@ class DamengBackendTests(TestCase):
         self.assertIn('CASE WHEN "ORG_ID" IS NULL OR "CREATOR_ID" IS NULL OR '
                       '"SQL_NAME" IS NULL THEN "ID" ELSE NULL END', ddl)
 
+    def test_large_field_check_only_classifies_dm_comparison_error(self):
+        from django.db import DatabaseError
+
+        db = self.wrapper()
+        with patch.object(db, 'cursor') as cursor:
+            execute = cursor.return_value.__enter__.return_value.execute
+            self.assertEqual(db.validation.check(), [])
+            execute.assert_called_once_with("SELECT DISTINCT CAST('x' AS CLOB)")
+            for code in (-2685, -608):
+                error = DatabaseError('probe failed')
+                error.__cause__ = db.Database.DatabaseError(SimpleNamespace(code=code))
+                execute.side_effect = error
+                if code == -2685:
+                    self.assertEqual([e.id for e in db.validation.check()], ['dameng.E001'])
+                else:
+                    with self.assertRaises(DatabaseError):
+                        db.validation.check()
+
     def test_schema_is_applied_after_connect(self):
         db = self.wrapper(schema='app_owner')
         self.assertNotIn('schema', db.get_connection_params())
