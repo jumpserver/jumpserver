@@ -1,5 +1,6 @@
 # ~*~ coding: utf-8 ~*~
 
+from collections.abc import Callable
 import json
 import os
 import re
@@ -10,7 +11,8 @@ import pytz
 from django.conf import settings
 from django.core.exceptions import MiddlewareNotUsed
 from django.db.utils import OperationalError
-from django.http.response import HttpResponseForbidden, JsonResponse
+from django.http import HttpRequest
+from django.http.response import HttpResponseBase, HttpResponseForbidden, JsonResponse
 from django.middleware.csrf import CsrfViewMiddleware
 from django.shortcuts import HttpResponse
 from django.shortcuts import redirect
@@ -46,28 +48,142 @@ class TimezoneMiddleware:
 
 class DemoMiddleware:
     DEMO_MODE_ENABLED = os.environ.get("DEMO_MODE", "") in ("1", "ok", "True")
-    SAFE_URL_PATTERN = re.compile(
-        r'^/core/auth/login(?:/|$)|'
-        r'^/api/v1/terminal/|'
-        r'^/api/v1/authentication/(?:auth|tokens|mfa|connection-token)/|'
-        r'^/api/v1/users/(?:connection-token|profile)/'
+    UUID_PATTERN = (
+        r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
     )
     SAFE_METHOD = ("GET", "HEAD")
+    SAFE_REQUEST_RULES: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
+        # Web login and MFA verification
+        (
+            frozenset({"POST"}),
+            re.compile(
+                r'^/core/auth/login'
+                r'(?:/(?:mfa(?:/(?:radius-push|face/capture))?|wait-confirm))?/?$'
+            ),
+        ),
+        # API token authentication, MFA verification, and passkey login
+        (
+            frozenset({"POST"}),
+            re.compile(
+                r'^/api/v1/authentication/'
+                r'(?:auth|tokens|mfa/(?:verify|challenge|select|send-code)|passkeys/auth)/$'
+            ),
+        ),
+        # User connection token creation and connect actions
+        (
+            frozenset({"POST"}),
+            re.compile(
+                rf'^/api/v1/(?:authentication|users)/connection-token/'
+                rf'(?:(?:exchange|acl/batch|{UUID_PATTERN}/(?:rdp-file|client-url|svnc-file|acl))/)?$'
+            ),
+        ),
+        # Component connection-token create, secret exchange, and connect helpers
+        (
+            frozenset({"POST"}),
+            re.compile(
+                r'^/api/v1/authentication/super-connection-token/'
+                r'(?:(?:secret|applet-option|virtual-app-option|applet-account/release)/)?$'
+            ),
+        ),
+        (
+            frozenset({"POST"}),
+            re.compile(
+                rf'^/api/v1/authentication/super-connection-token/{UUID_PATTERN}/acl/$'
+            ),
+        ),
+        (
+            frozenset({"PATCH"}),
+            re.compile(r'^/api/v1/authentication/super-connection-token/renewal/$'),
+        ),
+        # Face verification callbacks used while connecting
+        (
+            frozenset({"POST"}),
+            re.compile(
+                r'^/api/v1/authentication/'
+                r'(?:face/(?:callback|context)|face-monitor/(?:callback|context))/$'
+            ),
+        ),
+        # Terminal component session creation, replay/lifecycle upload, and join validation
+        (
+            frozenset({"POST"}),
+            re.compile(
+                rf'^/api/v1/terminal/sessions/'
+                rf'(?:(?:join/validate|{UUID_PATTERN}/(?:replay|lifecycle_log))/)?$'
+            ),
+        ),
+        # Terminal component session updates (e.g. marking a session finished)
+        (
+            frozenset({"PATCH"}),
+            re.compile(rf'^/api/v1/terminal/sessions/{UUID_PATTERN}/$'),
+        ),
+        # Terminal component command logging and alert reporting
+        (
+            frozenset({"POST"}),
+            re.compile(r'^/api/v1/terminal/commands/(?:insecure-command/)?$'),
+        ),
+        # Terminal component heartbeat reporting
+        (
+            frozenset({"POST"}),
+            re.compile(rf'^/api/v1/terminal/(?:terminals/{UUID_PATTERN}/)?status/$'),
+        ),
+        # Session sharing used by terminal components
+        (
+            frozenset({"POST"}),
+            re.compile(r'^/api/v1/terminal/session-(?:sharings|join-records)/$'),
+        ),
+        (
+            frozenset({"PATCH"}),
+            re.compile(
+                rf'^/api/v1/terminal/session-join-records/{UUID_PATTERN}/finished/$'
+            ),
+        ),
+        # Component task completion after connect-side session control
+        (
+            frozenset({"PATCH"}),
+            re.compile(rf'^/api/v1/terminal/tasks/{UUID_PATTERN}/$'),
+        ),
+        # File-transfer audit records created during SFTP connections
+        (
+            frozenset({"POST"}),
+            re.compile(
+                rf'^/api/v1/audits/ftp-logs/(?:{UUID_PATTERN}/upload/)?$'
+            ),
+        ),
+        (
+            frozenset({"PATCH"}),
+            re.compile(rf'^/api/v1/audits/ftp-logs/{UUID_PATTERN}/$'),
+        ),
+        # Connect-time ACL checks and ticket-session binding
+        (
+            frozenset({"POST"}),
+            re.compile(
+                r'^/api/v1/(?:'
+                r'acls/(?:login-asset/check|command-filter-acls/command-review)|'
+                r'tickets/ticket-session-relation'
+                r')/$'
+            ),
+        ),
+    )
 
-    def __init__(self, get_response):
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponseBase]) -> None:
         self.get_response = get_response
 
         if not self.DEMO_MODE_ENABLED:
             raise MiddlewareNotUsed
         print("Demo mode enabled, reject unsafe method and url")
 
-    def __call__(self, request):
-        if self.DEMO_MODE_ENABLED and request.method not in self.SAFE_METHOD \
-                and not self.SAFE_URL_PATTERN.match(request.path):
+    def is_safe_request(self, request: HttpRequest) -> bool:
+        if request.method in self.SAFE_METHOD:
+            return True
+        return any(
+            request.method in methods and pattern.fullmatch(request.path) is not None
+            for methods, pattern in self.SAFE_REQUEST_RULES
+        )
+
+    def __call__(self, request: HttpRequest) -> HttpResponseBase:
+        if self.DEMO_MODE_ENABLED and not self.is_safe_request(request):
             return HttpResponse("Demo mode, only safe request accepted", status=403)
-        else:
-            response = self.get_response(request)
-            return response
+        return self.get_response(request)
 
 
 class RequestMiddleware:
