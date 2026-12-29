@@ -49,6 +49,7 @@ class DatabaseOperations(DamengOperations):
     def get_db_converters(self, expression):
         converters = super().get_db_converters(expression)
         if expression.output_field.get_internal_type() == 'JSONField':
+            # dmDjango must read the LOB before we can escape separators for JSONField.
             return [*converters, escape_json_separator]
         return converters
 

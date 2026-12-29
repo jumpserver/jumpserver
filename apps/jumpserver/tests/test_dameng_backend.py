@@ -589,6 +589,19 @@ class DamengBackendTests(TestCase):
                 execute.assert_called_once()
                 query.clone.assert_not_called()
 
+    def test_json_lob_is_read_before_separator_escaping(self):
+        from django.db.models import JSONField, Value
+
+        db = self.wrapper()
+        expression = Value(None, output_field=JSONField())
+        lob = Mock(spec=db.Database.LOB)
+        lob.read.return_value = '{"x":"a\x1fb"}'
+        value = lob
+        for convert in db.ops.get_db_converters(expression) + expression.get_db_converters(db):
+            value = convert(value, expression, db)
+        lob.read.assert_called_once_with()
+        self.assertEqual(value, {'x': 'a\x1fb'})
+
     def test_json_unit_separator_roundtrip(self):
         from django.db.models import JSONField, TextField, Value
         from jumpserver.db.backends.dameng.base import escape_json_separator
