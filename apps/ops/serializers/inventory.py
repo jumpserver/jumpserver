@@ -6,7 +6,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from common.serializers.fields import ObjectRelatedField, ReadableHiddenField
-from ops.const import Types
+from ops.const import JobModules, Types
 from ops.credentials import BindingError, check_template_bindings, inventory_resources, set_inventory_bindings
 from ops.models import Credential, Inventory, Script, VariableSet
 from ops.serializers.credential import UsedByMixin, binding_error
@@ -20,6 +20,7 @@ from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 
 __all__ = [
     'AccountOverridesField', 'ACCOUNT_MODES', 'uses_inventory_accounts', 'TargetDefinitionField', 'InventorySerializer',
+    'QuickAccountMatchSerializer', 'QuickTargetSerializer',
     'InventoryNodesSerializer', 'InventoryLabelsSerializer', 'InventoryTargetChangesSerializer',
     'InventoryAccountOptionsSerializer', 'InventoryAccountOptionsResponseSerializer',
     'InventoryAccountCheckSerializer', 'InventoryAccountMatchSerializer', 'TargetPreviewSerializer', 'TemplateTargetPreviewSerializer', 'definition_summary', 'environment_summary',
@@ -241,7 +242,8 @@ class InventoryAccountOptionsResponseSerializer(serializers.Serializer):
 
 class InventoryAccountMatchSerializer(serializers.Serializer):
     assets = serializers.ListField(child=serializers.UUIDField(), allow_empty=False, max_length=MAX_REFERENCES)
-    accounts = serializers.ListField(child=serializers.CharField(max_length=128), allow_empty=False)
+    accounts = serializers.ListField(child=serializers.CharField(max_length=128), allow_empty=True)
+    fallback = serializers.ChoiceField(choices=('manual', 'first_privileged', 'first_available'), default='manual')
 
 
 class InventoryNodesSerializer(serializers.Serializer):
@@ -259,6 +261,15 @@ class InventoryTargetSerializer(serializers.Serializer):
 
 class InventoryAccountCheckSerializer(serializers.Serializer):
     targets = serializers.ListField(child=InventoryTargetSerializer(), allow_empty=False, max_length=MAX_REFERENCES)
+
+
+class QuickAccountMatchSerializer(InventoryAccountMatchSerializer):
+    action = serializers.ChoiceField(choices=('execute', 'upload'))
+
+
+class QuickTargetSerializer(InventoryAccountCheckSerializer):
+    action = serializers.ChoiceField(choices=('execute', 'upload'))
+    module = serializers.ChoiceField(choices=JobModules.choices)
 
 
 class InventoryTargetChangesSerializer(serializers.Serializer):

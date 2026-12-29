@@ -49,6 +49,8 @@ urlpatterns = [
         'get': 'retrieve',
     }), name='execution-result'),
     path('username-hints/', api.UsernameHintsAPI.as_view(), name='username-hints'),
+    path('quick-accounts/', api.QuickAccountsAPI.as_view(), name='quick-accounts'),
+    path('quick-targets/', api.QuickTargetsAPI.as_view(), name='quick-targets'),
     path('classified-hosts/', api.ClassifiedHostsAPI.as_view(), name='classified-hosts'),
 ]
 

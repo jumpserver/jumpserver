@@ -24,6 +24,7 @@ from ops.targets import (
 )
 from ops.tests.test_workspace_scope import JOB_PERMS, WorkspaceScopeTestCase
 from orgs.utils import tmp_to_org
+from perms.const import ActionChoices
 from workspaces.const import WorkspaceAssetAction
 from workspaces.models import Workspace, WorkspaceAssetGrant
 
@@ -990,6 +991,37 @@ class APITests(InventoryTestCase):
         data['accounts'] = ['root', 'ops']
         self.assertEqual(self.client.post(url, data, format='json').data['accounts'][web], 'ops')
 
+    def test_account_fallback_is_explicit_ordered_and_scoped_to_the_asset(self) -> None:
+        web, db, hidden = (str(asset.pk) for asset in (self.web, self.db, self.secret))
+        url = INVENTORIES + 'match-accounts/'
+        self.use(self.bob, self.team, INVENTORY_PERMS)
+        WorkspaceAssetGrant.objects.filter(workspace=self.team, asset=self.web).update(accounts=['@ALL'])
+        with tmp_to_org(self.org):
+            Account.objects.filter(asset=self.web, username='root').update(privileged=True)
+            Account.objects.filter(username='ops').update(privileged=False)
+            Account.objects.create(asset=self.web, name='nonpriv', username='deploy', privileged=False)
+            Account.objects.create(asset=self.web, name='disabled', username='admin', privileged=True, is_active=False)
+        data = {'assets': [web, db, hidden], 'accounts': [], 'fallback': 'first_privileged'}
+        response = self.client.post(url, data, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['accounts'], {web: 'root', db: '', hidden: ''})
+        data['accounts'] = ['ops']
+        self.assertEqual(self.client.post(url, data, format='json').data['accounts'][web], 'ops')
+        data.update(accounts=['missing'], fallback='first_available')
+        accounts = self.client.post(url, data, format='json').data['accounts']
+        self.assertEqual(accounts, {web: 'deploy', db: 'ops', hidden: ''})
+        self.use(self.bob, Workspace.objects.get_or_create_personal(self.bob), INVENTORY_PERMS)
+        self.assertEqual(self.client.post(url, data, format='json').data['accounts'][web], 'ops')
+        data['fallback'] = 'first_privileged'
+        self.assertEqual(self.client.post(url, data, format='json').data['accounts'][web], '')
+        with tmp_to_org(self.org):
+            self.permit(self.bob, [self.web], ['root'])
+            Account.objects.filter(asset=self.db, username='root').update(privileged=True)
+        matched = self.client.post(url, data, format='json').data['accounts']
+        self.assertEqual(matched, {web: 'root', db: '', hidden: ''})
+        data['fallback'] = 'unknown'
+        self.assertEqual(self.client.post(url, data, format='json').status_code, 400)
+
     def test_account_options_are_scoped_to_one_active_asset_and_workspace(self) -> None:
         url = INVENTORIES + 'account-options/'
         data = {'asset': str(self.web.pk)}
@@ -1187,6 +1219,55 @@ class APITests(InventoryTestCase):
         }, format='json')
         self.assertEqual(response.status_code, 400)
         self.assertIn('targets', response.data)
+
+    def test_quick_account_picker_and_preflight_use_action_grants_without_inventory_access(self) -> None:
+        web, db, hidden = (str(asset.pk) for asset in (self.web, self.db, self.secret))
+        picker, preview = '/api/v1/ops/quick-accounts/', '/api/v1/ops/quick-targets/'
+        WorkspaceAssetGrant.objects.filter(workspace=self.team, asset=self.web).update(
+            accounts=['@ALL'], actions=WorkspaceAssetAction.execute | WorkspaceAssetAction.upload)
+        Account.objects.filter(asset=self.web, username='root').update(privileged=True)
+        data = {'assets': [web, db, hidden], 'accounts': ['root', 'ops'], 'action': 'execute'}
+        self.use(self.erin, self.team, JOB_PERMS)
+        self.assertEqual(self.client.post(picker, data, format='json').status_code, 403)
+        self.use(self.dave, self.team, JOB_PERMS)
+        self.assertEqual(self.client.post(picker, data, format='json').status_code, 403)
+        self.team.settings = {'ops': {'allow_operator_quick_run': True}}
+        self.team.save()
+        result = self.client.post(picker, data, format='json')
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.data['accounts'], {web: 'root', db: 'ops', hidden: ''})
+        self.assertNotIn(hidden, result.data['refs'])
+        data.update(action='upload', accounts=[], fallback='first_privileged')
+        result = self.client.post(picker, data, format='json')
+        self.assertEqual(result.data['accounts'], {web: 'root', db: '', hidden: ''})
+        self.assertEqual(result.data['options'], {web: ['ops', 'root']})
+        check = {'targets': [{'id': web, 'account': 'root'}, {'id': db, 'account': 'ops'}],
+                 'action': 'upload', 'module': 'shell'}
+        result = self.client.post(preview, check, format='json')
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual([host['account'] for host in result.data['runnable']], ['root'])
+        self.assertEqual([str(host['id']) for host in result.data['error']], [db])
+        check['action'] = 'execute'
+        self.assertCountEqual([h['account'] for h in self.client.post(preview, check, format='json').data['runnable']],
+                              ['ops', 'root'])
+        check['targets'][1]['account'] = 'root'
+        result = self.client.post(preview, check, format='json')
+        self.assertEqual([str(host['id']) for host in result.data['error']], [db])
+        self.assertFalse(JobTemplate.objects.exists())
+
+    def test_personal_quick_account_order_filters_each_action_before_matching(self) -> None:
+        web = str(self.web.pk)
+        self.use(self.bob, perms=JOB_PERMS)
+        with tmp_to_org(self.org):
+            self.permit(self.bob, [self.web], ['root'], ActionChoices.upload)
+        data = {'action': 'upload', 'accounts': ['ops', 'root'], 'assets': [web]}
+        url = '/api/v1/ops/quick-accounts/'
+        result = self.client.post(url, data, format='json')
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.data['accounts'], {web: 'root'})
+        self.assertEqual(result.data['options'], {web: ['root']})
+        data['action'] = 'execute'
+        self.assertEqual(self.client.post(url, data, format='json').data['options'], {web: ['ops']})
 
     def test_quick_targets_use_published_accounts_and_action_permissions(self) -> None:
         web, db = str(self.web.id), str(self.db.id)

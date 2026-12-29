@@ -230,7 +230,7 @@ class InventoryViewSet(RevisionViewSetMixin, BoundResourceViewSetMixin, BulkDest
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         accounts = match_inventory_accounts(
-            [str(pk) for pk in data['assets']], data['accounts'],
+            [str(pk) for pk in data['assets']], data['accounts'], fallback=data['fallback'],
             workspace=workspace if workspace.is_team else None, user=user,
         )
         return Response({'accounts': accounts})

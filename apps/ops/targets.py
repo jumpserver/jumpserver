@@ -55,7 +55,8 @@ __all__ = [
     'TargetError', 'GROUP_NAME_RE', 'RESERVED_GROUP_NAMES', 'empty_definition', 'clean_definition',
     'normalize_definition', 'canonical_definition', 'canonical', 'is_empty_definition', 'definition_refs', 'TargetGroup', 'TargetPlan',
     'clean_ranges', 'evaluate_targets', 'inventory_account_options', 'match_inventory_accounts', 'unavailable_inventory_accounts',
-    'snapshot_inventory', 'structure_inventory', 'group_names_of_hosts', 'preview_targets', 'definition_var_names',
+    'quick_account_options', 'match_account_order', 'snapshot_inventory', 'structure_inventory',
+    'group_names_of_hosts', 'preview_targets', 'definition_var_names',
 ]
 
 GROUP_NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,63}$')
@@ -778,25 +779,41 @@ def _account_inventory(
     return JMSPermedInventory(plan.assets, [], user=user)
 
 
+def _selectable_usernames(
+        inventory: 'JMSPermedInventory', plan: TargetPlan, *, workspace: 'Workspace | None',
+        user: 'User', upload: bool = False,
+) -> dict[uuid.UUID, list[str]]:
+    """Use the same per-asset permissions and username ordering for the picker and automatic choices."""
+    from ops.workspace_inventory import UPLOAD_PROTOCOLS
+    from perms.const import ActionChoices
+    from perms.utils.asset_perm import PermAssetAccountsBatchUtil
+
+    available = inventory.assets_accounts_mapper
+    permitted = None
+    if workspace is None and available:
+        permitted = PermAssetAccountsBatchUtil(user).get_permitted_account_usernames_map(
+            plan.assets, ActionChoices.upload.value if upload else ActionChoices.connect.value,
+            protocols_required=UPLOAD_PROTOCOLS if upload else None,
+        )
+    result: dict[uuid.UUID, list[str]] = {}
+    for pk, accounts in available.items():
+        names = {account.username for account in accounts}
+        if permitted is not None:
+            names.intersection_update(permitted.get(pk, []))
+        result[pk] = sorted(
+            name for name in names if name and name == name.strip() and len(name) <= 128
+            and not any(char in name for char in (',', '\n', '\r', '\x00'))
+        )
+    return result
+
+
 def inventory_account_options(
         asset_id: uuid.UUID, *, workspace: 'Workspace | None', user: 'User',
 ) -> list[str]:
     """List the selectable usernames of one asset, without the quick-run hint limit."""
-    from perms.const import ActionChoices
-    from perms.utils.asset_perm import PermAssetAccountsBatchUtil
-
     plan = TargetPlan(asset_ids=[asset_id])
-    available = _account_inventory(plan, workspace, user).assets_accounts_mapper.get(asset_id, ())
-    names = {account.username for account in available}
-    if names and workspace is None:
-        # Only disclose personal account names allowed by the user's connection grants.
-        names.intersection_update(PermAssetAccountsBatchUtil(user).get_permitted_account_usernames(
-            plan.assets, ActionChoices.connect.value,
-        ))
-    return sorted(
-        name for name in names if name and name == name.strip() and len(name) <= 128
-        and not any(char in name for char in (',', '\n', '\r', '\x00'))
-    )
+    inventory = _account_inventory(plan, workspace, user)
+    return _selectable_usernames(inventory, plan, workspace=workspace, user=user).get(asset_id, [])
 
 
 def unavailable_inventory_accounts(
@@ -813,12 +830,40 @@ def unavailable_inventory_accounts(
 
 def match_inventory_accounts(
         asset_ids: list[str], usernames: list[str], *, workspace: 'Workspace | None', user: 'User',
+        fallback: str = 'manual',
 ) -> dict[str, str]:
-    """Apply the execution grants and priority order once, including for a single candidate."""
+    """Resolve preferences only when adding assets. Saved targets contain explicit usernames."""
     plan = TargetPlan(asset_ids=[uuid.UUID(pk) for pk in asset_ids], default_accounts=usernames)
     inventory = _account_inventory(plan, workspace, user)
+    choices = _selectable_usernames(inventory, plan, workspace=workspace, user=user) if fallback != 'manual' else {}
+    return match_account_order(inventory, plan, fallback, choices)
+
+
+def match_account_order(
+        inventory: 'JMSPermedInventory', plan: TargetPlan, fallback: str, choices: dict[uuid.UUID, list[str]],
+) -> dict[str, str]:
     inventory.bind_target_plan(plan)
+    if fallback in ('first_privileged', 'first_available'):
+        for pk in plan.asset_ids:
+            if plan.accounts.get(str(pk)):
+                continue
+            options = choices.get(pk, [])
+            if fallback == 'first_privileged':
+                privileged = {a.username for a in inventory.assets_accounts_mapper.get(pk, ()) if a.privileged}
+                options = [name for name in options if name in privileged]
+            plan.accounts[str(pk)] = options[0] if options else ''
     return plan.accounts
+
+
+def quick_account_options(
+        inventory: 'JMSPermedInventory', plan: TargetPlan, *, workspace: 'Workspace | None', user: 'User', upload: bool,
+) -> dict[uuid.UUID, list[str]]:
+    """Restrict both preferred and fallback usernames to grants for the requested action."""
+    choices = _selectable_usernames(inventory, plan, workspace=workspace, user=user, upload=upload)
+    for pk, accounts in inventory.assets_accounts_mapper.items():
+        allowed = set(choices.get(pk, ()))
+        inventory.assets_accounts_mapper[pk] = {a for a in accounts if a.username in allowed}
+    return choices
 
 
 def snapshot_inventory(

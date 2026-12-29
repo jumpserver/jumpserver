@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import shutil
+import tempfile
 import uuid
 from collections import Counter
 from functools import partial
@@ -47,8 +48,12 @@ from ops.parameters import SECRET_MASK, ParameterError, resolve_run_parameters
 from ops.run_options import clean_run_options
 from ops.api.revision import RevisionViewSetMixin, revision_rbac_perms
 from ops.api.inventory import PREVIEW_PARAMETERS, preview_in_request_workspace
-from ops.serializers.inventory import TemplateTargetPreviewSerializer
-from ops.targets import TargetError, preview_targets as preview_target_hosts
+from ops.serializers.inventory import QuickAccountMatchSerializer, QuickTargetSerializer, TemplateTargetPreviewSerializer
+from ops.targets import (
+    TargetError, TargetPlan, match_account_order, quick_account_options,
+    preview_targets as preview_target_hosts,
+)
+from ops.workspace_feature import check_quick_run_perm
 from ops.revisions import UnavailableRevision, publish, resolve_run_revisions, revision_job, run_parameter_definitions
 from ops.utils import merge_nodes_and_assets
 from ops.workspace_inventory import WorkspaceInventory, check_workspace_upload_protocols, expand_job_targets
@@ -63,7 +68,7 @@ from users.models import User
 
 __all__ = [
     'JobTemplateViewSet', 'JobExecutionViewSet', 'JobRunVariableHelpAPIView', 'JobExecutionTaskDetail', 'UsernameHintsAPI',
-    'ClassifiedHostsAPI', 'JobExecutionResultViewSet', 'JobExecutionHostViewSet',
+    'QuickAccountsAPI', 'QuickTargetsAPI', 'ClassifiedHostsAPI', 'JobExecutionResultViewSet', 'JobExecutionHostViewSet',
 ]
 
 from ops.tasks import run_ops_job_execution
@@ -656,6 +661,85 @@ class UsernameHintsAPI(APIView):
                 reverse=True,
             )[:10]
         ]
+
+
+def quick_inventory(
+        request: Request, plan: TargetPlan, action: str, module: str = 'shell',
+) -> tuple[JMSPermedInventory, dict[uuid.UUID, list[str]]]:
+    workspace = get_request_workspace(request)
+    user = cast(User, request.user)
+    check_quick_run_perm(workspace, user)
+    upload = action == 'upload'
+    if settings.SAFE_MODE or not user.has_perm('ops.add_jobtemplate'):
+        raise PermissionDenied()
+    if upload:
+        module = 'shell'
+    elif not settings.SECURITY_COMMAND_EXECUTION:
+        raise PermissionDenied(COMMAND_EXECUTION_DISABLED)
+    inventory: JMSPermedInventory
+    if workspace.is_team:
+        inventory = WorkspaceInventory(
+            workspace, plan.assets, [], module=module, account_policy='skip',
+            host_callback=check_workspace_upload_protocols if upload else None,
+            action=WorkspaceAssetAction.upload if upload else WorkspaceAssetAction.execute,
+        )
+    else:
+        inventory = JMSPermedInventory(
+            plan.assets, [], user=user, module=module, account_policy='skip',
+            host_callback=partial(check_upload_permission, user=user) if upload else None,
+        )
+    choices = quick_account_options(
+        inventory, plan, workspace=workspace if workspace.is_team else None, user=user, upload=upload,
+    )
+    return inventory, choices
+
+
+class QuickAccountsAPI(APIView):
+    permission_classes = [IsValidUser]
+
+    @extend_schema(request=QuickAccountMatchSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request: Request) -> Response:
+        serializer = QuickAccountMatchSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        plan = TargetPlan(asset_ids=data['assets'], default_accounts=data['accounts'])
+        inventory, choices = quick_inventory(request, plan, data['action'])
+        accounts = match_account_order(inventory, plan, data['fallback'], choices)
+        refs = {
+            str(asset.pk): {'name': asset.name, 'address': asset.address}
+            for asset in inventory.assets if choices.get(asset.pk)
+        }
+        return Response({
+            'accounts': accounts,
+            'options': {str(pk): names for pk, names in choices.items() if names},
+            'refs': refs,
+        })
+
+
+class QuickTargetsAPI(APIView):
+    permission_classes = [IsValidUser]
+
+    @extend_schema(request=QuickTargetSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request: Request) -> Response:
+        serializer = QuickTargetSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        assignments = {row['id']: row['account'] for row in data['targets']}
+        if len(assignments) != len(data['targets']):
+            raise ValidationError(_('Invalid targets'))
+        plan = TargetPlan(asset_ids=list(assignments), accounts={str(pk): name for pk, name in assignments.items()})
+        inventory, choices = quick_inventory(request, plan, data['action'], data['module'])
+        inventory.bind_target_plan(plan)
+        # Never return the identity of an inaccessible asset or substitute a different username.
+        allowed = [pk for pk, name in assignments.items() if name in choices.get(pk, ())]
+        inventory.assets = inventory.assets.filter(pk__in=allowed)
+        with tempfile.TemporaryDirectory(prefix='jms-quick-') as tmp:
+            classified = inventory.get_classified_hosts(tmp)
+        for host in classified['runnable']:
+            host['account'] = plan.accounts[str(host['id'])]
+        for pk in set(assignments).difference(allowed):
+            classified['error'].append({'id': str(pk), 'name': str(pk), 'error': _('No account available')})
+        return Response(classified)
 
 
 class ClassifiedHostsAPI(APIView):
