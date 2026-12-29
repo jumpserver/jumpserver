@@ -173,7 +173,7 @@ class DamengBackendTests(TestCase):
 
     def test_nullable_unique_restored_after_failed_alter(self):
         from django.db import models
-        from dmDjango.schema import DatabaseSchemaEditor as DriverEditor
+        from jumpserver.db.backends.dameng.schema import DamengSchemaEditor as DriverEditor
 
         model = self._nullable_unique_model(named=True)
         old = model._meta.get_field('name')
