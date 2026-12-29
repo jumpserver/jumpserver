@@ -391,7 +391,7 @@ class ChangeSecretRecordFilterSet(SecretRecordMixin, BaseFilterSet):
     class Meta:
         model = ChangeSecretRecord
         fields = [
-            "id", "status", "asset_id", "asset_name",
+            "id", "status", "verification_status", "asset_id", "asset_name",
             "account_username", "execution_id",
         ]
 
@@ -463,4 +463,4 @@ class ConnectivityRecordFilterSet(drf_filters.FilterSet):
 
     class Meta:
         model = ConnectivityRecord
-        fields = ['execution_id', 'automation_id', 'type']
+        fields = ['execution_id', 'automation_id', 'type', 'status']

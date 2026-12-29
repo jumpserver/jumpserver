@@ -179,6 +179,9 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
                 operators = field["operators"]
                 if not isinstance(operators, list) or not operators:
                     raise invalid
+                if param == field.get("exact_param"):
+                    # Run the explicitly declared filter, just as a normal GET does.
+                    name = param
                 if param != name and (field.get("custom") or lookup not in operators):
                     raise invalid
                 if param == name and not field.get("custom") and "exact" not in operators:
@@ -330,8 +333,9 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
         if model is None:
             return queryset
 
+        declared = getattr(getattr(view, "filterset_class", None), "base_filters", {})
         for param, values in (params if params is not None else request.query_params).lists():
-            if "__" not in param:
+            if "__" not in param or param in declared:
                 continue
 
             field_name, lookup = param.rsplit("__", 1)

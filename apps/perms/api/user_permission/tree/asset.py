@@ -17,6 +17,7 @@ __all__ = [
 
 class AssetTreeMixin(SerializeToTreeNodeMixin):
     """ 将资产序列化成树节点的结构返回 """
+    filter_suggestions = False
     filter_queryset: callable
     get_queryset: callable
 

@@ -73,7 +73,7 @@ class PersonalAssetCredentialViewSet(OrgBulkModelViewSet):
     serializer_class = PersonalAssetCredentialSerializer
     permission_classes = [IsPersonalCredentialOrgMember]
     http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
-    filterset_fields = ('asset', 'protocol', 'secret_type', 'is_active', 'username')
+    filterset_fields = ('asset', 'protocol', 'secret_type', 'is_active', 'username', 'connectivity')
     search_fields = ('username', 'asset__name', 'asset__address', 'comment')
     ordering_fields = ('username', 'date_created', 'date_updated')
     lookup_value_regex = (

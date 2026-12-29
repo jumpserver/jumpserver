@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 #
+import re
+
 from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as drf_filters
@@ -13,23 +15,20 @@ from assets.const.protocol import ProtocolOption
 from assets.models import Asset, Platform, PlatformProtocol, Protocol
 from assets.utils import get_node_from_request, is_query_node_all_assets
 from common.drf.filters import LookupFilterBackend
+from common.drf.suggestions import is_option_request, option_limit, option_search
 
 
 def get_name_option(request: Request) -> str | None:
-    params = request.query_params
-    if request.method != 'GET' or 'tree_view' in params or params.get('format') in ('csv', 'xlsx'):
-        return None
-    option = params.get('name_options')
-    return option if option in ('platform', 'protocols') else None
+    return request.query_params['name_options'] if is_option_request(request) else None
 
 
 class ProtocolFilter(drf_filters.CharFilter):
     """Match the protocol and port shown together in asset and platform lists."""
 
-    operators = ('icontains', 'icontains_any')
+    operators = ('icontains', 'icontains_any', 'exact', 'in')
 
-    def __init__(self) -> None:
-        super().__init__(method=self.match, lookup_expr='icontains', label=_('Protocols'))
+    def __init__(self, *, exact: bool = False) -> None:
+        super().__init__(method=self.match, lookup_expr='exact' if exact else 'icontains', label=_('Protocols'))
 
     @staticmethod
     def platform_protocols() -> QuerySet[PlatformProtocol]:
@@ -38,7 +37,7 @@ class ProtocolFilter(drf_filters.CharFilter):
         )
 
     @staticmethod
-    def options(queryset: QuerySet[Asset] | QuerySet[Platform]) -> list[ProtocolOption]:
+    def options(queryset: QuerySet[Asset] | QuerySet[Platform], request: Request) -> list[ProtocolOption]:
         # Keep the list's authorization and filters in SQL. Selecting pairs from
         # the endpoint table avoids combining ports from different protocols.
         ids = queryset.order_by().values('pk')
@@ -46,16 +45,32 @@ class ProtocolFilter(drf_filters.CharFilter):
             endpoints = ProtocolFilter.platform_protocols().filter(platform_id__in=ids)
         else:
             endpoints = Protocol.objects.filter(asset_id__in=ids)
-        pairs = endpoints.order_by('name', 'port').values_list('name', 'port').distinct()
         labels = dict(ProtocolName.choices)
         labels[CLICKHOUSE_HTTP_PROTOCOL] = 'ClickHouse HTTP'
+        keyword = option_search(request)
+        if keyword:
+            # Match the same display names and pasted separators as the editor.
+            keyword = re.sub(r'(?:\s*[-–—:：]\s*|\s+)(\d+)$', r'/\1', keyword)
+            term, slash, number = keyword.partition('/')
+            term, number = term.strip().casefold(), number.strip()
+            if number and not number.isdecimal():
+                return []
+            match = Q()
+            if term:
+                aliases = [key for key, label in labels.items() if term in str(label).casefold()]
+                match = Q(name__icontains=term) | Q(name__in=aliases)
+            if number:
+                match &= Q(port__contains=number)
+            elif not slash and term.isdecimal():
+                match |= Q(port__contains=term)
+            endpoints = endpoints.filter(match)
+        pairs = endpoints.order_by('name', 'port').values_list('name', 'port').distinct()[:option_limit(request)]
         return [
             {'label': f'{labels.get(name, name)}/{port}', 'value': f'{name}/{port}'}
             for name, port in pairs
         ]
 
-    @staticmethod
-    def match[T: (Asset, Platform)](queryset: QuerySet[T], name: str, value: str) -> QuerySet[T]:
+    def match[T: (Asset, Platform)](self, queryset: QuerySet[T], name: str, value: str) -> QuerySet[T]:
         values = LookupFilterBackend.split_csv_values([value])
         if len(values) > LookupFilterBackend.max_or_terms:
             raise ValidationError({name: _('Invalid value.')})
@@ -65,6 +80,15 @@ class ProtocolFilter(drf_filters.CharFilter):
             protocol, slash, port = item.partition('/')
             protocol, port = protocol.strip(), port.strip()
             if not (protocol or port) or (port and not port.isdecimal()):
+                continue
+            if self.lookup_expr == 'exact':
+                # A selected pair must match one stored endpoint, including its full port.
+                if not protocol or (slash and (not port or len(port) > 5)):
+                    continue
+                pair = Q(name__iexact=protocol)
+                if port:
+                    pair &= Q(port=int(port))
+                matches |= pair
                 continue
             if not slash and protocol.isdecimal():
                 # A bare number can also be part of a name, such as DB2.

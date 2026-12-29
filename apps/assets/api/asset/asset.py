@@ -82,6 +82,7 @@ class AssetFilterSet(AssetPlatformFilterMixin, BaseFilterSet):
         display_labels={'name': _('Zone name'), 'id': _('Zone ID')},
         exclude_by='id',
     )
+    zone__exact = drf_filters.CharFilter(field_name='zone__name', lookup_expr='iexact')
     type = drf_filters.ChoiceFilter(
         field_name="platform__type", label=_("Platform type"),
         choices=AllTypes.choices()
@@ -102,6 +103,7 @@ class AssetFilterSet(AssetPlatformFilterMixin, BaseFilterSet):
         choices=Category.choices
     )
     protocols = ProtocolFilter()
+    protocols__exact = ProtocolFilter(exact=True)
     gateway_enabled = drf_filters.BooleanFilter(
         field_name="platform__gateway_enabled", label=_("Gateway enabled")
     )
@@ -144,7 +146,7 @@ class AssetFilterSet(AssetPlatformFilterMixin, BaseFilterSet):
         fields = [
             "id", "name", "address",
             "cidrs", "exclude_zone",
-            "protocols", "comment", "is_active", "zone",
+            "protocols", "comment", "is_active", "connectivity", "zone",
             "type", "exclude_type", "category", "exclude_category",
             "platform", "exclude_platform",
             "is_gateway", "gateway_enabled", "ping_enabled",
@@ -154,7 +156,7 @@ class AssetFilterSet(AssetPlatformFilterMixin, BaseFilterSet):
         ]
         fields_operator = {
             'protocols': ProtocolFilter.operators,
-            'zone': ('icontains',),
+            'zone': ('icontains', 'exact'),
         }
 
     @staticmethod
@@ -239,7 +241,9 @@ class BaseAssetViewSet(AssetTreeListViewSet):
         if self.filterset_class is AssetFilterSet and get_name_option(request) == 'protocols':
             self.page_no_limit = True
             queryset = self.filter_queryset(self.get_queryset())
-            return Response({'results': ProtocolFilter.options(queryset)})
+            if not isinstance(queryset, QuerySet):
+                return Response({'results': []})
+            return Response({'results': ProtocolFilter.options(queryset, request)})
         return super().list(request, *args, **kwargs)
 
     def get_queryset(self):

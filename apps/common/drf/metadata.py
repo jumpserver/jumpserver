@@ -21,6 +21,7 @@ from rest_framework.metadata import SimpleMetadata
 from rest_framework.request import clone_request
 
 from common.serializers.fields import TreeChoicesField
+from .suggestion_metadata import add_suggestions
 
 if TYPE_CHECKING:
     from rest_framework.views import APIView
@@ -464,9 +465,8 @@ class SimpleMetadataWithFilters(SimpleMetadata):
                     field_info["type"] = cls.get_filter_field_type(None, target)
                     if is_pk and not str(label).endswith("ID"):
                         field_info["label"] = f"{label} ID"
-            field_info["operators"] = cls.get_field_filter_operators(
-                view, field_name, field_info
-            )
+            operators = cls.get_field_filter_operators(view, field_name, field_info)
+            field_info["operators"] = operators
             # Some declared filters are placeholders consumed by a different
             # backend or view. They cannot be applied to an individual branch.
             if (
@@ -489,6 +489,11 @@ class SimpleMetadataWithFilters(SimpleMetadata):
                     field_info["exclude"] = True
                 if getattr(filter_field, "method", None):
                     field_info["custom"] = True
+                    # Some method filters keep the bare parameter for legacy
+                    # substring matching and declare a separate equality filter.
+                    exact_param = f"{field_name}__exact"
+                    if exact_param in base_filters and "exact" in operators:
+                        field_info["exact_param"] = exact_param
             filters_metadata[field_name] = field_info
 
         # Attach modifiers to the filters that consume them. Legacy parameters
@@ -513,6 +518,7 @@ class SimpleMetadataWithFilters(SimpleMetadata):
                         for value, label in scope["choices"]
                     ],
                 }
+        add_suggestions(view, model, filters_metadata)
         return filters_metadata
 
     @classmethod

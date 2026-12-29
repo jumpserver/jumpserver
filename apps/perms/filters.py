@@ -37,6 +37,8 @@ class PermedAssetFilterSet(AssetPlatformFilterMixin, BaseFilterSet):
         label=_('Platform category')
     )
     protocols = ProtocolFilter()
+    protocols__exact = ProtocolFilter(exact=True)
+    zone__exact = filters.CharFilter(field_name='zone__name', lookup_expr='iexact')
     zone = ResourceFilter(
         method='filter_zone', label=_('Zone name or ID'),
         display_labels={'name': _('Zone name'), 'id': _('Zone ID')},
@@ -46,13 +48,13 @@ class PermedAssetFilterSet(AssetPlatformFilterMixin, BaseFilterSet):
         model = Asset
         fields = [
             'id', 'name', 'address', 'platform', 'type', 'category', 'protocols',
-            'zone', 'is_active', 'comment', 'user_name', 'user_comment',
+            'zone', 'is_active', 'connectivity', 'comment', 'user_name', 'user_comment',
         ]
         fields_operator = {
             'platform': ('exact',),
             'category': ('in',),
             'protocols': ProtocolFilter.operators,
-            'zone': ('icontains',),
+            'zone': ('icontains', 'exact'),
         }
 
     @staticmethod

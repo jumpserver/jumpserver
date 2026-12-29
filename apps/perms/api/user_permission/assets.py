@@ -16,6 +16,7 @@ from assets.filters import ProtocolFilter, get_name_option
 from assets.models import Asset, FavoriteAsset, FavoriteFolder, MyAsset, Node, Protocol
 from common.api.mixin import ExtraFilterFieldsMixin
 from common.drf.filters import SearchFilter
+from common.drf.suggestions import text_options
 from common.exceptions import JMSObjectDoesNotExist
 from common.tree import TREE_SEARCH_LIMIT
 from common.utils import get_logger, lazyproperty, parse_uuid
@@ -62,6 +63,13 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
     pagination_class = AllPermedAssetPagination
     _project_page = False
     _name_option: str | None = None
+    _option_fields = {
+        'name': 'name',
+        'address': 'address',
+        'zone': 'zone__name',
+        'platform': 'platform__name',
+        'user_name': 'user_custom__name',
+    }
     ordering = []
     search_fields = (
         'name', 'address', 'comment',
@@ -147,7 +155,10 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
 
     _page_params = frozenset({
         'limit', 'offset', 'order', 'fields', 'fields!', 'fields_size', 'search', 'display',
-        'type', 'category', 'protocols', 'platform', 'zone', 'is_active', 'connectable_protocols',
+        'type', 'category', 'protocols', 'protocols__exact', 'platform', 'zone', 'zone__exact',
+        'is_active', 'connectable_protocols',
+        'connectivity', 'connectivity__exact', 'connectivity__in',
+        'connectivity!', 'connectivity__exact!', 'connectivity__in!',
         'name', 'address', 'comment', 'user_name', 'user_comment', 'node_id', 'include_favorite',
         'q', 'search__icontains_any', 'search__icontains_all',
     } | {
@@ -198,6 +209,8 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
 
     def list(self, request: Request, *args: object, **kwargs: object) -> Response:
         self._name_option = get_name_option(request)
+        if self._name_option and self._name_option != 'protocols' and self._name_option not in self._option_fields:
+            return Response({'results': []})
         self._project_page = self._can_project_page(request)
         raw = request.query_params.get('connectable_protocols')
         supported = None
@@ -214,9 +227,10 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
             if supported is not None:
                 assets = assets.filter(is_active=True, pk__in=supported)
             if self._name_option == 'protocols':
-                return Response({'results': ProtocolFilter.options(assets)})
-            names = assets.order_by('platform__name').values_list('platform__name', flat=True).distinct()
-            return Response({'results': [{'label': name, 'value': name} for name in names]})
+                return Response({'results': ProtocolFilter.options(assets, request)})
+            column = self._option_fields[self._name_option]
+            key = column.split('__')[-1]
+            return Response({'results': text_options(assets, request, column, key)})
 
         paginator = self.paginator
         if not self._project_page or not isinstance(paginator, AllPermedAssetPagination):
