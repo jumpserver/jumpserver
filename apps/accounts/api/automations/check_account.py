@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 #
+from django.core.exceptions import ValidationError
 from django.db.models import Q, Count
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework.decorators import action
 from rest_framework.exceptions import MethodNotAllowed
@@ -166,12 +167,25 @@ class CheckAccountEngineViewSet(JMSModelViewSet):
 
         return CheckAccountEngine.get_default_engines()
 
+    def get_object(self):
+        pk = self.kwargs[self.lookup_url_kwarg or self.lookup_field]
+        try:
+            engine_id = str(CheckAccountEngine._meta.pk.to_python(pk))
+        except ValidationError:
+            raise Http404 from None
+
+        for engine in self.filter_queryset(self.get_queryset()):
+            if engine['id'] == engine_id:
+                self.check_object_permissions(self.request, engine)
+                return engine
+        raise Http404
+
     def filter_queryset(self, queryset: list):
         search = self.request.GET.get('search')
         if search is not None:
             queryset = [
                 item for item in queryset
-                if search in item['name'] or item['comment']
+                if search in str(item['name']) or search in str(item['comment'])
             ]
         return queryset
 

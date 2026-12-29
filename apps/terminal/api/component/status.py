@@ -5,9 +5,9 @@ import datetime
 import logging
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
-from rest_framework import viewsets, generics
-from rest_framework.views import Response
-from rest_framework import status
+from rest_framework import status, viewsets
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from terminal.models import Terminal, Status, Session
 from terminal import serializers
@@ -56,7 +56,7 @@ class StatusViewSet(viewsets.ModelViewSet):
         return super().get_queryset()
 
 
-class ComponentsMetricsAPIView(generics.GenericAPIView):
+class ComponentsMetricsAPIView(APIView):
     """ 返回汇总组件指标数据 """
     rbac_perms = {
         'GET': 'terminal.view_terminal'

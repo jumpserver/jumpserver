@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -24,8 +25,9 @@ class UserGroupViewSet(OrgBulkModelViewSet):
         ("add_all_users", "users.add_usergroup"),
     )
 
+    @extend_schema(request=None, responses={200: None})
     @action(methods=['post'], detail=True, url_path='add-all-users')
-    def add_all_users(self, _):
+    def add_all_users(self, request, *args, **kwargs):
         instance = self.get_object()
         users = User.get_org_users().exclude(groups__id=instance.id)
         instance.users.add(*users)

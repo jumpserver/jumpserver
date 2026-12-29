@@ -6,7 +6,7 @@ from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
-from common.serializers import ResourceLabelsMixin, CommonBulkModelSerializer
+from common.serializers import AdaptedBulkListSerializer, ResourceLabelsMixin, CommonBulkModelSerializer
 from common.serializers.fields import (
     EncryptedField,
     ObjectRelatedField,
@@ -109,6 +109,26 @@ class RolesSerializerMixin(serializers.Serializer):
         return fields
 
 
+class UserBulkListSerializer(AdaptedBulkListSerializer):
+    def to_internal_value(self, data):
+        rows = super().to_internal_value(data)
+        seen = {}
+        errors = [{} for _ in rows]
+        for index, row in enumerate(rows):
+            email = row.get('email') or ''
+            # User.set_required_attr_if_need generates an address for non-email values.
+            if '@' not in email:
+                continue
+            lookup = text_hmac_sha256(email)
+            if lookup in seen:
+                errors[seen[lookup]] = errors[index] = {'email': [_('This field must be unique.')]}
+            else:
+                seen[lookup] = index
+        if any(errors):
+            raise serializers.ValidationError(errors, code='unique')
+        return rows
+
+
 class UserSerializer(
     RolesSerializerMixin, ResourceLabelsMixin, CommonBulkModelSerializer
 ):
@@ -173,6 +193,7 @@ class UserSerializer(
 
     class Meta:
         model = User
+        list_serializer_class = UserBulkListSerializer
         # mini 是指能识别对象的最小单元
         fields_mini = ["id", "name", "username"]
         # 只能写的字段, 这个虽然无法在框架上生效，但是更多对我们是提醒
