@@ -8,11 +8,13 @@ from celery import signals
 from .utils import (
     WORKER_VERSION_HEARTBEAT_INTERVAL,
     clear_worker_version_heartbeat,
+    is_stale_worker_version,
     record_worker_version,
 )
 
 _runtime_terminal = None
 _last_worker_version_heartbeat_at: float | None = None
+_owns_default_celery_queue = False
 
 
 def _refresh_worker_version_heartbeat(force: bool = False) -> None:
@@ -25,12 +27,27 @@ def _refresh_worker_version_heartbeat(force: bool = False) -> None:
     ):
         return
     try:
-        record_worker_version()
+        recorded = record_worker_version()
     except Exception:
         # The heartbeat is retried on the next tick; never break the worker
         # event heartbeat because of a cache outage.
         return
+    if not recorded and not is_stale_worker_version():
+        # Lock timeout or cache write failure: retry on the next tick instead
+        # of waiting a full heartbeat interval without a persisted version.
+        return
     _last_worker_version_heartbeat_at = now
+    _maybe_dispatch_startup_tasks()
+
+
+def _maybe_dispatch_startup_tasks() -> None:
+    if not _owns_default_celery_queue:
+        return
+    from .signal_handler import on_app_ready, startup_tasks_dispatched
+
+    if startup_tasks_dispatched():
+        return
+    on_app_ready()
 
 
 @signals.heartbeat_sent.connect
@@ -43,14 +60,16 @@ def heartbeat(sender: Any, **kwargs: Any) -> None:
 
 @signals.worker_ready.connect
 def worker_ready(sender: Any, **kwargs: Any) -> None:
+    global _owns_default_celery_queue
     worker_name = sender.hostname.split('@')[0]
     ready_path = Path('/tmp/worker_ready_{}'.format(worker_name))
     ready_path.touch()
+    queues = sender.task_consumer.queues
+    _owns_default_celery_queue = any(queue.name == 'celery' for queue in queues)
     _refresh_worker_version_heartbeat(force=True)
     # The default service owns the Celery component heartbeat. An
     # ansible-only worker must not advertise that component as online.
-    queues = sender.task_consumer.queues
-    if any(queue.name == 'celery' for queue in queues):
+    if _owns_default_celery_queue:
         from terminal.startup import CeleryTerminal
         global _runtime_terminal
         _runtime_terminal = (os.getpid(), CeleryTerminal())
@@ -59,11 +78,12 @@ def worker_ready(sender: Any, **kwargs: Any) -> None:
 
 @signals.worker_shutdown.connect
 def worker_shutdown(sender: Any, **kwargs: Any) -> None:
-    global _runtime_terminal, _last_worker_version_heartbeat_at
+    global _runtime_terminal, _last_worker_version_heartbeat_at, _owns_default_celery_queue
     if _runtime_terminal is not None and _runtime_terminal[0] == os.getpid():
         _runtime_terminal[1].stop_runtime_heartbeat()
         _runtime_terminal = None
     _last_worker_version_heartbeat_at = None
+    _owns_default_celery_queue = False
     worker_name = sender.hostname.split('@')[0]
     for signal in ['ready', 'heartbeat']:
         path = Path('/tmp/worker_{}_{}'.format(signal, worker_name))

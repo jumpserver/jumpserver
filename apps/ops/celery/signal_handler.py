@@ -17,6 +17,11 @@ logger = get_logger(__file__)
 safe_str = lambda x: x
 
 CELERY_APP_READY_CACHE_TTL = 60
+_startup_tasks_dispatched = False
+
+
+def startup_tasks_dispatched() -> bool:
+    return _startup_tasks_dispatched
 
 
 def _handles_default_celery_queue(sender: Any) -> bool:
@@ -51,16 +56,18 @@ def start_beat_publisher(**kwargs: object) -> None:
 
 @worker_ready.connect
 def on_app_ready(sender: Any = None, headers: Any = None, **kwargs: Any) -> None:
+    global _startup_tasks_dispatched
     # Only workers consuming the default 'celery' queue should trigger
     # cluster-wide startup tasks (ansible/notifications workers must not
     # consume the per-version debounce token before celery_default is ready).
     if not _handles_default_celery_queue(sender):
         return
     if not record_worker_version():
-        logger.debug('Skip startup tasks on stale worker version: %s', settings.VERSION)
+        logger.debug('Skip startup tasks because worker version heartbeat was not recorded: %s', settings.VERSION)
         return
     cache_key = get_app_ready_cache_key()
     if not cache.add(cache_key, 1, CELERY_APP_READY_CACHE_TTL):
+        _startup_tasks_dispatched = True
         return
     try:
         tasks = get_after_app_ready_tasks()
@@ -80,6 +87,13 @@ def on_app_ready(sender: Any = None, headers: Any = None, **kwargs: Any) -> None
         except Exception:
             logger.warning('Failed to clear app ready cache key %s after dispatch error', cache_key, exc_info=True)
         raise
+    _startup_tasks_dispatched = True
+
+
+@worker_shutdown.connect
+def reset_startup_dispatch_flag(sender: Any = None, **kwargs: Any) -> None:
+    global _startup_tasks_dispatched
+    _startup_tasks_dispatched = False
 
 
 @worker_shutdown.connect

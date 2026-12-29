@@ -37,7 +37,29 @@ CLEAN_CELERY_PERIODIC_TASKS_LOCK_NAME = 'ops:clean_celery_periodic_tasks'
 CREATE_OR_UPDATE_REGISTERED_PERIODIC_TASKS_LOCK_NAME = 'ops:create_or_update_registered_periodic_tasks'
 STARTUP_PERIODIC_TASK_LOCK_EXPIRE = 60
 STALE_WORKER_RETRY_COUNTDOWN = 5
-STALE_WORKER_MAX_RETRIES = 12
+STALE_WORKER_MAX_RETRIES = 60
+
+
+def _retry_or_skip_startup_task(action: str, task_name: str | None, reason: str) -> bool:
+    task = app.tasks.get(task_name) if task_name else None
+    if (
+        task is not None
+        and not task.request.called_directly
+        and (task.request.retries or 0) < STALE_WORKER_MAX_RETRIES
+    ):
+        logger.info(
+            gettext('Requeuing %(action)s: %(reason)s.'),
+            {'action': action, 'reason': reason},
+        )
+        raise task.retry(
+            countdown=STALE_WORKER_RETRY_COUNTDOWN,
+            max_retries=STALE_WORKER_MAX_RETRIES,
+        )
+    logger.info(
+        gettext('Skipped %(action)s: %(reason)s.'),
+        {'action': action, 'reason': reason},
+    )
+    return True
 
 
 def _skip_if_stale_worker_version(action: str, task_name: str | None = None) -> bool:
@@ -46,25 +68,9 @@ def _skip_if_stale_worker_version(action: str, task_name: str | None = None) -> 
     latest_version = get_latest_worker_version()
     if latest_version:
         cache.delete(get_app_ready_cache_key(latest_version))
-    task = app.tasks.get(task_name) if task_name else None
-    if (
-        task is not None
-        and not task.request.called_directly
-        and (task.request.retries or 0) < STALE_WORKER_MAX_RETRIES
-    ):
-        logger.info(
-            gettext('Requeuing %(action)s: a newer worker version is active.'),
-            {'action': action},
-        )
-        raise task.retry(
-            countdown=STALE_WORKER_RETRY_COUNTDOWN,
-            max_retries=STALE_WORKER_MAX_RETRIES,
-        )
-    logger.info(
-        gettext('Skipped %(action)s: a newer worker version is active.'),
-        {'action': action},
+    return _retry_or_skip_startup_task(
+        action, task_name, gettext('a newer worker version is active'),
     )
-    return True
 
 
 def job_task_activity_callback(self, job_id, *args, **kwargs):
@@ -129,7 +135,11 @@ def clean_celery_periodic_tasks() -> None:
         expire=STARTUP_PERIODIC_TASK_LOCK_EXPIRE,
     )
     if not lock.acquire(blocking=False):
-        logger.info(gettext('Skipped cleaning periodic tasks: another worker is already running this task.'))
+        _retry_or_skip_startup_task(
+            'cleaning periodic tasks',
+            'ops.tasks.clean_celery_periodic_tasks',
+            gettext('another worker is already running this task'),
+        )
         return
 
     try:
@@ -142,10 +152,20 @@ def clean_celery_periodic_tasks() -> None:
         register_tasks = list(PeriodicTask.objects.all())
         checked = cleaned = kept = failed = 0
         for task in register_tasks:
+            if _skip_if_stale_worker_version(
+                'cleaning periodic tasks',
+                task_name='ops.tasks.clean_celery_periodic_tasks',
+            ):
+                return
             checked += 1
             if task.task in app.tasks:
                 kept += 1
                 continue
+            if _skip_if_stale_worker_version(
+                'cleaning periodic tasks',
+                task_name='ops.tasks.clean_celery_periodic_tasks',
+            ):
+                return
 
             task_name = task.name
             logger.info(gettext('Removing periodic task %(name)s: its task is no longer registered.'), {
@@ -183,7 +203,11 @@ def create_or_update_registered_periodic_tasks() -> None:
         expire=STARTUP_PERIODIC_TASK_LOCK_EXPIRE,
     )
     if not lock.acquire(blocking=False):
-        logger.info(gettext('Skipped periodic task registration: another worker is already running this task.'))
+        _retry_or_skip_startup_task(
+            'periodic task registration',
+            'ops.tasks.create_or_update_registered_periodic_tasks',
+            gettext('another worker is already running this task'),
+        )
         return
 
     try:
@@ -195,6 +219,11 @@ def create_or_update_registered_periodic_tasks() -> None:
         logger.info(gettext('Starting periodic task registration.'))
         checked = created = updated = skipped = 0
         for task in get_register_period_tasks():
+            if _skip_if_stale_worker_version(
+                'periodic task registration',
+                task_name='ops.tasks.create_or_update_registered_periodic_tasks',
+            ):
+                return
             checked += 1
             result = create_or_update_celery_periodic_tasks(task)
             if result is None:

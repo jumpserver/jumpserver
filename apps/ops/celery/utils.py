@@ -40,6 +40,7 @@ WORKER_VERSION_HEARTBEAT_INTERVAL = 60
 WORKER_VERSION_LOCK_NAME = 'ops:celery_worker_version'
 WORKER_VERSION_LOCK_EXPIRE = 5
 WORKER_VERSION_LOCK_TIMEOUT = 5
+WORKER_VERSION_LOCK_ACQUIRE_ATTEMPTS = 2
 _VERSION_RE = re.compile(r'^v?(\d+)\.(\d+)\.(\d+)(?:-(.+))?$')
 _PRERELEASE_PREFIXES = frozenset({'alpha', 'a', 'beta', 'b', 'rc', 'dev', 'pre'})
 _VERSION_TOKEN_RE = re.compile(r'\d+|[a-zA-Z]+')
@@ -155,10 +156,12 @@ def record_worker_version(
 ) -> bool:
     """Record (or refresh) this worker's version heartbeat.
 
-    Returns ``True`` when this worker is at least as new as every worker with a
-    live heartbeat, or ``False`` when a newer worker version is still alive in
-    the cluster. A worker whose heartbeat is no longer refreshed expires, so an
-    old worker may take over again after all newer workers went offline.
+    Returns ``True`` only after this worker's heartbeat has been persisted and
+    this worker is at least as new as every worker with a live heartbeat.
+    Returns ``False`` when a newer worker version is still alive, or when the
+    heartbeat could not be written. A worker whose heartbeat is no longer
+    refreshed expires, so an old worker may take over again after all newer
+    workers went offline.
     """
     current = version or settings.VERSION
     wid = worker_id or get_worker_id()
@@ -167,8 +170,17 @@ def record_worker_version(
         return False
 
     lock = DistributedLock(WORKER_VERSION_LOCK_NAME, expire=WORKER_VERSION_LOCK_EXPIRE)
-    if not lock.acquire(blocking=True, timeout=WORKER_VERSION_LOCK_TIMEOUT):
-        return not is_older_worker_version(current, get_latest_worker_version())
+    acquired = False
+    for _ in range(WORKER_VERSION_LOCK_ACQUIRE_ATTEMPTS):
+        if lock.acquire(blocking=True, timeout=WORKER_VERSION_LOCK_TIMEOUT):
+            acquired = True
+            break
+        if is_older_worker_version(current, get_latest_worker_version()):
+            return False
+    if not acquired:
+        # Do not report success without a persisted heartbeat: an older worker
+        # could otherwise record its version and delete this worker's tasks.
+        return False
     try:
         now = _now_ts()
         heartbeats = get_worker_version_heartbeats(now)

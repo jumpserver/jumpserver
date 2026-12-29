@@ -25,7 +25,7 @@ from common.utils.verify_code import VERIFY_CODE_TASKS
 from jumpserver.utils import get_current_request
 from orgs.utils import get_current_org_id, set_current_org
 from .celery import NOTIFICATION_TASKS, app
-from .celery.utils import record_worker_version
+from .celery.utils import is_stale_worker_version, record_worker_version
 from .models import CeleryTaskExecution, CeleryTask, Job
 
 logger = get_logger(__name__)
@@ -67,6 +67,9 @@ def sync_registered_tasks(*args: Any, **kwargs: Any) -> None:
             logger.debug('Skipped syncing registered tasks on stale worker version: %s', settings.VERSION)
             return
         with transaction.atomic():
+            if is_stale_worker_version():
+                logger.debug('Skipped syncing registered tasks on stale worker version: %s', settings.VERSION)
+                return
             CeleryTask.objects.exclude(name__in=celery_task_names).delete()
 
             existing_rows = list(

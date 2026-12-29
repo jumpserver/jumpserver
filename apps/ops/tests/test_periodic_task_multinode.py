@@ -18,7 +18,7 @@ from common.utils.lock import AcquireFailed, DistributedLock
 from ops.celery import app as celery_app
 from ops.celery import heatbeat
 from ops.celery.decorator import after_app_shutdown_clean_periodic
-from ops.celery.signal_handler import on_app_ready
+from ops.celery.signal_handler import on_app_ready, startup_tasks_dispatched
 from ops.celery.utils import (
     LATEST_WORKER_VERSION_CACHE_KEY,
     LATEST_WORKER_VERSION_CACHE_TTL,
@@ -27,6 +27,7 @@ from ops.celery.utils import (
     PERIODIC_TASK_SYNC_LOCK_TIMEOUT,
     WORKER_VERSION_HEARTBEAT_INTERVAL,
     WORKER_VERSION_HEARTBEAT_TTL,
+    WORKER_VERSION_LOCK_NAME,
     _lock_periodic_tasks_row,
     create_or_update_celery_periodic_tasks,
     delete_celery_periodic_task_if_task_matches,
@@ -60,6 +61,10 @@ class PeriodicTaskMultiNodeTests(TestCase):
     def setUp(self) -> None:
         _cleanup_ops_caches()
         self.addCleanup(_cleanup_ops_caches)
+        heatbeat._owns_default_celery_queue = False
+        heatbeat._last_worker_version_heartbeat_at = None
+        from ops.celery import signal_handler
+        signal_handler._startup_tasks_dispatched = False
 
     def test_worker_shutdown_does_not_delete_shared_periodic_tasks(self) -> None:
         with patch('ops.celery.decorator._after_app_shutdown_clean_periodic_tasks', []):
@@ -640,6 +645,118 @@ class PeriodicTaskMultiNodeTests(TestCase):
         self.assertFalse(is_older_worker_version('v5.2.1', 'v5.2.0'))
         self.assertFalse(is_older_worker_version('v5.2.0', 'v5.2.0'))
         self.assertFalse(is_older_worker_version('dev', 'v5.2.1'))
+
+    def test_record_worker_version_lock_timeout_does_not_succeed_without_heartbeat(self) -> None:
+        cache.delete(LATEST_WORKER_VERSION_CACHE_KEY)
+        holder = DistributedLock(WORKER_VERSION_LOCK_NAME, expire=30)
+        self.assertTrue(holder.acquire(blocking=False))
+        try:
+            with patch('ops.celery.utils.WORKER_VERSION_LOCK_TIMEOUT', 1):
+                self.assertFalse(record_worker_version('v5.2.1', worker_id='timeout-new-worker'))
+            self.assertNotIn('timeout-new-worker', get_worker_version_heartbeats())
+        finally:
+            holder.release()
+
+        self.assertTrue(record_worker_version('v5.2.0', worker_id='old-after-timeout'))
+        self.assertFalse(is_older_worker_version('v5.2.0', get_latest_worker_version()))
+
+    def test_heartbeat_refresh_retries_immediately_when_version_is_not_recorded(self) -> None:
+        monotonic = 5.0
+        with (
+            patch.object(heatbeat, '_last_worker_version_heartbeat_at', None),
+            patch.object(heatbeat.time, 'monotonic', side_effect=lambda: monotonic),
+            patch('ops.celery.heatbeat.record_worker_version', side_effect=[False, True]) as mock_record,
+            patch('ops.celery.heatbeat.is_stale_worker_version', return_value=False),
+        ):
+            heatbeat._refresh_worker_version_heartbeat()
+            self.assertEqual(mock_record.call_count, 1)
+            self.assertIsNone(heatbeat._last_worker_version_heartbeat_at)
+
+            monotonic += 10.0
+            heatbeat._refresh_worker_version_heartbeat()
+            self.assertEqual(mock_record.call_count, 2)
+            self.assertEqual(heatbeat._last_worker_version_heartbeat_at, 15.0)
+
+    def test_default_queue_heartbeat_retries_startup_dispatch_after_record_failure(self) -> None:
+        version = 'v5.2.5-startup-retry'
+        cache_key = get_app_ready_cache_key(version)
+        cache.delete(cache_key)
+        self.addCleanup(cache.delete, cache_key)
+        sender = SimpleNamespace(
+            hostname='celery@localhost',
+            task_consumer=SimpleNamespace(queues=[SimpleNamespace(name='celery')]),
+        )
+        ready_file = Path('/tmp/worker_ready_celery')
+        self.addCleanup(ready_file.unlink, missing_ok=True)
+
+        with (
+            override_settings(VERSION=version),
+            patch('ops.celery.signal_handler.get_after_app_ready_tasks', return_value=['ops.tests.boot']),
+            patch('ops.celery.signal_handler.subtask') as mock_subtask,
+            patch('ops.celery.heatbeat.record_worker_version', side_effect=[False, True]),
+            patch('ops.celery.heatbeat.is_stale_worker_version', return_value=False),
+            patch.object(heatbeat.time, 'monotonic', return_value=5.0),
+            patch('terminal.startup.CeleryTerminal'),
+        ):
+            heatbeat.worker_ready(sender=sender)
+            mock_subtask.assert_not_called()
+            self.assertFalse(startup_tasks_dispatched())
+
+            heatbeat._refresh_worker_version_heartbeat(force=True)
+            mock_subtask.assert_called_once_with('ops.tests.boot')
+            self.assertTrue(startup_tasks_dispatched())
+
+    def test_clean_celery_periodic_tasks_aborts_when_newer_version_appears_mid_run(self) -> None:
+        interval = IntervalSchedule.objects.create(every=60, period=IntervalSchedule.SECONDS)
+        task_name = 'ops.tests.new_only_midrun'
+        PeriodicTask.objects.create(name=task_name, task=task_name, interval=interval)
+
+        class OldTasks(dict):
+            recorded_new_version = False
+
+            def __contains__(self, item: object) -> bool:
+                if item == task_name and not self.recorded_new_version:
+                    record_worker_version('v5.2.1', worker_id='new-midrun-worker')
+                    self.recorded_new_version = True
+                return dict.__contains__(self, item)
+
+        old_tasks = OldTasks(
+            (name, task) for name, task in celery_app.tasks.items() if name != task_name
+        )
+        with (
+            override_settings(VERSION='v5.2.0'),
+            patch.object(celery_app, 'tasks', old_tasks),
+        ):
+            clean_celery_periodic_tasks()
+        self.assertTrue(PeriodicTask.objects.filter(name=task_name).exists())
+
+        with override_settings(VERSION='v5.2.1'):
+            clean_celery_periodic_tasks()
+        self.assertFalse(PeriodicTask.objects.filter(name=task_name).exists())
+
+    def test_startup_periodic_tasks_requeue_when_lock_is_busy(self) -> None:
+        for task_obj, lock_name in (
+            (clean_celery_periodic_tasks, CLEAN_CELERY_PERIODIC_TASKS_LOCK_NAME),
+            (
+                create_or_update_registered_periodic_tasks,
+                CREATE_OR_UPDATE_REGISTERED_PERIODIC_TASKS_LOCK_NAME,
+            ),
+        ):
+            with self.subTest(task=task_obj.name):
+                holder = DistributedLock(lock_name, expire=10)
+                self.assertTrue(holder.acquire(blocking=False))
+                task_obj.push_request(id='req-lock-busy', called_directly=False, retries=0)
+                try:
+                    with patch.object(task_obj, 'retry', side_effect=Retry('requeue')) as mock_retry:
+                        with self.assertRaises(Retry):
+                            task_obj.run()
+                    mock_retry.assert_called_once_with(
+                        countdown=STALE_WORKER_RETRY_COUNTDOWN,
+                        max_retries=STALE_WORKER_MAX_RETRIES,
+                    )
+                finally:
+                    task_obj.pop_request()
+                    holder.release()
 
     def test_lock_periodic_tasks_row_uses_update_conflicts_for_mysql_and_postgres(self) -> None:
         PeriodicTasks.objects.all().delete()
