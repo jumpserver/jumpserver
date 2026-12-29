@@ -461,7 +461,7 @@ class ProjectRevisionTests(RevisionTestCase):
 
 class RevisionMigrationTests(RevisionTestCase):
     def test_backfill_keeps_team_execution_history_after_template_deletion(self) -> None:
-        migration = importlib.import_module('ops.migrations.0040_execution_workspace_retry_targets')
+        migration = importlib.import_module('ops.migrations.0015_migrate_resources')
         job = self.make_job(self.bob, self.team)
         execution = job.create_execution(self.bob)
         JobExecution.objects.filter(pk=execution.pk).update(workspace_id=None)
@@ -474,7 +474,7 @@ class RevisionMigrationTests(RevisionTestCase):
         self.assertIsNone(orphan.workspace_id)
 
     def test_existing_resources_get_revision_one_matching_their_draft(self) -> None:
-        migration = importlib.import_module('ops.migrations.0029_publish_existing_resources')
+        migration = importlib.import_module('ops.migrations.0015_migrate_resources')
         project = Project.objects.create(name='old', creator=self.alice, workspace=self.team)
         write(project.work_dir, 'main.yml', 'old\n')
         job = self.make_job(self.bob, self.team, name='old')
@@ -482,7 +482,7 @@ class RevisionMigrationTests(RevisionTestCase):
         Variable.objects.create(name='N', var_name='n', default_value='1', job_template=job, creator=self.bob)
         ResourceRevision.objects.all().delete()
 
-        migration.publish_existing(django_apps, None)
+        migration.publish_existing(django_apps, SimpleNamespace(connection=SimpleNamespace(alias='default')))
 
         for resource in (self.script, project, job):
             resource.refresh_from_db()

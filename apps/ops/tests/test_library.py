@@ -15,7 +15,6 @@ from workspaces.models import Workspace
 
 LIBRARY_ADMIN_PERMS = ('ops.add_libraryitem', 'ops.change_libraryitem', 'ops.delete_libraryitem')
 COPY_PERMS = ('ops.add_script', 'ops.add_project', 'ops.add_jobtemplate')
-library_types = importlib.import_module('ops.migrations.0035_library_resource_types')
 
 
 class LibraryTestCase(WorkspaceScopeTestCase):
@@ -293,27 +292,22 @@ class LibraryJobTemplateTests(LibraryTestCase):
 
 
 class LibraryMigrationTests(LibraryTestCase):
-    def test_items_take_the_new_names_and_back(self) -> None:
-        script = LibraryItem.objects.create(
-            name='s', resource_type='adhoc',
-            content={'module': 'shell', 'args': 'id', 'revision': 2, 'variables': [{'name': 'N', 'var_name': 'n'}]},
-        )
-        project = LibraryItem.objects.create(name='p', resource_type='playbook', content={'variables': []})
-        os.makedirs(os.path.join(project.work_dir, 'roles'))
-        for name in ('main.yml', 'roles/x.yml'):
-            with open(os.path.join(project.work_dir, name), 'w') as f:
-                f.write('-')
+    def test_public_resources_are_imported_directly_from_their_initial_revision(self) -> None:
+        migration = importlib.import_module('ops.migrations.0015_migrate_resources')
+        script = Script.objects.create(name='s', module='shell', args='id', creator=self.alice)
+        Variable.objects.create(name='N', var_name='n', script=script, creator=self.alice)
+        project = self.make_playbook(self.team)
+        for resource in (script, project):
+            revision, _ = publish(resource, self.alice)
+            migration.publish_template(django_apps, 'default', resource, revision)
+            migration.publish_template(django_apps, 'default', resource, revision)
 
-        library_types.forwards(django_apps, None)
-        script.refresh_from_db()
-        project.refresh_from_db()
-        self.assertEqual((script.resource_type, script.source_revision), ('script', 2))
-        self.assertEqual(script.content, {'module': 'shell', 'args': 'id',
-                                          'parameters': [{'name': 'N', 'var_name': 'n'}]})
-        self.assertEqual(project.content, {'parameters': [], 'files': ['main.yml', 'roles/x.yml']})
-
-        library_types.backwards(django_apps, None)
-        script.refresh_from_db()
-        self.assertEqual(script.resource_type, 'adhoc')
-        self.assertEqual(script.content['revision'], 2)
-        self.assertEqual(script.content['variables'], [{'name': 'N', 'var_name': 'n'}])
+        item = LibraryItem.objects.get(source_id=script.pk)
+        self.assertEqual((item.resource_type, item.source_revision), ('script', 1))
+        self.assertEqual(item.content['args'], 'id')
+        self.assertEqual(item.content['parameters'][0]['var_name'], 'n')
+        item = LibraryItem.objects.get(source_id=project.pk)
+        self.assertEqual((item.resource_type, item.source_revision), ('project', 1))
+        self.assertEqual(item.content['files'], ['main.yml'])
+        with open(os.path.join(item.work_dir, 'main.yml')) as copied:
+            self.assertEqual(copied.read(), '- hosts: all\n')

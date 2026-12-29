@@ -147,6 +147,8 @@ class CanonicalTests(InventoryTestCase):
         inventory.refresh_from_db()
         self.assertFalse(has_unpublished_changes(inventory))
         self.assertEqual(diff_revisions(inventory, 'latest', 'draft')['fields'], [])
+        revision = inventory.latest_revision
+        self.assertEqual(revision.content_hash, content_hash(revision.content))
 
     def test_diffs_show_the_changed_group_only(self) -> None:
         definition = {
@@ -184,27 +186,6 @@ class CanonicalTests(InventoryTestCase):
         diff = diff_revisions(job, str(version), 'draft')
         self.assertEqual([f['field'] for f in diff['fields']], ['targets.vars'])
 
-    def test_migration_canonicalizes_and_rehashes(self) -> None:
-        import importlib
-        from django.apps import apps as global_apps
-        migration = importlib.import_module('ops.migrations.0032_canonical_target_definitions')
-        inventory = self.inventory({
-            'groups': [{'name': 'web', 'assets': [str(self.web.id)]}, {'name': 'db', 'assets': [str(self.db.id)]}],
-        })
-        # Stored before canonical group order: user order, hashed so.
-        legacy = json.loads(json.dumps(inventory.definition))
-        legacy['groups'].reverse()
-        revision = inventory.latest_revision
-        content = dict(revision.content, groups=legacy['groups'])
-        ResourceRevision.objects.filter(id=revision.id).update(content=content, content_hash=content_hash(content))
-        Inventory.objects.filter(id=inventory.id).update(definition=legacy)
-        migration.canonicalize(global_apps, None)
-        inventory.refresh_from_db()
-        revision.refresh_from_db()
-        self.assertEqual([g['name'] for g in inventory.definition['groups']], ['db', 'web'])
-        self.assertEqual([g['name'] for g in revision.content['groups']], ['db', 'web'])
-        self.assertEqual(revision.content_hash, content_hash(revision.content))
-        self.assertFalse(has_unpublished_changes(inventory))
 
 class EvaluationTests(InventoryTestCase):
     def test_inventory_direct_accounts_win_without_changing_order_or_groups(self) -> None:
