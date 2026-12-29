@@ -2,6 +2,7 @@
 #
 from collections import defaultdict
 from functools import partial
+from typing import Any
 
 from django.conf import settings
 from django.db.models.signals import post_save, pre_delete, m2m_changed, post_delete
@@ -38,18 +39,12 @@ def expire_orgs_mapping_for_memory(org_id):
 
 
 @receiver(django_ready)
-def subscribe_orgs_mapping_expire(sender, **kwargs):
-    logger.debug("Start subscribe for expire orgs mapping from memory")
-
+def initialize_debug_org(sender: type, **kwargs: Any) -> None:
     if settings.DEBUG:
         try:
             set_to_default_org()
         except (ProgrammingError, OperationalError):
             pass
-
-    orgs_mapping_for_memory_pub_sub.subscribe(
-        lambda org_id: Organization.expire_orgs_mapping()
-    )
 
 
 @delay_run(ttl=5)

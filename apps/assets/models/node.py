@@ -430,13 +430,10 @@ class NodeAllAssetsMappingMixin:
             cls._mapping_cache_metadata.pop(org_id, None)
 
     @classmethod
-    def expire_all_orgs_node_all_asset_ids_memory_mapping(cls):
-        orgs = Organization.objects.all()
-        org_ids = [str(org.id) for org in orgs]
-        org_ids.append(Organization.ROOT_ID)
-
-        for i in org_ids:
-            cls.expire_node_all_asset_ids_memory_mapping(i)
+    def expire_all_orgs_node_all_asset_ids_memory_mapping(cls) -> None:
+        with cls._mapping_cache_lock:
+            cls.orgid_nodekey_assetsid_mapping.clear()
+            cls._mapping_cache_metadata.clear()
 
     # get order: from memory -> (from cache -> to generate)
     @classmethod
