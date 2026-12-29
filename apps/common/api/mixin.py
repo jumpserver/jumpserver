@@ -328,6 +328,12 @@ class CommonApiMixin(
     SerializerMixin, QuerySetMixin, ExtraFilterFieldsMixin,
     OrderingFielderFieldsMixin, RenderToJsonMixin, PaginatedResponseMixin
 ):
+    def setup_eager_loading(self, queryset: models.QuerySet, is_paginated: bool = False) -> models.QuerySet | list:
+        # An option projection needs the list's filters, but no serializer relations or counts.
+        if getattr(self, 'project_options', False):
+            return queryset
+        return super().setup_eager_loading(queryset, is_paginated=is_paginated)
+
     def is_swagger_request(self):
         return getattr(self, 'swagger_fake_view', False) or \
             getattr(self, 'raw_action', '') == 'metadata'

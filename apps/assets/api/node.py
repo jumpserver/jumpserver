@@ -14,6 +14,7 @@ from rest_framework.serializers import ValidationError
 from assets.models import Asset
 from common.api import SuggestionMixin
 from common.const.signals import PRE_REMOVE, POST_REMOVE
+from common.drf.suggestions import is_option_request
 from common.exceptions import SomeoneIsDoingThis
 from common.utils import get_logger
 from orgs.mixins import generics
@@ -44,6 +45,11 @@ class NodeViewSet(
     search_fields = ('full_value',)
     serializer_class = serializers.NodeSerializer
     rbac_perms = {'match': 'assets.view_node'}
+
+    def list(self, request: Request, *args: object, **kwargs: object) -> Response:
+        if is_option_request(request):
+            return self.list_options(request)
+        return super().list(request, *args, **kwargs)
 
     def perform_update(self, serializer):
         node = self.get_object()

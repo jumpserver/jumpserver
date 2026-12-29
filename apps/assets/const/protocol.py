@@ -489,23 +489,30 @@ class Protocol(ChoicesMixin, models.TextChoices):
         }
 
     @classmethod
-    def protocols(cls) -> list[ProtocolOption]:
+    def protocols(cls, *, keyword: str = '', limit: int | None = None) -> list[ProtocolOption]:
         # Only the built-in settings are static. Read custom names on each
         # request so changes made in another worker are visible immediately.
         labels = {}
+        keyword = keyword.casefold()
         xpack_enabled = settings.XPACK_ENABLED
         for protocol, config in cls.settings().items():
             if not xpack_enabled and config.get('xpack', False):
                 continue
+            if keyword and keyword not in protocol.value.casefold() and keyword not in protocol.label.casefold():
+                continue
             labels[protocol.value] = protocol.label
+            if limit is not None and len(labels) >= limit:
+                return [{'label': label, 'value': value} for value, label in labels.items()]
 
         from assets.models.platform import PlatformProtocol
-        custom_protocols = (
-            PlatformProtocol.objects
-            .filter(platform__category='custom')
-            .values_list('name', flat=True)
-            .distinct()
-        )
+        custom = PlatformProtocol.objects.filter(platform__category='custom')
+        if keyword:
+            custom = custom.filter(name__icontains=keyword)
+        if limit is not None:
+            custom = custom.exclude(name__in=[*labels, '']).order_by('name')
+        custom_protocols = custom.values_list('name', flat=True).distinct()
+        if limit is not None:
+            custom_protocols = custom_protocols[:limit - len(labels)]
         for name in custom_protocols:
             if name and name not in labels:
                 labels[name] = name[0].upper() + name[1:]

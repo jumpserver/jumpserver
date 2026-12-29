@@ -10,11 +10,13 @@ from django.utils.translation import gettext as _, gettext_lazy
 from django_celery_beat.models import PeriodicTask
 from django_filters import rest_framework as drf_filters
 from rest_framework import viewsets, mixins, status, serializers
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from common.api import CommonApiMixin
 from common.drf.filters import BaseFilterSet, ResourceFilter
+from common.drf.suggestions import SuggestionListMixin, is_option_request
 from common.exceptions import JMSException
 from common.utils.timezone import local_now
 from common.utils.verify_code import VERIFY_CODE_TASKS
@@ -112,7 +114,7 @@ class CeleryTaskFilterSet(BaseFilterSet):
 
 class CeleryTaskViewSet(
     CommonApiMixin, mixins.RetrieveModelMixin,
-    mixins.ListModelMixin, mixins.DestroyModelMixin,
+    SuggestionListMixin, mixins.DestroyModelMixin,
     viewsets.GenericViewSet
 ):
     search_fields = ('name',)
@@ -192,7 +194,9 @@ class CeleryTaskViewSet(
             queryset = super().filter_queryset(queryset)
         return queryset
 
-    def list(self, request, *args, **kwargs):
+    def list(self, request: Request, *args: object, **kwargs: object) -> Response:
+        if is_option_request(request):
+            return self.list_options(request)
         queryset = self.filter_queryset(self.get_queryset())
         queryset = self.mark_periodic_and_sorted(queryset)
 
@@ -242,7 +246,7 @@ class CeleryTaskExecutionFilterSet(BaseFilterSet):
         fields = ['name', 'state', 'is_finished']
 
 
-class CeleryTaskExecutionViewSet(CommonApiMixin, viewsets.ModelViewSet):
+class CeleryTaskExecutionViewSet(CommonApiMixin, SuggestionListMixin, viewsets.ModelViewSet):
     serializer_class = CeleryTaskExecutionSerializer
     http_method_names = ('get', 'post', 'head', 'options',)
     queryset = CeleryTaskExecution.objects.all()

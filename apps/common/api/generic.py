@@ -1,6 +1,7 @@
 from rest_framework.viewsets import GenericViewSet, ModelViewSet
 from rest_framework_bulk.generics import BulkModelViewSet
 
+from common.drf.suggestions import SuggestionListMixin
 from .mixin import CommonApiMixin, RelationMixin
 from .permission import AllowBulkDestroyMixin
 
@@ -9,11 +10,11 @@ class JMSGenericViewSet(CommonApiMixin, GenericViewSet):
     pass
 
 
-class JMSModelViewSet(CommonApiMixin, ModelViewSet):
+class JMSModelViewSet(CommonApiMixin, SuggestionListMixin, ModelViewSet):
     pass
 
 
-class JMSBulkModelViewSet(CommonApiMixin, AllowBulkDestroyMixin, BulkModelViewSet):
+class JMSBulkModelViewSet(CommonApiMixin, AllowBulkDestroyMixin, SuggestionListMixin, BulkModelViewSet):
     pass
 
 
