@@ -14986,7 +14986,7 @@ msgstr "App Key"
 #: settings/serializers/auth/feishu.py:16 settings/serializers/auth/lark.py:15
 #: settings/serializers/auth/sms.py:73 settings/serializers/auth/wecom.py:15
 msgid "App Secret"
-msgstr "App secret"
+msgstr "App Secret"
 
 #: settings/serializers/auth/dingtalk.py:16
 msgid "Dingtalk"
