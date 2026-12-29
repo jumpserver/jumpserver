@@ -625,7 +625,9 @@ class EnvironmentTests(CredentialTestCase):
         self.api = self.credential()
         self.extra = self.credential(name='other', injectors={'env': {'OTHER': 'token'}})
         response = self.client.post(self.inventories, {
-            'name': 'production', 'definition': {'assets': [str(self.web.pk)], 'vars': {'tier': 'prod'}},
+            'name': 'production', 'definition': {
+                'ranges': [{'kind': 'assets', 'ids': [str(self.web.pk)], 'account': 'ops'}], 'vars': {'tier': 'prod'},
+            },
             'variable_sets': [str(self.base.pk)], 'credentials': [str(self.api.pk), str(self.extra.pk)],
         }, format='json')
         self.assertEqual(response.status_code, 201, response.data)

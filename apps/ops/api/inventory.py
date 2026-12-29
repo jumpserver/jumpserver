@@ -7,6 +7,7 @@ to it. Bound inventories cannot be deleted while a template draft uses them.
 import tempfile
 from typing import Any, cast
 
+from django.db import transaction
 from django.db.models import QuerySet
 from django.utils.translation import gettext
 from drf_spectacular.types import OpenApiTypes
@@ -32,8 +33,15 @@ from ..models import Inventory, JobTemplate
 from ..workspace_feature import check_quick_run_perm
 from ..serializers.credential import binding_error
 from ..revisions import DRAFT, get_revision, inventory_definition, publish
-from ..serializers.inventory import InventorySerializer, TargetPreviewSerializer, environment_summary
-from ..targets import preview_targets
+from ..serializers.inventory import (
+    InventoryAccountCheckSerializer, InventoryAccountMatchSerializer, InventoryLabelsSerializer,
+    InventoryAccountOptionsResponseSerializer, InventoryAccountOptionsSerializer, InventoryNodesSerializer, InventorySerializer,
+    InventoryTargetChangesSerializer, TargetPreviewSerializer, environment_summary,
+)
+from ..targets import (
+    clean_definition, definition_refs, match_inventory_accounts, normalize_definition, preview_targets, snapshot_inventory,
+    inventory_account_options, unavailable_inventory_accounts,
+)
 from ..workspace_scope import WorkspaceResourcePermission
 
 __all__ = ['InventoryViewSet', 'preview_in_request_workspace', 'PREVIEW_PARAMETERS']
@@ -78,6 +86,12 @@ class InventoryViewSet(RevisionViewSetMixin, BoundResourceViewSetMixin, BulkDest
         'preview': 'ops.view_inventory',
         'quick_targets': 'ops.view_inventory',
         'preview_definition': 'ops.view_inventory',
+        'resolve_nodes': 'ops.view_inventory',
+        'account_options': 'ops.view_inventory',
+        'match_accounts': 'ops.view_inventory',
+        'check_accounts': 'ops.view_inventory',
+        'resolve_labels': 'ops.view_inventory',
+        'change_targets': 'ops.change_inventory',
     }
     workspace_actions = {
         **RevisionViewSetMixin.workspace_actions,
@@ -85,9 +99,28 @@ class InventoryViewSet(RevisionViewSetMixin, BoundResourceViewSetMixin, BulkDest
     }
 
     def get_queryset(self) -> QuerySet:
-        return super().get_queryset().select_related('latest_revision').prefetch_related(
+        queryset = super().get_queryset()
+        if self.action in ('update', 'partial_update', 'change_targets'):
+            return queryset.select_for_update()
+        return queryset.select_related('latest_revision').prefetch_related(
             'variable_set_links__variable_set', 'credential_links__credential', 'variable_sets', 'credentials',
         )
+
+    @transaction.atomic
+    def update(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        # Serialize edits with membership changes before reading the draft definition.
+        return super().update(request, *args, **kwargs)
+
+    @extend_schema(parameters=[OpenApiParameter('static', bool)])
+    def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        inventory = self.get_object()
+        if request.query_params.get('static') == 'true':
+            # Editors see exact members before saving. Published revisions stay untouched.
+            inventory.definition = snapshot_inventory(
+                normalize_definition(inventory.definition), workspace=team_workspace_of(inventory),
+                user=cast(User, request.user),
+            )
+        return Response(self.get_serializer(inventory).data)
 
     @extend_schema(parameters=[OpenApiParameter('revision', str)], responses=OpenApiTypes.OBJECT)
     @action(methods=['get'], detail=True)
@@ -172,6 +205,114 @@ class InventoryViewSet(RevisionViewSetMixin, BoundResourceViewSetMixin, BulkDest
             definition, workspace=team_workspace_of(inventory), account_mode='inventory',
             user=inventory.creator if inventory.creator_id else cast(User, request.user),
         ))
+
+    @extend_schema(request=InventoryAccountOptionsSerializer, responses=InventoryAccountOptionsResponseSerializer)
+    @action(methods=['post'], detail=False, url_path='account-options')
+    def account_options(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        workspace = get_request_workspace(request)
+        user = cast(User, request.user)
+        check_workspace_perm(workspace, user, WorkspaceAction.edit)
+        serializer = InventoryAccountOptionsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        accounts = inventory_account_options(
+            serializer.validated_data['asset'], workspace=workspace if workspace.is_team else None, user=user,
+        )
+        return Response({'accounts': accounts})
+
+    @extend_schema(request=InventoryAccountMatchSerializer, responses=OpenApiTypes.OBJECT)
+    @action(methods=['post'], detail=False, url_path='match-accounts')
+    def match_accounts(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Return a username for each newly selected asset, or an empty string when none match."""
+        workspace = get_request_workspace(request)
+        user = cast(User, request.user)
+        check_workspace_perm(workspace, user, WorkspaceAction.edit)
+        serializer = InventoryAccountMatchSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        accounts = match_inventory_accounts(
+            [str(pk) for pk in data['assets']], data['accounts'],
+            workspace=workspace if workspace.is_team else None, user=user,
+        )
+        return Response({'accounts': accounts})
+
+    @extend_schema(request=InventoryAccountCheckSerializer, responses=OpenApiTypes.OBJECT)
+    @action(methods=['post'], detail=False, url_path='check-accounts')
+    def check_accounts(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        workspace = get_request_workspace(request)
+        user = cast(User, request.user)
+        check_workspace_perm(workspace, user, WorkspaceAction.edit)
+        serializer = InventoryAccountCheckSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        targets = serializer.validated_data['targets']
+        unavailable = unavailable_inventory_accounts(
+            {row['id']: row['account'] for row in targets}, workspace=workspace if workspace.is_team else None, user=user,
+        )
+        return Response({'unavailable': unavailable})
+
+    @extend_schema(request=InventoryNodesSerializer, responses=OpenApiTypes.OBJECT)
+    @action(methods=['post'], detail=False, url_path='resolve-nodes')
+    def resolve_nodes(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        serializer = InventoryNodesSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return self._resolve_assets(request, serializer.validated_data)
+
+    @extend_schema(request=InventoryLabelsSerializer, responses=OpenApiTypes.OBJECT)
+    @action(methods=['post'], detail=False, url_path='resolve-labels')
+    def resolve_labels(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        serializer = InventoryLabelsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return self._resolve_assets(request, {'ranges': [{'kind': 'labels', 'ids': serializer.validated_data['labels']}]})
+
+    def _resolve_assets(self, request: Request, selection: dict) -> Response:
+        """Expand a one-time selection without the host preview limit."""
+        workspace = get_request_workspace(request)
+        user = cast(User, request.user)
+        check_workspace_perm(workspace, user, WorkspaceAction.edit)
+        definition = snapshot_inventory(
+            clean_definition(selection), workspace=workspace if workspace.is_team else None, user=user,
+        )
+        assets = definition_refs(definition)['assets'].values()
+        return Response({'assets': sorted(assets, key=lambda asset: (asset['name'], asset['id']))})
+
+    @extend_schema(request=InventoryTargetChangesSerializer, responses=InventorySerializer)
+    @action(methods=['post'], detail=True, url_path='targets')
+    @transaction.atomic
+    def change_targets(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Apply only membership changes to the current draft, leaving revisions and existing accounts alone."""
+        inventory = self.get_object()
+        changes = InventoryTargetChangesSerializer(data=request.data)
+        changes.is_valid(raise_exception=True)
+        data = changes.validated_data
+        definition = snapshot_inventory(
+            normalize_definition(inventory.definition), workspace=team_workspace_of(inventory),
+            user=cast(User, request.user),
+        )
+        definition.pop('default_account', None)
+        # Deleted assets have no display reference but must still be removable from the draft.
+        existing = set(definition['assets'])
+        for group in definition['groups']:
+            existing.update(group['assets'])
+        for row in definition.get('ranges', []):
+            existing.update(row['ids'])
+        remove = set(map(str, data.get('remove', [])))
+        additions = data.get('add', [])
+        added = {str(item['id']) for item in additions}
+        if (not (remove or added) or not remove <= existing or added & existing
+                or len(added) != len(additions) or not (existing - remove or added)):
+            raise ValidationError({'targets': gettext('Invalid targets')})
+        for group in [definition, *definition['groups']]:
+            group['assets'] = [pk for pk in group['assets'] if pk not in remove]
+        ranges = []
+        for row in definition.get('ranges', []):
+            ids = [pk for pk in row['ids'] if pk not in remove]
+            if ids:
+                ranges.append({**row, 'ids': ids})
+        ranges.extend({'kind': 'assets', 'ids': [str(item['id'])], 'account': item['account']} for item in additions)
+        definition['ranges'] = ranges
+        serializer = self.get_serializer(inventory, data={'definition': definition}, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
 
     @extend_schema(request=TargetPreviewSerializer, responses=OpenApiTypes.OBJECT)
     @action(methods=['post'], detail=False, url_path='preview')

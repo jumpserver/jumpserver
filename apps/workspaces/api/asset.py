@@ -9,6 +9,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
+from assets.filters import AssetByNodeFilterBackend
 from assets.models import Asset
 from common.api.generic import JMSGenericViewSet, JMSModelViewSet
 from common.permissions import IsValidUser
@@ -49,6 +50,7 @@ class WorkspacePoolAssetViewSet(mixins.ListModelMixin, JMSGenericViewSet):
     """
     permission_classes = (IsValidUser,)
     serializer_class = WorkspacePoolAssetSerializer
+    extra_filter_backends = [AssetByNodeFilterBackend]
     search_fields = ('name', 'address')
     ordering = ('name',)
     _granted_accounts: dict | None = None
@@ -68,7 +70,15 @@ class WorkspacePoolAssetViewSet(mixins.ListModelMixin, JMSGenericViewSet):
         if getattr(self, 'swagger_fake_view', False):
             return Asset.objects.none()
         granted = self.get_granted_accounts()
-        return Asset.objects.filter(id__in=list(granted), is_active=True).select_related('platform')
+        assets = Asset.objects.filter(id__in=list(granted), is_active=True).select_related('platform')
+        for key in ('category', 'type', 'platform'):
+            value = self.request.query_params.get(key)
+            if value:
+                field = 'platform_id' if key == 'platform' else f'platform__{key}'
+                if key == 'platform' and not value.isdecimal():
+                    return assets.none()
+                assets = assets.filter(**{field: value})
+        return assets
 
     def get_serializer_context(self) -> dict[str, Any]:
         context = super().get_serializer_context()

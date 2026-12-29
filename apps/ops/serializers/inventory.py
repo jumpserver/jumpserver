@@ -2,6 +2,7 @@ from typing import Any
 
 from django.db import transaction
 from django.utils.translation import gettext_lazy as _
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from common.serializers.fields import ObjectRelatedField, ReadableHiddenField
@@ -11,15 +12,17 @@ from ops.models import Credential, Inventory, Script, VariableSet
 from ops.serializers.credential import UsedByMixin, binding_error
 from ops.serializers.revision import RevisionFieldsMixin
 from ops.targets import (
-    TargetError, clean_definition, clean_ranges, definition_refs, definition_var_names, is_empty_definition,
-    normalize_definition,
+    MAX_REFERENCES, TargetError, clean_definition, clean_ranges, definition_refs, definition_var_names, is_empty_definition,
+    normalize_definition, snapshot_inventory,
 )
 from ops.workspace_scope import WorkspaceResourceSerializerMixin
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 
 __all__ = [
     'AccountOverridesField', 'ACCOUNT_MODES', 'uses_inventory_accounts', 'TargetDefinitionField', 'InventorySerializer',
-    'TargetPreviewSerializer', 'TemplateTargetPreviewSerializer', 'definition_summary', 'environment_summary',
+    'InventoryNodesSerializer', 'InventoryLabelsSerializer', 'InventoryTargetChangesSerializer',
+    'InventoryAccountOptionsSerializer', 'InventoryAccountOptionsResponseSerializer',
+    'InventoryAccountCheckSerializer', 'InventoryAccountMatchSerializer', 'TargetPreviewSerializer', 'TemplateTargetPreviewSerializer', 'definition_summary', 'environment_summary',
 ]
 
 DEFINITION_HELP = _(
@@ -54,13 +57,11 @@ def definition_summary(definition: dict | None) -> dict:
 class TargetDefinitionField(serializers.Field):
     """A target definition (see ops.targets), validated and normalized."""
 
-    def __init__(self, *, inventory: bool = False, **kwargs: Any) -> None:
-        self.inventory = inventory
-        kwargs.setdefault('help_text', _(
-            '{default_account, ranges: [{kind: assets/nodes/labels/selector, ids or selector, account, group}], assets, nodes, groups, vars}. '
-            'An explicit asset username takes precedence over the first matching range with a username, '
-            'then the default account. Set required=true on an asset range to block runs if any of its assets is unavailable.'
-        ) if inventory else DEFINITION_HELP)
+    inventory = False
+    definition_help = DEFINITION_HELP
+
+    def __init__(self, **kwargs: Any) -> None:
+        kwargs.setdefault('help_text', self.definition_help)
         super().__init__(**kwargs)
 
     def to_internal_value(self, data: Any) -> dict:
@@ -73,6 +74,26 @@ class TargetDefinitionField(serializers.Field):
 
     def to_representation(self, value: Any) -> dict:
         return normalize_definition(value)
+
+
+@extend_schema_field({
+    'type': 'object',
+    'properties': {
+        'default_account': {'oneOf': [
+            {'type': 'string', 'maxLength': 128},
+            {'type': 'array', 'items': {'type': 'string', 'maxLength': 128}},
+        ]},
+        'assets': {'type': 'array', 'items': {'type': 'string', 'format': 'uuid'}},
+        'ranges': {'type': 'array', 'items': {'type': 'object'}},
+        'groups': {'type': 'array', 'items': {'type': 'object'}},
+        'vars': {'type': 'object'},
+    },
+})
+class InventoryDefinitionField(TargetDefinitionField):
+    inventory = True
+    definition_help = _(
+        'Creating an inventory fixes one execution username per asset. Updates accept only vars and existing group variables.'
+    )
 
 
 class DetailOnlyMixin(serializers.Serializer):
@@ -93,7 +114,7 @@ class InventorySerializer(
     DetailOnlyMixin, UsedByMixin, RevisionFieldsMixin, WorkspaceResourceSerializerMixin, BulkOrgResourceModelSerializer,
 ):
     creator = ReadableHiddenField(default=serializers.CreateOnlyDefault(serializers.CurrentUserDefault()))
-    definition = TargetDefinitionField(inventory=True, required=False, label=_('Definition'))
+    definition = InventoryDefinitionField(required=False, label=_('Definition'))
     variable_sets = ObjectRelatedField(queryset=VariableSet.objects, many=True, required=False,
                                        label=_('Variable sets'))
     credentials = ObjectRelatedField(queryset=Credential.objects, many=True, required=False,
@@ -112,12 +133,46 @@ class InventorySerializer(
         ]
         fields = read_only_fields + ['name', 'definition', 'variable_sets', 'credentials', 'comment', 'creator', 'workspace_id']
 
+    def _merge_variables(self, instance: Inventory, changes: dict) -> dict:
+        """Merge only variables, without resolving or rewriting the current draft's targets."""
+        raw = self.initial_data['definition']
+        current = instance.definition
+        groups = current.get('groups', [])
+        names = {group['name'] for group in groups}
+        if (not isinstance(raw, dict) or set(raw) - {'vars', 'groups'}
+                or any(set(group) != {'name', 'vars'} for group in raw.get('groups') or [])
+                or any(group['name'] not in names for group in changes['groups'])):
+            raise serializers.ValidationError({'definition': _('Invalid targets')})
+        result = dict(current)
+        if 'vars' in raw:
+            result['vars'] = changes['vars']
+        if raw.get('groups'):
+            by_name = {group['name']: group['vars'] for group in changes['groups']}
+            result['groups'] = [
+                {**group, 'vars': by_name[group['name']]} if group['name'] in by_name else group
+                for group in groups
+            ]
+        return result
+
     def validate(self, attrs: dict) -> dict:
         attrs = super().validate(attrs)
         instance = self.instance if isinstance(self.instance, Inventory) else None
         groups, credentials = inventory_resources(instance) if instance else ([], [])
         definition = attrs.get('definition', instance.definition if instance else {})
-        workspace_id = instance.workspace_id if instance else getattr(attrs.get('workspace'), 'pk', None)
+        workspace = instance.workspace if instance else attrs.get('workspace')
+        workspace_id = workspace.pk if workspace else None
+        action = getattr(self.context.get('view'), 'action', None)
+        if instance and action in ('update', 'partial_update') and 'definition' in attrs:
+            definition = attrs['definition'] = self._merge_variables(instance, definition)
+        elif 'definition' in attrs:
+            try:
+                attrs['definition'] = snapshot_inventory(
+                    definition, workspace=workspace if workspace and workspace.is_team else None,
+                    user=self.get_workspace_user(), previous=instance.definition if instance else {},
+                )
+                attrs['definition'].pop('default_account', None)
+            except TargetError as exc:
+                raise serializers.ValidationError({'definition': exc.detail})
         try:
             check_template_bindings(
                 workspace_id, Types.playbook, attrs.get('variable_sets', groups),
@@ -176,8 +231,43 @@ class AccountOverridesField(serializers.ListField):
             raise serializers.ValidationError(exc.detail)
 
 
+class InventoryAccountOptionsSerializer(serializers.Serializer):
+    asset = serializers.UUIDField()
+
+
+class InventoryAccountOptionsResponseSerializer(serializers.Serializer):
+    accounts = serializers.ListField(child=serializers.CharField())
+
+
+class InventoryAccountMatchSerializer(serializers.Serializer):
+    assets = serializers.ListField(child=serializers.UUIDField(), allow_empty=False, max_length=MAX_REFERENCES)
+    accounts = serializers.ListField(child=serializers.CharField(max_length=128), allow_empty=False)
+
+
+class InventoryNodesSerializer(serializers.Serializer):
+    nodes = serializers.ListField(child=serializers.UUIDField(), allow_empty=False, max_length=MAX_REFERENCES)
+
+
+class InventoryLabelsSerializer(serializers.Serializer):
+    labels = serializers.ListField(child=serializers.UUIDField(), allow_empty=False, max_length=MAX_REFERENCES)
+
+
+class InventoryTargetSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    account = serializers.CharField(max_length=128)
+
+
+class InventoryAccountCheckSerializer(serializers.Serializer):
+    targets = serializers.ListField(child=InventoryTargetSerializer(), allow_empty=False, max_length=MAX_REFERENCES)
+
+
+class InventoryTargetChangesSerializer(serializers.Serializer):
+    add = serializers.ListField(child=InventoryTargetSerializer(), required=False, max_length=MAX_REFERENCES)
+    remove = serializers.ListField(child=serializers.UUIDField(), required=False, max_length=MAX_REFERENCES)
+
+
 class TargetPreviewSerializer(serializers.Serializer):
-    definition = TargetDefinitionField(inventory=True, required=False, label=_('Definition'))
+    definition = InventoryDefinitionField(required=False, label=_('Definition'))
 
 
 class TemplateTargetPreviewSerializer(serializers.Serializer):

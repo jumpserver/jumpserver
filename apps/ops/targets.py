@@ -47,13 +47,15 @@ from ops.parameters import prefixed
 
 if TYPE_CHECKING:
     from assets.models import Asset
+    from ops.models.job import JMSPermedInventory
     from users.models import User
     from workspaces.models import Workspace
 
 __all__ = [
     'TargetError', 'GROUP_NAME_RE', 'RESERVED_GROUP_NAMES', 'empty_definition', 'clean_definition',
     'normalize_definition', 'canonical_definition', 'canonical', 'is_empty_definition', 'definition_refs', 'TargetGroup', 'TargetPlan',
-    'clean_ranges', 'evaluate_targets', 'structure_inventory', 'group_names_of_hosts', 'preview_targets', 'definition_var_names',
+    'clean_ranges', 'evaluate_targets', 'inventory_account_options', 'match_inventory_accounts', 'unavailable_inventory_accounts',
+    'snapshot_inventory', 'structure_inventory', 'group_names_of_hosts', 'preview_targets', 'definition_var_names',
 ]
 
 GROUP_NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,63}$')
@@ -306,11 +308,16 @@ def clean_definition(data: Any, *, check_references: bool = True) -> dict:
         'vars': _clean_vars(data.get('vars'), errors, 'vars'),
     }
     if 'default_account' in data:
-        account = data['default_account']
-        if not isinstance(account, str) or len(account) > 128 or any(c in account for c in ',\n\r\x00'):
+        defaults = data['default_account']
+        values = defaults if isinstance(defaults, list) else [defaults]
+        if any(not isinstance(name, str) or len(name) > 128 or any(c in name for c in ',\n\r\x00')
+               or (isinstance(defaults, list) and not name.strip()) for name in values):
             errors['default_account'] = _('Invalid targets')
-        elif account.strip():
-            definition['default_account'] = account.strip()
+        else:
+            names_in_order = list(dict.fromkeys(name.strip() for name in values if name.strip()))
+            if names_in_order:
+                # Keep the existing spelling (and revision hash) for a single username.
+                definition['default_account'] = names_in_order[0] if len(names_in_order) == 1 else names_in_order
     if 'ranges' in data:
         definition['ranges'] = clean_ranges(data['ranges'])
     groups = data.get('groups') or []
@@ -496,6 +503,7 @@ class TargetPlan:
     vars: dict[str, Any] = field(default_factory=dict)
     missing: dict[str, list] = field(default_factory=dict)
     accounts: dict[str, str] = field(default_factory=dict)
+    default_accounts: list[str] = field(default_factory=list)
     required_ids: set[str] = field(default_factory=set)
     sources: dict[str, list[str]] = field(default_factory=dict)
 
@@ -742,8 +750,13 @@ def evaluate_targets(
     # An empty username explicitly skips the host instead of falling back to job.runas.
     if account_mode == 'inventory':
         plan.accounts.update(asset_accounts)
-        for pk in plan.asset_ids:
-            plan.accounts.setdefault(str(pk), definition.get('default_account', ''))
+        default = definition.get('default_account', '')
+        if isinstance(default, list):
+            # Resolve against the same batch of granted accounts used to build the hosts.
+            plan.default_accounts = default
+        else:
+            for pk in plan.asset_ids:
+                plan.accounts.setdefault(str(pk), default)
     # Explicit job overrides win over inventory defaults. First match wins within each list.
     for item in reversed(overrides):
         if item.get('required'):
@@ -752,6 +765,129 @@ def evaluate_targets(
             if pk in seen:
                 plan.accounts[str(pk)] = item['account']
     return plan
+
+
+def _account_inventory(
+        plan: TargetPlan, workspace: 'Workspace | None', user: 'User',
+) -> 'JMSPermedInventory':
+    from ops.models.job import JMSPermedInventory
+    from ops.workspace_inventory import WorkspaceInventory
+
+    if workspace is not None:
+        return WorkspaceInventory(workspace, plan.assets, [])
+    return JMSPermedInventory(plan.assets, [], user=user)
+
+
+def inventory_account_options(
+        asset_id: uuid.UUID, *, workspace: 'Workspace | None', user: 'User',
+) -> list[str]:
+    """List the selectable usernames of one asset, without the quick-run hint limit."""
+    from perms.const import ActionChoices
+    from perms.utils.asset_perm import PermAssetAccountsBatchUtil
+
+    plan = TargetPlan(asset_ids=[asset_id])
+    available = _account_inventory(plan, workspace, user).assets_accounts_mapper.get(asset_id, ())
+    names = {account.username for account in available}
+    if names and workspace is None:
+        # Only disclose personal account names allowed by the user's connection grants.
+        names.intersection_update(PermAssetAccountsBatchUtil(user).get_permitted_account_usernames(
+            plan.assets, ActionChoices.connect.value,
+        ))
+    return sorted(
+        name for name in names if name and name == name.strip() and len(name) <= 128
+        and not any(char in name for char in (',', '\n', '\r', '\x00'))
+    )
+
+
+def unavailable_inventory_accounts(
+        assignments: dict[uuid.UUID, str], *, workspace: 'Workspace | None', user: 'User',
+) -> list[str]:
+    """Check exact assignments in one batch without building a host preview or selecting alternatives."""
+    plan = TargetPlan(asset_ids=list(assignments))
+    available = _account_inventory(plan, workspace, user).assets_accounts_mapper
+    return [
+        str(pk) for pk, name in assignments.items()
+        if not any(account.username == name for account in available.get(pk, ()))
+    ]
+
+
+def match_inventory_accounts(
+        asset_ids: list[str], usernames: list[str], *, workspace: 'Workspace | None', user: 'User',
+) -> dict[str, str]:
+    """Apply the execution grants and priority order once, including for a single candidate."""
+    plan = TargetPlan(asset_ids=[uuid.UUID(pk) for pk in asset_ids], default_accounts=usernames)
+    inventory = _account_inventory(plan, workspace, user)
+    inventory.bind_target_plan(plan)
+    return plan.accounts
+
+
+def snapshot_inventory(
+        definition: dict, *, workspace: 'Workspace | None', user: 'User', previous: dict | None = None,
+) -> dict:
+    """Freeze legacy selections for editing or saving. Published revisions keep their original semantics."""
+    from assets.models import Asset
+    refs = _collect_ids(definition)
+    if previous is not None:
+        added = set(refs['assets']).difference(_collect_ids(previous)['assets'])
+        if added and Asset.objects.filter(pk__in=added, is_active=False).exists():
+            raise TargetError({'targets': _('The asset is inactive')})
+    if refs['nodes'] or refs['labels'] or refs['platforms']:
+        definition = _expand_inventory(definition, refs, workspace=workspace, user=user)
+        refs = _collect_ids(definition)
+
+    assigned = {}
+    for row in definition.get('ranges', []):
+        if not row['account']:
+            continue
+        for pk in row['ids']:
+            if assigned.setdefault(pk, row['account']) != row['account'] and previous is not None:
+                raise TargetError({'ranges': _('Invalid targets')})
+    missing = [pk for pk in refs['assets'] if pk not in assigned]
+    if not missing:
+        return definition
+
+    # Old clients supplied only defaults. A single legacy username was an exact assignment.
+    default = definition.get('default_account', '')
+    if isinstance(default, list):
+        matched = match_inventory_accounts(missing, default, workspace=workspace, user=user)
+    else:
+        matched = {pk: default for pk in missing}
+    if previous is not None and any(not matched.get(pk) for pk in missing):
+        raise TargetError({'targets': _('No account available')})
+    additions = [{'kind': 'assets', 'ids': [pk], 'account': matched[pk]} for pk in missing if matched.get(pk)]
+    if not additions:
+        return definition
+    return clean_definition({
+        **definition, 'assets': [pk for pk in definition['assets'] if not matched.get(pk)],
+        'ranges': [*definition.get('ranges', []), *additions],
+    }, check_references=False)
+
+
+def _expand_inventory(
+        definition: dict, refs: dict, *, workspace: 'Workspace | None', user: 'User',
+) -> dict:
+    # Keep inherited accounts separate from explicit assignments.
+    source = {**definition, 'default_account': ''}
+    plan = evaluate_targets(source, workspace=workspace, user=user, account_mode='inventory')
+    candidates = _Scope(workspace, user, False).candidates().filter(is_active=True, pk__in=plan.asset_ids)
+    selected = {str(pk) for pk in candidates.values_list('pk', flat=True)}
+    # Never silently remove an explicitly listed (possibly required) host that lost access.
+    selected.update(refs['assets'])
+    groups = []
+    assigned: set[str] = set()
+    for group, resolved in zip(definition['groups'], plan.groups, strict=True):
+        members = selected.intersection(map(str, resolved.asset_ids))
+        assigned.update(members)
+        groups.append({'name': group['name'], 'vars': group['vars'], 'assets': sorted(members)})
+    ranges = []
+    for pk in sorted(selected):
+        username = plan.accounts.get(pk, '')
+        if username or pk in plan.required_ids:
+            ranges.append({'kind': 'assets', 'ids': [pk], 'account': username, 'required': pk in plan.required_ids})
+            assigned.add(pk)
+    return clean_definition({
+        **definition, 'nodes': [], 'assets': sorted(selected - assigned), 'groups': groups, 'ranges': ranges,
+    }, check_references=False)
 
 
 # ---------------------------------------------------------------- inventory structure
@@ -823,7 +959,7 @@ def preview_targets(
         )
     else:
         inventory = JMSPermedInventory(assets, [], account_policy, account_prefer, module=module, user=user)
-    inventory.target_plan = plan
+    inventory.bind_target_plan(plan)
     if module:
         with tempfile.TemporaryDirectory(prefix='jms-targets-') as tmp:
             classified = inventory.get_classified_hosts(tmp)

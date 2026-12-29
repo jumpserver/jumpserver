@@ -190,6 +190,17 @@ class JMSPermedInventory(JMSInventory):
         return super().make_account_vars(host, asset, account, automation, protocol, platform, gateway, path_dir,
                                          ansible_config)
 
+    def bind_target_plan(self, plan: 'TargetPlan') -> None:
+        # Resolve before ACL checks and host classification, including quick runs and previews.
+        if plan.default_accounts:
+            priority = {name: index for index, name in enumerate(plan.default_accounts)}
+            for pk in plan.asset_ids:
+                if str(pk) in plan.accounts:
+                    continue
+                candidates = (a.username for a in self.assets_accounts_mapper.get(pk, ()) if a.username in priority)
+                plan.accounts[str(pk)] = min(candidates, key=priority.__getitem__, default='')
+        self.target_plan = plan
+
     def select_account(self, asset: Asset) -> Account | None:
         # A range names exactly one granted username. Never substitute another account.
         username = self.target_plan.accounts.get(str(asset.id)) if self.target_plan else None
@@ -436,6 +447,13 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
         }
 
     def get_target_plan(self) -> 'TargetPlan':
+        plan = self._evaluate_targets()
+        if plan.default_accounts:
+            # Preflight ACLs need the same resolved username as execution.
+            self._build_inventory(plan)
+        return plan
+
+    def _evaluate_targets(self) -> 'TargetPlan':
         from ops.targets import evaluate_targets
         return evaluate_targets(
             self.get_target_definition(), workspace=self.team_workspace, user=self.creator,
@@ -450,7 +468,9 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     @property
     def inventory_builder(self) -> JMSPermedInventory:
         """The JMSInventory that builds the hosts; `target_plan` is the evaluated targets."""
-        plan = self.get_target_plan()
+        return self._build_inventory(self._evaluate_targets())
+
+    def _build_inventory(self, plan: 'TargetPlan') -> JMSPermedInventory:
         team_workspace = self.team_workspace
         if team_workspace:
             inventory = self.get_workspace_inventory(team_workspace, plan.assets)
@@ -461,7 +481,7 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
             inventory = JMSPermedInventory(plan.assets, [],
                                            self.runas_policy, self.runas, host_callback=host_callback,
                                            user=self.creator, module=self.execution_module)
-        inventory.target_plan = plan
+        inventory.bind_target_plan(plan)
         return inventory
 
     def get_workspace_inventory(self, workspace: 'Workspace', assets: list | None = None) -> 'WorkspaceInventory':
@@ -469,7 +489,7 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
 
         is_upload = self.type == Types.upload_file
         if assets is None:
-            assets = self.get_target_plan().assets
+            assets = self._evaluate_targets().assets
         return WorkspaceInventory(
             workspace, assets, [], self.runas_policy, self.runas,
             module=self.execution_module,
