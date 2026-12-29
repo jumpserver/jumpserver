@@ -173,7 +173,6 @@ class DamengBackendTests(TestCase):
 
     def test_nullable_unique_restored_after_failed_alter(self):
         from django.db import models
-        from jumpserver.db.backends.dameng.schema import DamengSchemaEditor as DriverEditor
 
         model = self._nullable_unique_model(named=True)
         old = model._meta.get_field('name')
@@ -181,7 +180,14 @@ class DamengBackendTests(TestCase):
         new.set_attributes_from_name('name')
         new.model = model
         with self.wrapper().schema_editor(collect_sql=True, atomic=False) as editor:
-            with patch.object(DriverEditor, 'alter_field', side_effect=RuntimeError('modify failed')):
+            execute = editor.execute
+
+            def fail_modify(sql, *args, **kwargs):
+                if 'MODIFY' in str(sql).upper():
+                    raise RuntimeError('modify failed')
+                return execute(sql, *args, **kwargs)
+
+            with patch.object(editor, 'execute', side_effect=fail_modify):
                 with self.assertRaisesRegex(RuntimeError, 'modify failed'):
                     editor.alter_field(model, old, new)
             self.assertIn('DROP INDEX', editor.collected_sql[0].upper())
