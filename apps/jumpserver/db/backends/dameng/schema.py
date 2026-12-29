@@ -49,6 +49,23 @@ class DatabaseSchemaEditor(DamengSchemaEditor):
             raise NotSupportedError('Adding a stored generated field requires a backfill on Dameng.')
         return super().add_field(model, field)
 
+    def alter_field(self, model, old_field, new_field, strict=False):
+        # DM8 accepts the rename but invalidates the trigger (-7160 on the next write).
+        if old_field.column != new_field.column:
+            names = {old_field.name, old_field.attname}
+            if old_field.primary_key:
+                names.add('pk')
+            for field in model._meta.local_fields:
+                if not field.generated or not field.db_persist:
+                    continue
+                refs = model._get_expr_references(field.expression)
+                if field.column == old_field.column or any(ref[0] in names for ref in refs):
+                    raise NotSupportedError(
+                        'Renaming a stored generated column or its dependencies requires '
+                        'rebuilding the Dameng trigger.'
+                    )
+        return super().alter_field(model, old_field, new_field, strict=strict)
+
     def _unique_sql(self, model, fields, name, **kwargs):
         if not any(f.generated for f in fields):
             return super()._unique_sql(model, fields, name, **kwargs)

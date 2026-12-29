@@ -88,6 +88,16 @@ class DamengBackendTests(TestCase):
             self.assertIn('THEN NULL ELSE :NEW."NAME"', ddl)
             with self.assertRaises(NotSupportedError):
                 editor.add_field(favorite, favorite._meta.get_field('sql_name'))
+            # Both the CASE predicate and the default F() refer to physical columns.
+            from django.db.migrations import RenameField
+
+            for name in ('sql_name', 'name', 'module'):
+                renamed = state.clone()
+                operation = RenameField('ChenFavorite', name, 'renamed')
+                operation.state_forwards('ops', renamed)
+                with self.assertRaisesRegex(NotSupportedError, 'Dameng trigger'):
+                    operation.database_forwards('ops', editor, state, renamed)
+            self.assertEqual('\n'.join(editor.collected_sql).upper(), ddl)
         ddl = '\n'.join(editor.collected_sql).upper()
         self.assertIn('CREATE UNIQUE INDEX "OPS_CHEN_SQL_NAME_UNIQ"', ddl)
         self.assertIn('CASE WHEN "ORG_ID" IS NULL OR "CREATOR_ID" IS NULL OR '
