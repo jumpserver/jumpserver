@@ -12,7 +12,7 @@ from ops.models import Credential, Inventory, Script, VariableSet
 from ops.serializers.credential import UsedByMixin, binding_error
 from ops.serializers.revision import RevisionFieldsMixin
 from ops.targets import (
-    MAX_REFERENCES, TargetError, clean_definition, clean_ranges, definition_refs, definition_var_names, is_empty_definition,
+    MAX_GROUPS, MAX_REFERENCES, TargetError, clean_definition, clean_ranges, definition_refs, definition_var_names, is_empty_definition,
     normalize_definition, snapshot_inventory,
 )
 from ops.workspace_scope import WorkspaceResourceSerializerMixin
@@ -272,7 +272,15 @@ class QuickTargetSerializer(InventoryAccountCheckSerializer):
     module = serializers.ChoiceField(choices=JobModules.choices)
 
 
+class InventoryGroupSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=64)
+    assets = serializers.ListField(child=serializers.UUIDField(), max_length=MAX_REFERENCES)
+    original = serializers.CharField(max_length=64, required=False)
+
+
 class InventoryTargetChangesSerializer(serializers.Serializer):
+    groups = serializers.ListField(child=InventoryGroupSerializer(), required=False, max_length=MAX_GROUPS)
+    previous_groups = serializers.ListField(child=InventoryGroupSerializer(), required=False, max_length=MAX_GROUPS)
     add = serializers.ListField(child=InventoryTargetSerializer(), required=False, max_length=MAX_REFERENCES)
     remove = serializers.ListField(child=serializers.UUIDField(), required=False, max_length=MAX_REFERENCES)
 

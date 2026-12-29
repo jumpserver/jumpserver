@@ -274,6 +274,34 @@ class InventoryViewSet(RevisionViewSetMixin, BoundResourceViewSetMixin, BulkDest
         assets = definition_refs(definition)['assets'].values()
         return Response({'assets': sorted(assets, key=lambda asset: (asset['name'], asset['id']))})
 
+    @staticmethod
+    def _regroup(definition: dict, data: dict, existing: set[str]) -> None:
+        # Group membership used to be stored on ranges as well as on groups.
+        current = {g['name']: set(g['assets']) for g in definition['groups']}
+        variables = {g['name']: g['vars'] for g in definition['groups']}
+        for row in definition.get('ranges', []):
+            if name := row.pop('group', ''):
+                current[name].update(row['ids'])
+        previous = {g['name']: set(map(str, g['assets'])) for g in data['previous_groups']}
+        if current != previous:
+            raise ValidationError({'groups': gettext('Invalid targets')})
+
+        groups = []
+        used = set()
+        for item in data['groups']:
+            members = list(map(str, item['assets']))
+            source = item.get('original')
+            if not set(members) <= existing or (source and (source not in current or source in used)):
+                raise ValidationError({'groups': gettext('Invalid targets')})
+            if source:
+                used.add(source)
+            groups.append({'name': item['name'], 'assets': members, 'vars': variables[source] if source else {}})
+        # A legacy group may be the only reference to an asset. Ungrouping must not delete it.
+        referenced = {pk for row in definition.get('ranges', []) for pk in row['ids']}
+        referenced.update(pk for group in groups for pk in group['assets'])
+        definition['assets'] = sorted(set(definition['assets']) | (existing - referenced))
+        definition['groups'] = groups
+
     @extend_schema(request=InventoryTargetChangesSerializer, responses=InventorySerializer)
     @action(methods=['post'], detail=True, url_path='targets')
     @transaction.atomic
@@ -297,7 +325,11 @@ class InventoryViewSet(RevisionViewSetMixin, BoundResourceViewSetMixin, BulkDest
         remove = set(map(str, data.get('remove', [])))
         additions = data.get('add', [])
         added = {str(item['id']) for item in additions}
-        if (not (remove or added) or not remove <= existing or added & existing
+        if 'groups' in data:
+            if 'previous_groups' not in data or remove or added:
+                raise ValidationError({'groups': gettext('Invalid targets')})
+            self._regroup(definition, data, existing)
+        elif (not (remove or added) or not remove <= existing or added & existing
                 or len(added) != len(additions) or not (existing - remove or added)):
             raise ValidationError({'targets': gettext('Invalid targets')})
         for group in [definition, *definition['groups']]:

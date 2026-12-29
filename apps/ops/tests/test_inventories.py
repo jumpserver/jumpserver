@@ -968,6 +968,39 @@ class APITests(InventoryTestCase):
         self.assertEqual(inventory.definition['groups'][1]['assets'], [])
         self.assertEqual(inventory.latest_revision.content['ranges'][0]['ids'], [web])
 
+    def test_regroup_only_existing_draft_members_and_keep_accounts_and_variables(self) -> None:
+        web, db = str(self.web.pk), str(self.db.pk)
+        inventory = self.inventory({
+            'ranges': [{'kind': 'assets', 'ids': [web], 'account': 'ops', 'group': 'app', 'required': True},
+                       {'kind': 'assets', 'ids': [db], 'account': 'ops'}],
+            'groups': [{'name': 'app', 'vars': {'port': 80}}],
+        })
+        url = f'{INVENTORIES}{inventory.pk}/targets/'
+        before = [{'name': 'app', 'assets': [web]}]
+        groups = [{'original': 'app', 'name': 'web', 'assets': [web]},
+                  {'name': 'prod', 'assets': [web, db]}]
+        data = {'groups': groups, 'previous_groups': before}
+        self.use(self.erin, self.team, INVENTORY_PERMS)
+        self.assertEqual(self.client.post(url, data, format='json').status_code, 403)
+        self.use(self.bob, self.team, INVENTORY_PERMS)
+        for invalid in [{'groups': [{'name': 'x', 'assets': [str(self.secret.pk)]}]},
+                        {'groups': [{'name': 'all', 'assets': [web]}]}, {'previous_groups': []},
+                        {'remove': [db]}, {'groups': [groups[0], groups[0]]}]:
+            self.assertEqual(self.client.post(url, {**data, **invalid}, format='json').status_code, 400)
+        result = self.client.post(url, data, format='json')
+        self.assertEqual(result.status_code, 200, result.data)
+        inventory.refresh_from_db()
+        self.assertEqual(inventory.definition['groups'][1]['vars'], {'port': 80})
+        self.assertEqual(inventory.definition['groups'][0]['assets'], sorted([web, db]))
+        self.assertEqual(inventory.latest_revision.content['ranges'][0]['group'], 'app')
+        self.assertEqual(self.client.post(url, data, format='json').status_code, 400)
+        result = self.client.post(url, {'previous_groups': groups, 'groups': []}, format='json')
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.data['definition']['ranges'], [
+            {'kind': 'assets', 'ids': [web], 'account': 'ops', 'required': True},
+            {'kind': 'assets', 'ids': [db], 'account': 'ops'},
+        ])
+
     def test_remove_deleted_asset_by_id_from_a_draft(self) -> None:
         web, db = str(self.web.pk), str(self.db.pk)
         inventory = self.inventory({'ranges': [{'kind': 'assets', 'ids': [web, db], 'account': 'ops'}]})
