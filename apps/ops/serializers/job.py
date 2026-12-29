@@ -767,7 +767,10 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
         job = attrs.get('job_template')
         try:
             variables = self.get_job_variables(job, attrs)
-            parameters, secrets = resolve_run_parameters(variables, attrs.get('parameters') or {})
+            parameters, secrets = resolve_run_parameters(
+                variables, attrs.get('parameters') or {},
+                extra_allowed=job is None or not job.is_quick_command,
+            )
         except ParameterError as e:
             raise serializers.ValidationError({'parameters': e.args[0]})
         attrs['parameters'] = parameters

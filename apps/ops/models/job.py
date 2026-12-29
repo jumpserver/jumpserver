@@ -360,6 +360,10 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
         return super().save(*args, **kwargs)
 
     @property
+    def is_quick_command(self) -> bool:
+        return self.instant and self.type == Types.adhoc
+
+    @property
     def is_revisioned(self) -> bool:
         """Whether runs of this template use published revisions; quick commands and
         file transfers run what they were created with."""

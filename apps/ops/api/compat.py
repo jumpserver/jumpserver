@@ -25,3 +25,5 @@ class PlaybookFileCompatViewSet(ProjectFileViewSet):
 
 class JobCompatViewSet(JobTemplateViewSet):
     schema_hidden = True
+    # Older clients post quick command values without their definitions.
+    allow_legacy_quick_parameters = True

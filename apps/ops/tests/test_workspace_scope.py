@@ -6,6 +6,7 @@ from django.test import override_settings
 
 from assets.models import PlatformAutomation
 from ops.const import Types
+from ops.parameters import SECRET_MASK
 from ops.revisions import publish
 from ops.models import Script, JobTemplate, JobExecution, Project
 from workspaces.const import WorkspaceRole, WorkspaceType
@@ -309,6 +310,50 @@ class JobScopeTests(WorkspaceScopeTestCase):
         self.assertEqual(response.status_code, 201, response.data)
         execution = JobExecution.objects.get(id=response.data['task_id'])
         self.assertEqual((execution.job_template.workspace, execution.creator), (self.team, self.dave))
+
+    def test_quick_commands_only_store_declared_parameters(self) -> None:
+        self.use(self.alice, self.team, JOB_PERMS)
+        data = self.job_data(instant=True, args='pwd', parameters={'previous': 'leftover'})
+        response = self.client.post(self.url, data, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        execution = JobExecution.objects.get(id=response.data['task_id'])
+        self.assertEqual(execution.parameters, {})
+
+        data['variable'] = [{'name': 'Token', 'var_name': 'token', 'type': 'secret', 'required': True}]
+        data['parameters']['token'] = 'current'
+        response = self.client.post(self.url, data, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        execution = JobExecution.objects.get(id=response.data['task_id'])
+        self.assertEqual(execution.parameters, {'jms_token': SECRET_MASK})
+        self.assertEqual(execution.secret_parameters, {'jms_token': 'current'})
+
+    def test_quick_command_reruns_drop_undeclared_values(self) -> None:
+        self.use(self.alice, self.team, JOB_PERMS)
+        job = self.make_job(self.alice, self.team, instant=True)
+        response = self.client.post(self.executions_url, {
+            'job': str(job.id), 'parameters': {'previous': 'leftover'},
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        execution = JobExecution.objects.get(id=response.data['task_id'])
+        self.assertEqual(execution.parameters, {})
+
+        # Simulate a historical record created before quick inputs were filtered.
+        execution.parameters = {'jms_previous': 'leftover'}
+        execution.status = 'failed'
+        execution.save()
+        response = self.client.post(f'{self.executions_url}{execution.id}/retry/', {'scope': 'all'}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(JobExecution.objects.get(id=response.data['id']).parameters, {})
+
+    def test_legacy_quick_commands_and_saved_jobs_keep_extra_parameters(self) -> None:
+        self.use(self.alice, self.team, JOB_PERMS)
+        for url, instant in [('/api/v1/ops/jobs/', True), (self.url, False)]:
+            with self.subTest(url=url):
+                data = self.job_data(instant=instant, run_after_save=True, parameters={'path': 'demo'})
+                response = self.client.post(url, data, format='json')
+                self.assertEqual(response.status_code, 201, response.data)
+                execution = JobExecution.objects.get(id=response.data['task_id'])
+                self.assertEqual(execution.parameters, {'jms_path': 'demo'})
 
     def test_team_jobs_only_use_team_playbooks(self) -> None:
         personal = Project.objects.create(name='mine', creator=self.alice)

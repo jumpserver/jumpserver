@@ -142,6 +142,7 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
         'date_updated', 'date_created',
     )
     model = JobTemplate
+    allow_legacy_quick_parameters = False
     _parameters = None
 
     def allow_bulk_destroy(self, qs, filtered):
@@ -236,7 +237,9 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
             # Same checks as runs started from the execution API, with the defaults.
             try:
                 parameters, secrets = resolve_run_parameters(
-                    run_parameter_definitions(job, revisions), self._parameters or {})
+                    run_parameter_definitions(job, revisions), self._parameters or {},
+                    extra_allowed=not job.is_quick_command or self.allow_legacy_quick_parameters,
+                )
             except ParameterError as e:
                 raise ValidationError({'parameters': e.args[0]})
             execution.parameters = parameters
@@ -466,10 +469,11 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
             )
         except ParameterError as e:
             return Response({'error': _('Check the parameters of the job'), 'parameters': e.args[0]}, status=400)
-        # Values the job no longer defines keep their recorded value.
-        for key, value in (source.parameters or {}).items():
-            if value != SECRET_MASK:
-                parameters.setdefault(key, value)
+        # Saved jobs retain historical inputs. Quick commands may contain stale values from another script.
+        if not job.is_quick_command:
+            for key, value in (source.parameters or {}).items():
+                if value != SECRET_MASK:
+                    parameters.setdefault(key, value)
         run_options = dict(source.run_options or {})
         retry_targets = source.retry_targets
         if scope == JobRetryScope.failed:
