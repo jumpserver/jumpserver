@@ -3308,7 +3308,15 @@ msgstr "Изменить пароль и добавить"
 msgid "Invalid risk type: %(type)s"
 msgstr "Недопустимый тип риска: %(type)s"
 
-#: accounts/risk_handlers.py:129
+#: accounts/risk_handlers.py:60
+msgid "The last discovery did not find this account on the asset."
+msgstr "При последнем поиске на активе эта учётная запись не найдена."
+
+#: accounts/risk_handlers.py:147
+msgid "Check the Ansible executor address, SSH private key and known_hosts file."
+msgstr "Проверьте адрес исполнителя Ansible, закрытый ключ SSH и файл known_hosts."
+
+#: accounts/risk_handlers.py:140
 msgid "Execution failed: {}"
 msgstr "Выполнение не удалось: {}"
 

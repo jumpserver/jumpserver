@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext, gettext_lazy as _
 from rest_framework.serializers import ValidationError
@@ -13,6 +14,7 @@ from accounts.models import (
 )
 from common.const import ConfirmOrIgnore
 from common.utils import random_string
+from ops.ansible.execution import is_ansible_executor_configured
 
 TYPE_CHOICES = [
     ("ignore", _("Ignored")),
@@ -35,7 +37,8 @@ class RiskHandler:
         self.request = request
         self.risk = risk
 
-    def handle(self, tp, risk=""):
+    @transaction.atomic
+    def handle(self, tp: str, risk: str | None = "") -> AccountRisk | None:
         check_risk_action_permissions(self.request, tp)
         self.risk = risk
         attr = f"handle_{tp}"
@@ -43,14 +46,33 @@ class RiskHandler:
         if not hasattr(self, attr):
             raise ValidationError(gettext('Invalid risk type: %(type)s') % {'type': tp})
 
-        getattr(self, attr)()
-        risk = self.update_risk_if_need(tp)
-        return risk
+        if tp in ('add_account', 'change_password_add') and not risk:
+            # Discovery runs can skip risk analysis. The discovery record, not a
+            # risk, tells us whether this account was still on the asset.
+            discovered = (
+                GatheredAccount.objects.select_for_update()
+                .filter(asset=self.asset, username=self.username)
+                .only('remote_present', 'present', 'status').order_by('pk').first()
+            )
+            if discovered is None:
+                raise ValidationError(gettext('Account not found'))
+            if not discovered.remote_present:
+                raise ValidationError(gettext('The last discovery did not find this account on the asset.'))
+            if discovered.present:
+                raise ValidationError(gettext('Account already exists'))
+            if discovered.status != ConfirmOrIgnore.pending:
+                raise ValidationError(gettext('The record was already handled by another task.'))
+            self.risk = RiskChoice.new_found
 
-    def update_risk_if_need(self, tp):
+        account = getattr(self, attr)()
+        return self.update_risk_if_need(tp, account)
+
+    def update_risk_if_need(self, tp: str, account: Account | None = None) -> AccountRisk | None:
         r = self.get_risk()
         if not r:
-            return
+            return None
+        if account is not None and r.risk == RiskChoice.new_found:
+            r.account = account
         if tp == "ignore":
             status = ConfirmOrIgnore.ignored
         elif tp == "reopen":
@@ -97,22 +119,18 @@ class RiskHandler:
             detail['comment'] = self.request.data['comment']
         return detail
 
-    def handle_add_account(self):
+    def handle_add_account(self) -> Account:
         data = {
             "username": self.username,
             "name": self.username,
             "secret_type": SecretType.PASSWORD,
-            "source": "collected",
+            "source": Source.DISCOVERY,
         }
         account, __ = self.asset.accounts.get_or_create(defaults=data, username=self.username)
         GatheredAccount.objects.filter(asset=self.asset, username=self.username).update(
             present=True, status=ConfirmOrIgnore.confirmed
         )
-        self.risk = RiskChoice.new_found
-
-        risk = self.get_risk()
-        risk.account = account
-        risk.save()
+        return account
 
     def handle_disable_remote(self):
         pass
@@ -129,7 +147,15 @@ class RiskHandler:
             msg = _("Execution failed: {}").format(execution.status)
             raise ValidationError(msg)
 
-    def _handle_delete(self, delete="both"):
+    @staticmethod
+    def check_executor() -> None:
+        if not is_ansible_executor_configured():
+            raise ValidationError(gettext(
+                'Check the Ansible executor address, SSH private key and known_hosts file.'
+            ))
+
+    def _handle_delete(self, delete: str = "both") -> None:
+        self.check_executor()
         asset = self.asset
         execution = AutomationExecution()
         execution.snapshot = {
@@ -163,7 +189,8 @@ class RiskHandler:
         }
         self.start_execution(execution)
 
-    def handle_change_password_add(self):
+    def handle_change_password_add(self) -> Account:
+        self.check_executor()
         asset = self.asset
         secret_type = SecretType.PASSWORD
         secret = random_string(30)
@@ -197,3 +224,4 @@ class RiskHandler:
             .filter(asset=self.asset, username=self.username)
             .update(present=True, status=ConfirmOrIgnore.confirmed)
         )
+        return account

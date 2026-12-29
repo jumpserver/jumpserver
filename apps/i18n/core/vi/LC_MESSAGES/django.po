@@ -3293,7 +3293,15 @@ msgstr "Thay đổi mật khẩu và thêm."
 msgid "Invalid risk type: %(type)s"
 msgstr "Loại rủi ro không hợp lệ: %(type)s"
 
-#: accounts/risk_handlers.py:129
+#: accounts/risk_handlers.py:60
+msgid "The last discovery did not find this account on the asset."
+msgstr "Lần dò tìm gần nhất không tìm thấy tài khoản này trên tài sản."
+
+#: accounts/risk_handlers.py:147
+msgid "Check the Ansible executor address, SSH private key and known_hosts file."
+msgstr "Hãy kiểm tra địa chỉ trình thực thi Ansible, khóa riêng SSH và tệp known_hosts."
+
+#: accounts/risk_handlers.py:140
 msgid "Execution failed: {}"
 msgstr "Thực thi không thành công: {}"
 

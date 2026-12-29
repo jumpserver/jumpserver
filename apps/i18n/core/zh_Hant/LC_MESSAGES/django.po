@@ -3203,7 +3203,15 @@ msgstr "改密並添加"
 msgid "Invalid risk type: %(type)s"
 msgstr "無效的風險類型：%(type)s"
 
-#: accounts/risk_handlers.py:129
+#: accounts/risk_handlers.py:60
+msgid "The last discovery did not find this account on the asset."
+msgstr "最近一次帳號發現時，資產上已找不到此帳號。"
+
+#: accounts/risk_handlers.py:147
+msgid "Check the Ansible executor address, SSH private key and known_hosts file."
+msgstr "請檢查 Ansible 執行器位址、SSH 私鑰和 known_hosts 檔案是否已設定。"
+
+#: accounts/risk_handlers.py:140
 msgid "Execution failed: {}"
 msgstr "執行失敗：{}"
 
