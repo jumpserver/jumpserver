@@ -467,6 +467,27 @@ class RunTests(InventoryTestCase):
         self.assertEqual(job.account_overrides, version.content['account_overrides'])
         self.assertEqual(job.target_ranges, ranges)
 
+    def test_confirmation_uses_published_accounts_and_retry_scope(self) -> None:
+        self.use(self.alice, self.team, INVENTORY_PERMS + JOB_PERMS)
+        job = self.template()
+        job.assets.set([self.web])
+        revision, _ = publish(job, self.bob)
+        job.assets.clear()
+        response = self.client.post(f'{TEMPLATES}{job.pk}/preview-run/', {}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['versions']['template'], revision.version)
+        self.assertTrue(response.data['changed'])
+        self.assertEqual(response.data['accounts'], {'ops': 1})
+        with tmp_to_org(self.org):
+            execution = job.create_execution(creator=self.alice)
+            execution.retry_targets = {'another': None}
+            execution.save(update_fields=['retry_targets'])
+        retry = self.client.post(f'/api/v1/ops/job-executions/{execution.pk}/preview-retry/',
+                                 {'scope': 'all'}, format='json')
+        self.assertEqual(retry.status_code, 200, retry.data)
+        self.assertEqual(retry.data['runnable'], 0)
+        self.assertEqual(job.executions.count(), 1)
+
     def test_job_api_ranges_and_account_overrides(self) -> None:
         self.use(self.alice, self.team, INVENTORY_PERMS + JOB_PERMS)
         rule = {'kind': 'assets', 'ids': [str(self.web.id)], 'account': 'ops'}

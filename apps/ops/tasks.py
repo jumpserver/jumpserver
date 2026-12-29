@@ -213,13 +213,13 @@ def check_server_performance_period():
     description=_(
         """Due to exceptions caused by executing adhoc and playbooks in the Job Center, 
         which result in the task status not being updated, the system will clean up abnormal jobs 
-        that have not been completed for more than 3 hours every hour and mark these tasks as 
-        failed"""
+        that have run for more than 3 hours or waited in the queue for more than 24 hours.
+        The check runs hourly."""
     )
 )
 @register_as_period_task(interval=3600)
-def clean_up_unexpected_jobs():
-    logger.info(gettext('Checking running jobs; jobs older than %(hours)s hours will be marked failed.'), {
+def clean_up_unexpected_jobs() -> None:
+    logger.info(gettext('Checking jobs running for over %(hours)s hours or queued for over 24 hours.'), {
         'hours': 3,
     })
     with tmp_to_root_org():
@@ -242,13 +242,13 @@ def clean_up_unexpected_jobs():
     )
 )
 @register_as_period_task(crontab=CRONTAB_AT_AM_TWO)
-def clean_job_execution_period():
+def clean_job_execution_period() -> None:
     now = timezone.now()
     days = get_log_keep_day('JOB_EXECUTION_KEEP_DAYS')
     logger.info(gettext('Checking job execution records older than %(days)s days.'), {'days': days})
     expired_day = now - datetime.timedelta(days=days)
     with tmp_to_root_org():
-        expired = JobExecution.objects.filter(date_created__lt=expired_day)
+        expired = JobExecution.objects.filter(date_created__lt=expired_day, date_finished__isnull=False)
         checked = expired.count()
         _, deleted = expired.delete()
     logger.info(gettext('Expired records matched: %(checked)s; deleted: %(deleted)s.'), {

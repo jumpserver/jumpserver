@@ -1,7 +1,10 @@
 import uuid
+from datetime import datetime
+from functools import cached_property
 from typing import Any
 
 from django.utils.translation import gettext, gettext_lazy as _
+from django_celery_beat.models import PeriodicTask
 from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail
 
@@ -28,7 +31,7 @@ from ops.serializers.inventory import (
     ACCOUNT_MODES, AccountOverridesField, TargetDefinitionField, environment_summary, uses_inventory_accounts,
 )
 from ops.targets import definition_refs, definition_var_names, is_empty_definition
-from ops.workspace_scope import WorkspaceResourceSerializerMixin, workspace_scope_q
+from ops.workspace_scope import WorkspaceResourceSerializerMixin, can_stop_execution, workspace_scope_q
 from workspaces.const import WorkspaceAction
 from workspaces.models import Workspace
 from workspaces.utils import has_workspace_perm
@@ -62,6 +65,21 @@ def inline_targets(job: JobTemplate) -> dict:
     }
 
 
+class JobSchedulePreviewSerializer(PeriodTaskSerializerMixin):
+    job = serializers.UUIDField(required=False)
+    interval = serializers.IntegerField(required=False, allow_null=True, min_value=1, max_value=65535)
+
+    def get_fields(self) -> dict:
+        fields = super().get_fields()
+        fields['is_periodic'] = serializers.HiddenField(default=True)
+        return {key: fields[key] for key in ('job', 'interval', 'crontab', 'is_periodic')}
+
+
+class JobSchedulePreviewResultSerializer(serializers.Serializer):
+    next_run = serializers.DateTimeField()
+    timezone = serializers.CharField()
+
+
 class JobHookSerializer(serializers.Serializer):
     event = serializers.ChoiceField(choices=JobEvent.choices)
     action = serializers.ChoiceField(choices=tuple(ACTIONS))
@@ -79,18 +97,28 @@ class JobHookSerializer(serializers.Serializer):
         return super().to_internal_value(data)
 
 
+class RunPreviewSerializer(serializers.Serializer):
+    draft = serializers.BooleanField(default=False)
+    revision = serializers.IntegerField(min_value=1, required=False)
+    run_options = RunOptionsField()
+
+
 class JobTemplateSerializer(
     RevisionFieldsMixin, FieldAliasMixin, WorkspaceResourceSerializerMixin, BulkOrgResourceModelSerializer, PeriodTaskSerializerMixin,
     WritableNestedModelSerializer,
 ):
     # Create only: other workspace members may edit the job without taking it over.
     creator = ReadableHiddenField(default=serializers.CreateOnlyDefault(serializers.CurrentUserDefault()))
+    publish_after_save = serializers.BooleanField(write_only=True, required=False)
     run_after_save = serializers.BooleanField(label=_("Run on save"), default=False, required=False)
     nodes = serializers.ListField(required=False, child=serializers.CharField())
     date_last_run = serializers.DateTimeField(label=_('Date last run'), read_only=True)
+    next_run = serializers.SerializerMethodField(label=_('Next execution time'))
     is_favorite = serializers.BooleanField(read_only=True)
     last_used = serializers.DateTimeField(read_only=True)
-    last_status = LabeledChoiceField(choices=JobStatus.choices, read_only=True)
+    last_status = LabeledChoiceField(
+        choices=[*JobStatus.choices, ('queued', _('Queued')), ('cancelled', _('Cancelled'))], read_only=True,
+    )
     name = serializers.CharField(label=_('Name'), max_length=128, allow_blank=True, required=False)
     assets = serializers.PrimaryKeyRelatedField(label=_('Assets'), queryset=Asset.objects, many=True, required=False)
     nodes = ObjectRelatedField(label=_('Nodes'), queryset=Node.objects, many=True, required=False)
@@ -488,7 +516,8 @@ class JobTemplateSerializer(
         set_template_bindings(instance, variable_sets, credentials)
         return instance
 
-    def update(self, instance, validated_data):
+    def update(self, instance: JobTemplate, validated_data: dict) -> JobTemplate:
+        publish_after_save = validated_data.pop('publish_after_save', False)
         variable_sets = validated_data.pop('variable_sets', None)
         credentials = validated_data.pop('credentials', None)
         self.apply_targets(validated_data)
@@ -496,6 +525,9 @@ class JobTemplateSerializer(
             validated_data['inventory_revision'] = None
         instance = super().update(instance, validated_data)
         set_template_bindings(instance, variable_sets, credentials)
+        if publish_after_save:
+            from ops.revisions import publish
+            publish(instance, self.get_workspace_user(), '')
         return instance
 
     def to_representation(self, instance):
@@ -507,6 +539,37 @@ class JobTemplateSerializer(
                 {'id': str(c.id), 'name': c.name, 'kind': c.kind} for c in sorted(credentials, key=lambda c: c.name)
             ]
         return data
+
+    @cached_property
+    def scheduled_tasks(self) -> dict[str, PeriodicTask]:
+        # The list serializer shares one child across the page. Load Beat cursors in one query.
+        jobs = getattr(self.parent, 'instance', None)
+        if jobs is None:
+            return {}
+        names = [job.get_register_task()[0] for job in jobs if job.is_periodic]
+        return PeriodicTask.objects.filter(enabled=True).select_related('crontab', 'interval').in_bulk(
+            names, field_name='name',
+        )
+
+    def get_next_run(self, obj: JobTemplate) -> datetime | None:
+        request = self.context.get('request')
+        if not isinstance(obj, JobTemplate) or not obj.is_periodic:
+            return None
+        if not request or request.query_params.get('scheduled') != 'true':
+            return None
+        task = self.scheduled_tasks.get(obj.get_register_task()[0])
+        if not task or not (task.interval or task.crontab):
+            return None
+        # Like the preview, use the interval cursor or the next cron occurrence in the schedule's timezone.
+        now = task.schedule.now()
+        if task.start_time and task.start_time > now:
+            return task.start_time
+        after = task.last_run_at if task.interval and task.last_run_at else now
+        try:
+            due = obj.get_next_run_time(after=after)
+        except (ValueError, RuntimeError, OverflowError):
+            return None
+        return max(now, due) if due else None
 
     def get_target_refs(self, obj) -> dict | None:
         view = self.context.get('view')
@@ -562,6 +625,11 @@ class JobTemplateSerializer(
                 attrs.get('instant', getattr(self.instance, 'instant', False)) or
                 attrs.get('type', getattr(self.instance, 'type', None)) == Types.upload_file):
             raise serializers.ValidationError({'hooks': _('Invalid job type')})
+        if self.instance is None:
+            attrs.pop('publish_after_save', None)  # Creation already publishes v1.
+        elif getattr(self.instance, 'schedule_paused_reason', '') and not attrs.get('is_periodic'):
+            # Editing a paused job must preserve its schedule until it is resumed.
+            attrs.update(crontab=self.instance.crontab, interval=self.instance.interval)
         self.validate_targets_source(attrs)
         self.validate_target_group_of(attrs)
         self.validate_workspace_playbook(attrs)
@@ -576,14 +644,13 @@ class JobTemplateSerializer(
             attrs['run_options'] = clean_run_options(attrs['run_options'], job_type)
         if attrs.get('is_periodic') is True:
             attrs['schedule_paused_reason'] = ''
-        if attrs.get('is_periodic') is True:
             attrs['periodic_variable'] = self.get_periodic_variable(attrs.get('variable', []))
         return attrs
 
     class Meta:
         model = JobTemplate
         read_only_fields = [
-            "id", "is_favorite", "last_used", "last_status", "date_last_run", "date_created", "periodic_display",
+            "id", "is_favorite", "last_used", "last_status", "date_last_run", "date_created", "periodic_display", "next_run",
             "date_updated", "average_time_cost", "created_by", "material", "schedule_paused_reason",
             "latest_revision", "has_unpublished_changes",
         ]
@@ -594,7 +661,7 @@ class JobTemplateSerializer(
             "runas_policy", "runas", "account_mode", "account_overrides", "creator",
             "timeout", "chdir", "comment", "summary",
             "is_periodic", "interval", "crontab", "nodes",
-            "run_after_save", "parameters", "periodic_variable",
+            "run_after_save", "publish_after_save", "parameters", "periodic_variable",
             "workspace_id", "run_as", "owner", "run_options", "playbook_entry", "hooks",
             "script", "script_revision", "project_revision",
             "input_bindings", "variable_sets", "credentials", "binding_variables",
@@ -620,6 +687,7 @@ class JobExecutionResultSerializer(serializers.ModelSerializer):
 
 class JobTaskStopSerializer(serializers.Serializer):
     task_id = serializers.UUIDField()
+    queued_only = serializers.BooleanField(default=False)
 
     class Meta:
         ref_name = "JobTaskStopSerializer"
@@ -629,7 +697,42 @@ class FileUploadCancelSerializer(serializers.Serializer):
     job_id = serializers.UUIDField()
 
 
-class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
+class ExecutionControlSerializer(serializers.Serializer):
+    can_stop = serializers.SerializerMethodField()
+    queue_time = serializers.FloatField(read_only=True, label=_('Queue time'))
+
+    def get_can_stop(self, obj: JobExecution) -> bool:
+        request = self.context.get('request')
+        if not request or obj.is_finished or not obj.task_id:
+            return False
+        if obj.creator_id == request.user.pk:
+            return True
+        # For other people's runs the permission is the same throughout a workspace.
+        allowed = self.context.setdefault('stop_permissions', {})
+        if obj.workspace_id not in allowed:
+            allowed[obj.workspace_id] = can_stop_execution(obj, request.user)
+        return allowed[obj.workspace_id]
+
+
+class QueueItemSerializer(ExecutionControlSerializer):
+    id = serializers.UUIDField()
+    task_id = serializers.UUIDField(allow_null=True)
+    workspace_id = serializers.UUIDField(allow_null=True)
+    name = serializers.CharField(source='job_template.name', default='')
+    time_cost = serializers.FloatField()
+
+
+class QueueGroupSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    items = QueueItemSerializer(many=True)
+
+
+class ExecutionQueueSerializer(serializers.Serializer):
+    queued = QueueGroupSerializer()
+    running = QueueGroupSerializer()
+
+
+class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer, ExecutionControlSerializer):
     field_aliases = {'job': 'job_template'}
     parameters = serializers.DictField(label=_('Parameters'), required=False, default=dict)
     creator = ReadableHiddenField(default=serializers.CurrentUserDefault())
@@ -652,6 +755,7 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
     rerun = serializers.SerializerMethodField(
         label=_('Rerun'), help_text=_('Which reruns the current user may start (detail only)'),
     )
+    preview_hash = serializers.CharField(write_only=True, required=False, max_length=64)
     draft = serializers.BooleanField(
         write_only=True, required=False, default=False, label=_('Run the draft'),
         help_text=_('Run the unpublished draft instead of a published revision (needs the edit role)'),
@@ -677,7 +781,7 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
 
     class Meta:
         model = JobExecution
-        read_only_fields = ["id", "workspace_id", "task_id", "timedelta", "time_cost",
+        read_only_fields = ["id", "workspace_id", "task_id", "timedelta", "time_cost", "queue_time", "can_stop",
                             'is_finished', 'status', 'date_start', 'date_finished',
                             'date_created', 'is_success', 'job_type',
                             'summary', 'material', 'creator_display', 'trigger',
@@ -685,7 +789,7 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer):
                             'template_revision', 'script_revision', 'project_revision', 'inventory_revision',
                             'is_draft_run', 'bindings']
         fields = read_only_fields + [
-            "job_template", "parameters", "creator", "run_options", "draft", "revision",
+            "job_template", "parameters", "creator", "run_options", "draft", "revision", "preview_hash",
         ]
         extra_kwargs = {
             "task_id": {
@@ -811,6 +915,7 @@ class JobExecutionHostDetailSerializer(JobExecutionHostSerializer):
 
 
 class JobExecutionRetrySerializer(serializers.Serializer):
+    preview_hash = serializers.CharField(write_only=True, required=False, max_length=64)
     revision = serializers.ChoiceField(
         choices=[('source', _('Same revision')), ('latest', _('Latest revision'))], default='source',
         label=_('Revision'),

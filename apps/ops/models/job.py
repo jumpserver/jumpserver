@@ -521,6 +521,7 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     def create_execution(
             self, creator: 'User | None' = None, *, trigger: str = JobTrigger.manual, as_system: bool = False,
             run_options: dict | None = None, revisions: dict | None = None,
+            published_id: str | None = None,
     ) -> 'JobExecution':
         """Create an execution; `revisions` comes from ops.revisions.resolve_run_revisions
         and defaults to the latest published revisions."""
@@ -538,7 +539,9 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
             creator_display = str(creator) if creator else None
         job = revision_job(self, revisions)
         return JobExecution.objects.create(
-            job_template=self, job_version=self.version, material=job.material, job_type=Types[job.type].value,
+            id=uuid.UUID(published_id) if published_id else uuid.uuid4(),
+            task_id=published_id, job_template=self, job_version=self.version,
+            material=job.material, job_type=Types[job.type].value,
             creator=creator, creator_display=creator_display, trigger=trigger,
             run_options=merge_run_options(job.run_options, run_options, job.type),
             **revisions,
@@ -645,14 +648,29 @@ class JobExecution(JMSOrgBaseModel):
         return dict(JobStatus.choices).get(self.status, self.status)
 
     @classmethod
-    def clean_unexpected_execution(cls):
-        checked = cleaned = 0
-        for execution in cls.objects.filter(status__in=[JobStatus.running]).all():
-            checked += 1
-            if execution.date_created < (timezone.now() - timedelta(hours=3)):
-                execution.set_error(zombie_task_exception)
-                cleaned += 1
+    def clean_unexpected_execution(cls) -> tuple[int, int]:
+        now = timezone.now()
+        active = cls.objects.filter(status=JobStatus.running, date_finished__isnull=True)
+        expired = active.filter(
+            Q(date_start__lt=now - timedelta(hours=3)) |
+            Q(date_start__isnull=True, date_created__lt=now - timedelta(days=1))
+        )
+        checked, cleaned = active.count(), 0
+        for pk in expired.values_list('pk', flat=True).iterator():
+            # Recheck under lock in case a worker just claimed this queued run.
+            with transaction.atomic():
+                execution = expired.select_for_update().filter(pk=pk).first()
+                if execution:
+                    execution.set_error(zombie_task_exception if execution.date_start else 'Queue wait exceeded 24 hours')
+                    cleaned += 1
         return checked, cleaned
+
+    @property
+    def queue_time(self) -> float:
+        if self.date_created is None:
+            return 0.0
+        end = self.date_start or self.date_finished or timezone.now()
+        return max(0.0, (end - self.date_created).total_seconds())
 
     _current_job_cache: Any = None
 
@@ -1132,6 +1150,13 @@ class JobExecution(JMSOrgBaseModel):
         # Secret values are only kept while the run needs them.
         self.secret_parameters = None
         self.save(update_fields=['result', 'status', 'summary', 'date_finished', 'secret_parameters'])
+        if not self.date_start and self.task_id:
+            # The log page reads Celery state. A revoked delivery can remain in the broker
+            # until a worker is free, or never reach a worker at all.
+            from .celery import CeleryTaskExecution
+            CeleryTaskExecution.objects.filter(
+                pk=self.task_id, state__in=('PENDING', 'RECEIVED'), is_finished=False,
+            ).update(state='REVOKED' if cancelled else 'FAILURE', is_finished=True, date_finished=self.date_finished)
         if self.status in (JobStatus.failed, JobStatus.timeout):
             from notifications.webhooks import triggers
             triggers.job_execution_failed(self)
@@ -1440,6 +1465,7 @@ class JobExecution(JMSOrgBaseModel):
     class Meta:
         verbose_name = _("Job Execution")
         ordering = ['-date_created']
+        indexes = [models.Index(fields=['status', 'workspace_id', 'date_start'], name='ops_execution_queue_idx')]
 
 
 def structure_inventory_file(path: str, plan: 'TargetPlan', base_vars: dict) -> dict[str, int]:

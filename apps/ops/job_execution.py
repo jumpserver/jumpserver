@@ -39,43 +39,57 @@ def run_scheduled_job(job_id: str | UUID) -> None:
 
 
 @transaction.atomic
-def _prepare_scheduled_execution(job_id: str | UUID) -> JobExecution | None:
+def _prepare_scheduled_execution(job_id: str | UUID, *, published_id: str | None = None) -> JobExecution | None:
     # Serialize creation only. Distinct dispatches can run concurrently after commit.
     with tmp_to_root_org():
         job = JobTemplate.objects.select_for_update().filter(pk=job_id).first()
+        message_id = published_id or (current_task.request.id if current_task else None)
+        queued = None
+        if message_id:
+            queued = JobExecution.objects.select_for_update().filter(
+                job_template=job, trigger=JobTrigger.scheduled, task_id=message_id,
+            ).first()
+            if queued and (published_id or queued.date_start or queued.is_finished or str(queued.pk) != message_id):
+                # Older deliveries created the row inside the worker with an independent id.
+                return None
     if not job:
-        logger.error("Did not get the execution: {}".format(job_id))
-        return
-    # Beat may already have queued a message when the schedule was paused.
-    if not job.is_periodic:
-        return
-    if not settings.SECURITY_COMMAND_EXECUTION and job.type != Types.upload_file:
-        return
+        if queued:
+            with tmp_to_org(queued.org):
+                queued.set_error('Scheduled job deleted', cancelled=True)
+        return None
     with tmp_to_org(job.org):
-        message_id = current_task.request.id if current_task else None
-        if message_id and JobExecution.objects.filter(
-            job_template=job, trigger=JobTrigger.scheduled, task_id=message_id,
-        ).exists():
-            logger.info('Ignoring repeat delivery of scheduled job %s, task %s', job_id, message_id)
-            return None
-        reason = get_schedule_block_reason(job)
+        enabled = job.is_periodic and (settings.SECURITY_COMMAND_EXECUTION or job.type == Types.upload_file)
+        reason = get_schedule_block_reason(job) if enabled else None
         if reason:
             pause_job_schedule(job, reason)
-            return
+        if not enabled or reason:
+            if queued:
+                queued.set_error(reason or 'Schedule disabled', cancelled=True)
+            return None
+        if queued:
+            owner = None if job.run_as == JobRunAs.system else job.effective_owner
+            if queued.workspace_id != job.workspace_id or queued.creator_id != getattr(owner, 'pk', None):
+                queued.set_error('Scheduled job identity changed', cancelled=True)
+                return None
+            try:
+                queued.check_login_asset_acls()
+            except Exception as e:
+                queued.set_error(e)
+                return None
+            return queued
         try:
             # Scheduled runs only run published revisions.
             revisions = resolve_run_revisions(job)
         except ValidationError as e:
             logger.error('Scheduled job %s was not run: %s', job.id, e.detail)
             return
-        if job.run_as == JobRunAs.system:
-            execution = job.create_execution(trigger=JobTrigger.scheduled, as_system=True, revisions=revisions)
-        else:
-            execution = job.create_execution(
-                creator=job.effective_owner, trigger=JobTrigger.scheduled, revisions=revisions,
-            )
-        execution.set_celery_id()
-        execution.save(update_fields=['task_id'])
+        execution = job.create_execution(
+            creator=job.effective_owner, trigger=JobTrigger.scheduled, as_system=job.run_as == JobRunAs.system,
+            revisions=revisions, published_id=published_id,
+        )
+        if not published_id:
+            execution.set_celery_id()
+            execution.save(update_fields=['task_id'])
         try:
             # Scheduled runs use the parameter defaults, checked like any other run.
             execution.parameters, secrets = resolve_run_parameters(run_parameter_definitions(job, revisions), {})

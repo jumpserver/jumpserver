@@ -987,7 +987,8 @@ def preview_targets(
         definition: dict | None, *, workspace: 'Workspace | None', user: 'User | None',
         account_policy: str = 'privileged_first', account_prefer: str = 'root,Administrator',
         module: str | None = None, account_mode: str = 'inherit', account_overrides: list[dict] | None = None,
-        target_group: str = '',
+        target_group: str = '', limit: list[str] | None = None, full: bool = False,
+        retry_targets: dict[str, str | None] | None = None,
 ) -> dict:
     """What a run would target: hosts with their groups, and the excluded ones with the
     reason (outside the asset pool or permissions, no account, Ansible disabled...)."""
@@ -1051,6 +1052,15 @@ def preview_targets(
     for host in hosts + excluded:
         host.update(plan.host_info(host['asset_id']))
     required_error = plan.required_error((host['asset_id'] for host in hosts), excluded)
+    if retry_targets is not None:
+        asset_ids = {pk for pk in retry_targets.values() if pk}
+        names = {name for name, pk in retry_targets.items() if not pk}
+        hosts = [h for h in hosts if h['asset_id'] in asset_ids or h['name'] in names]
+    if limit:
+        from ops.run_options import host_matches_limit
+        hosts = [host for host in hosts if host_matches_limit(
+            host['name'], {'jms_asset': host}, limit, host['groups'],
+        )]
     groups = [{
         'name': group.name,
         'hosts': sum(1 for h in hosts if group.name in h['groups']),
@@ -1065,7 +1075,7 @@ def preview_targets(
         'runnable': len(hosts),
         'excluded_count': len(excluded),
         'ungrouped': ungrouped,
-        'hosts': hosts[:PREVIEW_MAX_HOSTS],
+        'hosts': hosts if full else hosts[:PREVIEW_MAX_HOSTS],
         'excluded': excluded[:PREVIEW_MAX_HOSTS],
         'truncated': len(hosts) > PREVIEW_MAX_HOSTS or len(excluded) > PREVIEW_MAX_HOSTS,
         'groups': groups,

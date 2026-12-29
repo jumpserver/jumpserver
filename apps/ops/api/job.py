@@ -11,9 +11,10 @@ from typing import Any, cast
 from celery.result import AsyncResult
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Exists, OuterRef, QuerySet, Subquery
+from django.db.models import Case, Count, Exists, OuterRef, Q, QuerySet, Subquery, Value, When
 from django.http import Http404
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils._os import safe_join
 from django.utils.translation import gettext, gettext_lazy as _
 from drf_spectacular.types import OpenApiTypes
@@ -34,7 +35,7 @@ from common.drf.throttling import FileTransferThrottle
 from common.permissions import IsValidUser
 from common.utils import get_request_ip_or_data
 from ops.celery import app
-from ops.const import JobRetryScope, Types
+from ops.const import JobRetryScope, JobRunAs, JobStatus, Types
 from ops.filters import JobExecutionFilterSet, JobExecutionHostFilterSet, JobTemplateFilterSet
 from ops.job_hooks import JobEvent, dispatch_job_event
 from ops.models import JobTemplate, JobExecution, JobExecutionHost, JMSPermedInventory
@@ -42,18 +43,20 @@ from ops.models.job import check_upload_permission, match_rejected_login_asset_a
 from ops.serializers.job import (
     JobTemplateSerializer, JobExecutionSerializer, JobExecutionResultSerializer, FileSerializer, JobTaskStopSerializer,
     FileUploadCancelSerializer, JobExecutionHostSerializer, JobExecutionHostDetailSerializer,
-    JobExecutionRetrySerializer,
+    ExecutionQueueSerializer, RunPreviewSerializer,
+    JobExecutionRetrySerializer, JobSchedulePreviewSerializer, JobSchedulePreviewResultSerializer,
 )
 from ops.parameters import SECRET_MASK, ParameterError, resolve_run_parameters
-from ops.run_options import clean_run_options
+from ops.run_options import clean_run_options, merge_run_options
 from ops.api.revision import RevisionViewSetMixin, revision_rbac_perms
 from ops.api.inventory import PREVIEW_PARAMETERS, preview_in_request_workspace
 from ops.serializers.inventory import QuickAccountMatchSerializer, QuickTargetSerializer, TemplateTargetPreviewSerializer
 from ops.targets import (
-    TargetError, TargetPlan, match_account_order, quick_account_options,
+    PREVIEW_MAX_HOSTS, TargetError, TargetPlan, match_account_order, quick_account_options,
     preview_targets as preview_target_hosts,
 )
 from ops.workspace_feature import check_quick_run_perm
+from ops.revisions import content_hash, has_unpublished_changes
 from ops.revisions import UnavailableRevision, publish, resolve_run_revisions, revision_job, run_parameter_definitions
 from ops.utils import merge_nodes_and_assets
 from ops.workspace_inventory import WorkspaceInventory, check_workspace_upload_protocols, expand_job_targets
@@ -135,9 +138,13 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
     perm_model = JobTemplate
     rbac_perms = {
         **revision_rbac_perms('jobtemplate'), 'favorite': 'ops.view_jobtemplate',
+        'pause_schedule': 'ops.change_jobtemplate', 'resume_schedule': 'ops.change_jobtemplate',
+        'preview_schedule': 'ops.view_jobtemplate', 'preview_run': 'ops.add_jobexecution',
         'preview_targets': 'ops.view_jobtemplate', 'preview_saved_targets': 'ops.view_jobtemplate',
     }
-    workspace_actions = {**RevisionViewSetMixin.workspace_actions, 'favorite': WorkspaceAction.view}
+    workspace_actions = {
+        **RevisionViewSetMixin.workspace_actions, 'favorite': WorkspaceAction.view, 'preview_run': WorkspaceAction.run,
+    }
     permission_classes = (RBACPermission, WorkspaceResourcePermission)
     serializer_class = JobTemplateSerializer
     filterset_class = JobTemplateFilterSet
@@ -192,7 +199,12 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
                     last_used=Subquery(latest.values('date_created')[:1]),
                 ).filter(last_used__isnull=False)
                 self.ordering = ('-last_used', 'pk')
-            queryset = queryset.annotate(last_status=Subquery(latest.values('status')[:1]))
+            latest = latest.annotate(phase=Case(
+                When(status=JobStatus.running, date_start__isnull=True, then=Value('queued')),
+                When(status=JobStatus.failed, summary__cancelled=True, then=Value('cancelled')),
+                default='status',
+            ))
+            queryset = queryset.annotate(last_status=Subquery(latest.values('phase')[:1]))
         return queryset
 
     def paginate_queryset(self, queryset: Any) -> list | None:
@@ -226,7 +238,8 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
         if instance.instant or run_after_save:
             self.run_job(instance, serializer)
 
-    def perform_update(self, serializer):
+    @transaction.atomic
+    def perform_update(self, serializer: JobTemplateSerializer) -> None:
         run_after_save = serializer.validated_data.pop('run_after_save', False)
         self._parameters = serializer.validated_data.pop('parameters', None)
         instance = serializer.save()
@@ -360,6 +373,86 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
             )
         return Response({'cancelled': True})
 
+    @extend_schema(request=JobSchedulePreviewSerializer, responses=JobSchedulePreviewResultSerializer)
+    @action(methods=[POST], detail=False, url_path='preview-schedule')
+    def preview_schedule(self, request: Request) -> Response:
+        """Estimate the next run in the request timezone without saving or scheduling a job."""
+        check_workspace_perm(get_request_workspace(request), cast(User, request.user), WorkspaceAction.edit)
+        serializer = JobSchedulePreviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        now = timezone.localtime()
+        after = now
+        if data.get('job'):
+            job = get_object_or_404(self.get_queryset(), pk=data['job'])
+            self.check_object_permissions(request, job)
+            # Beat keeps its cursor when an active interval is saved without changing it.
+            if job.is_periodic and not job.crontab and job.interval == data.get('interval'):
+                task = job.schedule
+                if task and task.enabled and task.last_run_at:
+                    after = task.last_run_at
+        preview = JobTemplate(is_periodic=True, crontab=data.get('crontab', ''), interval=data.get('interval'))
+        try:
+            due = preview.get_next_run_time(after=after)
+        except (ValueError, RuntimeError, OverflowError) as exc:
+            raise ValidationError({'crontab': _('* Please enter a valid crontab expression')}) from exc
+        if due is None:
+            raise ValidationError(_('Require interval or crontab setting'))
+        return Response({'next_run': max(due, now).isoformat(), 'timezone': timezone.get_current_timezone_name()})
+
+    @extend_schema(request=None, responses={204: None})
+    @action(methods=[POST], detail=True, url_path='pause-schedule')
+    @transaction.atomic
+    def pause_schedule(self, request: Request, **kwargs: Any) -> Response:
+        job = cast(JobTemplate, self.get_object())
+        job = JobTemplate.objects.select_for_update().get(pk=job.pk)
+        if job.is_periodic:
+            job.is_periodic = False
+            job.schedule_paused_reason = gettext('Paused by {user}').format(user=request.user)[:512]
+            job.save(update_fields=['is_periodic', 'schedule_paused_reason'])
+        return Response(status=204)
+
+    @extend_schema(request=None, responses={204: None})
+    @action(methods=[POST], detail=True, url_path='resume-schedule')
+    @transaction.atomic
+    def resume_schedule(self, request: Request, **kwargs: Any) -> Response:
+        from ops.job_schedule import get_schedule_block_reason
+
+        job = cast(JobTemplate, self.get_object())
+        job = JobTemplate.objects.select_for_update().get(pk=job.pk)
+        if not job.schedule_paused_reason or job.is_periodic:
+            return Response(status=204)
+        if not job.owner_id and job.run_as == JobRunAs.owner:
+            raise ValidationError({'owner': _('The job has no owner')})
+        reason = get_schedule_block_reason(job)
+        if reason:
+            raise ValidationError({'detail': reason})
+        resolve_run_revisions(job)
+        # Restore only the schedule. Do not rewrite the draft, its bindings or its parameters.
+        serializer = JobSchedulePreviewSerializer(data={'crontab': job.crontab or '', 'interval': job.interval})
+        serializer.is_valid(raise_exception=True)
+        job.is_periodic = True
+        job.schedule_paused_reason = ''
+        job.save(update_fields=['is_periodic', 'schedule_paused_reason'])
+        return Response(status=204)
+
+    @extend_schema(request=RunPreviewSerializer, responses=OpenApiTypes.OBJECT)
+    @action(methods=[POST], detail=True, url_path='preview-run')
+    def preview_run(self, request: Request, **kwargs: Any) -> Response:
+        job = cast(JobTemplate, self.get_object())
+        user = cast(User, request.user)
+        serializer = RunPreviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        if data['draft']:
+            self.check_draft_run_perms(user, job)
+        revisions = resolve_run_revisions(job, draft=data['draft'], version=data.get('revision'))
+        view = revision_job(job, revisions)
+        options = merge_run_options(view.run_options, data.get('run_options'), view.type)
+        preview = build_run_preview(view, revisions, options, user)
+        preview['changed'] = has_unpublished_changes(job)
+        return Response(preview)
+
     @extend_schema(request=TemplateTargetPreviewSerializer, responses=OpenApiTypes.OBJECT)
     @action(methods=[POST], detail=False, url_path='preview-targets')
     def preview_targets(self, request, *args, **kwargs):
@@ -391,12 +484,50 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
         ))
 
 
+def build_run_preview(
+        job: JobTemplate, revisions: dict, options: dict, user: User,
+        retry_targets: dict[str, str | None] | None = None,
+) -> dict:
+    """Resolve the same inputs for confirmation and submission, including non-pinned dependencies."""
+    try:
+        definition = job.get_target_definition()
+    except TargetError as e:
+        raise ValidationError(e.detail)
+    preview = preview_target_hosts(
+        definition, workspace=job.team_workspace, user=job.creator or user,
+        account_policy=job.runas_policy, account_prefer=job.runas, module=job.execution_module,
+        account_mode=job.account_mode, account_overrides=job.account_overrides,
+        target_group=job.target_group, limit=options.get('limit'), full=True, retry_targets=retry_targets,
+    )
+    versions = {kind: revisions[kind + '_revision'].version for kind in ('template', 'inventory', 'project', 'script')
+                if revisions.get(kind + '_revision')}
+    hosts = preview['hosts']
+    signature = content_hash({
+        'job': job.pk, 'versions': versions, 'draft': revisions.get('draft_snapshot'), 'options': options,
+        'hosts': sorted((str(h['asset_id']), h['name'], h['address'], h['account']) for h in hosts),
+    })
+    return {
+        **preview, 'hosts': hosts[:PREVIEW_MAX_HOSTS], 'preview_hash': signature,
+        'accounts': dict(Counter(host['account'] for host in hosts)),
+        'versions': versions, 'check': bool(options.get('check')), 'draft': bool(revisions.get('is_draft_run')),
+        'workspace_name': job.team_workspace.name if job.team_workspace else '', 'name': job.name,
+        'inventory': job.inventory.name if job.inventory else '',
+    }
+
+
+def check_run_preview(preview: dict, expected: str) -> None:
+    if not preview['runnable'] or preview['required_error'] or expected != preview['preview_hash']:
+        raise ValidationError({'detail': _('The job or targets changed. Review the run again.')})
+
+
 class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
     serializer_class = JobExecutionSerializer
     schema_included_actions = ('list', 'retrieve')
     http_method_names = ('get', 'post', 'head', 'options',)
     model = JobExecution
-    rbac_perms = {'retry': 'ops.add_jobexecution'}
+    rbac_perms = {
+        'retry': 'ops.add_jobexecution', 'preview_retry': 'ops.add_jobexecution', 'queue': 'ops.view_jobexecution',
+    }
     search_fields = ('material',)
     filterset_class = JobExecutionFilterSet
     ordering_fields = (
@@ -417,6 +548,11 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         job = serializer.validated_data['job_template']
         creator = cast(User, self.request.user)
         run_job = getattr(serializer, 'run_job', None) or job
+        expected = serializer.validated_data.pop('preview_hash', None)
+        if expected is not None:
+            attrs = serializer.validated_data
+            preview = build_run_preview(run_job, attrs, attrs['run_options'], creator)
+            check_run_preview(preview, expected)
         self.check_job_run_perms(creator, run_job, get_request_ip_or_data(self.request))
         instance = serializer.save(
             job_version=job.version, material=run_job.material, job_type=Types[run_job.type].value,
@@ -431,14 +567,44 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         if getattr(self, 'swagger_fake_view', False):
             return queryset.none()
         user = cast(User, self.request.user)
-        if self.action == 'list' and self.request.query_params.get('workspace_scope') == 'joined':
+        if self.action in ('list', 'queue') and self.request.query_params.get('workspace_scope') == 'joined':
             return queryset.filter(joined_scope_q(user))
         return queryset.filter(execution_scope_q(get_request_workspace(self.request), user))
+
+    @extend_schema(responses=ExecutionQueueSerializer)
+    @action(methods=['get'], detail=False)
+    def queue(self, request: Request) -> Response:
+        active = self.get_queryset().filter(status=JobStatus.running)
+        counts = active.aggregate(
+            queued=Count('pk', filter=Q(date_start__isnull=True)),
+            running=Count('pk', filter=Q(date_start__isnull=False)),
+        )
+        # Avoid reading command bodies, results, or encrypted parameters on each poll.
+        rows = active.select_related('job_template').only(
+            'task_id', 'workspace_id', 'creator_id', 'status', 'date_created', 'date_start',
+            'date_finished', 'job_template__name',
+        )
+        groups = {}
+        for phase, order in [('queued', 'date_created'), ('running', 'date_start')]:
+            items = rows.filter(date_start__isnull=phase == 'queued').order_by(order, 'pk')[:3]
+            groups[phase] = {
+                'count': counts[phase],
+                'items': items if counts[phase] else [],
+            }
+        return Response(ExecutionQueueSerializer(groups, context=self.get_serializer_context()).data)
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    @action(methods=[POST], detail=True, serializer_class=JobExecutionRetrySerializer, url_path='preview-retry')
+    def preview_retry(self, request: Request, **kwargs: Any) -> Response:
+        return self._retry(request, preview_only=True)
 
     @action(methods=[POST], detail=True, serializer_class=JobExecutionRetrySerializer, url_path='retry')
     def retry(self, request: Request, *args: object, **kwargs: object) -> Response:
         """Run the job again with the parameters and options of this execution, on all its
         hosts or only on the ones that failed or were unreachable."""
+        return self._retry(request, preview_only=False)
+
+    def _retry(self, request: Request, *, preview_only: bool) -> Response:
         source = cast(JobExecution, self.get_object())
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -467,6 +633,18 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
                 raise UnavailableRevision()
         run_job = revision_job(job, revisions)
         self.check_job_run_perms(creator, run_job, get_request_ip_or_data(request))
+        run_options = clean_run_options(source.run_options, run_job.type)
+        retry_targets = source.retry_targets
+        if scope == JobRetryScope.failed:
+            retry_targets = source.failed_targets()
+            if not retry_targets:
+                return Response({'error': _('No host failed in this execution')}, status=400)
+        expected = serializer.validated_data.get('preview_hash')
+        if preview_only or expected is not None:
+            preview = build_run_preview(run_job, revisions, run_options, creator, retry_targets)
+            if preview_only:
+                return Response(preview)
+            check_run_preview(preview, expected)
         try:
             parameters, secrets = resolve_run_parameters(
                 run_parameter_definitions(job, revisions), {}, base=source.parameters or {},
@@ -479,17 +657,11 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
             for key, value in (source.parameters or {}).items():
                 if value != SECRET_MASK:
                     parameters.setdefault(key, value)
-        run_options = dict(source.run_options or {})
-        retry_targets = source.retry_targets
-        if scope == JobRetryScope.failed:
-            retry_targets = source.failed_targets()
-            if not retry_targets:
-                return Response({'error': _('No host failed in this execution')}, status=400)
         execution = JobExecution.objects.create(
             job_template=job, job_version=job.version if use_latest or source.template_revision_id else source.job_version,
             material=run_job.material, job_type=Types[run_job.type].value,
             parameters=parameters, secret_parameters=secrets or None,
-            run_options=clean_run_options(run_options, run_job.type), **revisions,
+            run_options=run_options, **revisions,
             creator=creator, creator_display=str(creator), retry_of=source, retry_scope=scope,
             org_id=job.org_id, retry_targets=retry_targets,
         )
@@ -513,6 +685,8 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
                 status=400
             )
         if not instance.is_finished:
+            if serializer.validated_data['queued_only'] and instance.date_start:
+                return Response({'error': _('The task has already started.')}, status=409)
             instance.stop()
             if not instance.date_start:
                 # Best effort only. The database claim also rejects queued deliveries.

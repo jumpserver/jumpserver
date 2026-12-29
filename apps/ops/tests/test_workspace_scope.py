@@ -1,4 +1,5 @@
 from contextlib import redirect_stdout
+from datetime import UTC, datetime, timedelta
 from io import StringIO
 from unittest.mock import patch
 
@@ -201,6 +202,60 @@ class JobScopeTests(WorkspaceScopeTestCase):
         self.assertEqual(row['name'], 'A')
         self.assertEqual(row['last_used'], rows[1]['last_used'])
         self.assertEqual(row['last_status']['value'], 'failed')
+
+    def test_schedule_list_uses_beat_cursor_and_keeps_paused_jobs(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        job = self.make_job(self.bob, self.team, name='active', is_periodic=True, interval=12)
+        cron = self.make_job(self.bob, self.team, name='daily', is_periodic=True, interval=None, crontab='30 8 * * *')
+        self.make_job(self.bob, self.team, name='paused', schedule_paused_reason='Paused')
+        self.make_job(self.bob, self.team, name='manual')
+        task = job.schedule
+        assert task is not None and task.last_run_at is not None
+        expected = task.last_run_at + timedelta(hours=12)
+        daily_task = cron.schedule
+        assert daily_task is not None and daily_task.crontab is not None
+        for query in ({'scheduled': 'true'}, {'scheduled': 'true', 'workspace_scope': 'joined', 'limit': 10}):
+            data = self.client.get(self.url, query).json()
+            rows = data if isinstance(data, list) else data['results']
+            times = {row['name']: row['next_run'] for row in rows}
+            self.assertEqual(set(times), {'active', 'daily', 'paused'})
+            self.assertIsNone(times['paused'])
+            daily = datetime.fromisoformat(times['daily']).astimezone(daily_task.crontab.timezone)
+            self.assertEqual((daily.hour, daily.minute, daily.second), (8, 30, 0))
+            self.assertAlmostEqual((datetime.fromisoformat(times['active']) - expected).total_seconds(), 0, delta=1)
+
+    def test_schedule_preview_uses_beat_cursor_only_for_unchanged_interval(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        job = self.make_job(self.bob, self.team, is_periodic=True, interval=12)
+        task = job.schedule
+        assert task is not None
+        now = datetime(2026, 1, 3, 10, tzinfo=UTC)
+        task.last_run_at = now - timedelta(hours=3)
+        task.save()
+        url = self.url + 'preview-schedule/'
+        with patch('ops.api.job.timezone.localtime', return_value=now):
+            for hours, remaining in [(12, 9), (24, 24)]:
+                response = self.client.post(url, {'job': str(job.id), 'interval': hours}, format='json')
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertEqual(datetime.fromisoformat(response.data['next_run']), now + timedelta(hours=remaining))
+        task.refresh_from_db()
+        self.assertEqual(task.last_run_at, now - timedelta(hours=3))
+        self.use(self.bob, perms=JOB_PERMS)
+        self.assertEqual(self.client.post(url, {'job': str(job.id), 'interval': 12}, format='json').status_code, 404)
+
+    def test_preview_validates_schedule_and_uses_request_timezone(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        url = self.url + 'preview-schedule/'
+        for data in [{}, {'interval': 0}, {'crontab': '* * * * *'}, {'crontab': 'bad'}]:
+            self.assertEqual(self.client.post(url, data, format='json').status_code, 400)
+        response = self.client.post(url, {'crontab': '30 8 * * *'}, format='json', HTTP_X_TZ='Asia/Shanghai')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['timezone'], 'Asia/Shanghai')
+        due = datetime.fromisoformat(response.data['next_run']).astimezone(UTC)
+        self.assertEqual((due.hour, due.minute), (0, 30))
+        self.assertFalse(JobTemplate.objects.exists())
+        self.use(self.erin, self.team, JOB_PERMS)
+        self.assertEqual(self.client.post(url, {'interval': 1}, format='json').status_code, 403)
 
     def test_schedules_filter_all_joined_workspaces(self) -> None:
         mine = self.make_job(self.bob, Workspace.objects.get_or_create_personal(self.bob), name='mine')

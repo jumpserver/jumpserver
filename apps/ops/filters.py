@@ -8,6 +8,13 @@ from ops.models import Script, JobTemplate, JobExecution, JobExecutionHost, Proj
 
 
 class JobTemplateFilterSet(BaseFilterSet):
+    scheduled = filters.BooleanFilter(method='filter_scheduled', label=_('Scheduled jobs'))
+
+    @staticmethod
+    def filter_scheduled(queryset: QuerySet, name: str, value: bool) -> QuerySet:
+        scheduled = Q(is_periodic=True) | ~Q(schedule_paused_reason='')
+        return queryset.filter(scheduled if value else ~scheduled)
+
     execution_source = filters.ChoiceFilter(
         choices=[('inline', _('Command')), ('script', _('Script')), ('playbook', _('Playbook project')), ('project', _('Project'))],
         label=_('Type'), method='filter_execution_source',
@@ -65,6 +72,24 @@ class ProjectCatalogFilterSet(ProjectFilterSet):
 
 
 class JobExecutionFilterSet(BaseFilterSet):
+    phase = filters.ChoiceFilter(
+        choices=(('queued', _('Queued')), ('running', _('Running')), ('success', _('Success')),
+                 ('failed', _('Failed')), ('cancelled', _('Cancelled'))),
+        method='filter_phase', label=_('Execution status'),
+    )
+
+    @staticmethod
+    def filter_phase(queryset: QuerySet, name: str, value: str) -> QuerySet:
+        if value in ('queued', 'running'):
+            return queryset.filter(status=JobStatus.running, date_start__isnull=value == 'queued')
+        if value == 'cancelled':
+            return queryset.filter(status=JobStatus.failed, summary__cancelled=True)
+        if value == 'failed':
+            return queryset.filter(status__in=(JobStatus.failed, JobStatus.timeout)).filter(
+                Q(summary__cancelled__isnull=True) | Q(summary__cancelled=False)
+            )
+        return queryset.filter(status=JobStatus.success)
+
     job_template = filters.UUIDFilter(field_name='job_template_id', label=_('Job template ID'))
     # Deprecated name of `job_template`.
     job_id = filters.UUIDFilter(field_name='job_template_id', label=_('Job template ID'))

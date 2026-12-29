@@ -53,6 +53,72 @@ class JobRunIdentityAPITests(JobRunAsTestCase):
         self.assertEqual(job.owner, self.bob)
         self.assertFalse(JobExecution.objects.filter(job_template=job).exists())
 
+    def test_pause_and_resume_preserve_schedule_and_require_edit(self) -> None:
+        job = self.make_job(self.bob, self.team, owner=self.bob, is_periodic=True, interval=3)
+        url = f'{self.url}{job.pk}/'
+        self.use(self.dave, self.team, JOB_PERMS)
+        self.assertEqual(self.client.post(url + 'pause-schedule/').status_code, 403)
+        self.use(self.bob, self.team, JOB_PERMS)
+        self.assertEqual(self.client.post(url + 'pause-schedule/').status_code, 204)
+        job.refresh_from_db()
+        self.assertTrue(job.schedule_paused_reason)
+        self.assertFalse(job.is_periodic)
+        response = self.client.post(url + 'resume-schedule/')
+        self.assertEqual(response.status_code, 204, response.data)
+        job.refresh_from_db()
+        self.assertTrue(job.is_periodic)
+        self.assertEqual(job.interval, 3)
+        self.assertFalse(job.schedule_paused_reason)
+
+    def test_resume_rechecks_owner_before_enabling_schedule(self) -> None:
+        job = self.make_job(self.bob, self.team, owner=self.dave, schedule_paused_reason='Paused', interval=1)
+        self.use(self.bob, self.team, JOB_PERMS)
+        self.dave.is_active = False
+        self.dave.save()
+        response = self.client.post(f'{self.url}{job.pk}/resume-schedule/')
+        self.assertEqual(response.status_code, 400, response.data)
+        job.refresh_from_db()
+        self.assertFalse(job.is_periodic)
+        self.assertEqual(job.schedule_paused_reason, 'Paused')
+
+    def test_paused_schedule_stays_in_collection_and_survives_draft_edit(self) -> None:
+        job = self.make_job(self.bob, self.team, schedule_paused_reason='Paused', interval=6)
+        self.use(self.bob, self.team, JOB_PERMS)
+        response = self.client.get(self.url, {'scheduled': 'true'})
+        self.assertEqual([row['id'] for row in response.data], [str(job.pk)])
+        response = self.client.patch(f'{self.url}{job.id}/', {
+            'args': 'date', 'is_periodic': False, 'interval': None, 'publish_after_save': True,
+        }, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        job.refresh_from_db()
+        self.assertEqual(job.interval, 6)
+        self.assertFalse(job.is_periodic)
+        self.assertEqual(job.latest_revision.content['args'], 'date')
+
+    def test_run_confirmation_pins_version_and_detects_target_changes(self) -> None:
+        job = self.make_job(self.bob, self.team)
+        self.use(self.bob, self.team, JOB_PERMS)
+        url = f'{self.url}{job.pk}/preview-run/'
+        with patch('ops.api.job.preview_target_hosts') as preview:
+            host = {'asset_id': str(self.web.pk), 'account': 'ops', 'name': 'web', 'address': 'web'}
+            preview.return_value = {
+                'hosts': [host],
+                'required_error': '', 'runnable': 1,
+            }
+            result = self.client.post(url, {}, format='json')
+            self.assertEqual(result.status_code, 200, result.data)
+            self.assertEqual(result.data['versions']['template'], 1)
+            self.assertEqual(result.data['accounts'], {'ops': 1})
+            body = {'job': str(job.pk), 'revision': 1, 'preview_hash': result.data['preview_hash']}
+            host['account'] = 'other'
+            endpoint = '/api/v1/ops/job-executions/'
+            response = self.client.post(endpoint, body, format='json')
+            self.assertEqual(response.status_code, 400, response.data)
+            self.assertFalse(job.executions.exists())
+            host['account'] = 'ops'
+            response = self.client.post(endpoint, body, format='json')
+            self.assertEqual(response.status_code, 201, response.data)
+
     def test_team_jobs_default_to_the_creator_as_owner(self) -> None:
         self.use(self.bob, self.team, JOB_PERMS)
         response = self.client.post(self.url, self.job_data(), format='json')

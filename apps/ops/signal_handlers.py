@@ -168,6 +168,23 @@ def on_notification_failure(
             close_old_connections()
 
 
+@signals.task_revoked.connect
+def close_revoked_queued_job(sender: Task, request: Any, **kwargs: Any) -> None:
+    # A revoke from the worker monitor skips the job task entirely.
+    if sender.name not in ('ops.tasks.run_ops_job', 'ops.tasks.run_ops_job_execution'):
+        return
+    from .models import JobExecution
+    from orgs.utils import tmp_to_org
+
+    with tmp_to_root_org(), transaction.atomic():
+        queued = JobExecution.objects.select_for_update().filter(
+            pk=request.id, task_id=request.id, date_start__isnull=True, date_finished__isnull=True,
+        ).first()
+        if queued:
+            with tmp_to_org(queued.org):
+                queued.set_error('Task revoked', cancelled=True)
+
+
 @receiver(signals.task_revoked)
 def on_celery_task_revoked(request=None, **kwargs):
     task_id = getattr(request, 'id', None)
@@ -250,6 +267,13 @@ def task_sent_handler(headers: dict[str, Any] | None = None, body: Any = None, *
         if not CeleryTaskExecution.objects.filter(pk=i).exists():
             raise
         task_definition.update(date_last_publish=timezone.now())
+        return
+
+    if task == 'ops.tasks.run_ops_job' and args:
+        # Both embedded and standalone Beat publish here. A worker can race this
+        # callback, so both paths serialize creation on the template.
+        from .job_execution import _prepare_scheduled_execution
+        _prepare_scheduled_execution(args[0], published_id=str(i))
 
 
 @receiver(django_ready)
