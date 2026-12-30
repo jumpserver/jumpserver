@@ -41,7 +41,7 @@ EXPIRE_SOON_NOTICE_BATCH_SIZE = 200
 @register_as_period_task(crontab=CRONTAB_AT_AM_TEN)
 @atomic()
 @tmp_to_root_org()
-def check_asset_permission_will_expired():
+def check_asset_permission_will_expired() -> None:
     with TaskLog(logger, gettext('Send asset permission expired notification')) as log:
         first_notice_days = settings.PERM_EXPIRED_FIRST_NOTICE_DAYS
         daily_notice_days = settings.PERM_EXPIRED_DAILY_NOTICE_DAYS
@@ -83,6 +83,8 @@ def check_asset_permission_will_expired():
             # 计算每个用户即将过期的资产
             users = asset_perm.get_all_users()
             assets = asset_perm.get_all_assets()
+            if not assets:
+                continue
 
             for u in users:
                 user_permission_remain_day_mapper[remain_days][u].add(asset_perm)
