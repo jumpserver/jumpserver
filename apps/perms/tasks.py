@@ -94,6 +94,8 @@ def check_asset_permission_will_expired():
         # 计算每个用户即将过期的资产
         users = asset_perm.get_all_users()
         assets = asset_perm.get_all_assets()
+        if not assets:
+            continue
 
         for u in users:
             if u in user_asset_remain_day_mapper[remain_days]:
