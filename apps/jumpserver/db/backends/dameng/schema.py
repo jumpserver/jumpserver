@@ -1,3 +1,5 @@
+import re
+
 from django.db import NotSupportedError
 from django.db.models.expressions import Col
 from dmDjango.schema import DatabaseSchemaEditor as DamengSchemaEditor  # pyright: ignore[reportMissingImports]
@@ -24,20 +26,28 @@ class DatabaseSchemaEditor(DamengSchemaEditor):
         # intentionally rendered as a string, so update pending SQL ourselves.
         old_quoted = self.quote_name(old_db_table)
         new_quoted = self.quote_name(new_db_table)
+        pattern = self._index_target_pattern(old_quoted)
         for i, sql in enumerate(self.deferred_sql):
-            if isinstance(sql, str) and old_quoted in sql:
-                self.deferred_sql[i] = sql.replace(old_quoted, new_quoted)
+            match = isinstance(sql, str) and pattern.search(sql)
+            if match:
+                self.deferred_sql[i] = sql[:match.start()] + f'ON {new_quoted} (' + sql[match.end():]
         for fields, old_name in self._nullable_unique_names(old_db_table, model):
             self._renamed_unique_names[(new_db_table, tuple(f.column for f in fields))] = old_name
         return super().alter_db_table(model, old_db_table, new_db_table)
 
     def delete_model(self, model):
-        table = self.quote_name(model._meta.db_table)
+        pattern = self._index_target_pattern(self.quote_name(model._meta.db_table))
         self.deferred_sql[:] = [
             sql for sql in self.deferred_sql
-            if not (isinstance(sql, str) and table in sql)
+            if not (isinstance(sql, str) and pattern.search(sql))
         ]
         return super().delete_model(model)
+
+    @staticmethod
+    def _index_target_pattern(quoted_table):
+        # Match only the table after ON, not a same-named column in another
+        # table's pending CREATE UNIQUE INDEX statement.
+        return re.compile(r'\bON\s+' + re.escape(quoted_table) + r'\s*\(', re.IGNORECASE)
 
     def _nullable_unique_names(self, table, model):
         for fields, explicit in self._unique_sets(model):
@@ -114,29 +124,53 @@ class DatabaseSchemaEditor(DamengSchemaEditor):
     def _find_unique_index_name(self, model, fields):
         # DM8 keeps an index's old name when its table is renamed. Resolve the
         # physical object from the owner-local catalog before issuing DROP.
+        # Only function-based indexes can be our nullable/generated workaround;
+        # verify both the ordinary column prefix and the discriminator expression.
+        if self.connection.connection is None:
+            # collect_sql/sqlmigrate without a connection: keep the deterministic
+            # Django name rather than opening a connection just to introspect.
+            return None
         table = model._meta.db_table.upper()
         wanted = [field.column.upper() for field in fields]
-        try:
-            with self.connection.cursor() as cursor:
+        expected = self._normalize_expression(self._unique_discriminator(model, fields))
+        with self.connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT INDEX_NAME FROM USER_INDEXES WHERE TABLE_NAME = %s "
+                "AND UNIQUENESS = 'UNIQUE' AND INDEX_TYPE = 'FUNCTION-BASED NORMAL'",
+                [table],
+            )
+            indexes = [row[0] for row in cursor.fetchall()]
+            for index_name in indexes:
                 cursor.execute(
-                    "SELECT INDEX_NAME FROM USER_INDEXES WHERE TABLE_NAME = %s AND UNIQUENESS = 'UNIQUE'",
-                    [table],
+                    'SELECT COLUMN_POSITION, COLUMN_NAME FROM USER_IND_COLUMNS '
+                    'WHERE TABLE_NAME = %s AND INDEX_NAME = %s '
+                    'ORDER BY COLUMN_POSITION', [table, index_name],
                 )
-                indexes = [row[0] for row in cursor.fetchall()]
-                for index_name in indexes:
-                    cursor.execute(
-                        'SELECT COLUMN_POSITION, COLUMN_NAME FROM USER_IND_COLUMNS '
-                        'WHERE TABLE_NAME = %s AND INDEX_NAME = %s '
-                        'ORDER BY COLUMN_POSITION', [table, index_name],
-                    )
-                    columns = [row[1].upper() for row in cursor.fetchall() if row[0] > 0]
-                    if columns == wanted:
-                        return index_name
-        except Exception:
-            # Catalog compatibility is best effort; the deterministic Django
-            # name remains the fallback for drivers without these views.
-            return None
+                columns = [
+                    str(row[1]).upper() for row in cursor.fetchall()
+                    if row[0] and row[0] > 0 and row[1] is not None
+                ]
+                if columns != wanted:
+                    continue
+                cursor.execute(
+                    'SELECT COLUMN_POSITION, COLUMN_EXPRESSION FROM USER_IND_EXPRESSIONS '
+                    'WHERE TABLE_NAME = %s AND INDEX_NAME = %s '
+                    'ORDER BY COLUMN_POSITION', [table, index_name],
+                )
+                expressions = {
+                    int(row[0]): row[1] for row in cursor.fetchall()
+                    if row[0] is not None and row[1] is not None
+                }
+                expression = expressions.get(len(wanted) + 1)
+                if expression is not None and self._normalize_expression(expression) == expected:
+                    return index_name
         return None
+
+    @staticmethod
+    def _normalize_expression(sql):
+        # DM8 rewrites the CASE expression with different spacing and adds
+        # parentheses around the OR predicate. Compare tokens, not formatting.
+        return re.sub(r'[\s()]', '', sql).upper()
 
     def _drop_or_cancel_unique(self, model, fields, name):
         # CreateModel defers unique_together as a Django Statement, whereas
@@ -211,6 +245,15 @@ class DatabaseSchemaEditor(DamengSchemaEditor):
         self.deferred_sql.append(self._create_unique_sql(model, fields, name, **kwargs))
         return None
 
+    def _unique_discriminator(self, model, fields):
+        # DM8 treats NULL key parts as equal. Include the PK only when any key
+        # part is NULL, preserving Django's multiple-NULL uniqueness semantics
+        # while keeping fully populated keys genuinely unique.
+        columns = [self.quote_name(field.column) for field in fields]
+        missing = ' OR '.join(f'{column} IS NULL' for column in columns)
+        return (f'CASE WHEN {missing} THEN '
+                f'{self.quote_name(model._meta.pk.column)} ELSE NULL END')
+
     def _create_unique_sql(self, model, fields, name=None, **kwargs):
         if not self._uses_function_index(fields):
             return super()._create_unique_sql(model, fields, name, **kwargs)
@@ -221,13 +264,7 @@ class DatabaseSchemaEditor(DamengSchemaEditor):
                 'Dameng nullable or generated unique constraints must be plain named indexes.'
             )
         columns = [self.quote_name(field.column) for field in fields]
-        # DM8 treats NULL key parts as equal. Include the PK only when any key
-        # part is NULL, preserving Django's multiple-NULL uniqueness semantics
-        # while keeping fully populated keys genuinely unique.
-        missing = ' OR '.join(f'{column} IS NULL' for column in columns)
-        columns.append(
-            f'CASE WHEN {missing} THEN {self.quote_name(model._meta.pk.column)} ELSE NULL END'
-        )
+        columns.append(self._unique_discriminator(model, fields))
         return (f'CREATE UNIQUE INDEX {self.quote_name(name)} ON '
                 f'{self.quote_name(model._meta.db_table)} ({", ".join(columns)})')
 

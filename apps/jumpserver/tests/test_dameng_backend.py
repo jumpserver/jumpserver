@@ -1,7 +1,7 @@
 from importlib.util import find_spec
 from types import SimpleNamespace
 from unittest import TestCase, skipUnless
-from unittest.mock import Mock, call, patch
+from unittest.mock import MagicMock, Mock, call, patch
 
 from django.core.exceptions import EmptyResultSet
 from django.db import IntegrityError
@@ -151,15 +151,104 @@ class DamengBackendTests(TestCase):
             editor._drop_or_cancel_unique(model, [model._meta.get_field('name'), model._meta.get_field('owner')], 'DEMO_NAME_OWNER_UNIQ')
             self.assertIn('DROP CONSTRAINT "DEMO_NAME_OWNER_UNIQ"', editor.collected_sql[0].upper())
 
-    def test_cross_editor_rename_then_unique_change_uses_catalog_name(self):
-        from unittest.mock import patch
+    def _catalog_cursor(self, fetch_results):
+        cursor = MagicMock()
+        cursor.__enter__.return_value = cursor
+        cursor.fetchall.side_effect = fetch_results
+        return cursor
 
+    def _discriminator_expression(self):
+        return ' CASE WHEN ("NAME" IS NULL OR "OWNER" IS NULL) THEN "ID" ELSE NULL END '
+
+    def test_cross_editor_rename_then_unique_change_uses_catalog_name(self):
         model = self._nullable_unique_model(named=False)
         model._meta.db_table = 'PROBE_RENAMED'
+        cursor = self._catalog_cursor([
+            [('PROBE_DEMO_NAME_OWNER_OLD',)],
+            [(1, 'NAME'), (2, 'OWNER'), (-1, 'ID')],
+            [(3, self._discriminator_expression())],
+        ])
         with self.wrapper().schema_editor(collect_sql=True, atomic=False) as editor:
-            with patch.object(editor, '_find_unique_index_name', return_value='PROBE_DEMO_NAME_OWNER_OLD'):
+            editor.connection.connection = object()
+            with patch.object(editor.connection, 'cursor', return_value=cursor):
                 editor.alter_unique_together(model, model._meta.unique_together, set())
             self.assertIn('DROP INDEX "PROBE_DEMO_NAME_OWNER_OLD"', editor.collected_sql[0].upper())
+
+    def test_catalog_skips_plain_and_mismatched_function_indexes(self):
+        model = self._nullable_unique_model(named=False)
+        fields = [model._meta.get_field('name'), model._meta.get_field('owner')]
+        cursor = self._catalog_cursor([
+            [('PLAIN_IDX',), ('OTHER_EXPR_IDX',), ('DEMO_NAME_OWNER_UNIQ_OLD',)],
+            [(1, 'NAME'), (2, 'OWNER')],
+            [],
+            [(1, 'NAME'), (2, 'OWNER')],
+            [(3, 'CASE WHEN "NAME" IS NULL THEN "ID" ELSE NULL END')],
+            [(1, 'NAME'), (2, 'OWNER'), (-1, 'ID')],
+            [(3, self._discriminator_expression())],
+        ])
+        with self.wrapper().schema_editor(collect_sql=True, atomic=False) as editor:
+            editor.connection.connection = object()
+            with patch.object(editor.connection, 'cursor', return_value=cursor):
+                name = editor._find_unique_index_name(model, fields)
+        self.assertEqual(name, 'DEMO_NAME_OWNER_UNIQ_OLD')
+        statements = [c.args[0] for c in cursor.execute.call_args_list]
+        self.assertTrue(any(
+            "UNIQUENESS = 'UNIQUE'" in sql and "INDEX_TYPE = 'FUNCTION-BASED NORMAL'" in sql
+            for sql in statements
+        ))
+        self.assertTrue(any('USER_IND_EXPRESSIONS' in sql for sql in statements))
+
+    def test_catalog_lookup_does_not_mask_database_errors(self):
+        from django.db import DatabaseError
+
+        model = self._nullable_unique_model(named=False)
+        fields = [model._meta.get_field('name'), model._meta.get_field('owner')]
+        cursor = MagicMock()
+        cursor.__enter__.return_value = cursor
+        cursor.execute.side_effect = DatabaseError('connection timeout')
+        with self.wrapper().schema_editor(collect_sql=True, atomic=False) as editor:
+            editor.connection.connection = object()
+            with patch.object(editor.connection, 'cursor', return_value=cursor):
+                with self.assertRaisesRegex(DatabaseError, 'connection timeout'):
+                    editor._find_unique_index_name(model, fields)
+
+    def _shadow_model_with_probe_demo_column(self):
+        from django.db import models
+        from django.db.migrations.state import ModelState, ProjectState
+
+        state = ProjectState()
+        state.add_model(ModelState('probe', 'Shadow', [
+            ('id', models.IntegerField(primary_key=True)),
+            ('probe_demo', models.IntegerField()),
+            ('owner', models.IntegerField(null=True)),
+        ], options={
+            'db_table': 'OTHER',
+            'constraints': [
+                models.UniqueConstraint(fields=('probe_demo', 'owner'), name='shadow_uniq'),
+            ],
+        }))
+        return state.apps.get_model('probe', 'Shadow')
+
+    def test_rename_and_delete_only_touch_index_targeting_the_table(self):
+        model = self._nullable_unique_model(named=True)
+        shadow = self._shadow_model_with_probe_demo_column()
+        with self.wrapper().schema_editor(collect_sql=True, atomic=False) as editor:
+            editor.create_model(model)
+            editor.create_model(shadow)
+            editor.alter_db_table(model, 'PROBE_DEMO', 'PROBE_RENAMED')
+            renamed = [str(sql) for sql in editor.deferred_sql if 'PROBE_RENAMED' in str(sql).upper()]
+            self.assertEqual(len(renamed), 1)
+            self.assertIn('ON "PROBE_RENAMED" ("NAME", "OWNER"', renamed[0])
+            shadow_sql = next(str(sql) for sql in editor.deferred_sql if 'SHADOW_UNIQ' in str(sql).upper())
+            self.assertIn('ON "OTHER" ("PROBE_DEMO", "OWNER"', shadow_sql)
+            self.assertNotIn('PROBE_RENAMED', shadow_sql)
+        with self.wrapper().schema_editor(collect_sql=True, atomic=False) as editor:
+            editor.create_model(shadow)
+            editor.create_model(model)
+            editor.delete_model(model)
+            remaining = [str(sql) for sql in editor.deferred_sql]
+            self.assertTrue(any('SHADOW_UNIQ' in sql.upper() for sql in remaining))
+            self.assertFalse(any('ON "PROBE_DEMO" (' in sql.upper() for sql in remaining))
 
     def test_nullable_unique_survives_unrelated_column_drop(self):
         for named in (False, True):

@@ -167,6 +167,80 @@ class DamengWriteTests(TestCase):
             transaction.set_rollback(True)
 
 
+@skipUnless(os.environ.get('JMS_DM8_SCHEMA_TEST') == '1', 'Requires disposable DM8 schema')
+class DamengSchemaRenameTests(TestCase):
+    """Uses disposable tables in the configured schema; do not run on shared data."""
+
+    def _drop(self, *tables):
+        with connection.cursor() as cursor:
+            for table in tables:
+                try:
+                    cursor.execute(f'DROP TABLE "{table}"')
+                except Exception:
+                    connection.rollback()
+
+    def _function_indexes(self, table):
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT INDEX_NAME FROM USER_INDEXES WHERE TABLE_NAME = %s "
+                "AND INDEX_TYPE = 'FUNCTION-BASED NORMAL' AND UNIQUENESS = 'UNIQUE'",
+                [table],
+            )
+            return [row[0] for row in cursor.fetchall()]
+
+    @isolate_apps('jumpserver.tests')
+    def test_rename_then_drop_and_alter_nullable_unique(self):
+        class Old(models.Model):
+            id = models.IntegerField(primary_key=True)
+            name = models.CharField(max_length=32)
+            owner = models.IntegerField(null=True)
+
+            class Meta:
+                app_label = 'tests'
+                db_table = 'PRRENAME_OLD'
+                unique_together = {('name', 'owner')}
+
+        class Renamed(models.Model):
+            id = models.IntegerField(primary_key=True)
+            name = models.CharField(max_length=32)
+            owner = models.IntegerField(null=True)
+
+            class Meta:
+                app_label = 'tests'
+                db_table = 'PRRENAME_NEW'
+                unique_together = {('name', 'owner')}
+
+        self._drop('PRRENAME_NEW', 'PRRENAME_OLD')
+
+        def create_and_rename():
+            with connection.schema_editor() as editor:
+                editor.create_model(Old)
+            old_names = self._function_indexes('PRRENAME_OLD')
+            self.assertEqual(len(old_names), 1)
+            with connection.schema_editor() as editor:
+                editor.alter_db_table(Old, 'PRRENAME_OLD', 'PRRENAME_NEW')
+            self.assertEqual(self._function_indexes('PRRENAME_NEW'), old_names)
+            return old_names[0]
+
+        old_name = create_and_rename()
+        with connection.schema_editor() as editor:
+            editor.alter_unique_together(Renamed, Renamed._meta.unique_together, set())
+        self.assertEqual(self._function_indexes('PRRENAME_NEW'), [])
+        self.assertNotIn(old_name, self._function_indexes('PRRENAME_NEW'))
+
+        self._drop('PRRENAME_NEW')
+        create_and_rename()
+        old_field = Renamed._meta.get_field('name')
+        new_field = models.CharField(max_length=64)
+        new_field.set_attributes_from_name('name')
+        new_field.model = Renamed
+        with connection.schema_editor() as editor:
+            editor.alter_field(Renamed, old_field, new_field)
+        self.assertEqual(len(self._function_indexes('PRRENAME_NEW')), 1)
+
+        self._drop('PRRENAME_NEW')
+
+
 @skipUnless(os.environ.get('JMS_DM8_LOCK_TEST') == '1', 'Requires isolated DM8 fixture')
 class DamengLockTests(TestCase):
     def test_ordered_first_under_contention(self):

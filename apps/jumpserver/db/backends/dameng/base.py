@@ -32,6 +32,19 @@ class DatabaseValidation(DamengValidation):
         return errors
 
 
+def classify_missing_table(execute, sql, params, many, context):
+    # Before initial migrations, missing relations must be ProgrammingError.
+    # Keep this module-level so execute_wrappers does not hold the connection.
+    try:
+        return execute(sql, params, many, context)
+    except DatabaseError as exc:
+        cause = exc.__cause__
+        cause_args = getattr(cause, 'args', ())
+        if cause_args and getattr(cause_args[0], 'code', None) == -2106:
+            raise ProgrammingError(*exc.args) from cause
+        raise
+
+
 def escape_json_separator(value, expression, connection):
     # DM can return a literal unit separator inside JSON strings. Restore its
     # JSON escape before Django decodes the document; never decode twice.
@@ -115,7 +128,7 @@ class DatabaseWrapper(DamengDatabaseWrapper):
             settings_dict = {**settings_dict, **numeric}
         super().__init__(settings_dict, alias)
         # dmDjango constructs concrete ops/features instances in its initializer.
-        self.execute_wrappers.append(self.classify_missing_table)
+        self.execute_wrappers.append(classify_missing_table)
         self.validation = DatabaseValidation(self)
         self.ops = DatabaseOperations(self)
         self.introspection = DatabaseIntrospection(self)
@@ -140,18 +153,6 @@ class DatabaseWrapper(DamengDatabaseWrapper):
             self.ensure_connection()
             self.introspection._require_owner()
         return super().schema_editor(*args, **kwargs)
-
-    def classify_missing_table(self, execute, sql, params, many, context):
-        # Before initial migrations, missing relations must be ProgrammingError.
-        try:
-            return execute(sql, params, many, context)
-        except DatabaseError as exc:
-            cause = exc.__cause__
-            cause_args = getattr(cause, 'args', ())
-            if (isinstance(cause, self.Database.DatabaseError) and cause_args
-                    and getattr(cause_args[0], 'code', None) == -2106):
-                raise ProgrammingError(*exc.args) from cause
-            raise
 
     def get_new_connection(self, conn_params):
         from contextlib import closing

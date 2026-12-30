@@ -136,15 +136,16 @@ def init_oauth2_provider():
     except Exception as e:
         logging.error("Initialize OAuth2 Provider err: {}".format(e))
 
-def upgrade_db():
-    check_database_connection()
+def upgrade_db(check=True):
+    if check:
+        check_database_connection()
     collect_static()
     perform_db_migrate()
 
 
 def prepare():
     check_database_connection()
-    upgrade_db()
+    upgrade_db(check=False)
     expire_caches()
     download_ip_db()
     install_builtin_applets()
