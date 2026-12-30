@@ -123,7 +123,7 @@ class TerminalRegistrationSerializer(serializers.ModelSerializer):
         if request:
             instance.remote_addr = get_request_ip(request)
         sa = self.service_account.create(validated_data)
-        sa.system_roles.add_role_system_component()
+        sa.system_roles.add_role_for_terminal_type(instance.type)
         instance.user = sa
         instance.command_storage = CommandStorage.default().name
         instance.replay_storage = ReplayStorage.default().name

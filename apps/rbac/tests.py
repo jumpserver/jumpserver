@@ -61,6 +61,51 @@ class BuiltinRolePermissionTests(TestCase):
         self.assertNotIn('orgs.delete_organization', perms)
         self.assertIn('orgs.view_organization', perms)
 
+    def test_kael_component_has_minimal_whitelist_permissions(self):
+        permissions = Permission.objects.filter(
+            id__in=BuiltinRole.kael_component.default_perms
+        )
+        perms = set(Permission.to_perms(permissions))
+        self.assertEqual(perms, {
+            'terminal.view_terminalconfig',
+            'terminal.add_status',
+        })
+
+    def test_tinker_component_has_minimal_whitelist_permissions(self):
+        permissions = Permission.objects.filter(
+            id__in=BuiltinRole.tinker_component.default_perms
+        )
+        perms = set(Permission.to_perms(permissions))
+        self.assertEqual(perms, {
+            'terminal.view_terminalconfig',
+            'terminal.add_status',
+            'terminal.view_applet',
+            'users.view_user',
+            'authentication.add_superconnectiontoken',
+            'authentication.view_superconnectiontokensecret',
+        })
+
+    def test_add_role_for_terminal_type_assigns_least_privilege_role(self):
+        from users.models import User
+
+        BuiltinRole.sync_to_db()
+        for terminal_type, expected_role in (
+            ('kael', BuiltinRole.kael_component),
+            ('tinker', BuiltinRole.tinker_component),
+            ('koko', BuiltinRole.system_component),
+        ):
+            with self.subTest(terminal_type=terminal_type):
+                sa, _ = User.create_service_account(
+                    f'test-sa-{terminal_type}',
+                    f'test-sa-{terminal_type}@local.domain',
+                    '',
+                )
+                sa.system_roles.add_role_for_terminal_type(terminal_type)
+                self.assertEqual(
+                    {str(uid) for uid in sa.system_roles.values_list('id', flat=True)},
+                    {expected_role.id},
+                )
+
 
 class RoleCacheInvalidationSignalTests(SimpleTestCase):
     role_senders = (Role, SystemRole, OrgRole)
