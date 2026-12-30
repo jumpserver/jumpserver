@@ -1,3 +1,4 @@
+ansible-core==2.16.18
 asn1crypto==1.5.1
 boto3==1.42.93
 botocore==1.42.93
