@@ -119,7 +119,7 @@ class DatabaseSchemaEditor(DamengSchemaEditor):
         try:
             with self.connection.cursor() as cursor:
                 cursor.execute(
-                    'SELECT INDEX_NAME FROM USER_INDEXES WHERE TABLE_NAME = %s',
+                    "SELECT INDEX_NAME FROM USER_INDEXES WHERE TABLE_NAME = %s AND UNIQUENESS = 'UNIQUE'",
                     [table],
                 )
                 indexes = [row[0] for row in cursor.fetchall()]
@@ -147,9 +147,13 @@ class DatabaseSchemaEditor(DamengSchemaEditor):
             if str(pending) == expected:
                 del self.deferred_sql[i]
                 return
-        physical_name = self._find_unique_index_name(model, fields)
-        drop = self._delete_index_sql if self._uses_function_index(fields) else self._delete_unique_sql
-        self.execute(drop(model, physical_name or name or self._unique_name(model, fields)))
+        if self._uses_function_index(fields):
+            physical_name = self._find_unique_index_name(model, fields)
+            self.execute(self._delete_index_sql(
+                model, physical_name or name or self._unique_name(model, fields)
+            ))
+        else:
+            self.execute(self._delete_unique_sql(model, name or self._unique_name(model, fields)))
 
     def _delete_composed_index(self, model, fields, constraint_kwargs, sql):
         # The extra CASE key prevents Django's exact column-list lookup.

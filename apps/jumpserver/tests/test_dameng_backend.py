@@ -142,6 +142,15 @@ class DamengBackendTests(TestCase):
         self.assertNotIn('CREATE UNIQUE INDEX', ddl)
         self.assertIn('DROP TABLE "PROBE_RENAMED"', ddl)
 
+    def test_cross_editor_plain_unique_change_uses_constraint_name(self):
+        model = self._nullable_unique_model(named=False)
+        model._meta.db_table = 'PROBE_RENAMED'
+        with self.wrapper().schema_editor(collect_sql=True, atomic=False) as editor:
+            editor.alter_field(model, model._meta.get_field('owner'), model._meta.get_field('owner'))
+            editor._uses_function_index = lambda fields: False
+            editor._drop_or_cancel_unique(model, [model._meta.get_field('name'), model._meta.get_field('owner')], 'DEMO_NAME_OWNER_UNIQ')
+            self.assertIn('DROP CONSTRAINT "DEMO_NAME_OWNER_UNIQ"', editor.collected_sql[0].upper())
+
     def test_cross_editor_rename_then_unique_change_uses_catalog_name(self):
         from unittest.mock import patch
 
