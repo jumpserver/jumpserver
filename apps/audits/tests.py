@@ -470,14 +470,6 @@ class OperateLogActorAuditTests(SimpleTestCase):
         for model_name in ('RuntimeStore', 'RuntimeStoreRecord', 'AuditConversation', 'AuditMessage'):
             self.assertNotIn(model_name, MODELS_NEED_RECORD)
 
-    def test_long_service_account_name_fits_operate_log_user_field(self):
-        long_name = 'k' * 64
-        sa = MagicMock(is_authenticated=True, is_service_account=True, username=long_name, name=long_name)
-        sa.__str__.return_value = f'{long_name}({long_name})'
-        formatted = self.handler.format_operator_name(sa)
-        self.assertEqual(formatted, long_name)
-        self.assertLessEqual(len(formatted), 128)
-
     def test_serializer_and_filter_expose_actor_type(self):
         self.assertIn('actor_type', OperateLogSerializer.Meta.fields)
         self.assertIn('actor_type', OperateLogFilterSet.Meta.fields)
@@ -486,6 +478,28 @@ class OperateLogActorAuditTests(SimpleTestCase):
 
 
 class OperateLogActorFilterDBTests(TestCase):
+    def test_session_deletion_records_long_service_account_name(self) -> None:
+        from terminal.models import Session
+
+        name = 'k' * 64
+        request = APIRequestFactory().delete('/')
+        request.user = User(name=name, username=name, is_service_account=True)
+        with (
+            tmp_to_org(Organization.default()),
+            patch('audits.signal_handlers.operate_log.current_request', request),
+            patch('audits.handler.current_request', request),
+        ):
+            session = Session.objects.create(user='alice', asset='server')
+            session.has_replay = True
+            session.save(update_fields=['has_replay'])
+            logs = OperateLog.objects.filter(resource_id=str(session.pk))
+            self.assertFalse(logs.exists())
+            session.delete()
+            log = logs.get()
+            self.assertEqual(log.action, 'delete')
+            self.assertEqual(log.actor_type, ActorTypeChoices.service_account)
+            self.assertEqual(log.user, name)
+
     def test_filter_and_serialize_actor_type(self):
         org = Organization.default()
         with tmp_to_org(org):
