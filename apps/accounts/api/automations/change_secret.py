@@ -343,6 +343,9 @@ class ChangeSecretStatusViewSet(OrgBulkModelViewSet):
         account_ids = list(account_secret_task_status.account_ids)
         return Account.objects.filter(id__in=account_ids).select_related('asset')
 
+    def perform_destroy(self, instance: Account) -> None:
+        account_secret_task_status.clear(str(instance.id))
+
     def bulk_destroy(self, request, *args, **kwargs):
         account_ids = request.data.get('account_ids')
         if isinstance(account_ids, str):
