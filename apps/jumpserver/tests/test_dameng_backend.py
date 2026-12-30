@@ -161,16 +161,18 @@ class DamengBackendTests(TestCase):
         from django.db.migrations.state import ProjectState
 
         for nullable in (False, True):
-            migration = migrations.Migration('create_and_alter', 'probe')
-            migration.operations.extend([
-                migrations.CreateModel('Demo', [
-                    ('id', models.IntegerField(primary_key=True)),
-                    ('a', models.IntegerField()),
-                    ('b', models.IntegerField(null=nullable)),
-                    ('c', models.IntegerField()),
-                ], options={'unique_together': {('a', 'b'), ('a', 'c')}}),
-                migrations.AlterField('Demo', 'b', models.IntegerField(null=not nullable)),
-            ])
+            class CreateAndAlter(migrations.Migration):
+                operations = [
+                    migrations.CreateModel('Demo', [
+                        ('id', models.IntegerField(primary_key=True)),
+                        ('a', models.IntegerField()),
+                        ('b', models.IntegerField(null=nullable)),
+                        ('c', models.IntegerField()),
+                    ], options={'unique_together': {('a', 'b'), ('a', 'c')}}),
+                    migrations.AlterField('Demo', 'b', models.IntegerField(null=not nullable)),
+                ]
+
+            migration = CreateAndAlter('create_and_alter', 'probe')
             with self.subTest(nullable=nullable), self.wrapper().schema_editor(
                 collect_sql=True, atomic=False
             ) as editor:
