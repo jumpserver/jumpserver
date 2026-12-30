@@ -392,15 +392,54 @@ class SimpleMetadataWithFilters(SimpleMetadata):
         "version": _("Version"),
     }
 
+    # Search paths need the resource as well as the property. The related
+    # model's verbose_name alone would turn both asset__name and name into Name.
+    search_label_fallbacks = {
+        "account__name": _("Account name"),
+        "address": _("Address"),
+        "applet__display_name": _("Display name"),
+        "applet__name": _("Application name"),
+        "application__name": _("Application name"),
+        "asset__address": _("Asset address"),
+        "asset__name": _("Asset name"),
+        "assetpermission__name": _("Asset permission"),
+        "city": _("City"),
+        "comment": _("Comment"),
+        "creator__username": _("Username"),
+        "creator_display": _("Creator"),
+        "credential__key": _("Credential key"),
+        "credential__name": _("Credential name"),
+        "host__address": _("Host address"),
+        "host__name": _("Host name"),
+        "ip": "IP",
+        "node__value": _("Node name"),
+        "protocol_event": _("Event"),
+        "role": _("Role"),
+        "subject_name": _("User name"),
+        "subject_username": _("Username"),
+        "user__name": _("User name"),
+        "user__username": _("Username"),
+        "user_agent": _("User agent"),
+        "usergroup__name": _("User group name"),
+        "username": _("Username"),
+        "value": _("Value"),
+    }
+
+    @staticmethod
+    def supports_or(view: "APIView", *, keyword: bool = False) -> bool:
+        from .filters import SearchFilter
+
+        backends = getattr(view, "filter_backends", ())
+        if keyword and SearchFilter not in backends:
+            return False
+        return any(getattr(backend, "or_param", None) == "filter_or" for backend in backends)
+
     @classmethod
     def get_filters_metadata(
         cls, view: "APIView", serializer_fields: Mapping[str, Mapping[str, object]],
     ) -> OrderedDict[str, dict[str, object]]:
         filterset_class = cls.get_filterset_class(view)
-        supports_or = any(
-            getattr(backend, "or_param", None) == "filter_or"
-            for backend in getattr(view, "filter_backends", ())
-        )
+        supports_or = cls.supports_or(view)
         base_filters = (
             filterset_class.base_filters
             if filterset_class is not None
@@ -558,10 +597,21 @@ class SimpleMetadataWithFilters(SimpleMetadata):
         }
 
     @classmethod
-    def get_search_metadata(cls, view, serializer_fields):
+    def get_search_metadata(
+        cls, view: "APIView", serializer_fields: Mapping[str, Mapping[str, object]],
+    ) -> dict[str, object]:
         lookup_prefixes = {
             "^": "startswith",
         }
+        # Filters may expose a different API key for the same search path,
+        # e.g. asset_name filters asset__name. Reuse their explicit translation.
+        filterset = getattr(view, "filterset_class", None)
+        labels = {
+            field.field_name: field._label
+            for field in getattr(filterset, "base_filters", {}).values()
+            if getattr(field, "_label", None)
+        }
+        filter_labels = getattr(view, "filter_labels", {})
         fields = []
         for raw_field_name in cls.get_search_fields(view):
             if not isinstance(raw_field_name, str) or not raw_field_name:
@@ -573,15 +623,19 @@ class SimpleMetadataWithFilters(SimpleMetadata):
                 else raw_field_name
             )
             field_info = serializer_fields.get(field_name, {})
+            label = cls.get_metadata_field_label(field_name, field_info, None, None)
+            if str(label).casefold().replace(" ", "") == field_name.replace("_", "").casefold():
+                label = (
+                    labels.get(field_name) or cls.search_label_fallbacks.get(field_name)
+                    or cls.filter_label_fallbacks.get(field_name) or label
+                )
             fields.append({
                 "name": field_name,
-                "label": cls.get_metadata_field_label(
-                    field_name, field_info, None, None
-                ),
+                "label": force_str(filter_labels.get(field_name) or label),
                 "lookup": lookup_prefixes.get(prefix, "icontains"),
             })
 
-        return {
+        metadata: dict[str, object] = {
             "param": cls.search_param,
             "fields": fields,
             "operators": (
@@ -591,6 +645,9 @@ class SimpleMetadataWithFilters(SimpleMetadata):
                 "icontains_any" if fields else None
             ),
         }
+        if fields and cls.supports_or(view, keyword=True):
+            metadata["allow_or"] = True
+        return metadata
 
     @classmethod
     def get_configured_filter_operators(cls, view, field_name):

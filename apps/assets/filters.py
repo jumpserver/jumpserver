@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 #
+import json
 import re
 from ipaddress import IPv6Address
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import connection
 from django.db.models import Exists, OuterRef, Q, QuerySet, Value
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as drf_filters
@@ -61,6 +63,9 @@ class ExtraAddressFilter(drf_filters.CharFilter):
                 term = str(IPv6Address(term))
             except ValueError:
                 pass  # Partial IPv6 addresses are still useful search terms.
+        # SQLite stores JSONField keys as escaped text, including non-ASCII hostnames.
+        if connection.vendor == 'sqlite' and not term.isascii():
+            term = json.dumps(term.lower())[1:-1]
         # Only JSON keys are addresses. A type such as "domain" must not match every hostname.
         return Q(extra_addresses__iregex=rf'{re.escape(term)}[^"]*":')
 

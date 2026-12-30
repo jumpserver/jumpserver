@@ -127,6 +127,11 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
     def include_favorite(self) -> bool:
         return self.request_user_is_self() and self.request.query_params.get('include_favorite') == '1'
 
+    @property
+    def authorized_favorites_only(self) -> bool:
+        # Saved associations can outlive a grant. A linked search must use live grants.
+        return 'global_search' in self.request.query_params or super().authorized_favorites_only
+
     def get_paginated_response(self, data: list[dict[str, Any]]) -> Response:
         if self.include_favorite and data and 'id' in data[0]:
             # The page already determines which assets may be displayed.
@@ -160,7 +165,7 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
         'connectivity', 'connectivity__exact', 'connectivity__in',
         'connectivity!', 'connectivity__exact!', 'connectivity__in!',
         'name', 'address', 'comment', 'user_name', 'user_comment', 'node_id', 'include_favorite',
-        'q', 'search__icontains_any', 'search__icontains_all',
+        'q', 'search__icontains_any', 'search__icontains_all', 'global_search',
     } | {
         f'{field}__{lookup}' for field in ('name', 'address', 'comment')
         for lookup in ('icontains', 'icontains_any', 'icontains_all', 'startswith')
@@ -308,8 +313,9 @@ class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
             assets = util.get_assets() if tree_search else util.candidates
         else:
             util = self.query_asset_util
-            if view == 'authorization':
-                # The tree applies grants to each specific node membership.
+            if view == 'authorization' and 'global_search' not in request.query_params:
+                # Memberships enforce grants later. Linked searches also need an
+                # authorized asset queryset before matching personal fields.
                 assets = Asset.objects.order_by() if util.perm_ids else Asset.objects.none()
             else:
                 assets = util.get_list_assets(for_page=tree_search)
@@ -352,6 +358,9 @@ class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
                 raise JMSObjectDoesNotExist(object_name=_('PermNode'))
             __, assets = UserPermAssetUtil.get_node_list_assets(self.user, node_uuid)
             return assets
+        if 'global_search' in self.request.query_params:
+            # Keep the linked list scoped to live grants even for a superuser's ID lookup.
+            return self.query_asset_util.get_list_assets()
         asset_id = self.request.query_params.get('id')
         if not self._name_option and asset_id and self.user.is_superuser:
             asset_uuid = parse_uuid(asset_id)
