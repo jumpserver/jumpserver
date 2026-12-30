@@ -29,6 +29,42 @@ __all__ = [
 logger = get_logger(__file__)
 
 
+def check_team_identity(team: Workspace, user: User, job: JobTemplate | None, run_as: str, owner: User) -> None:
+    can_manage = has_workspace_perm(team, user, WorkspaceAction.manage)
+    if run_as == JobRunAs.system and (job is None or job.run_as != JobRunAs.system) and not can_manage:
+        raise ValidationError({'run_as': gettext('Only workspace owners can make jobs run as System')})
+    current_owner = job.effective_owner if job else None
+    if owner != current_owner and owner != user and not can_manage:
+        raise ValidationError({'owner': gettext('Only workspace owners can hand jobs to other members')})
+    if run_as == JobRunAs.owner and not has_workspace_perm(team, owner, WorkspaceAction.run):
+        raise ValidationError({'owner': gettext('The owner must be able to run jobs in the workspace')})
+
+
+def apply_draft_schedule(job: JobTemplate, user: User | None) -> None:
+    """Apply a locked job's schedule in the same transaction as its new revision."""
+    plan = job.draft_schedule
+    if not plan:
+        return
+    # A draft can be published by another editor, or restored from an older version.
+    if 'run_as' in plan:
+        team = job.team_workspace
+        owner = User.objects.filter(pk=plan['owner']).first()
+        if team is None or user is None or owner is None:
+            raise ValidationError({'owner': gettext('The job has no owner')})
+        check_team_identity(team, user, job, plan['run_as'], owner)
+        job.run_as, job.owner = plan['run_as'], owner
+    if not plan['is_periodic']:
+        job.schedule_paused_reason = ''
+    job.is_periodic = plan['is_periodic'] and not job.schedule_paused_reason
+    job.crontab, job.interval = plan['crontab'], plan['interval']
+    job.draft_schedule = None
+    JobTemplate.objects.filter(pk=job.pk).update(
+        is_periodic=job.is_periodic, crontab=job.crontab, interval=job.interval,
+        run_as=job.run_as, owner=job.owner_id, schedule_paused_reason=job.schedule_paused_reason,
+        draft_schedule=None,
+    )
+
+
 def get_schedule_block_reason(job: JobTemplate) -> str | None:
     """Why the next scheduled run must not start, or None."""
     workspace = job.workspace if job.workspace_id else None

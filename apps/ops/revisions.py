@@ -227,6 +227,9 @@ def inventory_definition(content: dict | None) -> dict:
 
 def job_template_content(job: Any, variables: Iterable[Any]) -> dict:
     content: dict[str, Any] = {f: getattr(job, f) for f in JOB_CONTENT_FIELDS}
+    # Migration 0015 also calls this with historical models that have no plan drafts.
+    if isinstance(job, JobTemplate) and job.is_revisioned:
+        content['schedule'] = job.draft_schedule or job.published_schedule
     if getattr(job, 'hooks', None):
         content['hooks'] = job.hooks
     if getattr(job, 'input_bindings', None):
@@ -288,6 +291,13 @@ def draft_content(resource: Any) -> tuple[dict, dict]:
     return job_template_content(resource, variables), {}
 
 
+def _latest_hash(resource: Any, latest: ResourceRevision) -> str:
+    # Existing published jobs already have a live plan. Do not mark them all dirty on upgrade.
+    if isinstance(resource, JobTemplate) and 'schedule' not in latest.content:
+        return content_hash({**latest.content, 'schedule': resource.published_schedule})
+    return latest.content_hash
+
+
 def has_unpublished_changes(resource: Any) -> bool:
     if isinstance(resource, Project) and resource.is_git:
         # Only syncs publish Git projects; the draft is the last sync.
@@ -299,7 +309,7 @@ def has_unpublished_changes(resource: Any) -> bool:
         content, _stats = draft_content(resource)
     except ValidationError:
         return True
-    return content_hash(content) != latest.content_hash
+    return content_hash(content) != _latest_hash(resource, latest)
 
 
 # ---------------------------------------------------------------- project files
@@ -406,7 +416,7 @@ def publish(resource: Any, user: 'User | None', changelog: str = '', *,
             content['manifest'] = manifest.metadata
             content['parameters'] = manifest.parameters
         digest = content_hash(content)
-        if latest is not None and latest.content_hash == digest:
+        if latest is not None and _latest_hash(locked, latest) == digest:
             return latest, False
         version = (revisions_of(locked).order_by('-version').values_list('version', flat=True).first() or 0) + 1
         if isinstance(locked, Project):
@@ -427,10 +437,20 @@ def publish(resource: Any, user: 'User | None', changelog: str = '', *,
         )
         # A queryset update: publishing is not an edit of the template (no new history version).
         model.objects.filter(pk=locked.pk).update(latest_revision=revision)
-        if isinstance(locked, JobTemplate) and locked.is_periodic:
-            from ops.job_schedule import validate_schedule
+        if isinstance(locked, JobTemplate):
+            from ops.job_schedule import apply_draft_schedule, validate_schedule
+            plan = locked.draft_schedule
+            timing_changed = plan and any(
+                plan[key] != locked.published_schedule[key] for key in ('is_periodic', 'crontab', 'interval')
+            )
             locked.latest_revision = revision
-            validate_schedule(locked)
+            apply_draft_schedule(locked, user)
+            if locked.is_periodic:
+                validate_schedule(locked)
+            if timing_changed or (latest is None and locked.is_periodic):
+                locked.set_period_schedule()
+            if plan:
+                resource.refresh_from_db()
     resource.latest_revision = revision
     return revision, True
 
@@ -509,6 +529,8 @@ def revert_draft(resource: Any, revision: ResourceRevision, user: 'User | None')
             resource.target_groups = targets.get('groups') or []
             resource.target_vars = targets.get('vars') or {}
             resource.target_group = content.get('target_group') or ''  # type: ignore[assignment]
+            plan = content.get('schedule')
+            resource.draft_schedule = plan if plan and plan != resource.published_schedule else None
             resource.save()
             resource.assets.set(Asset.objects.filter(pk__in=content.get('assets', [])))
             resource.nodes.set(Node.objects.filter(pk__in=content.get('nodes', [])))
@@ -610,7 +632,10 @@ def diff_revisions(resource: Any, from_version: str | None, to_version: str | No
         if revision is None:
             raise RevisionError({'revision': gettext('Revision {version} does not exist').format(version=version)})
         directory = revision.snapshot_dir if isinstance(resource, Project) else None
-        return str(revision.version), revision.content or {}, directory
+        content = revision.content or {}
+        if isinstance(resource, JobTemplate) and revision.pk == resource.latest_revision_id and 'schedule' not in content:
+            content = {**content, 'schedule': resource.published_schedule}
+        return str(revision.version), content, directory
 
     old_name, old, old_dir = side(from_version, 'latest' if resource.latest_revision else DRAFT)
     new_name, new, new_dir = side(to_version, DRAFT)

@@ -186,6 +186,9 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
         queryset = queryset.filter(scope).exclude(type=Types.upload_file).prefetch_related(
             'variable_set_links__variable_set', 'credential_links__credential',
         )
+        if self.action in ('update', 'partial_update', 'revert_draft'):
+            # A full draft save must not overwrite a concurrent pause or publication.
+            queryset = queryset.select_for_update()
         if self.action != 'retrieve':
             queryset = queryset.filter(instant=False)
         if self.action == 'list':

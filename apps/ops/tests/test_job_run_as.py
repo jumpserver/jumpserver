@@ -6,6 +6,7 @@ from django.test import override_settings
 from ops.const import JobRunAs, JobTrigger, Types
 from ops.job_execution import run_scheduled_job
 from ops.models import JobTemplate, JobExecution
+from ops.revisions import content_hash
 from ops.tests.test_workspace_scope import JOB_PERMS, WorkspaceScopeTestCase
 from users.models import User
 from workspaces.models import Workspace, WorkspaceMember
@@ -60,6 +61,7 @@ class JobRunIdentityAPITests(JobRunAsTestCase):
         self.assertEqual(self.client.post(url + 'pause-schedule/').status_code, 403)
         self.use(self.bob, self.team, JOB_PERMS)
         self.assertEqual(self.client.post(url + 'pause-schedule/').status_code, 204)
+        self.assertFalse(self.client.get(url).data['has_unpublished_changes'])
         job.refresh_from_db()
         self.assertTrue(job.schedule_paused_reason)
         self.assertFalse(job.is_periodic)
@@ -87,7 +89,7 @@ class JobRunIdentityAPITests(JobRunAsTestCase):
         response = self.client.get(self.url, {'scheduled': 'true'})
         self.assertEqual([row['id'] for row in response.data], [str(job.pk)])
         response = self.client.patch(f'{self.url}{job.id}/', {
-            'args': 'date', 'is_periodic': False, 'interval': None, 'publish_after_save': True,
+            'args': 'date', 'publish_after_save': True,
         }, format='json')
         self.assertEqual(response.status_code, 200, response.data)
         job.refresh_from_db()
@@ -182,14 +184,21 @@ class JobRunIdentityAPITests(JobRunAsTestCase):
         self.assertIn('Region', str(response.data))
         self.assertFalse(self.refresh(job).is_periodic)
 
-    def test_enabling_the_schedule_clears_the_pause_reason(self) -> None:
-        job = self.make_job(self.bob, self.team, owner=self.bob, schedule_paused_reason='old reason')
+    def test_publishing_a_new_interval_does_not_resume_a_paused_job(self) -> None:
+        job = self.make_job(self.bob, self.team, owner=self.bob, schedule_paused_reason='Paused', interval=6)
         self.use(self.bob, self.team, JOB_PERMS)
-        response = self.client.patch(
-            f'{self.url}{job.id}/', {'is_periodic': True, 'interval': 1}, format='json',
-        )
+        url = f'{self.url}{job.pk}/'
+        response = self.client.patch(url, {
+            'is_periodic': True, 'interval': 1, 'publish_after_save': True,
+        }, format='json')
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertEqual(self.refresh(job).schedule_paused_reason, '')
+        self.assertFalse(response.data['is_periodic'])
+        self.assertEqual(response.data['schedule_paused_reason'], 'Paused')
+        self.assertFalse(response.data['has_unpublished_changes'])
+        self.assertEqual(self.client.post(url + 'resume-schedule/').status_code, 204)
+        job.refresh_from_db()
+        self.assertTrue(job.is_periodic)
+        self.assertEqual(job.interval, 1)
 
 
 @override_settings(SECURITY_COMMAND_EXECUTION=True)
@@ -240,6 +249,28 @@ class ScheduledRunTests(JobRunAsTestCase):
         self.assertIn('System', execution.creator_display or '')
         self.assertEqual(execution.gather_static_variables()['jms_username'], '')
         self.start_execution.assert_called_once()
+
+    def test_only_an_owner_can_publish_a_change_to_system_execution(self) -> None:
+        job = self.make_scheduled_job(self.bob, self.team)
+        url = f'/api/v1/ops/job-templates/{job.pk}/'
+        self.use(self.alice, self.team, JOB_PERMS)
+        response = self.client.patch(url, {'run_as': 'system', 'args': 'date'}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['draft_schedule']['run_as'], 'system')
+
+        self.use(self.bob, self.team, JOB_PERMS)
+        response = self.client.post(url + 'publish/')
+        self.assertIn(response.status_code, (400, 403), response.data)
+        run_scheduled_job(job.pk)
+        first = self.last_execution(job)
+        self.assertEqual((first.creator, first.current_job.args), (self.bob, 'uptime'))
+
+        self.use(self.alice, self.team, JOB_PERMS)
+        response = self.client.post(url + 'publish/')
+        self.assertEqual(response.status_code, 201, response.data)
+        run_scheduled_job(job.pk)
+        second = job.executions.exclude(pk=first.pk).get()
+        self.assertEqual((second.creator, second.current_job.args), (None, 'date'))
 
     def test_legacy_jobs_run_as_their_creator(self) -> None:
         job = self.make_scheduled_job(self.carol, None, owner=None)
@@ -332,12 +363,19 @@ class JobSchedulePausedMsgTests(WorkspaceScopeTestCase):
 
 @override_settings(SECURITY_COMMAND_EXECUTION=True)
 class JobScheduleUpdateTests(WorkspaceScopeTestCase):
-    def test_patch_keeps_beat_in_sync_without_postponing_the_next_run(self) -> None:
-        job = self.make_job(self.bob, self.team, is_periodic=True, interval=1)
+    def test_only_publish_updates_beat_and_resets_the_cursor(self) -> None:
         self.use(self.bob, self.team, JOB_PERMS)
-        url = f'/api/v1/ops/job-templates/{job.pk}/'
+        jobs = '/api/v1/ops/job-templates/'
+        response = self.client.post(jobs, {
+            'name': 'hourly', 'type': 'adhoc', 'module': 'shell', 'args': 'uptime',
+            'assets': [str(self.web.pk)], 'runas': 'ops', 'is_periodic': True, 'interval': 1,
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['latest_revision']['version'], 1)
+        job = JobTemplate.objects.get(pk=response.data['id'])
+        url = f'{jobs}{job.pk}/'
         task = job.schedule
-        assert task is not None
+        assert task is not None and task.enabled
         baseline = task.last_run_at
         self.assertIsNotNone(baseline)
         response = self.client.patch(url, {'comment': 'updated'}, format='json')
@@ -347,9 +385,26 @@ class JobScheduleUpdateTests(WorkspaceScopeTestCase):
 
         for change in ({'interval': 2}, {'crontab': '15 6 * * *'}, {'interval': 3}):
             with self.subTest(change=change):
+                cursor = (task.interval, task.crontab, task.last_run_at)
                 response = self.client.patch(url, change, format='json')
                 self.assertEqual(response.status_code, 200, response.data)
+                draft = response.data['draft_schedule']
+                self.assertTrue(draft['is_periodic'])
+                self.assertEqual(draft['interval'], change.get('interval'))
+                self.assertEqual(draft['crontab'], change.get('crontab', ''))
+                self.assertTrue(response.data['has_unpublished_changes'])
+                row, = self.client.get(jobs, {'scheduled': 'true'}).data
+                self.assertEqual((row['interval'], row['crontab']), (job.interval, job.crontab))
+                task.refresh_from_db()
+                self.assertEqual((task.interval, task.crontab, task.last_run_at), cursor)
+
+                response = self.client.post(url + 'publish/', {}, format='json')
+                self.assertEqual(response.status_code, 201, response.data)
                 job.refresh_from_db()
+                assert job.latest_revision is not None
+                self.assertEqual(job.latest_revision.content['schedule']['interval'], draft['interval'])
+                self.assertEqual(job.latest_revision.content['schedule']['crontab'], draft['crontab'])
+                self.assertIsNone(self.client.get(url).data['draft_schedule'])
                 self.assertTrue(job.is_periodic)
                 self.assertEqual(job.interval, change.get('interval'))
                 self.assertEqual(job.crontab, change.get('crontab', ''))
@@ -363,3 +418,80 @@ class JobScheduleUpdateTests(WorkspaceScopeTestCase):
                     self.assertIsNone(task.crontab)
                     assert task.interval is not None
                     self.assertEqual(task.interval.every, job.interval * 3600)
+
+    def test_enabling_disabling_and_restoring_a_schedule_are_draft_changes(self) -> None:
+        job = self.make_job(self.bob, self.team)
+        self.use(self.bob, self.team, JOB_PERMS)
+        url = f'/api/v1/ops/job-templates/{job.pk}/'
+        response = self.client.patch(url, {'is_periodic': True, 'interval': 1}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertFalse(response.data['is_periodic'])
+        self.assertIsNone(job.schedule)
+        self.assertEqual([field['field'] for field in self.client.get(url + 'diff/').data['fields']], ['schedule'])
+
+        response = self.client.patch(url, {'interval': 6}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['draft_schedule']['interval'], 6)
+        response = self.client.patch(url, {'args': 'date', 'publish_after_save': True}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(response.data['is_periodic'])
+        self.assertEqual(response.data['interval'], 6)
+        self.assertFalse(response.data['has_unpublished_changes'])
+        task = job.schedule
+        assert task is not None and task.enabled
+
+        response = self.client.patch(url, {'is_periodic': False}, format='json')
+        self.assertTrue(response.data['is_periodic'])
+        self.assertFalse(response.data['draft_schedule']['is_periodic'])
+        task.refresh_from_db()
+        self.assertTrue(task.enabled)
+        self.assertEqual(self.client.post(url + 'publish/').status_code, 201)
+        task.refresh_from_db()
+        self.assertFalse(task.enabled)
+
+        self.assertEqual(self.client.post(url + 'revert-draft/', {'version': 2}, format='json').status_code, 200)
+        data = self.client.get(url).data
+        self.assertEqual(data['draft_schedule']['interval'], 6)
+        self.assertFalse(data['is_periodic'])
+        self.assertEqual(self.client.post(url + 'revert-draft/').status_code, 200)
+        self.assertFalse(self.client.get(url).data['has_unpublished_changes'])
+        task.refresh_from_db()
+        self.assertFalse(task.enabled)
+
+    def test_failed_publish_keeps_the_live_plan_and_draft(self) -> None:
+        job = self.make_job(self.bob, self.team, is_periodic=True, interval=6)
+        self.use(self.bob, self.team, JOB_PERMS)
+        url = f'/api/v1/ops/job-templates/{job.pk}/'
+        response = self.client.patch(url, {'interval': 2}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        task = job.schedule
+        assert task is not None
+        before = (task.interval, task.last_run_at)
+        with patch('ops.job_schedule.get_schedule_block_reason', return_value='Workspace disabled'):
+            self.assertEqual(self.client.post(url + 'publish/').status_code, 400)
+        task.refresh_from_db()
+        self.assertEqual((task.interval, task.last_run_at), before)
+        data = self.client.get(url).data
+        self.assertEqual(data['latest_revision']['version'], 1)
+        self.assertEqual(data['interval'], 6)
+        self.assertEqual(data['draft_schedule']['interval'], 2)
+
+    def test_old_revision_without_schedule_matches_the_live_plan(self) -> None:
+        job = self.make_job(self.bob, self.team, is_periodic=True, interval=6)
+        self.use(self.bob, self.team, JOB_PERMS)
+        url = f'/api/v1/ops/job-templates/{job.pk}/'
+        revision = job.latest_revision
+        assert revision is not None
+        revision.content.pop('schedule')
+        revision.content_hash = content_hash(revision.content)
+        revision.save(update_fields=['content', 'content_hash'])
+
+        self.assertFalse(self.client.get(url).data['has_unpublished_changes'])
+        self.assertEqual(self.client.get(url + 'diff/').data['fields'], [])
+        self.assertEqual(self.client.post(url + 'publish/').status_code, 200)
+        response = self.client.patch(url, {'interval': 2}, format='json')
+        self.assertTrue(response.data['has_unpublished_changes'])
+        self.assertEqual(self.client.post(url + 'revert-draft/').status_code, 200)
+        data = self.client.get(url).data
+        self.assertEqual(data['interval'], 6)
+        self.assertIsNone(data['draft_schedule'])

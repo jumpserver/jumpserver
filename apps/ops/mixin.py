@@ -2,6 +2,7 @@
 #
 import abc
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from celery.schedules import ParseException, crontab
 from django.db import models
@@ -94,10 +95,10 @@ class PeriodTaskModelMixin(models.Model):
     def execute(self, *args, **kwargs):
         self.date_last_run = timezone.now()
 
-    def save(self, *args, **kwargs):
-        instance = super().save(**kwargs)
-        self.set_period_schedule()
-        return instance
+    def save(self, *args: Any, sync_schedule: bool = True, **kwargs: Any) -> None:
+        super().save(**kwargs)
+        if sync_schedule:
+            self.set_period_schedule()
 
     def delete(self, using=None, keep_parents=False):
         name = self.get_register_task()[0]

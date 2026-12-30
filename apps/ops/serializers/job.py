@@ -12,6 +12,7 @@ from assets.models import Asset, Node
 from common.serializers import WritableNestedModelSerializer
 from common.serializers.fields import LabeledChoiceField, ReadableHiddenField, ObjectRelatedField
 from ops.job_hooks import ACTIONS, JobEvent
+from ops.job_schedule import check_team_identity
 from ops.mixin import PeriodTaskSerializerMixin
 from ops.const import FieldType, JobHostStatus, JobRetryScope, JobRunAs, JobStatus, JobTrigger, Types
 from ops.credentials import (
@@ -190,6 +191,10 @@ class JobTemplateSerializer(
         # The editor omits hooks on PUT. Only an explicit empty list should clear them.
         if 'hooks' not in data:
             attrs.pop('hooks', None)
+        if self.instance is not None:
+            for field in ('run_as', 'owner'):
+                if field not in data:
+                    attrs.pop(field, None)
         if inventory_only:
             attrs['account_mode'] = 'inventory'
         return attrs
@@ -271,17 +276,30 @@ class JobTemplateSerializer(
             attrs['owner'] = instance.effective_owner if instance else user
             return
 
-        can_manage = has_workspace_perm(team, user, WorkspaceAction.manage)
-        if run_as == JobRunAs.system and (instance is None or instance.run_as != JobRunAs.system):
-            if not can_manage:
-                raise serializers.ValidationError({'run_as': _('Only workspace owners can make jobs run as System')})
         current_owner = instance.effective_owner if instance else None
         owner = attrs.get('owner') or current_owner or user
-        if owner != current_owner and owner != user and not can_manage:
-            raise serializers.ValidationError({'owner': _('Only workspace owners can hand jobs to other members')})
-        if run_as == JobRunAs.owner and not has_workspace_perm(team, owner, WorkspaceAction.run):
-            raise serializers.ValidationError({'owner': _('The owner must be able to run jobs in the workspace')})
-        attrs['owner'] = owner
+        check_team_identity(team, user, instance, run_as, owner)
+        if instance is None or 'owner' in attrs:
+            attrs['owner'] = owner
+
+    @staticmethod
+    def stage_schedule(job: JobTemplate, attrs: dict) -> None:
+        live = job.published_schedule
+        draft = job.draft_schedule or live
+        enabled = attrs.pop('is_periodic', draft['is_periodic'])
+        plan = {
+            'is_periodic': enabled,
+            'crontab': attrs.pop('crontab', draft['crontab']),
+            'interval': attrs.pop('interval', draft['interval']),
+        }
+        if enabled or live['is_periodic'] or draft['is_periodic']:
+            owner = attrs.pop('owner', None)
+            run_as = attrs.pop('run_as', draft.get('run_as', job.run_as))
+            if enabled and job.team_workspace:
+                owner_id = job.owner_id or job.creator_id
+                fallback = draft.get('owner', str(owner_id) if owner_id else None)
+                plan.update(run_as=run_as, owner=str(owner.pk) if owner else fallback)
+        attrs['draft_schedule'] = plan if plan != live else None
 
     def validate_entry(self, attrs: dict) -> None:
         """Validate the selected file against the same revision used for execution."""
@@ -486,7 +504,11 @@ class JobTemplateSerializer(
             mapping = attrs.get('input_bindings', instance.input_bindings if instance else {})
             targets = source if inventory else self.merged_targets(attrs, instance)
             available = input_values(variable_sets, targets.get('vars') or {})
-            periodic = attrs.get('is_periodic', instance.is_periodic if instance else False)
+            current = (instance.draft_schedule or instance.published_schedule) if instance else {}
+            periodic = attrs.get('is_periodic', current.get('is_periodic', False))
+            if instance and instance.schedule_paused_reason:
+                # A paused schedule validates its published inputs on resume.
+                periodic = False
             validate_mapping(mapping, definitions, credentials, available, periodic)
         except BindingError as e:
             detail = e.args[0] if e.args else str(e)
@@ -517,7 +539,8 @@ class JobTemplateSerializer(
         return instance
 
     def update(self, instance: JobTemplate, validated_data: dict) -> JobTemplate:
-        enabling = not instance.is_periodic and validated_data.get('is_periodic')
+        if instance.is_revisioned:
+            self.stage_schedule(instance, validated_data)
         publish_after_save = validated_data.pop('publish_after_save', False)
         variable_sets = validated_data.pop('variable_sets', None)
         credentials = validated_data.pop('credentials', None)
@@ -526,13 +549,9 @@ class JobTemplateSerializer(
             validated_data['inventory_revision'] = None
         instance = super().update(instance, validated_data)
         set_template_bindings(instance, variable_sets, credentials)
-        published = False
         if publish_after_save:
             from ops.revisions import publish
-            _, published = publish(instance, self.get_workspace_user(), '')
-        if enabling and not published:
-            from ops.job_schedule import validate_schedule
-            validate_schedule(instance)
+            publish(instance, self.get_workspace_user(), '')
         return instance
 
     def to_representation(self, instance):
@@ -625,6 +644,16 @@ class JobTemplateSerializer(
         return list(provided.values())
 
     def validate(self, attrs: dict) -> dict:
+        # A partial edit of the interval or Cron expression continues the pending plan.
+        instance = self.instance
+        if isinstance(instance, JobTemplate) and self.partial and {'interval', 'crontab'}.intersection(attrs):
+            current = instance.draft_schedule or instance.published_schedule
+            attrs.setdefault('is_periodic', current['is_periodic'])
+            if attrs['is_periodic'] and not (attrs.get('interval') or attrs.get('crontab')):
+                attrs.setdefault('interval', current['interval'])
+                attrs.setdefault('crontab', current['crontab'])
+                if not (attrs['interval'] or attrs['crontab']):
+                    raise serializers.ValidationError({'is_periodic': _('Require interval or crontab setting')})
         attrs = super().validate(attrs)
         if attrs.get('hooks', getattr(self.instance, 'hooks', [])) and (
                 attrs.get('instant', getattr(self.instance, 'instant', False)) or
@@ -632,9 +661,8 @@ class JobTemplateSerializer(
             raise serializers.ValidationError({'hooks': _('Invalid job type')})
         if self.instance is None:
             attrs.pop('publish_after_save', None)  # Creation already publishes v1.
-        elif getattr(self.instance, 'schedule_paused_reason', '') and not attrs.get('is_periodic'):
-            # Editing a paused job must preserve its schedule until it is resumed.
-            attrs.update(crontab=self.instance.crontab, interval=self.instance.interval)
+        elif isinstance(instance, JobTemplate) and instance.is_revisioned and self.is_quick_run(attrs):
+            raise serializers.ValidationError({'type': _('Invalid job type')})
         self.validate_targets_source(attrs)
         self.validate_target_group_of(attrs)
         self.validate_workspace_playbook(attrs)
@@ -654,7 +682,6 @@ class JobTemplateSerializer(
         if options.get('prompt_target_group') and attrs.get('target_group', getattr(self.instance, 'target_group', '')):
             raise serializers.ValidationError({'target_group': _('Invalid targets')})
         if attrs.get('is_periodic') is True:
-            attrs['schedule_paused_reason'] = ''
             attrs['periodic_variable'] = self.get_periodic_variable(attrs.get('variable', []))
         return attrs
 
@@ -663,7 +690,7 @@ class JobTemplateSerializer(
         read_only_fields = [
             "id", "is_favorite", "last_used", "last_status", "date_last_run", "date_created", "periodic_display", "next_run",
             "date_updated", "average_time_cost", "created_by", "material", "schedule_paused_reason",
-            "latest_revision", "has_unpublished_changes",
+            "latest_revision", "has_unpublished_changes", "draft_schedule",
         ]
         fields_m2m = ['variable']
         fields = read_only_fields + [

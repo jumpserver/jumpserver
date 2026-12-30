@@ -309,6 +309,8 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     schedule_paused_reason = models.CharField(
         max_length=512, default='', blank=True, verbose_name=_('Schedule paused reason'),
     )
+    # An override only. The existing schedule fields always describe the live task.
+    draft_schedule = models.JSONField(null=True, editable=False)
     # Default Ansible run options (see ops.run_options); runs may override them.
     run_options = models.JSONField(default=dict, blank=True, verbose_name=_('Run options'))
     # Project entry override. Empty follows the project's versioned default.
@@ -354,10 +356,26 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     def __str__(self):
         return self.name
 
-    def save(self, *args, **kwargs):
+    def save(self, *args: Any, **kwargs: Any) -> None:
         if getattr(self, '_revision_view', False):
             raise RuntimeError('A job template built from a revision cannot be saved')
-        return super().save(*args, **kwargs)
+        # Publishing syncs Beat explicitly. Only pause/resume bypass publication.
+        kwargs['sync_schedule'] = not self.is_revisioned or 'is_periodic' in (kwargs.get('update_fields') or ())
+        super().save(*args, **kwargs)
+
+    @property
+    def published_schedule(self) -> dict:
+        # Pausing is an operational state, not a change to the published version.
+        enabled = self.is_periodic or bool(self.schedule_paused_reason)
+        cron = self.crontab if enabled else ''
+        schedule = {
+            'is_periodic': enabled, 'crontab': cron,
+            'interval': self.interval if enabled and not cron else None,
+        }
+        if enabled and self.team_workspace:
+            owner_id = self.owner_id or self.creator_id
+            schedule.update(run_as=self.run_as, owner=str(owner_id) if owner_id else None)
+        return schedule
 
     @property
     def is_quick_command(self) -> bool:
