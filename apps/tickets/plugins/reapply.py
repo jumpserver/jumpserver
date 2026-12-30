@@ -3,6 +3,7 @@ from django.utils.translation import gettext
 from copy import deepcopy
 
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from orgs.utils import tmp_to_org, tmp_to_root_org
@@ -10,6 +11,7 @@ from tickets.models import Ticket
 from tickets.plugins import get_ticket_plugin
 from tickets.workflow.approvers import available_users
 from .actions import TicketAction
+from .base import TicketPlugin
 
 
 def can_reapply(ticket, user, memberships=None):
@@ -57,8 +59,8 @@ class Reapply(TicketAction):
         })
 
 
-def prefill_request(plugin, original, request, org_id):
-    serializer = plugin.get_request_serializer(context={'request': request, 'org_id': org_id})
+def prefill_request(plugin: TicketPlugin, original: dict, request: Request, org_id: str) -> dict:
+    serializer = plugin.get_request_serializer(data=original, context={'request': request, 'org_id': org_id})
     data = {name: deepcopy(original[name]) for name, field in serializer.fields.items()
             if name in original and not field.read_only and name != 'files'}
     resources, warnings = {}, []
