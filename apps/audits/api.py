@@ -5,13 +5,16 @@ from os.path import basename
 from datetime import datetime, timezone as datetime_timezone
 
 from django.conf import settings
-from django.db import models, transaction
+from django.db import IntegrityError, models, transaction
+from django.db.models.signals import post_save
 from django.db.models import F, Value, CharField, Q, BooleanField, Case, DateTimeField, When
 from django.db.models.functions import Cast
 from django.http import HttpResponse, FileResponse, Http404, JsonResponse
 from django.utils.translation import gettext
 from django.utils.encoding import escape_uri_path
 from django_celery_beat.models import PeriodicTask
+from drf_spectacular.utils import extend_schema
+from rest_framework.request import Request
 from rest_framework import generics
 from rest_framework import status
 from rest_framework import viewsets
@@ -58,7 +61,7 @@ from .reporting import (
     JobLogAuditReportExporter,
 )
 from .serializers import (
-    FTPLogSerializer, UserLoginLogSerializer, JobLogSerializer,
+    FTPLogSerializer, FTPLogBatchSerializer, UserLoginLogSerializer, JobLogSerializer,
     OperateLogSerializer, OperateLogActionDetailSerializer,
     PasswordChangeLogSerializer, ActivityUnionLogSerializer,
     FileSerializer, UserSessionSerializer, JobsAuditSerializer,
@@ -163,6 +166,7 @@ class FTPLogViewSet(ReportExportMixin, OrgModelViewSet):
     http_method_names = ['post', 'get', 'head', 'options', 'patch']
     rbac_perms = {
         'download': 'audits.view_ftplog',
+        'batch': 'audits.add_ftplog',
     }
 
     @classmethod
@@ -184,6 +188,46 @@ class FTPLogViewSet(ReportExportMixin, OrgModelViewSet):
                 rows = [args[0]]
             context['ftp_sources'] = ftp_log_sources(rows)
         return super().get_serializer(*args, **kwargs)
+
+    @extend_schema(responses={204: None})
+    @action(methods=[POST], detail=False, permission_classes=[IsServiceAccount, RBACPermission],
+            serializer_class=FTPLogBatchSerializer)
+    @transaction.atomic
+    def batch(self, request: Request) -> Response:
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        rows = serializer.validated_data['logs']
+        ids = [row['id'] for row in rows]
+        if len(set(ids)) != len(ids):
+            raise ValidationError({'logs': 'Duplicate FTP log ID'})
+        existing = FTPLog.objects.in_bulk(ids)
+        pending = []
+        dates = {}
+        for row in rows:
+            if not current_org.is_root():
+                row['org_id'] = current_org.id
+            elif not row.get('org_id'):
+                raise ValidationError({'logs': 'FTP log organization is required'})
+            previous = existing.get(row['id'])
+            if previous is not None:
+                if any(getattr(previous, key) != value for key, value in row.items()):
+                    raise ValidationError({'logs': 'Conflicting FTP log ID'})
+                continue
+            dates[row['id']] = row['date_start']
+            pending.append(FTPLog(**row))
+        if pending:
+            try:
+                FTPLog.objects.bulk_create(pending)
+            except IntegrityError as exc:
+                # A concurrent insert or another organization's ID is not visible in the initial lookup.
+                raise ValidationError({'logs': 'Conflicting FTP log ID'}) from exc
+            # auto_now_add would move delayed reports to a different storage day.
+            for log in pending:
+                log.date_start = dates[log.pk]
+            FTPLog.objects.bulk_update(pending, ['date_start'])
+            for log in pending:
+                post_save.send(sender=FTPLog, instance=log, created=True)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     def get_storage(self):
         return FTPFileStorageHandler(self.get_object())
