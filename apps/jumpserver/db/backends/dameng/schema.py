@@ -59,7 +59,7 @@ class DatabaseSchemaEditor(DamengSchemaEditor):
             for fields, name in self._unique_sets(model):
                 if field in fields or not self._uses_function_index(fields):
                     continue
-                self._drop_function_index(model, fields, name)
+                self._drop_or_cancel_unique(model, fields, name)
                 restore.append(self._create_unique_sql(model, fields, name))
             return super().remove_field(model, field)
         finally:
@@ -77,19 +77,23 @@ class DatabaseSchemaEditor(DamengSchemaEditor):
         for constraint in model._meta.total_unique_constraints:
             yield [model._meta.get_field(n) for n in constraint.fields], constraint.name
 
-    def _drop_function_index(self, model, fields, name):
-        # A preceding CreateModel in the same migration may still be pending.
-        sql = self._create_unique_sql(model, fields, name)
-        if sql in self.deferred_sql:
-            self.deferred_sql.remove(sql)
-        else:
-            self.execute(self._delete_index_sql(model, name or self._unique_name(model, fields)))
+    def _drop_or_cancel_unique(self, model, fields, name):
+        # CreateModel defers unique_together as a Django Statement, whereas
+        # our function indexes are strings. Match the entire rendered DDL so
+        # we cancel only this table, constraint name and ordered column list.
+        expected = str(self._create_unique_sql(model, fields, name))
+        for i, pending in enumerate(self.deferred_sql):
+            if str(pending) == expected:
+                del self.deferred_sql[i]
+                return
+        drop = self._delete_index_sql if self._uses_function_index(fields) else self._delete_unique_sql
+        self.execute(drop(model, name or self._unique_name(model, fields)))
 
     def _delete_composed_index(self, model, fields, constraint_kwargs, sql):
         # The extra CASE key prevents Django's exact column-list lookup.
         columns = [model._meta.get_field(n) for n in fields]
         if constraint_kwargs.get('unique') and self._uses_function_index(columns):
-            return self._drop_function_index(model, columns, None)
+            return self._drop_or_cancel_unique(model, columns, None)
         return super()._delete_composed_index(model, fields, constraint_kwargs, sql)
 
     def alter_field(self, model, old_field, new_field, strict=False):
@@ -117,12 +121,9 @@ class DatabaseSchemaEditor(DamengSchemaEditor):
                 if not old_field.primary_key and old_field not in fields:
                     continue
                 updated = [new_field if f == old_field else f for f in fields]
-                if self._uses_function_index(fields):
-                    self._drop_function_index(model, fields, name)
-                elif self._uses_function_index(updated):
-                    self.execute(self._delete_unique_sql(model, name or self._unique_name(model, fields)))
-                else:
+                if not (self._uses_function_index(fields) or self._uses_function_index(updated)):
                     continue
+                self._drop_or_cancel_unique(model, fields, name)
                 rebuild.append((fields, updated, name))
             result = super().alter_field(model, old_field, new_field, strict=strict)
         except Exception:
@@ -171,5 +172,5 @@ class DatabaseSchemaEditor(DamengSchemaEditor):
         if isinstance(constraint, UniqueConstraint) and not constraint.condition and constraint.fields:
             fields = [model._meta.get_field(n) for n in constraint.fields]
             if self._uses_function_index(fields):
-                return self._drop_function_index(model, fields, constraint.name)
+                return self._drop_or_cancel_unique(model, fields, constraint.name)
         return super().remove_constraint(model, constraint)

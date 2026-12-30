@@ -156,6 +156,33 @@ class DamengBackendTests(TestCase):
                 self.assertNotIn('CREATE UNIQUE INDEX', ddl)
                 self.assertEqual(ddl.count('DROP INDEX'), int(not pending))
 
+    def test_create_and_alter_nullable_unique_in_one_migration(self):
+        from django.db import migrations, models
+        from django.db.migrations.state import ProjectState
+
+        for nullable in (False, True):
+            migration = migrations.Migration('create_and_alter', 'probe')
+            migration.operations = [
+                migrations.CreateModel('Demo', [
+                    ('id', models.IntegerField(primary_key=True)),
+                    ('a', models.IntegerField()),
+                    ('b', models.IntegerField(null=nullable)),
+                    ('c', models.IntegerField()),
+                ], options={'unique_together': {('a', 'b'), ('a', 'c')}}),
+                migrations.AlterField('Demo', 'b', models.IntegerField(null=not nullable)),
+            ]
+            with self.subTest(nullable=nullable), self.wrapper().schema_editor(
+                collect_sql=True, atomic=False
+            ) as editor:
+                migration.apply(ProjectState(), editor)
+            ddl = '\n'.join(editor.collected_sql).upper()
+            self.assertNotIn('DROP CONSTRAINT', ddl)
+            self.assertNotIn('DROP INDEX', ddl)
+            self.assertEqual(ddl.count('UNIQUE ("A", "C")'), 1)
+            self.assertEqual(ddl.count('UNIQUE ("A", "B")'), int(nullable))
+            self.assertEqual(ddl.count('CREATE UNIQUE INDEX'), int(not nullable))
+            self.assertEqual(ddl.count('CASE WHEN'), int(not nullable))
+
     def test_nullable_unique_rebuild_uses_new_column(self):
         from django.db import models
 
