@@ -88,8 +88,6 @@ tinker_component_perms = (
     ('terminal', 'terminal', 'view', 'terminalconfig'),
     ('terminal', 'status', 'add', 'status'),
     ('terminal', 'applet', 'view', 'applet'),
-    ('users', 'user', 'view', 'user'),
-    ('authentication', 'superconnectiontoken', 'add', 'superconnectiontoken'),
     ('authentication', 'superconnectiontoken', 'view', 'superconnectiontokensecret'),
 )
 

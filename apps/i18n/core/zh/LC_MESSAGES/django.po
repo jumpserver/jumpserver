@@ -23814,3 +23814,12 @@ msgstr "共同授权应用 ID"
 #: accounts/filters.py:207
 msgid "Only accounts authorized by every listed application."
 msgstr "仅查所有指定应用均已授权的账号。"
+
+msgid "Actor type"
+msgstr "操作者类型"
+
+msgid "Service account"
+msgstr "服务账号"
+
+msgid "Service accounts are not allowed to log in"
+msgstr "服务账号不允许登录"

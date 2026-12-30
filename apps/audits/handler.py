@@ -165,6 +165,16 @@ class OperatorLogHandler(metaclass=Singleton):
 
         return current_id or Organization.DEFAULT_ID
 
+    @staticmethod
+    def format_operator_name(user) -> str:
+        # OperateLog.user is CharField(128). Components register with name == username,
+        # so using username avoids overflowing 128 chars on 64-char component names.
+        if getattr(user, 'is_service_account', False) is True:
+            username = getattr(user, 'username', None)
+            if isinstance(username, str) and username:
+                return username[:128]
+        return str(user)[:128]
+
     def create_or_update_operate_log(
             self, action, resource_type, resource=None, resource_display=None,
             force=False, log_id=None, before=None, after=None,
@@ -198,7 +208,8 @@ class OperatorLogHandler(metaclass=Singleton):
         if org_id is None:
             org_id = self.get_org_id(user, object_name)
         data = {
-            'id': log_id, "user": str(user), 'actor_type': actor_type,
+            'id': log_id, "user": self.format_operator_name(user),
+            'actor_type': actor_type,
             'action': action,
             'resource_type': str(resource_type), 'org_id': org_id,
             'resource_id': resource_id, 'resource': resource_display,

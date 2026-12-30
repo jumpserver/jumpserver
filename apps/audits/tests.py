@@ -13,7 +13,9 @@ from audits.api import TicketAuditViewSet
 from audits.backends.db import OperateLogStore
 from audits.backends.es import OperateLogStore as ESOperateLogStore
 from audits.const import ActorTypeChoices
-from audits.filters import JobLogFilterSet, OperateLogFilterSet
+from audits.filters import (
+    FTPLogFilterSet, JobLogFilterSet, OperateLogFilterSet, PasswordChangeLogFilterSet,
+)
 from audits.handler import OperatorLogHandler
 from audits.models import JobLog, OperateLog
 from audits.serializers import (
@@ -21,6 +23,7 @@ from audits.serializers import (
     OperateLogSerializer, OperateLogSyslogSerializer,
 )
 from audits.signal_handlers.operate_log import (
+    MODELS_NEED_RECORD, on_django_start_set_operate_log_monitor_models,
     on_m2m_changed, signal_of_operate_log_whether_continue,
 )
 from audits.tasks import batch_delete, clean_celery_tasks_period, delete_expired_commands_by_day
@@ -415,9 +418,71 @@ class OperateLogActorAuditTests(SimpleTestCase):
         should_continue.assert_called_once_with(instance._meta.model, instance, False)
         mock_to_dict.assert_not_called()
 
+    def test_es_get_query_body_handles_actor_type_mappings_and_history(self):
+        def make_store(props):
+            store = object.__new__(ESOperateLogStore)
+            store.index = 'jumpserver_operate_log'
+            store.keyword_fields = {'id', 'user', 'actor_type', 'action', 'resource_type', 'org_id'}
+            store.exact_fields = set(store.keyword_fields)
+            store.match_fields = set(store.keyword_fields) | {'resource', 'remote_addr'}
+            store.fuzzy_fields = set()
+            store.es = MagicMock()
+            store.es.indices.get_mapping.return_value = {
+                store.index: {'mappings': {'properties': props}},
+            }
+            return store
+
+        new_store = make_store({'actor_type': {'type': 'keyword'}})
+        sa_body = new_store.get_query_body(actor_type=ActorTypeChoices.service_account)
+        self.assertIn({'term': {'actor_type': 'service_account'}}, sa_body['query']['bool']['filter'])
+        self.assertNotIn('actor_type.keyword', str(sa_body))
+
+        user_body = new_store.get_query_body(actor_type=ActorTypeChoices.user)
+        self.assertIn({
+            'bool': {
+                'should': [
+                    {'term': {'actor_type': 'user'}},
+                    {'bool': {'must_not': [{'exists': {'field': 'actor_type'}}]}},
+                ],
+                'minimum_should_match': 1,
+            }
+        }, user_body['query']['bool']['filter'])
+
+        legacy_store = make_store({'actor_type': {'type': 'text', 'fields': {'keyword': {'type': 'keyword'}}}})
+        legacy_body = legacy_store.get_query_body(actor_type=ActorTypeChoices.service_account)
+        self.assertIn({'term': {'actor_type.keyword': 'service_account'}}, legacy_body['query']['bool']['filter'])
+
+        unmapped_store = make_store({})
+        unmapped_user_body = unmapped_store.get_query_body(actor_type=ActorTypeChoices.user)
+        self.assertIn({
+            'bool': {
+                'should': [
+                    {'term': {'actor_type': 'user'}},
+                    {'bool': {'must_not': [{'exists': {'field': 'actor_type'}}]}},
+                ],
+                'minimum_should_match': 1,
+            }
+        }, unmapped_user_body['query']['bool']['filter'])
+
+    def test_chat_ai_runtime_and_audit_models_are_excluded(self):
+        MODELS_NEED_RECORD.clear()
+        on_django_start_set_operate_log_monitor_models(sender=None)
+        for model_name in ('RuntimeStore', 'RuntimeStoreRecord', 'AuditConversation', 'AuditMessage'):
+            self.assertNotIn(model_name, MODELS_NEED_RECORD)
+
+    def test_long_service_account_name_fits_operate_log_user_field(self):
+        long_name = 'k' * 64
+        sa = MagicMock(is_authenticated=True, is_service_account=True, username=long_name, name=long_name)
+        sa.__str__.return_value = f'{long_name}({long_name})'
+        formatted = self.handler.format_operator_name(sa)
+        self.assertEqual(formatted, long_name)
+        self.assertLessEqual(len(formatted), 128)
+
     def test_serializer_and_filter_expose_actor_type(self):
         self.assertIn('actor_type', OperateLogSerializer.Meta.fields)
         self.assertIn('actor_type', OperateLogFilterSet.Meta.fields)
+        self.assertNotIn('actor_type', FTPLogFilterSet.base_filters)
+        self.assertNotIn('actor_type', PasswordChangeLogFilterSet.base_filters)
 
 
 class OperateLogActorFilterDBTests(TestCase):

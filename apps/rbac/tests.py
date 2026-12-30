@@ -80,10 +80,11 @@ class BuiltinRolePermissionTests(TestCase):
             'terminal.view_terminalconfig',
             'terminal.add_status',
             'terminal.view_applet',
-            'users.view_user',
-            'authentication.add_superconnectiontoken',
             'authentication.view_superconnectiontokensecret',
         })
+        self.assertNotIn('users.view_user', perms)
+        self.assertNotIn('authentication.add_superconnectiontoken', perms)
+        self.assertNotIn('assets.view_asset', perms)
 
     def test_add_role_for_terminal_type_assigns_least_privilege_role(self):
         from users.models import User

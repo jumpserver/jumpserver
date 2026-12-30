@@ -66,6 +66,52 @@ class OperateLogStore(ES, metaclass=Singleton):
         }
         return data
 
+    def get_query_body(self, **kwargs):
+        has_single = 'actor_type' in kwargs
+        has_multi = 'actor_type__in' in kwargs
+        single_val = kwargs.pop('actor_type', None)
+        multi_vals = kwargs.pop('actor_type__in', None)
+        body = super().get_query_body(**kwargs)
+        if not has_single and not has_multi:
+            return body
+
+        values = []
+        if has_single and single_val is not None:
+            values.append(single_val)
+        if has_multi and multi_vals is not None:
+            values.extend(multi_vals if isinstance(multi_vals, (list, tuple, set)) else [multi_vals])
+        if not values:
+            return body
+
+        mapping = self.es.indices.get_mapping(index=self.index)
+        props = (
+            mapping
+            .get(self.index, {})
+            .get('mappings', {})
+            .get('properties', {})
+        )
+        field = 'actor_type' if self.is_keyword(props, 'actor_type') else 'actor_type.keyword'
+        match_clause = (
+            {'term': {field: values[0]}}
+            if len(values) == 1
+            else {'terms': {field: values}}
+        )
+        if ActorTypeChoices.user in values:
+            # Historical documents without actor_type represent regular users.
+            actor_filter = {
+                'bool': {
+                    'should': [
+                        match_clause,
+                        {'bool': {'must_not': [{'exists': {'field': 'actor_type'}}]}},
+                    ],
+                    'minimum_should_match': 1,
+                }
+            }
+        else:
+            actor_filter = match_clause
+        body['query']['bool']['filter'].append(actor_filter)
+        return body
+
     def save(self, **kwargs):
         log_id = kwargs.get('id', '')
         before = kwargs.get('before') or {}

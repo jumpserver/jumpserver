@@ -70,6 +70,9 @@ class JMSBaseAuthBackend:
             user = UserModel._default_manager.get(pk=user_id)
         except UserModel.DoesNotExist:
             return None
+        if getattr(user, 'is_service_account', False) is True:
+            logger.info("Service account %s is not allowed to restore session", getattr(user, "username", "<unknown>"))
+            return None
         return user if self.user_can_authenticate(user) else None
 
 

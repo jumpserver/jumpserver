@@ -239,6 +239,8 @@ def on_django_start_set_operate_log_monitor_models(sender: object, **kwargs: obj
         'CredentialClientStatus',
         # OAuth authorization codes are short-lived protocol artifacts.
         'Grant',
+        # Kael runtime payloads and AI audit transcripts have dedicated stores/retention.
+        'RuntimeStore', 'RuntimeStoreRecord', 'AuditConversation', 'AuditMessage',
     }
     include_models = {'UserSession'}
     for i, app in enumerate(apps.get_models(), 1):

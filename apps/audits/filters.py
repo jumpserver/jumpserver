@@ -117,9 +117,6 @@ class FTPLogFilterSet(BaseFilterSet):
     user = drf_filters.CharFilter(
         lookup_expr='iexact', label=_('User name')
     )
-    actor_type = drf_filters.ChoiceFilter(
-        choices=ActorTypeChoices.choices, label=_('Actor type')
-    )
     asset = drf_filters.CharFilter(
         lookup_expr='iexact', label=_('Asset name')
     )
@@ -187,9 +184,6 @@ class UserLoginLogFilterSet(BaseFilterSet):
 class PasswordChangeLogFilterSet(BaseFilterSet):
     user = drf_filters.CharFilter(
         lookup_expr='iexact', label=_('User name')
-    )
-    actor_type = drf_filters.ChoiceFilter(
-        choices=ActorTypeChoices.choices, label=_('Actor type')
     )
     change_by = drf_filters.CharFilter(
         lookup_expr='iexact', label=_('Change by')
