@@ -69,6 +69,17 @@ class ExecutionQueueTests(JobRunAsTestCase):
         for phase, count in [('success', 1), ('failed', 2), ('cancelled', 1), ('queued', 0)]:
             self.assertEqual(len(self.client.get(self.url, {'phase': phase}).data), count)
 
+    def test_success_with_exclusions_has_its_own_history_filter_and_last_status(self) -> None:
+        self.use(self.alice, self.team, JOB_PERMS)
+        job = self.make_job(self.alice, self.team)
+        item = job.create_execution()
+        JobExecution.objects.filter(pk=item.pk).update(
+            status='success', date_finished=timezone.now(), summary={'excludes': {'db': 'unavailable'}},
+        )
+        self.assertEqual(self.client.get(self.url, {'phase': 'success'}).data, [])
+        self.assertEqual(self.client.get(self.url, {'phase': 'partial'}).data[0]['id'], str(item.pk))
+        self.assertEqual(self.client.get('/api/v1/ops/job-templates/').data[0]['last_status']['value'], 'partial')
+
     def test_queue_wait_does_not_consume_the_run_timeout(self) -> None:
         job = self.make_job(self.alice, self.team)
         now = timezone.now()

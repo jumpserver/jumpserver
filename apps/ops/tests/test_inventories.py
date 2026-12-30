@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import uuid
+from pathlib import Path
 from unittest.mock import patch
 
 from django.contrib.contenttypes.models import ContentType
@@ -13,7 +14,9 @@ from assets.models import Asset, Node, Platform, PlatformAutomation, Protocol
 from labels.models import Label, LabeledResource
 from ops.const import Types
 from ops.credentials import set_template_bindings
-from ops.models import Inventory, JobExecution, JobExecutionHost, JobTemplate, ResourceRevision, Script, Variable, VariableSet
+from ops.models import (
+    Inventory, JobExecution, JobExecutionHost, JobTemplate, Project, ResourceRevision, Script, Variable, VariableSet,
+)
 from ops.revisions import (
     content_hash, diff_revisions, draft_content, has_unpublished_changes, publish, revert_draft,
 )
@@ -367,6 +370,11 @@ class RunTests(InventoryTestCase):
         self.assertEqual(response.status_code, 201, response.data)
         return JobExecution.objects.get(id=response.data['task_id'])
 
+    def web_username(self, execution: JobExecution) -> str:
+        account = execution.inventory.select_account(self.web)
+        assert account is not None
+        return account.username
+
     def write_inventory(self, execution: JobExecution) -> dict:
         path = os.path.join(self.data_dir, 'hosts.json')
         execution.inventory.write_to_file(path)
@@ -374,6 +382,53 @@ class RunTests(InventoryTestCase):
         structure_inventory_file(path, execution.target_plan, execution.run_bindings.variables)
         with open(path) as f:
             return json.load(f)
+
+    def test_queued_run_never_adds_hosts_that_became_available_after_confirmation(self) -> None:
+        self.enterContext(override_settings(ANSIBLE_DIR=self.data_dir))
+        self.use(self.bob, self.team, JOB_PERMS)
+        job = self.template()
+        job.assets.add(self.db)
+        publish(job, self.bob)
+        Asset.objects.filter(pk=self.db.pk).update(is_active=False)
+        preview = self.client.post(f'{TEMPLATES}{job.pk}/preview-run/', {}, format='json')
+        self.assertEqual(preview.data['runnable'], 1)
+        self.assertNotIn('confirmed_targets', preview.data)
+        self.assertNotIn('account_id', preview.data['hosts'][0])
+        execution = self.run_job(job, preview_hash=preview.data['preview_hash'])
+        Asset.objects.filter(pk=self.db.pk).update(is_active=True)
+        execution.before_start()
+        execution.get_runner()
+        self.assertEqual(list(execution.inventory_hosts), [self.web.name])
+        self.assertEqual(execution.summary['target_count'], 1)
+
+    def test_latest_retry_accepts_new_inputs_and_options_after_preview(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        job = self.template()
+        source = job.create_execution(self.bob)
+        source.set_error('failed')
+        Variable.objects.create(name='Region', var_name='region', required=True, job_template=job, creator=self.bob)
+        Variable.objects.create(name='Token', var_name='token', type='secret', required=True,
+                                job_template=job, creator=self.bob)
+        publish(job, self.bob)
+        url = f'{EXECUTIONS}{source.pk}/'
+        data = {'revision': 'latest', 'scope': 'all', 'run_options': {'check': True}}
+        preview = self.client.post(url + 'preview-retry/', data, format='json')
+        self.assertEqual(preview.status_code, 200, preview.data)
+        self.assertTrue(preview.data['fields']['region']['required'])
+        self.assertTrue(preview.data['fields']['token']['write_only'])
+        response = self.client.post(url + 'retry/', {
+            **data, 'preview_hash': preview.data['preview_hash'], 'parameters': {'region': 'west', 'token': 'private'},
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        retry = JobExecution.objects.get(pk=response.data['id'])
+        self.assertTrue(retry.run_options['check'])
+        self.assertEqual(retry.parameters['jms_region'], 'west')
+        self.assertNotIn('private', str(response.data))
+        retry.set_error('failed')
+        again = self.client.post(f'{EXECUTIONS}{retry.pk}/preview-retry/', {'scope': 'all'}, format='json')
+        self.assertEqual(again.data['fields']['region']['default'], 'west')
+        self.assertNotIn('private', str(again.data))
+        self.assertFalse(again.data['fields']['token'].get('default'))
 
     def test_failed_retry_runner_excludes_successful_asset_with_matching_address(self) -> None:
         self.enterContext(override_settings(ANSIBLE_DIR=self.data_dir))
@@ -444,7 +499,7 @@ class RunTests(InventoryTestCase):
         execution = self.run_job(job)
         self.assertEqual(execution.target_plan.asset_ids, [self.web.id])
         self.assertEqual(execution.target_plan.accounts, {web: 'ops'})
-        self.assertEqual(execution.inventory.select_account(self.web).username, 'ops')
+        self.assertEqual(self.web_username(execution), 'ops')
         job.account_mode = 'custom'
         job.account_overrides = [{'kind': 'assets', 'ids': [db, web], 'account': 'root'}]
         job.runas = 'ops'
@@ -460,7 +515,7 @@ class RunTests(InventoryTestCase):
         publish(job, self.bob)
         execution = self.run_job(job)
         self.assertEqual(execution.target_plan.accounts, {})
-        self.assertEqual(execution.inventory.select_account(self.web).username, 'ops')
+        self.assertEqual(self.web_username(execution), 'ops')
         revert_draft(job, version, self.bob)
         job.refresh_from_db()
         self.assertEqual(job.account_mode, 'custom')
@@ -548,6 +603,125 @@ class RunTests(InventoryTestCase):
         execution = self.run_job(job)
         self.assertEqual(execution.target_group, 'db')
         self.assertEqual(execution.rendered_args, 'echo target 3306 param')
+
+    def test_runtime_group_defaults_to_all_and_follows_confirmation_and_retry(self) -> None:
+        self.enterContext(override_settings(ANSIBLE_DIR=self.data_dir))
+        self.use(self.bob, self.team, INVENTORY_PERMS + JOB_PERMS)
+        inventory = self.inventory({'default_account': 'ops', 'groups': [
+            {'name': 'web', 'assets': [str(self.web.pk)]}, {'name': 'db', 'assets': [str(self.db.pk)]},
+        ]})
+        created = self.client.post(TEMPLATES, {
+            'name': 'group picker', 'module': 'shell', 'type': 'adhoc', 'args': 'id', 'is_periodic': False,
+            'inventory': str(inventory.pk), 'run_options': {'prompt_target_group': True},
+        }, format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        job = JobTemplate.objects.get(pk=created.data['id'])
+        url = f'{TEMPLATES}{job.pk}/preview-run/'
+        full = self.client.post(url, {}, format='json').data
+        self.assertEqual(full['runnable'], 2)
+        self.assertEqual(full['target_group'], '')
+        data = {'run_options': {'target_group': 'web'}}
+        preview = self.client.post(url, data, format='json').data
+        self.assertCountEqual(preview['target_group_choices'], ['web', 'db'])
+        self.assertEqual([host['asset_id'] for host in preview['hosts']], [str(self.web.pk)])
+        stale = self.client.post(EXECUTIONS, {
+            'job': str(job.pk), **data, 'preview_hash': full['preview_hash'],
+        }, format='json')
+        self.assertEqual(stale.status_code, 400)
+        execution = self.run_job(job, **data, preview_hash=preview['preview_hash'])
+        execution.get_runner()
+        self.assertEqual(list(execution.inventory_hosts), [self.web.name])
+        execution.set_error('failed')
+        retry = f'{EXECUTIONS}{execution.pk}/preview-retry/'
+        self.assertEqual(self.client.post(retry, {'scope': 'all'}, format='json').data['target_group'], 'web')
+        reset = self.client.post(retry, {'scope': 'all', 'run_options': {'target_group': ''}}, format='json')
+        self.assertEqual(reset.data['runnable'], 2)
+        invalid = {'job': str(job.pk), 'run_options': {'target_group': 'unknown'}}
+        self.assertEqual(self.client.post(EXECUTIONS, invalid, format='json').status_code, 400)
+
+    def test_fixed_group_cannot_be_overridden_by_runtime_options(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        inventory = self.inventory({'groups': [
+            {'name': 'web', 'assets': [str(self.web.pk)]}, {'name': 'db', 'assets': [str(self.db.pk)]},
+        ]})
+        job = self.template(inventory=inventory, target_group='web')
+        options = {'prompt_target_group': True, 'target_group': 'db'}
+        response = self.client.post(EXECUTIONS, {'job': str(job.pk), 'run_options': options}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(job.executions.exists())
+
+    def test_inventory_group_selection_matches_preview_and_runner(self) -> None:
+        self.enterContext(override_settings(ANSIBLE_DIR=self.data_dir))
+        web, db = str(self.web.pk), str(self.db.pk)
+        inventory = self.inventory({
+            'ranges': [{'kind': 'assets', 'ids': [web, db], 'account': 'ops', 'required': True}],
+            'groups': [{'name': 'web', 'assets': [web]}, {'name': 'Web', 'assets': [db]}],
+        })
+        self.use(self.bob, self.team, INVENTORY_PERMS + JOB_PERMS)
+        preview_url = TEMPLATES + 'preview-targets/'
+        data = {'module': 'shell', 'inventory': str(inventory.id)}
+        full = self.client.post(preview_url, data, format='json')
+        self.assertEqual(full.status_code, 200, full.data)
+        self.assertEqual(full.data['target_group'], '')
+        self.assertCountEqual([g['name'] for g in full.data['groups']], ['Web', 'web'])
+        self.assertCountEqual([h['asset_id'] for h in full.data['hosts']], [web, db])
+        data['target_group'] = 'web'
+        for kind in ['adhoc', 'playbook']:
+            preview = self.client.post(preview_url, {**data, 'type': kind}, format='json')
+            self.assertEqual(preview.status_code, 200, preview.data)
+            self.assertEqual([h['asset_id'] for h in preview.data['hosts']], [web])
+            self.assertEqual([g['name'] for g in preview.data['groups']], ['web'])
+            self.assertFalse(preview.data['required_error'])
+        created = self.client.post(TEMPLATES, {
+            **data, 'name': 'restricted', 'type': 'adhoc', 'args': 'id', 'is_periodic': False,
+        }, format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        job = JobTemplate.objects.get(pk=created.data['id'])
+        self.assertEqual(job.account_mode, 'inventory')
+        self.assertEqual(job.latest_revision.content['target_group'], 'web')
+        url = f'{TEMPLATES}{job.pk}/'
+        for response in (self.client.get(url + 'preview-targets/'),
+                         self.client.post(url + 'preview-run/', {}, format='json')):
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertEqual(response.data['target_group'], 'web')
+            self.assertEqual([(h['asset_id'], h['account']) for h in response.data['hosts']], [(web, 'ops')])
+        execution = self.run_job(job)
+        execution.get_runner()
+        self.assertEqual([h['asset_id'] for h in execution.inventory_hosts.values()], [web])
+        self.assertEqual(execution.summary['target_group'], 'web')
+        self.use(self.bob, self.team, INVENTORY_PERMS + JOB_PERMS)
+        inventory.definition['groups'] = []
+        inventory.save()
+        publish(inventory, self.alice)
+        self.assertEqual(self.client.post(preview_url, data, format='json').status_code, 400)
+        self.assertEqual(self.client.patch(url, {'target_group': 'web'}, format='json').status_code, 400)
+        pinned = self.client.patch(url, {'inventory_revision': 1, 'target_group': 'web'}, format='json')
+        self.assertEqual(pinned.status_code, 200, pinned.data)
+        reset = self.client.patch(url, {'target_group': ''}, format='json')
+        self.assertEqual(reset.status_code, 200, reset.data)
+        self.assertEqual(self.client.get(url + 'preview-targets/').data['runnable'], 2)
+
+    def test_playbook_runs_with_only_the_selected_inventory_group(self) -> None:
+        self.enterContext(override_settings(ANSIBLE_DIR=self.data_dir))
+        self.use(self.bob, self.team, INVENTORY_PERMS + JOB_PERMS + ('ops.view_project',))
+        project = Project.objects.create(name='deploy', creator=self.alice, workspace=self.team)
+        path = Path(project.work_dir) / 'main.yml'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('- hosts: all\n  tasks: []\n')
+        publish(project, self.alice)
+        inventory = self.inventory({
+            'default_account': 'ops', 'assets': [str(self.db.pk)],
+            'groups': [{'name': 'web', 'assets': [str(self.web.pk)]}],
+        })
+        created = self.client.post(TEMPLATES, {
+            'name': 'deploy', 'type': 'playbook', 'project': str(project.pk), 'args': '',
+            'inventory': str(inventory.pk), 'account_mode': 'inventory', 'target_group': 'web', 'is_periodic': False,
+        }, format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        job = JobTemplate.objects.get(pk=created.data['id'])
+        execution = self.run_job(job)
+        execution.get_runner()
+        self.assertEqual([h['asset_id'] for h in execution.inventory_hosts.values()], [str(self.web.pk)])
 
     def test_target_groups_of_ad_hoc_templates(self) -> None:
         inventory = self.inventory({'groups': [{'name': 'web', 'assets': [str(self.web.id)]}]})
@@ -692,7 +866,7 @@ class RunTests(InventoryTestCase):
             self.assertEqual([(h['asset_id'], h['account']) for h in preview.data['hosts']], [(web, 'ops')])
         execution = self.run_job(job)
         self.assertEqual(execution.target_plan.accounts, {web: 'ops'})
-        self.assertEqual(execution.inventory.select_account(self.web).username, 'ops')
+        self.assertEqual(self.web_username(execution), 'ops')
 
     def test_ordered_defaults_use_only_available_granted_accounts_before_acl(self) -> None:
         self.use(self.bob, self.team, INVENTORY_PERMS + JOB_PERMS)
@@ -715,7 +889,7 @@ class RunTests(InventoryTestCase):
             execution = self.run_job(job)
         self.assertEqual(execution.target_plan.accounts, expected)
         self.assertEqual(execution.acl_account(self.db), 'ops')
-        self.assertEqual(execution.inventory.select_account(self.web).username, 'root')
+        self.assertEqual(self.web_username(execution), 'root')
         definition['ranges'] = [{'kind': 'assets', 'ids': [web], 'account': 'missing'}]
         definition['default_account'] = ['root', 'missing']
         self.use(self.bob, self.team, INVENTORY_PERMS)
@@ -758,7 +932,7 @@ class RunTests(InventoryTestCase):
         self.assertNotIn('runas', job.latest_revision.content)
         self.assertNotIn('runas_policy', job.latest_revision.content)
         url = f'{TEMPLATES}{job.pk}/'
-        for bad in ({'inventory': None}, {'target_group': 'web'}, {'account_overrides': definition['ranges']}):
+        for bad in ({'inventory': None}, {'target_group': 'missing'}, {'account_overrides': definition['ranges']}):
             self.assertEqual(self.client.patch(url, bad, format='json').status_code, 400)
         self.assertEqual(inventory.definition['ranges'][-1]['account'], 'ops')
         inventory.definition['ranges'][-1]['account'] = 'missing'
@@ -775,7 +949,7 @@ class RunTests(InventoryTestCase):
             execution = self.run_job(job, draft=draft)
             self.assertEqual(execution.inventory_revision.version, 1)
             self.assertEqual(execution.acl_account(self.web), 'ops')
-            self.assertEqual(execution.inventory.select_account(self.web).username, 'ops')
+            self.assertEqual(self.web_username(execution), 'ops')
             self.assertIsNone(execution.inventory.select_account(self.db))
         publish(inventory, self.bob)
         self.assertIsNone(self.run_job(job).inventory.select_account(self.web))
@@ -818,7 +992,7 @@ class RunTests(InventoryTestCase):
         job.account_mode = 'inherit'
         job.save()
         publish(job, self.bob)
-        self.assertEqual(self.run_job(job).inventory.select_account(self.web).username, 'ops')
+        self.assertEqual(self.web_username(self.run_job(job)), 'ops')
 
     def test_templates_use_published_inventory_revisions(self) -> None:
         inventory = self.inventory({'groups': [{'name': 'web', 'assets': [str(self.web.id)]}]})

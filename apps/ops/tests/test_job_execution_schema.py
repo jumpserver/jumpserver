@@ -27,7 +27,8 @@ class JobExecutionSchemaTests(SimpleTestCase):
         ]
         headers = {'HTTP_X_JMS_AI_SCHEMA': '1'} if ai else {}
         request = Request(APIRequestFactory().get('/api/docs/', **headers))
-        with patch.object(JobExecutionViewSet, 'schema', schema):
+        # Generate the public schema independently of the previous request's organization.
+        with patch('orgs.utils.get_current_org_id', return_value=None), patch.object(JobExecutionViewSet, 'schema', schema):
             return SchemaGenerator(patterns=patterns).get_schema(request=request, public=True)
 
     def test_only_read_only_history_is_discoverable(self):

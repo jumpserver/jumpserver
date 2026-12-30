@@ -427,6 +427,10 @@ def publish(resource: Any, user: 'User | None', changelog: str = '', *,
         )
         # A queryset update: publishing is not an edit of the template (no new history version).
         model.objects.filter(pk=locked.pk).update(latest_revision=revision)
+        if isinstance(locked, JobTemplate) and locked.is_periodic:
+            from ops.job_schedule import validate_schedule
+            locked.latest_revision = revision
+            validate_schedule(locked)
     resource.latest_revision = revision
     return revision, True
 

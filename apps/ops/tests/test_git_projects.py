@@ -9,6 +9,9 @@ from unittest.mock import patch
 
 from django.test import SimpleTestCase, override_settings
 
+from assets.models import PlatformAutomation
+from workspaces.const import WorkspaceAssetAction
+from workspaces.models import WorkspaceAssetGrant
 from ops import git_sync
 from ops.const import GitSyncStatus, ProjectSourceType, Types
 from ops.git_sync import (
@@ -425,6 +428,26 @@ class SyncBeforeRunTests(GitProjectTestCase):
         execution = JobExecution.objects.get(pk=run.data['task_id'])
         self.assertEqual(execution.parameters, {})
         self.assertEqual(execution.project_revision.version, 1)
+
+    def test_confirmed_run_syncs_at_preview_and_keeps_that_commit_in_the_queue(self) -> None:
+        PlatformAutomation.objects.update_or_create(platform=self.platform, defaults={'ansible_enabled': True})
+        WorkspaceAssetGrant.objects.create(
+            workspace=self.team, asset=self.web, accounts=['ops'], actions=WorkspaceAssetAction.execute,
+        )
+        self.use(self.bob, self.team, JOB_PERMS)
+        second = self.repo.commit({'main.yml': PLAY + '# two\n'})
+        preview = self.client.post(f'/api/v1/ops/job-templates/{self.job.pk}/preview-run/', {}, format='json')
+        self.assertEqual(preview.status_code, 200, preview.data)
+        self.assertEqual(preview.data['versions']['project'], 2)
+        response = self.client.post('/api/v1/ops/job-executions/', {
+            'job': str(self.job.pk), 'revision': 1, 'preview_hash': preview.data['preview_hash'],
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.repo.commit({'main.yml': PLAY + '# three\n'})
+        execution = JobExecution.objects.get(pk=response.data['task_id'])
+        sync_before_run(execution)
+        execution.refresh_from_db()
+        self.assertEqual(execution.project_revision.commit, second)
 
     def test_runs_following_the_latest_revision_sync_first(self) -> None:
         execution = self.job.create_execution(self.bob)

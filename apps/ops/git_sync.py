@@ -650,6 +650,8 @@ def sync_before_run(execution: 'JobExecution') -> None:
     when the project syncs before runs. Retries and pinned revisions do not sync."""
     if execution.job_type not in (Types.playbook, Types.adhoc) or getattr(execution, 'retry_of_id', None):
         return
+    if execution.confirmed_targets is not None:
+        return  # Already synced before confirmation. Never replace a reviewed revision.
     job = execution.job_template
     if job is None:
         return

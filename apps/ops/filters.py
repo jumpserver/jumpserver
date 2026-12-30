@@ -74,7 +74,7 @@ class ProjectCatalogFilterSet(ProjectFilterSet):
 class JobExecutionFilterSet(BaseFilterSet):
     phase = filters.ChoiceFilter(
         choices=(('queued', _('Queued')), ('running', _('Running')), ('success', _('Success')),
-                 ('failed', _('Failed')), ('cancelled', _('Cancelled'))),
+                 ('partial', _('Partial success')), ('failed', _('Failed')), ('cancelled', _('Cancelled'))),
         method='filter_phase', label=_('Execution status'),
     )
 
@@ -88,7 +88,9 @@ class JobExecutionFilterSet(BaseFilterSet):
             return queryset.filter(status__in=(JobStatus.failed, JobStatus.timeout)).filter(
                 Q(summary__cancelled__isnull=True) | Q(summary__cancelled=False)
             )
-        return queryset.filter(status=JobStatus.success)
+        success = queryset.filter(status=JobStatus.success)
+        complete = Q(summary__excludes__isnull=True) | Q(summary__excludes={})
+        return success.exclude(complete) if value == 'partial' else success.filter(complete)
 
     job_template = filters.UUIDFilter(field_name='job_template_id', label=_('Job template ID'))
     # Deprecated name of `job_template`.

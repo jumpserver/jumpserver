@@ -28,7 +28,7 @@ from accounts.models import Account
 from acls.models import CommandFilterACL, DataMaskingRule
 from ops.acl import match_rejected_login_asset_acl
 from assets.const import Protocol
-from assets.models import Asset
+from assets.models import Asset, Protocol as AssetProtocol
 from common.db.encoder import ModelJSONFieldEncoder
 from common.db.fields import EncryptJsonDictTextField
 from ops.ansible import JMSInventory, TaskLogCallback
@@ -47,7 +47,7 @@ from ops.database import (
     DATABASE_JOB_MODULES, DATABASE_JOB_PROTOCOLS, NATIVE_DATABASE_JOB_MODULES,
     database_module_matches,
 )
-from ops.ansible.host_events import build_host_results, inventory_host_map
+from ops.ansible.host_events import PlayStages, build_host_results, inventory_host_map
 from ops.run_options import apply_inventory_limit, clean_run_options, merge_run_options, runner_kwargs
 from ops.playbook_entry import PlaybookEntryError
 from ops.parameters import SECRET_MASK, SecretMasker, masking_output, prefixed, render_arg_value
@@ -450,6 +450,18 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
             **({'ranges': self.target_ranges} if self.target_ranges else {}),
         }
 
+    def run_target_group(self, options: dict, definition: dict | None = None) -> str:
+        from rest_framework.exceptions import ValidationError
+        from ops.serializers.inventory import check_target_group
+
+        group = options.get('target_group')
+        if not group:
+            return self.target_group or ''
+        if self.target_group or not (self.run_options or {}).get('prompt_target_group'):
+            raise ValidationError({'target_group': gettext('Invalid targets')})
+        check_target_group(definition if definition is not None else self.get_target_definition(), group)
+        return group
+
     def get_target_plan(self) -> 'TargetPlan':
         plan = self._evaluate_targets()
         if plan.default_accounts:
@@ -597,6 +609,8 @@ class JobExecution(JMSOrgBaseModel):
     is_draft_run = models.BooleanField(default=False, verbose_name=_('Draft run'))
     # Unpublished inputs belong to the execution, never to the public revision history.
     draft_snapshot = models.JSONField(null=True, blank=True, editable=False)
+    # None for legacy and unattended runs. Never persist connection secrets here.
+    confirmed_targets = models.JSONField(null=True, editable=False)
     # The credentials and variable sets a run used: ids, names and kinds, never values.
     bindings = models.JSONField(default=dict, blank=True, verbose_name=_('Bindings'))
     parameters = models.JSONField(default=dict, verbose_name=_('Parameters'))
@@ -697,8 +711,14 @@ class JobExecution(JMSOrgBaseModel):
         }
 
     @cached_property
-    def inventory(self):
-        return self.current_job.inventory_builder
+    def inventory(self) -> JMSPermedInventory:
+        inventory = self.current_job.inventory_builder
+        if self.confirmed_targets is not None and inventory.target_plan is not None:
+            # Select the confirmed username from the currently granted accounts, without fallback.
+            inventory.target_plan.accounts.update({
+                pk: host['account'] for pk, host in self.confirmed_targets.items()
+            })
+        return inventory
 
     @property
     def target_plan(self) -> 'TargetPlan':
@@ -710,11 +730,11 @@ class JobExecution(JMSOrgBaseModel):
 
     @property
     def target_group(self) -> str:
-        """The target group an ad hoc run is narrowed to; '' runs on every host."""
+        """The target group a job is narrowed to; '' runs on every host."""
         job = self.current_job
-        if job is None or job.type != Types.adhoc:
+        if job is None or job.type not in (Types.adhoc, Types.playbook):
             return ''
-        return getattr(job, 'target_group', '') or ''
+        return job.run_target_group(self.run_options or {})
 
     @cached_property
     def inventory_vars(self) -> dict:
@@ -890,6 +910,15 @@ class JobExecution(JMSOrgBaseModel):
 
         return module, shell
 
+    def _save_stages(self, progress: dict) -> None:
+        # Stage names are masked on collection. Never overwrite a terminal result.
+        try:
+            JobExecution.objects.filter(pk=self.pk, date_finished__isnull=True).update(
+                summary={**self.summary, **progress},
+            )
+        except Exception:
+            logging.warning('Could not update playbook stages for %s', self.pk)
+
     def _save_progress(self) -> None:
         # Stop may have finalized the row during inventory preparation.
         JobExecution.objects.filter(pk=self.pk, date_finished__isnull=True).update(
@@ -932,7 +961,7 @@ class JobExecution(JMSOrgBaseModel):
         if target_group:
             if not (self.summary.get('groups') or {}).get(target_group):
                 raise ValueError(gettext('The target group {name} has no hosts').format(name=target_group))
-            skipped = apply_inventory_limit(self.inventory_path, [f'@{target_group}'])
+            skipped = apply_inventory_limit(self.inventory_path, [], target_group=target_group)
             self.summary['target_group'] = target_group
             if skipped:
                 print(gettext('Hosts outside the target group {name}: {hosts}').format(
@@ -945,14 +974,24 @@ class JobExecution(JMSOrgBaseModel):
         if targets is None and self.retry_scope == JobRetryScope.failed:
             # Messages queued before retry targets were recorded must still be restricted.
             targets = self.retry_of.failed_targets() if self.retry_of else {}
-        if run_options.get('limit') or targets is not None:
-            skipped = apply_inventory_limit(self.inventory_path, run_options.get('limit', []), retry_targets=targets)
+        if run_options.get('limit') or targets is not None or self.confirmed_targets is not None:
+            skipped = apply_inventory_limit(
+                self.inventory_path, run_options.get('limit', []), retry_targets=targets,
+                confirmed=self.confirmed_targets,
+            )
             if skipped:
                 print(_('Hosts outside the host limit: {hosts}').format(hosts=', '.join(skipped)))
                 self.summary['limit_skipped'] = skipped
                 self._save_progress()
         # The callback deletes the inventory once Ansible starts; keep what links hosts to assets.
         self.inventory_hosts = read_inventory_hosts(self.inventory_path)
+        if self.confirmed_targets is not None:
+            actual = {host['asset_id'] for host in self.inventory_hosts.values()}
+            for pk, host in self.confirmed_targets.items():
+                if pk not in actual:
+                    self.summary['excludes'].setdefault(host['name'], gettext('The confirmed target is unavailable'))
+        self.summary['target_count'] = len(self.inventory_hosts)
+        self._save_progress()
         option_kwargs = runner_kwargs(run_options, self.current_job.type)
 
         extra_vars = self.runner_extra_vars
@@ -1270,8 +1309,7 @@ class JobExecution(JMSOrgBaseModel):
                 is_active=True,
                 account_username=self.acl_account(asset)
             )
-            protocols = [p.name for p in asset.protocols.all()]
-            if acls and set(protocols) & DATABASE_JOB_PROTOCOLS:
+            if acls and AssetProtocol.objects.filter(asset=asset, name__in=DATABASE_JOB_PROTOCOLS).exists():
                 print(
                     "\033[31mcommand \'{}\' on asset {}({}) and account {} is rejected by data masking rules acl {}\033[0m"
                     .format(self.current_job.args, asset.name, asset.address, self.acl_account(asset), list(acls))
@@ -1372,9 +1410,16 @@ class JobExecution(JMSOrgBaseModel):
         sync_before_run(self)
         self.before_start()
 
-        runner = self.get_runner()
+        try:
+            runner = self.get_runner()
+        except Exception:
+            # Inventory generation may have written keys before the final target checks.
+            shutil.rmtree(os.path.dirname(self.inventory_path), ignore_errors=True)
+            raise
         runner.cb = TaskLogCallback(self.task_id)
         runner.cb.masker = self.secret_masker
+        if self.job_type == Types.playbook:
+            runner.cb.host_events.stages = PlayStages(self._save_stages, self.secret_masker.text)
         ssh_tunnel = SSHTunnelManager()
         ssh_tunnel.local_gateway_prepare(runner)
         bindings = self.run_bindings

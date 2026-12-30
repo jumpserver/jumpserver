@@ -34,7 +34,7 @@ class JobSchedulePausedMsg(WorkspaceSiteMessage):
             '<p>{}</p><p>{}</p><p>{}</p>{}',
             gettext('The schedule of a job was paused because its next run could not start.'),
             format_html_join('', '{}: {}<br/>', rows),
-            gettext('Fix the owner or the run identity of the job, then enable the schedule again.'),
+            gettext('Fix the reported issue, then enable the schedule again.'),
             link_html(
                 f'/jobs/job/{job.id}?workspace={job.workspace_id or "personal"}', job.org_id, gettext('Open the job'),
             ),
@@ -58,9 +58,11 @@ class JobEventMessage(WorkspaceSiteMessage):
         self.workspace_id = execution.workspace_id
         self.org_id = str(execution.org_id)
         self.event = event
+        self.partial = event == 'success' and bool(execution.summary.get('excludes'))
 
     def get_html_msg(self) -> dict:
-        subject = f'{gettext("Job")} · {self.name} · {self.event.label}'
+        label = gettext('Partial success') if self.partial else self.event.label
+        subject = f'{gettext("Job")} · {self.name} · {label}'
         message = format_html(
             '<p>{}</p>{}', subject,
             link_html(f'/jobs/executions/{self.execution_id}?workspace={self.workspace_id}',

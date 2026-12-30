@@ -24,17 +24,25 @@ def build_run_preview(
         definition, workspace=job.team_workspace, user=job.creator or user,
         account_policy=job.runas_policy, account_prefer=job.runas, module=job.execution_module,
         account_mode=job.account_mode, account_overrides=job.account_overrides,
-        target_group=job.target_group, limit=options.get('limit'), full=True, retry_targets=retry_targets,
+        target_group=job.run_target_group(options, definition), limit=options.get('limit'), full=True,
+        retry_targets=retry_targets,
     )
     versions = {kind: revisions[kind + '_revision'].version for kind in ('template', 'inventory', 'project', 'script')
                 if revisions.get(kind + '_revision')}
     hosts = preview['hosts']
+    targets = {
+        h['asset_id']: {key: h.get(key) for key in ('name', 'address', 'account', 'account_id', 'groups')}
+        for h in hosts
+    }
     signature = content_hash({
         'job': job.pk, 'versions': versions, 'draft': revisions.get('draft_snapshot'), 'options': options,
-        'hosts': sorted((str(h['asset_id']), h['name'], h['address'], h['account']) for h in hosts),
+        'targets': targets,
     })
     return {
         **preview, 'hosts': hosts[:PREVIEW_MAX_HOSTS], 'preview_hash': signature,
+        'confirmed_targets': targets, 'run_options': options, 'job_type': job.type,
+        'target_group_choices': [g['name'] for g in definition.get('groups', [])]
+        if (job.run_options or {}).get('prompt_target_group') and not job.target_group else [],
         'accounts': dict(Counter(host['account'] for host in hosts)),
         'versions': versions, 'check': bool(options.get('check')), 'draft': bool(revisions.get('is_draft_run')),
         'workspace_name': job.team_workspace.name if job.team_workspace else '', 'name': job.name,
@@ -42,9 +50,10 @@ def build_run_preview(
     }
 
 
-def check_run_preview(preview: dict, expected: str) -> None:
+def check_run_preview(preview: dict, expected: str) -> dict:
     if not preview['runnable'] or preview['required_error'] or expected != preview['preview_hash']:
         raise JMSException({
             'code': 'run_preview_changed',
             'detail': _('The job or targets changed. Review the run again.'),
         })
+    return preview['confirmed_targets']

@@ -3,8 +3,9 @@ from unittest.mock import patch
 from django.test import SimpleTestCase
 
 from ops.ansible.callback import DefaultCallback
+from ops.parameters import SecretMasker
 from ops.ansible.host_events import (
-    MAX_FAILURE_OVERFLOW, MAX_TASKS_PER_HOST, MAX_TEXT, HostEventRecorder, build_host_results,
+    MAX_FAILURE_OVERFLOW, MAX_TASKS_PER_HOST, MAX_TEXT, HostEventRecorder, PlayStages, build_host_results,
     exact_host_patterns, inventory_host_map, task_record, truncate,
 )
 from ops.const import JobHostStatus, JobRetryScope
@@ -40,6 +41,57 @@ def run_callback(events):
 
 
 class HostEventTests(SimpleTestCase):
+    def test_play_stages_use_wall_time_and_disjoint_results(self) -> None:
+        cb = DefaultCallback()
+        updates = []
+        cb.host_events.stages = PlayStages(updates.append, SecretMasker(['sensitive']).text)
+        for item in [
+            {'event': 'playbook_on_play_start', 'created': START, 'event_data': {'play': 'Build sensitive'}},
+            event('runner_on_ok', 'a', res={'changed': True, 'stdout': 'private'}),
+            event('runner_on_ok', 'b', res={'_ansible_no_log': True}),
+            event('runner_on_failed', 'b', task='extra', ignore_errors=True),
+            {'event': 'playbook_on_play_start', 'created': END, 'event_data': {'play': 'Build sensitive'}},
+            event('runner_on_failed', 'a'), event('runner_on_unreachable', 'b'),
+            {**stats(), 'created': '2026-12-23T10:00:04Z'},
+        ]:
+            cb.event_handler(item)
+        first, second = cb.summary['stages']
+        self.assertEqual([first['duration'], second['duration']], [2.5, 1.5])
+        self.assertEqual((first['hosts'], first['tasks']), (2, 2))
+        self.assertEqual(first['counts'], {'ok': 1, 'changed': 1, 'ignored': 1})
+        self.assertEqual(second['counts'], {'failed': 1, 'unreachable': 1})
+        self.assertNotIn('sensitive', str(updates))
+        self.assertNotIn('private', str(updates))
+
+    def test_serial_batches_share_one_play_but_identically_named_plays_do_not(self) -> None:
+        cb = DefaultCallback()
+        cb.host_events.stages = PlayStages(lambda progress: None, str)
+        for suffix in ('', '_2'):
+            cb.event_handler({'event': 'playbook_on_play_start', 'created': START,
+                              'event_data': {'play': 'Deploy', 'play_uuid': 'one' + suffix}})
+            cb.event_handler(event('runner_on_ok', 'host' + suffix, task_uuid='step' + suffix))
+        cb.event_handler({'event': 'playbook_on_play_start', 'created': END,
+                          'event_data': {'play': 'Deploy', 'play_uuid': 'two'}})
+        first, second = cb.summary['stages']
+        self.assertEqual((first['hosts'], first['tasks'], first['duration']), (2, 1, 2.5))
+        self.assertEqual(first['counts'], {'ok': 2})
+        self.assertEqual(second['hosts'], 0)
+
+    def test_stage_history_is_bounded_and_independent_of_host_detail_limit(self) -> None:
+        cb = DefaultCallback()
+        stages = PlayStages(lambda progress: None, str)
+        cb.host_events.stages = stages
+        start = {'event': 'playbook_on_play_start', 'event_data': {'play': 'one'}}
+        cb.event_handler(start)
+        for _ in range(MAX_TASKS_PER_HOST + 1):
+            cb.event_handler(event('runner_on_skipped', 'a'))
+        for _ in range(stages.MAX_STAGES):
+            cb.event_handler(start)
+        cb.event_handler(stats())
+        self.assertEqual(len(cb.summary['stages']), stages.MAX_STAGES)
+        self.assertTrue(cb.summary['stages_truncated'])
+        self.assertEqual(cb.summary['stages'][0]['counts']['skipped'], MAX_TASKS_PER_HOST + 1)
+
     def test_callback_collects_per_host_results(self) -> None:
         cb = run_callback([
             {'event': 'runner_on_start', 'event_data': {'host': 'web', 'task': 'uptime', 'start': START}},
@@ -138,6 +190,25 @@ class ExecutionHostAPITests(WorkspaceScopeTestCase):
         ])
         self.execution.inventory_hosts = {self.web.name: {'asset_id': str(self.web.id), 'address': '10.0.0.1'}}
         self.execution.save_host_results(cb)
+
+    def test_live_stage_progress_and_finished_summary_are_available_on_detail(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        execution = self.job.create_execution(self.bob)
+        url = f'{self.executions_url}{execution.pk}/'
+        cb = DefaultCallback()
+        cb.host_events.stages = PlayStages(execution._save_stages, SecretMasker(['hidden-value']).text)
+        cb.event_handler({'event': 'playbook_on_play_start', 'created': START, 'event_data': {'play': 'hidden-value'}})
+        progress = self.client.get(url).data['summary']
+        self.assertNotIn('hidden-value', str(progress))
+        self.assertIsNone(progress['stages'][0]['duration'])
+        cb.event_handler(event('runner_on_ok', self.web.name))
+        cb.event_handler({**stats(), 'created': END})
+        cb.status_handler({'status': 'successful'})
+        execution.set_result(cb)
+        execution._save_stages(progress)
+        result = self.client.get(url).data['summary']['stages'][0]
+        self.assertEqual(result['duration'], 2.5)
+        self.assertEqual(result['counts'], {'ok': 1})
 
     def test_timeout_only_marks_hosts_still_waiting_for_a_result(self) -> None:
         cb = run_callback([

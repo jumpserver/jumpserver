@@ -995,8 +995,6 @@ def preview_targets(
     from ops.models.job import JMSPermedInventory
     plan = evaluate_targets(definition, workspace=workspace, user=user, account_mode=account_mode,
                             account_overrides=account_overrides)
-    if target_group:
-        plan.asset_ids = next((g.asset_ids for g in plan.groups if g.name == target_group), [])
     assets = plan.assets
     if workspace is not None:
         from ops.workspace_inventory import WorkspaceInventory
@@ -1025,13 +1023,14 @@ def preview_targets(
     for item in classified.get('runnable', []):
         asset_id = item.get('id')
         username = plan.accounts.get(str(asset_id), '')
-        if module and not username and str(asset_id) in active:
-            # The job default may be a preference list or allow a fallback.
-            account = inventory.select_account(active[str(asset_id)])
-            username = account.username if account else ''
+        account = inventory.select_account(active[str(asset_id)]) if module and str(asset_id) in active else None
+        if account:
+            username = account.username
         hosts.append({
             'name': item.get('name'), 'asset_id': str(asset_id) if asset_id else None,
-            'address': item.get('ip', ''), 'groups': plan.groups_of(_as_uuid(asset_id)),
+            'address': active[str(asset_id)].address if account else item.get('ip', ''),
+            **({'account_id': str(account.pk)} if full and account else {}),
+            'groups': plan.groups_of(_as_uuid(asset_id)),
             'account': username,
         })
     for item in classified.get('error', []):
@@ -1052,6 +1051,11 @@ def preview_targets(
     for host in hosts + excluded:
         host.update(plan.host_info(host['asset_id']))
     required_error = plan.required_error((host['asset_id'] for host in hosts), excluded)
+    # As in the runner, check required assets before narrowing the inventory.
+    if target_group:
+        hosts = [host for host in hosts if target_group in host['groups']]
+        excluded = [host for host in excluded if target_group in host['groups']]
+        plan.asset_ids = next((g.asset_ids for g in plan.groups if g.name == target_group), [])
     if retry_targets is not None:
         asset_ids = {pk for pk in retry_targets.values() if pk}
         names = {name for name, pk in retry_targets.items() if not pk}
@@ -1066,10 +1070,11 @@ def preview_targets(
         'hosts': sum(1 for h in hosts if group.name in h['groups']),
         'excluded': sum(1 for h in excluded if group.name in h['groups']),
         'vars': sorted(group.vars),
-    } for group in plan.groups]
+    } for group in plan.groups if not target_group or group.name == target_group]
     ungrouped = sum(1 for h in hosts if not h['groups'])
     return {
         'preflight': bool(module),
+        'target_group': target_group,
         'required_error': required_error,
         'total': len(hosts) + len(excluded),
         'runnable': len(hosts),

@@ -301,8 +301,8 @@ m.exit_json(changed=False, msg='staged JumpServer runtime loaded')
         runner.envs['ANSIBLE_SUPER_MODE'] = '1'
         original = runner.cb.event_handler
         stopped = []
-        def event_handler(data):
-            original(data)
+        def event_handler(data: dict, **kwargs: object) -> None:
+            original(data, **kwargs)
             if data['event'] == 'runner_on_start':
                 job = SimpleNamespace(date_start=True, private_dir=str(self.private), set_error=Mock())
                 # Simulate a separate web process: no local registry notification.

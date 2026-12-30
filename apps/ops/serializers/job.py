@@ -3,7 +3,7 @@ from datetime import datetime
 from functools import cached_property
 from typing import Any
 
-from django.utils.translation import gettext, gettext_lazy as _
+from django.utils.translation import gettext_lazy as _
 from django_celery_beat.models import PeriodicTask
 from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail
@@ -29,7 +29,8 @@ from ops.serializers import JobTemplateVariableSerializer
 from ops.serializers.mixin import FieldAliasMixin
 from ops.serializers.revision import RevisionFieldsMixin
 from ops.serializers.inventory import (
-    ACCOUNT_MODES, AccountOverridesField, TargetDefinitionField, environment_summary, uses_inventory_accounts,
+    ACCOUNT_MODES, AccountOverridesField, TargetDefinitionField, check_target_group, environment_summary,
+    uses_inventory_accounts,
 )
 from ops.targets import definition_refs, definition_var_names, is_empty_definition
 from ops.workspace_scope import WorkspaceResourceSerializerMixin, can_stop_execution, workspace_scope_q
@@ -118,7 +119,8 @@ class JobTemplateSerializer(
     is_favorite = serializers.BooleanField(read_only=True)
     last_used = serializers.DateTimeField(read_only=True)
     last_status = LabeledChoiceField(
-        choices=[*JobStatus.choices, ('queued', _('Queued')), ('cancelled', _('Cancelled'))], read_only=True,
+        choices=[*JobStatus.choices, ('queued', _('Queued')), ('cancelled', _('Cancelled')),
+                 ('partial', _('Partial success'))], read_only=True,
     )
     name = serializers.CharField(label=_('Name'), max_length=128, allow_blank=True, required=False)
     assets = serializers.PrimaryKeyRelatedField(label=_('Assets'), queryset=Asset.objects, many=True, required=False)
@@ -166,7 +168,7 @@ class JobTemplateSerializer(
     )
     target_group = serializers.CharField(
         required=False, allow_blank=True, max_length=64, label=_('Target group'),
-        help_text=_('Ad hoc commands: run on the hosts of this group of the targets only; empty runs on all hosts'),
+        help_text=_('Restrict execution to this target group. Leave empty for all hosts.'),
     )
     target_refs = serializers.SerializerMethodField(
         label=_('Target references'),
@@ -343,9 +345,8 @@ class JobTemplateSerializer(
         if mode == 'inventory':
             if inventory is None:
                 raise serializers.ValidationError({'inventory': _('This field is required.')})
-            if attrs.get('target_group') or attrs.get('account_overrides'):
+            if attrs.get('account_overrides'):
                 raise serializers.ValidationError({'inventory': _('Invalid targets')})
-            attrs['target_group'] = ''
         if mode == 'custom' and not overrides:
             raise serializers.ValidationError({'account_overrides': _('This field is required.')})
         if mode != 'custom':
@@ -392,8 +393,7 @@ class JobTemplateSerializer(
         return revision.content if revision is not None else {}
 
     def validate_target_group_of(self, attrs: dict) -> None:
-        """Ad hoc commands may run on one group of their targets (the selected inventory revision or the
-        inline groups). Other types choose hosts themselves (plays) or have no groups."""
+        """Check the group against the same pinned or published inventory used by the runner."""
         watched = ('target_group', 'targets', 'inventory', 'inventory_revision', 'type', 'instant')
         if not any(name in attrs for name in watched):
             return
@@ -402,18 +402,17 @@ class JobTemplateSerializer(
         group = (group or '').strip()
         job_type = attrs.get('type') or (instance.type if instance else Types.adhoc)
         instant = attrs.get('instant', instance.instant if instance else False)
-        if not group or job_type != Types.adhoc or instant:
-            # Groups only narrow ad hoc templates; switching type or targets clears it.
-            if group and 'target_group' in attrs and (job_type != Types.adhoc or instant):
-                raise serializers.ValidationError({'target_group': _('Only ad hoc templates run on a target group')})
+        inventory = attrs['inventory'] if 'inventory' in attrs else (instance.inventory if instance else None)
+        supported = not instant and (
+            job_type == Types.adhoc or (job_type == Types.playbook and inventory is not None)
+        )
+        if not group or not supported:
+            if group and 'target_group' in attrs:
+                raise serializers.ValidationError({'target_group': _('Invalid targets')})
             attrs['target_group'] = ''
             return
-        inventory = attrs['inventory'] if 'inventory' in attrs else (instance.inventory if instance else None)
         definition = self.inventory_content(attrs, instance) if inventory else self.merged_targets(attrs, instance)
-        names = [g.get('name') for g in (definition or {}).get('groups') or []]
-        if group not in names:
-            raise serializers.ValidationError({'target_group': gettext(
-                'The targets have no group {name}').format(name=group)})
+        check_target_group(definition, group)
         attrs['target_group'] = group
 
     def target_var_names(self, attrs: dict, instance: JobTemplate | None) -> set[str]:
@@ -518,6 +517,7 @@ class JobTemplateSerializer(
         return instance
 
     def update(self, instance: JobTemplate, validated_data: dict) -> JobTemplate:
+        enabling = not instance.is_periodic and validated_data.get('is_periodic')
         publish_after_save = validated_data.pop('publish_after_save', False)
         variable_sets = validated_data.pop('variable_sets', None)
         credentials = validated_data.pop('credentials', None)
@@ -526,9 +526,13 @@ class JobTemplateSerializer(
             validated_data['inventory_revision'] = None
         instance = super().update(instance, validated_data)
         set_template_bindings(instance, variable_sets, credentials)
+        published = False
         if publish_after_save:
             from ops.revisions import publish
-            publish(instance, self.get_workspace_user(), '')
+            _, published = publish(instance, self.get_workspace_user(), '')
+        if enabling and not published:
+            from ops.job_schedule import validate_schedule
+            validate_schedule(instance)
         return instance
 
     def to_representation(self, instance):
@@ -642,7 +646,13 @@ class JobTemplateSerializer(
         if 'run_options' in attrs:
             instance = self.instance if isinstance(self.instance, JobTemplate) else None
             job_type = attrs.get('type') or (instance.type if instance else Types.adhoc)
-            attrs['run_options'] = clean_run_options(attrs['run_options'], job_type)
+            options = clean_run_options(attrs['run_options'], job_type)
+            if options.get('target_group'):
+                raise serializers.ValidationError({'run_options': _('Invalid targets')})
+            attrs['run_options'] = options
+        options = attrs.get('run_options', getattr(self.instance, 'run_options', None)) or {}
+        if options.get('prompt_target_group') and attrs.get('target_group', getattr(self.instance, 'target_group', '')):
+            raise serializers.ValidationError({'target_group': _('Invalid targets')})
         if attrs.get('is_periodic') is True:
             attrs['schedule_paused_reason'] = ''
             attrs['periodic_variable'] = self.get_periodic_variable(attrs.get('variable', []))
@@ -897,7 +907,9 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer, Ex
             if expected is not None:
                 # A changed script can require inputs the confirmed form never displayed.
                 preview = build_run_preview(job, attrs, attrs['run_options'], self.context['request'].user)
-                check_run_preview(preview, expected)
+                attrs['confirmed_targets'] = check_run_preview(preview, expected)
+            else:
+                job.run_target_group(attrs['run_options'])
         self.update_parameters(attrs)
         return super().validate(attrs)
 
@@ -921,6 +933,8 @@ class JobExecutionHostDetailSerializer(JobExecutionHostSerializer):
 
 
 class JobExecutionRetrySerializer(serializers.Serializer):
+    parameters = serializers.DictField(required=False, write_only=True)
+    run_options = RunOptionsField()
     preview_hash = serializers.CharField(write_only=True, required=False, max_length=64)
     revision = serializers.ChoiceField(
         choices=[('source', _('Same revision')), ('latest', _('Latest revision'))], default='source',

@@ -142,6 +142,16 @@ class JobExecutionHookTests(JobRunAsTestCase):
             self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(self.deliveries(), [([self.bob.pk], {'site_msg'}), ([self.bob.pk], {'email'})])
 
+    def test_success_notification_distinguishes_excluded_hosts(self) -> None:
+        job = self.make_job(self.bob, self.team, hooks=[notify('success')])
+        execution = job.create_execution()
+        self.callback.summary['excludes'] = {'db': 'unavailable'}
+        with self.captureOnCommitCallbacks(execute=True):
+            execution.set_result(self.callback)
+        self.assertEqual(self.deliveries(), [([self.bob.pk], {'site_msg'})])
+        self.assertIn('Partial success', str(self.send.call_args))
+        self.assertNotIn('unavailable', str(self.send.call_args))
+
     def test_removed_member_does_not_receive_results(self) -> None:
         job = self.make_job(self.alice, self.team, hooks=[notify('finished')])
         execution = job.create_execution(creator=self.bob)

@@ -28,12 +28,15 @@ TAG_PATTERN = r'^[\w.\-]{1,64}$'
 GROUP_PATTERN_PREFIX = '@'
 
 PLAYBOOK_ONLY_OPTIONS = ('tags', 'skip_tags')
-RUN_OPTION_KEYS = ('forks', 'check', 'diff', 'tags', 'skip_tags', 'limit', 'verbosity')
+RUN_OPTION_KEYS = ('forks', 'check', 'diff', 'tags', 'skip_tags', 'limit', 'verbosity', 'target_group')
 # Job types that run Ansible with these options; file uploads have none.
 RUN_OPTION_JOB_TYPES = (Types.adhoc, Types.playbook)
 
 
 class RunOptionsSerializer(serializers.Serializer):
+    # Only a template can enable the prompt. An execution stores just the selection.
+    prompt_target_group = serializers.BooleanField(required=False)
+    target_group = serializers.CharField(required=False, allow_blank=True, max_length=64)
     forks = serializers.IntegerField(
         label=_('Forks'), min_value=1, max_value=MAX_FORKS, required=False, allow_null=True,
         help_text=_('How many hosts run in parallel; empty uses the Ansible default (5)'),
@@ -76,6 +79,10 @@ def clean_run_options(options: dict | None, job_type: str) -> dict[str, Any]:
     serializer.is_valid(raise_exception=True)
     data = dict(serializer.validated_data)
     cleaned: dict[str, Any] = {}
+    if data.get('prompt_target_group'):
+        cleaned['prompt_target_group'] = True
+    if data.get('target_group'):
+        cleaned['target_group'] = data['target_group']
     if data.get('forks'):
         cleaned['forks'] = data['forks']
     for key in ('check', 'diff'):
@@ -98,6 +105,7 @@ def merge_run_options(defaults: dict | None, overrides: dict | None, job_type: s
     """Options of a run: the job defaults with the keys given at run time replaced.
     An empty list or false given at run time clears the default."""
     merged = dict(defaults or {})
+    merged.pop('prompt_target_group', None)
     for key, value in (overrides or {}).items():
         if key in RUN_OPTION_KEYS:
             merged[key] = value
@@ -141,6 +149,7 @@ def host_matches_limit(name: str, host: dict, patterns: list[str], groups: list[
 
 def limit_inventory_data(
         data: dict, patterns: list[str], *, retry_targets: dict[str, str | None] | None = None,
+        target_group: str = '', confirmed: dict | None = None,
 ) -> tuple[dict, list[str]]:
     """The inventory without the hosts no pattern matches (also left out of the groups),
     and the names it dropped."""
@@ -153,12 +162,26 @@ def limit_inventory_data(
     asset_ids = {pk for pk in (retry_targets or {}).values() if pk}
     legacy_names = {name for name, pk in (retry_targets or {}).items() if not pk}
     for name, host in hosts.items():
+        asset = (host or {}).get('jms_asset') or {}
+        if confirmed is not None:
+            expected = confirmed.get(str(asset.get('id')))
+            if expected is None:
+                dropped.append(name)
+                continue
+            account = host.get('jms_account') or {}
+            if (expected['address'] != asset.get('address') or expected['account_id'] != account.get('id')
+                    or expected['name'] != name or sorted(expected['groups']) != sorted(groups.get(name, []))):
+                raise ValueError(_('The job or targets changed. Review the run again.'))
         if retry_targets is not None:
-            asset = (host or {}).get('jms_asset') or {}
             if str(asset.get('id')) not in asset_ids and name not in legacy_names:
                 dropped.append(name)
                 continue
-        if (patterns or retry_targets is None) and not host_matches_limit(name, host or {}, patterns, groups.get(name)):
+        # A selected group is an exact name, unlike a case-insensitive @pattern in a host limit.
+        if target_group and target_group not in groups.get(name, []):
+            dropped.append(name)
+            continue
+        if (patterns or (confirmed is None and retry_targets is None and not target_group)) and not host_matches_limit(
+                name, host or {}, patterns, groups.get(name)):
             dropped.append(name)
         else:
             kept[name] = host
@@ -175,12 +198,15 @@ def limit_inventory_data(
 
 def apply_inventory_limit(
         path: str, patterns: list[str], *, retry_targets: dict[str, str | None] | None = None,
+        target_group: str = '', confirmed: dict | None = None,
 ) -> list[str]:
     """Narrow the JSON inventory file at ``path`` to the hosts matching ``patterns``.
     Returns the dropped host names; raises when no host is left."""
     with open(path) as stream:
         data = json.load(stream)
-    limited, dropped = limit_inventory_data(data, patterns, retry_targets=retry_targets)
+    limited, dropped = limit_inventory_data(
+        data, patterns, retry_targets=retry_targets, target_group=target_group, confirmed=confirmed,
+    )
     if not limited['all']['hosts']:
         raise ValueError(_('No job host matches the host limit'))
     with open(path, 'w') as stream:

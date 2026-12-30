@@ -46,8 +46,8 @@ from ops.serializers.job import (
     ExecutionQueueSerializer, RunPreviewSerializer,
     JobExecutionRetrySerializer, JobSchedulePreviewSerializer, JobSchedulePreviewResultSerializer,
 )
-from ops.parameters import SECRET_MASK, ParameterError, resolve_run_parameters
-from ops.run_options import clean_run_options, merge_run_options
+from ops.parameters import SECRET_MASK, ParameterError, prefixed, resolve_run_parameters
+from ops.run_options import merge_run_options
 from ops.api.revision import RevisionViewSetMixin, revision_rbac_perms
 from ops.api.inventory import PREVIEW_PARAMETERS, preview_in_request_workspace
 from ops.serializers.inventory import QuickAccountMatchSerializer, QuickTargetSerializer, TemplateTargetPreviewSerializer
@@ -203,6 +203,8 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
             latest = latest.annotate(phase=Case(
                 When(status=JobStatus.running, date_start__isnull=True, then=Value('queued')),
                 When(status=JobStatus.failed, summary__cancelled=True, then=Value('cancelled')),
+                When(Q(status=JobStatus.success, summary__excludes__isnull=False) & ~Q(summary__excludes={}),
+                     then=Value('partial')),
                 default='status',
             ))
             queryset = queryset.annotate(last_status=Subquery(latest.values('phase')[:1]))
@@ -417,7 +419,7 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
     @action(methods=[POST], detail=True, url_path='resume-schedule')
     @transaction.atomic
     def resume_schedule(self, request: Request, **kwargs: Any) -> Response:
-        from ops.job_schedule import get_schedule_block_reason
+        from ops.job_schedule import validate_schedule
 
         job = cast(JobTemplate, self.get_object())
         job = JobTemplate.objects.select_for_update().get(pk=job.pk)
@@ -425,10 +427,7 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
             return Response(status=204)
         if not job.owner_id and job.run_as == JobRunAs.owner:
             raise ValidationError({'owner': _('The job has no owner')})
-        reason = get_schedule_block_reason(job)
-        if reason:
-            raise ValidationError({'detail': reason})
-        resolve_run_revisions(job)
+        validate_schedule(job)
         # Restore only the schedule. Do not rewrite the draft, its bindings or its parameters.
         serializer = JobSchedulePreviewSerializer(data={'crontab': job.crontab or '', 'interval': job.interval})
         serializer.is_valid(raise_exception=True)
@@ -449,10 +448,19 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
             self.check_draft_run_perms(user, job)
         revisions = resolve_run_revisions(job, draft=data['draft'], version=data.get('revision'))
         view = revision_job(job, revisions)
+        project = view.project
+        if project and project.is_git and project.sync_before_run and not view.project_revision:
+            from ops.git_sync import GitError, sync_project
+            try:
+                synced = sync_project(project, user, wait=False)
+            except GitError as exc:
+                raise ValidationError({'detail': str(exc)}) from exc
+            revisions['project_revision'] = synced.revision
+            view = revision_job(job, revisions)
         options = merge_run_options(view.run_options, data.get('run_options'), view.type)
         preview = build_run_preview(view, revisions, options, user)
         preview['changed'] = has_unpublished_changes(job)
-        return Response(preview)
+        return preview_response(preview, job, revisions)
 
     @extend_schema(request=TemplateTargetPreviewSerializer, responses=OpenApiTypes.OBJECT)
     @action(methods=[POST], detail=False, url_path='preview-targets')
@@ -483,6 +491,29 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
             account_mode=run_job.account_mode, account_overrides=run_job.account_overrides,
             target_group=run_job.target_group,
         ))
+
+
+def preview_response(preview: dict, job: JobTemplate, revisions: dict, base: dict | None = None) -> Response:
+    # Build the form from the exact revisions under review, including historical retries.
+    from common.drf.metadata import SimpleMetadataWithFilters
+    from ops.serializers.variable import VariableFormDataSerializer
+
+    preview.pop('confirmed_targets')
+    for host in preview['hosts']:
+        host.pop('account_id', None)
+    try:
+        form = VariableFormDataSerializer()
+        form.set_variables(run_parameter_definitions(job, revisions))
+    except ParameterError as exc:
+        raise ValidationError({'detail': str(exc)}) from exc
+    for field in form.parameter_definitions:
+        key = prefixed(field['var_name'])
+        if base and key in base and not field['write_only'] and base[key] != SECRET_MASK:
+            field['default'] = base[key]
+            form.fields[field['var_name']].default = base[key]
+    preview['parameters'] = form.parameter_definitions
+    preview['fields'] = SimpleMetadataWithFilters().get_serializer_info(form)
+    return Response(preview)
 
 
 class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
@@ -526,6 +557,7 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         queryset = super().get_queryset()
         if getattr(self, 'swagger_fake_view', False):
             return queryset.none()
+        queryset = queryset.defer('confirmed_targets')
         user = cast(User, self.request.user)
         if self.action in ('list', 'queue') and self.request.query_params.get('workspace_scope') == 'joined':
             return queryset.filter(joined_scope_q(user))
@@ -593,27 +625,30 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
                 raise UnavailableRevision()
         run_job = revision_job(job, revisions)
         self.check_job_run_perms(creator, run_job, get_request_ip_or_data(request))
-        run_options = clean_run_options(source.run_options, run_job.type)
+        run_options = merge_run_options(source.run_options, serializer.validated_data.get('run_options'), run_job.type)
+        run_job.run_target_group(run_options)
         retry_targets = source.retry_targets
         if scope == JobRetryScope.failed:
             retry_targets = source.failed_targets()
             if not retry_targets:
                 return Response({'error': _('No host failed in this execution')}, status=400)
         expected = serializer.validated_data.get('preview_hash')
+        confirmed = None
         if preview_only or expected is not None:
             preview = build_run_preview(run_job, revisions, run_options, creator, retry_targets)
             if preview_only:
-                return Response(preview)
-            check_run_preview(preview, expected)
+                return preview_response(preview, job, revisions, source.parameters)
+            confirmed = check_run_preview(preview, expected)
         try:
             parameters, secrets = resolve_run_parameters(
-                run_parameter_definitions(job, revisions), {}, base=source.parameters or {},
+                run_parameter_definitions(job, revisions), serializer.validated_data.get('parameters'),
+                base=source.parameters or {},
                 secrets=serializer.validated_data.get('secrets') or {}, extra_allowed=False,
             )
         except ParameterError as e:
             return Response({'error': _('Check the parameters of the job'), 'parameters': e.args[0]}, status=400)
         # Saved jobs retain historical inputs. Quick commands may contain stale values from another script.
-        if not job.is_quick_command:
+        if not job.is_quick_command and not use_latest:
             for key, value in (source.parameters or {}).items():
                 if value != SECRET_MASK:
                     parameters.setdefault(key, value)
@@ -623,7 +658,7 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
             parameters=parameters, secret_parameters=secrets or None,
             run_options=run_options, **revisions,
             creator=creator, creator_display=str(creator), retry_of=source, retry_scope=scope,
-            org_id=job.org_id, retry_targets=retry_targets,
+            org_id=job.org_id, retry_targets=retry_targets, confirmed_targets=confirmed,
         )
         enqueue_execution(execution)
         data = JobExecutionSerializer(execution, context=self.get_serializer_context()).data

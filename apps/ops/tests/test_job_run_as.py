@@ -167,6 +167,21 @@ class JobRunIdentityAPITests(JobRunAsTestCase):
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(JobTemplate.objects.get(id=response.data['id']).owner, self.carol)
 
+    def test_resume_requires_values_for_published_parameters(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        job = self.make_scheduled_job(self.bob, self.team)
+        url = f'{self.url}{job.pk}/'
+        self.assertEqual(self.client.post(url + 'pause-schedule/').status_code, 204)
+        response = self.client.patch(url, {
+            'variable': [{'name': 'Region', 'var_name': 'region', 'type': 'text', 'required': True}],
+            'publish_after_save': True,
+        }, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        response = self.client.post(url + 'resume-schedule/')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('Region', str(response.data))
+        self.assertFalse(self.refresh(job).is_periodic)
+
     def test_enabling_the_schedule_clears_the_pause_reason(self) -> None:
         job = self.make_job(self.bob, self.team, owner=self.bob, schedule_paused_reason='old reason')
         self.use(self.bob, self.team, JOB_PERMS)
@@ -185,6 +200,18 @@ class ScheduledRunTests(JobRunAsTestCase):
 
     def last_execution(self, job: JobTemplate) -> JobExecution:
         return JobExecution.objects.filter(job_template=job).latest('date_created')
+
+    def test_missing_published_revision_pauses_the_schedule_once(self) -> None:
+        job = self.make_scheduled_job(self.bob, self.team)
+        JobTemplate.objects.filter(pk=job.pk).update(latest_revision=None)
+        run_scheduled_job(job.pk)
+        run_scheduled_job(job.pk)
+        job.refresh_from_db()
+        self.assertFalse(job.is_periodic)
+        self.assertTrue(job.schedule_paused_reason)
+        self.assertNotIn('ErrorDetail', job.schedule_paused_reason)
+        self.disable_task.assert_called_once()
+        self.start_execution.assert_not_called()
 
     def test_scheduled_redelivery_does_not_create_a_second_run(self) -> None:
         job = self.make_scheduled_job(self.bob, self.team)

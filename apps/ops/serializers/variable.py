@@ -236,6 +236,9 @@ class VariableFormDataSerializer(serializers.Serializer):
                     raise PermissionDenied()
                 variables = [ParameterDefinition.from_dict(item) for item in project.latest_revision.content['parameters']]
 
+        self.set_variables(variables)
+
+    def set_variables(self, variables: Any) -> None:
         dynamic_fields = []
         for var in variables:
             if (var.extra_args or {}).get('usage') == 'credential':

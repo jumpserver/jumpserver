@@ -10,12 +10,11 @@ from common.utils import get_logger, get_object_or_none
 from orgs.utils import tmp_to_org, tmp_to_root_org
 from .const import JobRunAs, JobTrigger, Types
 from .job_hooks import JobEvent, dispatch_job_event
-from .job_schedule import get_schedule_block_reason, pause_job_schedule
+from .job_schedule import get_schedule_block_reason, pause_job_schedule, schedule_parameters
 from rest_framework.exceptions import ValidationError
 
 from .models import JobTemplate, JobExecution
-from .parameters import resolve_run_parameters
-from .revisions import resolve_run_revisions, run_parameter_definitions
+from .revisions import resolve_run_revisions
 
 logger = get_logger(__file__)
 
@@ -77,29 +76,32 @@ def _prepare_scheduled_execution(job_id: str | UUID, *, published_id: str | None
                 queued.set_error(e)
                 return None
             return queued
+        execution = None
         try:
             # Scheduled runs only run published revisions.
             revisions = resolve_run_revisions(job)
-        except ValidationError as e:
-            logger.error('Scheduled job %s was not run: %s', job.id, e.detail)
-            return
-        execution = job.create_execution(
-            creator=job.effective_owner, trigger=JobTrigger.scheduled, as_system=job.run_as == JobRunAs.system,
-            revisions=revisions, published_id=published_id,
-        )
-        if not published_id:
-            execution.set_celery_id()
-            execution.save(update_fields=['task_id'])
-        try:
-            # Scheduled runs use the parameter defaults, checked like any other run.
-            execution.parameters, secrets = resolve_run_parameters(run_parameter_definitions(job, revisions), {})
+            execution = job.create_execution(
+                creator=job.effective_owner, trigger=JobTrigger.scheduled, as_system=job.run_as == JobRunAs.system,
+                revisions=revisions, published_id=published_id,
+            )
+            if not published_id:
+                execution.set_celery_id()
+            execution.parameters, secrets = schedule_parameters(job, revisions)
             execution.secret_parameters = secrets or None
-            execution.save(update_fields=['parameters', 'secret_parameters'])
+            execution.save(update_fields=['task_id', 'parameters', 'secret_parameters'])
+        except ValidationError as exc:
+            messages = exc.detail.values() if isinstance(exc.detail, dict) else exc.detail
+            reason = ' '.join(map(str, messages))
+            if execution is not None:
+                execution.set_error(reason)
+            pause_job_schedule(job, reason)
+            return None
+        try:
             execution.check_login_asset_acls()
         except Exception as e:
             execution.set_error(e)
             logger.error("Start adhoc execution error: {}".format(e))
-            return
+            return None
         dispatch_job_event(execution, JobEvent.accepted)
         return execution
 

@@ -10,6 +10,7 @@ from collections.abc import Iterable
 from django.db import transaction
 from django.db.models import Q
 from django.utils.translation import gettext
+from rest_framework.exceptions import ValidationError
 
 from common.utils import get_logger
 from ops.celery.utils import disable_celery_periodic_task
@@ -22,7 +23,7 @@ from orgs.utils import tmp_to_root_org
 from users.models import User
 
 __all__ = [
-    'get_schedule_block_reason', 'pause_job_schedule', 'pause_blocked_schedules', 'get_workspace_owners',
+    'validate_schedule', 'schedule_parameters', 'get_schedule_block_reason', 'pause_job_schedule', 'pause_blocked_schedules', 'get_workspace_owners',
 ]
 
 logger = get_logger(__file__)
@@ -48,6 +49,37 @@ def get_schedule_block_reason(job: JobTemplate) -> str | None:
             user=owner, workspace=team,
         )
     return None
+
+
+def validate_schedule(job: JobTemplate) -> None:
+    """Check the published inputs, even if the current draft is different."""
+    from ops.revisions import resolve_run_revisions
+
+    reason = get_schedule_block_reason(job)
+    if reason:
+        raise ValidationError({'detail': reason})
+    schedule_parameters(job, resolve_run_revisions(job))
+
+
+def schedule_parameters(job: JobTemplate, revisions: dict) -> tuple[dict, dict]:
+    from ops.credentials import resolve_bindings
+    from ops.job_inputs import input_resources
+    from ops.parameters import ParameterError, resolve_run_parameters
+    from ops.revisions import revision_job, run_parameter_definitions
+    from ops.serializers.inventory import check_target_group
+    from ops.targets import definition_var_names
+
+    view = revision_job(job, revisions)
+    targets = view.get_target_definition()
+    check_target_group(targets, view.target_group)
+    try:
+        parameters, secrets = resolve_run_parameters(run_parameter_definitions(job, revisions), {})
+        _, sets, credentials, _ = input_resources(job, revisions)
+        resolve_bindings(sets, credentials, workspace_id=job.workspace_id, job_type=view.type,
+                         parameter_names=parameters.keys(), target_var_names=definition_var_names(targets))
+        return parameters, secrets
+    except ParameterError as exc:
+        raise ValidationError({'detail': str(exc)}) from exc
 
 
 def get_workspace_owners(workspace: Workspace) -> list[User]:

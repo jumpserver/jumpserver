@@ -18,6 +18,15 @@ from .test_workspace_scope import JOB_PERMS, WorkspaceScopeTestCase
 
 
 class RunOptionsValidationTests(SimpleTestCase):
+    def test_confirmed_inventory_rejects_a_replaced_account_or_changed_address(self) -> None:
+        expected = {'name': 'web', 'address': '192.0.2.1', 'account_id': 'original', 'groups': []}
+        for address, account in [('192.0.2.2', 'original'), ('192.0.2.1', 'new')]:
+            data = {'all': {'hosts': {'web': {
+                'jms_asset': {'id': 'one', 'address': address}, 'jms_account': {'id': account},
+            }}}}
+            with self.subTest(address=address, account=account), self.assertRaises(ValueError):
+                limit_inventory_data(data, [], confirmed={'one': expected})
+
     def test_options_are_reduced_to_what_applies_to_the_job_type(self) -> None:
         options = {
             'forks': 10, 'check': True, 'diff': False, 'tags': ['deploy', 'deploy'], 'skip_tags': [],

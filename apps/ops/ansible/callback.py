@@ -2,7 +2,7 @@ import json
 import os
 import time
 from collections import defaultdict
-from typing import TYPE_CHECKING
+from typing import Any, TYPE_CHECKING
 from functools import reduce
 
 from django.conf import settings
@@ -104,10 +104,15 @@ class DefaultCallback:
         host = json.dumps(str(host), ensure_ascii=False)[1:-1]
         return f'\033[0;{color}m{label}: [{host}] => {detail}\033[0m'
 
-    def event_handler(self, data, **kwargs):
+    def event_handler(self, data: dict, **kwargs: Any) -> None:
         event = data.get("event", None)
         if not event:
             return
+
+        stages = self.host_events.stages
+        if stages and event in ('playbook_on_play_start', 'playbook_on_stats'):
+            stages.boundary(data)
+            self.summary.update(stages.summary)
 
         pid = data.get("pid", None)
         if pid:

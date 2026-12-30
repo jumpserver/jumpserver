@@ -19,8 +19,8 @@ from ops.workspace_scope import WorkspaceResourceSerializerMixin
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 
 __all__ = [
-    'AccountOverridesField', 'ACCOUNT_MODES', 'uses_inventory_accounts', 'TargetDefinitionField', 'InventorySerializer',
-    'QuickAccountMatchSerializer', 'QuickTargetSerializer',
+    'AccountOverridesField', 'ACCOUNT_MODES', 'uses_inventory_accounts', 'check_target_group', 'TargetDefinitionField',
+    'InventorySerializer', 'QuickAccountMatchSerializer', 'QuickTargetSerializer',
     'InventoryNodesSerializer', 'InventoryLabelsSerializer', 'InventoryTargetChangesSerializer',
     'InventoryAccountOptionsSerializer', 'InventoryAccountOptionsResponseSerializer',
     'InventoryAccountCheckSerializer', 'InventoryAccountMatchSerializer', 'TargetPreviewSerializer', 'TemplateTargetPreviewSerializer', 'definition_summary', 'environment_summary',
@@ -217,10 +217,16 @@ class InventorySerializer(
 ACCOUNT_MODES = ('inventory', 'inherit', 'uniform', 'custom')
 
 
+def check_target_group(definition: dict, group: str) -> None:
+    if group and group not in {g['name'] for g in definition.get('groups', [])}:
+        raise serializers.ValidationError({'target_group': _(
+            'The targets have no group {name}').format(name=group)})
+
+
 def uses_inventory_accounts(data: dict) -> bool:
     # Older API clients pass job-level account settings. Keep their behavior.
     return bool(data.get('inventory')) and not any(
-        key in data for key in ('runas', 'runas_policy', 'account_mode', 'account_overrides', 'target_group')
+        key in data for key in ('runas', 'runas_policy', 'account_mode', 'account_overrides')
     )
 
 
@@ -320,7 +326,7 @@ class TemplateTargetPreviewSerializer(serializers.Serializer):
         if attrs['account_mode'] == 'inventory':
             if inventory is None:
                 raise serializers.ValidationError({'inventory': _('This field is required.')})
-            if attrs.get('target_group') or attrs.get('account_overrides') or not is_empty_definition(attrs.get('targets')):
+            if attrs.get('account_overrides') or not is_empty_definition(attrs.get('targets')):
                 raise serializers.ValidationError({'inventory': _('Invalid targets')})
         scope = workspace_scope_q(workspace, request.user)
         script = attrs.get('script')
@@ -350,8 +356,11 @@ class TemplateTargetPreviewSerializer(serializers.Serializer):
             return data.get('targets') or {}
         version = data.get('inventory_revision') or 'latest'
         if version == 'draft':
-            return inventory.definition or {}
-        revision = get_revision(inventory, version)
-        if revision is None:
-            raise serializers.ValidationError({'inventory_revision': _('This revision does not exist')})
-        return inventory_definition(revision.content)
+            definition = inventory.definition or {}
+        else:
+            revision = get_revision(inventory, version)
+            if revision is None:
+                raise serializers.ValidationError({'inventory_revision': _('This revision does not exist')})
+            definition = inventory_definition(revision.content)
+        check_target_group(definition, data.get('target_group', ''))
+        return definition
