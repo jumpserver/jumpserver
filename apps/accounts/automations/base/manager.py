@@ -4,7 +4,6 @@ import re
 import shutil
 from collections import defaultdict
 from copy import deepcopy
-from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
 
@@ -20,7 +19,6 @@ from accounts.models import Account, ChangeSecretAutomation, PushAccountAutomati
 from accounts.utils import SecretGenerator, account_secret_task_status
 from assets.automations.base.manager import BasePlaybookManager
 from assets.const import HostTypes
-from assets.const.ds import DirectoryTypes
 from assets.models import Asset, PlatformAutomation
 from common.const import Status
 from common.db.utils import safe_atomic_db_connection
@@ -172,19 +170,6 @@ class BaseChangeSecretPushManager(AccountBasePlaybookManager):
         self.found_account_ids = set()
         self._accounts_by_asset_id: dict[str, list[Account]] | None = None
         self._excluded_by_asset_id: dict[str, list[Account]] = {}
-
-    @staticmethod
-    def generate_playbook(method: dict, sub_playbook_dir: str | os.PathLike[str]) -> str | None:
-        playbook = AccountBasePlaybookManager.generate_playbook(method, sub_playbook_dir)
-        if playbook and DirectoryTypes.WINDOWS_AD in method.get('type', ()):
-            # Ansible discovers playbook-local strategies on both native and SSH executors.
-            shutil.copytree(
-                Path(__file__).with_name('strategy_plugins'),
-                Path(playbook).parent / 'strategy_plugins',
-                dirs_exist_ok=True,
-                ignore=shutil.ignore_patterns('__pycache__', '*.pyc'),
-            )
-        return playbook
 
     @staticmethod
     def get_record_result_counts(records):

@@ -8,18 +8,20 @@ from unittest.mock import Mock, patch
 from uuid import UUID
 
 import yaml
+from ansible.config.manager import ConfigManager
 from ansible.executor.play_iterator import PlayIterator
 from ansible.inventory.host import Host
 from ansible.plugins.strategy.free import StrategyModule as FreeStrategy
 from django.test import SimpleTestCase, override_settings
 
 from accounts.automations.base.manager import BaseChangeSecretPushManager
-from accounts.automations.base.strategy_plugins.jms_ad_per_controller import StrategyModule
 from accounts.automations.change_secret.manager import ChangeSecretManager
 from accounts.automations.methods import BASE_DIR
 from accounts.automations.push_account.manager import PushAccountManager
 from assets.automations.methods import get_platform_automation_methods
+from libs.ansible.strategy_plugins.jms_ad_per_controller import StrategyModule
 from ops.ansible.callback import DefaultCallback
+from ops.ansible.docker import prepare_isolated_ansible_runtime
 from ops.ansible.runner import SuperPlaybookRunner
 
 
@@ -31,7 +33,9 @@ class ADAccountSchedulingTests(SimpleTestCase):
         path = manager.generate_playbook(method, root / 'batch')
         if not path:
             self.fail('Missing account playbook')
-        return Path(path)
+        playbook = Path(path)
+        self.assertFalse((playbook.parent / 'strategy_plugins').exists())
+        return playbook
 
     def test_local_windows_keeps_the_default_strategy(self) -> None:
         for manager in self.managers:
@@ -39,7 +43,21 @@ class ADAccountSchedulingTests(SimpleTestCase):
                 playbook = self.generate(manager, 'host/windows', Path(directory))
                 play, = yaml.safe_load(playbook.read_text())
                 self.assertNotIn('strategy', play)
-                self.assertFalse((playbook.parent / 'strategy_plugins').exists())
+
+    @override_settings(ANSIBLE_DOCKER_ENABLED=True)
+    def test_ssh_executor_finds_the_strategy_after_relocation(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            source = root / 'core'
+            source.mkdir()
+            env = prepare_isolated_ansible_runtime(str(source))
+            worker = source.rename(root / 'worker')
+            config = worker / Path(env['ANSIBLE_CONFIG']).relative_to(source)
+            paths = ConfigManager(conf_file=str(config)).get_config_value('DEFAULT_STRATEGY_PLUGIN_PATH')
+            self.assertTrue(any(
+                path.is_relative_to(worker) and (path / 'jms_ad_per_controller.py').is_file()
+                for path in map(Path, paths)
+            ))
 
     def test_a_busy_or_unreachable_controller_does_not_block_another_queue(self) -> None:
         hosts = []
