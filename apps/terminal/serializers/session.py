@@ -1,5 +1,11 @@
+from itertools import batched
+from uuid import UUID
+
 from django.conf import settings
+from django.core.cache import cache
+from django.db.models import QuerySet
 from django.utils import translation
+from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
@@ -40,6 +46,7 @@ class SessionSerializer(BulkOrgResourceModelSerializer):
     )
     can_replay = serializers.BooleanField(read_only=True, label=_("Can replay"))
     can_join = serializers.BooleanField(read_only=True, label=_("Can join"))
+    is_locked = serializers.SerializerMethodField()
     can_terminate = serializers.BooleanField(read_only=True, label=_("Can terminate"))
     command_amount = serializers.IntegerField(read_only=True, allow_null=True, label=_('Command amount'))
     asset = serializers.CharField(label=_("Asset"), style={'base_template': 'textarea.html'})
@@ -76,6 +83,26 @@ class SessionSerializer(BulkOrgResourceModelSerializer):
             'can_terminate': {'label': _('Can terminate')},
             'terminal_display': {'label': _('Terminal display')},
         }
+
+    @cached_property
+    def _page_locks(self) -> dict[UUID, bool]:
+        rows = self.parent.instance if isinstance(self.parent, serializers.ListSerializer) else None
+        if not isinstance(rows, (list, tuple, QuerySet)):
+            return {}
+        locks = {}
+        active = (row.pk for row in rows if isinstance(row, Session) and not row.is_finished)
+        for batch in batched(active, 500):
+            keys = {pk: Session.LOCK_CACHE_KEY_PREFIX.format(pk) for pk in batch}
+            values = cache.get_many(list(keys.values()))
+            locks.update((pk, bool(values.get(key))) for pk, key in keys.items())
+        return locks
+
+    def get_is_locked(self, obj: Session) -> bool:
+        if obj.is_finished:
+            return False
+        if obj.pk in self._page_locks:
+            return self._page_locks[obj.pk]
+        return obj.is_locked
 
     def get_fields(self) -> dict:
         fields = super().get_fields()

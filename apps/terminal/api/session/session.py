@@ -72,10 +72,8 @@ class MySessionAPIView(generics.ListAPIView):
     permission_classes = (IsAuthenticated,)
     serializer_class = serializers.SessionSerializer
 
-    def get_queryset(self):
-        user = self.request.user
-        qs = Session.objects.filter(user_id=user.id)
-        return qs
+    def get_queryset(self) -> QuerySet[Session]:
+        return Session.objects.filter(user_id=self.request.user.pk).select_related('terminal')
 
 
 class SessionFilterSet(BaseFilterSet):
@@ -125,6 +123,7 @@ class SessionFilterSet(BaseFilterSet):
 
 class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
     model = Session
+    reload_page = False
     report_exporter_class = SessionReportExporter
     serializer_classes = {
         'default': serializers.SessionSerializer,
@@ -337,7 +336,7 @@ class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
     def get_queryset(self) -> QuerySet[Session]:
         queryset = super().get_queryset()
         if self.request.method in ('GET',):
-            queryset = queryset.prefetch_related('terminal').annotate(terminal_display=F('terminal__name'))
+            queryset = queryset.select_related('terminal').annotate(terminal_display=F('terminal__name'))
         elif self.request.method in ('PATCH', 'PUT'):
             # postgres reports an error for statements that use select_for_update for out join
             # so we need to use select_for_update only for have not prefetch_related and annotate

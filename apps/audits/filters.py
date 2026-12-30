@@ -78,7 +78,9 @@ class UserSessionFilterSet(BaseFilterSet):
         return queryset.filter(query)
 
     @staticmethod
-    def filter_is_active(queryset, name, is_active):
+    def filter_is_active(queryset: QuerySet[UserSession], name: str, is_active: bool) -> QuerySet[UserSession]:
+        if 'is_active' in queryset.query.annotations:
+            return queryset.filter(is_active=is_active)
         keys = user_session_manager.get_active_keys()
         if is_active:
             queryset = queryset.filter(key__in=keys)
