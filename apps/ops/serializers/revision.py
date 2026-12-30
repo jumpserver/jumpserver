@@ -39,6 +39,23 @@ class ResourceRevisionSerializer(serializers.ModelSerializer):
         ]
 
 
+class JobHistorySerializer(ResourceRevisionSerializer):
+    code_version = serializers.IntegerField(read_only=True, allow_null=True)
+    changed_fields = serializers.SerializerMethodField()
+
+    def get_changed_fields(self, obj: ResourceRevision) -> list[str]:
+        old = self.context['previous'].get(obj.version - 1)
+        if not old:
+            return []
+        ignored = {'code_version', 'schedule'}
+        if 'name' not in old:
+            ignored.update(('name', 'comment'))
+        return sorted(k for k in (old.keys() | obj.content.keys()) - ignored if old.get(k) != obj.content.get(k))
+
+    class Meta(ResourceRevisionSerializer.Meta):
+        fields = read_only_fields = ResourceRevisionSerializer.Meta.fields + ['code_version', 'changed_fields']
+
+
 class ResourceRevisionDetailSerializer(ResourceRevisionSerializer):
     class Meta(ResourceRevisionSerializer.Meta):
         fields = read_only_fields = ResourceRevisionSerializer.Meta.fields + ['content']

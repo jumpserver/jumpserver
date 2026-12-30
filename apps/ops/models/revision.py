@@ -53,6 +53,12 @@ class ResourceRevision(JMSBaseModel):
         return project_revision_dir(self.resource_id, self.version)
 
     @property
+    def code_version(self) -> int | None:
+        if self.resource_type != RevisionResourceType.job_template:
+            return None
+        return self.content.get('code_version')
+
+    @property
     def commit(self) -> str | None:
         """The commit of a Git project revision."""
         git = (self.content or {}).get('git') if isinstance(self.content, dict) else None

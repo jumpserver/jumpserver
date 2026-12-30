@@ -1,4 +1,4 @@
-"""Identity checks for scheduled job runs.
+"""The live schedule and identity checks for scheduled job runs.
 
 A scheduled job runs as its owner or, in team workspaces, as System.
 When the owner can no longer run the job (disabled, or no longer allowed
@@ -15,7 +15,7 @@ from rest_framework.exceptions import ValidationError
 from common.utils import get_logger
 from ops.celery.utils import disable_celery_periodic_task
 from ops.const import JobRunAs
-from ops.models import JobTemplate
+from ops.models import Inventory, JobTemplate, Project, Script
 from workspaces.const import WorkspaceAction, WorkspaceRole
 from workspaces.models import Workspace, WorkspaceMember
 from workspaces.utils import has_workspace_perm
@@ -23,7 +23,8 @@ from orgs.utils import tmp_to_root_org
 from users.models import User
 
 __all__ = [
-    'validate_schedule', 'schedule_parameters', 'get_schedule_block_reason', 'pause_job_schedule', 'pause_blocked_schedules', 'get_workspace_owners',
+    'apply_schedule', 'job_source', 'schedule_hash', 'validate_schedule', 'schedule_parameters',
+    'get_schedule_block_reason', 'pause_job_schedule', 'pause_blocked_schedules', 'get_workspace_owners',
 ]
 
 logger = get_logger(__file__)
@@ -40,29 +41,60 @@ def check_team_identity(team: Workspace, user: User, job: JobTemplate | None, ru
         raise ValidationError({'owner': gettext('The owner must be able to run jobs in the workspace')})
 
 
-def apply_draft_schedule(job: JobTemplate, user: User | None) -> None:
-    """Apply a locked job's schedule in the same transaction as its new revision."""
-    plan = job.draft_schedule
-    if not plan:
-        return
-    # A draft can be published by another editor, or restored from an older version.
-    if 'run_as' in plan:
-        team = job.team_workspace
-        owner = User.objects.filter(pk=plan['owner']).first()
-        if team is None or user is None or owner is None:
-            raise ValidationError({'owner': gettext('The job has no owner')})
-        check_team_identity(team, user, job, plan['run_as'], owner)
-        job.run_as, job.owner = plan['run_as'], owner
-    if not plan['is_periodic']:
+def job_source(job: JobTemplate, kind: str) -> Script | Project | Inventory | None:
+    """Use the effective reference, even if a legacy draft points elsewhere."""
+    pk = job.latest_revision.content.get(kind) if job.latest_revision else None
+    if not pk:
+        return None
+    if str(getattr(job, f'{kind}_id')) == pk:
+        return getattr(job, kind)
+    model = {'script': Script, 'project': Project, 'inventory': Inventory}[kind]
+    cache = vars(job).setdefault('_effective_sources', {})
+    if (kind, pk) not in cache:
+        cache[kind, pk] = model.objects.select_related('latest_revision').filter(pk=pk).first()
+    return cache[kind, pk]
+
+
+def schedule_hash(job: JobTemplate) -> str:
+    """Detect changes to what a user confirmed, including floating dependencies."""
+    from ops.revisions import content_hash
+
+    content = job.latest_revision.content if job.latest_revision else {}
+    floating = {}
+    for kind in ('script', 'project', 'inventory'):
+        if content.get(kind) and not content.get(f'{kind}_revision'):
+            source = job_source(job, kind)
+            floating[kind] = source.latest_revision_id if source else None
+    return content_hash({
+        'job': job.pk, 'enabled': job.is_periodic, 'paused': job.schedule_paused_reason,
+        'cron': job.crontab, 'interval': job.interval, 'run_as': job.run_as,
+        'owner': job.owner_id or job.creator_id, 'floating': floating,
+        'content': {k: v for k, v in content.items() if k not in ('name', 'comment', 'schedule')},
+    })
+
+
+def apply_schedule(job: JobTemplate, plan: dict, user: User) -> None:
+    """Save only a locked job's live schedule, preserving an existing pause."""
+    timing = job.is_periodic, job.crontab, job.interval
+    enabled = plan.get('is_periodic', job.is_periodic or bool(job.schedule_paused_reason))
+    job.run_as = plan.get('run_as', job.run_as)
+    if 'owner' in plan:
+        job.owner = plan['owner']
+    if not enabled:
         job.schedule_paused_reason = ''
-    job.is_periodic = plan['is_periodic'] and not job.schedule_paused_reason
-    job.crontab, job.interval = plan['crontab'], plan['interval']
+    job.is_periodic = enabled and not job.schedule_paused_reason
+    job.crontab = plan.get('crontab', job.crontab) if enabled else ''
+    job.interval = plan.get('interval', job.interval) if enabled and not job.crontab else None
     job.draft_schedule = None
-    JobTemplate.objects.filter(pk=job.pk).update(
-        is_periodic=job.is_periodic, crontab=job.crontab, interval=job.interval,
-        run_as=job.run_as, owner=job.owner_id, schedule_paused_reason=job.schedule_paused_reason,
-        draft_schedule=None,
-    )
+    if job.is_periodic:
+        validate_schedule(job)
+    job.updated_by = str(user)
+    fields = ['crontab', 'interval', 'owner', 'run_as', 'draft_schedule', 'schedule_paused_reason',
+              'version', 'updated_by', 'date_updated']
+    # JobTemplate.save synchronizes Beat only when is_periodic is in update_fields.
+    if timing != (job.is_periodic, job.crontab, job.interval):
+        fields.append('is_periodic')
+    job.save(update_fields=fields)
 
 
 def get_schedule_block_reason(job: JobTemplate) -> str | None:
@@ -88,7 +120,7 @@ def get_schedule_block_reason(job: JobTemplate) -> str | None:
 
 
 def validate_schedule(job: JobTemplate) -> None:
-    """Check the published inputs, even if the current draft is different."""
+    """Check the inputs the scheduler will actually use."""
     from ops.revisions import resolve_run_revisions
 
     reason = get_schedule_block_reason(job)
@@ -109,8 +141,12 @@ def schedule_parameters(job: JobTemplate, revisions: dict) -> tuple[dict, dict]:
     targets = view.get_target_definition()
     check_target_group(targets, view.target_group)
     try:
+        mapping, sets, credentials, _ = input_resources(job, revisions)
+        for name, rule in mapping.items():
+            if rule.get('source') == 'runtime':
+                message = gettext('{name}: scheduled jobs cannot prompt at run time')
+                raise ValidationError({'input_bindings': message.format(name=name)})
         parameters, secrets = resolve_run_parameters(run_parameter_definitions(job, revisions), {})
-        _, sets, credentials, _ = input_resources(job, revisions)
         resolve_bindings(sets, credentials, workspace_id=job.workspace_id, job_type=view.type,
                          parameter_names=parameters.keys(), target_var_names=definition_var_names(targets))
         return parameters, secrets

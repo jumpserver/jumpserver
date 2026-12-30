@@ -1,9 +1,7 @@
-"""Drafts and published revisions of scripts, projects, inventories and job templates.
+"""Script, project and inventory releases, and automatic job history.
 
-A resource's own fields, its Variable rows and (for projects) its working directory
-are the draft. Publishing freezes the draft into an immutable `ResourceRevision`;
-scheduled runs, triggers and normal manual runs use published revisions, and users
-with the edit role may run the draft (`is_draft_run`).
+Job snapshots freeze the settings used by executions. The trigger lives on the
+job independently. Inline code has its own counter inside the job snapshot.
 
 Revision content is canonical JSON. Content builders take duck-typed objects so the
 data migration can use them with historical models.
@@ -25,10 +23,10 @@ from rest_framework.exceptions import ValidationError
 
 from ops.const import FieldType, ProjectSourceType, RevisionResourceType, Types
 from ops.models import (
-    Credential, Inventory, JobTemplate, Project, ResourceRevision, Script, Variable, VariableSet,
+    Inventory, JobTemplate, Project, ResourceRevision, Script, Variable,
 )
 from ops.models.revision import project_revision_dir
-from ops.credentials import BindingError, binding_ids, inventory_resources, set_inventory_bindings, set_template_bindings
+from ops.credentials import BindingError, binding_ids, inventory_resources, set_inventory_bindings
 
 if TYPE_CHECKING:
     from ops.models import JobExecution
@@ -226,11 +224,20 @@ def inventory_definition(content: dict | None) -> dict:
     return {key: content[key] for key in keys if key in content}
 
 
+def is_inline(content: dict) -> bool:
+    return content.get('type') == Types.adhoc and not content.get('script') and not content.get('project')
+
+
+def inline_signature(content: dict) -> tuple:
+    # Values, labels and help text can change without changing the input contract.
+    rules = [(v.get('var_name'), v.get('type'), v.get('required'), v.get('extra_args'))
+             for v in content.get('parameters', ())]
+    return content.get('module'), content.get('args'), rules
+
+
 def job_template_content(job: Any, variables: Iterable[Any]) -> dict:
     content: dict[str, Any] = {f: getattr(job, f) for f in JOB_CONTENT_FIELDS}
-    # Migration 0015 also calls this with historical models that have no plan drafts.
-    if isinstance(job, JobTemplate) and job.is_revisioned:
-        content['schedule'] = job.draft_schedule or job.published_schedule
+    content.update(name=job.name, comment=job.comment)
     if getattr(job, 'hooks', None):
         content['hooks'] = job.hooks
     if getattr(job, 'input_bindings', None):
@@ -273,6 +280,17 @@ def job_template_content(job: Any, variables: Iterable[Any]) -> dict:
         content['variable_sets'] = variable_sets
     if credentials:
         content['credentials'] = credentials
+    if is_inline(content):
+        latest = getattr(job, 'latest_revision', None)
+        previous = latest.content if latest else {}
+        if latest and not is_inline(previous):
+            # Returning to inline code after using a shared script.
+            previous = revisions_of(job).filter(content__code_version__isnull=False).order_by(
+                '-version').values_list('content', flat=True).first() or {}
+        version = previous.get('code_version', 1)
+        if previous and inline_signature(content) != inline_signature(previous):
+            version += 1
+        content['code_version'] = version
     return content
 
 
@@ -281,10 +299,11 @@ def variables_of(resource: Any) -> list[Variable]:
 
 
 def job_edit_hash(job: JobTemplate) -> str:
-    """Include editable metadata and the published base without changing revision history."""
+    """Guard both forms, including changes to a legacy unsaved schedule."""
     variables = variables_of(job)
     digest = content_hash({
-        'id': job.pk, 'latest': job.latest_revision_id, 'name': job.name, 'comment': job.comment,
+        'id': job.pk, 'latest': job.latest_revision_id, 'schedule': job.published_schedule,
+        'legacy_plan': job.draft_schedule, 'active': job.is_periodic,
         'owner': job.owner_id, 'run_as': job.run_as, 'draft': job_template_content(job, variables),
         'secrets': {str(v.pk): v.secret_default for v in variables if v.is_secret},
     })
@@ -305,9 +324,15 @@ def draft_content(resource: Any) -> tuple[dict, dict]:
 
 
 def _latest_hash(resource: Any, latest: ResourceRevision) -> str:
-    # Existing published jobs already have a live plan. Do not mark them all dirty on upgrade.
-    if isinstance(resource, JobTemplate) and 'schedule' not in latest.content:
-        return content_hash({**latest.content, 'schedule': resource.published_schedule})
+    if isinstance(resource, JobTemplate):
+        # Older snapshots bundled the schedule but didn't include job metadata.
+        content = dict(latest.content)
+        content.pop('schedule', None)
+        content.setdefault('name', resource.name)
+        content.setdefault('comment', resource.comment)
+        if is_inline(content):
+            content.setdefault('code_version', 1)
+        return content_hash(content)
     return latest.content_hash
 
 
@@ -429,9 +454,9 @@ def publish(resource: Any, user: 'User | None', changelog: str = '', *,
             content['manifest'] = manifest.metadata
             content['parameters'] = manifest.parameters
         digest = content_hash(content)
-        if latest is not None and _latest_hash(locked, latest) == digest:
+        if latest is not None and latest.content_hash == digest:
             return latest, False
-        version = (revisions_of(locked).order_by('-version').values_list('version', flat=True).first() or 0) + 1
+        version = _next_version(locked)
         if isinstance(locked, Project):
             if locked.default_entry or locked.kind == 'script':
                 from ops.playbook_entry import project_entries
@@ -443,29 +468,64 @@ def publish(resource: Any, user: 'User | None', changelog: str = '', *,
                 previous_dir=latest.snapshot_dir if latest else None,
                 previous_files=(latest.content or {}).get('files') if latest else None,
             )
-        revision = ResourceRevision.objects.create(
-            resource_type=locked.revision_type, resource_id=locked.pk, version=version, content=content,
-            content_hash=digest, changelog=changelog or '', file_stats=stats, creator=user,
-            created_by=str(user) if user else '', updated_by=str(user) if user else '',
-        )
-        # A queryset update: publishing is not an edit of the template (no new history version).
-        model.objects.filter(pk=locked.pk).update(latest_revision=revision)
-        if isinstance(locked, JobTemplate):
-            from ops.job_schedule import apply_draft_schedule, validate_schedule
-            plan = locked.draft_schedule
-            timing_changed = plan and any(
-                plan[key] != locked.published_schedule[key] for key in ('is_periodic', 'crontab', 'interval')
-            )
-            locked.latest_revision = revision
-            apply_draft_schedule(locked, user)
-            if locked.is_periodic:
-                validate_schedule(locked)
-            if timing_changed or (latest is None and locked.is_periodic):
+        revision = _record_revision(locked, content, user, version, digest, changelog, stats)
+        if isinstance(locked, JobTemplate) and locked.is_periodic:
+            from ops.job_schedule import validate_schedule
+            validate_schedule(locked)
+            if latest is None:
                 locked.set_period_schedule()
-            if plan:
-                resource.refresh_from_db()
     resource.latest_revision = revision
     return revision, True
+
+
+def _next_version(resource: Any) -> int:
+    return (revisions_of(resource).order_by('-version').values_list('version', flat=True).first() or 0) + 1
+
+
+def _record_revision(resource: Any, content: dict, user: 'User | None', version: int,
+                     digest: str, changelog: str, stats: dict) -> ResourceRevision:
+    # Caller holds the row lock. Updating the pointer must not generate another history row.
+    revision = ResourceRevision.objects.create(
+        resource_type=resource.revision_type, resource_id=resource.pk, version=version, content=content,
+        content_hash=digest, changelog=changelog or '', file_stats=stats, creator=user,
+        created_by=str(user) if user else '', updated_by=str(user) if user else '',
+    )
+    type(resource).objects.filter(pk=resource.pk).update(latest_revision=revision)
+    resource.latest_revision = revision
+    return revision
+
+
+def update_active_settings(job: JobTemplate, user: 'User', changes: dict) -> None:
+    """Patch a locked job's saved snapshot without activating any legacy draft."""
+    if not job.latest_revision:
+        raise UnavailableRevision()
+    previous = job.latest_revision.content
+    content = {**previous, **changes}
+    if content == previous:
+        return
+    content.pop('schedule', None)
+    _record_revision(job, content, user, _next_version(job), content_hash(content), '', {})
+
+
+def pin_schedule_code(job: JobTemplate, user: 'User') -> None:
+    """Pin the active code when enabling a schedule, without applying an old draft."""
+    if not job.latest_revision:
+        raise UnavailableRevision()
+    content = job.latest_revision.content
+    from ops.job_schedule import job_source
+    for kind in ('script', 'project'):
+        key = f'{kind}_revision'
+        if not content.get(kind) or content.get(key):
+            continue
+        resource = job_source(job, kind)
+        if not resource or not resource.latest_revision:
+            raise UnavailableRevision()
+        source = resource.latest_revision
+        if str(getattr(job, f'{kind}_id')) == content[kind] and not getattr(job, key):
+            setattr(job, key, source.version)
+            JobTemplate.objects.filter(pk=job.pk).update(**{key: source.version})
+        update_active_settings(job, user, {key: source.version})
+        return
 
 
 def restore_parameters(resource: Any, definitions: list[dict], user: 'User | None') -> None:
@@ -516,44 +576,27 @@ def revert_draft(resource: Any, revision: ResourceRevision, user: 'User | None')
             resource.save()
             return
         else:
-            for f in JOB_CONTENT_FIELDS:
-                if f in content:
-                    setattr(resource, f, content[f])
-            from assets.models import Asset, Node
-            # References deleted since the revision are dropped.
-            script_id = content.get('script')
-            project_id = content.get('project')
-            resource.script_id = script_id if script_id and Script.objects.filter(pk=script_id).exists() else None
-            resource.script_revision = content.get('script_revision')
-            resource.project_id = project_id if project_id and Project.objects.filter(pk=project_id).exists() else None
-            resource.project_revision = content.get('project_revision')
-            inventory_id = content.get('inventory')
-            inventory_exists = bool(inventory_id) and Inventory.objects.filter(
-                pk=inventory_id, workspace_id=resource.workspace_id).exists()
-            resource.hooks = content.get('hooks') or []
-            resource.input_bindings = content.get('input_bindings') or {}
-            resource.inventory_credentials = content.get('inventory_credentials', []) if inventory_exists else []
-            resource.inventory_id = inventory_id if inventory_exists else None
-            resource.inventory_revision = content.get('inventory_revision') if inventory_exists else None
-            targets = content.get('targets') or {}
-            resource.target_ranges = targets.get('ranges') or []
-            resource.account_mode = content.get('account_mode', 'inherit')
-            resource.account_overrides = content.get('account_overrides') or []
-            resource.target_groups = targets.get('groups') or []
-            resource.target_vars = targets.get('vars') or {}
-            resource.target_group = content.get('target_group') or ''  # type: ignore[assignment]
-            plan = content.get('schedule')
-            resource.draft_schedule = plan if plan and plan != resource.published_schedule else None
+            # Never restore an old target, account, binding or schedule. Only the
+            # command and its input declarations belong to an inline code version.
+            if not is_inline(content) or not is_inline(job_template_content(resource, variables_of(resource))):
+                raise RevisionError({'version': _('Invalid job type')})
+            if has_unpublished_changes(resource):
+                raise RevisionError({'version': _('Invalid data')})
+            resource.module, resource.args = content['module'], content['args']
+            defaults = {v.var_name: v for v in variables_of(resource)}
+            definitions = []
+            for item in content.get('parameters', []):
+                var = defaults.get(item['var_name'])
+                if var and var.type == item['type']:
+                    item = {**item, 'default_value': var.default_value}
+                definitions.append(item)
             resource.save()
-            resource.assets.set(Asset.objects.filter(pk__in=content.get('assets', [])))
-            resource.nodes.set(Node.objects.filter(pk__in=content.get('nodes', [])))
-            # Deleted or moved resources are dropped, like other references.
-            set_template_bindings(
-                resource,
-                list(VariableSet.objects.filter(pk__in=content.get('variable_sets') or [], workspace_id=resource.workspace_id)),
-                list(Credential.objects.filter(pk__in=content.get('credentials') or [], workspace_id=resource.workspace_id)),
-                order=[str(pk) for pk in content.get('variable_sets') or []],
-            )
+            restore_parameters(resource, definitions, user)
+            resource.refresh_from_db()
+            from ops.serializers.job import JobTemplateSerializer
+            JobTemplateSerializer(instance=resource).validate_bindings({'module': resource.module, 'type': resource.type})
+            publish(resource, user)
+            return
         restore_parameters(resource, content.get('parameters', []), user)
 
 
@@ -617,6 +660,8 @@ def _diff_view(resource: Any, content: dict) -> dict:
         for group in definition['groups']:
             view[f"groups.{group['name']}"] = group
     elif isinstance(resource, JobTemplate):
+        view.pop('code_version', None)
+        view.pop('schedule', None)
         targets = view.pop('targets', None) or {}
         definition = normalize_definition({'groups': targets.get('groups'), 'vars': targets.get('vars')})
         for group in definition['groups']:
@@ -646,8 +691,8 @@ def diff_revisions(resource: Any, from_version: str | None, to_version: str | No
             raise RevisionError({'revision': gettext('Revision {version} does not exist').format(version=version)})
         directory = revision.snapshot_dir if isinstance(resource, Project) else None
         content = revision.content or {}
-        if isinstance(resource, JobTemplate) and revision.pk == resource.latest_revision_id and 'schedule' not in content:
-            content = {**content, 'schedule': resource.published_schedule}
+        if isinstance(resource, JobTemplate) and 'name' not in content:
+            content = {**content, 'name': resource.name, 'comment': resource.comment}
         return str(revision.version), content, directory
 
     old_name, old, old_dir = side(from_version, 'latest' if resource.latest_revision else DRAFT)

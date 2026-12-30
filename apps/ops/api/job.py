@@ -21,7 +21,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import mixins, status
 from rest_framework.decorators import action
-from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
@@ -41,12 +41,13 @@ from ops.job_hooks import JobEvent, dispatch_job_event
 from ops.job_presence import JobEditPresenceResultSerializer, JobEditPresenceSerializer, update_edit_presence
 from ops.models import JobTemplate, JobExecution, JobExecutionHost, JMSPermedInventory
 from ops.models.job import check_upload_permission, match_rejected_login_asset_acl
+from ops.serializers.revision import JobHistorySerializer
 from ops.serializers.job import (
     JobTemplateSerializer, JobExecutionSerializer, JobExecutionResultSerializer, FileSerializer, JobTaskStopSerializer,
     FileUploadCancelSerializer, JobExecutionHostSerializer, JobExecutionHostDetailSerializer,
     ExecutionQueueSerializer, RunPreviewSerializer,
     JobExecutionRetrySerializer, JobSchedulePreviewSerializer, JobSchedulePreviewResultSerializer,
-    JobPublishSerializer, JobRevertDraftSerializer,
+    JobPublishSerializer, JobRevertDraftSerializer, JobScheduleActionSerializer, JobDraftConflict,
 )
 from ops.parameters import SECRET_MASK, ParameterError, prefixed, resolve_run_parameters
 from ops.run_options import merge_run_options
@@ -59,7 +60,8 @@ from ops.targets import (
 )
 from ops.workspace_feature import check_quick_run_perm
 from ops.run_preview import build_run_preview, check_run_preview
-from ops.revisions import has_unpublished_changes, job_edit_hash
+from ops.revisions import has_unpublished_changes, job_edit_hash, pin_schedule_code, revisions_of
+from ops.job_schedule import schedule_hash
 from ops.revisions import UnavailableRevision, publish, resolve_run_revisions, revision_job, run_parameter_definitions
 from ops.utils import merge_nodes_and_assets
 from ops.workspace_inventory import WorkspaceInventory, check_workspace_upload_protocols, expand_job_targets
@@ -137,11 +139,6 @@ class LoginAssetACLCheckMixin:
         self.check_login_asset_acls(user, assets, job.runas, ip, plan.accounts)
 
 
-class JobDraftConflict(APIException):
-    status_code = status.HTTP_409_CONFLICT
-    default_detail = {'code': 'job_draft_conflict'}
-
-
 @extend_schema_view(
     publish=extend_schema(request=JobPublishSerializer),
     revert_draft=extend_schema(request=JobRevertDraftSerializer),
@@ -208,6 +205,7 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
         if self.action != 'retrieve':
             queryset = queryset.filter(instant=False)
         if self.action == 'list':
+            queryset = queryset.select_related('latest_revision', 'script', 'project', 'inventory')
             favorites = JobTemplate.objects.filter(pk=OuterRef('pk'), favorited_by=user)
             queryset = queryset.annotate(is_favorite=Exists(favorites))
             if params.get('favorites') == '1':
@@ -243,6 +241,20 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
             queryset.custom = True
         return super().paginate_queryset(queryset)
 
+    @extend_schema(responses=JobHistorySerializer(many=True))
+    @action(methods=['get'], detail=True, url_path='revisions')
+    def revisions(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Saved job settings, newest first. Include the previous page boundary for comparison."""
+        records = revisions_of(self.get_object()).select_related('creator').order_by('-version')
+        page = self.paginate_queryset(records)
+        rows = list(records) if page is None else page
+        previous = {row.version: row.content for row in rows}
+        if rows and rows[-1].version > 1:
+            version = rows[-1].version - 1
+            previous[version] = records.filter(version=version).values_list('content', flat=True).first()
+        data = JobHistorySerializer(rows, many=True, context={'previous': previous}).data
+        return self.get_paginated_response(data) if page is not None else Response(data)
+
     @extend_schema(request=JobEditPresenceSerializer, responses={200: JobEditPresenceResultSerializer})
     @action(methods=[POST], detail=True, url_path='edit-presence')
     def edit_presence(self, request: Request, pk: str | None = None) -> Response:
@@ -268,12 +280,12 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
             job.favorited_by.remove(user)
         return Response({'is_favorite': value})
 
-    def perform_create(self, serializer):
+    def perform_create(self, serializer: JobTemplateSerializer) -> None:
         run_after_save = serializer.validated_data.pop('run_after_save', False)
         self._parameters = serializer.validated_data.pop('parameters', None)
         instance = serializer.save()
         if instance.is_revisioned:
-            # New templates start published, so they can run and be scheduled right away.
+            # Save a complete execution snapshot once all nested inputs have been written.
             publish(instance, cast(User, self.request.user), gettext('Initial revision'))
 
         if instance.instant or run_after_save:
@@ -288,8 +300,7 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
             self.run_job(instance, serializer)
 
     def run_job(self, job: JobTemplate, serializer: BaseSerializer) -> None:
-        # "Save and run" runs what the editor just saved: the draft.
-        revisions = resolve_run_revisions(job, draft=True)
+        revisions = resolve_run_revisions(job)
         execution = job.create_execution(creator=cast(User, self.request.user), revisions=revisions)
         remote_addr = get_request_ip_or_data(self.request)
         if job.type != Types.upload_file:
@@ -441,32 +452,39 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
             raise ValidationError(_('Require interval or crontab setting'))
         return Response({'next_run': max(due, now).isoformat(), 'timezone': timezone.get_current_timezone_name()})
 
-    @extend_schema(request=None, responses={204: None})
+    def get_schedule_job(self, request: Request) -> JobTemplate:
+        job = JobTemplate.objects.select_for_update().get(pk=self.get_object().pk)
+        serializer = JobScheduleActionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        expected = serializer.validated_data.get('schedule_hash')
+        if expected is not None and expected != schedule_hash(job):
+            raise JobDraftConflict({'code': 'schedule_conflict'})
+        return job
+
+    @extend_schema(request=JobScheduleActionSerializer, responses={204: None})
     @action(methods=[POST], detail=True, url_path='pause-schedule')
     @transaction.atomic
     def pause_schedule(self, request: Request, **kwargs: Any) -> Response:
-        job = cast(JobTemplate, self.get_object())
-        job = JobTemplate.objects.select_for_update().get(pk=job.pk)
+        job = self.get_schedule_job(request)
         if job.is_periodic:
             job.is_periodic = False
             job.schedule_paused_reason = gettext('Paused by {user}').format(user=request.user)[:512]
             job.save(update_fields=['is_periodic', 'schedule_paused_reason'])
         return Response(status=204)
 
-    @extend_schema(request=None, responses={204: None})
+    @extend_schema(request=JobScheduleActionSerializer, responses={204: None})
     @action(methods=[POST], detail=True, url_path='resume-schedule')
     @transaction.atomic
     def resume_schedule(self, request: Request, **kwargs: Any) -> Response:
         from ops.job_schedule import validate_schedule
 
-        job = cast(JobTemplate, self.get_object())
-        job = JobTemplate.objects.select_for_update().get(pk=job.pk)
+        job = self.get_schedule_job(request)
         if not job.schedule_paused_reason or job.is_periodic:
             return Response(status=204)
         if not job.owner_id and job.run_as == JobRunAs.owner:
             raise ValidationError({'owner': _('The job has no owner')})
+        pin_schedule_code(job, cast(User, request.user))
         validate_schedule(job)
-        # Restore only the schedule. Do not rewrite the draft, its bindings or its parameters.
         serializer = JobSchedulePreviewSerializer(data={'crontab': job.crontab or '', 'interval': job.interval})
         serializer.is_valid(raise_exception=True)
         job.is_periodic = True

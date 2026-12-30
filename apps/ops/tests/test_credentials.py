@@ -255,12 +255,15 @@ class BindingTests(CredentialTestCase):
         sources = {v['name']: v['variable_set']['name'] for v in detail['binding_variables']}
         self.assertEqual(sources, {'jms_region': 'first', 'jms_db_password': 'first'})
 
-        # Reordering is a draft change; reverting restores the published order.
+        # Restoring code must not change the order of the current bindings.
+        original = job.latest_revision
         response = self.client.patch(f'{TEMPLATES}{job.id}/', {
             'variable_sets': [str(first.id), str(second.id)]}, format='json')
         self.assertEqual([v['name'] for v in response.data['variable_sets']], ['first', 'second'])
-        self.assertTrue(has_unpublished_changes(job))
-        revert_draft(job, job.latest_revision, self.bob)
+        job.refresh_from_db()
+        revert_draft(job, original, self.bob)
+        job.refresh_from_db()
+        self.assertEqual(job.latest_revision.content['variable_sets'], [str(first.id), str(second.id)])
         self.assertFalse(has_unpublished_changes(job))
 
     def test_templates_without_bindings_keep_their_content_hash(self) -> None:
@@ -721,7 +724,7 @@ class EnvironmentTests(CredentialTestCase):
         self.assertEqual(self.run_job(job).rendered_args, 'echo draft')
         revert_draft(job, first, self.bob)
         job.refresh_from_db()
-        self.assertEqual(job.input_bindings, {'zone': {'source': 'variable', 'name': 'region'}})
+        self.assertEqual(job.input_bindings, {'zone': {'source': 'value', 'value': 'draft'}})
 
     def test_environment_inherits_variables_and_only_selected_credentials(self) -> None:
         job = self.create_job()

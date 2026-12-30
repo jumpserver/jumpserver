@@ -124,7 +124,7 @@ class JobExecutionHookTests(JobRunAsTestCase):
         publish(job, self.alice)
         revert_draft(job, first, self.alice)
         job.refresh_from_db()
-        self.assertEqual(job.hooks, [notify('accepted', 'email')])
+        self.assertEqual(job.hooks, [notify('accepted', 'site_msg')])
 
     def test_retry_uses_original_rules_unless_latest_is_requested(self) -> None:
         job = self.make_job(self.bob, self.team, hooks=[notify('accepted')])

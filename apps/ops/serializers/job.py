@@ -5,14 +5,14 @@ from typing import Any
 
 from django.utils.translation import gettext_lazy as _
 from django_celery_beat.models import PeriodicTask
-from rest_framework import serializers
-from rest_framework.exceptions import ErrorDetail
+from rest_framework import serializers, status
+from rest_framework.exceptions import APIException, ErrorDetail
 
 from assets.models import Asset, Node
 from common.serializers import WritableNestedModelSerializer
 from common.serializers.fields import LabeledChoiceField, ReadableHiddenField, ObjectRelatedField
 from ops.job_hooks import ACTIONS, JobEvent
-from ops.job_schedule import check_team_identity
+from ops.job_schedule import apply_schedule, check_team_identity, job_source, schedule_hash
 from ops.mixin import PeriodTaskSerializerMixin
 from ops.const import FieldType, JobHostStatus, JobRetryScope, JobRunAs, JobStatus, JobTrigger, Types
 from ops.credentials import (
@@ -26,7 +26,9 @@ from ops.playbook_entry import PlaybookEntryError, SCRIPT_MODULES, check_entry_n
 from ops.run_options import RunOptionsField, clean_run_options, merge_run_options
 from ops.run_preview import build_run_preview, check_run_preview
 from ops.parameters import ParameterError, prefixed, resolve_run_parameters, secret_names_to_ask
-from ops.revisions import job_edit_hash
+from ops.revisions import (
+    has_unpublished_changes, is_inline, job_edit_hash, pin_schedule_code, publish, update_active_settings,
+)
 from ops.serializers import JobTemplateVariableSerializer
 from ops.serializers.mixin import FieldAliasMixin
 from ops.serializers.revision import PublishSerializer, RevisionFieldsMixin, RevertDraftSerializer
@@ -107,12 +109,21 @@ class RunPreviewSerializer(serializers.Serializer):
     run_options = RunOptionsField()
 
 
+class JobScheduleActionSerializer(serializers.Serializer):
+    schedule_hash = serializers.CharField(required=False, max_length=64)
+
+
 class JobPublishSerializer(PublishSerializer):
     edit_hash = serializers.CharField(required=False, max_length=64)
 
 
 class JobRevertDraftSerializer(RevertDraftSerializer):
     edit_hash = serializers.CharField(required=False, max_length=64)
+
+
+class JobDraftConflict(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = {'code': 'job_draft_conflict'}
 
 
 class JobTemplateSerializer(
@@ -122,6 +133,9 @@ class JobTemplateSerializer(
     # Create only: other workspace members may edit the job without taking it over.
     creator = ReadableHiddenField(default=serializers.CreateOnlyDefault(serializers.CurrentUserDefault()))
     edit_hash = serializers.CharField(required=False, max_length=64)
+    schedule_hash = serializers.SerializerMethodField()
+    code_source = serializers.SerializerMethodField()
+    schedule_fields = ('is_periodic', 'interval', 'crontab', 'run_as', 'owner')
     publish_after_save = serializers.BooleanField(write_only=True, required=False)
     run_after_save = serializers.BooleanField(label=_("Run on save"), default=False, required=False)
     nodes = serializers.ListField(required=False, child=serializers.CharField())
@@ -203,7 +217,7 @@ class JobTemplateSerializer(
         if 'hooks' not in data:
             attrs.pop('hooks', None)
         if self.instance is not None:
-            for field in ('run_as', 'owner'):
+            for field in self.schedule_fields:
                 if field not in data:
                     attrs.pop(field, None)
         if inventory_only:
@@ -293,24 +307,30 @@ class JobTemplateSerializer(
         if instance is None or 'owner' in attrs:
             attrs['owner'] = owner
 
-    @staticmethod
-    def stage_schedule(job: JobTemplate, attrs: dict) -> None:
-        live = job.published_schedule
-        draft = job.draft_schedule or live
-        enabled = attrs.pop('is_periodic', draft['is_periodic'])
-        plan = {
-            'is_periodic': enabled,
-            'crontab': attrs.pop('crontab', draft['crontab']),
-            'interval': attrs.pop('interval', draft['interval']),
-        }
-        if enabled or live['is_periodic'] or draft['is_periodic']:
-            owner = attrs.pop('owner', None)
-            run_as = attrs.pop('run_as', draft.get('run_as', job.run_as))
-            if enabled and job.team_workspace:
-                owner_id = job.owner_id or job.creator_id
-                fallback = draft.get('owner', str(owner_id) if owner_id else None)
-                plan.update(run_as=run_as, owner=str(owner.pk) if owner else fallback)
-        attrs['draft_schedule'] = plan if plan != live else None
+    def get_schedule_hash(self, obj: JobTemplate) -> str:
+        return schedule_hash(obj)
+
+    def get_code_source(self, obj: JobTemplate) -> dict | None:
+        snapshot = obj.latest_revision
+        if not snapshot:
+            return None
+        for kind in ('script', 'project'):
+            source = job_source(obj, kind)
+            if source:
+                return {'name': source.name, 'version': snapshot.content.get(kind + '_revision')}
+        if is_inline(snapshot.content):
+            return {'name': '', 'version': snapshot.code_version}
+        return None
+
+    def pin_code(self, attrs: dict, job: JobTemplate | None) -> None:
+        """A scheduled job executes the selected release, never a moving branch."""
+        if not attrs.get('is_periodic', bool(job and (job.is_periodic or job.schedule_paused_reason))):
+            return
+        for key in ('script', 'project'):
+            resource = attrs.get(key, getattr(job, key, None))
+            pin = key + '_revision'
+            if resource and not attrs.get(pin, getattr(job, pin, None)) and resource.latest_revision:
+                attrs[pin] = resource.latest_revision.version
 
     def validate_entry(self, attrs: dict) -> None:
         """Validate the selected file against the same revision used for execution."""
@@ -475,6 +495,13 @@ class JobTemplateSerializer(
             secrets = {} if revision.content.get('manifest') else {item.var_name: item.secret_default for item in inherited}
             inherited = [ParameterDefinition.from_dict(item, secrets.get(item.get('var_name')))
                          for item in revision.content.get('parameters', [])]
+        # Own defaults and labels may vary, but the chosen release owns its input contract.
+        by_name = {item.var_name: item for item in inherited}
+        for item in own:
+            source = by_name.get(item.var_name)
+            if source and (source.type != item.type or source.required != item.required
+                           or (source.extra_args or {}) != (item.extra_args or {})):
+                raise serializers.ValidationError({'variable': {item.var_name: _('Invalid input mapping')}})
         return merge_parameter_definitions(inherited, own)
 
     def validate_bindings(self, attrs: dict) -> None:
@@ -515,7 +542,7 @@ class JobTemplateSerializer(
             mapping = attrs.get('input_bindings', instance.input_bindings if instance else {})
             targets = source if inventory else self.merged_targets(attrs, instance)
             available = input_values(variable_sets, targets.get('vars') or {})
-            current = (instance.draft_schedule or instance.published_schedule) if instance else {}
+            current = instance.published_schedule if instance else {}
             periodic = attrs.get('is_periodic', current.get('is_periodic', False))
             if instance and instance.schedule_paused_reason:
                 # A paused schedule validates its published inputs on resume.
@@ -550,19 +577,25 @@ class JobTemplateSerializer(
         return instance
 
     def update(self, instance: JobTemplate, validated_data: dict) -> JobTemplate:
-        if instance.is_revisioned:
-            self.stage_schedule(instance, validated_data)
-        publish_after_save = validated_data.pop('publish_after_save', False)
-        variable_sets = validated_data.pop('variable_sets', None)
-        credentials = validated_data.pop('credentials', None)
-        self.apply_targets(validated_data)
-        if 'inventory' in validated_data and validated_data['inventory'] is None:
-            validated_data['inventory_revision'] = None
-        instance = super().update(instance, validated_data)
-        set_template_bindings(instance, variable_sets, credentials)
-        if publish_after_save:
-            from ops.revisions import publish
-            publish(instance, self.get_workspace_user(), '')
+        plan = {key: validated_data.pop(key) for key in self.schedule_fields if key in validated_data}
+        user = self.get_workspace_user()
+        if validated_data and set(validated_data) <= {'name', 'comment'} and instance.latest_revision_id:
+            instance = super().update(instance, validated_data)
+            update_active_settings(instance, user, {'name': instance.name, 'comment': instance.comment})
+        elif validated_data:
+            variable_sets = validated_data.pop('variable_sets', None)
+            credentials = validated_data.pop('credentials', None)
+            self.apply_targets(validated_data)
+            if 'inventory' in validated_data and validated_data['inventory'] is None:
+                validated_data['inventory_revision'] = None
+            instance = super().update(instance, validated_data)
+            set_template_bindings(instance, variable_sets, credentials)
+            if instance.is_revisioned:
+                publish(instance, user)
+        if plan:
+            if plan.get('is_periodic', instance.is_periodic):
+                pin_schedule_code(instance, user)
+            apply_schedule(instance, plan, user)
         return instance
 
     def to_representation(self, instance: Any) -> dict:
@@ -657,10 +690,11 @@ class JobTemplateSerializer(
         return list(provided.values())
 
     def validate(self, attrs: dict) -> dict:
-        # A partial edit of the interval or Cron expression continues the pending plan.
+        # Only a confirmed edit may activate the contents of a pre-migration draft.
+        confirmed = attrs.pop('publish_after_save', False)
         instance = self.instance
         if isinstance(instance, JobTemplate) and self.partial and {'interval', 'crontab'}.intersection(attrs):
-            current = instance.draft_schedule or instance.published_schedule
+            current = instance.published_schedule
             attrs.setdefault('is_periodic', current['is_periodic'])
             if attrs['is_periodic'] and not (attrs.get('interval') or attrs.get('crontab')):
                 attrs.setdefault('interval', current['interval'])
@@ -668,22 +702,31 @@ class JobTemplateSerializer(
                 if not (attrs['interval'] or attrs['crontab']):
                     raise serializers.ValidationError({'is_periodic': _('Require interval or crontab setting')})
         attrs = super().validate(attrs)
+        if isinstance(instance, JobTemplate):
+            if not self.partial and not {'is_periodic', 'interval', 'crontab'}.intersection(self.initial_data):
+                # The periodic mixin normally supplies defaults on PUT.
+                for key in ('is_periodic', 'interval', 'crontab'):
+                    attrs.pop(key, None)
+            if self.partial and set(attrs).issubset((*self.schedule_fields, 'name', 'comment')):
+                if any(key in attrs for key in self.schedule_fields):
+                    self.validate_run_identity(attrs)
+                return attrs
         if attrs.get('hooks', getattr(self.instance, 'hooks', [])) and (
                 attrs.get('instant', getattr(self.instance, 'instant', False)) or
                 attrs.get('type', getattr(self.instance, 'type', None)) == Types.upload_file):
             raise serializers.ValidationError({'hooks': _('Invalid job type')})
-        if self.instance is None:
-            attrs.pop('publish_after_save', None)  # Creation already publishes v1.
-        elif isinstance(instance, JobTemplate) and instance.is_revisioned and self.is_quick_run(attrs):
+        if isinstance(instance, JobTemplate) and instance.is_revisioned and self.is_quick_run(attrs):
             raise serializers.ValidationError({'type': _('Invalid job type')})
         self.validate_targets_source(attrs)
         self.validate_target_group_of(attrs)
         self.validate_workspace_playbook(attrs)
         self.validate_workspace_script(attrs)
+        self.pin_code(attrs, instance if isinstance(instance, JobTemplate) else None)
         self.validate_pinned_revisions(attrs)
         self.validate_bindings(attrs)
         self.validate_entry(attrs)
-        self.validate_run_identity(attrs)
+        if instance is None or any(field in attrs for field in self.schedule_fields):
+            self.validate_run_identity(attrs)
         if 'run_options' in attrs:
             instance = self.instance if isinstance(self.instance, JobTemplate) else None
             job_type = attrs.get('type') or (instance.type if instance else Types.adhoc)
@@ -694,6 +737,9 @@ class JobTemplateSerializer(
         options = attrs.get('run_options', getattr(self.instance, 'run_options', None)) or {}
         if options.get('prompt_target_group') and attrs.get('target_group', getattr(self.instance, 'target_group', '')):
             raise serializers.ValidationError({'target_group': _('Invalid targets')})
+        if isinstance(instance, JobTemplate) and instance.latest_revision_id and not confirmed:
+            if has_unpublished_changes(instance):
+                raise JobDraftConflict()
         if attrs.get('is_periodic') is True:
             attrs['periodic_variable'] = self.get_periodic_variable(attrs.get('variable', []))
         return attrs
@@ -703,7 +749,7 @@ class JobTemplateSerializer(
         read_only_fields = [
             "id", "is_favorite", "last_used", "last_status", "date_last_run", "date_created", "periodic_display", "next_run",
             "date_updated", "average_time_cost", "created_by", "material", "schedule_paused_reason",
-            "latest_revision", "has_unpublished_changes", "draft_schedule",
+            "latest_revision", "has_unpublished_changes", "draft_schedule", "schedule_hash", "code_source",
         ]
         fields_m2m = ['variable']
         fields = read_only_fields + [
@@ -817,7 +863,7 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer, Ex
     )
     # `resource_id` lets the UI link to the template, script or project of the revision.
     template_revision = ObjectRelatedField(
-        read_only=True, attrs=('id', 'version', 'resource_id'), label=_('Template revision'),
+        read_only=True, attrs=('id', 'version', 'resource_id', 'code_version'), label=_('Template revision'),
     )
     script_revision = ObjectRelatedField(
         read_only=True, attrs=('id', 'version', 'resource_id'), label=_('Script revision'),

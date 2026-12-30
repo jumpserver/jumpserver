@@ -309,7 +309,7 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     schedule_paused_reason = models.CharField(
         max_length=512, default='', blank=True, verbose_name=_('Schedule paused reason'),
     )
-    # An override only. The existing schedule fields always describe the live task.
+    # Retain pending plans from earlier builds until the user saves the schedule.
     draft_schedule = models.JSONField(null=True, editable=False)
     # Default Ansible run options (see ops.run_options); runs may override them.
     run_options = models.JSONField(default=dict, blank=True, verbose_name=_('Run options'))
@@ -359,7 +359,7 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     def save(self, *args: Any, **kwargs: Any) -> None:
         if getattr(self, '_revision_view', False):
             raise RuntimeError('A job template built from a revision cannot be saved')
-        # Publishing syncs Beat explicitly. Only pause/resume bypass publication.
+        # Only schedule changes should move the Beat cursor.
         kwargs['sync_schedule'] = not self.is_revisioned or 'is_periodic' in (kwargs.get('update_fields') or ())
         super().save(*args, **kwargs)
 

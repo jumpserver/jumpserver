@@ -29,6 +29,9 @@ def build_run_preview(
     )
     versions = {kind: revisions[kind + '_revision'].version for kind in ('template', 'inventory', 'project', 'script')
                 if revisions.get(kind + '_revision')}
+    snapshot = revisions.get('template_revision')
+    if snapshot and snapshot.code_version:
+        versions['code'] = snapshot.code_version
     hosts = preview['hosts']
     targets = {
         h['asset_id']: {key: h.get(key) for key in ('name', 'address', 'account', 'account_id', 'groups')}

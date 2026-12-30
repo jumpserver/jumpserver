@@ -328,6 +328,19 @@ class RunRevisionTests(RevisionTestCase):
         retry = JobExecution.objects.get(id=response.data['id'])
         self.assertEqual((retry.script_revision.version, retry.current_job.args), (2, 'df -i'))
 
+    def test_job_cannot_change_the_input_contract_of_a_script(self) -> None:
+        Variable.objects.create(name='Path', var_name='path', required=True, script=self.script, creator=self.alice)
+        publish(self.script, self.alice)
+        self.use(self.bob, self.team, JOB_PERMS)
+        url = f'/api/v1/ops/job-templates/{self.job.id}/'
+        value = {'name': 'Mount', 'var_name': 'path', 'type': 'text', 'required': True}
+        for change in ({'type': 'number'}, {'required': False}, {'rules': {'min_length': 1}}):
+            response = self.client.patch(url, {'variable': [{**value, **change}]}, format='json')
+            self.assertEqual(response.status_code, 400, response.data)
+            self.assertIn('variable', response.data)
+        response = self.client.patch(url, {'variable': [{**value, 'default_value': '/var'}]}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+
     def test_templates_inherit_the_script_parameters_of_the_resolved_revision(self) -> None:
         Variable.objects.create(name='Path', var_name='path', default_value='/', script=self.script,
                                 creator=self.alice)

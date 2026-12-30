@@ -518,8 +518,8 @@ class RunTests(InventoryTestCase):
         self.assertEqual(self.web_username(execution), 'ops')
         revert_draft(job, version, self.bob)
         job.refresh_from_db()
-        self.assertEqual(job.account_mode, 'custom')
-        self.assertEqual(job.account_overrides, version.content['account_overrides'])
+        self.assertEqual(job.account_mode, 'uniform')
+        self.assertEqual(job.account_overrides, [])
         self.assertEqual(job.target_ranges, ranges)
 
     def test_confirmation_uses_published_accounts_and_retry_scope(self) -> None:
