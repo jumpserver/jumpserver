@@ -24599,3 +24599,19 @@ msgstr "ID общих приложений"
 #: accounts/filters.py:207
 msgid "Only accounts authorized by every listed application."
 msgstr "Только учётные записи с доступом во всех указанных приложениях."
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "Основной адрес"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "Дополнительные адреса"
+
+#: assets/serializers/asset/common.py
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "Введите IP-адрес или доменное имя. Если тип не указан или неизвестен, используется обычный адрес. Для подключения используется только основной адрес."
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "Обычный адрес"

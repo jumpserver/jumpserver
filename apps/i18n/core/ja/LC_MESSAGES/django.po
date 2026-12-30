@@ -24235,3 +24235,19 @@ msgstr "共通のアプリ ID"
 #: accounts/filters.py:207
 msgid "Only accounts authorized by every listed application."
 msgstr "指定したすべてのアプリが許可したアカウントだけを表示します。"
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "プライマリアドレス"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "セカンダリアドレス"
+
+#: assets/serializers/asset/common.py
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "IP アドレスまたはドメイン名を入力してください。種類が未指定または不明な場合は通常のアドレスとして扱います。接続にはプライマリアドレスのみを使用します。"
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "通常のアドレス"

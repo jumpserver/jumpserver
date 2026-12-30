@@ -24251,3 +24251,19 @@ msgstr "Shared application IDs"
 #: accounts/filters.py:207
 msgid "Only accounts authorized by every listed application."
 msgstr "Only accounts authorized by every listed application."
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "Primary address"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "Secondary addresses"
+
+#: assets/serializers/asset/common.py
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "Standard address"

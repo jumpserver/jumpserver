@@ -24396,3 +24396,19 @@ msgstr "Ortak uygulama kimlikleri"
 #: accounts/filters.py:207
 msgid "Only accounts authorized by every listed application."
 msgstr "Yalnızca belirtilen tüm uygulamaların yetkilendirdiği hesaplar."
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "Birincil adres"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "İkincil adresler"
+
+#: assets/serializers/asset/common.py
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "Bir IP adresi veya alan adı girin. Eksik veya bilinmeyen türler için Standart adres kullanılır. Bağlantılar yalnızca birincil adresi kullanır."
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "Standart adres"

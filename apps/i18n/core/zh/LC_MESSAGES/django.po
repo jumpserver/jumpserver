@@ -23816,3 +23816,19 @@ msgstr "共同授权应用 ID"
 #: accounts/filters.py:207
 msgid "Only accounts authorized by every listed application."
 msgstr "仅查所有指定应用均已授权的账号。"
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "主地址"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "辅助地址"
+
+#: assets/serializers/asset/common.py
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "可填写 IP 地址或域名。未填写或无法识别的类型默认为普通地址。连接时仅使用主地址。"
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "普通地址"

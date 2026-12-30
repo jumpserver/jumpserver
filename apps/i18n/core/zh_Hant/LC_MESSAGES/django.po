@@ -23787,3 +23787,19 @@ msgstr "共同授權應用程式 ID"
 #: accounts/filters.py:207
 msgid "Only accounts authorized by every listed application."
 msgstr "僅查所有指定應用程式均已授權的帳號。"
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "主要位址"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "輔助位址"
+
+#: assets/serializers/asset/common.py
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "可填寫 IP 位址或網域名稱。未填寫或無法辨識的類型預設為一般位址。連線時僅使用主要位址。"
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "一般位址"
