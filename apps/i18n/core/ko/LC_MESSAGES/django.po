@@ -8621,6 +8621,10 @@ msgstr "맞춤형"
 msgid "Username/password check failed"
 msgstr "사용자 이름/비밀번호 검증 실패"
 
+#: authentication/errors/const.py:25
+msgid "Incorrect password"
+msgstr "비밀번호가 올바르지 않습니다"
+
 #: authentication/errors/const.py:24
 msgid "Password decrypt failed"
 msgstr "비밀번호 복호화에 실패했습니다"

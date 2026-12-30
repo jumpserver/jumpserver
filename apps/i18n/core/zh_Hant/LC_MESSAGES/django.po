@@ -8571,6 +8571,10 @@ msgstr "自訂"
 msgid "Username/password check failed"
 msgstr "使用者名稱/密碼 校驗失敗"
 
+#: authentication/errors/const.py:25
+msgid "Incorrect password"
+msgstr "密碼錯誤"
+
 #: authentication/errors/const.py:24
 msgid "Password decrypt failed"
 msgstr "密碼解密失敗"

@@ -136,7 +136,7 @@ class UserLoginLogReportExporter(BaseListReportExporter):
     report_title = _('User Login Report')
     report_basename = 'user_login_log_report'
 
-    def get_summary_sections(self):
+    def get_summary_sections(self) -> list[dict]:
         logs = self.records
         total = len(logs)
         success_count = sum(1 for item in logs if item.status)
@@ -196,7 +196,8 @@ class UserLoginLogReportExporter(BaseListReportExporter):
                     failed_user_counter[str(log.username)] += 1
                 if log.ip:
                     failed_ip_counter[str(log.ip)] += 1
-                failed_reason_counter[str(log.reason_display or log.reason or '-')] += 1
+                reason = self.export_serializer.get_reason_display(log)
+                failed_reason_counter[str(reason or log.reason or '-')] += 1
 
         trend_rows = []
         for date in sorted(trend_data.keys()):

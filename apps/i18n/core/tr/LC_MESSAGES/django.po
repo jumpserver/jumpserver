@@ -8707,6 +8707,10 @@ msgstr "Özel"
 msgid "Username/password check failed"
 msgstr "Kullanıcı adı/parola doğrulanamadı"
 
+#: authentication/errors/const.py:25
+msgid "Incorrect password"
+msgstr "Parola yanlış"
+
 #: authentication/errors/const.py:24
 msgid "Password decrypt failed"
 msgstr "Parolanın şifresi çözülemedi"

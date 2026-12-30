@@ -58,7 +58,7 @@ from .reporting import (
     JobLogAuditReportExporter,
 )
 from .serializers import (
-    FTPLogSerializer, UserLoginLogSerializer, JobLogSerializer,
+    FTPLogSerializer, UserLoginLogSerializer, MyLoginLogSerializer, JobLogSerializer,
     OperateLogSerializer, OperateLogActionDetailSerializer,
     PasswordChangeLogSerializer, ActivityUnionLogSerializer,
     FileSerializer, UserSessionSerializer, JobsAuditSerializer,
@@ -265,6 +265,7 @@ class UserLoginLogViewSet(UserLoginCommonMixin, OrgReadonlyModelViewSet):
 
 
 class MyLoginLogViewSet(UserLoginCommonMixin, OrgReadonlyModelViewSet):
+    serializer_class = MyLoginLogSerializer
     chat_ai_required_permissions = ()
     permission_classes = [IsAuthenticated]
 

@@ -8692,6 +8692,10 @@ msgstr "Custom"
 msgid "Username/password check failed"
 msgstr "Username/password verification failed"
 
+#: authentication/errors/const.py:25
+msgid "Incorrect password"
+msgstr "Incorrect password"
+
 #: authentication/errors/const.py:24
 msgid "Password decrypt failed"
 msgstr "Password decryption failed"

@@ -8819,6 +8819,10 @@ msgstr "Пользовательский"
 msgid "Username/password check failed"
 msgstr "Не удалось проверить имя пользователя и пароль"
 
+#: authentication/errors/const.py:25
+msgid "Incorrect password"
+msgstr "Неверный пароль"
+
 #: authentication/errors/const.py:24
 msgid "Password decrypt failed"
 msgstr "Расшифровка пароля не удалась"
