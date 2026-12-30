@@ -9515,6 +9515,7 @@ msgstr "Notification de création d'identifiant"
 #: authentication/notifications.py:107
 #: authentication/templates/authentication/_msg_credential_activity_digest.html:21
 #: authentication/templates/authentication/_msg_credential_created.html:5
+#: tickets/plugins/change_secret/serializer.py:19
 msgid "Credential type"
 msgstr "Type d'identifiant"
 
@@ -20144,47 +20145,49 @@ msgid "The applicant is no longer eligible for this operation."
 msgstr ""
 "Le demandeur ne remplit plus les conditions requises pour cette opération."
 
-#: tickets/plugins/change_secret/execution.py:60
-msgid "The password change execution conflicts with an existing task."
+#: tickets/plugins/change_secret/execution.py:69
+msgid "The credential change execution conflicts with an existing task."
 msgstr ""
-"L’exécution de la modification du mot de passe entre en conflit avec une "
-"tâche existante."
+"Cette modification des identifiants entre en conflit avec une tâche "
+"existante."
 
 #: tickets/plugins/change_secret/execution.py:87
 #: tickets/plugins/file_transfer/execution.py:38
 msgid "The execution is no longer eligible for dispatch."
 msgstr "L’exécution n’est plus admissible à la distribution."
 
-#: tickets/plugins/change_secret/execution.py:100
+#: tickets/plugins/change_secret/execution.py:109
 #, python-format
-msgid "Unable to queue password change for ticket %(ticket)s (%(error)s)."
+msgid "Unable to queue credential change for ticket %(ticket)s (%(error)s)."
 msgstr ""
-"Impossible de mettre en file d’attente le changement de mot de passe du "
+"Impossible de mettre en file d’attente la modification des identifiants du "
 "ticket %(ticket)s (%(error)s)."
 
 #: tickets/plugins/change_secret/execution.py:125
 msgid "The execution no longer matches the approved resources."
 msgstr "L’exécution ne correspond plus aux ressources approuvées."
 
-#: tickets/plugins/change_secret/plugin.py:8
-msgid "Change account password"
-msgstr "Modifier le mot de passe du compte"
+#: tickets/plugins/change_secret/plugin.py:14
+msgid "Change account credentials"
+msgstr "Modifier les identifiants du compte"
 
-#: tickets/plugins/change_secret/serializer.py:10
-msgid "Select active password accounts that allow password changes."
+#: tickets/plugins/change_secret/serializer.py:21
+msgid ""
+"Select active accounts that allow changes to the selected credential type."
 msgstr ""
-"Sélectionnez des comptes actifs avec mot de passe qui autorisent sa "
-"modification."
+"Sélectionnez des comptes actifs autorisant la modification du type "
+"d’identifiant sélectionné."
 
-#: tickets/plugins/change_secret/serializer.py:16
-msgid "A valid license is required to change account passwords."
+#: tickets/plugins/change_secret/serializer.py:32
+msgid "A valid license is required to change account credentials."
 msgstr ""
-"Une licence valide est requise pour modifier les mots de passe des comptes."
+"Une licence valide est nécessaire pour modifier les identifiants des "
+"comptes."
 
-#: tickets/plugins/change_secret/serializer.py:24
-msgid "Enable password changes on the asset platform first."
+#: tickets/plugins/change_secret/serializer.py:40
+msgid "Enable credential changes on the asset platform first."
 msgstr ""
-"Activez d’abord la modification des mots de passe sur la plateforme de "
+"Activez d’abord la modification des identifiants sur la plateforme de "
 "l’actif."
 
 #: tickets/plugins/command_confirm/plugin.py:21
@@ -20735,23 +20738,23 @@ msgstr ""
 "Vérifier les échéances d’approbation chaque minute et appliquer l’action "
 "configurée en cas d’expiration."
 
-#: tickets/tasks.py:38
-msgid "Execute ticket password change"
-msgstr "Exécuter la modification de mot de passe du ticket"
-
 #: tickets/tasks.py:39
-msgid "Change account passwords according to the approved ticket resources."
+msgid "Execute ticket credential change"
+msgstr "Exécuter la modification des identifiants du ticket"
+
+#: tickets/tasks.py:40
+msgid "Change account credentials according to the approved ticket resources."
 msgstr ""
-"Modifier les mots de passe des comptes conformément aux ressources "
-"approuvées dans le ticket."
+"Modifier les identifiants des comptes selon les ressources approuvées dans "
+"le ticket."
 
-#: tickets/tasks.py:47 tickets/tasks.py:52
-msgid "Dispatch ticket password changes"
-msgstr "Planifier les changements de mot de passe des tickets"
+#: tickets/tasks.py:48 tickets/tasks.py:53
+msgid "Dispatch ticket credential changes"
+msgstr "Planifier les modifications des identifiants des tickets"
 
-#: tickets/tasks.py:48
-msgid "Dispatch pending password change executions every minute."
-msgstr "Planifier chaque minute les changements de mot de passe en attente."
+#: tickets/tasks.py:49
+msgid "Dispatch pending credential change executions every minute."
+msgstr "Planifier chaque minute les modifications d’identifiants en attente."
 
 #: tickets/tasks.py:65
 msgid "Execute ticket file transfer"

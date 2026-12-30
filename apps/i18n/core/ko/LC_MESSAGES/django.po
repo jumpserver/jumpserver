@@ -9215,6 +9215,7 @@ msgstr "자격 증명 생성 알림"
 #: authentication/notifications.py:107
 #: authentication/templates/authentication/_msg_credential_activity_digest.html:21
 #: authentication/templates/authentication/_msg_credential_created.html:5
+#: tickets/plugins/change_secret/serializer.py:19
 msgid "Credential type"
 msgstr "자격 증명 유형"
 
@@ -19410,40 +19411,40 @@ msgstr "신청한 계정이 변경되었습니다. 다시 신청하세요."
 msgid "The applicant is no longer eligible for this operation."
 msgstr "신청자가 더 이상 이 작업을 수행할 요건을 충족하지 않습니다."
 
-#: tickets/plugins/change_secret/execution.py:60
-msgid "The password change execution conflicts with an existing task."
-msgstr "비밀번호 변경 실행이 기존 작업과 충돌합니다."
+#: tickets/plugins/change_secret/execution.py:69
+msgid "The credential change execution conflicts with an existing task."
+msgstr "자격 증명 변경 작업이 기존 작업과 충돌합니다."
 
 #: tickets/plugins/change_secret/execution.py:87
 #: tickets/plugins/file_transfer/execution.py:38
 msgid "The execution is no longer eligible for dispatch."
 msgstr "실행 레코드가 더 이상 배포 조건을 충족하지 않습니다."
 
-#: tickets/plugins/change_secret/execution.py:100
+#: tickets/plugins/change_secret/execution.py:109
 #, python-format
-msgid "Unable to queue password change for ticket %(ticket)s (%(error)s)."
-msgstr ""
-"티켓 %(ticket)s의 비밀번호 변경을 대기열에 추가할 수 없습니다(%(error)s)."
+msgid "Unable to queue credential change for ticket %(ticket)s (%(error)s)."
+msgstr "티켓 %(ticket)s의 자격 증명 변경 작업을 대기열에 추가할 수 없습니다(%(error)s)."
 
 #: tickets/plugins/change_secret/execution.py:125
 msgid "The execution no longer matches the approved resources."
 msgstr "실행 내용이 더 이상 승인된 리소스와 일치하지 않습니다."
 
-#: tickets/plugins/change_secret/plugin.py:8
-msgid "Change account password"
-msgstr "계정 비밀번호 변경"
+#: tickets/plugins/change_secret/plugin.py:14
+msgid "Change account credentials"
+msgstr "계정 자격 증명 변경"
 
-#: tickets/plugins/change_secret/serializer.py:10
-msgid "Select active password accounts that allow password changes."
-msgstr "비밀번호 변경이 허용된 활성 비밀번호 인증 계정을 선택하세요."
+#: tickets/plugins/change_secret/serializer.py:21
+msgid ""
+"Select active accounts that allow changes to the selected credential type."
+msgstr "선택한 유형의 자격 증명을 변경할 수 있는 활성 계정을 선택하세요."
 
-#: tickets/plugins/change_secret/serializer.py:16
-msgid "A valid license is required to change account passwords."
-msgstr "계정 비밀번호를 변경하려면 유효한 라이선스가 필요합니다."
+#: tickets/plugins/change_secret/serializer.py:32
+msgid "A valid license is required to change account credentials."
+msgstr "계정 자격 증명을 변경하려면 유효한 라이선스가 필요합니다."
 
-#: tickets/plugins/change_secret/serializer.py:24
-msgid "Enable password changes on the asset platform first."
-msgstr "먼저 자산 플랫폼에서 비밀번호 변경을 활성화하세요."
+#: tickets/plugins/change_secret/serializer.py:40
+msgid "Enable credential changes on the asset platform first."
+msgstr "먼저 자산 플랫폼에서 자격 증명 변경을 활성화하세요."
 
 #: tickets/plugins/command_confirm/plugin.py:21
 msgid "The command session asset no longer exists."
@@ -19956,21 +19957,21 @@ msgid ""
 "action."
 msgstr "매분 승인 기한을 확인하고 구성된 시간 초과 작업을 수행합니다."
 
-#: tickets/tasks.py:38
-msgid "Execute ticket password change"
-msgstr "티켓 비밀번호 변경 실행"
-
 #: tickets/tasks.py:39
-msgid "Change account passwords according to the approved ticket resources."
-msgstr "승인된 티켓의 리소스에 따라 계정 비밀번호를 변경합니다."
+msgid "Execute ticket credential change"
+msgstr "티켓 자격 증명 변경 실행"
 
-#: tickets/tasks.py:47 tickets/tasks.py:52
-msgid "Dispatch ticket password changes"
-msgstr "티켓 비밀번호 변경 예약"
+#: tickets/tasks.py:40
+msgid "Change account credentials according to the approved ticket resources."
+msgstr "티켓에서 승인된 리소스에 따라 계정 자격 증명을 변경합니다."
 
-#: tickets/tasks.py:48
-msgid "Dispatch pending password change executions every minute."
-msgstr "매분 대기 중인 비밀번호 변경 실행을 예약합니다."
+#: tickets/tasks.py:48 tickets/tasks.py:53
+msgid "Dispatch ticket credential changes"
+msgstr "티켓 자격 증명 변경 예약"
+
+#: tickets/tasks.py:49
+msgid "Dispatch pending credential change executions every minute."
+msgstr "대기 중인 자격 증명 변경 작업을 매분 예약합니다."
 
 #: tickets/tasks.py:65
 msgid "Execute ticket file transfer"

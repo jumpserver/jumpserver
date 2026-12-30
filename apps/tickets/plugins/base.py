@@ -1,5 +1,6 @@
 from django.utils.translation import gettext
 from django.utils.module_loading import import_string
+from rest_framework.request import Request
 
 
 class TicketPlugin:
@@ -123,11 +124,13 @@ class TicketPlugin:
             'fields': request_fields(self.get_request_serializer()) if self.request_serializer and not self.custom_form else [],
         }
 
-    def options(self, request, org_id):
+    def options(self, request: Request, org_id: str) -> list[str] | list[dict] | dict:
         from rest_framework.exceptions import ValidationError
         from .resources import AssetAccountRequestSerializer
         if self.request_serializer:
-            serializer = self.get_request_serializer(context={'request': request, 'org_id': org_id})
+            serializer = self.get_request_serializer(
+                data=request.query_params, context={'request': request, 'org_id': org_id},
+            )
             if isinstance(serializer, AssetAccountRequestSerializer):
                 field = request.query_params.get('field', 'accounts')
                 if field != 'accounts':
