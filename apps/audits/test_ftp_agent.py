@@ -1,4 +1,5 @@
 import uuid
+from unittest.mock import patch
 
 from django.db import transaction
 from django.test import TestCase
@@ -11,7 +12,7 @@ from audits.ftp import ftp_log_sources
 from audits.models import FTPLog
 from audits.serializers import FTPLogSerializer
 from orgs.models import Organization
-from orgs.utils import tmp_to_org
+from orgs.utils import tmp_to_org, tmp_to_root_org
 from rbac.models import Permission, Role
 from terminal.api.session.session import SessionFilterSet
 from terminal.models import Session
@@ -132,3 +133,44 @@ class FTPAgentAuditTests(TestCase):
         self.assertTrue(filtered.is_valid(), filtered.errors)
         self.assertEqual(set(filtered.qs.values_list('login_from', flat=True)), {'AH', 'WT'})
         self.assertEqual(queryset.count(), 3)
+
+
+class FTPBatchTests(TestCase):
+    def test_batch_retries_keep_dates_and_do_not_repeat_failure_notifications(self) -> None:
+        service = User(username='koko', is_service_account=True)
+        path = '/api/v1/audits/ftp-logs/batch/'
+        route = resolve(path)
+        rows = [{
+            'id': str(uuid.uuid4()), 'org_id': Organization.DEFAULT_ID, 'session': str(uuid.uuid4()),
+            'user': 'user', 'asset': 'asset', 'account': 'root', 'operate': operation,
+            'is_success': operation == 'upload', 'filename': '/file', 'date_start': '2025-01-01 23:59:59 +0000',
+        } for operation in ('upload', 'download')]
+
+        def send() -> int:
+            request = APIRequestFactory().post(path, {'logs': rows}, format='json')
+            force_authenticate(request, user=service)
+            return route.func(request, **route.kwargs).status_code
+
+        with (
+            tmp_to_root_org(), patch.object(service, 'has_perms', return_value=True),
+            patch('notifications.webhooks.triggers.file_transfer_failed') as notify,
+        ):
+            self.assertEqual(send(), 204)
+            self.assertEqual(send(), 204)
+            self.assertEqual(FTPLog.objects.filter(pk__in=[row['id'] for row in rows]).count(), 2)
+            self.assertIn('/2025-01-01/', FTPLog.objects.get(pk=rows[0]['id']).filepath)
+            notify.assert_called_once()
+            other = Organization(id=str(uuid.uuid4()), name='Other')
+            with patch.object(Organization, 'orgs_mapping', {str(other.pk): other}), tmp_to_org(other):
+                self.assertEqual(send(), 400)
+                self.assertFalse(FTPLog.objects.filter(pk=rows[0]['id']).exists())
+            rows[0]['org_id'] = ''
+            self.assertEqual(send(), 400)
+            rows[0]['org_id'] = Organization.DEFAULT_ID
+            rows[0]['filename'] = '/different'
+            self.assertEqual(send(), 400)
+            rows[:] = [dict(rows[0], id=str(uuid.uuid4())) for _ in range(33)]
+            self.assertEqual(send(), 400)
+            self.assertFalse(FTPLog.objects.filter(pk=rows[0]['id']).exists())
+            service.is_service_account = False
+            self.assertEqual(send(), 403)

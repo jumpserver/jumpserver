@@ -129,6 +129,20 @@ class FTPLogSerializer(serializers.ModelSerializer):
         fields = fields_small
 
 
+class FTPLogBatchItemSerializer(FTPLogSerializer):
+    # Check existing IDs once per batch, including retries after a lost response.
+    id = serializers.UUIDField()
+    date_start = serializers.DateTimeField(input_formats=['%Y-%m-%d %H:%M:%S %z', 'iso-8601'])
+    session = serializers.CharField(max_length=36, allow_blank=True)
+
+    class Meta(FTPLogSerializer.Meta):
+        read_only_fields = ['has_file']
+
+
+class FTPLogBatchSerializer(serializers.Serializer):
+    logs = serializers.ListSerializer(child=FTPLogBatchItemSerializer(), allow_empty=False, max_length=32)
+
+
 class UserLoginLogSerializer(serializers.ModelSerializer):
     mfa = LabeledChoiceField(choices=MFAChoices.choices, label=_("MFA"))
     type = LabeledChoiceField(choices=LoginTypeChoices.choices, label=_("Login type"))
