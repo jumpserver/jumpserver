@@ -129,6 +129,19 @@ class DamengBackendTests(TestCase):
         self.assertIn('CASE WHEN "NAME" IS NULL OR "OWNER" IS NULL THEN "ID" ELSE NULL END', ddl)
         self.assertIn('CREATE UNIQUE INDEX "DEMO_NAME_OWNER_UNIQ"', ddl)
 
+    def test_pending_nullable_unique_follows_table_rename_and_delete(self):
+        model = self._nullable_unique_model(named=False)
+        renamed = self._nullable_unique_model(named=False)
+        renamed._meta.db_table = 'PROBE_RENAMED'
+        with self.wrapper().schema_editor(collect_sql=True, atomic=False) as editor:
+            editor.create_model(model)
+            editor.alter_db_table(model, 'PROBE_DEMO', 'PROBE_RENAMED')
+            editor.delete_model(renamed)
+            ddl = '\n'.join(editor.collected_sql).upper()
+        self.assertIn('RENAME TO "PROBE_RENAMED"', ddl)
+        self.assertNotIn('CREATE UNIQUE INDEX', ddl)
+        self.assertIn('DROP TABLE "PROBE_RENAMED"', ddl)
+
     def test_nullable_unique_survives_unrelated_column_drop(self):
         for named in (False, True):
             model = self._nullable_unique_model(named)

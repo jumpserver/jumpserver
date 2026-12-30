@@ -13,6 +13,39 @@ class TriggerCompiler(SQLCompiler):
 
 
 class DatabaseSchemaEditor(DamengSchemaEditor):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._renamed_unique_names = {}
+
+    def alter_db_table(self, model, old_db_table, new_db_table):
+        if old_db_table == new_db_table:
+            return
+        # Django only rewrites Statement objects. Our nullable workaround is
+        # intentionally rendered as a string, so update pending SQL ourselves.
+        old_quoted = self.quote_name(old_db_table)
+        new_quoted = self.quote_name(new_db_table)
+        for i, sql in enumerate(self.deferred_sql):
+            if isinstance(sql, str) and old_quoted in sql:
+                self.deferred_sql[i] = sql.replace(old_quoted, new_quoted)
+        for fields, old_name in self._nullable_unique_names(old_db_table, model):
+            self._renamed_unique_names[(new_db_table, tuple(f.column for f in fields))] = old_name
+        return super().alter_db_table(model, old_db_table, new_db_table)
+
+    def delete_model(self, model):
+        table = self.quote_name(model._meta.db_table)
+        self.deferred_sql[:] = [
+            sql for sql in self.deferred_sql
+            if not (isinstance(sql, str) and table in sql)
+        ]
+        return super().delete_model(model)
+
+    def _nullable_unique_names(self, table, model):
+        for fields, explicit in self._unique_sets(model):
+            if self._uses_function_index(fields):
+                yield fields, explicit or str(self._unique_constraint_name(
+                    table, [field.column for field in fields], quote=False
+                ))
+
     # DM8 rejects STORED and doesn't allow a virtual column in a table UNIQUE
     # constraint. Materialize generated values for every writer, including RunSQL.
     def _column_generated_sql(self, field):
@@ -67,9 +100,10 @@ class DatabaseSchemaEditor(DamengSchemaEditor):
                 self.execute(sql)
 
     def _unique_name(self, model, fields):
-        return str(self._unique_constraint_name(
+        key = (model._meta.db_table, tuple(field.column for field in fields))
+        return self._renamed_unique_names.get(key, str(self._unique_constraint_name(
             model._meta.db_table, [field.column for field in fields], quote=False
-        ))
+        )))
 
     def _unique_sets(self, model):
         for names in model._meta.unique_together:
