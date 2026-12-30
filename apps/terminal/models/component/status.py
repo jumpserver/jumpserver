@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from itertools import batched
 from typing import TYPE_CHECKING
 
@@ -53,8 +53,9 @@ class Status(models.Model):
         return cls._from_cache(terminal, data, terminal.is_alive)
 
     @classmethod
-    def get_terminal_latest_stats(cls, terminals: Iterable['Terminal']) -> dict[uuid.UUID, 'Status']:
-        stats = {}
+    def iter_terminal_snapshots(
+            cls, terminals: Iterable['Terminal'],
+    ) -> Iterator[tuple['Terminal', 'Status | None', bool]]:
         for batch in batched(terminals, STATUS_BATCH_SIZE):
             keys = [
                 (term, cls.CACHE_KEY.format(term.id), term.ALIVE_KEY.format(term.id))
@@ -63,9 +64,12 @@ class Status(models.Model):
             snapshot = cache.get_many([key for _, status, alive in keys for key in (status, alive)])
             for term, status_key, alive_key in keys:
                 data = snapshot.get(status_key)
-                if data:
-                    stats[term.pk] = cls._from_cache(term, data, snapshot.get(alive_key, False))
-        return stats
+                alive = bool(snapshot.get(alive_key))
+                yield term, cls._from_cache(term, data, alive) if data else None, alive
+
+    @classmethod
+    def get_terminal_latest_stats(cls, terminals: Iterable['Terminal']) -> dict[uuid.UUID, 'Status']:
+        return {term.pk: stat for term, stat, _ in cls.iter_terminal_snapshots(terminals) if stat is not None}
 
     def keep_one_decimal_place(self):
         keys = ['cpu_load', 'memory_used', 'disk_used']

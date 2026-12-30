@@ -5,6 +5,7 @@ from functools import lru_cache
 
 from django.apps import apps
 from django.conf import settings
+from django.core.files import File
 from django.db import models, transaction
 from django.db.models import Q, CharField, F, Value
 from django.db.models.functions import Cast, Coalesce, Concat
@@ -109,9 +110,28 @@ class FTPLog(OrgModelMixin):
     def filepath(self):
         return os.path.join(self.upload_to, self.date_start.strftime('%Y-%m-%d'), str(self.id))
 
-    def save_file_to_storage(self, file):
+    def _store_local_file(self, file: File) -> None:
+        # The upload view holds the log's row lock. A rolled-back transaction
+        # can leave a complete file behind without setting has_file.
+        path = self.filepath
+        if default_storage.exists(path):
+            with default_storage.open(path, 'rb') as existing:
+                if any(existing.read(len(chunk)) != chunk for chunk in file.chunks()) or existing.read(1):
+                    raise FileExistsError('Conflicting FTP file content')
+            return
+
+        # Publish only a complete file at the path used by downloads and archival.
+        temporary = f'{path}.{uuid.uuid4().hex}.tmp'
         try:
-            name = default_storage.save(self.filepath, file)
+            temporary = default_storage.save(temporary, file)
+            os.replace(default_storage.path(temporary), default_storage.path(path))
+        except Exception:
+            default_storage.delete(temporary)
+            raise
+
+    def save_file_to_storage(self, file: File) -> tuple[str, None] | tuple[None, OSError]:
+        try:
+            self._store_local_file(file)
         except OSError as e:
             return None, e
 
@@ -121,7 +141,7 @@ class FTPLog(OrgModelMixin):
                 lambda: upload_ftp_file_to_external_storage.delay(str(self.id), file.name),
                 robust=True,
             )
-        return name, None
+        return self.filepath, None
 
 
 class OperateLog(OrgModelMixin):
