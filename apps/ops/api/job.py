@@ -18,10 +18,10 @@ from django.utils import timezone
 from django.utils._os import safe_join
 from django.utils.translation import gettext, gettext_lazy as _
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import extend_schema
-from rest_framework import mixins
+from drf_spectacular.utils import extend_schema, extend_schema_view
+from rest_framework import mixins, status
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
@@ -38,6 +38,7 @@ from ops.celery import app
 from ops.const import JobRetryScope, JobRunAs, JobStatus, Types
 from ops.filters import JobExecutionFilterSet, JobExecutionHostFilterSet, JobTemplateFilterSet
 from ops.job_hooks import JobEvent, dispatch_job_event
+from ops.job_presence import JobEditPresenceResultSerializer, JobEditPresenceSerializer, update_edit_presence
 from ops.models import JobTemplate, JobExecution, JobExecutionHost, JMSPermedInventory
 from ops.models.job import check_upload_permission, match_rejected_login_asset_acl
 from ops.serializers.job import (
@@ -45,6 +46,7 @@ from ops.serializers.job import (
     FileUploadCancelSerializer, JobExecutionHostSerializer, JobExecutionHostDetailSerializer,
     ExecutionQueueSerializer, RunPreviewSerializer,
     JobExecutionRetrySerializer, JobSchedulePreviewSerializer, JobSchedulePreviewResultSerializer,
+    JobPublishSerializer, JobRevertDraftSerializer,
 )
 from ops.parameters import SECRET_MASK, ParameterError, prefixed, resolve_run_parameters
 from ops.run_options import merge_run_options
@@ -57,7 +59,7 @@ from ops.targets import (
 )
 from ops.workspace_feature import check_quick_run_perm
 from ops.run_preview import build_run_preview, check_run_preview
-from ops.revisions import has_unpublished_changes
+from ops.revisions import has_unpublished_changes, job_edit_hash
 from ops.revisions import UnavailableRevision, publish, resolve_run_revisions, revision_job, run_parameter_definitions
 from ops.utils import merge_nodes_and_assets
 from ops.workspace_inventory import WorkspaceInventory, check_workspace_upload_protocols, expand_job_targets
@@ -135,16 +137,28 @@ class LoginAssetACLCheckMixin:
         self.check_login_asset_acls(user, assets, job.runas, ip, plan.accounts)
 
 
+class JobDraftConflict(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = {'code': 'job_draft_conflict'}
+
+
+@extend_schema_view(
+    publish=extend_schema(request=JobPublishSerializer),
+    revert_draft=extend_schema(request=JobRevertDraftSerializer),
+)
 class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkModelViewSet):
     perm_model = JobTemplate
+    draft_actions = ('update', 'partial_update', 'publish', 'revert_draft')
     rbac_perms = {
         **revision_rbac_perms('jobtemplate'), 'favorite': 'ops.view_jobtemplate',
+        'edit_presence': 'ops.change_jobtemplate',
         'pause_schedule': 'ops.change_jobtemplate', 'resume_schedule': 'ops.change_jobtemplate',
         'preview_schedule': 'ops.view_jobtemplate', 'preview_run': 'ops.add_jobexecution',
         'preview_targets': 'ops.view_jobtemplate', 'preview_saved_targets': 'ops.view_jobtemplate',
     }
     workspace_actions = {
         **RevisionViewSetMixin.workspace_actions, 'favorite': WorkspaceAction.view, 'preview_run': WorkspaceAction.run,
+        'edit_presence': WorkspaceAction.edit,
     }
     permission_classes = (RBACPermission, WorkspaceResourcePermission)
     serializer_class = JobTemplateSerializer
@@ -183,11 +197,13 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
             scope = joined_scope_q(user)
         else:
             scope = workspace_scope_q(get_request_workspace(self.request), user)
-        queryset = queryset.filter(scope).exclude(type=Types.upload_file).prefetch_related(
-            'variable_set_links__variable_set', 'credential_links__credential',
-        )
-        if self.action in ('update', 'partial_update', 'revert_draft'):
-            # A full draft save must not overwrite a concurrent pause or publication.
+        queryset = queryset.filter(scope).exclude(type=Types.upload_file)
+        if self.action != 'edit_presence':
+            queryset = queryset.prefetch_related('variable_set_links__variable_set', 'credential_links__credential')
+        if self.action == 'retrieve':
+            queryset = queryset.prefetch_related('variable', 'assets', 'nodes')
+        if self.action == 'retrieve' or self.action in self.draft_actions:
+            # ATOMIC_REQUESTS keeps the detail and its hash in sync, and the check and write atomic.
             queryset = queryset.select_for_update()
         if self.action != 'retrieve':
             queryset = queryset.filter(instant=False)
@@ -213,11 +229,30 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
             queryset = queryset.annotate(last_status=Subquery(latest.values('phase')[:1]))
         return queryset
 
+    def get_object(self) -> JobTemplate:
+        job = super().get_object()
+        # Existing API clients can still make unconditional writes by omitting edit_hash.
+        if self.action in self.draft_actions and 'edit_hash' in self.request.data:
+            if self.request.data['edit_hash'] != job_edit_hash(job):
+                raise JobDraftConflict()
+        return job
+
     def paginate_queryset(self, queryset: Any) -> list | None:
         if self.action == 'list':
             # Reloading the page by IDs loses the per-user favorite, last use and execution status.
             queryset.custom = True
         return super().paginate_queryset(queryset)
+
+    @extend_schema(request=JobEditPresenceSerializer, responses={200: JobEditPresenceResultSerializer})
+    @action(methods=[POST], detail=True, url_path='edit-presence')
+    def edit_presence(self, request: Request, pk: str | None = None) -> Response:
+        """Refresh or leave this editing session and list editors in other tabs."""
+        job = self.get_object()
+        self.check_revisioned(job)
+        serializer = JobEditPresenceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        editors = update_edit_presence(job, cast(User, request.user), **serializer.validated_data)
+        return Response({'editors': editors})
 
     @action(methods=[POST], detail=True)
     def favorite(self, request: Request, pk: str | None = None) -> Response:

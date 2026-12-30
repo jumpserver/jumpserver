@@ -26,9 +26,10 @@ from ops.playbook_entry import PlaybookEntryError, SCRIPT_MODULES, check_entry_n
 from ops.run_options import RunOptionsField, clean_run_options, merge_run_options
 from ops.run_preview import build_run_preview, check_run_preview
 from ops.parameters import ParameterError, prefixed, resolve_run_parameters, secret_names_to_ask
+from ops.revisions import job_edit_hash
 from ops.serializers import JobTemplateVariableSerializer
 from ops.serializers.mixin import FieldAliasMixin
-from ops.serializers.revision import RevisionFieldsMixin
+from ops.serializers.revision import PublishSerializer, RevisionFieldsMixin, RevertDraftSerializer
 from ops.serializers.inventory import (
     ACCOUNT_MODES, AccountOverridesField, TargetDefinitionField, check_target_group, environment_summary,
     uses_inventory_accounts,
@@ -106,12 +107,21 @@ class RunPreviewSerializer(serializers.Serializer):
     run_options = RunOptionsField()
 
 
+class JobPublishSerializer(PublishSerializer):
+    edit_hash = serializers.CharField(required=False, max_length=64)
+
+
+class JobRevertDraftSerializer(RevertDraftSerializer):
+    edit_hash = serializers.CharField(required=False, max_length=64)
+
+
 class JobTemplateSerializer(
     RevisionFieldsMixin, FieldAliasMixin, WorkspaceResourceSerializerMixin, BulkOrgResourceModelSerializer, PeriodTaskSerializerMixin,
     WritableNestedModelSerializer,
 ):
     # Create only: other workspace members may edit the job without taking it over.
     creator = ReadableHiddenField(default=serializers.CreateOnlyDefault(serializers.CurrentUserDefault()))
+    edit_hash = serializers.CharField(required=False, max_length=64)
     publish_after_save = serializers.BooleanField(write_only=True, required=False)
     run_after_save = serializers.BooleanField(label=_("Run on save"), default=False, required=False)
     nodes = serializers.ListField(required=False, child=serializers.CharField())
@@ -188,6 +198,7 @@ class JobTemplateSerializer(
         # Check the submitted keys before serializer defaults add job-level account settings.
         inventory_only = self.instance is None and uses_inventory_accounts(data)
         attrs = super().to_internal_value(data)
+        attrs.pop('edit_hash', None)  # Checked under the view's row lock, never stored.
         # The editor omits hooks on PUT. Only an explicit empty list should clear them.
         if 'hooks' not in data:
             attrs.pop('hooks', None)
@@ -554,9 +565,11 @@ class JobTemplateSerializer(
             publish(instance, self.get_workspace_user(), '')
         return instance
 
-    def to_representation(self, instance):
+    def to_representation(self, instance: Any) -> dict:
         data = super().to_representation(instance)
         if isinstance(instance, JobTemplate) and instance.pk is not None:
+            if self.parent is None and instance.is_revisioned:
+                data['edit_hash'] = job_edit_hash(instance)
             variable_sets, credentials = self.bound(instance)
             data['variable_sets'] = [{'id': str(v.id), 'name': v.name} for v in variable_sets]
             data['credentials'] = [
@@ -694,7 +707,7 @@ class JobTemplateSerializer(
         ]
         fields_m2m = ['variable']
         fields = read_only_fields + [
-            "name", "instant", "type", "module",
+            "name", "instant", "type", "module", "edit_hash",
             "args", "project", "assets",
             "runas_policy", "runas", "account_mode", "account_overrides", "creator",
             "timeout", "chdir", "comment", "summary",

@@ -5,7 +5,7 @@ from django.test import override_settings
 
 from ops.const import JobRunAs, JobTrigger, Types
 from ops.job_execution import run_scheduled_job
-from ops.models import JobTemplate, JobExecution
+from ops.models import JobTemplate, JobExecution, Variable
 from ops.revisions import content_hash
 from ops.tests.test_workspace_scope import JOB_PERMS, WorkspaceScopeTestCase
 from users.models import User
@@ -60,7 +60,9 @@ class JobRunIdentityAPITests(JobRunAsTestCase):
         self.use(self.dave, self.team, JOB_PERMS)
         self.assertEqual(self.client.post(url + 'pause-schedule/').status_code, 403)
         self.use(self.bob, self.team, JOB_PERMS)
+        original = self.client.get(url).data['edit_hash']
         self.assertEqual(self.client.post(url + 'pause-schedule/').status_code, 204)
+        self.assertEqual(self.client.get(url).data['edit_hash'], original)
         self.assertFalse(self.client.get(url).data['has_unpublished_changes'])
         job.refresh_from_db()
         self.assertTrue(job.schedule_paused_reason)
@@ -71,6 +73,59 @@ class JobRunIdentityAPITests(JobRunAsTestCase):
         self.assertTrue(job.is_periodic)
         self.assertEqual(job.interval, 3)
         self.assertFalse(job.schedule_paused_reason)
+
+    def test_stale_editor_cannot_save_run_publish_or_revert_another_draft(self) -> None:
+        job = self.make_scheduled_job(self.bob, self.team)
+        url = f'{self.url}{job.pk}/'
+        self.use(self.bob, self.team, JOB_PERMS)
+        original = self.client.get(url).data['edit_hash']
+        self.assertTrue(original)
+        self.use(self.alice, self.team, JOB_PERMS)
+        saved = self.client.patch(url, {'edit_hash': original, 'interval': 5}, format='json')
+        self.assertEqual(saved.status_code, 200, saved.data)
+        current = saved.data['edit_hash']
+        self.assertNotEqual(original, current)
+        self.use(self.bob, self.team, JOB_PERMS)
+        for method, path, data in (
+            ('put', '', self.job_data()),
+            ('patch', '', {'args': 'date', 'publish_after_save': True}),
+            ('patch', '', {'args': 'date', 'run_after_save': True}),
+            ('post', 'publish/', {'changelog': 'stale'}),
+            ('post', 'revert-draft/', {'version': 1}),
+        ):
+            with self.subTest(method=method, path=path, data=data):
+                response = getattr(self.client, method)(url + path, dict(data, edit_hash=original), format='json')
+                self.assertEqual(response.status_code, 409, response.data)
+                self.assertEqual(response.json(), {'code': 'job_draft_conflict'})
+        job.refresh_from_db()
+        self.assertEqual(job.interval, 1)
+        self.assertEqual(job.draft_schedule['interval'], 5)
+        self.assertEqual(job.latest_revision.version, 1)
+        self.assertFalse(job.executions.exists())
+        self.assertEqual(self.client.get(url).data['edit_hash'], current)
+        response = self.client.post(url + 'publish/', {'edit_hash': current}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(self.refresh(job).interval, 5)
+        stale = self.client.patch(url, {'edit_hash': current, 'comment': 'stale'}, format='json')
+        self.assertEqual(stale.status_code, 409)
+
+    def test_edit_hash_covers_metadata_and_secret_rotation_without_publishing(self) -> None:
+        job = self.make_job(self.bob, self.team)
+        self.use(self.bob, self.team, JOB_PERMS)
+        url = f'{self.url}{job.pk}/'
+        original = self.client.get(url).data['edit_hash']
+        response = self.client.patch(url, {'edit_hash': original, 'comment': 'new'}, format='json')
+        self.assertFalse(response.data['has_unpublished_changes'])
+        self.assertNotEqual(original, response.data['edit_hash'])
+        self.assertNotIn('edit_hash', self.client.get(self.url).data[0])
+        var = Variable.objects.create(job_template=job, type='secret', var_name='key', name='key', secret_default='old')
+        before = self.client.get(url).data['edit_hash']
+        var.secret_default = 'rotated'
+        var.save()
+        latest = self.client.get(url)
+        self.assertNotIn('rotated', str(latest.data))
+        self.assertNotEqual(before, latest.data['edit_hash'])
+        self.assertEqual(self.client.patch(url, {'edit_hash': before, 'variable': []}, format='json').status_code, 409)
 
     def test_resume_rechecks_owner_before_enabling_schedule(self) -> None:
         job = self.make_job(self.bob, self.team, owner=self.dave, schedule_paused_reason='Paused', interval=1)

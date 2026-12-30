@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Iterable
 
 from django.db import transaction
+from django.utils.crypto import salted_hmac
 from django.utils.translation import gettext, gettext_lazy as _
 from rest_framework.exceptions import ValidationError
 
@@ -36,7 +37,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     'PARAMETER_FIELDS', 'parameter_definitions', 'ParameterDefinition', 'content_hash',
-    'script_content', 'project_content', 'job_template_content', 'inventory_content', 'draft_content',
+    'script_content', 'project_content', 'job_template_content', 'job_edit_hash', 'inventory_content', 'draft_content',
     'canonical_targets',
     'has_unpublished_changes', 'publish', 'revert_draft', 'get_revision', 'diff_revisions',
     'resolve_run_revisions', 'draft_project_revision', 'run_content', 'revision_job', 'execution_job', 'run_parameter_definitions',
@@ -277,6 +278,18 @@ def job_template_content(job: Any, variables: Iterable[Any]) -> dict:
 
 def variables_of(resource: Any) -> list[Variable]:
     return list(resource.variable.all())
+
+
+def job_edit_hash(job: JobTemplate) -> str:
+    """Include editable metadata and the published base without changing revision history."""
+    variables = variables_of(job)
+    digest = content_hash({
+        'id': job.pk, 'latest': job.latest_revision_id, 'name': job.name, 'comment': job.comment,
+        'owner': job.owner_id, 'run_as': job.run_as, 'draft': job_template_content(job, variables),
+        'secrets': {str(v.pk): v.secret_default for v in variables if v.is_secret},
+    })
+    # Secret defaults never enter published content or a client-verifiable digest.
+    return salted_hmac('ops.job.edit', digest, algorithm='sha256').hexdigest()
 
 
 def draft_content(resource: Any) -> tuple[dict, dict]:
