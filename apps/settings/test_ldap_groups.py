@@ -51,7 +51,7 @@ class LDAPGroupSearchTests(SimpleTestCase):
         self.assertCountEqual(groups['alice'], [TEAM, OPS, DEPT, ROOT])
         self.assertCountEqual(groups['bob'], [OPS, DEPT, ROOT])
         self.assertEqual(groups['carol'], [])
-        self.assertEqual(search.call_count, 6)  # Users, four unique groups, one reverse lookup.
+        self.assertEqual(search.call_count, 5)
         self.conn.strategy.remove_entry(DEPT)
         self.conn.strategy.add_entry(DEPT, {'objectClass': 'group'})
         self.assertNotIn(ROOT, self.search()['bob'])
@@ -76,57 +76,7 @@ class LDAPGroupSearchTests(SimpleTestCase):
         entry.objectClass.values = entry.memberOf.values = []
         server._conn = Mock(result={'result': 0}, entries=[entry])
         with self.assertRaises(LDAPUserGroupMappingError):
-            server._expand_nested_groups([{'groups': [DEPT]}], [], deadline=float('inf'))
-
-    def test_user_with_hidden_memberof_is_not_treated_as_leaving_all_groups(self) -> None:
-        dn = f'uid=carol,{PEOPLE}'
-        self.conn.strategy.remove_entry(dn)
-        self.conn.strategy.add_entry(dn, {'objectClass': 'user', 'uid': 'carol'})
-        with patch.object(self.conn, 'search', wraps=self.conn.search) as search:
-            self.assertEqual(self.search()['carol'], [])
-        # A user with no groups and a top-level group share the same lookup.
-        self.assertEqual(search.call_count, 6)
-        reverse_filter = search.call_args.kwargs['search_filter']
-        self.assertIn(f'(member={dn})', reverse_filter)
-        self.assertIn(f'(member={ROOT})', reverse_filter)
-        self.conn.strategy.add_entry(f'cn=Other,{BASE_DN}', {'objectClass': 'group', 'member': [dn]})
-        with self.assertRaises(LDAPUserGroupMappingError):
-            self.search()
-
-    def test_reverse_lookup_batches_by_domain_and_escapes_dns(self) -> None:
-        server = LDAPServerUtil()
-        server._conn = self.conn
-        special = f'cn=Dev (*),{BASE_DN}'
-        other = 'cn=Ops,dc=other,dc=test'
-        self.conn.strategy.add_entry(other, {'objectClass': 'group'})
-        dns = [f'cn=Team{i},{BASE_DN}' for i in range(100)] + [special, other]
-        with patch.object(self.conn, 'search', wraps=self.conn.search) as search:
-            server._check_empty_memberships(dns, deadline=float('inf'))
-        self.assertEqual([call.kwargs['search_base'] for call in search.call_args_list],
-                         [BASE_DN, BASE_DN, 'dc=other,dc=test'])
-        self.conn.strategy.add_entry(f'cn=Parent,{BASE_DN}', {'objectClass': 'group', 'member': [special]})
-        with self.assertRaises(LDAPUserGroupMappingError):
-            server._check_empty_memberships(dns, deadline=float('inf'))
-
-    def test_reverse_lookup_failure_is_not_a_group_removal(self) -> None:
-        server = LDAPServerUtil()
-        server._conn = Mock(result={'result': 50}, entries=[])
-        with self.assertRaises(LDAPUserGroupMappingError):
-            server._check_empty_memberships([DEPT], deadline=float('inf'))
-        with self.assertRaises(LDAPSocketReceiveError):
-            server._check_empty_memberships([DEPT], deadline=0)
-
-    @override_settings(AUTH_LDAP_HA_EXPAND_NESTED_GROUPS=True)
-    def test_hidden_memberof_is_not_a_group_removal(self) -> None:
-        self.conn.strategy.remove_entry(DEPT)
-        self.conn.strategy.add_entry(DEPT, {'objectClass': 'group'})
-        self.conn.strategy.remove_entry(ROOT)
-        self.conn.strategy.add_entry(ROOT, {'objectClass': 'group', 'member': [DEPT]})
-        for category in ('ldap', 'ldap_ha'):
-            with self.subTest(category=category), self.assertRaises(LDAPUserGroupMappingError):
-                self.search(category)
-        self.conn.strategy.remove_entry(ROOT)
-        self.assertCountEqual(self.search()['bob'], [OPS, DEPT])
+            server._expand_nested_groups([{'groups': [DEPT]}], deadline=float('inf'))
 
     def test_unsuccessful_user_search_is_not_an_empty_directory(self) -> None:
         with self.settings(AUTH_LDAP_SEARCH_OU=f'ou=Missing,{BASE_DN}'):
@@ -155,7 +105,7 @@ class LDAPGroupSearchTests(SimpleTestCase):
         server = LDAPServerUtil()
         server._conn = self.conn
         with self.assertRaises(LDAPSocketReceiveError):
-            server._expand_nested_groups([{'groups': [TEAM]}], [], deadline=0)
+            server._expand_nested_groups([{'groups': [TEAM]}], deadline=0)
 
     def test_ha_and_primary_are_independent(self) -> None:
         with patch.object(self.conn, 'search', wraps=self.conn.search) as search:
