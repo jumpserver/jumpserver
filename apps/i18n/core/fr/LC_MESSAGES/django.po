@@ -24929,3 +24929,19 @@ msgstr "ID des applications communes"
 #: accounts/filters.py:207
 msgid "Only accounts authorized by every listed application."
 msgstr "Seuls les comptes autorisés par toutes les applications indiquées sont inclus."
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "Adresse principale"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "Adresses secondaires"
+
+#: assets/serializers/asset/common.py
+msgid "Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "Si le type est absent ou inconnu, l’adresse est de type standard. Seule l’adresse principale sert aux connexions."
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "Adresse standard"

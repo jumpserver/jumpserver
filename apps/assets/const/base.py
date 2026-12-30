@@ -30,6 +30,19 @@ class Type:
         )
 
 
+class SecondaryAddressType(TextChoices):
+    normal = 'normal', _('Standard address')
+    eip = 'eip', 'EIP'
+    vip = 'vip', 'VIP'
+    public_ip = 'public_ip', _('Public IP')
+    private_ip = 'private_ip', _('Private IP')
+    domain = 'domain', _('Domain name')
+
+    @classmethod
+    def normalize(cls, value: object) -> str:
+        return value if isinstance(value, str) and value in cls.values else cls.normal.value
+
+
 class FillType(models.TextChoices):
     no = 'no', _('Disabled')
     basic = 'basic', _('Basic')

@@ -60,6 +60,17 @@ def validate_ip_or_hostname(value):
         raise ValidationError(_('Enter a valid IP address or hostname'))
 
 
+def parse_secondary_address(value: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | str:
+    validate_asset_address(value)
+    if '%' in value:
+        raise ValidationError(_('Enter a valid IP address or hostname'))
+    try:
+        return ipaddress.ip_address(value)
+    except ValueError:
+        validate_ip_or_hostname(value)
+        return value.lower()
+
+
 def normalize_web_origin(value):
     message = _('Enter an HTTP/HTTPS origin without a path, credentials or wildcard.')
     if not isinstance(value, str) or len(value) > 512 or re.search(r'[\s\\%*?#]', value):

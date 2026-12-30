@@ -23992,3 +23992,19 @@ msgstr "공동 승인 앱 ID"
 #: accounts/filters.py:207
 msgid "Only accounts authorized by every listed application."
 msgstr "지정한 모든 앱에서 승인한 계정만 표시합니다."
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "기본 주소"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "보조 주소"
+
+#: assets/serializers/asset/common.py
+msgid "Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "유형이 없거나 알 수 없는 경우 일반 주소로 설정됩니다. 연결에는 기본 주소만 사용됩니다."
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "일반 주소"

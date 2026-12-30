@@ -27,9 +27,9 @@ from orgs.models import Organization
 from orgs.utils import current_org
 from users.models import User
 from ..automations.base import AssetReportTaskSerializer
-from ...const import Category, AllTypes, DatabaseTypes
+from ...const import Category, AllTypes, DatabaseTypes, SecondaryAddressType
 from ...models import Asset, Node, Platform, Protocol, Host, Device, Database, Cloud, Web, Custom
-from ...validators import validate_asset_address
+from ...validators import parse_secondary_address, validate_asset_address
 
 __all__ = [
     'AssetSerializer', 'AssetSimpleSerializer', 'MiniAssetSerializer',
@@ -184,8 +184,27 @@ class AssetBulkListSerializer(AdaptedBulkListSerializer):
         return assets
 
 
+class SecondaryAddressesField(serializers.DictField):
+    def to_internal_value(self, data: dict[str, object]) -> dict[str, str]:
+        value = super().to_internal_value(data)
+        result = {}
+        for raw_address, address_type in value.items():
+            address = str(parse_secondary_address(raw_address))
+            if address in result:
+                raise serializers.ValidationError(_('Invalid address'))
+            result[address] = SecondaryAddressType.normalize(address_type)
+        return result
+
+    def to_representation(self, value: dict[str, object]) -> dict[str, str]:
+        return {address: SecondaryAddressType.normalize(kind) for address, kind in value.items()}
+
+
 class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, WritableNestedModelSerializer):
     icon_url = serializers.ReadOnlyField()
+    secondary_addresses = SecondaryAddressesField(
+        label=_('Secondary addresses'), required=False,
+        help_text=_('Missing or unknown types default to Standard address. Connections use the primary address only.'),
+    )
     category = LabeledChoiceField(choices=Category.choices, read_only=True, label=_('Category'))
     type = LabeledChoiceField(choices=AllTypes.choices(), read_only=True, label=_('Type'))
     protocols = AssetProtocolsSerializer(many=True, required=False, label=_('Protocols'))
@@ -218,7 +237,7 @@ class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, Writa
             'category', 'type', 'connectivity', 'auto_config',
             'date_verified', 'date_last_login', 'created_by', 'date_created', 'date_updated',
         ]
-        fields = fields_small + fields_fk + fields_m2m + read_only_fields
+        fields = fields_small + ['secondary_addresses'] + fields_fk + fields_m2m + read_only_fields
         fields_unexport = ['auto_config', 'icon_url']
         extra_kwargs = {
             'auto_config': {'label': _('Auto info')},
