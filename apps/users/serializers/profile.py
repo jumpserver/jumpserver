@@ -5,6 +5,7 @@ from django.contrib.auth.hashers import make_password
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
+from rest_framework.fields import empty
 
 from authentication.const import MFAType
 from common.serializers.fields import EncryptedField, LabeledChoiceField, ListMultipleChoiceField
@@ -59,6 +60,8 @@ class UserRoleSerializer(serializers.Serializer):
 
 
 class UserProfileSerializer(UserSerializer):
+    self_update_fields = frozenset({'phone', 'wechat', 'public_key', 'mfa_level', 'is_first_login'})
+
     # Declared on UserSerializer, so Meta.read_only_fields does not apply.
     allowed_mfa_types = ListMultipleChoiceField(
         choices=MFAType.choices,
@@ -98,7 +101,10 @@ class UserProfileSerializer(UserSerializer):
             'name': {'read_only': True, 'max_length': 128},
             'username': {'read_only': True, 'max_length': 128},
             'email': {'read_only': True},
-            'is_first_login': {'label': _('Is first login'), 'read_only': False},
+            'is_first_login': {
+                'label': _('Is first login'), 'read_only': False,
+                'help_text': _('On update, set to false to complete the first login or omit to keep the current state.'),
+            },
             'source': {'read_only': True},
             'is_valid': {'read_only': True},
             'is_active': {'read_only': True},
@@ -114,14 +120,15 @@ class UserProfileSerializer(UserSerializer):
             fields.remove('password')
             extra_kwargs.pop('password', None)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        system_roles_field = self.fields.get('system_roles')
-        if system_roles_field:
-            system_roles_field.read_only = True
-        org_roles_field = self.fields.get('org_roles')
-        if org_roles_field:
-            org_roles_field.read_only = True
+        for name, field in self.fields.items():
+            if name not in self.self_update_fields:
+                field.read_only = True
+                continue
+            # Omitted profile fields must not pick up model or checkbox defaults on PUT.
+            field.default = empty
+            field.default_empty_html = empty
 
         if settings.PRIVACY_MODE:
             for field in (
@@ -150,6 +157,12 @@ class UserProfileSerializer(UserSerializer):
     @staticmethod
     def get_guide_url(obj) -> str:
         return settings.USER_GUIDE_URL
+
+    @staticmethod
+    def validate_is_first_login(value: bool) -> bool:
+        if value:
+            raise serializers.ValidationError(_('First login can only be marked as complete.'))
+        return value
 
     def validate_mfa_level(self, mfa_level):
         if self.instance and self.instance.mfa_force_enabled:

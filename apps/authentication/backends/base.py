@@ -22,9 +22,12 @@ class JMSBaseAuthBackend:
 
     def user_can_authenticate(self, user):
         """
-        Reject users with is_valid=False. Custom user models that don't have
-        that attribute are allowed.
+        Reject service accounts and users with is_valid=False. Custom user models
+        that don't have those attributes are allowed.
         """
+        if getattr(user, 'is_service_account', False) is True:
+            logger.info("Service account %s is not allowed to log in", getattr(user, "username", "<unknown>"))
+            return False
         # 三方用户认证完成后，在后续的 get_user 获取逻辑中，也应该需要检查用户是否有效
         is_valid = getattr(user, 'is_valid', None)
         if not is_valid:
@@ -66,6 +69,9 @@ class JMSBaseAuthBackend:
         try:
             user = UserModel._default_manager.get(pk=user_id)
         except UserModel.DoesNotExist:
+            return None
+        if getattr(user, 'is_service_account', False) is True:
+            logger.info("Service account %s is not allowed to restore session", getattr(user, "username", "<unknown>"))
             return None
         return user if self.user_can_authenticate(user) else None
 

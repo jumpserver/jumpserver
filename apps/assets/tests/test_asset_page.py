@@ -3,14 +3,17 @@ from uuid import uuid4
 
 from django.db import connection
 from django.test import TestCase
+from django.utils.translation import override
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from accounts.models import Account
 from assets.api.asset.asset import AssetViewSet
 from assets.models import Asset, DirectoryService, Node, Platform, Protocol
+from assets.serializers.asset.common import AssetSerializer
 from assets.serializers.asset.page import AssetPageSerializer
 from common.api.mixin import QuerySetMixin
+from common.drf.metadata import SimpleMetadataWithFilters
 from labels.models import Label, LabeledResource
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
@@ -58,6 +61,111 @@ class AssetPageTests(TestCase):
             self.assertNotIn(table, ' '.join(sql))
         for column in ('gathered_info', 'custom_info', 'comment'):
             self.assertNotIn(column, ' '.join(reads))
+
+    def test_extra_addresses_are_searchable_and_do_not_replace_the_connection_address(self) -> None:
+        asset = self.assets[0]
+        self.assertEqual(asset.extra_addresses, {})
+        addresses = {
+            '203.0.113.4': 'eip', '2001:db8::1': 'public_ip', '203.0.113.5': 'public_ip',
+            '192.0.2.5': 'vip', '10.0.0.1': 'private_ip', '2001:db8::2': 'normal',
+            'db.example.org': 'domain', '服务器.example.org': 'domain',
+        }
+        serializer = AssetSerializer(asset, data={'extra_addresses': addresses}, partial=True)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        serializer.save()
+        asset.refresh_from_db()
+        self.assertEqual(asset.extra_addresses, addresses)
+        self.assertEqual(asset.address, '192.0.2.1')
+        for term in (*addresses, asset.address, '203.0.113', 'DB.EXAMPLE.ORG'):
+            with self.subTest(term=term):
+                rows = self.get_page(search=term, fields='address,extra_addresses')['results']
+                self.assertEqual(rows, [{'address': asset.address, 'extra_addresses': addresses}])
+
+        for kind in set(addresses.values()):
+            with self.subTest(kind=kind):
+                self.assertEqual(self.get_page(search=kind)['count'], 0)
+
+        serializer = AssetSerializer(asset, data={'extra_addresses': {}}, partial=True)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        serializer.save()
+        self.assertEqual(self.get_page(search='203.0.113')['count'], 0)
+
+    def test_search_menu_exposes_primary_and_extra_address_filters(self) -> None:
+        with override('en'):
+            fields = SimpleMetadataWithFilters.get_filters_metadata(AssetViewSet(), {})
+        self.assertEqual(fields['address']['label'], 'Primary address')
+        extra = fields['extra_addresses']
+        self.assertEqual(extra['label'], 'Secondary addresses')
+        self.assertEqual(extra['operators'], ['icontains', 'icontains_any', 'exact', 'in'])
+        self.assertEqual(extra['exact_param'], 'extra_addresses__exact')
+        self.assertTrue(extra['custom'])
+        self.assertNotIn('extra_addresses__exact', fields)
+
+    def test_extra_address_filter_matches_only_address_keys(self) -> None:
+        first, second, third = self.assets
+        Asset.objects.filter(pk=first.pk).update(extra_addresses={
+            'web.example.org': 'domain', '203.0.113.40': 'eip', '2001:db8::1': 'normal',
+        })
+        Asset.objects.filter(pk=second.pk).update(extra_addresses={'203.0.113.4': 'public_ip'})
+        Asset.objects.filter(pk=third.pk).update(address='web.example.org', comment='203.0.113.4')
+        for params, expected in (
+            ({'search': '2001:0db8::1'}, [first]),
+            ({'search': 'web.example.org'}, [first, third]),
+            ({'search': 'domain|page-2'}, [second]),
+            ({'search__icontains_all': 'page-1,2001:0db8::1'}, [first]),
+            ({'search__icontains_any': 'domain,page-2'}, [second]),
+            ({'extra_addresses': '2001:0db8::1'}, [first]),
+            ({'extra_addresses': 'WEB.EXAMPLE'}, [first]),
+            ({'extra_addresses': '203.0.113.4'}, [first, second]),
+            ({'extra_addresses': 'domain'}, []),
+            ({'extra_addresses': 'web.example.org,203.0.113.4'}, [first, second]),
+            ({'extra_addresses': 'web.*'}, []),
+            ({'extra_addresses__exact': 'WEB.EXAMPLE.ORG'}, [first]),
+            ({'extra_addresses__exact': '203.0.113.4'}, [second]),
+            ({'extra_addresses__exact': '2001:0db8::1,203.0.113.4'}, [first, second]),
+            ({'extra_addresses__exact': 'web.example'}, []),
+            ({'address': 'web.example.org'}, [third]),
+        ):
+            with self.subTest(params=params):
+                rows = self.get_page(fields='name', **params)['results']
+                self.assertEqual(rows, [{'name': asset.name} for asset in expected])
+
+    def test_extra_address_types_default_to_normal(self) -> None:
+        asset = self.assets[0]
+        addresses = {
+            '192.0.2.4': None, '192.0.2.5': '', '192.0.2.6': ' ', '192.0.2.7': 'custom',
+            '192.0.2.8': 'EIP', '192.0.2.9': {}, '192.0.2.10': 42, '2001:db8::1': 'vip',
+        }
+        expected = {ip: 'normal' for ip in addresses}
+        expected['2001:db8::1'] = 'vip'
+        asset.extra_addresses = addresses
+        self.assertEqual(AssetSerializer(asset).data['extra_addresses'], expected)
+        serializer = AssetSerializer(asset, data={'extra_addresses': addresses}, partial=True)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        serializer.save()
+        asset.refresh_from_db()
+        self.assertEqual(asset.extra_addresses, expected)
+
+    def test_extra_hostnames_are_case_insensitive_and_keep_the_type_fallback(self) -> None:
+        value = {'DB.Example.org': 'domain', 'Server_01': None, 'other.example.org': 'other'}
+        serializer = AssetSerializer(self.assets[0], data={'extra_addresses': value}, partial=True)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        self.assertEqual(serializer.validated_data['extra_addresses'], {
+            'db.example.org': 'domain', 'server_01': 'normal', 'other.example.org': 'normal',
+        })
+
+    def test_invalid_extra_addresses_are_rejected(self) -> None:
+        for value in (
+            ['192.0.2.4'], {'host..example.org': None}, {'192.0.2.4/24': 'unknown'},
+            {'2001:db8::1': '', '2001:db8::01': 'vip'}, {'fe80::1%en0': 'normal'},
+            {'DB.example.org': 'domain', 'db.EXAMPLE.org': 'normal'}, {'999.1.1.1': 'normal'},
+            {'https://db.example.org': 'domain'}, {'db.example.org:3306': 'domain'},
+            {'db.example.org/path': 'domain'}, {'': 'normal'},
+        ):
+            with self.subTest(value=value):
+                serializer = AssetSerializer(self.assets[0], data={'extra_addresses': value}, partial=True)
+                self.assertFalse(serializer.is_valid())
+                self.assertIn('extra_addresses', serializer.errors)
 
     def test_full_page_matches_standard_serializer_with_shared_directory(self) -> None:
         one, two, _ = self.assets

@@ -1,15 +1,18 @@
 # -*- coding: utf-8 -*-
 #
 
+from django.conf import settings
 from django.contrib.auth import BACKEND_SESSION_KEY
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from django.dispatch import receiver
+from django.http import HttpRequest
 from django.utils import timezone, translation
 from rest_framework.request import Request
 
 from acls.models import LoginACL
 from acls.notifications import UserLoginReminderMsg
 from audits.models import UserLoginLog
+from authentication.errors import reason_incorrect_password, reason_invalid_login, reason_user_not_exist
 from authentication.signals import post_auth_failed, post_auth_success
 from authentication.utils import check_different_city_login_if_need
 from common.utils import get_request_ip_or_data, get_logger
@@ -124,13 +127,46 @@ def on_user_auth_success(sender, user, request, login_type=None, **kwargs):
     send_login_info_to_reviewers(instance, auth_acl_id)
 
 
+def _password_audit_reason(request: HttpRequest | Request, username: str) -> str | None:
+    match = request.resolver_match
+    if not username or not match or match.view_name not in (
+        'authentication:login', 'api-auth:user-auth', 'api-auth:auth-token',
+    ):
+        return None
+    data = request.data if isinstance(request, Request) else request.POST
+    if not data.get('password') or data.get('public_key'):
+        return None
+    # A failed login has no reliable backend identifier when several accept passwords.
+    if settings.AUTH_BACKEND_MODEL not in settings.AUTHENTICATION_BACKENDS or any((
+        settings.AUTH_LDAP, settings.AUTH_LDAP_HA, settings.AUTH_RADIUS,
+        settings.AUTH_OPENID, settings.AUTH_CUSTOM, settings.AUTH_TEMP_TOKEN,
+    )):
+        return None
+    try:
+        user = User.objects.get_by_natural_key(username)
+    except User.DoesNotExist:
+        return reason_user_not_exist
+    except DatabaseError:
+        logger.exception('Could not determine the login audit reason')
+        return None
+    if user.is_local and user.password and user.has_usable_password():
+        return reason_incorrect_password
+    return None
+
+
 @receiver(post_auth_failed)
-def on_user_auth_failed(sender, username, request, reason='', **kwargs):
+def on_user_auth_failed(
+    sender: object, username: str, request: HttpRequest | Request, reason: str = '', **kwargs: object,
+) -> None:
     logger.debug('User login failed: {}'.format(username))
     data = generate_data(username, request)
     reason_params = kwargs.get('reason_params') or {}
     if not isinstance(reason_params, dict):
         reason_params = {}
+    if kwargs.get('reason_code') == reason_invalid_login:
+        audit_reason = _password_audit_reason(request, username)
+        if audit_reason:
+            reason_params = {**reason_params, 'audit_reason': audit_reason}
     data.update({
         'reason': reason[:128],
         'reason_code': kwargs.get('reason_code') or '',

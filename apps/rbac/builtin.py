@@ -79,8 +79,21 @@ app_exclude_perms = [
     *chat_ai_user_perms,
 ]
 
+kael_component_perms = (
+    ('terminal', 'terminal', 'view', 'terminalconfig'),
+    ('terminal', 'status', 'add', 'status'),
+)
+
+tinker_component_perms = (
+    ('terminal', 'terminal', 'view', 'terminalconfig'),
+    ('terminal', 'status', 'add', 'status'),
+    ('terminal', 'applet', 'view', 'applet'),
+    ('authentication', 'superconnectiontoken', 'view', 'superconnectiontokensecret'),
+)
+
 need_check = [
     *auditor_perms, *user_perms, *app_exclude_perms,
+    *kael_component_perms, *tinker_component_perms,
     *system_exclude_permissions, *org_exclude_permissions
 ]
 defines_errors = [d for d in need_check if len(d) != 4]
@@ -144,6 +157,12 @@ class BuiltinRole:
     )
     system_component = PredefineRole(
         '4', gettext_noop('SystemComponent'), Scope.system, app_exclude_perms, 'exclude'
+    )
+    kael_component = PredefineRole(
+        '8', gettext_noop('KaelComponent'), Scope.system, kael_component_perms
+    )
+    tinker_component = PredefineRole(
+        '9', gettext_noop('TinkerComponent'), Scope.system, tinker_component_perms
     )
     system_user = PredefineRole(
         '3', gettext_noop('SystemUser'), Scope.system, system_user_perms

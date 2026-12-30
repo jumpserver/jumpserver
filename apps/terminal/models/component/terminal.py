@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Iterable
 from itertools import batched
 
 from django.conf import settings
@@ -142,6 +143,17 @@ class Terminal(StorageMixin, TerminalStatusMixin, JMSBaseModel):
 
     def get_online_session_count(self) -> int:
         return self.get_online_sessions().count()
+
+    @staticmethod
+    def get_online_session_counts(terminals: Iterable['Terminal']) -> dict[uuid.UUID, int]:
+        # The database count spans organizations and can differ from the
+        # last session_online value reported by the component.
+        ids = [terminal.pk for terminal in terminals]
+        with tmp_to_root_org():
+            return dict(
+                Session.objects.filter(terminal_id__in=ids, is_finished=False)
+                .order_by().values('terminal_id').annotate(total=models.Count('*')).values_list('terminal_id', 'total')
+            )
 
     @staticmethod
     def get_login_title_setting():

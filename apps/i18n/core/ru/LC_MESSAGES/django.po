@@ -8819,6 +8819,10 @@ msgstr "Пользовательский"
 msgid "Username/password check failed"
 msgstr "Не удалось проверить имя пользователя и пароль"
 
+#: authentication/errors/const.py:25
+msgid "Incorrect password"
+msgstr "Неверный пароль"
+
 #: authentication/errors/const.py:24
 msgid "Password decrypt failed"
 msgstr "Расшифровка пароля не удалась"
@@ -9417,6 +9421,7 @@ msgstr "Уведомление о создании учётных данных"
 #: authentication/notifications.py:107
 #: authentication/templates/authentication/_msg_credential_activity_digest.html:21
 #: authentication/templates/authentication/_msg_credential_created.html:5
+#: tickets/plugins/change_secret/serializer.py:19
 msgid "Credential type"
 msgstr "Тип учётных данных"
 
@@ -19907,42 +19912,44 @@ msgstr "Запрошенные учётные записи изменились.
 msgid "The applicant is no longer eligible for this operation."
 msgstr "Заявитель больше не может выполнять эту операцию."
 
-#: tickets/plugins/change_secret/execution.py:60
-msgid "The password change execution conflicts with an existing task."
-msgstr "Выполнение смены пароля конфликтует с существующей задачей."
+#: tickets/plugins/change_secret/execution.py:69
+msgid "The credential change execution conflicts with an existing task."
+msgstr "Изменение учётных данных конфликтует с существующей задачей."
 
 #: tickets/plugins/change_secret/execution.py:87
 #: tickets/plugins/file_transfer/execution.py:38
 msgid "The execution is no longer eligible for dispatch."
 msgstr "Выполнение больше не соответствует условиям отправки."
 
-#: tickets/plugins/change_secret/execution.py:100
+#: tickets/plugins/change_secret/execution.py:109
 #, python-format
-msgid "Unable to queue password change for ticket %(ticket)s (%(error)s)."
+msgid "Unable to queue credential change for ticket %(ticket)s (%(error)s)."
 msgstr ""
-"Не удалось поставить в очередь смену пароля для заявки %(ticket)s "
-"(%(error)s)."
+"Не удалось поставить в очередь изменение учётных данных по заявке %(ticket)s"
+" (%(error)s)."
 
 #: tickets/plugins/change_secret/execution.py:125
 msgid "The execution no longer matches the approved resources."
 msgstr "Параметры выполнения больше не соответствуют одобренным ресурсам."
 
-#: tickets/plugins/change_secret/plugin.py:8
-msgid "Change account password"
-msgstr "Сменить пароль учётной записи"
+#: tickets/plugins/change_secret/plugin.py:14
+msgid "Change account credentials"
+msgstr "Изменить учётные данные"
 
-#: tickets/plugins/change_secret/serializer.py:10
-msgid "Select active password accounts that allow password changes."
+#: tickets/plugins/change_secret/serializer.py:21
+msgid ""
+"Select active accounts that allow changes to the selected credential type."
 msgstr ""
-"Выберите активные учётные записи с паролем, для которых разрешена его смена."
+"Выберите активные учётные записи, для которых разрешено менять учётные "
+"данные выбранного типа."
 
-#: tickets/plugins/change_secret/serializer.py:16
-msgid "A valid license is required to change account passwords."
-msgstr "Для смены паролей учётных записей нужна действующая лицензия."
+#: tickets/plugins/change_secret/serializer.py:32
+msgid "A valid license is required to change account credentials."
+msgstr "Для изменения учётных данных необходима действующая лицензия."
 
-#: tickets/plugins/change_secret/serializer.py:24
-msgid "Enable password changes on the asset platform first."
-msgstr "Сначала разрешите смену паролей на платформе актива."
+#: tickets/plugins/change_secret/serializer.py:40
+msgid "Enable credential changes on the asset platform first."
+msgstr "Сначала разрешите изменение учётных данных на платформе актива."
 
 #: tickets/plugins/command_confirm/plugin.py:21
 msgid "The command session asset no longer exists."
@@ -20472,21 +20479,21 @@ msgstr ""
 "Проверять сроки согласования каждую минуту и выполнять настроенное действие "
 "по истечении срока."
 
-#: tickets/tasks.py:38
-msgid "Execute ticket password change"
-msgstr "Выполнить смену пароля по заявке"
-
 #: tickets/tasks.py:39
-msgid "Change account passwords according to the approved ticket resources."
-msgstr "Сменить пароли учётных записей согласно ресурсам, одобренным в заявке."
+msgid "Execute ticket credential change"
+msgstr "Изменить учётные данные по заявке"
 
-#: tickets/tasks.py:47 tickets/tasks.py:52
-msgid "Dispatch ticket password changes"
-msgstr "Планировать смену паролей по заявкам"
+#: tickets/tasks.py:40
+msgid "Change account credentials according to the approved ticket resources."
+msgstr "Изменить учётные данные для ресурсов, одобренных в заявке."
 
-#: tickets/tasks.py:48
-msgid "Dispatch pending password change executions every minute."
-msgstr "Каждую минуту планировать ожидающие выполнения смены паролей."
+#: tickets/tasks.py:48 tickets/tasks.py:53
+msgid "Dispatch ticket credential changes"
+msgstr "Запланировать изменение учётных данных по заявкам"
+
+#: tickets/tasks.py:49
+msgid "Dispatch pending credential change executions every minute."
+msgstr "Каждую минуту планировать ожидающие задачи изменения учётных данных."
 
 #: tickets/tasks.py:65
 msgid "Execute ticket file transfer"
@@ -24592,3 +24599,19 @@ msgstr "ID общих приложений"
 #: accounts/filters.py:207
 msgid "Only accounts authorized by every listed application."
 msgstr "Только учётные записи с доступом во всех указанных приложениях."
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "Основной адрес"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "Дополнительные адреса"
+
+#: assets/serializers/asset/common.py
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "Введите IP-адрес или доменное имя. Если тип не указан или неизвестен, используется обычный адрес. Для подключения используется только основной адрес."
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "Обычный адрес"

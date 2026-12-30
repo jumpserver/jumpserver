@@ -8721,6 +8721,10 @@ msgstr "カスタマイズ"
 msgid "Username/password check failed"
 msgstr "ユーザー名/パスワードのチェックに失敗しました"
 
+#: authentication/errors/const.py:25
+msgid "Incorrect password"
+msgstr "パスワードが正しくありません"
+
 #: authentication/errors/const.py:24
 msgid "Password decrypt failed"
 msgstr "パスワードの復号化に失敗しました"
@@ -9315,6 +9319,7 @@ msgstr "認証情報作成通知"
 #: authentication/notifications.py:107
 #: authentication/templates/authentication/_msg_credential_activity_digest.html:21
 #: authentication/templates/authentication/_msg_credential_created.html:5
+#: tickets/plugins/change_secret/serializer.py:19
 msgid "Credential type"
 msgstr "認証情報の種類"
 
@@ -19627,41 +19632,40 @@ msgstr "申請したアカウントが変更されました。再申請してく
 msgid "The applicant is no longer eligible for this operation."
 msgstr "申請者はこの操作の条件を満たさなくなりました。"
 
-#: tickets/plugins/change_secret/execution.py:60
-msgid "The password change execution conflicts with an existing task."
-msgstr "パスワード変更の実行が既存のタスクと競合しています。"
+#: tickets/plugins/change_secret/execution.py:69
+msgid "The credential change execution conflicts with an existing task."
+msgstr "認証情報の変更が既存のタスクと競合しています。"
 
 #: tickets/plugins/change_secret/execution.py:87
 #: tickets/plugins/file_transfer/execution.py:38
 msgid "The execution is no longer eligible for dispatch."
 msgstr "実行レコードが配信条件を満たさなくなりました。"
 
-#: tickets/plugins/change_secret/execution.py:100
+#: tickets/plugins/change_secret/execution.py:109
 #, python-format
-msgid "Unable to queue password change for ticket %(ticket)s (%(error)s)."
-msgstr ""
-"チケット %(ticket)s のパスワード変更をキューに追加できません（%(error)s）。"
+msgid "Unable to queue credential change for ticket %(ticket)s (%(error)s)."
+msgstr "チケット %(ticket)s の認証情報変更タスクをキューに追加できませんでした（%(error)s）。"
 
 #: tickets/plugins/change_secret/execution.py:125
 msgid "The execution no longer matches the approved resources."
 msgstr "実行内容が承認済みのリソースと一致しなくなりました。"
 
-#: tickets/plugins/change_secret/plugin.py:8
-msgid "Change account password"
-msgstr "アカウントのパスワード変更"
+#: tickets/plugins/change_secret/plugin.py:14
+msgid "Change account credentials"
+msgstr "アカウントの認証情報を変更"
 
-#: tickets/plugins/change_secret/serializer.py:10
-msgid "Select active password accounts that allow password changes."
-msgstr ""
-"パスワード変更が許可された有効なパスワード認証アカウントを選択してください。"
+#: tickets/plugins/change_secret/serializer.py:21
+msgid ""
+"Select active accounts that allow changes to the selected credential type."
+msgstr "選択した種類の認証情報を変更できる有効なアカウントを選択してください。"
 
-#: tickets/plugins/change_secret/serializer.py:16
-msgid "A valid license is required to change account passwords."
-msgstr "アカウントのパスワード変更には有効なライセンスが必要です。"
+#: tickets/plugins/change_secret/serializer.py:32
+msgid "A valid license is required to change account credentials."
+msgstr "アカウントの認証情報を変更するには、有効なライセンスが必要です。"
 
-#: tickets/plugins/change_secret/serializer.py:24
-msgid "Enable password changes on the asset platform first."
-msgstr "先に資産のプラットフォームでパスワード変更を有効にしてください。"
+#: tickets/plugins/change_secret/serializer.py:40
+msgid "Enable credential changes on the asset platform first."
+msgstr "先に資産のプラットフォームで認証情報の変更を有効にしてください。"
 
 #: tickets/plugins/command_confirm/plugin.py:21
 msgid "The command session asset no longer exists."
@@ -20181,21 +20185,21 @@ msgid ""
 "action."
 msgstr "承認期限を毎分確認し、設定されたタイムアウト処理を実行します。"
 
-#: tickets/tasks.py:38
-msgid "Execute ticket password change"
-msgstr "チケットのパスワード変更を実行"
-
 #: tickets/tasks.py:39
-msgid "Change account passwords according to the approved ticket resources."
-msgstr "承認済みチケットのリソースに従ってアカウントのパスワードを変更します。"
+msgid "Execute ticket credential change"
+msgstr "チケットの認証情報変更を実行"
 
-#: tickets/tasks.py:47 tickets/tasks.py:52
-msgid "Dispatch ticket password changes"
-msgstr "チケットのパスワード変更をスケジュールする"
+#: tickets/tasks.py:40
+msgid "Change account credentials according to the approved ticket resources."
+msgstr "チケットで承認されたリソースに基づき、アカウントの認証情報を変更します。"
 
-#: tickets/tasks.py:48
-msgid "Dispatch pending password change executions every minute."
-msgstr "待機中のパスワード変更を毎分スケジュールします。"
+#: tickets/tasks.py:48 tickets/tasks.py:53
+msgid "Dispatch ticket credential changes"
+msgstr "チケットの認証情報変更をスケジュール"
+
+#: tickets/tasks.py:49
+msgid "Dispatch pending credential change executions every minute."
+msgstr "実行待ちの認証情報変更タスクを毎分スケジュールします。"
 
 #: tickets/tasks.py:65
 msgid "Execute ticket file transfer"
@@ -24231,3 +24235,19 @@ msgstr "共通のアプリ ID"
 #: accounts/filters.py:207
 msgid "Only accounts authorized by every listed application."
 msgstr "指定したすべてのアプリが許可したアカウントだけを表示します。"
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "プライマリアドレス"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "セカンダリアドレス"
+
+#: assets/serializers/asset/common.py
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "IP アドレスまたはドメイン名を入力してください。種類が未指定または不明な場合は通常のアドレスとして扱います。接続にはプライマリアドレスのみを使用します。"
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "通常のアドレス"

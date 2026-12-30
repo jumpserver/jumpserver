@@ -8,7 +8,7 @@ import re
 from functools import reduce
 from operator import and_, or_
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import TYPE_CHECKING, Literal
 from django.utils import timezone
 
@@ -36,6 +36,7 @@ from common.db.fields import CaseSensitiveCharField, RelatedManager
 if TYPE_CHECKING:
     from django.contrib.contenttypes.fields import GenericForeignKey
     from django.utils.functional import _StrOrPromise
+    from rest_framework.generics import GenericAPIView
     from rest_framework.request import Request
     from rest_framework.views import APIView
 
@@ -241,7 +242,7 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
                         raise invalid
                     # Scope every keyword to the same queryset as field filters.
                     # The PK subquery already handles duplicates from related fields.
-                    branch = search.filter_search_batches(queryset, search_fields, batches)
+                    branch = search.filter_search_batches(queryset, view, search_fields, batches)
                     alternatives.append(Q(pk__in=branch.values("pk")))
                     continue
                 name, lookup = (param, "exact") if param in fields else self.split_lookup_param(param)
@@ -769,29 +770,32 @@ class SearchFilter(SearchFilterBase):
         return batches
 
     def filter_search_batches(
-        self, queryset: models.QuerySet, search_fields: Iterable[str], batches: list[list[list[str]]],
+        self, queryset: models.QuerySet, view: "APIView", search_fields: Iterable[str],
+        batches: list[list[list[str]]],
     ) -> models.QuerySet:
-        orm_lookups = [
-            self.construct_search(str(search_field), queryset)
-            for search_field in search_fields
+        # A view can provide a predicate for a structured field while keeping its
+        # public field name in search metadata and the usual AND/OR semantics.
+        field_queries: Mapping[str, Callable[[str], Q]] = getattr(view, 'search_field_queries', {})
+        lookups: list[str | Callable[[str], Q]] = [
+            field_queries.get(field) or self.construct_search(str(field), queryset)
+            for field in search_fields
         ]
-        for search_groups in batches:
-            group_conditions = []
-            for terms in search_groups:
-                term_conditions = []
-                for term in terms:
-                    queries = [
-                        Q(**{orm_lookup: term})
-                        for orm_lookup in orm_lookups
-                    ]
-                    term_conditions.append(reduce(or_, queries))
-                group_conditions.append(reduce(and_, term_conditions))
 
-            queryset = queryset.filter(reduce(or_, group_conditions))
+        def term_query(term: str) -> Q:
+            query = Q()
+            for lookup in lookups:
+                query |= lookup(term) if callable(lookup) else Q(**{lookup: term})
+            return query
+
+        for alternatives in batches:
+            if alternatives:
+                queryset = queryset.filter(reduce(or_, (
+                    reduce(and_, map(term_query, terms)) for terms in alternatives
+                )))
         return queryset
 
     def filter_queryset(
-        self, request: "Request", queryset: models.QuerySet, view: "APIView",
+        self, request: "Request", queryset: models.QuerySet, view: "GenericAPIView",
     ) -> models.QuerySet:
         search_fields = self.get_search_fields(view, request)
         search_condition_groups = self.get_search_condition_groups(request)
@@ -808,7 +812,7 @@ class SearchFilter(SearchFilterBase):
             groups = self.split_search_groups(raw_params)
             if groups:
                 batches.append(groups)
-        queryset = self.filter_search_batches(queryset, search_fields, batches)
+        queryset = self.filter_search_batches(queryset, view, search_fields, batches)
 
         if self.must_call_distinct(queryset, search_fields):
             queryset = queryset.filter(pk=models.OuterRef('pk'))

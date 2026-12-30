@@ -196,6 +196,14 @@ class SystemRoleManager(RoleManager):
         role = self.builtin_role.system_component.get_role()
         self.add(role)
 
+    def add_role_for_terminal_type(self, terminal_type: str):
+        role_map = {
+            'kael': self.builtin_role.kael_component,
+            'tinker': self.builtin_role.tinker_component,
+        }
+        predefined_role = role_map.get(terminal_type, self.builtin_role.system_component)
+        self.add(predefined_role.get_role())
+
 
 class RoleAndPermissions(TypedDict):
     org_roles: models.QuerySet

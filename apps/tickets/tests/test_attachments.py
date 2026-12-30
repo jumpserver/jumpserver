@@ -8,7 +8,8 @@ from uuid import uuid4
 
 from PIL import Image
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import transaction
+from django.core.signals import request_finished
+from django.db import close_old_connections, transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
@@ -30,8 +31,12 @@ class TicketAttachmentTests(TestCase):
     workflow = helpers.TicketPluginTests.workflow
     payload = helpers.TicketPluginTests.payload
 
-    def setUp(self):
+    def setUp(self) -> None:
         helpers.TicketPluginTests.setUp(self)
+        # Closing a streamed response from APIRequestFactory must not close
+        # the database connection holding the enclosing TestCase transaction.
+        if request_finished.disconnect(close_old_connections):
+            self.addCleanup(request_finished.connect, close_old_connections)
         role = Role.objects.create(name='Attachment applicants', scope='system')
         role.permissions.add(Permission.objects.get(content_type__app_label='tickets', codename='view_ticket'))
         RoleBinding.objects_raw.bulk_create([

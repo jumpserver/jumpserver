@@ -2,6 +2,7 @@ from django.utils.translation import gettext_lazy as _
 
 
 reason_password_failed = 'password_failed'
+reason_incorrect_password = 'incorrect_password'
 reason_password_decrypt_failed = 'password_decrypt_failed'
 reason_mfa_failed = 'mfa_failed'
 reason_mfa_unset = 'mfa_unset'
@@ -10,6 +11,7 @@ reason_password_expired = 'password_expired'
 reason_user_invalid = 'user_invalid'
 reason_user_inactive = 'user_inactive'
 reason_user_expired = 'user_expired'
+reason_service_account_forbidden = 'service_account_forbidden'
 reason_backend_not_match = 'backend_not_match'
 reason_acl_not_allow = 'acl_not_allow'
 only_local_users_are_allowed = 'only_local_users_are_allowed'
@@ -21,6 +23,7 @@ reason_block_mfa = 'block_mfa'
 
 reason_choices = {
     reason_password_failed: _('Username/password check failed'),
+    reason_incorrect_password: _('Incorrect password'),
     reason_password_decrypt_failed: _('Password decrypt failed'),
     reason_mfa_failed: _('MFA failed'),
     reason_mfa_unset: _('MFA unset'),
@@ -29,6 +32,7 @@ reason_choices = {
     reason_user_invalid: _('Disabled or expired'),
     reason_user_inactive: _("This account is inactive."),
     reason_user_expired: _("This account is expired"),
+    reason_service_account_forbidden: _("Service accounts are not allowed to log in"),
     reason_backend_not_match: _("Auth backend not match"),
     reason_acl_not_allow: _("ACL is not allowed"),
     only_local_users_are_allowed: _("Only local users are allowed")

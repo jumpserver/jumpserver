@@ -572,13 +572,18 @@ class ExtraActionApiMixin(RDPFileClientProtocolURLMixin):
     create_face_verify: callable
 
     @action(methods=['POST', 'GET'], detail=True, url_path='rdp-file')
-    def get_rdp_file(self, request, *args, **kwargs):
+    def get_rdp_file(self, request: Request, *args: object, **kwargs: object) -> HttpResponse:
         token = self.get_object()
         token.is_valid()
+        reusable = is_true(request.query_params.get('reusable'))
+        if reusable and not (
+            settings.CONNECTION_TOKEN_REUSABLE and token.user.has_perm('authentication.reuse_connectiontoken')
+        ):
+            raise PermissionDenied(_('Connection token reuse is disabled.'))
         filename, content = self.get_rdp_file_info(token)
         response = HttpResponse(content, content_type='application/octet-stream')
 
-        if is_true(request.query_params.get('reusable')):
+        if reusable:
             token.set_reusable(True)
             filename = '{}-{}'.format(filename, token.date_expired.strftime('%Y%m%d_%H%M%S'))
 

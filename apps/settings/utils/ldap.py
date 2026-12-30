@@ -369,8 +369,12 @@ class LDAPServerUtil(object):
                         raise LDAPSocketReceiveError('LDAP group search timed out')
                     conn = self.connection
                     conn.search(search_base=dn, search_scope=BASE, search_filter='(objectClass=*)',
-                                attributes=['memberOf'])
-                    if conn.result['result'] != 0 or len(conn.entries) != 1:
+                                attributes=['objectClass', 'memberOf'])
+                    # AD can return an unreadable group as a successful result with no attributes.
+                    if (
+                        conn.result['result'] != 0 or len(conn.entries) != 1
+                        or not conn.entries[0].objectClass.values
+                    ):
                         raise LDAPUserGroupMappingError(_('Failed to read LDAP parent groups'))
                     parents[dn] = self._member_of(conn.entries[0])
                 pending.extend(parents[dn])

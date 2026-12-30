@@ -8914,6 +8914,10 @@ msgstr "Personalizado"
 msgid "Username/password check failed"
 msgstr "Validación de nombre de usuario/contraseña fallida"
 
+#: authentication/errors/const.py:25
+msgid "Incorrect password"
+msgstr "Contraseña incorrecta"
+
 #: authentication/errors/const.py:24
 msgid "Password decrypt failed"
 msgstr "Fallo en la descifrado de contraseña"
@@ -9520,6 +9524,7 @@ msgstr "Aviso de creación de credencial"
 #: authentication/notifications.py:107
 #: authentication/templates/authentication/_msg_credential_activity_digest.html:21
 #: authentication/templates/authentication/_msg_credential_created.html:5
+#: tickets/plugins/change_secret/serializer.py:19
 msgid "Credential type"
 msgstr "Tipo de credencial"
 
@@ -20097,44 +20102,47 @@ msgstr "Las cuentas solicitadas han cambiado. Envíe una nueva solicitud."
 msgid "The applicant is no longer eligible for this operation."
 msgstr "El solicitante ya no cumple los requisitos para esta operación."
 
-#: tickets/plugins/change_secret/execution.py:60
-msgid "The password change execution conflicts with an existing task."
-msgstr ""
-"La ejecución del cambio de contraseña entra en conflicto con una tarea "
-"existente."
+#: tickets/plugins/change_secret/execution.py:69
+msgid "The credential change execution conflicts with an existing task."
+msgstr "El cambio de credenciales entra en conflicto con una tarea existente."
 
 #: tickets/plugins/change_secret/execution.py:87
 #: tickets/plugins/file_transfer/execution.py:38
 msgid "The execution is no longer eligible for dispatch."
 msgstr "La ejecución ya no cumple los requisitos para su distribución."
 
-#: tickets/plugins/change_secret/execution.py:100
+#: tickets/plugins/change_secret/execution.py:109
 #, python-format
-msgid "Unable to queue password change for ticket %(ticket)s (%(error)s)."
+msgid "Unable to queue credential change for ticket %(ticket)s (%(error)s)."
 msgstr ""
-"No se pudo poner en cola el cambio de contraseña del ticket %(ticket)s "
+"No se pudo poner en cola el cambio de credenciales del ticket %(ticket)s "
 "(%(error)s)."
 
 #: tickets/plugins/change_secret/execution.py:125
 msgid "The execution no longer matches the approved resources."
 msgstr "La ejecución ya no coincide con los recursos aprobados."
 
-#: tickets/plugins/change_secret/plugin.py:8
-msgid "Change account password"
-msgstr "Cambiar la contraseña de la cuenta"
+#: tickets/plugins/change_secret/plugin.py:14
+msgid "Change account credentials"
+msgstr "Cambiar las credenciales de la cuenta"
 
-#: tickets/plugins/change_secret/serializer.py:10
-msgid "Select active password accounts that allow password changes."
-msgstr "Seleccione cuentas activas con contraseña que permitan cambiarla."
-
-#: tickets/plugins/change_secret/serializer.py:16
-msgid "A valid license is required to change account passwords."
+#: tickets/plugins/change_secret/serializer.py:21
+msgid ""
+"Select active accounts that allow changes to the selected credential type."
 msgstr ""
-"Se requiere una licencia válida para cambiar las contraseñas de las cuentas."
+"Seleccione cuentas activas que permitan cambiar las credenciales del tipo "
+"seleccionado."
 
-#: tickets/plugins/change_secret/serializer.py:24
-msgid "Enable password changes on the asset platform first."
-msgstr "Primero habilite el cambio de contraseñas en la plataforma del activo."
+#: tickets/plugins/change_secret/serializer.py:32
+msgid "A valid license is required to change account credentials."
+msgstr ""
+"Se requiere una licencia válida para cambiar las credenciales de las "
+"cuentas."
+
+#: tickets/plugins/change_secret/serializer.py:40
+msgid "Enable credential changes on the asset platform first."
+msgstr ""
+"Primero habilite el cambio de credenciales en la plataforma del activo."
 
 #: tickets/plugins/command_confirm/plugin.py:21
 msgid "The command session asset no longer exists."
@@ -20675,24 +20683,23 @@ msgstr ""
 "Comprobar cada minuto los plazos de aprobación y aplicar la acción "
 "configurada al vencer."
 
-#: tickets/tasks.py:38
-msgid "Execute ticket password change"
-msgstr "Ejecutar el cambio de contraseña del ticket"
-
 #: tickets/tasks.py:39
-msgid "Change account passwords according to the approved ticket resources."
+msgid "Execute ticket credential change"
+msgstr "Ejecutar el cambio de credenciales del ticket"
+
+#: tickets/tasks.py:40
+msgid "Change account credentials according to the approved ticket resources."
 msgstr ""
-"Cambie las contraseñas de las cuentas según los recursos aprobados en el "
+"Cambiar las credenciales de las cuentas según los recursos aprobados en el "
 "ticket."
 
-#: tickets/tasks.py:47 tickets/tasks.py:52
-msgid "Dispatch ticket password changes"
-msgstr "Programar cambios de contraseña de tickets"
+#: tickets/tasks.py:48 tickets/tasks.py:53
+msgid "Dispatch ticket credential changes"
+msgstr "Programar cambios de credenciales de tickets"
 
-#: tickets/tasks.py:48
-msgid "Dispatch pending password change executions every minute."
-msgstr ""
-"Programar cada minuto las ejecuciones pendientes de cambio de contraseña."
+#: tickets/tasks.py:49
+msgid "Dispatch pending credential change executions every minute."
+msgstr "Programar cada minuto los cambios de credenciales pendientes."
 
 #: tickets/tasks.py:65
 msgid "Execute ticket file transfer"
@@ -24842,3 +24849,19 @@ msgstr "ID de aplicaciones compartidas"
 #: accounts/filters.py:207
 msgid "Only accounts authorized by every listed application."
 msgstr "Solo cuentas autorizadas por todas las aplicaciones indicadas."
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "Dirección principal"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "Direcciones secundarias"
+
+#: assets/serializers/asset/common.py
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "Introduzca una dirección IP o un nombre de dominio. Si se omite el tipo o no se reconoce, se usa Dirección estándar. Las conexiones solo usan la dirección principal."
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "Dirección estándar"
