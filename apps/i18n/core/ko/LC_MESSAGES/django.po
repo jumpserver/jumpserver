@@ -24330,8 +24330,8 @@ msgid "Which reruns the current user may start (detail only)"
 msgstr "현재 사용자가 시작할 수 있는 재실행(상세에서만)"
 
 #: ops/serializers/job.py
-msgid "Rerun on all hosts with the original parameters, or only on the failed ones"
-msgstr "원래 매개변수로 모든 호스트에서 재실행하거나 실패한 호스트만 재실행합니다"
+msgid "Run on all selected hosts or only those that failed or were unreachable in the original run"
+msgstr "선택한 모든 호스트 또는 원래 실행에서 실패했거나 연결할 수 없었던 호스트에서만 다시 실행합니다"
 
 #: ops/filters.py
 msgid "One status, or several separated by commas"
@@ -24622,8 +24622,8 @@ msgid "Quick commands and file transfers have no revisions"
 msgstr "빠른 명령과 파일 전송에는 버전이 없습니다"
 
 #: ops/serializers/job.py
-msgid "Rerun the revisions this execution ran, or the latest published ones"
-msgstr "이 실행에 사용된 버전 또는 최신 게시 버전으로 다시 실행합니다"
+msgid "Reuse the original version, inputs and options, or use the latest published job and its defaults"
+msgstr "원래 실행의 버전, 입력 매개변수 및 실행 옵션을 재사용하거나 최근에 게시된 작업 버전과 해당 기본값을 사용합니다"
 
 #: ops/models/revision.py
 msgid "Resource revision"

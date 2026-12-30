@@ -25173,8 +25173,8 @@ msgid "Which reruns the current user may start (detail only)"
 msgstr "Reejecuciones que el usuario actual puede iniciar (solo detalle)"
 
 #: ops/serializers/job.py
-msgid "Rerun on all hosts with the original parameters, or only on the failed ones"
-msgstr "Volver a ejecutar en todos los hosts con los parámetros originales, o solo en los fallidos"
+msgid "Run on all selected hosts or only those that failed or were unreachable in the original run"
+msgstr "Ejecutar en todos los hosts seleccionados o solo en los que fallaron o no estaban accesibles en la ejecución original"
 
 #: ops/filters.py
 msgid "One status, or several separated by commas"
@@ -25465,8 +25465,8 @@ msgid "Quick commands and file transfers have no revisions"
 msgstr "Los comandos rápidos y las transferencias de archivos no tienen versiones"
 
 #: ops/serializers/job.py
-msgid "Rerun the revisions this execution ran, or the latest published ones"
-msgstr "Volver a ejecutar las versiones de esta ejecución o las últimas publicadas"
+msgid "Reuse the original version, inputs and options, or use the latest published job and its defaults"
+msgstr "Reutilizar la versión, los parámetros de entrada y las opciones originales o usar la última versión publicada del trabajo con sus valores predeterminados"
 
 #: ops/models/revision.py
 msgid "Resource revision"

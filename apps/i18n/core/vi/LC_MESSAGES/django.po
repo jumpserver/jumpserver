@@ -24738,8 +24738,8 @@ msgid "Which reruns the current user may start (detail only)"
 msgstr "Các lần chạy lại người dùng hiện tại có thể bắt đầu (chỉ chi tiết)"
 
 #: ops/serializers/job.py
-msgid "Rerun on all hosts with the original parameters, or only on the failed ones"
-msgstr "Chạy lại trên tất cả máy chủ với tham số ban đầu, hoặc chỉ trên các máy chủ thất bại"
+msgid "Run on all selected hosts or only those that failed or were unreachable in the original run"
+msgstr "Chạy trên tất cả máy chủ đã chọn hoặc chỉ trên những máy chủ gặp lỗi hoặc không thể kết nối trong lần chạy gốc"
 
 #: ops/filters.py
 msgid "One status, or several separated by commas"
@@ -25030,8 +25030,8 @@ msgid "Quick commands and file transfers have no revisions"
 msgstr "Lệnh nhanh và truyền tệp không có phiên bản"
 
 #: ops/serializers/job.py
-msgid "Rerun the revisions this execution ran, or the latest published ones"
-msgstr "Chạy lại các phiên bản của lần thực thi này hoặc các phiên bản phát hành mới nhất"
+msgid "Reuse the original version, inputs and options, or use the latest published job and its defaults"
+msgstr "Dùng lại phiên bản, tham số đầu vào và tùy chọn của lần chạy gốc hoặc dùng phiên bản công việc được phát hành gần nhất cùng các giá trị mặc định"
 
 #: ops/models/revision.py
 msgid "Resource revision"

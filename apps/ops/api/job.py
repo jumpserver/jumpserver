@@ -59,7 +59,7 @@ from ops.targets import (
     preview_targets as preview_target_hosts,
 )
 from ops.workspace_feature import check_quick_run_perm
-from ops.run_preview import build_run_preview, check_run_preview
+from ops.run_preview import build_run_preview, check_run_preview, has_new_targets
 from ops.revisions import has_unpublished_changes, job_edit_hash, pin_schedule_code, revisions_of
 from ops.job_schedule import schedule_hash
 from ops.revisions import UnavailableRevision, publish, resolve_run_revisions, revision_job, run_parameter_definitions
@@ -97,6 +97,19 @@ def enqueue_execution(execution: JobExecution) -> None:
     transaction.on_commit(
         lambda: run_ops_job_execution.apply_async((str(execution.id),), task_id=str(execution.id))
     )
+
+
+def sync_preview_project(job: JobTemplate, revisions: dict, view: JobTemplate, user: User) -> JobTemplate:
+    project = view.project
+    if not (project and project.is_git and project.sync_before_run and not view.project_revision):
+        return view
+    from ops.git_sync import GitError, sync_project
+    try:
+        synced = sync_project(project, user, wait=False)
+    except GitError as exc:
+        raise ValidationError({'detail': str(exc)}) from exc
+    revisions['project_revision'] = synced.revision
+    return revision_job(job, revisions)
 
 
 def set_task_to_serializer_data(serializer, task_id):
@@ -503,16 +516,7 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
         if data['draft']:
             self.check_draft_run_perms(user, job)
         revisions = resolve_run_revisions(job, draft=data['draft'], version=data.get('revision'))
-        view = revision_job(job, revisions)
-        project = view.project
-        if project and project.is_git and project.sync_before_run and not view.project_revision:
-            from ops.git_sync import GitError, sync_project
-            try:
-                synced = sync_project(project, user, wait=False)
-            except GitError as exc:
-                raise ValidationError({'detail': str(exc)}) from exc
-            revisions['project_revision'] = synced.revision
-            view = revision_job(job, revisions)
+        view = sync_preview_project(job, revisions, revision_job(job, revisions), user)
         options = merge_run_options(view.run_options, data.get('run_options'), view.type)
         preview = build_run_preview(view, revisions, options, user)
         preview['changed'] = has_unpublished_changes(job)
@@ -648,8 +652,7 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
 
     @action(methods=[POST], detail=True, serializer_class=JobExecutionRetrySerializer, url_path='retry')
     def retry(self, request: Request, *args: object, **kwargs: object) -> Response:
-        """Run the job again with the parameters and options of this execution, on all its
-        hosts or only on the ones that failed or were unreachable."""
+        """Reuse the original run or start from the latest published job defaults."""
         return self._retry(request, preview_only=False)
 
     def _retry(self, request: Request, *, preview_only: bool) -> Response:
@@ -681,24 +684,31 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
                 raise UnavailableRevision()
         run_job = revision_job(job, revisions)
         self.check_job_run_perms(creator, run_job, get_request_ip_or_data(request))
-        run_options = merge_run_options(source.run_options, serializer.validated_data.get('run_options'), run_job.type)
+        expected = serializer.validated_data.get('preview_hash')
+        if use_latest and (preview_only or expected is None):
+            # Retries never sync in the worker. Keep an already reviewed commit unchanged.
+            run_job = sync_preview_project(job, revisions, run_job, creator)
+        defaults = run_job.run_options if use_latest else source.run_options
+        base = None if use_latest else source.parameters
+        run_options = merge_run_options(defaults, serializer.validated_data.get('run_options'), run_job.type)
         run_job.run_target_group(run_options)
-        retry_targets = source.retry_targets
+        retry_targets = None if use_latest else source.retry_targets
         if scope == JobRetryScope.failed:
             retry_targets = source.failed_targets()
             if not retry_targets:
                 return Response({'error': _('No host failed in this execution')}, status=400)
-        expected = serializer.validated_data.get('preview_hash')
         confirmed = None
         if preview_only or expected is not None:
             preview = build_run_preview(run_job, revisions, run_options, creator, retry_targets)
             if preview_only:
-                return preview_response(preview, job, revisions, source.parameters)
-            confirmed = check_run_preview(preview, expected)
+                preview['expanded_targets'] = has_new_targets(source, preview['confirmed_targets'])
+                return preview_response(preview, job, revisions, base)
+            if expected is not None:
+                confirmed = check_run_preview(preview, expected)
         try:
             parameters, secrets = resolve_run_parameters(
                 run_parameter_definitions(job, revisions), serializer.validated_data.get('parameters'),
-                base=source.parameters or {},
+                base=base,
                 secrets=serializer.validated_data.get('secrets') or {}, extra_allowed=False,
             )
         except ParameterError as e:

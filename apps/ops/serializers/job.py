@@ -1025,11 +1025,11 @@ class JobExecutionRetrySerializer(serializers.Serializer):
     revision = serializers.ChoiceField(
         choices=[('source', _('Same revision')), ('latest', _('Latest revision'))], default='source',
         label=_('Revision'),
-        help_text=_('Rerun the revisions this execution ran, or the latest published ones'),
+        help_text=_('Reuse the original version, inputs and options, or use the latest published job and its defaults'),
     )
     scope = serializers.ChoiceField(
         choices=JobRetryScope.choices, default=JobRetryScope.failed, label=_('Retry scope'),
-        help_text=_('Rerun on all hosts with the original parameters, or only on the failed ones'),
+        help_text=_('Run on all selected hosts or only those that failed or were unreachable in the original run'),
     )
     secrets = serializers.DictField(
         child=serializers.CharField(allow_blank=True, trim_whitespace=False, max_length=4096),

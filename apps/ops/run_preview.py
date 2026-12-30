@@ -1,11 +1,12 @@
 """Compare the job inputs confirmed by the user with the ones about to run."""
 from collections import Counter
+from itertools import batched
 
 from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import ValidationError
 
 from common.exceptions import JMSException
-from ops.models import JobTemplate
+from ops.models import JobExecution, JobExecutionHost, JobTemplate
 from ops.revisions import content_hash
 from ops.targets import PREVIEW_MAX_HOSTS, TargetError, preview_targets as preview_target_hosts
 from users.models import User
@@ -51,6 +52,26 @@ def build_run_preview(
         'workspace_name': job.team_workspace.name if job.team_workspace else '', 'name': job.name,
         'inventory': job.inventory.name if job.inventory else '',
     }
+
+
+def has_new_targets(source: JobExecution, targets: dict) -> bool:
+    """Compare the full runnable set, including hosts beyond the preview page."""
+    if not targets:
+        return False
+    if source.confirmed_targets is not None:
+        return any(pk not in source.confirmed_targets for pk in targets)
+    # A deleted asset leaves a row without an id. A replacement still needs a warning.
+    hosts = JobExecutionHost.objects.filter(execution=source).order_by()
+    if hosts.exists():
+        return any(
+            hosts.filter(asset_id__in=batch).values('asset_id').distinct().count() < len(batch)
+            for batch in batched(targets, 1000)
+        )
+    if source.retry_targets and all(source.retry_targets.values()):
+        return not targets.keys() <= set(source.retry_targets.values())
+    # Legacy executions sometimes only recorded how many hosts ran.
+    count = source.summary.get('target_count')
+    return count is not None and len(targets) > count
 
 
 def check_run_preview(preview: dict, expected: str) -> dict:

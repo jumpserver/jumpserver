@@ -401,6 +401,92 @@ class RunTests(InventoryTestCase):
         self.assertEqual(list(execution.inventory_hosts), [self.web.name])
         self.assertEqual(execution.summary['target_count'], 1)
 
+    def test_retry_source_and_latest_have_distinct_defaults_even_for_the_same_version(self) -> None:
+        self.use(self.bob, self.team, JOB_PERMS)
+        defaults = {'check': True, 'limit': [self.db.name], 'verbosity': 2}
+        job = self.template(run_options=defaults)
+        job.assets.add(self.db)
+        Variable.objects.create(name='Region', var_name='region', default_value='west',
+                                job_template=job, creator=self.bob)
+        publish(job, self.bob)
+        overrides = {'check': False, 'limit': [self.web.name], 'verbosity': 0}
+        initial = self.client.post(f'{TEMPLATES}{job.pk}/preview-run/', {'run_options': overrides}, format='json')
+        source = self.run_job(job, parameters={'region': 'east'}, run_options=overrides,
+                              preview_hash=initial.data['preview_hash'])
+        source.set_error('failed')
+        url = f'{EXECUTIONS}{source.pk}/'
+        for revision, options, host, region in (
+            ('source', {'limit': [self.web.name]}, self.web, 'east'),
+            ('latest', defaults, self.db, 'west'),
+        ):
+            with self.subTest(revision=revision):
+                data = {'revision': revision, 'scope': 'all'}
+                preview = self.client.post(url + 'preview-retry/', data, format='json')
+                self.assertEqual(preview.status_code, 200, preview.data)
+                self.assertEqual(preview.data['run_options'], options)
+                self.assertEqual(preview.data['fields']['region']['default'], region)
+                self.assertEqual([h['asset_id'] for h in preview.data['hosts']], [str(host.id)])
+                # One target in each preview, but the latest defaults select a different asset.
+                self.assertEqual(preview.data['expanded_targets'], revision == 'latest')
+                response = self.client.post(url + 'retry/', {
+                    **data, 'preview_hash': preview.data['preview_hash'],
+                }, format='json')
+                self.assertEqual(response.status_code, 201, response.data)
+                retry = JobExecution.objects.get(pk=response.data['id'])
+                self.assertEqual(retry.run_options, options)
+                self.assertEqual(retry.parameters['jms_region'], region)
+                self.assertEqual(list(retry.confirmed_targets), [str(host.id)])
+
+    def test_latest_retry_expands_only_all_hosts_and_respects_failed_scope(self) -> None:
+        job = self.template()
+        source = self.run_job(job, run_options={'check': True, 'limit': [self.web.name]})
+        source.set_error('failed')
+        JobExecutionHost.objects.create(execution=source, asset=self.web, host=self.web.name, status='failed')
+        job.assets.add(self.db)
+        publish(job, self.bob)
+        url = f'{EXECUTIONS}{source.pk}/'
+        data = {'revision': 'latest', 'scope': 'failed'}
+        failed = self.client.post(url + 'preview-retry/', data, format='json')
+        self.assertEqual(failed.status_code, 200, failed.data)
+        self.assertFalse(failed.data['check'])
+        self.assertFalse(failed.data['expanded_targets'])
+        self.assertEqual([h['asset_id'] for h in failed.data['hosts']], [str(self.web.id)])
+        response = self.client.post(url + 'retry/', {
+            **data, 'preview_hash': failed.data['preview_hash'],
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        retry = JobExecution.objects.get(pk=response.data['id'])
+        self.assertEqual(retry.retry_targets, {self.web.name: str(self.web.id)})
+        self.assertEqual(retry.run_options, {})
+        retry.set_error('failed')
+        # Rerunning a failed-only retry preserves its subset unless explicitly using the current job.
+        again = f'{EXECUTIONS}{retry.pk}/preview-retry/'
+        self.assertEqual(self.client.post(again, {'scope': 'all'}, format='json').data['runnable'], 1)
+        latest = self.client.post(again, {'scope': 'all', 'revision': 'latest'}, format='json')
+        self.assertEqual(latest.data['runnable'], 2)
+        self.assertTrue(latest.data['expanded_targets'])
+        job.assets.remove(self.web)
+        publish(job, self.bob)
+        self.assertEqual(self.client.post(url + 'preview-retry/', data, format='json').data['runnable'], 0)
+
+    def test_retry_expansion_without_a_confirmed_target_snapshot(self) -> None:
+        job = self.template()
+        source = self.run_job(job)
+        JobExecution.objects.filter(pk=source.pk).update(status='failed', summary={'target_count': 1})
+        url = f'{EXECUTIONS}{source.pk}/preview-retry/'
+        data = {'scope': 'all', 'revision': 'latest'}
+        self.assertFalse(self.client.post(url, data, format='json').data['expanded_targets'])
+        job.assets.add(self.db)
+        publish(job, self.bob)
+        self.assertTrue(self.client.post(url, data, format='json').data['expanded_targets'])
+        # Deleting the original asset can leave a host result with a null asset ID.
+        JobExecutionHost.objects.create(execution=source, host='removed', asset=None)
+        job.assets.remove(self.web)
+        publish(job, self.bob)
+        changed = self.client.post(url, data, format='json')
+        self.assertEqual(changed.data['runnable'], 1)
+        self.assertTrue(changed.data['expanded_targets'])
+
     def test_latest_retry_accepts_new_inputs_and_options_after_preview(self) -> None:
         self.use(self.bob, self.team, JOB_PERMS)
         job = self.template()

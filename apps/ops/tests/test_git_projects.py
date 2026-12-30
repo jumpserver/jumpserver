@@ -443,11 +443,23 @@ class SyncBeforeRunTests(GitProjectTestCase):
             'job': str(self.job.pk), 'revision': 1, 'preview_hash': preview.data['preview_hash'],
         }, format='json')
         self.assertEqual(response.status_code, 201, response.data)
-        self.repo.commit({'main.yml': PLAY + '# three\n'})
+        third = self.repo.commit({'main.yml': PLAY + '# three\n'})
         execution = JobExecution.objects.get(pk=response.data['task_id'])
         sync_before_run(execution)
         execution.refresh_from_db()
         self.assertEqual(execution.project_revision.commit, second)
+
+        execution.set_error('failed')
+        url = f'/api/v1/ops/job-executions/{execution.pk}/'
+        original = self.client.post(url + 'preview-retry/', {'scope': 'all'}, format='json')
+        self.assertEqual(original.data['versions']['project'], 2)
+        data = {'scope': 'all', 'revision': 'latest'}
+        preview = self.client.post(url + 'preview-retry/', data, format='json')
+        self.assertEqual(preview.data['versions']['project'], 3)
+        self.repo.commit({'main.yml': PLAY + '# four\n'})
+        retry = self.client.post(url + 'retry/', {**data, 'preview_hash': preview.data['preview_hash']}, format='json')
+        self.assertEqual(retry.status_code, 201, retry.data)
+        self.assertEqual(JobExecution.objects.get(pk=retry.data['id']).project_revision.commit, third)
 
     def test_runs_following_the_latest_revision_sync_first(self) -> None:
         execution = self.job.create_execution(self.bob)

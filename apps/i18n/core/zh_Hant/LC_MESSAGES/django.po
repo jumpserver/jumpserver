@@ -23884,8 +23884,8 @@ msgid "Which reruns the current user may start (detail only)"
 msgstr "目前使用者可發起的重跑（僅詳情）"
 
 #: ops/serializers/job.py
-msgid "Rerun on all hosts with the original parameters, or only on the failed ones"
-msgstr "按原參數在全部主機上重跑，或只重跑失敗的主機"
+msgid "Run on all selected hosts or only those that failed or were unreachable in the original run"
+msgstr "在所有選取的主機上重跑，或僅在原執行中失敗或無法連線的主機上重跑"
 
 #: ops/filters.py
 msgid "One status, or several separated by commas"
@@ -24176,8 +24176,8 @@ msgid "Quick commands and file transfers have no revisions"
 msgstr "快捷命令和檔案傳輸沒有版本"
 
 #: ops/serializers/job.py
-msgid "Rerun the revisions this execution ran, or the latest published ones"
-msgstr "重新運行本次執行使用的版本，或最新發佈的版本"
+msgid "Reuse the original version, inputs and options, or use the latest published job and its defaults"
+msgstr "沿用原執行的版本、輸入參數和執行選項，或使用作業最新發佈的版本及其預設值"
 
 #: ops/models/revision.py
 msgid "Resource revision"
