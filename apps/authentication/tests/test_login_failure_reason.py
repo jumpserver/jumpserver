@@ -74,6 +74,22 @@ class LoginFailureReasonTests(TestCase):
         self.assertEqual(log.reason_code, errors.reason_user_inactive)
         self.assertNotIn('audit_reason', log.reason_params)
 
+    def test_service_account_cannot_log_in(self) -> None:
+        from authentication.backends.base import JMSBaseAuthBackend
+        from authentication.backends.passkey.backends import PasskeyAuthBackend
+
+        sa = User.objects.create(
+            username='svc-login-test', name='svc-login-test',
+            is_service_account=True, password=make_password('Test-password'),
+        )
+        self.assertFalse(JMSBaseAuthBackend().user_can_authenticate(sa))
+        self.assertFalse(PasskeyAuthBackend().user_can_authenticate(sa))
+        self.assertIsNone(JMSModelBackend().get_user(sa.pk))
+        self.assertIsNone(PasskeyAuthBackend().get_user(sa.pk))
+        response, log = self.failed_login('svc-login-test', password='Test-password')
+        self.assertEqual(response['error'], 'password_failed')
+        self.assertEqual(log.reason_code, errors.reason_service_account_forbidden)
+
     @override_settings(ONLY_ALLOW_EXIST_USER_AUTH=True)
     def test_missing_user_rejected_before_authentication(self) -> None:
         response, log = self.failed_login('missing-user')

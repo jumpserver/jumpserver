@@ -23832,3 +23832,12 @@ msgstr "可填写 IP 地址或域名。未填写或无法识别的类型默认�
 #: assets/const/base.py
 msgid "Standard address"
 msgstr "普通地址"
+
+msgid "Actor type"
+msgstr "操作者类型"
+
+msgid "Service account"
+msgstr "服务账号"
+
+msgid "Service accounts are not allowed to log in"
+msgstr "服务账号不允许登录"

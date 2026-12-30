@@ -511,7 +511,7 @@ class TinkerCredentialCreationTests(TestCase):
         terminal = self.host.terminal
         self.assertNotEqual(terminal.pk, self.old_terminal.pk)
         self.assertTrue(terminal.user.is_service_account)
-        self.assertTrue(terminal.user.system_roles.filter(id=BuiltinRole.system_component.id).exists())
+        self.assertTrue(terminal.user.system_roles.filter(id=BuiltinRole.tinker_component.id).exists())
         self.assertNotEqual(terminal.user.access_key.pk, self.old_key.pk)
         self.assertEqual(credentials, {'name': terminal.name, 'access_key': terminal.user.access_key.get_full_value()})
         self.assertEqual(self.host.tinker_version, '')
@@ -552,7 +552,7 @@ class TinkerCredentialCreationTests(TestCase):
         terminal = self.host.terminal
         self.assertNotEqual(terminal.pk, self.old_terminal.pk)
         self.assertTrue(terminal.user.is_service_account)
-        self.assertTrue(terminal.user.system_roles.filter(id=BuiltinRole.system_component.id).exists())
+        self.assertTrue(terminal.user.system_roles.filter(id=BuiltinRole.tinker_component.id).exists())
         self.assertEqual(credentials['access_key'], terminal.user.access_key.get_full_value())
         self.assertEqual(self.host.tinker_version, '')
         self.assertIsNone(self.host.date_synced)
