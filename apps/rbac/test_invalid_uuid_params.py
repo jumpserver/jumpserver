@@ -32,14 +32,25 @@ class RBACInvalidUUIDParamsTests(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
 
-    def test_permission_list_invalid_role_query_returns_404_and_tree_enforces_rbac(self) -> None:
-        for bad_id in self.INVALID_UUIDS:
-            with self.subTest(path='/api/v1/rbac/permissions/', role=bad_id):
-                response = self.client.get('/api/v1/rbac/permissions/', {'role': bad_id})
-                self.assertEqual(response.status_code, 404)
-            with self.subTest(path='/api/v1/rbac/permissions/tree/', role=bad_id):
-                response = self.client.get('/api/v1/rbac/permissions/tree/', {'role': bad_id})
-                self.assertEqual(response.status_code, 403)
+    def test_permission_list_and_tree_return_404_for_invalid_role(self) -> None:
+        for path in ('/api/v1/rbac/permissions/', '/api/v1/rbac/permissions/tree/'):
+            for bad_id in self.INVALID_UUIDS:
+                with self.subTest(path=path, role=bad_id):
+                    response = self.client.get(path, {'role': bad_id})
+                    self.assertEqual(response.status_code, 404)
+
+    def test_permission_tree_respects_scope(self) -> None:
+        for scope in Role.Scope.values:
+            with self.subTest(scope=scope):
+                response = self.client.get('/api/v1/rbac/permissions/tree/', {'scope': scope})
+                self.assertEqual(response.status_code, 200)
+                titles = {node['title'] for node in response.json() if not node['isParent']}
+                self.assertIn('rbac.view_permission', titles)
+                self.assertEqual('rbac.view_systemrole' in titles, scope == Role.Scope.system)
+
+    def test_permission_tree_rejects_invalid_scope(self) -> None:
+        response = self.client.get('/api/v1/rbac/permissions/tree/', {'scope': 'invalid'})
+        self.assertEqual(response.status_code, 400)
 
     def test_permission_list_valid_role_query_still_works(self) -> None:
         role = BuiltinRole.system_admin.get_role()
@@ -108,6 +119,7 @@ class RBACInvalidUUIDParamsTests(TestCase):
         plain_client.force_authenticate(user=plain_user)
         for path, params in (
             ('/api/v1/rbac/permissions/', {'role': 'not-a-uuid'}),
+            ('/api/v1/rbac/permissions/tree/', {'role': 'not-a-uuid'}),
             ('/api/v1/rbac/system-roles/not-a-uuid/permissions/', {}),
             ('/api/v1/rbac/org-roles/not-a-uuid/permissions/', {}),
         ):
