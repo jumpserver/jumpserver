@@ -139,6 +139,7 @@ class BaseRolePermissionsViewSet(PermissionViewSet):
     model: type[Role] | None = None
     role_pk: str | None = None
     filterset_fields = []
+    custom_filter_fields = []
     http_method_names = ['get', 'option']
     check_disabled = False
 
@@ -162,9 +163,6 @@ class SystemRolePermissionsViewSet(BaseRolePermissionsViewSet):
     role_pk = 'system_role_pk'
     model = SystemRole
     queryset = SystemRole.objects.none()
-    rbac_perms = (
-        ('get_tree', 'rbac.view_permission'),
-    )
 
 
 # Sub view set
@@ -172,6 +170,3 @@ class OrgRolePermissionsViewSet(BaseRolePermissionsViewSet):
     role_pk = 'org_role_pk'
     model = OrgRole
     queryset = OrgRole.objects.none()
-    rbac_perms = (
-        ('get_tree', 'rbac.view_permission'),
-    )
