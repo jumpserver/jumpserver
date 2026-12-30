@@ -7,7 +7,6 @@ from django.utils.text import format_lazy
 from rest_framework import serializers
 
 from audits.backends.db import OperateLogStore
-from authentication.errors import const as auth_errors
 from common.serializers.fields import LabeledChoiceField, ObjectRelatedField
 from common.utils import reverse, i18n_trans
 from common.utils.timezone import as_current_tz
@@ -135,11 +134,6 @@ class UserLoginLogSerializer(serializers.ModelSerializer):
     type = LabeledChoiceField(choices=LoginTypeChoices.choices, label=_("Login type"))
     status = LabeledChoiceField(choices=LoginStatusChoices.choices, label=_("Status"))
     city = serializers.ReadOnlyField(source='city_display', label=_("Login city"))
-    reason_display = serializers.SerializerMethodField(label=_("Reason display"))
-
-    @staticmethod
-    def get_reason_display(log: models.UserLoginLog) -> str:
-        return log.reason_display
 
     class Meta:
         model = models.UserLoginLog
@@ -154,29 +148,9 @@ class UserLoginLogSerializer(serializers.ModelSerializer):
         fields = fields_small
         extra_kwargs = {
             "user_agent": {"label": _("User agent")},
+            "reason_display": {"label": _("Reason display")},
             "backend_display": {"label": _("Auth backend display")},
         }
-
-
-class MyLoginLogSerializer(UserLoginLogSerializer):
-    reason = serializers.SerializerMethodField(label=_("Reason"))
-
-    @staticmethod
-    def _public_reason(log: models.UserLoginLog) -> str | None:
-        if log.reason_code not in (auth_errors.reason_user_not_exist, auth_errors.reason_incorrect_password):
-            return None
-        params = log.reason_params
-        if isinstance(params, dict) and 'times_try' in params and 'block_time' in params:
-            return auth_errors.invalid_login_msg.format(**params)
-        return str(auth_errors.reason_choices[auth_errors.reason_password_failed])
-
-    @classmethod
-    def get_reason(cls, log: models.UserLoginLog) -> str:
-        return cls._public_reason(log) or log.reason
-
-    @classmethod
-    def get_reason_display(cls, log: models.UserLoginLog) -> str:
-        return cls._public_reason(log) or log.reason_display
 
 
 class OperateLogActionDetailSerializer(serializers.ModelSerializer):

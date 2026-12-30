@@ -683,24 +683,24 @@ class AuthMixin(CommonMixin, AuthPreCheckMixin, AuthACLMixin, AuthFaceMixin, MFA
     key_prefix_captcha = "_LOGIN_INVALID_{}"
 
     @staticmethod
-    def _password_failure_reason(username: str, attempted_backends: set[str]) -> str:
+    def _password_audit_reason(username: str, attempted_backends: set[str]) -> str | None:
         # A failed directory or token login cannot be diagnosed from the local user table.
         password_backends = attempted_backends - {settings.AUTH_BACKEND_PUBKEY, settings.AUTH_BACKEND_PASSKEY}
         if password_backends - {settings.AUTH_BACKEND_MODEL}:
-            return errors.reason_password_failed
+            return None
         # Existing-users-only can reject a missing username before calling the backend.
         if not password_backends and not settings.ONLY_ALLOW_EXIST_USER_AUTH:
-            return errors.reason_password_failed
+            return None
         try:
             user = User.objects.get_by_natural_key(username)
         except User.DoesNotExist:
             return errors.reason_user_not_exist
         except DatabaseError:
             logger.exception('Could not determine the login audit reason')
-            return errors.reason_password_failed
+            return None
         if password_backends and user.is_local and user.password and user.has_usable_password():
             return errors.reason_incorrect_password
-        return errors.reason_password_failed
+        return None
 
     def _check_auth_user_is_valid(
         self, username: str | None, password: str | None, public_key: str | None,
@@ -713,10 +713,11 @@ class AuthMixin(CommonMixin, AuthPreCheckMixin, AuthACLMixin, AuthFaceMixin, MFA
         attempted_backends: set[str] = set()
         user = authenticate(self.request, attempted_backends=attempted_backends, **credentials)
         if not user:
-            reason = errors.reason_password_failed
-            if username and password and not public_key:
-                reason = self._password_failure_reason(username, attempted_backends)
-            self.raise_credential_error(reason)
+            audit_reason = self._password_audit_reason(username, attempted_backends) if (
+                username and password and not public_key
+            ) else None
+            setattr(self.request, '_login_audit_reason', audit_reason)
+            self.raise_credential_error(errors.reason_password_failed)
 
         self.request.session['auth_backend'] = getattr(user, 'backend', settings.AUTH_BACKEND_MODEL)
 

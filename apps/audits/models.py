@@ -321,7 +321,8 @@ class UserLoginLog(models.Model):
     @property
     def reason_display(self) -> str:
         from authentication.errors import (
-            reason_choices, reason_template_choices, old_reason_choices
+            reason_choices, reason_template_choices, old_reason_choices,
+            reason_invalid_login, reason_incorrect_password, reason_user_not_exist,
         )
 
         template = reason_template_choices.get(self.reason_code)
@@ -329,6 +330,10 @@ class UserLoginLog(models.Model):
             reason_params = self.reason_params
             if not isinstance(reason_params, dict):
                 reason_params = {}
+            if self.reason_code == reason_invalid_login and getattr(self, '_show_audit_reason', False):
+                audit_reason = reason_params.get('audit_reason')
+                if audit_reason in (reason_user_not_exist, reason_incorrect_password):
+                    return str(reason_choices[audit_reason])
             try:
                 return template.format(**reason_params)
             except (AttributeError, KeyError, IndexError, TypeError, ValueError):

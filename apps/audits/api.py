@@ -58,7 +58,7 @@ from .reporting import (
     JobLogAuditReportExporter,
 )
 from .serializers import (
-    FTPLogSerializer, UserLoginLogSerializer, MyLoginLogSerializer, JobLogSerializer,
+    FTPLogSerializer, UserLoginLogSerializer, JobLogSerializer,
     OperateLogSerializer, OperateLogActionDetailSerializer,
     PasswordChangeLogSerializer, ActivityUnionLogSerializer,
     FileSerializer, UserSessionSerializer, JobsAuditSerializer,
@@ -258,14 +258,13 @@ class UserLoginLogViewSet(UserLoginCommonMixin, OrgReadonlyModelViewSet):
         users = construct_userlogin_usernames(user_queryset)
         return users
 
-    def get_queryset(self):
+    def get_queryset(self) -> models.QuerySet[UserLoginLog]:
         queryset = super().get_queryset()
         queryset = queryset.model.filter_queryset_by_org(queryset)
-        return queryset
+        return queryset.annotate(_show_audit_reason=Value(True))
 
 
 class MyLoginLogViewSet(UserLoginCommonMixin, OrgReadonlyModelViewSet):
-    serializer_class = MyLoginLogSerializer
     chat_ai_required_permissions = ()
     permission_classes = [IsAuthenticated]
 

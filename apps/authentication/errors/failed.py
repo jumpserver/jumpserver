@@ -1,9 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 from django.conf import settings
-from django.http import HttpRequest
 from django.utils.translation import gettext_lazy as _
-from rest_framework.request import Request
 
 from users.utils import LoginBlockUtil, MFABlockUtils, LoginIpBlockUtil
 from . import const
@@ -75,7 +73,7 @@ class BlockGlobalIpLoginError(AuthFailedError):
 class CredentialError(
     AuthFailedNeedLogMixin, BlockGlobalIpLoginError, AuthFailedError
 ):
-    def __init__(self, error: str, username: str, ip: str, request: HttpRequest | Request) -> None:
+    def __init__(self, error, username, ip, request):
         util = LoginBlockUtil(username, ip)
         # Include this failure in both the response and the audit reason.
         # Count here instead of AuthFailedNeedBlockMixin to avoid counting twice.
@@ -99,9 +97,7 @@ class CredentialError(
                 self.msg = self.public_msg
             else:
                 self.reason_code = error
-                self.reason_params = invalid_login_params if error in (
-                    const.reason_incorrect_password, const.reason_user_not_exist,
-                ) else {}
+                self.reason_params = {}
                 self.msg = const.reason_choices.get(error, self.public_msg)
         # 先处理 msg 在 super，记录日志时原因才准确
         super().__init__(error=error, username=username, ip=ip, request=request)

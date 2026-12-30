@@ -196,9 +196,7 @@ class UserLoginView(mixins.AuthMixin, UserLoginContextMixin, FormView):
         request.session.set_test_cookie()
         return super().get(request, *args, **kwargs)
 
-    def _check_auth_user_is_valid(
-        self, username: str | None, password: str | None, public_key: str | None,
-    ) -> User:
+    def _check_auth_user_is_valid(self, username: str, password: str, public_key: str) -> User:
         user = super()._check_auth_user_is_valid(username, password, public_key)
         request = self.request
         # A different tab may have signed in since the form was opened. Discard

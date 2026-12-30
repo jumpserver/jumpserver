@@ -6,10 +6,12 @@ from django.core.cache.backends.locmem import LocMemCache
 from django.db import DatabaseError
 from django.test import TestCase, override_settings
 
+from audits.api import UserLoginLogViewSet
 from audits.models import UserLoginLog
-from audits.serializers import MyLoginLogSerializer, UserLoginLogSerializer
+from audits.serializers import UserLoginLogSerializer
 from authentication import errors
 from authentication.backends.base import JMSModelBackend
+from orgs.utils import tmp_to_root_org
 from users.models import User
 from users.utils import LoginBlockUtil
 
@@ -45,11 +47,14 @@ class LoginFailureReasonTests(TestCase):
                 response, log = self.failed_login(username)
                 public = errors.invalid_login_msg.format(times_try=4, block_time=10)
                 self.assertEqual(response, {'error': 'password_failed', 'msg': public})
-                self.assertEqual(log.reason_code, code)
-                self.assertEqual(UserLoginLogSerializer(log).data['reason_display'], errors.reason_choices[code])
-                personal = MyLoginLogSerializer(log).data
-                self.assertEqual(personal['reason'], public)
-                self.assertEqual(personal['reason_display'], public)
+                self.assertEqual(log.reason_code, errors.reason_invalid_login)
+                self.assertEqual(log.reason_params, {'times_try': 4, 'block_time': 10, 'audit_reason': code})
+                self.assertEqual(log.reason, public[:128])
+                self.assertEqual(log.reason_display, public)
+                self.assertNotIn('reason_params', UserLoginLogSerializer(log).data)
+                with tmp_to_root_org():
+                    audit_log = UserLoginLogViewSet().get_queryset().get(pk=log.pk)
+                self.assertEqual(UserLoginLogSerializer(audit_log).data['reason_display'], errors.reason_choices[code])
 
     @override_settings(SECURITY_LOGIN_LIMIT_COUNT=1)
     def test_lockout_takes_precedence(self) -> None:
@@ -57,6 +62,7 @@ class LoginFailureReasonTests(TestCase):
             response, log = self.failed_login('audit-test')
         self.assertEqual(response['error'], 'block_login')
         self.assertEqual(log.reason_code, errors.reason_block_user_login)
+        self.assertNotIn('audit_reason', log.reason_params)
         self.assertTrue(LoginBlockUtil('audit-test', '127.0.0.1').is_block())
 
     def test_inactive_account_keeps_its_existing_audit_reason(self) -> None:
@@ -64,12 +70,13 @@ class LoginFailureReasonTests(TestCase):
         response, log = self.failed_login('audit-test', password='Test-password')
         self.assertEqual(response['error'], 'password_failed')
         self.assertEqual(log.reason_code, errors.reason_user_inactive)
+        self.assertNotIn('audit_reason', log.reason_params)
 
     @override_settings(ONLY_ALLOW_EXIST_USER_AUTH=True)
     def test_missing_user_rejected_before_authentication(self) -> None:
         response, log = self.failed_login('missing-user')
         self.assertEqual(response['error'], 'password_failed')
-        self.assertEqual(log.reason_code, errors.reason_user_not_exist)
+        self.assertEqual(log.reason_params['audit_reason'], errors.reason_user_not_exist)
 
     def test_nonlocal_and_unusable_passwords_are_not_password_mistakes(self) -> None:
         User.objects.bulk_create([
@@ -80,22 +87,25 @@ class LoginFailureReasonTests(TestCase):
         for username in ('empty', 'disabled-password', 'directory'):
             with self.subTest(username=username):
                 _, log = self.failed_login(username)
-                self.assertEqual(log.reason_code, errors.reason_invalid_login)
+                self.assertNotIn('audit_reason', log.reason_params)
 
     def test_public_key_is_not_a_password_failure(self) -> None:
         _, log = self.failed_login('audit-test', password='', public_key='test-key')
-        self.assertEqual(log.reason_code, errors.reason_invalid_login)
+        self.assertNotIn('audit_reason', log.reason_params)
 
     def test_backend_exception_does_not_imply_an_incorrect_password(self) -> None:
         with patch.object(JMSModelBackend, 'authenticate', side_effect=DatabaseError):
             _, log = self.failed_login('audit-test')
-        self.assertEqual(log.reason_code, errors.reason_invalid_login)
+        self.assertNotIn('audit_reason', log.reason_params)
 
-    def test_personal_log_with_missing_params_stays_generic(self) -> None:
-        log = UserLoginLog(reason_code=errors.reason_incorrect_password, reason='Incorrect password')
-        data = MyLoginLogSerializer(log).data
-        self.assertEqual(data['reason_display'], errors.reason_choices[errors.reason_password_failed])
-        self.assertEqual(data['reason'], data['reason_display'])
+    def test_legacy_and_unknown_audit_reasons_stay_generic(self) -> None:
+        _, log = self.failed_login('audit-test')
+        with tmp_to_root_org():
+            audit_log = UserLoginLogViewSet().get_queryset().get(pk=log.pk)
+        audit_log.reason_params.pop('audit_reason')
+        self.assertEqual(audit_log.reason_display, log.reason_display)
+        audit_log.reason_params['audit_reason'] = errors.reason_user_inactive
+        self.assertEqual(audit_log.reason_display, log.reason_display)
 
     @override_settings(
         AUTH_LDAP=True, AUTHENTICATION_BACKENDS=[settings.AUTH_BACKEND_MODEL, settings.AUTH_BACKEND_LDAP],
@@ -104,4 +114,4 @@ class LoginFailureReasonTests(TestCase):
         with patch('authentication.backends.ldap.LDAPAuthorizationBackend.authenticate', return_value=None) as ldap:
             _, log = self.failed_login('missing-user')
         ldap.assert_called_once()
-        self.assertEqual(log.reason_code, errors.reason_invalid_login)
+        self.assertNotIn('audit_reason', log.reason_params)

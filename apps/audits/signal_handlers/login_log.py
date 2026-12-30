@@ -4,12 +4,14 @@
 from django.contrib.auth import BACKEND_SESSION_KEY
 from django.db import transaction
 from django.dispatch import receiver
+from django.http import HttpRequest
 from django.utils import timezone, translation
 from rest_framework.request import Request
 
 from acls.models import LoginACL
 from acls.notifications import UserLoginReminderMsg
 from audits.models import UserLoginLog
+from authentication.errors import reason_invalid_login
 from authentication.signals import post_auth_failed, post_auth_success
 from authentication.utils import check_different_city_login_if_need
 from common.utils import get_request_ip_or_data, get_logger
@@ -125,12 +127,17 @@ def on_user_auth_success(sender, user, request, login_type=None, **kwargs):
 
 
 @receiver(post_auth_failed)
-def on_user_auth_failed(sender, username, request, reason='', **kwargs):
+def on_user_auth_failed(
+    sender: object, username: str, request: HttpRequest | Request, reason: str = '', **kwargs: object,
+) -> None:
     logger.debug('User login failed: {}'.format(username))
     data = generate_data(username, request)
     reason_params = kwargs.get('reason_params') or {}
     if not isinstance(reason_params, dict):
         reason_params = {}
+    audit_reason = getattr(request, '_login_audit_reason', None)
+    if kwargs.get('reason_code') == reason_invalid_login and audit_reason:
+        reason_params = {**reason_params, 'audit_reason': audit_reason}
     data.update({
         'reason': reason[:128],
         'reason_code': kwargs.get('reason_code') or '',
