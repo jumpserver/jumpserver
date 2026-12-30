@@ -24002,8 +24002,8 @@ msgid "Secondary addresses"
 msgstr "보조 주소"
 
 #: assets/serializers/asset/common.py
-msgid "Missing or unknown types default to Standard address. Connections use the primary address only."
-msgstr "유형이 없거나 알 수 없는 경우 일반 주소로 설정됩니다. 연결에는 기본 주소만 사용됩니다."
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "IP 주소 또는 도메인 이름을 입력하세요. 유형이 없거나 알 수 없는 경우 일반 주소로 설정됩니다. 연결에는 기본 주소만 사용됩니다."
 
 #: assets/const/base.py
 msgid "Standard address"

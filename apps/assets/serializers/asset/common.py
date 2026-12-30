@@ -203,7 +203,10 @@ class AssetSerializer(BulkOrgResourceModelSerializer, ResourceLabelsMixin, Writa
     icon_url = serializers.ReadOnlyField()
     extra_addresses = ExtraAddressesField(
         label=_('Secondary addresses'), required=False,
-        help_text=_('Missing or unknown types default to Standard address. Connections use the primary address only.'),
+        help_text=_(
+            'Enter an IP address or domain name. Missing or unknown types default to Standard address. '
+            'Connections use the primary address only.'
+        ),
     )
     category = LabeledChoiceField(choices=Category.choices, read_only=True, label=_('Category'))
     type = LabeledChoiceField(choices=AllTypes.choices(), read_only=True, label=_('Type'))

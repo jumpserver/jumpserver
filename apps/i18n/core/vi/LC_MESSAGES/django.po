@@ -24417,8 +24417,8 @@ msgid "Secondary addresses"
 msgstr "Địa chỉ phụ"
 
 #: assets/serializers/asset/common.py
-msgid "Missing or unknown types default to Standard address. Connections use the primary address only."
-msgstr "Nếu loại địa chỉ bị bỏ trống hoặc không xác định, mặc định sẽ là địa chỉ thông thường. Kết nối chỉ sử dụng địa chỉ chính."
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "Nhập địa chỉ IP hoặc tên miền. Nếu loại địa chỉ bị bỏ trống hoặc không xác định, mặc định sẽ là địa chỉ thông thường. Kết nối chỉ sử dụng địa chỉ chính."
 
 #: assets/const/base.py
 msgid "Standard address"

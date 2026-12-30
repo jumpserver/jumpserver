@@ -81,6 +81,10 @@ class AssetPageTests(TestCase):
                 rows = self.get_page(search=term, fields='address,extra_addresses')['results']
                 self.assertEqual(rows, [{'address': asset.address, 'extra_addresses': addresses}])
 
+        for kind in set(addresses.values()):
+            with self.subTest(kind=kind):
+                self.assertEqual(self.get_page(search=kind)['count'], 0)
+
         serializer = AssetSerializer(asset, data={'extra_addresses': {}}, partial=True)
         self.assertTrue(serializer.is_valid(), serializer.errors)
         serializer.save()
@@ -105,6 +109,12 @@ class AssetPageTests(TestCase):
         Asset.objects.filter(pk=second.pk).update(extra_addresses={'203.0.113.4': 'public_ip'})
         Asset.objects.filter(pk=third.pk).update(address='web.example.org', comment='203.0.113.4')
         for params, expected in (
+            ({'search': '2001:0db8::1'}, [first]),
+            ({'search': 'web.example.org'}, [first, third]),
+            ({'search': 'domain|page-2'}, [second]),
+            ({'search__icontains_all': 'page-1,2001:0db8::1'}, [first]),
+            ({'search__icontains_any': 'domain,page-2'}, [second]),
+            ({'extra_addresses': '2001:0db8::1'}, [first]),
             ({'extra_addresses': 'WEB.EXAMPLE'}, [first]),
             ({'extra_addresses': '203.0.113.4'}, [first, second]),
             ({'extra_addresses': 'domain'}, []),

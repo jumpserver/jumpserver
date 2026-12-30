@@ -213,6 +213,7 @@ class BaseAssetViewSet(AssetTreeListViewSet):
     filterset_class = AssetFilterSet
     filter_labels = {'address': _('Primary address')}
     search_fields = ("name", "address", "extra_addresses", "comment")
+    search_field_queries = {"extra_addresses": ExtraAddressFilter.contains}
     ordering_fields = (
         'name', 'address', 'connectivity', 'platform',
         'date_last_login', 'date_updated', 'date_created'

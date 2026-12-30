@@ -8,7 +8,7 @@ import re
 from functools import reduce
 from operator import and_, or_
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Literal
 from django.utils import timezone
 
@@ -35,6 +35,7 @@ from common.db.fields import CaseSensitiveCharField, RelatedManager
 if TYPE_CHECKING:
     from django.contrib.contenttypes.fields import GenericForeignKey
     from django.utils.functional import _StrOrPromise
+    from rest_framework.generics import GenericAPIView
     from rest_framework.request import Request
     from rest_framework.views import APIView
 
@@ -696,59 +697,42 @@ class SearchFilter(SearchFilterBase):
                 batches.append(alternatives)
         return batches
 
-    def filter_queryset(self, request, queryset, view):
+    def filter_queryset(
+        self, request: "Request", queryset: models.QuerySet, view: "GenericAPIView",
+    ) -> models.QuerySet:
         search_fields = self.get_search_fields(view, request)
         search_condition_groups = self.get_search_condition_groups(request)
 
         if not search_fields or not search_condition_groups:
             return queryset
 
-        orm_lookups = [
-            self.construct_search(str(search_field), queryset)
-            for search_field in search_fields
+        # A view can provide a predicate for a structured field while keeping its
+        # public field name in search metadata and the usual AND/OR semantics.
+        field_queries: Mapping[str, Callable[[str], Q]] = getattr(view, 'search_field_queries', {})
+        lookups: list[str | Callable[[str], Q]] = [
+            field_queries.get(field) or self.construct_search(str(field), queryset)
+            for field in search_fields
         ]
 
-        for (
-            raw_params, match_all, is_default_search
-        ) in search_condition_groups:
+        def term_query(term: str) -> Q:
+            query = Q()
+            for lookup in lookups:
+                query |= lookup(term) if callable(lookup) else Q(**{lookup: term})
+            return query
+
+        for raw_params, match_all, is_default_search in search_condition_groups:
             if is_default_search:
-                search_batches = self.split_default_search_batches(raw_params)
-                for alternatives in search_batches:
-                    alternative_conditions = []
-                    for terms in alternatives:
-                        term_conditions = []
-                        for term in terms:
-                            queries = [
-                                Q(**{orm_lookup: term})
-                                for orm_lookup in orm_lookups
-                            ]
-                            term_conditions.append(reduce(or_, queries))
-                        alternative_conditions.append(
-                            reduce(and_, term_conditions)
-                        )
-                    queryset = queryset.filter(
-                        reduce(or_, alternative_conditions)
-                    )
-                continue
+                batches = self.split_default_search_batches(raw_params)
+            else:
+                if match_all:
+                    raw_params = raw_params.replace(',', ' ')
+                batches = [self.split_search_groups(raw_params)]
 
-            if match_all:
-                raw_params = raw_params.replace(',', ' ')
-            search_groups = self.split_search_groups(raw_params)
-            if not search_groups:
-                continue
-
-            group_conditions = []
-            for terms in search_groups:
-                term_conditions = []
-                for term in terms:
-                    queries = [
-                        Q(**{orm_lookup: term})
-                        for orm_lookup in orm_lookups
-                    ]
-                    term_conditions.append(reduce(or_, queries))
-                group_conditions.append(reduce(and_, term_conditions))
-
-            queryset = queryset.filter(reduce(or_, group_conditions))
+            for alternatives in batches:
+                if alternatives:
+                    queryset = queryset.filter(reduce(or_, (
+                        reduce(and_, map(term_query, terms)) for terms in alternatives
+                    )))
 
         if self.must_call_distinct(queryset, search_fields):
             queryset = queryset.filter(pk=models.OuterRef('pk'))

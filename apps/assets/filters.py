@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 import re
+from ipaddress import IPv6Address
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Exists, OuterRef, Q, QuerySet, Value
@@ -46,12 +47,22 @@ class ExtraAddressFilter(drf_filters.CharFilter):
                     continue
             return queryset.filter(extra_addresses__has_any_keys=addresses) if addresses else queryset.none()
 
-        # Only JSON keys are addresses. A type such as "domain" must not match every hostname.
         matches = Q()
         for term in terms:
-            if len(term) <= 253 and '"' not in term:
-                matches |= Q(extra_addresses__iregex=rf'{re.escape(term)}[^"]*"\s*:')
+            matches |= self.contains(term)
         return queryset.filter(matches) if matches else queryset.none()
+
+    @staticmethod
+    def contains(term: str) -> Q:
+        if not term or len(term) > 253 or '"' in term:
+            return Q(pk__in=[])
+        if ':' in term:
+            try:
+                term = str(IPv6Address(term))
+            except ValueError:
+                pass  # Partial IPv6 addresses are still useful search terms.
+        # Only JSON keys are addresses. A type such as "domain" must not match every hostname.
+        return Q(extra_addresses__iregex=rf'{re.escape(term)}[^"]*":')
 
 
 class ProtocolFilter(drf_filters.CharFilter):

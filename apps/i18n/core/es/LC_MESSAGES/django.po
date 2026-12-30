@@ -24856,8 +24856,8 @@ msgid "Secondary addresses"
 msgstr "Direcciones secundarias"
 
 #: assets/serializers/asset/common.py
-msgid "Missing or unknown types default to Standard address. Connections use the primary address only."
-msgstr "Si se omite el tipo o no se reconoce, se usa Dirección estándar. Las conexiones solo usan la dirección principal."
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "Introduzca una dirección IP o un nombre de dominio. Si se omite el tipo o no se reconoce, se usa Dirección estándar. Las conexiones solo usan la dirección principal."
 
 #: assets/const/base.py
 msgid "Standard address"
