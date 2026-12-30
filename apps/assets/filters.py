@@ -15,7 +15,7 @@ from assets.const import GATEWAY_NAME, Protocol as ProtocolName
 from assets.const.protocol import ProtocolOption
 from assets.models import Asset, Platform, PlatformProtocol, Protocol
 from assets.utils import get_node_from_request, is_query_node_all_assets
-from assets.validators import parse_secondary_address
+from assets.validators import parse_extra_address
 from common.drf.filters import LookupFilterBackend
 from common.drf.suggestions import is_option_request, option_limit, option_search
 
@@ -24,7 +24,7 @@ def get_name_option(request: Request) -> str | None:
     return request.query_params['name_options'] if is_option_request(request) else None
 
 
-class SecondaryAddressFilter(drf_filters.CharFilter):
+class ExtraAddressFilter(drf_filters.CharFilter):
     operators = ('icontains', 'icontains_any', 'exact', 'in')
 
     def __init__(self, *, exact: bool = False) -> None:
@@ -41,16 +41,16 @@ class SecondaryAddressFilter(drf_filters.CharFilter):
             addresses = []
             for term in terms:
                 try:
-                    addresses.append(str(parse_secondary_address(term)))
+                    addresses.append(str(parse_extra_address(term)))
                 except DjangoValidationError:
                     continue
-            return queryset.filter(secondary_addresses__has_any_keys=addresses) if addresses else queryset.none()
+            return queryset.filter(extra_addresses__has_any_keys=addresses) if addresses else queryset.none()
 
         # Only JSON keys are addresses. A type such as "domain" must not match every hostname.
         matches = Q()
         for term in terms:
             if len(term) <= 253 and '"' not in term:
-                matches |= Q(secondary_addresses__iregex=rf'{re.escape(term)}[^"]*"\s*:')
+                matches |= Q(extra_addresses__iregex=rf'{re.escape(term)}[^"]*"\s*:')
         return queryset.filter(matches) if matches else queryset.none()
 
 

@@ -30,7 +30,7 @@ class Type:
         )
 
 
-class SecondaryAddressType(TextChoices):
+class ExtraAddressType(TextChoices):
     normal = 'normal', _('Standard address')
     eip = 'eip', 'EIP'
     vip = 'vip', 'VIP'

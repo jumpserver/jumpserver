@@ -60,7 +60,7 @@ def validate_ip_or_hostname(value):
         raise ValidationError(_('Enter a valid IP address or hostname'))
 
 
-def parse_secondary_address(value: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | str:
+def parse_extra_address(value: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | str:
     validate_asset_address(value)
     if '%' in value:
         raise ValidationError(_('Enter a valid IP address or hostname'))

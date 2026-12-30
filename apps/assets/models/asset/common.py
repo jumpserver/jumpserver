@@ -209,7 +209,7 @@ class Asset(NodesRelationMixin, LabeledMixin, AbsConnectivity, JSONFilterMixin, 
 
     name = models.CharField(max_length=128, verbose_name=_('Name'))
     address = models.CharField(max_length=767, verbose_name=_('Address'), db_index=True)
-    secondary_addresses = models.JSONField(verbose_name=_('Secondary addresses'), default=dict, blank=True)
+    extra_addresses = models.JSONField(verbose_name=_('Secondary addresses'), default=dict, blank=True)
     platform = models.ForeignKey(
         Platform, on_delete=models.PROTECT, verbose_name=_("Platform"), related_name='assets'
     )

@@ -24,7 +24,7 @@ from assets.api.list_tree import AssetTreeListViewSet
 from assets.clickhouse import CLICKHOUSE_HTTP_PROTOCOL
 from assets.exceptions import NotSupportedTemporarilyError
 from assets.filters import (
-    AssetPlatformFilterMixin, IpInFilterBackend, NodeFilterBackend, ProtocolFilter, SecondaryAddressFilter, get_name_option,
+    AssetPlatformFilterMixin, IpInFilterBackend, NodeFilterBackend, ProtocolFilter, ExtraAddressFilter, get_name_option,
 )
 from assets.models import Asset, Gateway, Node, Platform, Protocol
 from assets.serializers.asset.page import AssetPageSerializer
@@ -63,8 +63,8 @@ def get_license_asset_limit():
 
 
 class AssetFilterSet(AssetPlatformFilterMixin, BaseFilterSet):
-    secondary_addresses = SecondaryAddressFilter()
-    secondary_addresses__exact = SecondaryAddressFilter(exact=True)
+    extra_addresses = ExtraAddressFilter()
+    extra_addresses__exact = ExtraAddressFilter(exact=True)
     cidrs = drf_filters.CharFilter(method='filter_cidrs', label=_('CIDR ranges'))
     exclude_zone = drf_filters.UUIDFilter(field_name='zone_id', exclude=True, label=_('Exclude zone'))
     is_gateway = drf_filters.BooleanFilter(
@@ -146,7 +146,7 @@ class AssetFilterSet(AssetPlatformFilterMixin, BaseFilterSet):
     class Meta:
         model = Asset
         fields = [
-            "id", "name", "address", "secondary_addresses",
+            "id", "name", "address", "extra_addresses",
             "cidrs", "exclude_zone",
             "protocols", "comment", "is_active", "connectivity", "zone",
             "type", "exclude_type", "category", "exclude_category",
@@ -157,7 +157,7 @@ class AssetFilterSet(AssetPlatformFilterMixin, BaseFilterSet):
             "gather_accounts_enabled", "not_accessed_in_three_months", "no_valid_permission",
         ]
         fields_operator = {
-            'secondary_addresses': SecondaryAddressFilter.operators,
+            'extra_addresses': ExtraAddressFilter.operators,
             'protocols': ProtocolFilter.operators,
             'zone': ('icontains', 'exact'),
         }
@@ -212,7 +212,7 @@ class BaseAssetViewSet(AssetTreeListViewSet):
     _asset_page = False
     filterset_class = AssetFilterSet
     filter_labels = {'address': _('Primary address')}
-    search_fields = ("name", "address", "secondary_addresses", "comment")
+    search_fields = ("name", "address", "extra_addresses", "comment")
     ordering_fields = (
         'name', 'address', 'connectivity', 'platform',
         'date_last_login', 'date_updated', 'date_created'

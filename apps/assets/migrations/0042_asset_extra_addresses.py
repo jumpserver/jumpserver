@@ -9,7 +9,7 @@ class Migration(migrations.Migration):
     operations = [
         migrations.AddField(
             model_name='asset',
-            name='secondary_addresses',
+            name='extra_addresses',
             field=models.JSONField(blank=True, default=dict, verbose_name='Secondary addresses'),
         ),
     ]

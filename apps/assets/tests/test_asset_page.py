@@ -62,65 +62,65 @@ class AssetPageTests(TestCase):
         for column in ('gathered_info', 'custom_info', 'comment'):
             self.assertNotIn(column, ' '.join(reads))
 
-    def test_secondary_addresses_are_searchable_and_do_not_replace_the_connection_address(self) -> None:
+    def test_extra_addresses_are_searchable_and_do_not_replace_the_connection_address(self) -> None:
         asset = self.assets[0]
-        self.assertEqual(asset.secondary_addresses, {})
+        self.assertEqual(asset.extra_addresses, {})
         addresses = {
             '203.0.113.4': 'eip', '2001:db8::1': 'public_ip', '203.0.113.5': 'public_ip',
             '192.0.2.5': 'vip', '10.0.0.1': 'private_ip', '2001:db8::2': 'normal',
             'db.example.org': 'domain', '服务器.example.org': 'domain',
         }
-        serializer = AssetSerializer(asset, data={'secondary_addresses': addresses}, partial=True)
+        serializer = AssetSerializer(asset, data={'extra_addresses': addresses}, partial=True)
         self.assertTrue(serializer.is_valid(), serializer.errors)
         serializer.save()
         asset.refresh_from_db()
-        self.assertEqual(asset.secondary_addresses, addresses)
+        self.assertEqual(asset.extra_addresses, addresses)
         self.assertEqual(asset.address, '192.0.2.1')
         for term in (*addresses, asset.address, '203.0.113', 'DB.EXAMPLE.ORG'):
             with self.subTest(term=term):
-                rows = self.get_page(search=term, fields='address,secondary_addresses')['results']
-                self.assertEqual(rows, [{'address': asset.address, 'secondary_addresses': addresses}])
+                rows = self.get_page(search=term, fields='address,extra_addresses')['results']
+                self.assertEqual(rows, [{'address': asset.address, 'extra_addresses': addresses}])
 
-        serializer = AssetSerializer(asset, data={'secondary_addresses': {}}, partial=True)
+        serializer = AssetSerializer(asset, data={'extra_addresses': {}}, partial=True)
         self.assertTrue(serializer.is_valid(), serializer.errors)
         serializer.save()
         self.assertEqual(self.get_page(search='203.0.113')['count'], 0)
 
-    def test_search_menu_exposes_primary_and_secondary_address_filters(self) -> None:
+    def test_search_menu_exposes_primary_and_extra_address_filters(self) -> None:
         with override('en'):
             fields = SimpleMetadataWithFilters.get_filters_metadata(AssetViewSet(), {})
         self.assertEqual(fields['address']['label'], 'Primary address')
-        secondary = fields['secondary_addresses']
-        self.assertEqual(secondary['label'], 'Secondary addresses')
-        self.assertEqual(secondary['operators'], ['icontains', 'icontains_any', 'exact', 'in'])
-        self.assertEqual(secondary['exact_param'], 'secondary_addresses__exact')
-        self.assertTrue(secondary['custom'])
-        self.assertNotIn('secondary_addresses__exact', fields)
+        extra = fields['extra_addresses']
+        self.assertEqual(extra['label'], 'Secondary addresses')
+        self.assertEqual(extra['operators'], ['icontains', 'icontains_any', 'exact', 'in'])
+        self.assertEqual(extra['exact_param'], 'extra_addresses__exact')
+        self.assertTrue(extra['custom'])
+        self.assertNotIn('extra_addresses__exact', fields)
 
-    def test_secondary_address_filter_matches_only_address_keys(self) -> None:
+    def test_extra_address_filter_matches_only_address_keys(self) -> None:
         first, second, third = self.assets
-        Asset.objects.filter(pk=first.pk).update(secondary_addresses={
+        Asset.objects.filter(pk=first.pk).update(extra_addresses={
             'web.example.org': 'domain', '203.0.113.40': 'eip', '2001:db8::1': 'normal',
         })
-        Asset.objects.filter(pk=second.pk).update(secondary_addresses={'203.0.113.4': 'public_ip'})
+        Asset.objects.filter(pk=second.pk).update(extra_addresses={'203.0.113.4': 'public_ip'})
         Asset.objects.filter(pk=third.pk).update(address='web.example.org', comment='203.0.113.4')
         for params, expected in (
-            ({'secondary_addresses': 'WEB.EXAMPLE'}, [first]),
-            ({'secondary_addresses': '203.0.113.4'}, [first, second]),
-            ({'secondary_addresses': 'domain'}, []),
-            ({'secondary_addresses': 'web.example.org,203.0.113.4'}, [first, second]),
-            ({'secondary_addresses': 'web.*'}, []),
-            ({'secondary_addresses__exact': 'WEB.EXAMPLE.ORG'}, [first]),
-            ({'secondary_addresses__exact': '203.0.113.4'}, [second]),
-            ({'secondary_addresses__exact': '2001:0db8::1,203.0.113.4'}, [first, second]),
-            ({'secondary_addresses__exact': 'web.example'}, []),
+            ({'extra_addresses': 'WEB.EXAMPLE'}, [first]),
+            ({'extra_addresses': '203.0.113.4'}, [first, second]),
+            ({'extra_addresses': 'domain'}, []),
+            ({'extra_addresses': 'web.example.org,203.0.113.4'}, [first, second]),
+            ({'extra_addresses': 'web.*'}, []),
+            ({'extra_addresses__exact': 'WEB.EXAMPLE.ORG'}, [first]),
+            ({'extra_addresses__exact': '203.0.113.4'}, [second]),
+            ({'extra_addresses__exact': '2001:0db8::1,203.0.113.4'}, [first, second]),
+            ({'extra_addresses__exact': 'web.example'}, []),
             ({'address': 'web.example.org'}, [third]),
         ):
             with self.subTest(params=params):
                 rows = self.get_page(fields='name', **params)['results']
                 self.assertEqual(rows, [{'name': asset.name} for asset in expected])
 
-    def test_secondary_address_types_default_to_normal(self) -> None:
+    def test_extra_address_types_default_to_normal(self) -> None:
         asset = self.assets[0]
         addresses = {
             '192.0.2.4': None, '192.0.2.5': '', '192.0.2.6': ' ', '192.0.2.7': 'custom',
@@ -128,23 +128,23 @@ class AssetPageTests(TestCase):
         }
         expected = {ip: 'normal' for ip in addresses}
         expected['2001:db8::1'] = 'vip'
-        asset.secondary_addresses = addresses
-        self.assertEqual(AssetSerializer(asset).data['secondary_addresses'], expected)
-        serializer = AssetSerializer(asset, data={'secondary_addresses': addresses}, partial=True)
+        asset.extra_addresses = addresses
+        self.assertEqual(AssetSerializer(asset).data['extra_addresses'], expected)
+        serializer = AssetSerializer(asset, data={'extra_addresses': addresses}, partial=True)
         self.assertTrue(serializer.is_valid(), serializer.errors)
         serializer.save()
         asset.refresh_from_db()
-        self.assertEqual(asset.secondary_addresses, expected)
+        self.assertEqual(asset.extra_addresses, expected)
 
-    def test_secondary_hostnames_are_case_insensitive_and_keep_the_type_fallback(self) -> None:
+    def test_extra_hostnames_are_case_insensitive_and_keep_the_type_fallback(self) -> None:
         value = {'DB.Example.org': 'domain', 'Server_01': None, 'other.example.org': 'other'}
-        serializer = AssetSerializer(self.assets[0], data={'secondary_addresses': value}, partial=True)
+        serializer = AssetSerializer(self.assets[0], data={'extra_addresses': value}, partial=True)
         self.assertTrue(serializer.is_valid(), serializer.errors)
-        self.assertEqual(serializer.validated_data['secondary_addresses'], {
+        self.assertEqual(serializer.validated_data['extra_addresses'], {
             'db.example.org': 'domain', 'server_01': 'normal', 'other.example.org': 'normal',
         })
 
-    def test_invalid_secondary_addresses_are_rejected(self) -> None:
+    def test_invalid_extra_addresses_are_rejected(self) -> None:
         for value in (
             ['192.0.2.4'], {'host..example.org': None}, {'192.0.2.4/24': 'unknown'},
             {'2001:db8::1': '', '2001:db8::01': 'vip'}, {'fe80::1%en0': 'normal'},
@@ -153,9 +153,9 @@ class AssetPageTests(TestCase):
             {'db.example.org/path': 'domain'}, {'': 'normal'},
         ):
             with self.subTest(value=value):
-                serializer = AssetSerializer(self.assets[0], data={'secondary_addresses': value}, partial=True)
+                serializer = AssetSerializer(self.assets[0], data={'extra_addresses': value}, partial=True)
                 self.assertFalse(serializer.is_valid())
-                self.assertIn('secondary_addresses', serializer.errors)
+                self.assertIn('extra_addresses', serializer.errors)
 
     def test_full_page_matches_standard_serializer_with_shared_directory(self) -> None:
         one, two, _ = self.assets
