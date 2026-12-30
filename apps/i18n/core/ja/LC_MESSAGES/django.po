@@ -8721,6 +8721,10 @@ msgstr "カスタマイズ"
 msgid "Username/password check failed"
 msgstr "ユーザー名/パスワードのチェックに失敗しました"
 
+#: authentication/errors/const.py:25
+msgid "Incorrect password"
+msgstr "パスワードが正しくありません"
+
 #: authentication/errors/const.py:24
 msgid "Password decrypt failed"
 msgstr "パスワードの復号化に失敗しました"

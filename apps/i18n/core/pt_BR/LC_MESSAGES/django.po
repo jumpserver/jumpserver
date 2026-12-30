@@ -8819,6 +8819,10 @@ msgstr "Personalizado"
 msgid "Username/password check failed"
 msgstr "Falha na verificação de usuário/senha"
 
+#: authentication/errors/const.py:25
+msgid "Incorrect password"
+msgstr "Senha incorreta"
+
 #: authentication/errors/const.py:24
 msgid "Password decrypt failed"
 msgstr "Falha na descriptografia da senha"

@@ -8756,6 +8756,10 @@ msgstr "Tùy chỉnh"
 msgid "Username/password check failed"
 msgstr "Kiểm tra tên tài khoản/mật khẩu không thành công"
 
+#: authentication/errors/const.py:25
+msgid "Incorrect password"
+msgstr "Mật khẩu không chính xác"
+
 #: authentication/errors/const.py:24
 msgid "Password decrypt failed"
 msgstr "Mật khẩu giải mã thất bại"

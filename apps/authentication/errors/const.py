@@ -2,6 +2,7 @@ from django.utils.translation import gettext_lazy as _
 
 
 reason_password_failed = 'password_failed'
+reason_incorrect_password = 'incorrect_password'
 reason_password_decrypt_failed = 'password_decrypt_failed'
 reason_mfa_failed = 'mfa_failed'
 reason_mfa_unset = 'mfa_unset'
@@ -21,6 +22,7 @@ reason_block_mfa = 'block_mfa'
 
 reason_choices = {
     reason_password_failed: _('Username/password check failed'),
+    reason_incorrect_password: _('Incorrect password'),
     reason_password_decrypt_failed: _('Password decrypt failed'),
     reason_mfa_failed: _('MFA failed'),
     reason_mfa_unset: _('MFA unset'),
