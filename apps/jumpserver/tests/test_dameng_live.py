@@ -224,13 +224,14 @@ class DamengSchemaRenameTests(TestCase):
 
         old_name = create_and_rename()
         with connection.schema_editor() as editor:
-            editor.alter_unique_together(Renamed, Renamed._meta.unique_together, set())
+            editor.alter_unique_together(Renamed, Renamed._meta.unique_together, ())
         self.assertEqual(self._function_indexes('PRRENAME_NEW'), [])
         self.assertNotIn(old_name, self._function_indexes('PRRENAME_NEW'))
 
         self._drop('PRRENAME_NEW')
         create_and_rename()
         old_field = Renamed._meta.get_field('name')
+        assert isinstance(old_field, models.Field)
         new_field = models.CharField(max_length=64)
         new_field.set_attributes_from_name('name')
         new_field.model = Renamed
