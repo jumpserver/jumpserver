@@ -9353,6 +9353,7 @@ msgstr "Thông báo tạo thông tin xác thực"
 #: authentication/notifications.py:107
 #: authentication/templates/authentication/_msg_credential_activity_digest.html:21
 #: authentication/templates/authentication/_msg_credential_created.html:5
+#: tickets/plugins/change_secret/serializer.py:19
 msgid "Credential type"
 msgstr "Loại thông tin xác thực"
 
@@ -19758,41 +19759,46 @@ msgstr "Các tài khoản được yêu cầu đã thay đổi. Hãy gửi yêu 
 msgid "The applicant is no longer eligible for this operation."
 msgstr "Người yêu cầu không còn đủ điều kiện thực hiện thao tác này."
 
-#: tickets/plugins/change_secret/execution.py:60
-msgid "The password change execution conflicts with an existing task."
-msgstr "Lượt đổi mật khẩu xung đột với tác vụ hiện có."
+#: tickets/plugins/change_secret/execution.py:69
+msgid "The credential change execution conflicts with an existing task."
+msgstr "Tác vụ thay đổi thông tin xác thực xung đột với một tác vụ hiện có."
 
 #: tickets/plugins/change_secret/execution.py:87
 #: tickets/plugins/file_transfer/execution.py:38
 msgid "The execution is no longer eligible for dispatch."
 msgstr "Lần thực thi không còn đủ điều kiện phân phối."
 
-#: tickets/plugins/change_secret/execution.py:100
+#: tickets/plugins/change_secret/execution.py:109
 #, python-format
-msgid "Unable to queue password change for ticket %(ticket)s (%(error)s)."
+msgid "Unable to queue credential change for ticket %(ticket)s (%(error)s)."
 msgstr ""
-"Không thể đưa tác vụ đổi mật khẩu của phiếu %(ticket)s vào hàng đợi "
-"(%(error)s)."
+"Không thể đưa tác vụ thay đổi thông tin xác thực của phiếu %(ticket)s vào "
+"hàng đợi (%(error)s)."
 
 #: tickets/plugins/change_secret/execution.py:125
 msgid "The execution no longer matches the approved resources."
 msgstr "Lượt thực thi không còn khớp với tài nguyên đã được phê duyệt."
 
-#: tickets/plugins/change_secret/plugin.py:8
-msgid "Change account password"
-msgstr "Đổi mật khẩu tài khoản"
+#: tickets/plugins/change_secret/plugin.py:14
+msgid "Change account credentials"
+msgstr "Thay đổi thông tin xác thực tài khoản"
 
-#: tickets/plugins/change_secret/serializer.py:10
-msgid "Select active password accounts that allow password changes."
-msgstr "Chọn tài khoản đang hoạt động dùng mật khẩu và cho phép đổi mật khẩu."
+#: tickets/plugins/change_secret/serializer.py:21
+msgid ""
+"Select active accounts that allow changes to the selected credential type."
+msgstr ""
+"Chọn các tài khoản đang hoạt động cho phép thay đổi loại thông tin xác thực "
+"đã chọn."
 
-#: tickets/plugins/change_secret/serializer.py:16
-msgid "A valid license is required to change account passwords."
-msgstr "Cần giấy phép hợp lệ để đổi mật khẩu tài khoản."
+#: tickets/plugins/change_secret/serializer.py:32
+msgid "A valid license is required to change account credentials."
+msgstr "Cần có giấy phép hợp lệ để thay đổi thông tin xác thực tài khoản."
 
-#: tickets/plugins/change_secret/serializer.py:24
-msgid "Enable password changes on the asset platform first."
-msgstr "Trước tiên, hãy bật tính năng đổi mật khẩu trên nền tảng tài sản."
+#: tickets/plugins/change_secret/serializer.py:40
+msgid "Enable credential changes on the asset platform first."
+msgstr ""
+"Trước tiên, hãy bật tính năng thay đổi thông tin xác thực trên nền tảng tài "
+"sản."
 
 #: tickets/plugins/command_confirm/plugin.py:21
 msgid "The command session asset no longer exists."
@@ -20320,21 +20326,23 @@ msgstr ""
 "Kiểm tra thời hạn phê duyệt mỗi phút và thực hiện hành động hết hạn đã cấu "
 "hình."
 
-#: tickets/tasks.py:38
-msgid "Execute ticket password change"
-msgstr "Thực hiện đổi mật khẩu theo phiếu"
-
 #: tickets/tasks.py:39
-msgid "Change account passwords according to the approved ticket resources."
-msgstr "Đổi mật khẩu tài khoản theo tài nguyên đã được phê duyệt trong phiếu."
+msgid "Execute ticket credential change"
+msgstr "Thực hiện thay đổi thông tin xác thực theo phiếu"
 
-#: tickets/tasks.py:47 tickets/tasks.py:52
-msgid "Dispatch ticket password changes"
-msgstr "Lên lịch đổi mật khẩu theo phiếu"
+#: tickets/tasks.py:40
+msgid "Change account credentials according to the approved ticket resources."
+msgstr ""
+"Thay đổi thông tin xác thực của tài khoản theo các tài nguyên đã được phê "
+"duyệt trong phiếu."
 
-#: tickets/tasks.py:48
-msgid "Dispatch pending password change executions every minute."
-msgstr "Lên lịch các lần đổi mật khẩu đang chờ mỗi phút."
+#: tickets/tasks.py:48 tickets/tasks.py:53
+msgid "Dispatch ticket credential changes"
+msgstr "Lên lịch thay đổi thông tin xác thực theo phiếu"
+
+#: tickets/tasks.py:49
+msgid "Dispatch pending credential change executions every minute."
+msgstr "Lên lịch các tác vụ thay đổi thông tin xác thực đang chờ mỗi phút."
 
 #: tickets/tasks.py:65
 msgid "Execute ticket file transfer"
@@ -24407,3 +24415,19 @@ msgstr "ID ứng dụng chung"
 #: accounts/filters.py:207
 msgid "Only accounts authorized by every listed application."
 msgstr "Chỉ hiển thị tài khoản được mọi ứng dụng đã nêu cấp quyền."
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "Địa chỉ chính"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "Địa chỉ phụ"
+
+#: assets/serializers/asset/common.py
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "Nhập địa chỉ IP hoặc tên miền. Nếu loại địa chỉ bị bỏ trống hoặc không xác định, mặc định sẽ là địa chỉ thông thường. Kết nối chỉ sử dụng địa chỉ chính."
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "Địa chỉ thông thường"

@@ -30,6 +30,7 @@ __all__ = ['TicketViewSet']
 
 class TicketViewSet(ReportExportMixin, CommonApiMixin, viewsets.ModelViewSet):
     serializer_class = serializers.TicketSerializer
+    reload_page = False
     serializer_classes = {
         'approve': serializers.TicketApproveSerializer,
         'open': serializers.PluginTicketApplySerializer,

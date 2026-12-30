@@ -9305,6 +9305,7 @@ msgstr "Kimlik bilgisi oluşturma hatırlatması"
 #: authentication/notifications.py:107
 #: authentication/templates/authentication/_msg_credential_activity_digest.html:21
 #: authentication/templates/authentication/_msg_credential_created.html:5
+#: tickets/plugins/change_secret/serializer.py:19
 msgid "Credential type"
 msgstr "Kimlik bilgisi türü"
 
@@ -19745,40 +19746,45 @@ msgstr "Talep edilen hesaplar değişti. Yeni bir talep gönderin."
 msgid "The applicant is no longer eligible for this operation."
 msgstr "Başvuran artık bu işlem için uygun değil."
 
-#: tickets/plugins/change_secret/execution.py:60
-msgid "The password change execution conflicts with an existing task."
-msgstr "Parola değiştirme yürütmesi mevcut bir görevle çakışıyor."
+#: tickets/plugins/change_secret/execution.py:69
+msgid "The credential change execution conflicts with an existing task."
+msgstr "Kimlik bilgisi değişikliği mevcut bir görevle çakışıyor."
 
 #: tickets/plugins/change_secret/execution.py:87
 #: tickets/plugins/file_transfer/execution.py:38
 msgid "The execution is no longer eligible for dispatch."
 msgstr "Yürütme artık işleme alınmaya uygun değil."
 
-#: tickets/plugins/change_secret/execution.py:100
+#: tickets/plugins/change_secret/execution.py:109
 #, python-format
-msgid "Unable to queue password change for ticket %(ticket)s (%(error)s)."
+msgid "Unable to queue credential change for ticket %(ticket)s (%(error)s)."
 msgstr ""
-"%(ticket)s talebi için parola değişikliği kuyruğa alınamadı (%(error)s)."
+"%(ticket)s numaralı talebin kimlik bilgisi değişikliği kuyruğa alınamadı "
+"(%(error)s)."
 
 #: tickets/plugins/change_secret/execution.py:125
 msgid "The execution no longer matches the approved resources."
 msgstr "Yürütme artık onaylanan kaynaklarla eşleşmiyor."
 
-#: tickets/plugins/change_secret/plugin.py:8
-msgid "Change account password"
-msgstr "Hesap parolasını değiştir"
+#: tickets/plugins/change_secret/plugin.py:14
+msgid "Change account credentials"
+msgstr "Hesap kimlik bilgilerini değiştir"
 
-#: tickets/plugins/change_secret/serializer.py:10
-msgid "Select active password accounts that allow password changes."
-msgstr "Parola değişikliğine izin veren etkin parola hesaplarını seçin."
+#: tickets/plugins/change_secret/serializer.py:21
+msgid ""
+"Select active accounts that allow changes to the selected credential type."
+msgstr ""
+"Seçilen türdeki kimlik bilgilerinin değiştirilmesine izin veren etkin "
+"hesapları seçin."
 
-#: tickets/plugins/change_secret/serializer.py:16
-msgid "A valid license is required to change account passwords."
-msgstr "Hesap parolalarını değiştirmek için geçerli bir lisans gereklidir."
+#: tickets/plugins/change_secret/serializer.py:32
+msgid "A valid license is required to change account credentials."
+msgstr "Hesap kimlik bilgilerini değiştirmek için geçerli bir lisans gerekir."
 
-#: tickets/plugins/change_secret/serializer.py:24
-msgid "Enable password changes on the asset platform first."
-msgstr "Önce varlığın platformunda parola değiştirmeyi etkinleştirin."
+#: tickets/plugins/change_secret/serializer.py:40
+msgid "Enable credential changes on the asset platform first."
+msgstr ""
+"Önce varlık platformunda kimlik bilgisi değişikliklerini etkinleştirin."
 
 #: tickets/plugins/command_confirm/plugin.py:21
 msgid "The command session asset no longer exists."
@@ -20304,21 +20310,21 @@ msgstr ""
 "Onay son tarihlerini her dakika denetler ve yapılandırılan zaman aşımı "
 "eylemini uygular."
 
-#: tickets/tasks.py:38
-msgid "Execute ticket password change"
-msgstr "Talep parola değişikliğini yürüt"
-
 #: tickets/tasks.py:39
-msgid "Change account passwords according to the approved ticket resources."
-msgstr "Hesap parolalarını onaylanan talep kaynaklarına göre değiştirir."
+msgid "Execute ticket credential change"
+msgstr "Talep kapsamında kimlik bilgilerini değiştir"
 
-#: tickets/tasks.py:47 tickets/tasks.py:52
-msgid "Dispatch ticket password changes"
-msgstr "Talep parola değişikliklerini işleme al"
+#: tickets/tasks.py:40
+msgid "Change account credentials according to the approved ticket resources."
+msgstr "Talepte onaylanan kaynaklara göre hesap kimlik bilgilerini değiştir."
 
-#: tickets/tasks.py:48
-msgid "Dispatch pending password change executions every minute."
-msgstr "Bekleyen parola değiştirme yürütmelerini her dakika işleme alır."
+#: tickets/tasks.py:48 tickets/tasks.py:53
+msgid "Dispatch ticket credential changes"
+msgstr "Taleplerdeki kimlik bilgisi değişikliklerini zamanla"
+
+#: tickets/tasks.py:49
+msgid "Dispatch pending credential change executions every minute."
+msgstr "Bekleyen kimlik bilgisi değişikliklerini her dakika zamanla."
 
 #: tickets/tasks.py:65
 msgid "Execute ticket file transfer"
@@ -24390,3 +24396,19 @@ msgstr "Ortak uygulama kimlikleri"
 #: accounts/filters.py:207
 msgid "Only accounts authorized by every listed application."
 msgstr "Yalnızca belirtilen tüm uygulamaların yetkilendirdiği hesaplar."
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "Birincil adres"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "İkincil adresler"
+
+#: assets/serializers/asset/common.py
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "Bir IP adresi veya alan adı girin. Eksik veya bilinmeyen türler için Standart adres kullanılır. Bağlantılar yalnızca birincil adresi kullanır."
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "Standart adres"

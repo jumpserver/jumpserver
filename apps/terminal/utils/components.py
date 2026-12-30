@@ -2,8 +2,6 @@
 #
 from itertools import groupby
 
-from django.db.models import Count
-
 from common.utils import get_logger
 from terminal.const import ComponentLoad, TerminalType
 
@@ -72,16 +70,9 @@ class TypedComponentsStatusMetricsUtil(object):
         self._stats = Status.get_terminal_latest_stats(self.components)
 
     def get_metrics(self) -> list[dict]:
-        from orgs.utils import tmp_to_root_org
-        from ..models import Session
+        from ..models import Terminal
 
-        # Count unfinished sessions across organizations, independently of reported session_online.
-        with tmp_to_root_org():
-            session_counts = dict(
-                Session.objects.filter(terminal__in=self.components, is_finished=False)
-                .order_by().values('terminal_id').annotate(total=Count('*')).values_list('terminal_id', 'total')
-            ) if self.components else {}
-
+        session_counts = Terminal.get_online_session_counts(self.components)
         metrics = []
         for _tp, components in self.grouped_components:
             metric = {

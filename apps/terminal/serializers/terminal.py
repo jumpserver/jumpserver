@@ -1,13 +1,17 @@
+from collections.abc import Iterable
+from uuid import UUID
+
 from django.db import transaction
+from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
-from common.serializers import BulkModelSerializer
+from common.serializers import AdaptedBulkListSerializer, BulkModelSerializer
 from common.serializers.fields import LabeledChoiceField
 from common.utils import get_request_ip, pretty_string, is_uuid
 from users.serializers import ServiceAccountSerializer
 from .. import const
-from ..models import Terminal, Task, CommandStorage, ReplayStorage, AppProvider, AppletHost
+from ..models import Terminal, Status, Task, CommandStorage, ReplayStorage, AppProvider, AppletHost
 from ..runtime_stats import StatSerializer
 
 
@@ -17,9 +21,25 @@ class TerminalSmallSerializer(serializers.ModelSerializer):
         fields = ['id', 'name', 'type']
 
 
+class TerminalListSerializer(AdaptedBulkListSerializer):
+    session_counts: dict[UUID, int] | None = None
+    alive: dict[UUID, bool] | None = None
+
+    def to_representation(self, data: Iterable[Terminal]) -> list[dict]:
+        self.session_counts = self.alive = None
+        if isinstance(data, (list, tuple, QuerySet)):
+            terminals = [item for item in data if isinstance(item, Terminal)]
+            self.session_counts = Terminal.get_online_session_counts(terminals)
+            self.alive = {}
+            for terminal, stat, alive in Status.iter_terminal_snapshots(terminals):
+                terminal.last_stat = stat
+                self.alive[terminal.pk] = alive
+        return super().to_representation(data)
+
+
 class TerminalSerializer(BulkModelSerializer):
-    session_online = serializers.ReadOnlyField(source='get_online_session_count', label=_('Online sessions'))
-    is_alive = serializers.BooleanField(read_only=True, label=_('Is alive'))
+    session_online = serializers.SerializerMethodField(label=_('Online sessions'))
+    is_alive = serializers.SerializerMethodField(label=_('Is alive'))
     is_active = serializers.BooleanField(read_only=True, label=_('Active'))
     load = LabeledChoiceField(
         read_only=True, choices=const.ComponentLoad.choices,
@@ -29,6 +49,7 @@ class TerminalSerializer(BulkModelSerializer):
 
     class Meta:
         model = Terminal
+        list_serializer_class = TerminalListSerializer
         fields_mini = ['id', 'name']
         fields_small = fields_mini + [
             'type', 'remote_addr', 'session_online',
@@ -39,6 +60,16 @@ class TerminalSerializer(BulkModelSerializer):
         fields_fk = ['load', 'stat']
         fields = fields_small + fields_fk
         read_only_fields = ['type', 'date_created']
+
+    def get_session_online(self, obj: Terminal) -> int:
+        if isinstance(self.parent, TerminalListSerializer) and self.parent.session_counts is not None:
+            return self.parent.session_counts.get(obj.pk, 0)
+        return obj.get_online_session_count()
+
+    def get_is_alive(self, obj: Terminal) -> bool:
+        if isinstance(self.parent, TerminalListSerializer) and self.parent.alive is not None:
+            return self.parent.alive[obj.pk]
+        return obj.is_alive
 
     @staticmethod
     def get_kwargs_may_be_uuid(value):
