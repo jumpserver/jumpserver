@@ -59,10 +59,20 @@ class OrganizationLookupTests(SimpleTestCase):
         self.assertIs(Organization.get_instance('New'), named)
         self.assertEqual(self.load.call_count, 2)
 
+    def test_request_without_session_or_user_falls_back_to_default(self) -> None:
+        bare_request = SimpleNamespace(GET={}, META={}, COOKIES={})
+        self.assertIs(get_org_from_request(bare_request), self.default)
+
 
 class RequestTransactionTests(SimpleTestCase):
     def test_probes_and_open_settings_skip_request_transactions(self) -> None:
-        for path in ('/api/health/', '/api/v1/health/', '/api/v1/settings/public/open/'):
+        for path in (
+            '/api/health/',
+            '/api/v1/health/',
+            '/api/v1/settings/public/open/',
+            '/api/v1/settings/client/compatibility/',
+            '/api/v1/settings/client/versions/',
+        ):
             with self.subTest(path=path):
                 self.assertEqual(getattr(resolve(path).func, '_non_atomic_requests', set()), {'default'})
 
