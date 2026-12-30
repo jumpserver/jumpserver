@@ -439,12 +439,11 @@ class LDAPServerUtil(object):
 
 class LDAPCacheUtil(object):
 
-    def __init__(self, category: str = User.Source.ldap.value) -> None:
+    def __init__(self, category=User.Source.ldap.value):
         self.search_users = None
         self.search_value = None
         self.category = category
-        # Old previews never expire and may contain incomplete parent groups.
-        self.cache_key_users = f'CACHE_KEY_{self.category.upper()}_USERS_V2'
+        self.cache_key_users = 'CACHE_KEY_{}_USERS'.format(self.category.upper())
 
     def set_users(self, users):
         logger.info('Set ldap users to cache, count: {}'.format(len(users)))
@@ -456,7 +455,7 @@ class LDAPCacheUtil(object):
         logger.info('Get ldap users from cache, count: {}'.format(count))
         return users
 
-    def delete_users(self) -> None:
+    def delete_users(self):
         logger.info('Delete ldap users from cache')
         cache.delete(self.cache_key_users)
 

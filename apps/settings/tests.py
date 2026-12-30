@@ -248,7 +248,7 @@ class LDAPUserListApiTest(SimpleTestCase):
         self.assertEqual(response['Content-Type'], 'application/json')
         return response
 
-    def test_default_and_explicit_categories_work_on_both_query_paths(self) -> None:
+    def test_default_and_explicit_categories_work_on_both_query_paths(self):
         for params, category in [({}, 'ldap'), ({'category': 'ldap'}, 'ldap'),
                                  ({'category': 'ldap_ha'}, 'ldap_ha')]:
             for cache_police in ('1', '0'):
@@ -258,7 +258,7 @@ class LDAPUserListApiTest(SimpleTestCase):
                     response = self.get(cache_police=cache_police, **params)
                     self.assertEqual(response.status_code, 200)
                     if cache_police == '1':
-                        self.cache_get.assert_called_once_with(f'CACHE_KEY_{category.upper()}_USERS_V2')
+                        self.cache_get.assert_called_once_with(f'CACHE_KEY_{category.upper()}_USERS')
                         self.server_search.assert_not_called()
                     else:
                         self.assertEqual(self.server_search.call_args.args[0].config.category, category)

@@ -129,7 +129,7 @@ class LDAPGroupSearchTests(SimpleTestCase):
             self.assertTrue(serializer.validated_data[field])
             with patch('settings.utils.ldap.cache.delete') as delete:
                 serializer.post_save()
-            delete.assert_called_once_with(f'CACHE_KEY_{category.upper()}_USERS_V2')
+            delete.assert_called_once_with(f'CACHE_KEY_{category.upper()}_USERS')
 
 
 @override_settings(AUTH_LDAP_USER_ATTR_MAP=MAPPING, AUTH_LDAP_STRICT_SYNC=False)

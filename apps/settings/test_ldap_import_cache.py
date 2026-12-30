@@ -25,7 +25,7 @@ class LDAPImportCacheTests(TestCase):
         self.enterContext(tmp_to_org(org))
         self.socket = LdapWebsocket()
         self.socket.category = 'ldap'
-        self.backend = self.enterContext(patch('settings.utils.ldap.cache', LocMemCache(self.id(), {})))
+        self.enterContext(patch('settings.utils.ldap.cache', LocMemCache(self.id(), {})))
         self.search = self.enterContext(patch.object(LDAPServerUtil, 'search'))
         self.cache = LDAPCacheUtil()
         self.alice = {'username': 'alice', 'name': 'Alice', 'email': 'alice@example.test'}
@@ -33,16 +33,6 @@ class LDAPImportCacheTests(TestCase):
     def import_users(self, *names: str) -> None:
         ok, message = self.socket.run_import_user({'username_list': list(names)})
         self.assertTrue(ok, message)
-
-    def test_selected_import_ignores_previews_from_before_upgrade(self) -> None:
-        self.backend.set('CACHE_KEY_LDAP_USERS', [{**self.alice, 'groups': []}])
-        ok, _ = self.socket.run_import_user({'username_list': ['alice']})
-        self.assertFalse(ok)
-        self.assertFalse(User.objects.filter(username='alice').exists())
-        self.cache.set_users([{**self.alice, 'groups': [self.group]}])
-        self.import_users('alice')
-        self.assertTrue(User.objects.get(username='alice').groups.filter(name='AD Ops').exists())
-        self.search.assert_not_called()
 
     def test_full_import_replaces_stale_preview_before_selected_import(self) -> None:
         self.cache.set_users([{**self.alice, 'groups': [self.group]}, {'username': 'removed'}])
