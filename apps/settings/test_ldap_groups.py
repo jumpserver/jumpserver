@@ -76,13 +76,19 @@ class LDAPGroupSearchTests(SimpleTestCase):
         entry.objectClass.values = entry.memberOf.values = []
         server._conn = Mock(result={'result': 0}, entries=[entry])
         with self.assertRaises(LDAPUserGroupMappingError):
-            server._expand_nested_groups([{'groups': [DEPT]}], [Mock()], deadline=float('inf'))
+            server._expand_nested_groups([{'groups': [DEPT]}], [], deadline=float('inf'))
 
     def test_user_with_hidden_memberof_is_not_treated_as_leaving_all_groups(self) -> None:
         dn = f'uid=carol,{PEOPLE}'
         self.conn.strategy.remove_entry(dn)
         self.conn.strategy.add_entry(dn, {'objectClass': 'user', 'uid': 'carol'})
-        self.assertEqual(self.search()['carol'], [])
+        with patch.object(self.conn, 'search', wraps=self.conn.search) as search:
+            self.assertEqual(self.search()['carol'], [])
+        # A user with no groups and a top-level group share the same lookup.
+        self.assertEqual(search.call_count, 6)
+        reverse_filter = search.call_args.kwargs['search_filter']
+        self.assertIn(f'(member={dn})', reverse_filter)
+        self.assertIn(f'(member={ROOT})', reverse_filter)
         self.conn.strategy.add_entry(f'cn=Other,{BASE_DN}', {'objectClass': 'group', 'member': [dn]})
         with self.assertRaises(LDAPUserGroupMappingError):
             self.search()
@@ -149,7 +155,7 @@ class LDAPGroupSearchTests(SimpleTestCase):
         server = LDAPServerUtil()
         server._conn = self.conn
         with self.assertRaises(LDAPSocketReceiveError):
-            server._expand_nested_groups([{'groups': [TEAM]}], [Mock()], deadline=0)
+            server._expand_nested_groups([{'groups': [TEAM]}], [], deadline=0)
 
     def test_ha_and_primary_are_independent(self) -> None:
         with patch.object(self.conn, 'search', wraps=self.conn.search) as search:
@@ -171,10 +177,9 @@ class LDAPGroupSearchTests(SimpleTestCase):
             serializer = cls(data={field: True}, partial=True)
             serializer.is_valid(raise_exception=True)
             self.assertTrue(serializer.validated_data[field])
-            with patch('settings.utils.ldap.cache.delete_many') as delete:
+            with patch('settings.utils.ldap.cache.delete') as delete:
                 serializer.post_save()
-            key = f'CACHE_KEY_{category.upper()}_USERS'
-            delete.assert_called_once_with([key, f'{key}_NESTED'])
+            delete.assert_called_once_with(f'CACHE_KEY_{category.upper()}_USERS_V2')
 
 
 @override_settings(AUTH_LDAP_USER_ATTR_MAP=MAPPING, AUTH_LDAP_STRICT_SYNC=False)
