@@ -25249,6 +25249,10 @@ msgstr "Версия скрипта"
 msgid "Template revision"
 msgstr "Версия шаблона"
 
+#: ops/run_preview.py
+msgid "The job or targets changed. Review the run again."
+msgstr "Задание или цели изменились. Проверьте параметры запуска ещё раз."
+
 #: ops/revisions.py
 msgid "The job has no published revision; publish it or run the draft"
 msgstr "У задания нет опубликованной версии: опубликуйте его или запустите черновик"

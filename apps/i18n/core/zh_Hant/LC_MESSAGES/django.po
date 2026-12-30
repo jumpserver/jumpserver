@@ -24207,6 +24207,10 @@ msgstr "腳本版本"
 msgid "Template revision"
 msgstr "範本版本"
 
+#: ops/run_preview.py
+msgid "The job or targets changed. Review the run again."
+msgstr "作業或執行目標已變更，請重新確認。"
+
 #: ops/revisions.py
 msgid "The job has no published revision; publish it or run the draft"
 msgstr "該作業沒有已發佈的版本，請先發佈或試運行草稿"

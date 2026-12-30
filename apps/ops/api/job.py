@@ -52,11 +52,12 @@ from ops.api.revision import RevisionViewSetMixin, revision_rbac_perms
 from ops.api.inventory import PREVIEW_PARAMETERS, preview_in_request_workspace
 from ops.serializers.inventory import QuickAccountMatchSerializer, QuickTargetSerializer, TemplateTargetPreviewSerializer
 from ops.targets import (
-    PREVIEW_MAX_HOSTS, TargetError, TargetPlan, match_account_order, quick_account_options,
+    TargetError, TargetPlan, match_account_order, quick_account_options,
     preview_targets as preview_target_hosts,
 )
 from ops.workspace_feature import check_quick_run_perm
-from ops.revisions import content_hash, has_unpublished_changes
+from ops.run_preview import build_run_preview, check_run_preview
+from ops.revisions import has_unpublished_changes
 from ops.revisions import UnavailableRevision, publish, resolve_run_revisions, revision_job, run_parameter_definitions
 from ops.utils import merge_nodes_and_assets
 from ops.workspace_inventory import WorkspaceInventory, check_workspace_upload_protocols, expand_job_targets
@@ -484,42 +485,6 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
         ))
 
 
-def build_run_preview(
-        job: JobTemplate, revisions: dict, options: dict, user: User,
-        retry_targets: dict[str, str | None] | None = None,
-) -> dict:
-    """Resolve the same inputs for confirmation and submission, including non-pinned dependencies."""
-    try:
-        definition = job.get_target_definition()
-    except TargetError as e:
-        raise ValidationError(e.detail)
-    preview = preview_target_hosts(
-        definition, workspace=job.team_workspace, user=job.creator or user,
-        account_policy=job.runas_policy, account_prefer=job.runas, module=job.execution_module,
-        account_mode=job.account_mode, account_overrides=job.account_overrides,
-        target_group=job.target_group, limit=options.get('limit'), full=True, retry_targets=retry_targets,
-    )
-    versions = {kind: revisions[kind + '_revision'].version for kind in ('template', 'inventory', 'project', 'script')
-                if revisions.get(kind + '_revision')}
-    hosts = preview['hosts']
-    signature = content_hash({
-        'job': job.pk, 'versions': versions, 'draft': revisions.get('draft_snapshot'), 'options': options,
-        'hosts': sorted((str(h['asset_id']), h['name'], h['address'], h['account']) for h in hosts),
-    })
-    return {
-        **preview, 'hosts': hosts[:PREVIEW_MAX_HOSTS], 'preview_hash': signature,
-        'accounts': dict(Counter(host['account'] for host in hosts)),
-        'versions': versions, 'check': bool(options.get('check')), 'draft': bool(revisions.get('is_draft_run')),
-        'workspace_name': job.team_workspace.name if job.team_workspace else '', 'name': job.name,
-        'inventory': job.inventory.name if job.inventory else '',
-    }
-
-
-def check_run_preview(preview: dict, expected: str) -> None:
-    if not preview['runnable'] or preview['required_error'] or expected != preview['preview_hash']:
-        raise ValidationError({'detail': _('The job or targets changed. Review the run again.')})
-
-
 class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
     serializer_class = JobExecutionSerializer
     schema_included_actions = ('list', 'retrieve')
@@ -548,11 +513,6 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
         job = serializer.validated_data['job_template']
         creator = cast(User, self.request.user)
         run_job = getattr(serializer, 'run_job', None) or job
-        expected = serializer.validated_data.pop('preview_hash', None)
-        if expected is not None:
-            attrs = serializer.validated_data
-            preview = build_run_preview(run_job, attrs, attrs['run_options'], creator)
-            check_run_preview(preview, expected)
         self.check_job_run_perms(creator, run_job, get_request_ip_or_data(self.request))
         instance = serializer.save(
             job_version=job.version, material=run_job.material, job_type=Types[run_job.type].value,

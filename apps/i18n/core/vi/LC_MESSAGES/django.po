@@ -25061,6 +25061,10 @@ msgstr "Phiên bản kịch bản"
 msgid "Template revision"
 msgstr "Phiên bản mẫu"
 
+#: ops/run_preview.py
+msgid "The job or targets changed. Review the run again."
+msgstr "Tác vụ hoặc đích thực thi đã thay đổi. Vui lòng kiểm tra lại trước khi chạy."
+
 #: ops/revisions.py
 msgid "The job has no published revision; publish it or run the draft"
 msgstr "Tác vụ chưa có phiên bản phát hành; hãy phát hành hoặc chạy bản nháp"

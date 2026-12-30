@@ -24653,6 +24653,10 @@ msgstr "스크립트 버전"
 msgid "Template revision"
 msgstr "템플릿 버전"
 
+#: ops/run_preview.py
+msgid "The job or targets changed. Review the run again."
+msgstr "작업 또는 대상이 변경되었습니다. 실행 내용을 다시 확인하세요."
+
 #: ops/revisions.py
 msgid "The job has no published revision; publish it or run the draft"
 msgstr "이 작업에는 게시된 버전이 없습니다. 게시하거나 초안을 실행하세요"

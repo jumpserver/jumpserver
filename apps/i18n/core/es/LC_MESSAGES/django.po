@@ -25496,6 +25496,10 @@ msgstr "Versión del script"
 msgid "Template revision"
 msgstr "Versión de la plantilla"
 
+#: ops/run_preview.py
+msgid "The job or targets changed. Review the run again."
+msgstr "La tarea o los destinos han cambiado. Vuelve a revisar la ejecución."
+
 #: ops/revisions.py
 msgid "The job has no published revision; publish it or run the draft"
 msgstr "El trabajo no tiene una versión publicada; publíquelo o ejecute el borrador"

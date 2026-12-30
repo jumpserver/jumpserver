@@ -24899,6 +24899,10 @@ msgstr "スクリプトのバージョン"
 msgid "Template revision"
 msgstr "テンプレートのバージョン"
 
+#: ops/run_preview.py
+msgid "The job or targets changed. Review the run again."
+msgstr "ジョブまたは実行対象が変更されました。実行内容を再確認してください。"
+
 #: ops/revisions.py
 msgid "The job has no published revision; publish it or run the draft"
 msgstr "このジョブには公開済みのバージョンがありません。公開するか下書きを実行してください"

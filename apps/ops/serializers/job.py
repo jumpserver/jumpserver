@@ -23,6 +23,7 @@ from ops.models import (
 )
 from ops.playbook_entry import PlaybookEntryError, SCRIPT_MODULES, check_entry_name, read_script, resolve_entry
 from ops.run_options import RunOptionsField, clean_run_options, merge_run_options
+from ops.run_preview import build_run_preview, check_run_preview
 from ops.parameters import ParameterError, prefixed, resolve_run_parameters, secret_names_to_ask
 from ops.serializers import JobTemplateVariableSerializer
 from ops.serializers.mixin import FieldAliasMixin
@@ -883,16 +884,21 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer, Ex
     def validate_job(self, job_obj):
         return self.validate_job_template(job_obj)
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict) -> dict:
         if self.instance is None and attrs.get('job_template') is None:
             raise serializers.ValidationError(
                 {'job_template': [ErrorDetail(str(_('This field is required.')), code='required')]}
             )
         self.resolve_revisions(attrs)
-        self.update_parameters(attrs)
         job = getattr(self, 'run_job', None) or attrs.get('job_template')
         if job is not None:
             attrs['run_options'] = merge_run_options(job.run_options, attrs.get('run_options'), job.type)
+            expected = attrs.pop('preview_hash', None)
+            if expected is not None:
+                # A changed script can require inputs the confirmed form never displayed.
+                preview = build_run_preview(job, attrs, attrs['run_options'], self.context['request'].user)
+                check_run_preview(preview, expected)
+        self.update_parameters(attrs)
         return super().validate(attrs)
 
 

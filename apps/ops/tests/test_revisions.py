@@ -138,6 +138,39 @@ class RunRevisionTests(RevisionTestCase):
         super().setUp()
         self.job = self.make_job(self.bob, self.team, script=self.script, args='', name='disk')
 
+    def preview_run(self) -> dict:
+        self.use(self.dave, self.team, JOB_PERMS)
+        self.enterContext(patch('ops.run_preview.preview_target_hosts', return_value={
+            'hosts': [{'asset_id': str(self.web.pk), 'account': 'ops', 'name': 'web', 'address': 'web'}],
+            'required_error': '', 'runnable': 1,
+        }))
+        response = self.client.post(f'/api/v1/ops/job-templates/{self.job.pk}/preview-run/', {}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['versions']['template'], 1)
+        return {'revision': response.data['versions']['template'], 'preview_hash': response.data['preview_hash']}
+
+    def test_run_keeps_previewed_template_after_new_publication(self) -> None:
+        choice = self.preview_run()
+        self.job.script = None
+        self.job.args = 'uptime'
+        self.job.save()
+        revision, _ = publish(self.job, self.bob)
+        self.assertEqual(revision.version, 2)
+
+        execution = self.start(self.job, **choice)
+        self.assertEqual(execution.template_revision.version, 1)
+        self.assertEqual(execution.current_job.args, 'df -h')
+
+    def test_changed_script_invalidates_preview_before_parameter_validation(self) -> None:
+        choice = self.preview_run()
+        Variable.objects.create(name='Path', var_name='path', required=True, script=self.script, creator=self.alice)
+        publish(self.script, self.alice)
+
+        response = self.run_api(self.job, **choice)
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(response.data['code'], 'run_preview_changed')
+        self.assertFalse(self.job.executions.exists())
+
     def test_template_runs_the_published_script_until_it_is_published_again(self) -> None:
         self.script.args = 'df -i'
         self.script.save()

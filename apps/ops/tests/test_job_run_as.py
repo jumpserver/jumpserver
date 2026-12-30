@@ -99,7 +99,7 @@ class JobRunIdentityAPITests(JobRunAsTestCase):
         job = self.make_job(self.bob, self.team)
         self.use(self.bob, self.team, JOB_PERMS)
         url = f'{self.url}{job.pk}/preview-run/'
-        with patch('ops.api.job.preview_target_hosts') as preview:
+        with patch('ops.run_preview.preview_target_hosts') as preview:
             host = {'asset_id': str(self.web.pk), 'account': 'ops', 'name': 'web', 'address': 'web'}
             preview.return_value = {
                 'hosts': [host],

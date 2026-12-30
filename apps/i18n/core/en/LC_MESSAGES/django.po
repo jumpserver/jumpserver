@@ -24903,6 +24903,10 @@ msgstr "Script revision"
 msgid "Template revision"
 msgstr "Template revision"
 
+#: ops/run_preview.py
+msgid "The job or targets changed. Review the run again."
+msgstr "The job or targets changed. Review the run again."
+
 #: ops/revisions.py
 msgid "The job has no published revision; publish it or run the draft"
 msgstr "The job has no published revision; publish it or run the draft"
