@@ -18,6 +18,8 @@ from users.utils import LoginBlockUtil
 
 @override_settings(
     AUTHENTICATION_BACKENDS=[settings.AUTH_BACKEND_MODEL, settings.AUTH_BACKEND_PUBKEY],
+    AUTH_LDAP=False, AUTH_LDAP_HA=False, AUTH_RADIUS=False, AUTH_OPENID=False,
+    AUTH_CUSTOM=False, AUTH_TEMP_TOKEN=False,
     ONLY_ALLOW_EXIST_USER_AUTH=False, ONLY_ALLOW_AUTH_FROM_SOURCE=False,
     SECURITY_LOGIN_LIMIT_COUNT=5, SECURITY_LOGIN_LIMIT_TIME=10,
 )
@@ -28,9 +30,9 @@ class LoginFailureReasonTests(TestCase):
         ])
         self.enterContext(patch('users.utils.cache', LocMemCache(self.id(), {})))
 
-    def failed_login(self, username: str, **data: str) -> tuple[dict, UserLoginLog]:
+    def failed_login(self, username: str, path: str = 'auth', **data: str) -> tuple[dict, UserLoginLog]:
         response = self.client.post(
-            '/api/v1/authentication/auth/', {'username': username, 'password': 'wrong', **data},
+            f'/api/v1/authentication/{path}/', {'username': username, 'password': 'wrong', **data},
             content_type='application/json',
         )
         self.assertEqual(LoginBlockUtil(username, '127.0.0.1').get_failed_count(), 1)
@@ -93,10 +95,29 @@ class LoginFailureReasonTests(TestCase):
         _, log = self.failed_login('audit-test', password='', public_key='test-key')
         self.assertNotIn('audit_reason', log.reason_params)
 
-    def test_backend_exception_does_not_imply_an_incorrect_password(self) -> None:
-        with patch.object(JMSModelBackend, 'authenticate', side_effect=DatabaseError):
-            _, log = self.failed_login('audit-test')
+    def test_token_login_uses_the_same_audit_reason(self) -> None:
+        _, log = self.failed_login('audit-test', path='tokens')
+        self.assertEqual(log.reason_params['audit_reason'], errors.reason_incorrect_password)
+
+    def test_password_verification_is_not_a_login(self) -> None:
+        self.client.force_login(User.objects.get(username='audit-test'), backend=settings.AUTH_BACKEND_MODEL)
+        _, log = self.failed_login('audit-test', path='password/verify')
         self.assertNotIn('audit_reason', log.reason_params)
+
+    def test_failed_audit_lookup_keeps_the_generic_reason(self) -> None:
+        user = User.objects.get(username='audit-test')
+        with patch.object(User.objects, 'get_by_natural_key', side_effect=[user, DatabaseError]):
+            response, log = self.failed_login('audit-test')
+        self.assertEqual(log.reason_display, response['msg'])
+        self.assertNotIn('audit_reason', log.reason_params)
+
+    def test_backend_exception_keeps_the_public_error_generic(self) -> None:
+        with patch.object(JMSModelBackend, 'authenticate', side_effect=DatabaseError):
+            response, log = self.failed_login('audit-test')
+        self.assertEqual(log.reason_code, errors.reason_invalid_login)
+        self.assertEqual(response, {
+            'error': 'password_failed', 'msg': errors.invalid_login_msg.format(times_try=4, block_time=10),
+        })
 
     def test_legacy_and_unknown_audit_reasons_stay_generic(self) -> None:
         _, log = self.failed_login('audit-test')

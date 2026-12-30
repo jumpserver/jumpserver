@@ -17,9 +17,7 @@ from django.contrib.auth import (
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured
-from django.db import DatabaseError
 from django.db.models import Q
-from django.http import HttpRequest
 from django.shortcuts import reverse, redirect, get_object_or_404
 from django.utils.http import urlencode
 from django.utils.translation import gettext, gettext as _
@@ -141,10 +139,7 @@ auth._get_backends = _get_backends
 
 
 @_authenticate_context
-def authenticate(
-    request: HttpRequest | Request | None = None, *, attempted_backends: set[str] | None = None,
-    **credentials: object,
-) -> User | None:
+def authenticate(request=None, **credentials):
     """
     If the given credentials are valid, return a User object.
     """
@@ -164,10 +159,6 @@ def authenticate(
             # This backend doesn't accept these credentials as arguments. Try the next one.
             continue
         
-        # An external backend error makes the failure ambiguous. Only count the
-        # local password backend when it actually finished checking credentials.
-        if attempted_backends is not None and backend_path != settings.AUTH_BACKEND_MODEL:
-            attempted_backends.add(backend_path)
         try:
             user = backend.authenticate(request, **credentials)
         except PermissionDenied:
@@ -175,19 +166,16 @@ def authenticate(
             break
         except OnlyAllowExistUserAuthError:
             if request:
-                message = _(
+                request.error_message = _(
                     '''The administrator has enabled "Only allow existing users to log in", 
                     and the current user is not in the user list. Please contact the administrator.'''
                 )
-                setattr(request, 'error_message', message)
             continue
         except Exception as e:
             logger.error('Authenticate failed: {}'.format(e))
             continue
         
         if user is None:
-            if attempted_backends is not None and backend_path == settings.AUTH_BACKEND_MODEL:
-                attempted_backends.add(backend_path)
             continue
 
         if request:
@@ -197,7 +185,7 @@ def authenticate(
             temp_user = user
             temp_user.backend = backend_path
             if request:
-                setattr(request, 'error_message', _('User is invalid'))
+                request.error_message = _('User is invalid')
             return temp_user
 
         # 检查用户是否允许认证
@@ -213,16 +201,14 @@ def authenticate(
         if temp_user is not None:
             source_display = temp_user.source_display
             if request:
-                message = _(
+                request.error_message = _(
                     ''' The administrator has enabled 'Only allow login from user source'. 
                     The current user source is {}. Please contact the administrator. '''
                 ).format(source_display)
-                setattr(request, 'error_message', message)
             return temp_user
 
     # The credentials supplied are invalid to all backends, fire signal
     user_login_failed.send(sender=__name__, credentials=_clean_credentials(credentials), request=request)
-    return None
 
 
 auth.authenticate = authenticate
@@ -682,41 +668,14 @@ class AuthMixin(CommonMixin, AuthPreCheckMixin, AuthACLMixin, AuthFaceMixin, MFA
 
     key_prefix_captcha = "_LOGIN_INVALID_{}"
 
-    @staticmethod
-    def _password_audit_reason(username: str, attempted_backends: set[str]) -> str | None:
-        # A failed directory or token login cannot be diagnosed from the local user table.
-        password_backends = attempted_backends - {settings.AUTH_BACKEND_PUBKEY, settings.AUTH_BACKEND_PASSKEY}
-        if password_backends - {settings.AUTH_BACKEND_MODEL}:
-            return None
-        # Existing-users-only can reject a missing username before calling the backend.
-        if not password_backends and not settings.ONLY_ALLOW_EXIST_USER_AUTH:
-            return None
-        try:
-            user = User.objects.get_by_natural_key(username)
-        except User.DoesNotExist:
-            return errors.reason_user_not_exist
-        except DatabaseError:
-            logger.exception('Could not determine the login audit reason')
-            return None
-        if password_backends and user.is_local and user.password and user.has_usable_password():
-            return errors.reason_incorrect_password
-        return None
-
-    def _check_auth_user_is_valid(
-        self, username: str | None, password: str | None, public_key: str | None,
-    ) -> User:
+    def _check_auth_user_is_valid(self, username, password, public_key):
         credentials = {'username': username}
         if password:
             credentials['password'] = password
         if public_key:
             credentials['public_key'] = public_key
-        attempted_backends: set[str] = set()
-        user = authenticate(self.request, attempted_backends=attempted_backends, **credentials)
+        user = authenticate(self.request, **credentials)
         if not user:
-            audit_reason = self._password_audit_reason(username, attempted_backends) if (
-                username and password and not public_key
-            ) else None
-            setattr(self.request, '_login_audit_reason', audit_reason)
             self.raise_credential_error(errors.reason_password_failed)
 
         self.request.session['auth_backend'] = getattr(user, 'backend', settings.AUTH_BACKEND_MODEL)
