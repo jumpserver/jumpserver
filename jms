@@ -7,7 +7,6 @@ import logging.handlers
 import os
 import sys
 import time
-import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -65,7 +64,10 @@ except OSError:
     pass
 
 STARTUP_PREPARE_LOCK_NAME = 'core:startup:prepare'
-STARTUP_PREPARE_LOCK_TIMEOUT = 600
+# VERSION stays the same across a release train. Cache gates expire so a later
+# restart of the same VERSION still refreshes caches, while concurrent replica
+# starts share one prepare wave.
+STARTUP_PREPARE_WAVE_TTL = 600
 LAST_PREPARED_VERSION_CACHE_KEY = 'core:last_prepared_version'
 RESPONSE_CACHE_CLEARED_KEY_PREFIX = 'core:response_cache_cleared'
 
@@ -110,7 +112,7 @@ def check_redis_connection(max_retries: int = 60) -> bool:
 @contextmanager
 def _startup_lock(
     name: str = STARTUP_PREPARE_LOCK_NAME,
-    timeout: int = STARTUP_PREPARE_LOCK_TIMEOUT,
+    timeout: int | None = None,
     *,
     required: bool = True,
 ) -> Iterator[bool]:
@@ -161,7 +163,7 @@ def expire_caches(force: bool = False) -> bool:
     try:
         last_version = cache.get(LAST_PREPARED_VERSION_CACHE_KEY)
         if not force and not _env_flag('FORCE_EXPIRE_CACHES') and last_version == current_version:
-            logging.info("Skip expire_caches for already prepared version %s", current_version)
+            logging.info("Skip expire_caches for recently prepared version %s", current_version)
             return True
         management.call_command('expire_caches')
         _clear_response_cache()
@@ -182,49 +184,11 @@ def perform_db_migrate() -> None:
         raise e
 
 
-def _static_version_marker_path() -> str:
-    return os.path.join(settings.STATIC_ROOT, '.version')
-
-
-def _write_static_version_marker(version: str) -> None:
-    marker_path = _static_version_marker_path()
-    os.makedirs(settings.STATIC_ROOT, exist_ok=True)
-    tmp_path = os.path.join(settings.STATIC_ROOT, f'.version.{os.getpid()}.{uuid.uuid4().hex}.tmp')
-    try:
-        with open(tmp_path, 'w', encoding='utf-8') as stream:
-            stream.write(version)
-        os.replace(tmp_path, marker_path)
-    except BaseException:
-        try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
-        raise
-
-
-def _static_is_current(version: str) -> bool:
-    marker_path = _static_version_marker_path()
-    if not os.path.isfile(marker_path):
-        return False
-    try:
-        with open(marker_path, encoding='utf-8') as stream:
-            if stream.read().strip() != version:
-                return False
-        entries = os.listdir(settings.STATIC_ROOT)
-    except OSError:
-        return False
-    return any(name != '.version' and not name.startswith('.version.') for name in entries)
-
-
-def collect_static(force: bool = False) -> None:
-    current_version = str(settings.VERSION)
-    if not force and not _env_flag('FORCE_COLLECT_STATIC') and _static_is_current(current_version):
-        logging.info("Skip collectstatic for already collected version %s", current_version)
-        return
+def collect_static() -> None:
+    # Omit --clear so files that running replicas still serve remain available.
     logging.info("Collect static files")
     try:
         management.call_command('collectstatic', '--no-input', verbosity=0, interactive=False)
-        _write_static_version_marker(current_version)
         logging.info("Collect static files done")
     except Exception:
         logging.exception("Collect static files failed")
@@ -281,7 +245,11 @@ def prepare() -> None:
         install_builtin_applets()
         init_oauth2_provider()
         if caches_ok:
-            cache.set(LAST_PREPARED_VERSION_CACHE_KEY, str(settings.VERSION), timeout=None)
+            cache.set(
+                LAST_PREPARED_VERSION_CACHE_KEY,
+                str(settings.VERSION),
+                timeout=STARTUP_PREPARE_WAVE_TTL,
+            )
     download_ip_db()
 
 
@@ -355,6 +323,7 @@ if __name__ == '__main__':
     elif action == "upgrade_db":
         upgrade_db()
     elif action == "collect_static":
-        collect_static(force=True)
+        with _startup_lock(required=False):
+            collect_static()
     else:
         start_services()

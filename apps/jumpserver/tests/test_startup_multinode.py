@@ -28,8 +28,15 @@ def _load_jms_module() -> Any:
     spec = importlib.util.spec_from_loader(loader.name, loader)
     assert spec is not None
     module = importlib.util.module_from_spec(spec)
-    with patch.object(sys, 'argv', ['jms', 'status']), patch('django.setup'), patch('os.chdir'):
-        loader.exec_module(module)
+    previous_skip_ready = os.environ.get('JMS_BOOTSTRAP_SKIP_READY')
+    try:
+        with patch.object(sys, 'argv', ['jms', 'status']), patch('django.setup'), patch('os.chdir'):
+            loader.exec_module(module)
+    finally:
+        if previous_skip_ready is None:
+            os.environ.pop('JMS_BOOTSTRAP_SKIP_READY', None)
+        else:
+            os.environ['JMS_BOOTSTRAP_SKIP_READY'] = previous_skip_ready
     return module
 
 
@@ -73,7 +80,7 @@ class StartupBootstrapTests(SimpleTestCase):
     def setUp(self) -> None:
         self.jms = _load_jms_module()
 
-    def test_collect_static_omits_clear_and_skips_current_version(self) -> None:
+    def test_collect_static_omits_clear_and_reruns_for_same_version(self) -> None:
         with TemporaryDirectory() as tmp_dir, override_settings(STATIC_ROOT=tmp_dir, VERSION='v9.9.9-test'):
             def fake_call_command(command: str, *args: object, **kwargs: object) -> None:
                 self.assertEqual(command, 'collectstatic')
@@ -84,23 +91,10 @@ class StartupBootstrapTests(SimpleTestCase):
             with patch.object(self.jms.management, 'call_command', side_effect=fake_call_command) as call_cmd:
                 self.jms.collect_static()
                 self.assertEqual(call_cmd.call_count, 1)
-                self.assertEqual((Path(tmp_dir) / '.version').read_text(encoding='utf-8'), 'v9.9.9-test')
 
-                # Same version skips redundant collectstatic.
+                # VERSION is unchanged across a release train, so collect again.
                 self.jms.collect_static()
-                self.assertEqual(call_cmd.call_count, 1)
-
-                # Explicit force runs again without --clear.
-                self.jms.collect_static(force=True)
                 self.assertEqual(call_cmd.call_count, 2)
-
-            # New version runs again.
-            with override_settings(VERSION='v9.9.10-test'), patch.object(
-                self.jms.management, 'call_command', side_effect=fake_call_command
-            ) as call_cmd:
-                self.jms.collect_static()
-                self.assertEqual(call_cmd.call_count, 1)
-                self.assertEqual((Path(tmp_dir) / '.version').read_text(encoding='utf-8'), 'v9.9.10-test')
 
     def test_prepare_gates_expire_caches_by_version_under_lock(self) -> None:
         version_key = self.jms.LAST_PREPARED_VERSION_CACHE_KEY
@@ -131,7 +125,13 @@ class StartupBootstrapTests(SimpleTestCase):
             self.jms.prepare()
             call_cmd.assert_not_called()
 
+            # After the prepare wave expires, the same VERSION refreshes caches again.
+            cache.delete(version_key)
+            self.jms.prepare()
+            call_cmd.assert_called_once_with('expire_caches')
+
             # Version bump triggers expire_caches again.
+            call_cmd.reset_mock()
             with override_settings(VERSION='v9.9.9-test'):
                 self.addCleanup(cache.delete, f'{self.jms.RESPONSE_CACHE_CLEARED_KEY_PREFIX}:v9.9.9-test')
                 self.jms.prepare()
@@ -153,6 +153,10 @@ class StartupBootstrapTests(SimpleTestCase):
             clear_response_cache(sender=None)
             clear_response_cache(sender=None)
             delete_pattern.assert_called_once_with('views.decorators.cache.cache_page:*')
+
+            cache.delete(key_a)
+            clear_response_cache(sender=None)
+            self.assertEqual(delete_pattern.call_count, 2)
 
         with override_settings(DEBUG=False, VERSION=version_b), patch.object(
             cache, 'delete_pattern', create=True,

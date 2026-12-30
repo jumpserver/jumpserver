@@ -204,7 +204,7 @@ class Applet(JMSBaseModel):
             return _install_locked()
 
         lock = DistributedLock(f'terminal:applet:install:{name}', auto_renewal_seconds=60)
-        if not lock.acquire(blocking=True, timeout=60):
+        if not lock.acquire(blocking=True, timeout=None):
             raise AcquireFailed(f'Timed out acquiring applet install lock for {name}')
         try:
             return _install_locked()

@@ -148,6 +148,8 @@ def clear_response_cache(sender: object, **kwargs: object) -> None:
     from django.core.cache import cache
     version_key = f'core:response_cache_cleared:{settings.VERSION}'
     try:
+        # Concurrent workers collapse onto one clear through cache.add.
+        # prepare() clears again on a later restart of the same VERSION.
         should_clear = settings.DEBUG or cache.add(version_key, 1, timeout=None)
     except Exception:
         logger.warning('Failed to check response cache clear marker %s', version_key, exc_info=True)
