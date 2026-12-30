@@ -1,16 +1,20 @@
-from django.views.generic import View
-from django.http import JsonResponse
+import os
+from typing import Any, Dict, List
+
+from django.conf import settings
+from django.http import HttpRequest, JsonResponse
+from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
-from django.conf import settings
-from django.urls import reverse
+from django.views.generic import View
 from oauth2_provider.settings import oauth2_settings
-from typing import List, Dict, Any
-from .utils import get_or_create_jumpserver_client_application
+
 from authentication.services.client_login_session import (
     CLIENT_ACCESS_TOKEN_EXPIRE_SECONDS, client_login_lifetime, client_login_policy,
 )
+from authentication.services.private_access import enabled as private_access_enabled
+from .utils import get_or_create_jumpserver_client_application
 
 
 @method_decorator(csrf_exempt, name='dispatch')
@@ -35,7 +39,7 @@ class OAuthAuthorizationServerView(View):
             return list(scopes_config.keys())
         return []
     
-    def get_metadata(self, request) -> Dict[str, Any]:
+    def get_metadata(self, request: HttpRequest) -> Dict[str, Any]:
         base_url = self.get_base_url(request)
         application = get_or_create_jumpserver_client_application()
         # Startup restoration must check the authoritative settings before using saved credentials.
@@ -59,6 +63,9 @@ class OAuthAuthorizationServerView(View):
             "client_login_policy": policy,
             "client_login_expires_in": int(lifetime.total_seconds()) if lifetime else 0,
         }
+        if private_access_enabled():
+            metadata["private_access_required"] = os.environ.get("JMS_PRIVATE_ACCESS_MODE") != "pilot"
+            metadata["private_access_version"] = 1
         metadata["token_expires_in"] = CLIENT_ACCESS_TOKEN_EXPIRE_SECONDS
         metadata["refresh_token_expires_in"] = int(lifetime.total_seconds()) if lifetime else 0
         return metadata

@@ -8,6 +8,7 @@ channels==4.3.2
 django==5.2.20
 django-celery-beat==2.8.1
 django-filter==24.3
+django-oauth-toolkit==3.4.1
 django-private-storage==3.1.3
 django-stubs==5.2.9
 djangorestframework==3.17.2
