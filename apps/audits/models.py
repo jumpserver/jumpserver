@@ -150,7 +150,7 @@ class OperateLog(OrgModelMixin):
     user = models.CharField(max_length=128, verbose_name=_("User"))
     actor_type = models.CharField(
         max_length=32, choices=ActorTypeChoices.choices,
-        default=ActorTypeChoices.user, db_index=True,
+        default=ActorTypeChoices.user, db_default=ActorTypeChoices.user,
         verbose_name=_("Actor type"),
     )
     action = models.CharField(
