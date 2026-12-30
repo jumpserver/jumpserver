@@ -13,7 +13,7 @@ from ops.const import JobStatus
 from ops.models import Job
 from orgs.utils import current_org
 from .auth_backends import get_auth_backend_choices
-from .const import LoginTypeChoices, MFAChoices, USER_DEVICE_TYPE_CHOICES
+from .const import ActorTypeChoices, LoginTypeChoices, MFAChoices, USER_DEVICE_TYPE_CHOICES
 from .models import (
     FTPLog, JobLog, OperateLog,
     PasswordChangeLog, UserLoginLog, UserSession,
@@ -117,6 +117,9 @@ class FTPLogFilterSet(BaseFilterSet):
     user = drf_filters.CharFilter(
         lookup_expr='iexact', label=_('User name')
     )
+    actor_type = drf_filters.ChoiceFilter(
+        choices=ActorTypeChoices.choices, label=_('Actor type')
+    )
     asset = drf_filters.CharFilter(
         lookup_expr='iexact', label=_('Asset name')
     )
@@ -185,6 +188,9 @@ class PasswordChangeLogFilterSet(BaseFilterSet):
     user = drf_filters.CharFilter(
         lookup_expr='iexact', label=_('User name')
     )
+    actor_type = drf_filters.ChoiceFilter(
+        choices=ActorTypeChoices.choices, label=_('Actor type')
+    )
     change_by = drf_filters.CharFilter(
         lookup_expr='iexact', label=_('Change by')
     )
@@ -201,6 +207,9 @@ class OperateLogFilterSet(BaseFilterSet):
     resource__icontains = drf_filters.CharFilter(field_name='resource', method='filter_resource')
     user = drf_filters.CharFilter(
         lookup_expr='iexact', label=_('User name')
+    )
+    actor_type = drf_filters.ChoiceFilter(
+        choices=ActorTypeChoices.choices, label=_('Actor type')
     )
     remote_addr = drf_filters.CharFilter(
         lookup_expr='iexact', label=_('Remote address')
@@ -229,7 +238,7 @@ class OperateLogFilterSet(BaseFilterSet):
     class Meta:
         model = OperateLog
         fields = [
-            'id', 'user', 'action', 'resource_type', 'resource',
+            'id', 'user', 'actor_type', 'action', 'resource_type', 'resource',
             'remote_addr',
         ]
         fields_operator = {

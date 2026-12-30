@@ -23,6 +23,7 @@ from tickets.models import Ticket
 from .const import (
     OperateChoices,
     ActionChoices,
+    ActorTypeChoices,
     ActivityChoices,
     LoginTypeChoices,
     MFAChoices,
@@ -127,6 +128,11 @@ class FTPLog(OrgModelMixin):
 class OperateLog(OrgModelMixin):
     id = models.UUIDField(default=uuid.uuid4, primary_key=True)
     user = models.CharField(max_length=128, verbose_name=_("User"))
+    actor_type = models.CharField(
+        max_length=32, choices=ActorTypeChoices.choices,
+        default=ActorTypeChoices.user, db_index=True,
+        verbose_name=_("Actor type"),
+    )
     action = models.CharField(
         max_length=16, choices=ActionChoices.choices, verbose_name=_("Action")
     )

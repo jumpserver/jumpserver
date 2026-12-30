@@ -18,7 +18,7 @@ from terminal.const import LoginFrom
 from users.models import User
 from . import models
 from .const import (
-    ActionChoices, OperateChoices,
+    ActionChoices, ActorTypeChoices, OperateChoices,
     MFAChoices, LoginStatusChoices,
     LoginTypeChoices, ActivityChoices, USER_DEVICE_TYPE_CHOICES,
 )
@@ -178,6 +178,7 @@ class OperateLogActionDetailSerializer(serializers.ModelSerializer):
 
 
 class OperateLogSerializer(BulkOrgResourceModelSerializer):
+    actor_type = LabeledChoiceField(choices=ActorTypeChoices.choices, label=_("Actor type"))
     action = LabeledChoiceField(choices=ActionChoices.choices, label=_("Action"))
     resource = serializers.SerializerMethodField(label=_("Resource"))
     resource_type = serializers.SerializerMethodField(label=_('Resource Type'))
@@ -186,7 +187,7 @@ class OperateLogSerializer(BulkOrgResourceModelSerializer):
         model = models.OperateLog
         fields_mini = ["id"]
         fields_small = fields_mini + [
-            "user", "action", "resource_type",
+            "user", "actor_type", "action", "resource_type",
             "resource", "remote_addr", "datetime",
             "org_id",
         ]
