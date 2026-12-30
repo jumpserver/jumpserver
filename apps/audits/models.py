@@ -92,7 +92,7 @@ class FTPLog(OrgModelMixin):
     )
     filename = models.CharField(max_length=1024, verbose_name=_("Filename"))
     is_success = models.BooleanField(default=True, verbose_name=_("Success"))
-    date_start = models.DateTimeField(auto_now_add=True, verbose_name=_("Date start"))
+    date_start = models.DateTimeField(default=timezone.now, editable=False, blank=True, verbose_name=_("Date start"))
     has_file = models.BooleanField(default=False, verbose_name=_("Can Download"))
     session = models.CharField(max_length=36, verbose_name=_("Session"), default=uuid.uuid4)
 

@@ -1,6 +1,7 @@
 import uuid
 from unittest.mock import patch
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 from django.test import TestCase
 from django.urls import resolve
@@ -136,6 +137,30 @@ class FTPAgentAuditTests(TestCase):
 
 
 class FTPBatchTests(TestCase):
+    def test_upload_confirms_storage_once_even_after_retry(self) -> None:
+        service = User(username='koko', is_service_account=True)
+        with tmp_to_root_org():
+            log = FTPLog.objects.create(org_id=Organization.DEFAULT_ID, user='user', asset='asset',
+                                        account='root', operate='upload', filename='/file')
+            path = f'/api/v1/audits/ftp-logs/{log.pk}/upload/'
+            route = resolve(path)
+
+            def upload() -> int:
+                request = APIRequestFactory().post(path, {'file': SimpleUploadedFile('file', b'data')})
+                force_authenticate(request, user=service)
+                response = route.func(request, **route.kwargs)
+                log.refresh_from_db()
+                self.assertEqual(log.has_file, response.data.get('has_file', False))
+                return response.status_code
+
+            with patch('audits.models.default_storage.save', side_effect=[OSError(), log.filepath]) as save:
+                self.assertEqual(upload(), 400)
+                self.assertFalse(log.has_file)
+                self.assertEqual(upload(), 201)
+                self.assertTrue(log.has_file)
+                self.assertEqual(upload(), 201)
+                self.assertEqual(save.call_count, 2)
+
     def test_batch_retries_keep_dates_and_do_not_repeat_failure_notifications(self) -> None:
         service = User(username='koko', is_service_account=True)
         path = '/api/v1/audits/ftp-logs/batch/'
@@ -149,7 +174,8 @@ class FTPBatchTests(TestCase):
         def send() -> int:
             request = APIRequestFactory().post(path, {'logs': rows}, format='json')
             force_authenticate(request, user=service)
-            return route.func(request, **route.kwargs).status_code
+            with transaction.atomic():
+                return route.func(request, **route.kwargs).status_code
 
         with (
             tmp_to_root_org(), patch.object(service, 'has_perms', return_value=True),

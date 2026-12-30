@@ -202,7 +202,6 @@ class FTPLogViewSet(ReportExportMixin, OrgModelViewSet):
             raise ValidationError({'logs': 'Duplicate FTP log ID'})
         existing = FTPLog.objects.in_bulk(ids)
         pending = []
-        dates = {}
         for row in rows:
             if not current_org.is_root():
                 row['org_id'] = current_org.id
@@ -213,7 +212,6 @@ class FTPLogViewSet(ReportExportMixin, OrgModelViewSet):
                 if any(getattr(previous, key) != value for key, value in row.items()):
                     raise ValidationError({'logs': 'Conflicting FTP log ID'})
                 continue
-            dates[row['id']] = row['date_start']
             pending.append(FTPLog(**row))
         if pending:
             try:
@@ -221,13 +219,16 @@ class FTPLogViewSet(ReportExportMixin, OrgModelViewSet):
             except IntegrityError as exc:
                 # A concurrent insert or another organization's ID is not visible in the initial lookup.
                 raise ValidationError({'logs': 'Conflicting FTP log ID'}) from exc
-            # auto_now_add would move delayed reports to a different storage day.
-            for log in pending:
-                log.date_start = dates[log.pk]
-            FTPLog.objects.bulk_update(pending, ['date_start'])
             for log in pending:
                 post_save.send(sender=FTPLog, instance=log, created=True)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def get_queryset(self) -> models.QuerySet[FTPLog]:
+        queryset = super().get_queryset()
+        if self.action == 'upload':
+            # Serialize retries for the same log, including a lost upload response.
+            return queryset.select_for_update()
+        return queryset
 
     def get_storage(self):
         return FTPFileStorageHandler(self.get_object())
@@ -263,22 +264,26 @@ class FTPLogViewSet(ReportExportMixin, OrgModelViewSet):
     @action(methods=[POST], detail=True, permission_classes=[IsServiceAccount, ],
             throttle_classes=[FileTransferThrottle],
             serializer_class=FileSerializer)
-    def upload(self, request, *args, **kwargs):
-        ftp_log = self.get_object()
+    @transaction.atomic(savepoint=False)
+    def upload(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.data)
-        if serializer.is_valid():
+        if not serializer.is_valid():
+            msg = 'Upload data invalid: {}'.format(serializer.errors)
+            logger.error(msg)
+            return Response({'msg': serializer.errors}, status=401)
+
+        ftp_log = self.get_object()
+        name = ftp_log.filepath
+        if not ftp_log.has_file:
             file = serializer.validated_data['file']
             name, err = ftp_log.save_file_to_storage(file)
             if not name:
                 msg = "Failed save file `{}`: {}".format(ftp_log.id, err)
                 logger.error(msg)
                 return Response({'msg': str(err)}, status=400)
-            url = default_storage.url(name)
-            return Response({'url': url}, status=201)
-        else:
-            msg = 'Upload data invalid: {}'.format(serializer.errors)
-            logger.error(msg)
-            return Response({'msg': serializer.errors}, status=401)
+            ftp_log.has_file = True
+            ftp_log.save(update_fields=['has_file'])
+        return Response({'url': default_storage.url(name), 'has_file': True}, status=201)
 
 
 class UserLoginCommonMixin(ReportExportMixin):
