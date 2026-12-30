@@ -137,6 +137,7 @@ def init_oauth2_provider():
         logging.error("Initialize OAuth2 Provider err: {}".format(e))
 
 def upgrade_db():
+    check_database_connection()
     collect_static()
     perform_db_migrate()
 
@@ -157,7 +158,7 @@ def start_services():
     elif action in ('start', 'restart') and {'all', 'task'} & set(services):
         # call_command skips system checks by default. Validate the task
         # services once, before a restart can stop the existing processes.
-        management.call_command('check')
+        management.call_command('check', '--database', 'default')
 
     start_args = []
     if args.daemon:
