@@ -6,6 +6,7 @@ import time
 from collections import defaultdict, deque
 from collections.abc import Iterator, Sequence
 from copy import deepcopy
+from itertools import batched
 from string import hexdigits
 from typing import Any, Literal
 from uuid import UUID
@@ -13,7 +14,7 @@ from uuid import UUID
 from django.conf import settings
 from django.core.cache import cache
 from django.utils.translation import gettext_lazy as _
-from ldap3 import BASE, SIMPLE, Connection, Entry, Server, Tls
+from ldap3 import BASE, NO_ATTRIBUTES, SIMPLE, Connection, Entry, Server, Tls
 from ldap3.core.exceptions import (
     LDAPAttributeError,
     LDAPBindError,
@@ -294,9 +295,17 @@ class LDAPServerUtil(object):
             search_filter = '(&{}{})'.format(search_filter, search_filter_extra)
         return search_filter
 
+    @property
+    def expand_nested_groups(self) -> bool:
+        key = f'AUTH_{self.config.category.upper()}_EXPAND_NESTED_GROUPS'
+        mapping = (self.config.attr_map or {}).get('groups')
+        return getattr(settings, key, False) and is_memberof_groups_mapping(mapping)
+
     def search_user_entries_ou(self, search_ou: str, paged_cookie: bytes | None = None) -> None:
         search_filter = self.get_search_filter()
         attributes = list(self.iter_ldap_search_attributes())
+        if self.expand_nested_groups and 'objectClass' not in attributes:
+            attributes.append('objectClass')
         self.connection.search(
             search_base=search_ou, search_filter=search_filter,
             attributes=attributes, paged_size=self._paged_size,
@@ -349,13 +358,34 @@ class LDAPServerUtil(object):
             raise LDAPUserGroupMappingError(_('Invalid LDAP group membership'))
         return values
 
-    def _expand_nested_groups(self, users: list[dict], deadline: float) -> None:
+    def _check_empty_memberships(self, dns: list[str], deadline: float) -> None:
+        # AD also omits memberOf when access is denied. Check the other side of the membership.
+        domains: dict[str, list[str]] = defaultdict(list)
+        for dn in dns:
+            domain = ','.join(f'{k}={v}' for k, v, _ in parse_dn(dn) if k.lower() == 'dc')
+            if domain:
+                domains[domain].append(dn)
+        for domain, members in domains.items():
+            for batch in batched(members, 100):
+                if time.monotonic() >= deadline:
+                    raise LDAPSocketReceiveError('LDAP group search timed out')
+                filters = ''.join(f'(member={escape_filter_chars(dn)})' for dn in batch)
+                conn = self.connection
+                conn.search(search_base=domain, search_filter=f'(&(objectClass=group)(|{filters}))',
+                            attributes=[NO_ATTRIBUTES], size_limit=1)
+                if conn.result['result'] != 0 or conn.entries:
+                    raise LDAPUserGroupMappingError(_('Failed to read LDAP parent groups'))
+
+    def _expand_nested_groups(self, users: list[dict], entries: list[Entry], deadline: float) -> None:
         # Cache only direct edges for this search. A per-user visited set handles
         # cycles and shared ancestors without leaking memberships across users.
         parents: dict[str, list[str]] = {}
-        for user in users:
+        empty_memberships: list[str] = []
+        for user, user_entry in zip(users, entries, strict=True):
             groups = user.get('groups')
             if not groups:
+                if any(c.lower() == 'user' for c in user_entry.objectClass.values):
+                    empty_memberships.append(user_entry.entry_dn)
                 continue
             seen: dict[str, None] = {}
             pending = deque(groups)
@@ -369,12 +399,19 @@ class LDAPServerUtil(object):
                         raise LDAPSocketReceiveError('LDAP group search timed out')
                     conn = self.connection
                     conn.search(search_base=dn, search_scope=BASE, search_filter='(objectClass=*)',
-                                attributes=['memberOf'])
+                                attributes=['objectClass', 'memberOf'])
                     if conn.result['result'] != 0 or len(conn.entries) != 1:
                         raise LDAPUserGroupMappingError(_('Failed to read LDAP parent groups'))
-                    parents[dn] = self._member_of(conn.entries[0])
+                    entry = conn.entries[0]
+                    classes = entry.objectClass.values
+                    if not classes:
+                        raise LDAPUserGroupMappingError(_('Failed to read LDAP parent groups'))
+                    parents[dn] = self._member_of(entry)
+                    if not parents[dn] and any(c.lower() == 'group' for c in classes):
+                        empty_memberships.append(dn)
                 pending.extend(parents[dn])
             user['groups'] = list(seen)
+        self._check_empty_memberships(empty_memberships, deadline)
 
     def user_entry_to_dict(self, entry: Entry) -> dict:
         user = {}
@@ -426,20 +463,23 @@ class LDAPServerUtil(object):
             search_users=search_users, search_value=search_value
         )
         users = self.user_entries_to_dict(user_entries)
-        key = f'AUTH_{self.config.category.upper()}_EXPAND_NESTED_GROUPS'
-        mapping = (self.config.attr_map or {}).get('groups')
-        if getattr(settings, key, False) and is_memberof_groups_mapping(mapping):
-            self._expand_nested_groups(users, deadline)
+        if self.expand_nested_groups:
+            self._expand_nested_groups(users, user_entries, deadline)
         return users
 
 
 class LDAPCacheUtil(object):
 
-    def __init__(self, category=User.Source.ldap.value):
+    def __init__(self, category: str = User.Source.ldap.value) -> None:
         self.search_users = None
         self.search_value = None
         self.category = category
-        self.cache_key_users = 'CACHE_KEY_{}_USERS'.format(self.category.upper())
+        key = f'CACHE_KEY_{self.category.upper()}_USERS'
+        # Old previews never expire and may contain incomplete parent groups.
+        nested_key = f'{key}_NESTED'
+        self.cache_keys = [key, nested_key]
+        nested = getattr(settings, f'AUTH_{self.category.upper()}_EXPAND_NESTED_GROUPS', False)
+        self.cache_key_users = nested_key if nested else key
 
     def set_users(self, users):
         logger.info('Set ldap users to cache, count: {}'.format(len(users)))
@@ -451,9 +491,9 @@ class LDAPCacheUtil(object):
         logger.info('Get ldap users from cache, count: {}'.format(count))
         return users
 
-    def delete_users(self):
+    def delete_users(self) -> None:
         logger.info('Delete ldap users from cache')
-        cache.delete(self.cache_key_users)
+        cache.delete_many(self.cache_keys)
 
     def update_after_import(self, users: list[dict], errors: list[dict], *, is_sync_all: bool) -> None:
         # Full imports already have a fresh directory snapshot, including group removals.

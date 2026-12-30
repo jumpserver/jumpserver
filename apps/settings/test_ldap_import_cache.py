@@ -34,6 +34,17 @@ class LDAPImportCacheTests(TestCase):
         ok, message = self.socket.run_import_user({'username_list': list(names)})
         self.assertTrue(ok, message)
 
+    def test_selected_import_requires_checked_nested_group_preview(self) -> None:
+        self.cache.set_users([{**self.alice, 'groups': []}])
+        with self.settings(AUTH_LDAP_EXPAND_NESTED_GROUPS=True):
+            ok, _ = self.socket.run_import_user({'username_list': ['alice']})
+            self.assertFalse(ok)
+            self.assertFalse(User.objects.filter(username='alice').exists())
+            LDAPCacheUtil().set_users([{**self.alice, 'groups': [self.group]}])
+            self.import_users('alice')
+        self.assertTrue(User.objects.get(username='alice').groups.filter(name='AD Ops').exists())
+        self.search.assert_not_called()
+
     def test_full_import_replaces_stale_preview_before_selected_import(self) -> None:
         self.cache.set_users([{**self.alice, 'groups': [self.group]}, {'username': 'removed'}])
         self.search.return_value = [{**self.alice, 'groups': []}]
