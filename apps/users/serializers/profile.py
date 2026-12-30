@@ -225,6 +225,19 @@ class UserPermsSerializer(serializers.Serializer):
     audit_orgs = UserOrgSerializer(many=True, read_only=True)
     workbench_orgs = UserOrgSerializer(many=True, read_only=True)
     perms = serializers.ListField(label=_("Perms"), read_only=True)
+    search_resources = serializers.SerializerMethodField()
+
+    @staticmethod
+    def get_search_resources(obj: User) -> dict[str, dict[str, str]]:
+        """Expose allowed resource types and operators alongside the current permissions."""
+        from jumpserver.search import SEARCH_RESOURCES
+
+        perms = set(obj.perms)
+        return {
+            resource.model.__name__: resource.operators()
+            for definition in SEARCH_RESOURCES
+            if (resource := definition.for_user(obj, permissions=perms)) is not None
+        }
 
     def create(self, validated_data):
         pass

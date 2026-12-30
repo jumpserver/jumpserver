@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 #
+from uuid import UUID
+
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
@@ -10,6 +12,7 @@ from accounts.models import (
     RiskChoice,
     CheckAccountEngine,
 )
+from accounts.risk_batch import BATCH_ACTIONS
 from accounts.risk_handlers import TYPE_CHOICES
 from assets.models import Asset
 from common.const import ConfirmOrIgnore
@@ -26,6 +29,9 @@ __all__ = [
     "CheckAccountEngineSerializer",
     "AssetRiskSerializer",
     "HandleRiskSerializer",
+    "BatchRiskPlanSerializer",
+    "BatchRiskActionSerializer",
+    "BatchRiskHandleSerializer",
 ]
 
 
@@ -82,6 +88,25 @@ class HandleRiskSerializer(serializers.Serializer):
     asset = serializers.PrimaryKeyRelatedField(queryset=Asset.objects)
     action = serializers.ChoiceField(choices=TYPE_CHOICES)
     risk = serializers.ChoiceField(choices=RiskChoice.choices, allow_null=True, allow_blank=True)
+
+
+class BatchRiskPlanSerializer(serializers.Serializer):
+    ids = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=500)
+
+    def validate_ids(self, ids: list[UUID]) -> list[UUID]:
+        if len(set(ids)) != len(ids):
+            raise serializers.ValidationError(_("Duplicate risk IDs are not allowed."))
+        return ids
+
+
+class BatchRiskActionSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    actions = serializers.ListField(child=serializers.ChoiceField(choices=BATCH_ACTIONS))
+
+
+class BatchRiskHandleSerializer(BatchRiskPlanSerializer):
+    action = serializers.ChoiceField(choices=BATCH_ACTIONS)
+    comment = serializers.CharField(required=False, allow_blank=True, max_length=1024, trim_whitespace=False)
 
 
 class CheckAccountAutomationSerializer(BaseAutomationSerializer):

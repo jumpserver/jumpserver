@@ -8,7 +8,7 @@ import re
 from functools import reduce
 from operator import and_, or_
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Literal
 from django.utils import timezone
 
@@ -25,6 +25,7 @@ from django.http import QueryDict
 from django.utils.translation import gettext, gettext_lazy as _
 from django_filters import rest_framework as drf_filters
 from rest_framework import filters
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.fields import DateTimeField
 from rest_framework.serializers import ValidationError
 from rest_framework.filters import OrderingFilter
@@ -90,6 +91,8 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
     def filter_queryset(
         self, request: "Request", queryset: models.QuerySet, view: "APIView",
     ) -> models.QuerySet:
+        if "global_search" in request.query_params:
+            queryset = self.filter_global_search(request, queryset, view)
         queryset = super().filter_queryset(request, queryset, view)
         queryset = self.filter_primary_key(request, queryset)
         if request.method == "GET":
@@ -100,6 +103,61 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
         if self.or_param in request.query_params:
             queryset = self.filter_or_groups(request, queryset, view)
         return queryset
+
+    def filter_global_search(
+        self, request: "Request", queryset: models.QuerySet, view: "APIView",
+    ) -> models.QuerySet:
+        """Keep the linked search separate from the list's own keyword grammar."""
+        from jumpserver.search import SEARCH_RESOURCES
+        from perms.api.user_permission.assets import (
+            UserAllPermedAssetsApi, UserDirectPermedAssetsApi, UserFavoriteAssetsApi, UserPermedNodeAssetsApi,
+        )
+        from users.models import User
+
+        invalid = ValidationError({"global_search": _("Invalid value.")})
+        values = request.query_params.getlist("global_search")
+        if request.method != "GET" or len(values) != 1:
+            raise invalid
+        model = getattr(queryset, "model", None)
+        definition = next((item for item in SEARCH_RESOURCES if item.model is model), None)
+        # The workbench changes list endpoints when switching branches or favorites.
+        # Only the main list also serves the filtered sidebar's tree_view.
+        workbench = (
+            type(view) in (
+                UserAllPermedAssetsApi, UserDirectPermedAssetsApi, UserFavoriteAssetsApi, UserPermedNodeAssetsApi,
+            )
+            and getattr(view, "kwargs", {}).get("user") in ("self", "my")
+            and ("tree_view" not in request.query_params or type(view) is UserAllPermedAssetsApi)
+        )
+        if not definition:
+            raise invalid
+        if not workbench and (getattr(view, "action", None) != "list" or not definition.is_list_view(view)):
+            raise invalid
+        if not isinstance(request.user, User):
+            raise PermissionDenied
+        resource = definition.for_user(request.user, target="workbench" if workbench else "management")
+        if resource is None:
+            raise PermissionDenied
+        try:
+            payload = json.loads(values[0])
+            if not isinstance(payload, dict) or payload.keys() - {"model", "q", "filters"}:
+                raise invalid
+            if payload.get("model") != resource.model.__name__:
+                raise invalid
+            keyword = payload.get("q", "")
+            filters = payload.get("filters", [])
+            if not isinstance(keyword, str) or not isinstance(filters, list):
+                raise invalid
+            if not (keyword.strip() or filters) or len(filters) > resource.filter_limit:
+                raise invalid
+            for text in (keyword, *filters):
+                if not isinstance(text, str) or "\x00" in text:
+                    raise invalid
+                # Escaped lone surrogates are valid JSON but invalid database parameters.
+                text.encode()
+            return resource.filter_queryset(queryset, keyword.strip(), filters)
+        except (ValueError, RecursionError):
+            raise invalid from None
 
     def filter_repeated_fields(
         self, request: "Request", queryset: models.QuerySet, view: "APIView",
@@ -172,6 +230,20 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
                     value.encode()
                 except UnicodeEncodeError:
                     raise invalid from None
+                if param == "search":
+                    search = SearchFilter()
+                    search_fields = search.get_search_fields(view, request)
+                    if not search_fields or not SimpleMetadataWithFilters.supports_or(view, keyword=True):
+                        raise invalid
+                    batches = search.split_default_search_batches(value)
+                    remaining -= sum(len(batch) for batch in batches)
+                    if not batches or remaining < 0:
+                        raise invalid
+                    # Scope every keyword to the same queryset as field filters.
+                    # The PK subquery already handles duplicates from related fields.
+                    branch = search.filter_search_batches(queryset, search_fields, batches)
+                    alternatives.append(Q(pk__in=branch.values("pk")))
+                    continue
                 name, lookup = (param, "exact") if param in fields else self.split_lookup_param(param)
                 field = fields.get(name)
                 if not field or not field.get("allow_or"):
@@ -696,47 +768,14 @@ class SearchFilter(SearchFilterBase):
                 batches.append(alternatives)
         return batches
 
-    def filter_queryset(self, request, queryset, view):
-        search_fields = self.get_search_fields(view, request)
-        search_condition_groups = self.get_search_condition_groups(request)
-
-        if not search_fields or not search_condition_groups:
-            return queryset
-
+    def filter_search_batches(
+        self, queryset: models.QuerySet, search_fields: Iterable[str], batches: list[list[list[str]]],
+    ) -> models.QuerySet:
         orm_lookups = [
             self.construct_search(str(search_field), queryset)
             for search_field in search_fields
         ]
-
-        for (
-            raw_params, match_all, is_default_search
-        ) in search_condition_groups:
-            if is_default_search:
-                search_batches = self.split_default_search_batches(raw_params)
-                for alternatives in search_batches:
-                    alternative_conditions = []
-                    for terms in alternatives:
-                        term_conditions = []
-                        for term in terms:
-                            queries = [
-                                Q(**{orm_lookup: term})
-                                for orm_lookup in orm_lookups
-                            ]
-                            term_conditions.append(reduce(or_, queries))
-                        alternative_conditions.append(
-                            reduce(and_, term_conditions)
-                        )
-                    queryset = queryset.filter(
-                        reduce(or_, alternative_conditions)
-                    )
-                continue
-
-            if match_all:
-                raw_params = raw_params.replace(',', ' ')
-            search_groups = self.split_search_groups(raw_params)
-            if not search_groups:
-                continue
-
+        for search_groups in batches:
             group_conditions = []
             for terms in search_groups:
                 term_conditions = []
@@ -749,6 +788,27 @@ class SearchFilter(SearchFilterBase):
                 group_conditions.append(reduce(and_, term_conditions))
 
             queryset = queryset.filter(reduce(or_, group_conditions))
+        return queryset
+
+    def filter_queryset(
+        self, request: "Request", queryset: models.QuerySet, view: "APIView",
+    ) -> models.QuerySet:
+        search_fields = self.get_search_fields(view, request)
+        search_condition_groups = self.get_search_condition_groups(request)
+        if not search_fields or not search_condition_groups:
+            return queryset
+
+        batches = []
+        for raw_params, match_all, is_default_search in search_condition_groups:
+            if is_default_search:
+                batches.extend(self.split_default_search_batches(raw_params))
+                continue
+            if match_all:
+                raw_params = raw_params.replace(',', ' ')
+            groups = self.split_search_groups(raw_params)
+            if groups:
+                batches.append(groups)
+        queryset = self.filter_search_batches(queryset, search_fields, batches)
 
         if self.must_call_distinct(queryset, search_fields):
             queryset = queryset.filter(pk=models.OuterRef('pk'))
