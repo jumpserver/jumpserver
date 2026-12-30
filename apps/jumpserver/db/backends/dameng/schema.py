@@ -111,6 +111,33 @@ class DatabaseSchemaEditor(DamengSchemaEditor):
         for constraint in model._meta.total_unique_constraints:
             yield [model._meta.get_field(n) for n in constraint.fields], constraint.name
 
+    def _find_unique_index_name(self, model, fields):
+        # DM8 keeps an index's old name when its table is renamed. Resolve the
+        # physical object from the owner-local catalog before issuing DROP.
+        table = model._meta.db_table.upper()
+        wanted = [field.column.upper() for field in fields]
+        try:
+            with self.connection.cursor() as cursor:
+                cursor.execute(
+                    'SELECT INDEX_NAME FROM USER_INDEXES WHERE TABLE_NAME = %s',
+                    [table],
+                )
+                indexes = [row[0] for row in cursor.fetchall()]
+                for index_name in indexes:
+                    cursor.execute(
+                        'SELECT COLUMN_POSITION, COLUMN_NAME FROM USER_IND_COLUMNS '
+                        'WHERE TABLE_NAME = %s AND INDEX_NAME = %s '
+                        'ORDER BY COLUMN_POSITION', [table, index_name],
+                    )
+                    columns = [row[1].upper() for row in cursor.fetchall() if row[0] > 0]
+                    if columns == wanted:
+                        return index_name
+        except Exception:
+            # Catalog compatibility is best effort; the deterministic Django
+            # name remains the fallback for drivers without these views.
+            return None
+        return None
+
     def _drop_or_cancel_unique(self, model, fields, name):
         # CreateModel defers unique_together as a Django Statement, whereas
         # our function indexes are strings. Match the entire rendered DDL so
@@ -120,8 +147,9 @@ class DatabaseSchemaEditor(DamengSchemaEditor):
             if str(pending) == expected:
                 del self.deferred_sql[i]
                 return
+        physical_name = self._find_unique_index_name(model, fields)
         drop = self._delete_index_sql if self._uses_function_index(fields) else self._delete_unique_sql
-        self.execute(drop(model, name or self._unique_name(model, fields)))
+        self.execute(drop(model, physical_name or name or self._unique_name(model, fields)))
 
     def _delete_composed_index(self, model, fields, constraint_kwargs, sql):
         # The extra CASE key prevents Django's exact column-list lookup.
