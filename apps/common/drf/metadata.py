@@ -611,7 +611,7 @@ class SimpleMetadataWithFilters(SimpleMetadata):
             for field in getattr(filterset, "base_filters", {}).values()
             if getattr(field, "_label", None)
         }
-        labels.update(getattr(view, "filter_labels", {}))
+        filter_labels = getattr(view, "filter_labels", {})
         fields = []
         for raw_field_name in cls.get_search_fields(view):
             if not isinstance(raw_field_name, str) or not raw_field_name:
@@ -631,7 +631,7 @@ class SimpleMetadataWithFilters(SimpleMetadata):
                 )
             fields.append({
                 "name": field_name,
-                "label": force_str(label),
+                "label": force_str(filter_labels.get(field_name) or label),
                 "lookup": lookup_prefixes.get(prefix, "icontains"),
             })
 
