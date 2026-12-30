@@ -11,6 +11,8 @@ on:
       - 'apps/ops/migrations/0012_chen_favorite.py'
       - 'pyproject.toml'
       - 'uv.lock'
+      - 'jms'
+      - 'Dockerfile-ee'
       - '.github/workflows/check-dameng.yml'
 
 permissions:
