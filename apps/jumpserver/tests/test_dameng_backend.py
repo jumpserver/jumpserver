@@ -162,7 +162,7 @@ class DamengBackendTests(TestCase):
 
         for nullable in (False, True):
             migration = migrations.Migration('create_and_alter', 'probe')
-            migration.operations = [
+            migration.operations.extend([
                 migrations.CreateModel('Demo', [
                     ('id', models.IntegerField(primary_key=True)),
                     ('a', models.IntegerField()),
@@ -170,7 +170,7 @@ class DamengBackendTests(TestCase):
                     ('c', models.IntegerField()),
                 ], options={'unique_together': {('a', 'b'), ('a', 'c')}}),
                 migrations.AlterField('Demo', 'b', models.IntegerField(null=not nullable)),
-            ]
+            ])
             with self.subTest(nullable=nullable), self.wrapper().schema_editor(
                 collect_sql=True, atomic=False
             ) as editor:
