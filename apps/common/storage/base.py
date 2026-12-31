@@ -48,19 +48,31 @@ def get_object_storages(preferred=None):
     return ObjectStorages(configs, preferred)
 
 
-def _install_download(temporary: str, target: str, session_id: str, revision: str | None) -> bool:
+class ReplayManifestCached(FileExistsError):
+    """A concurrent request has already selected the manifest and its store."""
+
+
+def _install_download(
+        temporary: str, target: str, session_id: str, revision: str | None, should_replace: Callable[[], bool] | None,
+) -> bool:
     if revision is None:
         os.replace(temporary, target)
         return True
     with Session.replay_metadata_lock(session_id):
         if revision != Session.replay_metadata_revision(session_id):
             return False
-        os.replace(temporary, target)
+        # Parallel cache misses can download different versions from different
+        # stores. Only the winner may use its backend as the signature source.
+        if target.endswith('.replay.json') and os.path.exists(target):
+            raise ReplayManifestCached(target)
+        if should_replace is None or should_replace():
+            os.replace(temporary, target)
         return True
 
 
 def download_to_file(
         storage: ObjectStorage, remote_path: str, target_path: str, validator: Callable[[str], object] | None = None,
+        *, should_replace: Callable[[], bool] | None = None,
 ) -> tuple[bool, Exception | str | None]:
     """
     先下载到同目录的临时文件, 成功后再改名为目标文件 (改名是原子操作)。
@@ -74,7 +86,7 @@ def download_to_file(
     os.remove(tmp_path)
     name = os.path.basename(target_path)
     session_id = name.partition('.replay.')[0]
-    guarded = settings.SERVER_REPLAY_STORAGE and Session.is_replay_metadata(session_id, name)
+    guarded = Session.is_replay_metadata(session_id, name)
     try:
         # Keep network I/O outside the lock. If a publication completed while
         # we were fetching, discard its predecessor and fetch the current file.
@@ -85,7 +97,7 @@ def download_to_file(
                 return ok, err
             if validator is not None:
                 validator(tmp_path)
-            if _install_download(tmp_path, target_path, session_id, revision):
+            if _install_download(tmp_path, target_path, session_id, revision, should_replace):
                 return ok, err
             os.remove(tmp_path)
         raise OSError('Recording metadata changed during download')
@@ -186,6 +198,8 @@ class BaseStorageHandler(object):
             # 直接从找到文件的存储下载, 不再重新探测所有存储; 下载出错时继续查其他存储
             try:
                 ok, err = download_to_file(storage, remote_path, target_path)
+            except ReplayManifestCached:
+                return self.find_local()
             except Exception as e:
                 ok, err = False, e
             if ok:

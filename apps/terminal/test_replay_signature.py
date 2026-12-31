@@ -782,7 +782,7 @@ class ReplaySignatureTests(TestCase):
     def test_publication_between_manifest_and_signature_reads_is_retryable(self) -> None:
         self.sign(self.key)
 
-        def publish(path: str, original: bytes) -> bytes:
+        def publish(path: str, original: bytes, before: os.stat_result) -> bytes:
             self.meta.write_bytes(self.meta.read_bytes() + b' ')
             self.sign(self.key)
             return self.sig.read_bytes()
@@ -792,6 +792,42 @@ class ReplaySignatureTests(TestCase):
             with self.assertRaises(OSError):
                 self.storage.prepare_offline_tar_file()
         self.assertEqual(self.status(), 'verified')
+
+    def test_remote_signature_cannot_replace_a_concurrent_local_upload(self) -> None:
+        self.sign(self.key)
+        old = {f: f.read_bytes() for f in (self.meta, self.sig)}
+        self.meta.write_bytes(old[self.meta] + b' ')
+        self.sign(self.key)
+        new = {f: f.read_bytes() for f in (self.meta, self.sig)}
+        backend = Mock()
+
+        def download(name: str, target: str) -> tuple[bool, None]:
+            Path(target).write_bytes(old[self.sig])
+            for file in upload:
+                _, err = self.session.save_replay_to_storage_with_version(SimpleUploadedFile(file.name, new[file]), 5)
+                self.assertIsNone(err)
+            return True, None
+
+        backend.download.side_effect = download
+        for upload in ((self.sig,), (self.meta,), (self.sig, self.meta)):
+            self.sig.unlink()
+            self.meta.write_bytes(old[self.meta])
+            self.storage = SessionPartReplayStorageHandler(self.session, backend)
+            self.status()
+            for file in upload:
+                self.assertEqual(file.read_bytes(), new[file])
+            if self.sig not in upload:
+                self.assertFalse(self.sig.exists())
+            for file in new.keys() - set(upload):
+                self.session.save_replay_to_storage_with_version(SimpleUploadedFile(file.name, new[file]), 5)
+            self.storage = SessionPartReplayStorageHandler(self.session)
+            self.assertEqual(self.status(), 'verified')
+        # A request that selected the backend before the local replacement
+        # may only start looking up its signature after both uploads completed.
+        self.recording_backend(backend)[self.sig.name] = old[self.sig]
+        self.storage = SessionPartReplayStorageHandler(self.session, backend)
+        self.assertEqual(self.status(), 'verified')
+        self.assertEqual(self.sig.read_bytes(), new[self.sig])
 
     def test_invalid_download_does_not_replace_cached_signature(self) -> None:
         self.sign(self.key)
@@ -864,6 +900,12 @@ class ReplaySignatureTests(TestCase):
         for file in metadata:
             file.unlink()
 
+        # All three callers miss the cache. The fallback manifest finishes
+        # first while the other two requests still have primary downloads in flight.
+        concurrent = ReplayStorageHandler(self.session)
+        parts = SessionPartReplayStorageHandler(self.session)
+        self.assertIsNone(concurrent.find_local()[0])
+        self.assertIsNone(parts.find_local_part_file_path(self.meta.name)[0])
         with patch.object(primary, 'download', return_value=(False, 'offline')):
             handler = ReplayStorageHandler(self.session)
             path, _ = handler.get_file_path_url()
@@ -872,6 +914,11 @@ class ReplaySignatureTests(TestCase):
             with patch.object(fallback, 'download', return_value=(False, 'offline')):
                 self.assertEqual(self.status(), 'error')
         self.assertFalse(self.sig.exists())
+        self.assertEqual(concurrent.download()[0], self.path)
+        self.assertEqual(parts.download_part_file(self.meta.name)[0], self.path)
+        self.assertIsNone(concurrent.manifest_storage)
+        self.assertIsNone(parts.manifest_storage)
+        self.assertEqual(self.meta.read_bytes(), second[self.meta.name])
         for _ in range(2):
             self.storage = SessionPartReplayStorageHandler(self.session)
             self.assertEqual(self.status(), 'verified')
@@ -881,6 +928,14 @@ class ReplaySignatureTests(TestCase):
                 member = archive.extractfile(name)
                 assert member is not None
                 self.assertEqual(member.read(), content)
+        # Evict only the fallback manifest. Re-selecting the primary must
+        # also replace the remaining fallback signature.
+        self.meta.unlink()
+        handler = ReplayStorageHandler(self.session)
+        self.assertEqual(handler.get_file_path_url()[0], self.path)
+        self.storage = SessionPartReplayStorageHandler(self.session, handler.manifest_storage)
+        self.assertEqual(self.status(), 'verified')
+        self.assertEqual(self.sig.read_bytes(), first[self.sig.name])
 
     def test_signature_binds_the_session_across_recorders(self) -> None:
         for source in (str(self.session.terminal_id), str(uuid.uuid4()), '', None):
