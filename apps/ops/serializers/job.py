@@ -750,7 +750,7 @@ class JobTemplateSerializer(
         model = JobTemplate
         read_only_fields = [
             "id", "is_favorite", "last_used", "last_status", "last_normal_status", "last_check_status",
-            "date_last_run", "date_created", "periodic_display", "next_run",
+            "date_last_run", "date_created", "periodic_display", "next_run", "schedule_timezone",
             "date_updated", "average_time_cost", "created_by", "material", "schedule_paused_reason",
             "latest_revision", "has_unpublished_changes", "draft_schedule", "schedule_hash", "code_source",
         ]

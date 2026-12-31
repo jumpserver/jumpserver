@@ -68,6 +68,7 @@ def schedule_hash(job: JobTemplate) -> str:
     return content_hash({
         'job': job.pk, 'enabled': job.is_periodic, 'paused': job.schedule_paused_reason,
         'cron': job.crontab, 'interval': job.interval, 'run_as': job.run_as,
+        'timezone': job.schedule_timezone,
         'owner': job.owner_id or job.creator_id, 'floating': floating,
         'content': {k: v for k, v in content.items() if k not in ('name', 'comment', 'schedule')},
     })

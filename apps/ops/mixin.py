@@ -128,7 +128,10 @@ class PeriodTaskModelMixin(models.Model):
             if self.crontab:
                 minute, hour, day, month, week = self.crontab.split()
                 schedule = crontab(minute, hour, week, day, month, nowfun=lambda: after)
-                return after.astimezone(UTC) + schedule.remaining_estimate(after)
+                # Apply the wall-clock rule in the supplied zone before converting to UTC.
+                # Celery's remaining_estimate otherwise falls back to the server zone with UTC disabled.
+                _, delta, _ = schedule.remaining_delta(after)
+                return (after + delta).astimezone(UTC)
             if self.interval:
                 return after.astimezone(UTC) + timedelta(seconds=self.interval * self.interval_ratio[0])
             return None

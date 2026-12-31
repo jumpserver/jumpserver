@@ -309,6 +309,7 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     schedule_paused_reason = models.CharField(
         max_length=512, default='', blank=True, verbose_name=_('Schedule paused reason'),
     )
+    schedule_timezone = models.CharField(max_length=64, null=True, editable=False)
     # Retain pending plans from earlier builds until the user saves the schedule.
     draft_schedule = models.JSONField(null=True, editable=False)
     # Default Ansible run options (see ops.run_options); runs may override them.
@@ -359,9 +360,22 @@ class JobTemplate(WorkspaceResource, JMSOrgBaseModel, PeriodTaskModelMixin):
     def save(self, *args: Any, **kwargs: Any) -> None:
         if getattr(self, '_revision_view', False):
             raise RuntimeError('A job template built from a revision cannot be saved')
+        fields = kwargs.get('update_fields')
+        if fields is None or 'crontab' in fields:
+            # A Cron plan keeps its creation timezone until it is removed or replaced by an interval.
+            if not self.crontab:
+                self.schedule_timezone = None
+            elif not self.schedule_timezone:
+                self.schedule_timezone = timezone.get_current_timezone_name()
+            if fields is not None:
+                kwargs['update_fields'] = [*fields, 'schedule_timezone']
         # Only schedule changes should move the Beat cursor.
-        kwargs['sync_schedule'] = not self.is_revisioned or 'is_periodic' in (kwargs.get('update_fields') or ())
+        kwargs['sync_schedule'] = not self.is_revisioned or 'is_periodic' in (fields or ())
         super().save(*args, **kwargs)
+
+    def set_period_schedule(self) -> None:
+        with timezone.override(self.schedule_timezone or timezone.get_current_timezone()):
+            super().set_period_schedule()
 
     @property
     def published_schedule(self) -> dict:

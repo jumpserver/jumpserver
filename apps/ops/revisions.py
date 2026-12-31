@@ -303,6 +303,7 @@ def job_edit_hash(job: JobTemplate) -> str:
     variables = variables_of(job)
     digest = content_hash({
         'id': job.pk, 'latest': job.latest_revision_id, 'schedule': job.published_schedule,
+        'timezone': job.schedule_timezone,
         'legacy_plan': job.draft_schedule, 'active': job.is_periodic,
         'owner': job.owner_id, 'run_as': job.run_as, 'draft': job_template_content(job, variables),
         'secrets': {str(v.pk): v.secret_default for v in variables if v.is_secret},

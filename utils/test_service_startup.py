@@ -84,7 +84,10 @@ class StandaloneBeatTests(TestCase):
         lease = self.beat.BeatLease(lock, on_lost=self.beat.stop_on_lease_loss)
         publisher = Mock()
         base = type('Scheduler', (), {'sync': Mock()})
-        with patch.dict(sys.modules, {'django_celery_beat.schedulers': SimpleNamespace(DatabaseScheduler=base)}):
+        with patch.dict(sys.modules, {
+            'django_celery_beat.schedulers': SimpleNamespace(DatabaseScheduler=base, ModelEntry=object),
+            'django_celery_beat.models': SimpleNamespace(PeriodicTask=object),
+        }):
             scheduler = self.beat.publishing_scheduler(lease, publisher)()
         with patch.object(self.beat.select, "select", return_value=([], [], [])), self.assertRaises(self.beat.BeatLeaseLost):
             scheduler.reserve(Mock())

@@ -7,6 +7,7 @@ import uuid
 from collections import Counter
 from functools import partial
 from typing import Any, cast
+from zoneinfo import ZoneInfo
 
 from celery.result import AsyncResult
 from django.conf import settings
@@ -448,29 +449,34 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
     @extend_schema(request=JobSchedulePreviewSerializer, responses=JobSchedulePreviewResultSerializer)
     @action(methods=[POST], detail=False, url_path='preview-schedule')
     def preview_schedule(self, request: Request) -> Response:
-        """Estimate the next run in the request timezone without saving or scheduling a job."""
+        """Use the saved Cron timezone, or the request timezone for a new plan."""
         check_workspace_perm(get_request_workspace(request), cast(User, request.user), WorkspaceAction.edit)
         serializer = JobSchedulePreviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         now = timezone.localtime()
         after = now
+        zone = timezone.get_current_timezone_name()
         if data.get('job'):
             job = get_object_or_404(self.get_queryset(), pk=data['job'])
             self.check_object_permissions(request, job)
+            if data.get('crontab') and job.schedule_timezone:
+                zone = job.schedule_timezone
             # Beat keeps its cursor when an active interval is saved without changing it.
             if job.is_periodic and not job.crontab and job.interval == data.get('interval'):
                 task = job.schedule
                 if task and task.enabled and task.last_run_at:
                     after = task.last_run_at
         preview = JobTemplate(is_periodic=True, crontab=data.get('crontab', ''), interval=data.get('interval'))
+        if preview.crontab:
+            after = now.astimezone(ZoneInfo(zone))
         try:
             due = preview.get_next_run_time(after=after)
         except (ValueError, RuntimeError, OverflowError) as exc:
             raise ValidationError({'crontab': _('* Please enter a valid crontab expression')}) from exc
         if due is None:
             raise ValidationError(_('Require interval or crontab setting'))
-        return Response({'next_run': max(due, now).isoformat(), 'timezone': timezone.get_current_timezone_name()})
+        return Response({'next_run': max(due, now).isoformat(), 'timezone': zone})
 
     def get_schedule_job(self, request: Request) -> JobTemplate:
         job = JobTemplate.objects.select_for_update().get(pk=self.get_object().pk)

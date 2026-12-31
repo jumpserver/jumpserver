@@ -1,4 +1,9 @@
+from datetime import UTC, datetime, time
+
+from django.db import connection
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 
 from ops.job_schedule import schedule_hash
 from ops.models import JobTemplate, Script
@@ -81,6 +86,57 @@ class IndependentScheduleTests(WorkspaceScopeTestCase):
         url = f'{self.jobs}{job.pk}/'
         self.assertIsNone(self.client.get(url + 'revisions/').data[0]['code_version'])
         self.assertFalse(self.client.get(url).data['has_unpublished_changes'])
+
+    def test_cron_keeps_its_timezone_across_pause_preview_resume_and_edit(self) -> None:
+        with timezone.override('Asia/Shanghai'):
+            job = self.make_job(self.bob, self.team, owner=self.bob, is_periodic=True, interval=None,
+                                crontab='17 3 * * *')
+        url = f'{self.jobs}{job.pk}/'
+        self.enterContext(timezone.override('UTC'))
+        original = self.client.get(url, HTTP_X_TZ='UTC').data
+        self.assertEqual(original['schedule_timezone'], 'Asia/Shanghai')
+        paused = self.client.post(url + 'pause-schedule/', {'schedule_hash': original['schedule_hash']}, format='json')
+        self.assertEqual(paused.status_code, 204, paused.data)
+        row = self.scheduled_row()
+        self.assertEqual(row['schedule_timezone'], 'Asia/Shanghai')
+        self.assertIsNone(row['next_run'])
+
+        preview = self.client.post(self.jobs + 'preview-schedule/', {
+            'job': str(job.pk), 'crontab': job.crontab,
+        }, format='json', HTTP_X_TZ='UTC')
+        self.assertEqual(preview.status_code, 200, preview.data)
+        self.assertEqual(preview.data['timezone'], 'Asia/Shanghai')
+        self.assertEqual(datetime.fromisoformat(preview.data['next_run']).astimezone(UTC).time(), time(19, 17))
+        resumed = self.client.post(url + 'resume-schedule/', {'schedule_hash': row['schedule_hash']},
+                                   format='json', HTTP_X_TZ='UTC')
+        self.assertEqual(resumed.status_code, 204, resumed.data)
+        task = job.schedule
+        assert task and task.enabled and task.crontab
+        self.assertEqual(str(task.crontab.timezone), 'Asia/Shanghai')
+        row, = self.client.get(self.jobs, {'scheduled': 'true'}).json()
+        self.assertEqual(row['schedule_hash'], original['schedule_hash'])
+        self.assertEqual(datetime.fromisoformat(row['next_run']).astimezone(UTC).time(), time(19, 17))
+
+        edited = self.client.patch(url, {'crontab': '27 3 * * *', 'schedule_timezone': 'UTC'}, format='json')
+        self.assertEqual(edited.status_code, 200, edited.data)
+        task.refresh_from_db()
+        assert task.crontab
+        self.assertEqual((task.crontab.minute, str(task.crontab.timezone)), ('27', 'Asia/Shanghai'))
+
+    def test_schedule_list_loads_beat_timezones_in_one_query(self) -> None:
+        with timezone.override('UTC'):
+            self.make_job(self.bob, self.team, name='utc', is_periodic=True, interval=None, crontab='17 3 * * *')
+        with timezone.override('Asia/Shanghai'):
+            self.make_job(self.bob, self.team, name='local', is_periodic=True, interval=None, crontab='17 3 * * *')
+            self.make_job(self.bob, self.team, name='hourly', is_periodic=True, interval=1)
+            with CaptureQueriesContext(connection) as queries:
+                rows = self.client.get(self.jobs, {'scheduled': 'true'}).json()
+        self.assertEqual(sum('django_celery_beat_' in query['sql'] for query in queries), 1)
+        self.assertEqual({row['name']: row['schedule_timezone'] for row in rows}, {
+            'utc': 'UTC', 'local': 'Asia/Shanghai', 'hourly': None,
+        })
+        times = {row['name']: datetime.fromisoformat(row['next_run']).astimezone(UTC).time() for row in rows}
+        self.assertEqual((times['utc'], times['local']), (time(3, 17), time(19, 17)))
 
     def test_pause_and_resume_require_the_confirmed_schedule(self) -> None:
         job = self.make_job(self.bob, self.team, owner=self.bob, is_periodic=True, interval=1)
