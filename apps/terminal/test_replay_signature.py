@@ -815,7 +815,8 @@ class ReplaySignatureTests(TestCase):
             self.storage = SessionPartReplayStorageHandler(self.session, backend)
             self.status()
             for file in upload:
-                self.assertEqual(file.read_bytes(), new[file])
+                saved = file.parent / '.pending' / file.name if upload == (self.sig,) else file
+                self.assertEqual(saved.read_bytes(), new[file])
             if self.sig not in upload:
                 self.assertFalse(self.sig.exists())
             for file in new.keys() - set(upload):
@@ -828,6 +829,51 @@ class ReplaySignatureTests(TestCase):
         self.storage = SessionPartReplayStorageHandler(self.session, backend)
         self.assertEqual(self.status(), 'verified')
         self.assertEqual(self.sig.read_bytes(), new[self.sig])
+
+    @override_settings(SERVER_REPLAY_STORAGE=None)
+    def test_local_signature_survives_remote_playback_before_its_manifest(self) -> None:
+        backend = Mock()
+        self.sign(self.key)
+        previous = self.recording_backend(backend)
+        previous.update({file.name: file.read_bytes() for file in (self.meta, self.sig)})
+        self.meta.write_bytes(self.meta.read_bytes() + b' ')
+        self.sign(self.key)
+        incoming = {file.name: file.read_bytes() for file in (self.meta, self.sig)}
+        self.meta.unlink()
+        self.sig.unlink()
+        for first, last in ((self.sig, self.meta), (self.meta, self.sig)):
+            save = self.session.save_replay_to_storage_with_version
+            self.assertIsNone(save(SimpleUploadedFile(first.name, incoming[first.name]), 5)[1])
+            self.assert_verified_export(backend, previous)
+            self.assertIsNone(save(SimpleUploadedFile(last.name, incoming[last.name]), 5)[1])
+            self.assert_verified_export(backend, incoming)
+            self.assertFalse(any((self.meta.parent / '.pending').iterdir()))
+            previous, incoming = incoming, previous
+
+    @override_settings(SERVER_REPLAY_STORAGE=None)
+    def test_failed_local_publication_preserves_both_versions_for_retry(self) -> None:
+        self.sign(self.key)
+        incoming = {f.name: f.read_bytes() for f in (self.meta, self.sig)}
+        self.meta.write_bytes(self.meta.read_bytes() + b' ')
+        self.sign(self.key)
+        previous = {f.name: f.read_bytes() for f in (self.meta, self.sig)}
+        save = self.session.save_replay_to_storage_with_version
+        self.assertIsNone(save(SimpleUploadedFile(self.sig.name, incoming[self.sig.name]), 5)[1])
+        replace = Path.replace
+
+        def fail_manifest(source: Path, target: Path) -> Path:
+            if target == self.meta:
+                raise OSError('temporary rename failure')
+            return replace(source, target)
+
+        with patch.object(Path, 'replace', fail_manifest):
+            _, error = save(SimpleUploadedFile(self.meta.name, incoming[self.meta.name]), 5)
+            self.assertIsInstance(error, OSError)
+        self.assert_verified_export(Mock(), previous)
+        for name, data in incoming.items():
+            self.assertEqual((self.meta.parent / '.pending' / name).read_bytes(), data)
+        self.assertIsNone(save(SimpleUploadedFile(self.meta.name, incoming[self.meta.name]), 5)[1])
+        self.assert_verified_export(Mock(), incoming)
 
     def test_invalid_download_does_not_replace_cached_signature(self) -> None:
         self.sign(self.key)
@@ -930,12 +976,45 @@ class ReplaySignatureTests(TestCase):
                 self.assertEqual(member.read(), content)
         # Evict only the fallback manifest. Re-selecting the primary must
         # also replace the remaining fallback signature.
-        self.meta.unlink()
-        handler = ReplayStorageHandler(self.session)
-        self.assertEqual(handler.get_file_path_url()[0], self.path)
-        self.storage = SessionPartReplayStorageHandler(self.session, handler.manifest_storage)
-        self.assertEqual(self.status(), 'verified')
-        self.assertEqual(self.sig.read_bytes(), first[self.sig.name])
+        for outage in (False, True):
+            self.meta.unlink()
+            self.sig.write_bytes(second[self.sig.name])
+            handler = ReplayStorageHandler(self.session)
+            self.assertEqual(handler.get_file_path_url()[0], self.path)
+            self.storage = SessionPartReplayStorageHandler(self.session, handler.manifest_storage)
+            if outage:
+                with patch.object(primary, 'download', return_value=(False, 'offline')):
+                    self.assertEqual(self.status(), 'error')
+            else:
+                self.assertEqual(self.status(), 'verified')
+            for _ in range(2):
+                self.assert_verified_export(primary, first)
+
+    def test_other_manifest_does_not_break_repeated_unsigned_downloads(self) -> None:
+        primary, other = Mock(), Mock()
+        stores = ObjectStorages({'primary': {}, 'other': {}})
+        self.enterContext(patch.object(stores, '_get_storage', side_effect={'primary': primary, 'other': other}.get))
+        self.enterContext(patch('common.storage.base.get_object_storages', return_value=stores))
+        self.enterContext(patch.object(SessionPartReplayStorageHandler, 'get_storages', return_value=stores))
+        self.sign(self.key)
+        signed = self.recording_backend(other)
+        signed.update({f.name: f.read_bytes() for f in (self.meta, self.sig)})
+        self.manifest.pop('signature_version')
+        legacy = self.recording_backend(primary)
+        legacy[self.meta.name] = json.dumps(self.manifest).encode()
+        for f in (self.meta, self.sig):
+            f.unlink()
+        primary.exists_strict.side_effect = lambda name: os.path.basename(name) in legacy
+        primary.exists.side_effect = primary.exists_strict
+        other.exists_strict.side_effect = lambda name: os.path.basename(name) in signed
+        view = SessionViewSet()
+        self.enterContext(patch.object(view, 'get_object', return_value=self.session))
+        request = APIView().initialize_request(APIRequestFactory().get('/'))
+        for _ in range(2):
+            response = SessionViewSet.download(view, request)
+            self.assertEqual(response.status_code, 200)
+            response.close()
+        self.assertEqual(self.status(), 'unsigned')
 
     def test_signature_binds_the_session_across_recorders(self) -> None:
         for source in (str(self.session.terminal_id), str(uuid.uuid4()), '', None):
@@ -1024,6 +1103,59 @@ class ReplaySignatureTests(TestCase):
         changed = view.do(view.retrieve, view.request, pk=self.session.id).data
         self.assertEqual(changed['part_size'], data['part_size'])
         self.assertEqual(changed['part_sha256'], hashlib.sha256(b'other').hexdigest())
+
+    def poll_manifest(self) -> dict:
+        request = APIView().initialize_request(APIRequestFactory().get(f'/{self.sid}/replay/'))
+        view = SessionReplayViewSet(request=request, action='retrieve')
+        with patch('common.api.patch.Thread') as worker:
+            self.assertEqual(view.do(view.retrieve, request, pk=self.sid).data.get('status'), 'running')
+            worker.assert_called_once()
+        view.do_in_thread(view.retrieve, request, pk=self.sid)
+        poll = SessionReplayViewSet(request=request, action='retrieve')
+        return poll.do(poll.retrieve, request, pk=self.sid).data
+
+    def test_polling_without_metadata_revision_returns_unavailable(self) -> None:
+        request = APIView().initialize_request(APIRequestFactory().get(f'/{self.sid}/replay/'))
+        view = SessionReplayViewSet(request=request, action='retrieve')
+        with patch.object(Session, 'replay_metadata_revision', side_effect=OSError):
+            self.assertEqual(view.do(view.retrieve, request, pk=self.sid).status_code, 503)
+
+    @override_settings(SERVER_REPLAY_STORAGE=None)
+    def test_polling_after_late_signature_and_republication(self) -> None:
+        self.enterContext(patch('terminal.api.session.session.get_object_or_404', return_value=self.session))
+        self.enterContext(patch.object(SessionReplayViewSet, '_record_replay_view'))
+        self.sign(self.key)
+        original = {f: f.read_bytes() for f in (self.meta, self.sig)}
+        self.manifest['user'] = 'replaced'
+        self.meta.write_bytes(json.dumps(self.manifest).encode())
+        self.sign(self.key)
+        replacement = {f: f.read_bytes() for f in (self.sig, self.meta)}
+        for f in original:
+            f.unlink()
+        save = self.session.save_replay_to_storage_with_version
+        for f, status in ((self.meta, 'missing'), (self.sig, 'verified')):
+            self.assertIsNone(save(SimpleUploadedFile(f.name, original[f]), 5)[1])
+            self.assertEqual(self.poll_manifest()['signature']['status'], status)
+        for f, raw in replacement.items():
+            self.assertIsNone(save(SimpleUploadedFile(f.name, raw), 5)[1])
+        self.assertEqual(self.poll_manifest()['manifest']['user'], 'replaced')
+
+        # A queued publication changes the same polling version only when it is visible.
+        backend = Mock()
+        remote = self.recording_backend(backend)
+        backend.exists_strict.side_effect = lambda name: os.path.basename(name) in remote
+        backend.exists.side_effect = backend.exists_strict
+        task = upload_session_replay_file_to_external_storage
+        stores = [('external', backend)]
+        with override_settings(SERVER_REPLAY_STORAGE={'TYPE': 's3'}), \
+                patch('terminal.tasks.server_replay_storage', backend), patch.object(task, 'delay') as queue, \
+                patch('common.storage.base.get_object_storages', return_value=stores):
+            for f, raw in original.items():
+                self.assertIsNone(save(SimpleUploadedFile(f.name, raw), 5)[1])
+            self.assertEqual(self.status(), 'verified')
+            for call in queue.call_args_list:
+                task.run(*call.args)
+            self.assertEqual(self.poll_manifest()['manifest']['user'], 'recorded-user')
 
     def test_polling_offloaded_part_refreshes_once_and_reports_missing(self) -> None:
         media = self.meta.with_name(self.manifest['files'][0]['name'])

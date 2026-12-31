@@ -13,7 +13,7 @@ from django.core.files.storage import default_storage
 
 from common.utils import make_dirs, get_logger
 from terminal.models import Session
-from terminal.utils.replay_signature import matches_replay_manifest, verify_replay_signature
+from terminal.utils.replay_signature import verify_replay_signature
 from .base import BaseStorageHandler, ReplayManifestCached, download_to_file, get_object_storages, is_storage_available
 from .jms_storage.base import ObjectStorage
 
@@ -170,9 +170,10 @@ class SessionPartReplayStorageHandler(object):
                 with tempfile.TemporaryDirectory() as directory:
                     candidate = os.path.join(directory, 'manifest.json')
                     ok, _ = storage.download(remote, candidate)
-                    if ok and self._read_regular_file_bytes(candidate, self.MAX_MANIFEST_BYTES) == original:
+                    if not ok:
+                        failed = True
+                    elif self._read_regular_file_bytes(candidate, self.MAX_MANIFEST_BYTES) == original:
                         return storage
-                    failed = True
             except Exception:
                 failed = True
         if failed or (storages and storages.get_unavailable_names()):
@@ -192,19 +193,17 @@ class SessionPartReplayStorageHandler(object):
         path = os.path.splitext(manifest_path)[0] + '.sig'
         remote = self.obj.get_replay_part_file_relative_path(f'{self.obj.id}.replay.sig')
         storage = self.manifest_storage
-        cached = None
-        try:
-            if storage is None:
+
+        def read_current() -> bytes:
+            # A local publication may be between its two renames. Never hold
+            # the lock across a backend probe or a network download.
+            with Session.replay_metadata_lock(str(self.obj.id)):
                 return self.read_signature_file(path)
-            # The manifest was downloaded anew. Its old sidecar may have
-            # survived a partial cache eviction on a different backend.
-            cached = os.lstat(path)
-            # A local publication may have completed after backend selection.
-            # A matching sidecar is already paired and must not be replaced.
-            if matches_replay_manifest(str(self.obj.id), original, self.read_signature_file(path)):
-                cached = None
-        except FileNotFoundError:
-            if storage is None:
+
+        if storage is None:
+            try:
+                return read_current()
+            except FileNotFoundError:
                 storage = self._find_manifest_storage(original, remote)
         if storage is None:
             return None
@@ -213,11 +212,7 @@ class SessionPartReplayStorageHandler(object):
             # Under the session lock, never overwrite a concurrent local upload.
             if not self._same_file(before, os.lstat(manifest_path)):
                 raise OSError('Replay manifest changed during signature download')
-            try:
-                current = os.lstat(path)
-            except FileNotFoundError:
-                return True
-            return cached is not None and self._same_file(cached, current)
+            return not os.path.lexists(path)
 
         try:
             if self.manifest_storage is not None and not storage.exists_strict(remote):
@@ -234,7 +229,7 @@ class SessionPartReplayStorageHandler(object):
         if not ok:
             raise OSError('Replay signature unavailable')
         self.manifest_storage = None
-        return self.read_signature_file(path)
+        return read_current()
 
     def _paired_signature(self, path: str, original: bytes, before: os.stat_result) -> bytes | None:
         signature = self._read_signature(path, original, before)

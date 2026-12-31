@@ -3,8 +3,9 @@ from __future__ import unicode_literals
 import os
 import uuid
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from django.conf import settings
@@ -246,15 +247,55 @@ class Session(OrgModelMixin):
         if 'signature_version' not in incoming:
             raise OSError('Cannot replace a signed recording with an unsigned manifest')
 
-    def _save_replay_metadata(self, path: str, upload: UploadedFile) -> None:
+    def _publish_local_replay_metadata(self, staged: Path, target: Path, backup: Path) -> None:
+        from common.storage.replay import SessionPartReplayStorageHandler as Storage
+        from terminal.utils.replay_signature import matches_replay_manifest
+
+        def paired(manifest: Path, signature: Path) -> bool:
+            try:
+                sig = Storage.read_signature_file(str(signature))
+                raw, data = Storage.read_manifest(str(manifest))
+            except (FileNotFoundError, ValueError, RecursionError):
+                return False
+            return data.get('id') == str(self.id) and matches_replay_manifest(str(self.id), raw, sig)
+
+        manifest, signature = staged.with_suffix('.json'), staged.with_suffix('.sig')
+        current, sidecar = target.with_suffix('.json'), target.with_suffix('.sig')
+        if paired(manifest, signature):
+            # Keep the previous pair playable until both replacements arrive.
+            # If the second rename fails, restore the old pair and retain both inputs.
+            with ExitStack() as rollback:
+                if sidecar.exists():
+                    sidecar.replace(backup)
+                    rollback.callback(backup.replace, sidecar)
+                signature.replace(sidecar)
+                rollback.callback(sidecar.replace, signature)
+                manifest.replace(current)
+                rollback.pop_all()
+        elif staged == manifest:
+            # A first manifest is playable while awaiting its signature.
+            if not sidecar.exists() or paired(manifest, sidecar):
+                manifest.replace(current)
+        elif paired(current, signature):
+            signature.replace(sidecar)
+
+    def _save_replay_metadata(self, path: str, local_path: str, upload: UploadedFile) -> None:
         temporary = os.path.join(os.path.dirname(path), f'.upload-{uuid.uuid4().hex}')
         name = default_storage.save(temporary, upload)
         try:
-            source, target = default_storage.path(name), default_storage.path(path)
+            source, staged = default_storage.path(name), default_storage.path(path)
+            target = default_storage.path(local_path)
             with self.replay_metadata_lock(str(self.id)):
                 if path.endswith('.replay.json'):
-                    self._check_replay_replacement(source, target)
-                os.replace(source, target)
+                    self._check_replay_replacement(source, staged)
+                    if not settings.SERVER_REPLAY_STORAGE:
+                        self._check_replay_replacement(source, target)
+                os.replace(source, staged)
+                if not settings.SERVER_REPLAY_STORAGE:
+                    try:
+                        self._publish_local_replay_metadata(Path(staged), Path(target), Path(source))
+                    finally:
+                        self.invalidate_replay_metadata(str(self.id))
         finally:
             default_storage.delete(name)
 
@@ -274,11 +315,11 @@ class Session(OrgModelMixin):
         # Never pair an incoming file with its counterpart from the playback cache.
         metadata = self.is_replay_metadata(str(self.id), rel_path)
         saved_path = local_path
-        if metadata and settings.SERVER_REPLAY_STORAGE:
+        if metadata:
             saved_path = os.path.join(os.path.dirname(local_path), '.pending', os.path.basename(local_path))
         try:
             if metadata:
-                self._save_replay_metadata(saved_path, f)
+                self._save_replay_metadata(saved_path, local_path, f)
             else:
                 name = default_storage.save(saved_path, f)
                 if name != saved_path:

@@ -1,6 +1,7 @@
 import os
 import tempfile
 from collections.abc import Callable
+from pathlib import Path
 
 from django.conf import settings
 from django.core.files.storage import default_storage
@@ -63,8 +64,13 @@ def _install_download(
             return False
         # Parallel cache misses can download different versions from different
         # stores. Only the winner may use its backend as the signature source.
-        if target.endswith('.replay.json') and os.path.exists(target):
-            raise ReplayManifestCached(target)
+        if target.endswith('.replay.json'):
+            if os.path.exists(target):
+                raise ReplayManifestCached(target)
+            # A partial eviction may have left another backend's signature.
+            # Detach it before the new manifest is visible, even if fetching
+            # its own signature later fails. Unpaired uploads live in .pending.
+            Path(target).with_suffix('.sig').unlink(missing_ok=True)
         if should_replace is None or should_replace():
             os.replace(temporary, target)
         return True

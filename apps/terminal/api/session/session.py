@@ -358,6 +358,7 @@ class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
 
 class SessionReplayViewSet(AsyncApiMixin, viewsets.ViewSet):
     _stale_part = False
+    _metadata_revision = ''
     serializer_class = serializers.ReplaySerializer
     view_replay_cache_key = "SESSION_REPLAY_VIEW_{}_{}"
     session = None
@@ -434,6 +435,10 @@ class SessionReplayViewSet(AsyncApiMixin, viewsets.ViewSet):
     def is_need_refresh(self) -> bool:
         return self._stale_part or super().is_need_refresh()
 
+    def get_request_md5(self) -> str:
+        key = super().get_request_md5()
+        return f'{key}_{self._metadata_revision}' if self._metadata_revision else key
+
     def _refresh_part(self, handler: Callable[..., Response], *args: object, **kwargs: object) -> Response:
         # Let the existing async task owner download and hash the part once.
         self._stale_part = True
@@ -443,13 +448,20 @@ class SessionReplayViewSet(AsyncApiMixin, viewsets.ViewSet):
             self._stale_part = False
 
     def do_async(self, handler: Callable[..., Response], *args: object, **kwargs: object) -> Response:
+        part_filename = self.request.query_params.get('part_filename')
+        if not part_filename:
+            # Bind the worker and its result to the revision at task creation.
+            try:
+                self._metadata_revision = Session.replay_metadata_revision(str(kwargs['pk']))
+            except OSError:
+                error = gettext('Replay files are unavailable.')
+                return Response({'error': error}, status=HTTP_503_SERVICE_UNAVAILABLE)
         response = super().do_async(handler, *args, **kwargs)
         if not 200 <= response.status_code < 300 or not response.data.get('type'):
             return response
 
         session = get_object_or_404(Session, id=kwargs.get('pk'))
         self._record_replay_view(session)
-        part_filename = self.request.query_params.get('part_filename')
         if part_filename:
             # Reuse the URL and the background digest only for the same file revision.
             storage = SessionPartReplayStorageHandler(session)
