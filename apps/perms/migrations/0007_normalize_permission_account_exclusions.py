@@ -15,12 +15,8 @@ def normalize_accounts(accounts: list[Any]) -> list[Any]:
         if not isinstance(account, str):
             normalized.append(account)
             continue
-        if account.startswith('!'):
-            target = account.lstrip('!')
-            canonical = f'!{target}' if target else ''
-        else:
-            canonical = account
-        if not canonical or canonical in seen:
+        canonical = f"!{account.lstrip('!')}" if account.startswith('!') else account
+        if canonical in seen:
             continue
         seen.add(canonical)
         normalized.append(canonical)

@@ -20,7 +20,7 @@ from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from perms.const import ActionChoices
 from perms.filters import AssetPermissionFilter
-from perms.models import AssetPermission
+from perms.models import AssetPermission, AssetPermissionQuerySet
 from perms.serializers import AssetPermissionSerializer
 from perms.utils.asset_perm import PermAssetAccountsBatchUtil, PermAssetDetailUtil
 from users.models import User
@@ -281,15 +281,19 @@ class AssetPermissionExpiredFilterTests(APITestCase):
 class AssetPermissionAccountsFilterTests(APITestCase):
     """Accounts filtering must match runtime account resolution, OR semantics, and `!` exclusions."""
 
-    REAL_USERNAMES = ('root', 'bob', 'carol', '@ops')
+    REAL_USERNAMES = ('root', 'bob', 'carol', '@ops', '')
     FIXTURES = {
         'acc-root': ['root'],
         'acc-bob': ['bob'],
         'acc-both': ['root', 'bob'],
         'acc-ops': ['@ops'],
+        'acc-empty': [''],
+        'acc-empty-exclude-empty': ['', '!'],
         'acc-all': ['@ALL'],
         'acc-all-exclude-root': ['@ALL', '!root'],
         'acc-all-exclude-ops': ['@ALL', '!@ops'],
+        'acc-all-exclude-empty': ['@ALL', '!'],
+        'acc-all-double-exclude-empty': ['@ALL', '!!'],
         'acc-all-double-exclude-root': ['@ALL', '!!root'],
         'acc-all-dup-exclude-root': ['@ALL', '!root', '!!root'],
         'acc-all-with-exclude-all': ['@ALL', '!@ALL'],
@@ -316,7 +320,7 @@ class AssetPermissionAccountsFilterTests(APITestCase):
                 name='filter-host', address='192.0.2.90', platform=platform,
             )
             Account.objects.bulk_create([
-                Account(asset=self.asset, name=f'acc-{u}', username=u, is_active=True)
+                Account(asset=self.asset, name=f'acc-{u or "empty"}', username=u, is_active=True)
                 for u in self.REAL_USERNAMES
             ])
             for name, accounts in self.FIXTURES.items():
@@ -350,9 +354,17 @@ class AssetPermissionAccountsFilterTests(APITestCase):
                         )
                     )
                 }
+                qs_names = set(
+                    AssetPermissionQuerySet(AssetPermission)
+                    .filter(org_id=self.org.id)
+                    .filter_by_accounts([username])
+                    .values_list('name', flat=True)
+                )
                 with self.subTest(username=username):
                     self.assertEqual(expected_by_model, expected_by_detail)
-                    self.assertEqual(self.filtered_names(username), expected_by_detail)
+                    self.assertEqual(qs_names, expected_by_detail)
+                    if username:
+                        self.assertEqual(self.filtered_names(username), expected_by_detail)
 
     def test_multiple_accounts_use_or_semantics(self) -> None:
         self.assertEqual(
@@ -376,6 +388,8 @@ class AssetPermissionAccountsFilterTests(APITestCase):
                 'acc-all',
                 'acc-all-exclude-root',
                 'acc-all-exclude-ops',
+                'acc-all-exclude-empty',
+                'acc-all-double-exclude-empty',
                 'acc-all-double-exclude-root',
                 'acc-all-dup-exclude-root',
                 'acc-all-with-exclude-all',
@@ -398,33 +412,84 @@ class AssetPermissionAccountsFilterTests(APITestCase):
             'acc-all-dup-exclude-root',
             'acc-root-exclude-root',
         }
+        expected_excluded_empty = {
+            'acc-empty-exclude-empty',
+            'acc-all-exclude-empty',
+            'acc-all-double-exclude-empty',
+        }
         self.assertEqual(self.filtered_names('!root'), expected_excluded_root)
         self.assertEqual(self.filtered_names('!!root'), expected_excluded_root)
-        self.assertEqual(self.filtered_names('!'), set())
-        self.assertEqual(self.filtered_names('!!'), set())
-        self.assertEqual(self.filtered_names('!,root'), self.filtered_names('root'))
+        self.assertEqual(self.filtered_names('!'), expected_excluded_empty)
+        self.assertEqual(self.filtered_names('!!'), expected_excluded_empty)
+        self.assertEqual(
+            self.filtered_names('!,root'),
+            expected_excluded_empty | self.filtered_names('root'),
+        )
 
-    def test_write_paths_normalize_and_deduplicate_exclusions(self) -> None:
-        self.assertEqual(
-            self.permissions['acc-all-double-exclude-root'].accounts,
-            ['@ALL', '!root'],
-        )
-        self.assertEqual(
-            self.permissions['acc-all-dup-exclude-root'].accounts,
-            ['@ALL', '!root'],
-        )
+    def test_write_paths_preserve_empty_username_and_normalize_exclusions(self) -> None:
+        self.assertEqual(self.permissions['acc-empty'].accounts, [''])
+        self.assertEqual(self.permissions['acc-all-exclude-empty'].accounts, ['@ALL', '!'])
+        self.assertEqual(self.permissions['acc-all-double-exclude-empty'].accounts, ['@ALL', '!'])
+        self.assertEqual(self.permissions['acc-all-double-exclude-root'].accounts, ['@ALL', '!root'])
+        self.assertEqual(self.permissions['acc-all-dup-exclude-root'].accounts, ['@ALL', '!root'])
+
         serializer = AssetPermissionSerializer()
         self.assertEqual(
             serializer.validate_accounts(['@ALL', '!root', '!!root', '!!', '']),
-            ['@ALL', '!root'],
+            ['@ALL', '!root', '!', ''],
         )
+
+        # API write with ['@ALL', '!'] and ['@ALL', '!!'] must keep excluding the empty-username account.
+        for name, raw_accounts in (
+            ('acc-api-exclude-empty', ['@ALL', '!']),
+            ('acc-api-double-exclude-empty', ['@ALL', '!!']),
+        ):
+            with self.subTest(name=name):
+                response = self.client.post(
+                    '/api/v1/perms/asset-permissions/',
+                    {'name': name, 'accounts': raw_accounts, 'assets': [str(self.asset.pk)]},
+                    format='json',
+                )
+                self.assertEqual(response.status_code, 201)
+                self.assertEqual(response.json()['accounts'], ['@ALL', '!'])
+                with tmp_to_org(self.org):
+                    perm = AssetPermission.objects.get(name=name)
+                    self.assertFalse(perm.get_all_accounts().filter(username='').exists())
+                    granted_usernames = {
+                        acc.username
+                        for acc in PermAssetDetailUtil.get_permed_accounts_from_perms(
+                            [perm], self.user, self.asset,
+                        )
+                    }
+                    self.assertNotIn('', granted_usernames)
+                    self.assertIn('root', granted_usernames)
+
+        # API write expanding an empty-username AccountTemplate must preserve [''] and grant that account.
+        with tmp_to_org(self.org):
+            empty_template = AccountTemplate.objects.create(
+                name='Empty username template', username='', secret='secret',
+            )
         response = self.client.post(
             '/api/v1/perms/asset-permissions/',
-            {'name': 'acc-api-normalized', 'accounts': ['@ALL', '!!root', '!root', '!!!']},
+            {
+                'name': 'acc-api-empty-template',
+                'accounts': [f'%{empty_template.pk}'],
+                'assets': [str(self.asset.pk)],
+            },
             format='json',
         )
         self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.json()['accounts'], ['@ALL', '!root'])
+        self.assertEqual(response.json()['accounts'], [''])
+        with tmp_to_org(self.org):
+            perm = AssetPermission.objects.get(name='acc-api-empty-template')
+            self.assertEqual(list(perm.get_all_accounts().values_list('username', flat=True)), [''])
+            granted_usernames = {
+                acc.username
+                for acc in PermAssetDetailUtil.get_permed_accounts_from_perms(
+                    [perm], self.user, self.asset,
+                )
+            }
+            self.assertEqual(granted_usernames, {''})
 
 
 @skipUnlessDBFeature('has_select_for_update')
@@ -519,14 +584,66 @@ class AssetPermissionAccountsMigrationTests(TransactionTestCase):
         )
         self.assertFalse(AssetPermission._base_manager.filter(pk=target.pk).exists())
 
+    def test_migration_preserves_empty_username_grants_and_exclusions(self) -> None:
+        org = Organization.default()
+        with tmp_to_org(org):
+            platform = Platform.objects.create(name='Mig Linux', category='host', type='linux')
+            asset = Asset.objects.create(name='mig-host', address='192.0.2.91', platform=platform)
+            Account.objects.bulk_create([
+                Account(asset=asset, name='root-acc', username='root', is_active=True),
+                Account(asset=asset, name='empty-acc', username='', is_active=True),
+            ])
+            user = User.objects.create(username='mig-user')
+            legacy_specs = {
+                'legacy-empty-grant': ([''], ['']),
+                'legacy-all-exclude-empty': (['@ALL', '!'], ['@ALL', '!']),
+                'legacy-all-double-exclude-empty': (['@ALL', '!!'], ['@ALL', '!']),
+                'legacy-empty-double-exclude-empty': (['', '!!'], ['', '!']),
+                'legacy-all-double-exclude-root': (['@ALL', '!!root'], ['@ALL', '!root']),
+            }
+            created = AssetPermission._base_manager.bulk_create([
+                AssetPermission(name=name, accounts=before, org_id=org.id)
+                for name, (before, _) in legacy_specs.items()
+            ])
+            for perm in created:
+                perm.assets.add(asset)
+
+            def snapshot() -> dict[str, tuple[set[str], set[str]]]:
+                result: dict[str, tuple[set[str], set[str]]] = {}
+                for name in legacy_specs:
+                    perm = AssetPermission._base_manager.get(name=name)
+                    by_model = set(perm.get_all_accounts().values_list('username', flat=True))
+                    by_detail = {
+                        acc.username
+                        for acc in PermAssetDetailUtil.get_permed_accounts_from_perms([perm], user, asset)
+                    }
+                    self.assertEqual(by_model, by_detail)
+                    result[name] = (by_model, by_detail)
+                return result
+
+            before_snapshot = snapshot()
+            migration = importlib.import_module(
+                'perms.migrations.0007_normalize_permission_account_exclusions'
+            )
+            migration.forwards(apps, SimpleNamespace(connection=connection))
+            after_snapshot = snapshot()
+
+            self.assertEqual(after_snapshot, before_snapshot)
+            for name, (_, expected_accounts) in legacy_specs.items():
+                perm = AssetPermission._base_manager.get(name=name)
+                self.assertEqual(perm.accounts, expected_accounts)
+
     def test_migration_batches_across_orgs_and_is_idempotent(self) -> None:
         other_org_id = '00000000-0000-0000-0000-000000000099'
         AssetPermission._base_manager.bulk_create([
             AssetPermission(name='batch-1', accounts=['@ALL', '!!root'], org_id=Organization.DEFAULT_ID),
-            AssetPermission(name='batch-2', accounts=['@ALL', '!root', '!!root', '!!'], org_id=Organization.DEFAULT_ID),
+            AssetPermission(
+                name='batch-2', accounts=['@ALL', '!root', '!!root', '!!'], org_id=Organization.DEFAULT_ID,
+            ),
             AssetPermission(name='batch-3', accounts=['bob'], org_id=Organization.DEFAULT_ID),
             AssetPermission(name='batch-4', accounts=['@ALL', '!!!alice'], org_id=other_org_id),
             AssetPermission(name='batch-5', accounts=['@ALL', '!!@ops'], org_id=other_org_id),
+            AssetPermission(name='batch-6', accounts=[''], org_id=other_org_id),
         ])
         migration = importlib.import_module(
             'perms.migrations.0007_normalize_permission_account_exclusions'
@@ -536,10 +653,11 @@ class AssetPermissionAccountsMigrationTests(TransactionTestCase):
 
         expected = {
             'batch-1': ['@ALL', '!root'],
-            'batch-2': ['@ALL', '!root'],
+            'batch-2': ['@ALL', '!root', '!'],
             'batch-3': ['bob'],
             'batch-4': ['@ALL', '!alice'],
             'batch-5': ['@ALL', '!@ops'],
+            'batch-6': [''],
         }
         actual = dict(AssetPermission._base_manager.values_list('name', 'accounts'))
         self.assertEqual(actual, expected)

@@ -15,8 +15,8 @@ from common.utils.timezone import local_now
 from labels.mixins import LabeledMixin
 from orgs.mixins.models import JMSOrgBaseModel
 from orgs.mixins.models import OrgManager
-from perms.const import ActionChoices
 from perms.account_alias import build_accounts_filter_q, normalize_permission_accounts
+from perms.const import ActionChoices
 from users.models import User
 
 __all__ = ['AssetPermission', 'ActionChoices', 'AssetPermissionQuerySet']
