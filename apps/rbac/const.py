@@ -7,6 +7,44 @@ class Scope(models.TextChoices):
     org = 'org', _('Organization')
 
 
+# Shared by built-in components. Only exact app_label.codename pairs are
+# accepted. Endpoints using IsServiceAccount still check their own constraints.
+COMPONENT_PERMISSIONS = frozenset({
+    # Registration follow-up, heartbeat and task acknowledgements.
+    'terminal.view_terminalconfig',
+    'terminal.add_status',
+    'terminal.change_task',
+    # SSH, database and desktop connections, including token checks and renewal.
+    'users.view_user',
+    'users.match_user',
+    'perms.view_userassets',
+    'authentication.add_superconnectiontoken',
+    'authentication.view_superconnectiontoken',
+    'authentication.view_superconnectiontokensecret',
+    # Sessions, file transfers, command audit and replay uploads.
+    'terminal.add_session',
+    'terminal.view_session',
+    'terminal.change_session',
+    'terminal.upload_sessionreplay',
+    'terminal.add_command',
+    'audits.add_ftplog',
+    'audits.change_ftplog',
+    # Session sharing and monitoring authorization.
+    'terminal.validate_sessionactionperm',
+    'terminal.add_supersessionsharing',
+    'terminal.add_sessionjoinrecord',
+    'terminal.change_sessionjoinrecord',
+    # Login and command approvals, including polling and cancellation.
+    'tickets.add_superticket',
+    'tickets.view_superticket',
+    'tickets.change_superticket',
+    'tickets.add_ticketsession',
+    # Tinker applet downloads and Panda provider discovery/status.
+    'terminal.view_applet',
+    'terminal.view_appprovider',
+})
+
+
 LEGACY_REPORT_PERMISSION_CODENAMES = tuple(
     f'{action}_{resource}'
     for resource in (

@@ -1,6 +1,6 @@
 from typing import Any
 from unittest.mock import MagicMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from django.db import models
 from django.db.models.signals import m2m_changed, post_delete, post_save
@@ -10,6 +10,7 @@ from django.utils.translation import override
 
 from common.const.signals import OP_LOG_SKIP_SIGNAL
 from rbac.builtin import BuiltinRole
+from rbac.const import COMPONENT_PERMISSIONS, Scope
 from rbac.models import (
     OrgRole, OrgRoleBinding, Permission, Role,
     RoleBinding, SystemRole, SystemRoleBinding,
@@ -51,61 +52,143 @@ class PermissionTreeTranslationTests(TestCase):
 
 
 class BuiltinRolePermissionTests(TestCase):
-    def test_system_component_excludes_organization_write_permissions(self):
-        permissions = Permission.objects.filter(
-            id__in=BuiltinRole.system_component.default_perms
-        )
-        perms = set(Permission.to_perms(permissions))
-        self.assertNotIn('orgs.add_organization', perms)
-        self.assertNotIn('orgs.change_organization', perms)
-        self.assertNotIn('orgs.delete_organization', perms)
-        self.assertIn('orgs.view_organization', perms)
+    def test_component_permissions_are_exact_and_complete(self) -> None:
+        from django.contrib.contenttypes.models import ContentType
+        from terminal.models import Session
 
-    def test_kael_component_has_minimal_whitelist_permissions(self):
-        permissions = Permission.objects.filter(
-            id__in=BuiltinRole.kael_component.default_perms
+        Permission.objects.create(
+            content_type=ContentType.objects.get_for_model(Session),
+            codename='preview_session', name='Unrelated permission with a matching suffix',
         )
-        perms = set(Permission.to_perms(permissions))
-        self.assertEqual(perms, {
-            'terminal.view_terminalconfig',
-            'terminal.add_status',
-        })
+        role = BuiltinRole.system_component
+        permissions = Permission.objects.filter(id__in=role.default_perms)
+        self.assertEqual(set(Permission.to_perms(permissions)), COMPONENT_PERMISSIONS)
+        self.assertTrue({
+            'authentication.add_superconnectiontoken', 'authentication.view_superconnectiontoken',
+            'authentication.view_superconnectiontokensecret', 'terminal.view_terminalconfig',
+            'terminal.add_status', 'terminal.add_session', 'terminal.change_session',
+            'terminal.upload_sessionreplay', 'terminal.add_command', 'terminal.view_applet',
+            'terminal.view_appprovider', 'tickets.add_superticket', 'perms.view_userassets',
+        } <= COMPONENT_PERMISSIONS)
+        self.assertTrue({
+            'orgs.add_organization', 'orgs.change_organization', 'orgs.delete_organization',
+            'users.change_user', 'accounts.view_accountsecret', 'assets.view_asset',
+            'rbac.add_rolebinding', 'settings.change_setting', 'terminal.delete_session',
+        }.isdisjoint(COMPONENT_PERMISSIONS))
 
-    def test_tinker_component_has_minimal_whitelist_permissions(self):
-        permissions = Permission.objects.filter(
-            id__in=BuiltinRole.tinker_component.default_perms
-        )
-        perms = set(Permission.to_perms(permissions))
-        self.assertEqual(perms, {
-            'terminal.view_terminalconfig',
-            'terminal.add_status',
-            'terminal.view_applet',
-            'authentication.view_superconnectiontokensecret',
-        })
-        self.assertNotIn('users.view_user', perms)
-        self.assertNotIn('authentication.add_superconnectiontoken', perms)
-        self.assertNotIn('assets.view_asset', perms)
+    def test_component_registration_skips_default_membership(self) -> None:
+        from orgs.models import Organization
+        from terminal.const import TerminalType
+        from terminal.models import CommandStorage, ReplayStorage
+        from terminal.serializers import TerminalRegistrationSerializer
 
-    def test_add_role_for_terminal_type_assigns_least_privilege_role(self):
+        for storage in (CommandStorage, ReplayStorage):
+            storage.objects.get_or_create(name='default', defaults={'type': 'server'})
+        for kind in TerminalType.values:
+            with self.subTest(kind=kind):
+                serializer = TerminalRegistrationSerializer(data={'name': f'review-{kind}', 'type': kind})
+                serializer.is_valid(raise_exception=True)
+                with self.captureOnCommitCallbacks(execute=True):
+                    user = serializer.save().user
+                Organization.default().add_member(user)
+                binding = RoleBinding.objects_raw.get(user=user)
+                self.assertEqual(str(binding.role_id), BuiltinRole.system_component.id)
+                self.assertEqual(binding.scope, Scope.system)
+                self.assertIsNone(binding.org_id)
+                self.assertFalse(user.groups.exists())
+                self.assertEqual(set(user.get_all_permissions()), COMPONENT_PERMISSIONS)
+
+    def test_signed_component_requests_allow_heartbeat_but_deny_management(self) -> None:
+        from django.utils.http import http_date
+        from httpsig.requests_auth import HTTPSignatureAuth
+        from requests import Request
+        from rest_framework.test import APIClient
+        from terminal.models import CommandStorage, ReplayStorage
+        from terminal.serializers import TerminalRegistrationSerializer
+
+        for storage in (CommandStorage, ReplayStorage):
+            storage.objects.get_or_create(name='default', defaults={'type': 'server'})
+        client = APIClient()
+        for kind in ('koko', 'magnus'):
+            serializer = TerminalRegistrationSerializer(data={'name': f'signed-{kind}', 'type': kind})
+            serializer.is_valid(raise_exception=True)
+            key = serializer.save().user.access_key
+            auth = HTTPSignatureAuth(
+                key_id=str(key.id), secret=str(key.secret), algorithm='hmac-sha256',
+                headers=['(request-target)', 'date'],
+            )
+            for method, path, expected in (
+                ('GET', 'terminal/terminals/config/', 200),
+                ('POST', 'terminal/terminals/status/', 201),
+                ('POST', 'users/users/', 403),
+                ('GET', 'assets/assets/', 403),
+                ('GET', 'rbac/roles/', 403),
+                ('GET', 'audits/operate-logs/', 403),
+            ):
+                with self.subTest(kind=kind, path=path):
+                    url = '/api/v1/' + path
+                    request = Request(method, 'http://testserver' + url, auth=auth, headers={'Date': http_date()})
+                    headers = request.prepare().headers
+                    response = client.generic(
+                        method, url, '{"sessions":[]}' if method == 'POST' else '',
+                        content_type='application/json', HTTP_X_JMS_ORG='ROOT',
+                        HTTP_DATE=headers['Date'], HTTP_AUTHORIZATION=headers['Authorization'],
+                    )
+                    self.assertEqual(response.status_code, expected)
+
+    def test_upgrade_consolidates_only_component_bindings_and_preserves_keys(self) -> None:
+        from orgs.models import Organization
+        from django.apps import apps
+        from rbac.signal_handlers import after_migrate_update_builtin_role_permissions
         from users.models import User
 
-        BuiltinRole.sync_to_db()
-        for terminal_type, expected_role in (
-            ('kael', BuiltinRole.kael_component),
-            ('tinker', BuiltinRole.tinker_component),
-            ('koko', BuiltinRole.system_component),
-        ):
-            with self.subTest(terminal_type=terminal_type):
-                sa, _ = User.create_service_account(
-                    f'test-sa-{terminal_type}',
-                    f'test-sa-{terminal_type}@local.domain',
-                    '',
-                )
-                sa.system_roles.add_role_for_terminal_type(terminal_type)
-                self.assertEqual(
-                    {str(uid) for uid in sa.system_roles.values_list('id', flat=True)},
-                    {expected_role.id},
-                )
+        org = Organization.default()
+        common = BuiltinRole.system_component.get_role()
+        legacy = [
+            Role.objects.get_or_create(
+                pk=UUID(int=index), defaults={'name': name, 'scope': Scope.system, 'builtin': True},
+            )[0]
+            for index, name in ((8, 'KaelComponent'), (9, 'TinkerComponent'))
+        ]
+        human = User.objects.create(username='reader', name='reader', email='reader@example.org')
+        org.add_member(human)
+        user, key = User.create_service_account('component', 'component@local.domain', '')
+        other, _ = User.create_service_account('other', 'other@local.domain', '')
+        orphan, _ = User.create_service_account('orphan', 'orphan@local.domain', '')
+        for member in (user, other, orphan):
+            RoleBinding.objects_raw.create(user=member, org=org, role=common)
+        original = RoleBinding.objects_raw.create(user=user, role=common)
+        RoleBinding.objects_raw.create(user=user, role=legacy[0])
+        RoleBinding.objects_raw.create(user=other, role=legacy[1])
+        common.permissions.add(Permission.objects.get(
+            content_type__app_label='assets', codename='delete_asset',
+        ))
+        last = list(apps.get_app_configs())[-1]
+        for _ in range(2):
+            after_migrate_update_builtin_role_permissions(last, last)
+            self.assertEqual(set(Permission.to_perms(common.permissions.all())), COMPONENT_PERMISSIONS)
+            self.assertEqual(RoleBinding.objects_raw.get(user=user).pk, original.pk)
+            self.assertEqual(RoleBinding.objects_raw.get(user=other).role, common)
+            self.assertFalse(RoleBinding.objects_raw.filter(user=orphan).exists())
+            self.assertTrue(org.members.filter(pk=human.pk).exists())
+            self.assertEqual(user.access_key.pk, key.pk)
+
+    @override_settings(XPACK_LICENSE_IS_VALID=False)
+    def test_stale_cache_and_extra_grants_cannot_expand_component_access(self) -> None:
+        from users.models import User
+
+        user, _ = User.create_service_account('component', 'component@local.domain', '')
+        user.system_roles.add_role_system_component()
+        user.system_roles.add_role_system_admin()
+        user = User.objects.get(pk=user.pk)
+        self.assertFalse(user.is_superuser)
+        self.assertEqual(set(user.get_all_permissions()), COMPONENT_PERMISSIONS)
+        with patch('users.models.user._role.cache') as cache:
+            cache.get.return_value = {
+                'licensed': False, 'perms': ['terminal.add_status', 'assets.delete_asset'],
+            }
+            self.assertTrue(user.has_perm('terminal.add_status'))
+            self.assertFalse(user.has_perm('assets.delete_asset'))
 
 
 class RoleCacheInvalidationSignalTests(SimpleTestCase):

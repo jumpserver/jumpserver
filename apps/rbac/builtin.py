@@ -1,6 +1,7 @@
+from django.db.models import Q, QuerySet
 from django.utils.translation import gettext_noop
 
-from .const import Scope, system_exclude_permissions, org_exclude_permissions
+from .const import COMPONENT_PERMISSIONS, Scope, system_exclude_permissions, org_exclude_permissions
 
 _view_root_perms = (
     ('orgs', 'organization', 'view', 'rootorg'),
@@ -72,28 +73,8 @@ auditor_perms = user_perms + _auditor_perms
 
 system_auditor_perms = system_user_perms + _auditor_perms + _view_root_perms
 
-app_exclude_perms = [
-    ('users', 'user', 'add,delete', 'user'),
-    ('orgs', 'organization', 'add,delete,change', 'organization'),
-    ('rbac', '*', '*', '*'),
-    *chat_ai_user_perms,
-]
-
-kael_component_perms = (
-    ('terminal', 'terminal', 'view', 'terminalconfig'),
-    ('terminal', 'status', 'add', 'status'),
-)
-
-tinker_component_perms = (
-    ('terminal', 'terminal', 'view', 'terminalconfig'),
-    ('terminal', 'status', 'add', 'status'),
-    ('terminal', 'applet', 'view', 'applet'),
-    ('authentication', 'superconnectiontoken', 'view', 'superconnectiontokensecret'),
-)
-
 need_check = [
-    *auditor_perms, *user_perms, *app_exclude_perms,
-    *kael_component_perms, *tinker_component_perms,
+    *auditor_perms, *user_perms,
     *system_exclude_permissions, *org_exclude_permissions
 ]
 defines_errors = [d for d in need_check if len(d) != 4]
@@ -104,7 +85,10 @@ if len(defines_errors) != 0:
 class PredefineRole:
     id_prefix = '00000000-0000-0000-0000-00000000000'
 
-    def __init__(self, index, name, scope, perms, perms_type='include'):
+    def __init__(
+        self, index: str, name: str, scope: Scope, perms: tuple | list | frozenset[str],
+        perms_type: str = 'include',
+    ) -> None:
         self.id = self.id_prefix + index
         self.name = name
         self.scope = scope
@@ -116,20 +100,19 @@ class PredefineRole:
         return Role.objects.get(id=self.id)
 
     @property
-    def default_perms(self):
+    def default_perms(self) -> QuerySet:
         from rbac.models import Permission
-        q = Permission.get_define_permissions_q(self.perms)
-        permissions = Permission.get_permissions(self.scope)
-
-        if not q:
-            permissions = permissions.none()
-        elif self.perms_type == 'include':
-            permissions = permissions.filter(q)
+        if self.perms_type == 'exact':
+            # Never interpret component codenames as patterns or wildcards.
+            q = Q(pk__in=[])
+            for perm in self.perms:
+                app, codename = perm.split('.')
+                q |= Q(content_type__app_label=app, codename=codename)
         else:
-            permissions = permissions.exclude(q)
-
-        perms = permissions.values_list('id', flat=True)
-        return perms
+            q = Permission.get_define_permissions_q(self.perms)
+        permissions = Permission.get_permissions(self.scope)
+        permissions = permissions.filter(q) if q else permissions.none()
+        return permissions.values_list('id', flat=True)
 
     def _get_defaults(self):
         perms = self.default_perms
@@ -156,13 +139,7 @@ class BuiltinRole:
         '2', gettext_noop('SystemAuditor'), Scope.system, system_auditor_perms
     )
     system_component = PredefineRole(
-        '4', gettext_noop('SystemComponent'), Scope.system, app_exclude_perms, 'exclude'
-    )
-    kael_component = PredefineRole(
-        '8', gettext_noop('KaelComponent'), Scope.system, kael_component_perms
-    )
-    tinker_component = PredefineRole(
-        '9', gettext_noop('TinkerComponent'), Scope.system, tinker_component_perms
+        '4', gettext_noop('SystemComponent'), Scope.system, COMPONENT_PERMISSIONS, perms_type='exact'
     )
     system_user = PredefineRole(
         '3', gettext_noop('SystemUser'), Scope.system, system_user_perms

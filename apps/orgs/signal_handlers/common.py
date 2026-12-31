@@ -90,11 +90,11 @@ def expire_user_orgs_on_org_delete(sender, instance, **kwargs):
 
 @receiver(post_save, sender=User)
 @on_transaction_commit
-def on_user_created_set_default_org(sender, instance, created, **kwargs):
+def on_user_created_set_default_org(sender: type[User], instance: User, created: bool, **kwargs: Any) -> None:
     if not instance.id:
         # 用户已被手动删除，instance.orgs 时会使用 id 进行查找报错，所以判断不存在id时不做处理
         return
-    if not created:
+    if not created or instance.is_service_account:
         return
     if instance.orgs.count() > 0:
         return
