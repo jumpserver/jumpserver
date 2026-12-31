@@ -133,6 +133,11 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
         return 'global_search' in self.request.query_params or super().authorized_favorites_only
 
     def get_paginated_response(self, data: list[dict[str, Any]]) -> Response:
+        if (data and 'id' in data[0] and self.request_user_is_self()
+                and self.request.query_params.get('include_node_paths') == '1'):
+            paths = self.query_asset_util.get_asset_node_paths({str(row['id']) for row in data})
+            for row in data:
+                row['node_paths'] = paths.get(str(row['id']), [])
         if self.include_favorite and data and 'id' in data[0]:
             # The page already determines which assets may be displayed.
             saved = FavoriteAsset.saved_for(self.user).filter(asset_id__in=[row['id'] for row in data])
@@ -165,7 +170,7 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
         'connectivity', 'connectivity__exact', 'connectivity__in',
         'connectivity!', 'connectivity__exact!', 'connectivity__in!',
         'name', 'address', 'comment', 'user_name', 'user_comment', 'node_id', 'include_favorite',
-        'q', 'search__icontains_any', 'search__icontains_all', 'global_search',
+        'q', 'search__icontains_any', 'search__icontains_all', 'global_search', 'include_node_paths',
     } | {
         f'{field}__{lookup}' for field in ('name', 'address', 'comment')
         for lookup in ('icontains', 'icontains_any', 'icontains_all', 'startswith')
