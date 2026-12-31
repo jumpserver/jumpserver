@@ -9,6 +9,9 @@ class Scope(models.TextChoices):
 
 # Shared by built-in components. Only exact app_label.codename pairs are
 # accepted. Endpoints using IsServiceAccount still check their own constraints.
+# TODO: Narrow Kael and Tinker permissions by component type. Both temporarily
+# inherit user lookup and super connection token creation and renewal here.
+# Keep Tinker's RDP ticket requirement for credential retrieval in place.
 COMPONENT_PERMISSIONS = frozenset({
     # Registration follow-up, heartbeat and task acknowledgements.
     'terminal.view_terminalconfig',
