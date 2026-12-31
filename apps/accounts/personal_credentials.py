@@ -347,6 +347,8 @@ def validate_personal_credential_verification_protocol(asset, protocol):
     ansible_config = asset.auto_config.get('ansible_config') or {}
     ansible_connection = ansible_config.get('ansible_connection')
     protocol_priority = {'ssh': 10, 'winrm': 9, ansible_connection: 1}
+    if ansible_connection in ('paramiko', 'paramiko_ssh'):
+        protocol_priority['ssh'] = 1
     method_protocol = method.get('protocol')
     if method_protocol:
         protocol_priority[method_protocol] = 0

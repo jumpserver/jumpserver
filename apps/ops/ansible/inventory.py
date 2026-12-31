@@ -36,6 +36,9 @@ def escape_ssh_config_percent(value):
 
 
 class JMSInventory:
+    SSH_ANSIBLE_CONNECTIONS = frozenset(('ssh', 'paramiko', 'paramiko_ssh', 'smart'))
+    PARAMIKO_ANSIBLE_CONNECTIONS = frozenset(('paramiko', 'paramiko_ssh'))
+
     def __init__(
             self, assets, account_policy='privileged_first',
             account_prefer='root,Administrator', host_callback=None,
@@ -310,6 +313,8 @@ class JMSInventory:
         ansible_connection = ansible_config.get('ansible_connection')
         # 数值越小，优先级越高，若用户在 ansible_config 中配置了，则提高用户配置方式的优先级
         protocol_priority = {'ssh': 10, 'winrm': 9, ansible_connection: 1}
+        if ansible_connection in self.PARAMIKO_ANSIBLE_CONNECTIONS:
+            protocol_priority['ssh'] = 1
         if self.protocol:
             protocol_priority.update({self.protocol: 0})
         protocol_sorted = sorted(
@@ -321,7 +326,10 @@ class JMSInventory:
 
     @staticmethod
     def fill_ansible_config(ansible_config, protocol):
-        if protocol.name in ('ssh', 'winrm', 'rdp'):
+        if protocol.name == 'ssh':
+            if ansible_config.get('ansible_connection') not in JMSInventory.SSH_ANSIBLE_CONNECTIONS:
+                ansible_config['ansible_connection'] = protocol.name
+        elif protocol.name in ('winrm', 'rdp'):
             ansible_config['ansible_connection'] = protocol.name
         if protocol.name == 'ldap':
             # LDAP methods run local Python modules; gateways tunnel the port.
