@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.db import transaction
 from django.db.models import Q
 from django.db.models.deletion import ProtectedError
@@ -6,9 +8,11 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from common.exceptions import ReferencedByOthers
+from common.utils import parse_uuid
 from orgs.models import Organization
 from orgs.utils import current_org, tmp_to_root_org
 from rbac.permissions import RBACPermission
@@ -24,6 +28,7 @@ from tickets.workflow.engine import WorkflowEngine
 from tickets.workflow.publication import publish_workflow
 from tickets.workflow.references import check_archive_references, combined_workflow_ids, visible_workflow_references
 from tickets.plugins import get_ticket_plugin
+from users.models import User
 
 __all__ = ['WorkflowViewSet', 'WorkflowInstanceViewSet', 'ApprovalTaskViewSet']
 
@@ -95,15 +100,20 @@ class WorkflowViewSet(viewsets.ModelViewSet):
         return self.get_paginated_response(page)
 
     @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated], url_path='options')
-    def options_list(self, request, **kwargs):
-        org_id = request.query_params.get('org_id', str(current_org.id))
+    def options_list(self, request: Request, **kwargs: Any) -> Response:
+        raw_org_id = request.query_params.get('org_id', str(current_org.id))
         ticket_type = request.query_params.get('type', 'apply_asset')
         plugin = get_ticket_plugin(ticket_type)
+        parsed_org_id = parse_uuid(raw_org_id)
+        if parsed_org_id is None or not isinstance(request.user, User):
+            raise PermissionDenied()
+        user = request.user
+        org_id = str(parsed_org_id)
         if org_id == Organization.ROOT_ID:
-            if not plugin.allow_global or not plugin.global_options_permission or not request.user.has_perm(plugin.global_options_permission):
+            if not plugin.allow_global or not plugin.global_options_permission or not user.has_perm(plugin.global_options_permission):
                 raise PermissionDenied()
         elif not Organization.objects.filter(pk=org_id).exists() or not (
-            available_users(org_id).filter(pk=request.user.pk).exists() or request.user.is_superuser
+            available_users(org_id).filter(pk=user.pk).exists() or user.is_superuser
         ):
             raise PermissionDenied()
         with tmp_to_root_org():
