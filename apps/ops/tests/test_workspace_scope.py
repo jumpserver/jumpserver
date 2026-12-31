@@ -426,6 +426,18 @@ class JobScopeTests(WorkspaceScopeTestCase):
         response = self.client.post(self.url, data, format='json')
         self.assertEqual(response.status_code, 201, response.data)
 
+    def test_execution_search_matches_job_name_and_command_in_joined_workspaces(self) -> None:
+        run = self.make_job(self.alice, self.team, name='Nightly audit', args='hostname').create_execution()
+        self.make_job(self.alice, self.team, name='Disk usage', args='df -h').create_execution()
+        private = Workspace.objects.get_or_create_personal(self.carol)
+        self.make_job(self.carol, private, name='Private audit', args='hostname').create_execution()
+
+        self.use(self.bob, perms=JOB_PERMS)
+        for term in ('audit', 'hostname'):
+            with self.subTest(search=term):
+                rows = self.client.get(self.executions_url, {'workspace_scope': 'joined', 'search': term}).data
+                self.assertEqual([row['id'] for row in rows], [str(run.id)])
+
     def test_executions_are_visible_in_the_workspace(self) -> None:
         job = self.make_job(self.bob, self.team)
         execution = job.create_execution(creator=self.bob)

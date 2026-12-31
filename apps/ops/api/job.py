@@ -591,7 +591,7 @@ class JobExecutionViewSet(LoginAssetACLCheckMixin, OrgBulkModelViewSet):
     rbac_perms = {
         'retry': 'ops.add_jobexecution', 'preview_retry': 'ops.add_jobexecution', 'queue': 'ops.view_jobexecution',
     }
-    search_fields = ('material',)
+    search_fields = ('material', 'job_template__name')
     filterset_class = JobExecutionFilterSet
     ordering_fields = (
         'material', 'job_type', 'status', 'date_start', 'date_finished',
