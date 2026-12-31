@@ -24009,3 +24009,19 @@ msgstr "IP 주소 또는 도메인 이름을 입력하세요. 유형이 없거�
 #: assets/const/base.py
 msgid "Standard address"
 msgstr "일반 주소"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Web session locked"
+msgstr "웹 세션이 잠겼습니다"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again to authorize the JumpServer client. This ends the locked web session in this browser."
+msgstr "JumpServer 클라이언트를 승인하려면 다시 로그인하세요. 이 브라우저에서 잠긴 웹 세션이 종료됩니다."
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again"
+msgstr "다시 로그인"
+
+#: authentication/backends/oauth2_provider/client_views.py
+msgid "This request has expired. Start sign-in again from the JumpServer client."
+msgstr "요청이 만료되었습니다. JumpServer 클라이언트에서 다시 로그인을 시작하세요."

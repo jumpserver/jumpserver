@@ -23841,3 +23841,19 @@ msgstr "服务账号"
 
 msgid "Service accounts are not allowed to log in"
 msgstr "服务账号不允许登录"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Web session locked"
+msgstr "Web 会话已锁定"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again to authorize the JumpServer client. This ends the locked web session in this browser."
+msgstr "重新登录后可继续授权 JumpServer 客户端。此操作会结束当前浏览器中已锁定的 Web 会话。"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again"
+msgstr "重新登录"
+
+#: authentication/backends/oauth2_provider/client_views.py
+msgid "This request has expired. Start sign-in again from the JumpServer client."
+msgstr "请求已失效，请从 JumpServer 客户端重新发起登录。"

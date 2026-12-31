@@ -24431,3 +24431,19 @@ msgstr "Nhập địa chỉ IP hoặc tên miền. Nếu loại địa chỉ b�
 #: assets/const/base.py
 msgid "Standard address"
 msgstr "Địa chỉ thông thường"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Web session locked"
+msgstr "Phiên web đã bị khóa"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again to authorize the JumpServer client. This ends the locked web session in this browser."
+msgstr "Đăng nhập lại để cấp quyền cho ứng dụng JumpServer. Thao tác này sẽ kết thúc phiên web bị khóa trong trình duyệt này."
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again"
+msgstr "Đăng nhập lại"
+
+#: authentication/backends/oauth2_provider/client_views.py
+msgid "This request has expired. Start sign-in again from the JumpServer client."
+msgstr "Yêu cầu đã hết hạn. Vui lòng đăng nhập lại từ ứng dụng JumpServer."

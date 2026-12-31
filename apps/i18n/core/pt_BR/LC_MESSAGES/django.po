@@ -24683,3 +24683,19 @@ msgstr "Insira um endereço IP ou nome de domínio. Se o tipo estiver em branco 
 #: assets/const/base.py
 msgid "Standard address"
 msgstr "Endereço padrão"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Web session locked"
+msgstr "Sessão da web bloqueada"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again to authorize the JumpServer client. This ends the locked web session in this browser."
+msgstr "Entre novamente para autorizar o cliente JumpServer. Isso encerrará a sessão da web bloqueada neste navegador."
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again"
+msgstr "Entrar novamente"
+
+#: authentication/backends/oauth2_provider/client_views.py
+msgid "This request has expired. Start sign-in again from the JumpServer client."
+msgstr "A solicitação expirou. Inicie o login novamente pelo cliente JumpServer."

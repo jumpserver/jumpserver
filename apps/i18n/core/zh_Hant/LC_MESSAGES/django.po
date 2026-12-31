@@ -23803,3 +23803,19 @@ msgstr "可填寫 IP 位址或網域名稱。未填寫或無法辨識的類型�
 #: assets/const/base.py
 msgid "Standard address"
 msgstr "一般位址"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Web session locked"
+msgstr "Web 工作階段已鎖定"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again to authorize the JumpServer client. This ends the locked web session in this browser."
+msgstr "重新登入後即可繼續授權 JumpServer 用戶端。此操作會結束目前瀏覽器中已鎖定的 Web 工作階段。"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again"
+msgstr "重新登入"
+
+#: authentication/backends/oauth2_provider/client_views.py
+msgid "This request has expired. Start sign-in again from the JumpServer client."
+msgstr "請求已失效，請從 JumpServer 用戶端重新發起登入。"
