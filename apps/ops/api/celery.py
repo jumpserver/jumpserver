@@ -5,12 +5,12 @@ import logging
 from django.db.models import Case, Count, OuterRef, Q, QuerySet, Subquery, Value, When
 from django.db.models.lookups import Exact
 
-from django.shortcuts import get_object_or_404
 from django.core.cache import cache
 from django.utils.translation import gettext as _, gettext_lazy, pgettext_lazy
 from django_celery_beat.models import PeriodicTask
 from django_filters import rest_framework as drf_filters
 from rest_framework import viewsets, mixins, status, serializers
+from rest_framework.generics import get_object_or_404
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -273,6 +273,7 @@ class CeleryTaskExecutionFilterSet(BaseFilterSet):
 
 
 class CeleryTaskExecutionViewSet(CommonApiMixin, SuggestionListMixin, viewsets.ModelViewSet):
+    perm_model = CeleryTaskExecution
     serializer_class = CeleryTaskExecutionSerializer
     http_method_names = ('get', 'post', 'head', 'options',)
     queryset = CeleryTaskExecution.objects.all()
