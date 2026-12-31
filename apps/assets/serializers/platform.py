@@ -1,4 +1,5 @@
 import ssl
+from typing import Any
 
 from django.conf import settings
 from django.db.models import QuerySet
@@ -101,7 +102,16 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
     port_from_addr = serializers.BooleanField(label=_("Port from addr"), read_only=True)
     port = serializers.IntegerField(label=_("Port"), required=False, min_value=0, max_value=65535)
 
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._row_serializers: dict[str, PlatformProtocolSerializer] = {}
+
     def to_representation(self, instance: PlatformProtocol) -> dict:
+        # MethodSerializer caches its fields. A mixed list needs one binding per protocol.
+        if isinstance(self.instance, (QuerySet, list)) and isinstance(instance, PlatformProtocol):
+            if instance.name not in self._row_serializers:
+                self._row_serializers[instance.name] = type(self)(instance, context=self.context)
+            return self._row_serializers[instance.name].to_representation(instance)
         data = super().to_representation(instance)
         # Existing platforms predate TLS verification. Reflect their actual behavior without a migration.
         if (isinstance(instance, PlatformProtocol) and instance.name == Protocol.k8s
@@ -277,13 +287,9 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
         if not request or getattr(self.parent, 'field_name', None) == 'protocols':
             return default_field
 
-        if self.instance and isinstance(self.instance, (QuerySet, list)):
-            instance = self.instance[0]
-        else:
-            instance = self.instance
-
         # An OPTIONS hint or the old instance can describe a different protocol than the write.
-        protocol = request.query_params.get('name') or getattr(instance, 'name', '')
+        instance = self.instance
+        protocol = getattr(instance, 'name', '') or request.query_params.get('name', '')
         data = getattr(self, 'initial_data', None)
         if protocol and isinstance(data, dict) and isinstance(data.get('name'), str):
             protocol = data['name'].strip()

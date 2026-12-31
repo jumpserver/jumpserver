@@ -216,6 +216,33 @@ class PlatformProtocolCreateTests(APITestCase):
                 token_protocol, = _ConnectionTokenPlatformSerializer(platform).data['protocols']
                 self.assertEqual(token_protocol['setting'], protocol.setting)
 
+    def test_mixed_protocol_list_round_trip_preserves_each_certificate_policy(self) -> None:
+        self.client.force_authenticate(User.objects.create(username='protocol-list', is_superuser=True))
+        platform = Platform.objects.create(name='mixed-settings', category='cloud', type='k8s')
+        cases = (
+            ('k8s', 443, {'namespace': 'dev'}),
+            ('ldap', 636, {'security': 'ldaps'}),
+            ('winrm', 5986, {'use_ssl': True}),
+        )
+        details = {}
+        for name, port, setting in cases:
+            protocol = PlatformProtocol.objects.create(platform=platform, name=name, port=port, setting=setting)
+            response = self.client.get(f'{self.url}{protocol.pk}/')
+            self.assertEqual(response.status_code, 200, response.content)
+            details[protocol.pk] = response.data['setting']
+        for order in ('id', '-id'):
+            with self.subTest(order=order):
+                response = self.client.get(self.url, {'platform__name': platform.name, 'order': order})
+                self.assertEqual(response.status_code, 200, response.content)
+                rows = response.data if isinstance(response.data, list) else response.data['results']
+                self.assertEqual([row['id'] for row in rows], sorted(details, reverse=order == '-id'))
+                for row in rows:
+                    self.assertEqual(row['setting'], details[row['id']])
+                    saved = self.client.put(f"{self.url}{row['id']}/", row, format='json')
+                    self.assertEqual(saved.status_code, 200, saved.content)
+        for row in _ConnectionTokenPlatformSerializer(platform).data['protocols']:
+            self.assertIs(row['setting']['allow_invalid_cert'], row['name'] == 'k8s')
+
     def test_protocol_writes_require_permission_to_edit_the_platform(self) -> None:
         platform = Platform.objects.create(name='k8s-perms', category='cloud', type='k8s')
         protocol = PlatformProtocol.objects.create(
