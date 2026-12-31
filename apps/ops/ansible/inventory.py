@@ -95,26 +95,38 @@ class JMSInventory:
             return {}
         return protocol.setting
 
-    def make_proxy_command(self, gateway, path_dir):
+    @staticmethod
+    def _quote_paramiko_proxy_arg(value):
+        # Paramiko expands %h/%p/%r with str.replace() before shlex.split() and
+        # does not unescape %%. Splitting literal %h/%p/%r with an empty ''
+        # shell-quote boundary prevents str.replace() expansion while preserving
+        # the exact token after shlex.split().
+        parts = re.split(r'(?<=%)(?=[hpr])', str(value))
+        return "''".join(shlex.quote(part) for part in parts)
+
+    def make_proxy_command(self, gateway, path_dir, ansible_connection='ssh'):
+        use_paramiko = ansible_connection in self.PARAMIKO_ANSIBLE_CONNECTIONS
+        format_arg = (lambda v: str(v)) if use_paramiko else escape_ssh_config_percent
         gateway_target = "{}@{}".format(
-            escape_ssh_config_percent(gateway.username),
-            escape_ssh_config_percent(gateway.address),
+            format_arg(gateway.username),
+            format_arg(gateway.address),
         )
         proxy_command_args = [
-            "ssh", "-o", "Port={}".format(escape_ssh_config_percent(gateway.port)),
+            "ssh", "-o", "Port={}".format(format_arg(gateway.port)),
             "-o", "StrictHostKeyChecking=no",
         ]
 
         if gateway.private_key:
             proxy_command_args.extend([
-                "-i", escape_ssh_config_percent(gateway.get_private_key_path(path_dir))
+                "-i", format_arg(gateway.get_private_key_path(path_dir))
             ])
 
         setting = self.get_gateway_ssh_settings(gateway)
         if setting.get('nc', False):
-            proxy_command_args.extend(["--", gateway_target, "nc", "-w", "10", "%h", "%p"])
+            target_args = ["--", gateway_target, "nc", "-w", "10", "%h", "%p"]
         else:
-            proxy_command_args.extend(["-W", "%h:%p", "-q", "--", gateway_target])
+            target_args = ["-W", "%h:%p", "-q", "--", gateway_target]
+        proxy_command_args.extend(target_args)
 
         if gateway.password:
             # Keep secrets out of both sshpass and its parent SSH command line.
@@ -123,10 +135,18 @@ class JMSInventory:
             ) as password_file:
                 password_file.write(gateway.password)
             proxy_command_args = [
-                "sshpass", "-f", escape_ssh_config_percent(password_file.name), *proxy_command_args,
+                "sshpass", "-f", format_arg(password_file.name), *proxy_command_args,
             ]
 
-        proxy_command_value = "ProxyCommand=" + shell_join(proxy_command_args)
+        if use_paramiko:
+            placeholders = frozenset(('%h', '%p', '%h:%p'))
+            joined_args = ' '.join(
+                arg if arg in placeholders else self._quote_paramiko_proxy_arg(arg)
+                for arg in proxy_command_args
+            )
+        else:
+            joined_args = shell_join(proxy_command_args)
+        proxy_command_value = "ProxyCommand=" + joined_args
         return {"ansible_ssh_common_args": "-o " + shlex.quote(proxy_command_value)}
 
     def make_account_ansible_vars(self, asset, account, path_dir):
@@ -304,7 +324,9 @@ class JMSInventory:
                 }
                 host['jms_asset']['port'] = port
             else:
-                ansible_ssh_common_args = self.make_proxy_command(gateway, path_dir)
+                ansible_ssh_common_args = self.make_proxy_command(
+                    gateway, path_dir, ansible_connection=ansible_connection,
+                )
                 host['jms_asset'].update(ansible_ssh_common_args)
                 host.update(ansible_ssh_common_args)
 
