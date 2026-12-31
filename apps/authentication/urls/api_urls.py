@@ -5,6 +5,7 @@ from django.conf import settings
 from rest_framework.routers import DefaultRouter
 
 from .. import api
+from ..api.private_access import PrivateAccessLeaseView, PrivateAccessPeersView
 from ..api.rdp_login import RDPLoginRedeemApi
 from ..api.client_login_session import (
     ClientSessionStatusView, ClientSessionRevokeView, ClientSessionUnlockView, ClientSessionLockView,
@@ -29,6 +30,8 @@ router.register('user-agent-clients', api.UserAgentClientViewSet, 'user-agent-cl
 
 urlpatterns = [
     path('security-overview/', api.SecurityOverviewApi.as_view(), name='security-overview'),
+    path('private-access/lease/', PrivateAccessLeaseView.as_view(), name='private-access-lease'),
+    path('private-access/peers/', PrivateAccessPeersView.as_view(), name='private-access-peers'),
     path('web-session/status/', WebSessionStatusView.as_view(), name='web-session-status'),
     path('session-lock/lock/', WebSessionLockView.as_view(), name='web-session-lock'),
     path('session-lock/unlock/', WebSessionUnlockView.as_view(), name='web-session-unlock'),
