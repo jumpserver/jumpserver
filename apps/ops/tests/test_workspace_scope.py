@@ -190,6 +190,7 @@ class JobScopeTests(WorkspaceScopeTestCase):
         second.create_execution(self.bob)
         second.create_execution(self.bob)
         first.create_execution(self.alice)
+        first.create_execution(self.alice, run_options={'check': True})
         self.use(self.bob, perms=JOB_PERMS)
         rows = self.client.get(self.url, {'workspace_scope': 'joined', 'recent': '1'}).data
         self.assertEqual([row['name'] for row in rows], ['Z', 'A'])
@@ -202,6 +203,8 @@ class JobScopeTests(WorkspaceScopeTestCase):
         self.assertEqual(row['name'], 'A')
         self.assertEqual(row['last_used'], rows[1]['last_used'])
         self.assertEqual(row['last_status']['value'], 'failed')
+        self.assertEqual(row['last_normal_status'], row['last_status'])
+        self.assertIsNone(row['last_check_status'])
 
     def test_schedule_list_uses_beat_cursor_and_keeps_paused_jobs(self) -> None:
         self.use(self.bob, self.team, JOB_PERMS)

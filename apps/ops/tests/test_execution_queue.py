@@ -12,6 +12,7 @@ from ops.models import CeleryTaskExecution, JobExecution, JobTemplate
 from ops.signal_handlers import close_revoked_queued_job, task_sent_handler
 from ops.tests.test_job_run_as import JobRunAsTestCase
 from ops.tests.test_workspace_scope import JOB_PERMS
+from orgs.utils import tmp_to_org
 
 
 @override_settings(SECURITY_COMMAND_EXECUTION=True)
@@ -49,12 +50,42 @@ class ExecutionQueueTests(JobRunAsTestCase):
 
     def test_latest_job_status_distinguishes_waiting_and_cancelled(self) -> None:
         job = self.make_job(self.alice, self.team)
-        item = job.create_execution()
+        item = job.create_execution(run_options={'check': True})
         self.use(self.alice, self.team, JOB_PERMS)
         url = '/api/v1/ops/job-templates/?limit=1'
-        self.assertEqual(self.client.get(url).data['results'][0]['last_status']['value'], 'queued')
+        row = self.client.get(url).data['results'][0]
+        self.assertEqual(row['last_status']['value'], 'queued')
+        self.assertEqual(row['last_check_status'], row['last_status'])
+        self.assertIsNone(row['last_normal_status'])
         item.stop()
-        self.assertEqual(self.client.get(url).data['results'][0]['last_status']['value'], 'cancelled')
+        row = self.client.get(url).data['results'][0]
+        self.assertEqual(row['last_status']['value'], 'cancelled')
+        self.assertEqual(row['last_check_status'], row['last_status'])
+
+    def test_latest_status_per_mode_uses_effective_run_options(self) -> None:
+        self.use(self.alice, self.team, JOB_PERMS)
+        job = self.make_job(self.alice, self.team, run_options={'check': True})
+        url = '/api/v1/ops/job-templates/'
+        row = self.client.get(url).data[0]
+        self.assertIsNone(row['last_normal_status'])
+        self.assertIsNone(row['last_check_status'])
+
+        with tmp_to_org(self.org):
+            normal = job.create_execution(run_options={'check': False})
+            JobExecution.objects.filter(pk=normal.pk).update(status='failed', date_finished=timezone.now())
+            check = job.create_execution()
+            JobExecution.objects.filter(pk=check.pk).update(status='success', date_finished=timezone.now())
+        row = self.client.get(url).data[0]
+        self.assertEqual(row['last_normal_status']['value'], 'failed')
+        self.assertEqual(row['last_check_status']['value'], 'success')
+        self.assertEqual(row['last_status'], row['last_check_status'])
+
+        with tmp_to_org(self.org):
+            job.create_execution(run_options={'check': False})
+        row = self.client.get(url).data[0]
+        self.assertEqual(row['last_normal_status']['value'], 'queued')
+        self.assertEqual(row['last_check_status']['value'], 'success')
+        self.assertEqual(row['last_status'], row['last_normal_status'])
 
     def test_completed_filters_and_durations(self) -> None:
         job = self.make_job(self.alice, self.team)
@@ -78,7 +109,10 @@ class ExecutionQueueTests(JobRunAsTestCase):
         )
         self.assertEqual(self.client.get(self.url, {'phase': 'success'}).data, [])
         self.assertEqual(self.client.get(self.url, {'phase': 'partial'}).data[0]['id'], str(item.pk))
-        self.assertEqual(self.client.get('/api/v1/ops/job-templates/').data[0]['last_status']['value'], 'partial')
+        row = self.client.get('/api/v1/ops/job-templates/').data[0]
+        self.assertEqual(row['last_status']['value'], 'partial')
+        self.assertEqual(row['last_normal_status'], row['last_status'])
+        self.assertIsNone(row['last_check_status'])
 
     def test_queue_wait_does_not_consume_the_run_timeout(self) -> None:
         job = self.make_job(self.alice, self.team)

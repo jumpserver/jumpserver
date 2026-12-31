@@ -143,10 +143,12 @@ class JobTemplateSerializer(
     next_run = serializers.SerializerMethodField(label=_('Next execution time'))
     is_favorite = serializers.BooleanField(read_only=True)
     last_used = serializers.DateTimeField(read_only=True)
-    last_status = LabeledChoiceField(
-        choices=[*JobStatus.choices, ('queued', _('Queued')), ('cancelled', _('Cancelled')),
-                 ('partial', _('Partial success'))], read_only=True,
-    )
+    status_choices = [
+        *JobStatus.choices, ('queued', _('Queued')), ('cancelled', _('Cancelled')), ('partial', _('Partial success')),
+    ]
+    last_status = LabeledChoiceField(choices=status_choices, read_only=True)
+    last_normal_status = LabeledChoiceField(choices=status_choices, read_only=True, allow_null=True)
+    last_check_status = LabeledChoiceField(choices=status_choices, read_only=True, allow_null=True)
     name = serializers.CharField(label=_('Name'), max_length=128, allow_blank=True, required=False)
     assets = serializers.PrimaryKeyRelatedField(label=_('Assets'), queryset=Asset.objects, many=True, required=False)
     nodes = ObjectRelatedField(label=_('Nodes'), queryset=Node.objects, many=True, required=False)
@@ -747,7 +749,8 @@ class JobTemplateSerializer(
     class Meta:
         model = JobTemplate
         read_only_fields = [
-            "id", "is_favorite", "last_used", "last_status", "date_last_run", "date_created", "periodic_display", "next_run",
+            "id", "is_favorite", "last_used", "last_status", "last_normal_status", "last_check_status",
+            "date_last_run", "date_created", "periodic_display", "next_run",
             "date_updated", "average_time_cost", "created_by", "material", "schedule_paused_reason",
             "latest_revision", "has_unpublished_changes", "draft_schedule", "schedule_hash", "code_source",
         ]

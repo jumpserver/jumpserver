@@ -237,7 +237,14 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
                      then=Value('partial')),
                 default='status',
             ))
-            queryset = queryset.annotate(last_status=Subquery(latest.values('phase')[:1]))
+            # Normal runs usually omit the check key. A missing JSON key does not match check=False.
+            normal = latest.filter(Q(run_options__check__isnull=True) | Q(run_options__check=False))
+            check = latest.filter(run_options__check=True)
+            queryset = queryset.annotate(
+                last_status=Subquery(latest.values('phase')[:1]),
+                last_normal_status=Subquery(normal.values('phase')[:1]),
+                last_check_status=Subquery(check.values('phase')[:1]),
+            )
         return queryset
 
     def get_object(self) -> JobTemplate:
