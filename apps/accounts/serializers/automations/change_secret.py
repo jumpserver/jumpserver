@@ -1,5 +1,10 @@
 # -*- coding: utf-8 -*-
 #
+from collections.abc import Iterable
+from typing import TypedDict
+from uuid import UUID
+
+from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
@@ -14,7 +19,7 @@ from accounts.models import (
 from accounts.serializers import AuthValidateMixin, PasswordRulesSerializer
 from assets.automations.methods import validate_automation_params
 from assets.models import Asset
-from common.serializers import SecretReadableCheckMixin
+from common.serializers import AdaptedBulkListSerializer, SecretReadableCheckMixin
 from common.exceptions import JMSException
 from common.serializers.fields import LabeledChoiceField, ObjectRelatedField
 from common.utils import get_logger
@@ -48,6 +53,11 @@ class SecretAccountPreviewSerializer(AccountPreviewSerializer):
     secret_type = LabeledChoiceField(choices=get_secret_types())
 
 
+class RotationLink(TypedDict):
+    id: str
+    credential_id: str
+
+
 class ChangeSecretAutomationSerializer(AuthValidateMixin, BaseAutomationSerializer):
     rotation_id = serializers.UUIDField(write_only=True, required=False)
     rotation = serializers.SerializerMethodField()
@@ -73,7 +83,7 @@ class ChangeSecretAutomationSerializer(AuthValidateMixin, BaseAutomationSerializ
             raise JMSException(detail='; '.join(messages(exc.detail)), code='invalid') from exc
 
     @staticmethod
-    def get_rotation(instance):
+    def get_rotation(instance: ChangeSecretAutomation) -> RotationLink | None:
         from accounts.models import CredentialRotationRecord
         rotation = CredentialRotationRecord.objects.filter(change_automation_id=instance.id).first()
         if rotation:
@@ -207,8 +217,38 @@ class ChangeSecretAutomationSerializer(AuthValidateMixin, BaseAutomationSerializ
         return attrs
 
 
+class ChangeSecretAutomationPageSerializer(AdaptedBulkListSerializer):
+    rotations: dict[UUID, RotationLink] | None = None
+
+    def to_representation(self, data: Iterable[ChangeSecretAutomation]) -> list[dict]:
+        from accounts.models import CredentialRotationRecord
+
+        # Keep the organization-scoped links on this page, separate from write validation.
+        self.rotations = None
+        if (
+            isinstance(self.child, ChangeSecretAutomationListSerializer)
+            and 'rotation' in self.child.fields and isinstance(data, (list, tuple, QuerySet))
+        ):
+            links = CredentialRotationRecord.objects.filter(
+                change_automation_id__in=[task.pk for task in data],
+            ).values_list('change_automation_id', 'id', 'credential_id')
+            self.rotations = {
+                task_id: {'id': str(pk), 'credential_id': str(credential_id)}
+                for task_id, pk, credential_id in links
+            }
+        return super().to_representation(data)
+
+
 class ChangeSecretAutomationListSerializer(AutomationListSerializerMixin, ChangeSecretAutomationSerializer):
+    rotation = serializers.SerializerMethodField(method_name='get_page_rotation')
+
+    def get_page_rotation(self, instance: ChangeSecretAutomation) -> RotationLink | None:
+        if isinstance(self.parent, ChangeSecretAutomationPageSerializer) and self.parent.rotations is not None:
+            return self.parent.rotations.get(instance.pk)
+        return self.get_rotation(instance)
+
     class Meta(ChangeSecretAutomationSerializer.Meta):
+        list_serializer_class = ChangeSecretAutomationPageSerializer
         relation_count_fields = {'assets_amount': 'assets', 'nodes_amount': 'nodes'}
         fields = [
             f for f in ChangeSecretAutomationSerializer.Meta.fields
