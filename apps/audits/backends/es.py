@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 #
 import uuid
-from typing import Any
 
 from common.utils.timezone import local_now_display
 from common.utils import get_logger
@@ -67,7 +66,7 @@ class OperateLogStore(ES, metaclass=Singleton):
         }
         return data
 
-    def get_query_body(self, **kwargs: Any) -> dict[str, Any]:
+    def get_query_body(self, **kwargs):
         has_single = 'actor_type' in kwargs
         has_multi = 'actor_type__in' in kwargs
         single_val = kwargs.pop('actor_type', None)
@@ -84,16 +83,19 @@ class OperateLogStore(ES, metaclass=Singleton):
         if not values:
             return body
 
-        fields = sorted({
-            'actor_type' if self.is_keyword(props, 'actor_type') else 'actor_type.keyword'
-            for props in self.get_index_properties()
-        })
-        match_clause = self.match_any([
+        mapping = self.es.indices.get_mapping(index=self.index)
+        props = (
+            mapping
+            .get(self.index, {})
+            .get('mappings', {})
+            .get('properties', {})
+        )
+        field = 'actor_type' if self.is_keyword(props, 'actor_type') else 'actor_type.keyword'
+        match_clause = (
             {'term': {field: values[0]}}
             if len(values) == 1
             else {'terms': {field: values}}
-            for field in fields
-        ])
+        )
         if ActorTypeChoices.user in values:
             # Historical documents without actor_type represent regular users.
             actor_filter = {

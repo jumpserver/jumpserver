@@ -240,8 +240,9 @@ class CommandStorageQueryTests(APITestCase):
 
     def list_daily_es_commands(
         self, client_class: type[ESClientV7 | ESClientV8], session_types: list[dict], error: Exception,
+        today_exists: bool,
     ) -> tuple[int, list[str]]:
-        """List risk level 5 commands of the session when only older daily indices exist."""
+        """List risk level 5 commands of the session stored in older daily indices."""
         storage = CommandStorage(name=str(uuid.uuid4()), type='es', meta={'INDEX': 'daily', 'INDEX_BY_DATE': True})
         CommandStorage.objects.bulk_create([storage])
         target = {
@@ -259,10 +260,16 @@ class CommandStorageQueryTests(APITestCase):
                 ],
             )
 
+        today = 'daily-2026-01-03'
+        if today_exists:
+            # A new index has no commands yet, so risk_level is not mapped.
+            days[today] = ({'session': {'type': 'keyword'}, 'org_id': {'type': 'keyword'}}, [])
+
         def get_mapping(index: str) -> dict:
-            if index != 'daily-alias':
+            names = list(days) if index == 'daily-alias' else [index]
+            if not days.keys() >= set(names):
                 raise error
-            return {name: client_class.get_mapping(props) for name, (props, _) in days.items()}
+            return {name: client_class.get_mapping(days[name][0]) for name in names}
 
         def matches(clause: dict, props: dict, source: dict) -> bool:
             if 'bool' in clause:
@@ -289,7 +296,8 @@ class CommandStorageQueryTests(APITestCase):
         client.es.indices.get_mapping.side_effect = get_mapping
         client.es.count.side_effect = lambda index, body: {'count': len(find(index, body))}
         client.es.search.side_effect = lambda index, body, **kwargs: {'hits': {'hits': find(index, body)}}
-        with patch('common.plugins.es.ESClient', return_value=client):
+        with patch('common.plugins.es.ESClient', return_value=client), \
+                patch('common.plugins.es.local_now_date_display', return_value='2026-01-03'):
             response = self.client.get(self.url, {
                 'command_storage_id': str(storage.id), 'session_id': str(self.session.id), 'risk_level': 5, 'limit': 10,
             })
@@ -297,17 +305,19 @@ class CommandStorageQueryTests(APITestCase):
         client.es.indices.create.assert_not_called()
         return response.data['count'], [item['input'] for item in response.data['results']]
 
-    def test_list_reads_older_daily_es_indices_when_todays_is_missing(self) -> None:
+    def test_list_reads_older_daily_es_indices(self) -> None:
         keyword = {'type': 'keyword'}
         text = {'type': 'text', 'fields': {'keyword': {'type': 'keyword'}}}
         error7 = NotFoundError7(404, 'index_not_found_exception')
         error8 = NotFoundError8('', Mock(status=404), {})
         for client_class, error in ((ESClientV6, error7), (ESClientV7, error7), (ESClientV8, error8)):
             for session_types in ([keyword, keyword], [text, keyword], [keyword, text]):
-                with self.subTest(client=client_class.__name__, types=[item['type'] for item in session_types]):
-                    count, inputs = self.list_daily_es_commands(client_class, session_types, error)
-                    self.assertEqual(count, 2)
-                    self.assertEqual(inputs, ['day-1', 'day-2'])
+                for today_exists in (False, True):
+                    types = [item['type'] for item in session_types]
+                    with self.subTest(client=client_class.__name__, types=types, today_exists=today_exists):
+                        count, inputs = self.list_daily_es_commands(client_class, session_types, error, today_exists)
+                        self.assertEqual(count, 2)
+                        self.assertEqual(inputs, ['day-1', 'day-2'])
 
     def test_list_with_nonexistent_valid_command_storage_id_returns_404(self) -> None:
         for query in (

@@ -389,19 +389,8 @@ class ES(object):
         return {'bool': {'must_not': [clause]}} if query.negated else clause
 
     def get_index_properties(self) -> list[dict[str, dict[str, Any]]]:
-        try:
-            mapping = self.es.indices.get_mapping(index=self.index)
-            return [mapping.get(self.index, {}).get('mappings', {}).get('properties', {})]
-        except (NotFoundError8, NotFoundError7):
-            # Today's index may not exist yet, while searches still cover the older ones.
-            mapping = self.es.indices.get_mapping(index=self.query_index)
-        properties = []
-        for index in mapping:
-            try:
-                properties.append(self.client.get_properties(data=mapping, index=index))
-            except KeyError:
-                properties.append({})
-        return properties
+        mapping = self.es.indices.get_mapping(index=self.index)
+        return [mapping.get(self.index, {}).get('mappings', {}).get('properties', {})]
 
     def get_exact_paths(self, properties: list[dict[str, dict[str, Any]]], field: str) -> list[str]:
         """Return each path that matches the field exactly in at least one index."""
