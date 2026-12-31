@@ -128,6 +128,24 @@ class PlatformProtocolCreateTests(APITestCase):
                 saved = PlatformProtocol.objects.get(platform=platform)
                 self.assertEqual(saved.setting, {'namespace': 'dev', 'allow_invalid_cert': expected})
 
+    def test_k8s_multipart_create_keeps_namespace_scalar(self) -> None:
+        self.sign_in_with('change_platform')
+        data = {
+            'platform': self.platform.pk, 'name': 'k8s', 'port': 443,
+            'setting.namespace': 'dev', 'setting.allow_invalid_cert': 'false',
+        }
+        response = self.client.post(self.url, data, format='multipart')
+        self.assertEqual(response.status_code, 201, response.content)
+        protocol = PlatformProtocol.objects.get(platform=self.platform)
+        self.assertEqual(protocol.setting, {'namespace': 'dev', 'allow_invalid_cert': False})
+        token_protocol, = _ConnectionTokenPlatformSerializer(self.platform).data['protocols']
+        self.assertEqual(token_protocol['setting'], protocol.setting)
+        change = {'setting': {'allow_invalid_cert': True}}
+        response = self.client.patch(f'{self.url}{protocol.pk}/', change, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        protocol.refresh_from_db()
+        self.assertEqual(protocol.setting, {'namespace': 'dev', 'allow_invalid_cert': True})
+
     def test_k8s_protocol_form_put_preserves_verification(self) -> None:
         self.sign_in_with('change_platform')
         platform = Platform.objects.create(name='k8s-form', category='cloud', type='k8s')

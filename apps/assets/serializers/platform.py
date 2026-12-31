@@ -158,7 +158,7 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
                 skip = serializers.BooleanField().run_validation(setting.get('allow_invalid_cert', True))
             except serializers.ValidationError as exc:
                 raise serializers.ValidationError({'setting': {'allow_invalid_cert': exc.detail}}) from exc
-            attrs['setting'] = {**setting, 'allow_invalid_cert': skip}
+            attrs['setting'] = dict(setting.items(), allow_invalid_cert=skip)
         if name == Protocol.mysql and 'tenant_mode' in attrs.get('setting', {}):
             if attrs['setting']['tenant_mode'] not in ('mysql', 'oracle'):
                 raise serializers.ValidationError({'setting': {'tenant_mode': _('Invalid choice.')}})
