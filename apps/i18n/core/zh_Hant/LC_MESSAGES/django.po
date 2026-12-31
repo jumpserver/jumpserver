@@ -23820,8 +23820,8 @@ msgid "Run options must be an object"
 msgstr "執行選項必須是物件"
 
 #: ops/models/job.py
-msgid "Hosts outside the host limit: {hosts}"
-msgstr "不在限定主機範圍內的主機：{hosts}"
+msgid "Hosts outside the scope of this run: {hosts}"
+msgstr "本次執行範圍外的主機：{hosts}"
 
 #: ops/serializers/job.py
 msgid "Default Ansible options of runs: forks, dry run, diff, tags, host limit"

@@ -998,7 +998,7 @@ class JobExecution(JMSOrgBaseModel):
                 confirmed=self.confirmed_targets,
             )
             if skipped:
-                print(_('Hosts outside the host limit: {hosts}').format(hosts=', '.join(skipped)))
+                print(_('Hosts outside the scope of this run: {hosts}').format(hosts=', '.join(skipped)))
                 self.summary['limit_skipped'] = skipped
                 self._save_progress()
         # The callback deletes the inventory once Ansible starts; keep what links hosts to assets.

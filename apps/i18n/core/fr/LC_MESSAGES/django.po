@@ -25190,8 +25190,8 @@ msgid "Run options must be an object"
 msgstr "Les options d'exécution doivent être un objet"
 
 #: ops/models/job.py
-msgid "Hosts outside the host limit: {hosts}"
-msgstr "Hôtes hors de la limite d'hôtes : {hosts}"
+msgid "Hosts outside the scope of this run: {hosts}"
+msgstr "Hôtes hors du périmètre de cette exécution : {hosts}"
 
 #: ops/serializers/job.py
 msgid "Default Ansible options of runs: forks, dry run, diff, tags, host limit"

@@ -24674,8 +24674,8 @@ msgid "Run options must be an object"
 msgstr "Tùy chọn chạy phải là một đối tượng"
 
 #: ops/models/job.py
-msgid "Hosts outside the host limit: {hosts}"
-msgstr "Các máy ngoài giới hạn máy: {hosts}"
+msgid "Hosts outside the scope of this run: {hosts}"
+msgstr "Các máy ngoài phạm vi lần chạy này: {hosts}"
 
 #: ops/serializers/job.py
 msgid "Default Ansible options of runs: forks, dry run, diff, tags, host limit"

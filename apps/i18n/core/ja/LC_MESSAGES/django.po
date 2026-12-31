@@ -24512,8 +24512,8 @@ msgid "Run options must be an object"
 msgstr "実行オプションはオブジェクトである必要があります"
 
 #: ops/models/job.py
-msgid "Hosts outside the host limit: {hosts}"
-msgstr "ホストの限定外のホスト: {hosts}"
+msgid "Hosts outside the scope of this run: {hosts}"
+msgstr "今回の実行対象外のホスト: {hosts}"
 
 #: ops/serializers/job.py
 msgid "Default Ansible options of runs: forks, dry run, diff, tags, host limit"
