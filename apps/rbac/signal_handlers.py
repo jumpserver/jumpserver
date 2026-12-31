@@ -13,6 +13,7 @@ from django.dispatch import receiver
 
 from common.const.signals import POST_ADD, POST_REMOVE, POST_CLEAR
 from .builtin import BuiltinRole
+from .const import Scope
 from .models import (
     Permission, Role, RoleBinding, SystemRole, OrgRole, OrgRoleBinding,
     SystemRoleBinding,
@@ -194,13 +195,52 @@ def _invalidate_role_bound_users_cache(role_ids: Iterable[str | UUID]) -> None:
     invalidate_users_rbac_perms_cache(user_ids)
 
 
+def reconcile_component_bindings() -> None:
+    """Keep one global binding per component, without reactivating unbound accounts."""
+    # Previous releases assigned these built-in roles to Kael and Tinker.
+    legacy_ids = (UUID(int=8), UUID(int=9))
+    component_id = UUID(BuiltinRole.system_component.id)
+    bindings = RoleBinding.objects_raw.filter(
+        user__is_service_account=True, role_id__in=(component_id, *legacy_ids),
+    )
+    # Default membership used to create a system role with a non-null org.
+    # Such a row never authorized global access. Do not promote it.
+    bindings.filter(org__isnull=False).delete()
+    # NULL orgs are not protected by the (user, role, org) unique constraint.
+    # Prefer an existing SystemComponent row and retain its audit metadata.
+    previous_user: UUID | None = None
+    duplicates: list[UUID] = []
+    replacements: dict[UUID, UUID] = {}
+    rows = bindings.filter(scope=Scope.system, org__isnull=True).order_by(
+        'user_id', 'role_id', 'id',
+    ).values_list('id', 'user_id', 'role_id')
+    for pk, user_id, role_id in rows.iterator():
+        if user_id == previous_user:
+            duplicates.append(pk)
+            continue
+        previous_user = user_id
+        if role_id in legacy_ids:
+            replacements[pk] = user_id
+    if duplicates:
+        bindings.filter(pk__in=duplicates).delete()
+    if replacements:
+        bindings.filter(pk__in=replacements).update(role_id=component_id)
+        # QuerySet.update does not emit role-binding signals.
+        invalidate_users_rbac_perms_cache(replacements.values())
+
+
 @receiver(post_migrate)
-def after_migrate_update_builtin_role_permissions(sender, app_config, **kwargs):
+def after_migrate_update_builtin_role_permissions(
+    sender: Any, app_config: Any, **kwargs: Any,
+) -> None:
     # 最后一个 app migrations 后执行, 更新内置角色的权限
     last_app = list(apps.get_app_configs())[-1]
     if app_config.name == last_app.name:
         print("\nAfter migration, update builtin role permissions")
-        BuiltinRole.sync_to_db()
+        # Install the restricted permissions before moving any legacy account.
+        with transaction.atomic(), defer_rbac_perms_cache_invalidation():
+            BuiltinRole.sync_to_db()
+            reconcile_component_bindings()
 
 
 @receiver([post_save, post_delete], sender=Role)
