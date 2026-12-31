@@ -319,11 +319,21 @@ class UserLoginGuardView(mixins.AuthMixin, RedirectView):
         except errors.PasswordTooSimple as e:
             return e.url
         else:
-            if review_required and self.request.session.get('auth_third_party_required'):
-                # Reviewer exemptions can finish here without polling the approval API.
+            auth_backend = getattr(user, 'backend', None) or self.request.session.get('auth_backend')
+            pending_third_party = bool(self.request.session.get('auth_third_party_required'))
+            mark_third_party_done = (
+                (bool(review_required) and pending_third_party)
+                or (
+                    not pending_third_party
+                    and auth_backend in settings.AUTHENTICATION_BACKENDS_THIRD_PARTY
+                )
+            )
+            self.login_it(user)
+            if mark_third_party_done:
+                # Login guard completes third-party flows whose ACL/review checks already ran
+                # (e.g. QR/OAuth callbacks via check_oauth2_auth, or reviewer-exempt SSO).
                 self.request.session['auth_third_party_done'] = 1
                 self.request.session.pop('auth_third_party_required', None)
-            self.login_it(user)
             self.send_auth_signal(success=True, user=user)
             self.clear_auth_mark()
             url = redirect_user_first_login_or_index(
