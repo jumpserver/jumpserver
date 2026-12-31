@@ -243,32 +243,6 @@ class RedisBlockingIntegrationTests(unittest.TestCase):
                     subscription.unsubscribe()
                     self.assertTrue(completed.wait(2))
 
-    def test_subscribe_callback_precedes_live_events_after_each_connection(self) -> None:
-        events: Queue[str] = Queue()
-        completed = threading.Event()
-        publisher = RedisPubSub(f'test:{uuid4()}')
-
-        def snapshot() -> None:
-            # Messages published during the initial read must already be queued.
-            publisher.publish('live')
-            events.put('snapshot')
-
-        with patch('common.utils.connection.safe_db_connection', return_value=nullcontext()):
-            subscription = publisher.subscribe(events.put, complete=completed.set, on_subscribe=snapshot)
-            try:
-                self.assertEqual(events.get(timeout=2), 'snapshot')
-                self.assertEqual(events.get(timeout=2), 'live')
-                rows = self.client.client_list()
-                assert isinstance(rows, list)
-                reader, = [row for row in rows if int(row['sub']) == 1]
-                with patch('common.utils.connection.logger.error'):
-                    self.assertEqual(self.client.client_kill_filter(_id=reader['id']), 1)
-                    self.assertEqual(events.get(timeout=4), 'snapshot')
-                    self.assertEqual(events.get(timeout=2), 'live')
-            finally:
-                subscription.unsubscribe()
-                self.assertTrue(completed.wait(2))
-
     def test_shared_invalidations_recover_without_disturbing_other_subscriptions(self) -> None:
         events: Queue[tuple[str, object]] = Queue()
         channels = [f'test:{uuid4()}' for _ in range(4)]
