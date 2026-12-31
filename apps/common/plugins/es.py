@@ -163,8 +163,8 @@ class ES(object):
         self.index_prefix = self.config.get('INDEX') or 'jumpserver'
         self.is_index_by_date = bool(self.config.get('INDEX_BY_DATE', False))
 
-        self.index = None
-        self.query_index = None
+        self.index = ''
+        self.query_index = ''
         self.properties = properties
         self.exact_fields, self.match_fields, self.keyword_fields, self.fuzzy_fields = set(), set(), set(), set()
 
@@ -388,6 +388,18 @@ class ES(object):
             clause = {'bool': {'must': parts}}
         return {'bool': {'must_not': [clause]}} if query.negated else clause
 
+    def get_index_properties(self) -> dict[str, dict[str, Any]]:
+        try:
+            mapping = self.es.indices.get_mapping(index=self.index)
+            return mapping.get(self.index, {}).get('mappings', {}).get('properties', {})
+        except (NotFoundError8, NotFoundError7):
+            # Today's index may not exist yet, while searches still cover the older ones.
+            mapping = self.es.indices.get_mapping(index=self.query_index)
+        props: dict[str, dict[str, Any]] = {}
+        for index in sorted(mapping):
+            props.update(mapping[index].get('mappings', {}).get('properties', {}))
+        return props
+
     def get_query_body(self, **kwargs: Any) -> dict[str, Any]:
         new_kwargs = {}
         for k, v in kwargs.items():
@@ -414,13 +426,7 @@ class ES(object):
         if index_in_field in kwargs:
             index['values'] = kwargs[index_in_field]
 
-        mapping = self.es.indices.get_mapping(index=self.index)
-        props = (
-            mapping
-            .get(self.index, {})
-            .get('mappings', {})
-            .get('properties', {})
-        )
+        props = self.get_index_properties()
 
         common_keyword_able = exact_fields | keyword_fields
 

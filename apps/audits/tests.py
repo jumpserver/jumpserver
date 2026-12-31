@@ -27,6 +27,7 @@ from audits.signal_handlers.operate_log import (
     on_m2m_changed, signal_of_operate_log_whether_continue,
 )
 from audits.tasks import batch_delete, clean_celery_tasks_period, delete_expired_commands_by_day
+from common.plugins.es import NotFoundError7
 from ops.api.job import JobExecutionViewSet
 from ops.models import CeleryTaskExecution, Job
 from orgs.models import Organization
@@ -463,6 +464,21 @@ class OperateLogActorAuditTests(SimpleTestCase):
                 'minimum_should_match': 1,
             }
         }, unmapped_user_body['query']['bool']['filter'])
+
+    def test_es_actor_type_query_reads_older_daily_indices_when_todays_is_missing(self) -> None:
+        def get_mapping(index: str) -> dict:
+            if index != 'operate-alias':
+                raise NotFoundError7(404, 'index_not_found_exception')
+            return {'operate-2026-01-01': {'mappings': {'properties': {
+                'actor_type': {'type': 'text', 'fields': {'keyword': {'type': 'keyword'}}},
+            }}}}
+
+        with patch('common.plugins.es.ESClient') as client:
+            store = object.__new__(ESOperateLogStore)
+            store.__init__({'INDEX': 'operate', 'INDEX_BY_DATE': True})
+            client.return_value.es.indices.get_mapping.side_effect = get_mapping
+            body = store.get_query_body(actor_type=ActorTypeChoices.service_account)
+        self.assertIn({'term': {'actor_type.keyword': 'service_account'}}, body['query']['bool']['filter'])
 
     def test_chat_ai_runtime_and_audit_models_are_excluded(self):
         MODELS_NEED_RECORD.clear()

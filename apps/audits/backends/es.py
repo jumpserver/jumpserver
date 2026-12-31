@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 import uuid
+from typing import Any
 
 from common.utils.timezone import local_now_display
 from common.utils import get_logger
@@ -66,7 +67,7 @@ class OperateLogStore(ES, metaclass=Singleton):
         }
         return data
 
-    def get_query_body(self, **kwargs):
+    def get_query_body(self, **kwargs: Any) -> dict[str, Any]:
         has_single = 'actor_type' in kwargs
         has_multi = 'actor_type__in' in kwargs
         single_val = kwargs.pop('actor_type', None)
@@ -83,13 +84,7 @@ class OperateLogStore(ES, metaclass=Singleton):
         if not values:
             return body
 
-        mapping = self.es.indices.get_mapping(index=self.index)
-        props = (
-            mapping
-            .get(self.index, {})
-            .get('mappings', {})
-            .get('properties', {})
-        )
+        props = self.get_index_properties()
         field = 'actor_type' if self.is_keyword(props, 'actor_type') else 'actor_type.keyword'
         match_clause = (
             {'term': {field: values[0]}}

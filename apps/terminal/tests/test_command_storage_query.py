@@ -1,7 +1,8 @@
 import uuid
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+from common.plugins.es import NotFoundError7, NotFoundError8
 from django.utils import timezone
 from orgs.models import Organization
 from orgs.utils import tmp_to_root_org
@@ -236,6 +237,46 @@ class CommandStorageQueryTests(APITestCase):
 
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.data, [])
+
+    def test_list_reads_older_daily_es_indices_when_todays_is_missing(self) -> None:
+        storage = CommandStorage(name='daily', type='es', meta={'INDEX': 'daily', 'INDEX_BY_DATE': True})
+        CommandStorage.objects.bulk_create([storage])
+        alias, session_id = 'daily-alias', str(self.session.id)
+        mapping = {
+            'daily-2026-01-02': {'mappings': {'properties': {'session': {'type': 'keyword'}}}},
+            'daily-2026-01-01': {'mappings': {'properties': {
+                'session': {'type': 'text'}, 'risk_level': {'type': 'long'},
+            }}},
+        }
+        source = {
+            'user': 'tester', 'asset': 'test-asset', 'account': 'test-account', 'input': 'uptime', 'output': '',
+            'session': session_id, 'risk_level': 5, 'timestamp': self.command.timestamp, 'org_id': self.command.org_id,
+        }
+        for error in (NotFoundError7(404, 'index_not_found_exception'), NotFoundError8('', Mock(status=404), {})):
+
+            def get_mapping(index: str) -> dict:
+                if index != alias:
+                    raise error
+                return mapping
+
+            with self.subTest(error=type(error)), patch('common.plugins.es.ESClient') as client:
+                es = client.return_value.es
+                es.indices.get_mapping.side_effect = get_mapping
+                es.count.return_value = {'count': 1}
+                es.search.return_value = {'hits': {'hits': [{'_id': '1', '_source': dict(source)}]}}
+                response = self.client.get(self.url, {
+                    'command_storage_id': str(storage.id), 'session_id': session_id, 'risk_level': 5, 'limit': 10,
+                })
+                self.assertEqual(response.status_code, 200, response.content)
+                self.assertEqual(response.data['count'], 1)
+                self.assertEqual([item['input'] for item in response.data['results']], ['uptime'])
+                for call in (es.count, es.search):
+                    self.assertEqual(call.call_args.kwargs['index'], alias)
+                    filters = call.call_args.kwargs['body']['query']['bool']['filter']
+                    # The newest index decides the field type; older ones fill in missing fields.
+                    self.assertIn({'term': {'session': session_id}}, filters)
+                    self.assertIn('risk_level', [name for item in filters for name in item.get('term', {})])
+                es.indices.create.assert_not_called()
 
     def test_list_with_nonexistent_valid_command_storage_id_returns_404(self) -> None:
         for query in (
