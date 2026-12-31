@@ -138,13 +138,6 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
             self.validate_ldap_ca_cert(attrs['setting'])
         if name == Protocol.k8s and (self.instance is None or 'setting' in attrs):
             setting = attrs.get('setting', {})
-            if self.root.partial and not {'namespace', 'allow_invalid_cert'}.issubset(setting):
-                # A platform PATCH re-creates its protocol rows from the submitted JSON.
-                current = getattr(self.root, 'instance', None)
-                if isinstance(current, Platform):
-                    current = PlatformProtocol.objects.filter(platform=current, name=name).first()
-                if isinstance(current, PlatformProtocol) and current.name == name:
-                    setting = {**current.setting, **setting}
             try:
                 skip = serializers.BooleanField().run_validation(setting.get('allow_invalid_cert', True))
             except serializers.ValidationError as exc:
@@ -202,7 +195,27 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
             },
         }
 
-    def to_internal_value(self, data):
+    def _merge_k8s_settings(self, data: dict) -> dict:
+        setting = self.fields['setting'].get_value(data)
+        if setting is serializers.empty:
+            setting = {}
+        if not isinstance(setting, dict) or {'namespace', 'allow_invalid_cert'}.issubset(setting):
+            return data
+        current = getattr(self.root, 'instance', None)
+        if isinstance(current, Platform):
+            # Nested writes rebuild the protocol rows from the platform payload.
+            current = PlatformProtocol.objects.filter(platform=current, name=Protocol.k8s).first()
+        if isinstance(current, PlatformProtocol) and current.name == Protocol.k8s:
+            # QueryDict.items() keeps individual form values scalar.
+            merged = current.setting.copy()
+            merged.update(setting.items())
+            return dict(data.items(), setting=merged)
+        return data
+
+    def to_internal_value(self, data: dict) -> dict:
+        # Merge before DRF applies the BooleanField default on a full update.
+        if isinstance(data, dict) and data.get('name', getattr(self.instance, 'name', None)) == Protocol.k8s:
+            data = self._merge_k8s_settings(data)
         validated_data = super().to_internal_value(data)
         protocol = validated_data.get('name', getattr(self.instance, 'name', None))
         if protocol != Protocol.rdp:

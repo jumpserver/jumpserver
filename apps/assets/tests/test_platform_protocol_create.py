@@ -1,3 +1,5 @@
+from itertools import product
+
 from django.test import SimpleTestCase
 from rest_framework.test import APITestCase
 
@@ -71,7 +73,7 @@ class PlatformProtocolCreateTests(APITestCase):
                 self.assertIn(field, response.data)
         self.assertFalse(self.platform.protocols.exists())
 
-    def test_port_zero_is_rejected_unless_the_address_supplies_it(self):
+    def test_port_zero_is_rejected_unless_the_address_supplies_it(self) -> None:
         self.sign_in_with('change_platform')
         protocols = PlatformProtocol.objects.filter(platform=self.platform)
         ssh = PlatformProtocol.objects.create(platform=self.platform, name='ssh', port=22, primary=True)
@@ -93,11 +95,60 @@ class PlatformProtocolCreateTests(APITestCase):
         self.assertEqual(response.status_code, 201, response.content)
 
         # Renaming a port-0 protocol without sending the port is checked too.
-        self.sign_in_with('add_platform')
         response = self.client.patch(f"{self.url}{response.data['id']}/", {'name': 'ssh'}, format='json')
         self.assertEqual(response.status_code, 400, response.content)
         self.assertIn('port', response.data)
         self.assertEqual(PlatformProtocol.objects.get(platform=website).name, 'http')
+
+    def test_k8s_updates_preserve_omitted_switch_and_accept_explicit_changes(self) -> None:
+        self.sign_in_with('change_platform')
+        attrs = {'name': 'k8s-update', 'category': 'cloud', 'type': 'k8s'}
+        platform = Platform.objects.create(**attrs)
+        protocol = {'name': 'k8s', 'port': 443, 'primary': True}
+        PlatformProtocol.objects.create(platform=platform, **protocol, setting={'allow_invalid_cert': False})
+        choices = (({}, False), ({'allow_invalid_cert': True}, True), ({'allow_invalid_cert': False}, False))
+        for method, nested, (extra, expected) in product((self.client.put, self.client.patch), (True, False), choices):
+            with self.subTest(method=method.__name__, nested=nested, setting=extra):
+                current = PlatformProtocol.objects.get(platform=platform)
+                data = {**protocol, 'setting': {'namespace': 'dev', **extra}}
+                url = f'{self.url}{current.pk}/'
+                if nested:
+                    url = f'/api/v1/assets/platforms/{platform.pk}/'
+                    data = {**attrs, 'protocols': [{'id': current.pk, **data}]}
+                response = method(url, data, format='json')
+                self.assertEqual(response.status_code, 200, response.content)
+                saved = PlatformProtocol.objects.get(platform=platform)
+                self.assertEqual(saved.setting, {'namespace': 'dev', 'allow_invalid_cert': expected})
+
+    def test_k8s_protocol_form_put_preserves_verification(self) -> None:
+        self.sign_in_with('change_platform')
+        platform = Platform.objects.create(name='k8s-form', category='cloud', type='k8s')
+        protocol = PlatformProtocol.objects.create(
+            platform=platform, name='k8s', port=443, setting={'allow_invalid_cert': False}
+        )
+        data = {'name': 'k8s', 'port': 443, 'setting.namespace': 'dev'}
+        response = self.client.put(f'{self.url}{protocol.pk}/', data, format='multipart')
+        self.assertEqual(response.status_code, 200, response.content)
+        protocol.refresh_from_db()
+        self.assertEqual(protocol.setting, {'namespace': 'dev', 'allow_invalid_cert': False})
+
+    def test_protocol_writes_require_permission_to_edit_the_platform(self) -> None:
+        platform = Platform.objects.create(name='k8s-perms', category='cloud', type='k8s')
+        protocol = PlatformProtocol.objects.create(
+            platform=platform, name='k8s', port=443, setting={'allow_invalid_cert': False}
+        )
+        url = f'{self.url}{protocol.pk}/'
+        data = {'name': 'k8s', 'port': 443, 'setting': {'allow_invalid_cert': True}}
+        for permission, internal in (('add_platform', False), ('change_platform', True)):
+            self.sign_in_with(permission)
+            platform.internal = internal
+            platform.save(update_fields=['internal'])
+            for method in (self.client.put, self.client.patch, self.client.delete):
+                with self.subTest(permission=permission, method=method.__name__):
+                    response = method(url, data, format='json')
+                    self.assertEqual(response.status_code, 403, response.content)
+            protocol.refresh_from_db()
+            self.assertIs(protocol.setting['allow_invalid_cert'], False)
 
     def test_editor_cannot_add_protocol_to_internal_platform(self):
         self.sign_in_with('change_platform')
