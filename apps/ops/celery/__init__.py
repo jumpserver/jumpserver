@@ -32,17 +32,27 @@ NOTIFICATION_TASKS = (
     'common.utils.verify_code.send_sms_async',
     'common.utils.verify_code.send_verify_mail_async',
 )
+DEPLOYMENT_TASKS = (
+    'terminal.tasks.run_applet_host_deployment',
+    'terminal.tasks.run_app_provider_deployment',
+    'terminal.tasks.publish_virtual_app',
+    'terminal.tasks.run_app_provider_deployments',
+    'terminal.tasks.run_applet_host_deployment_install_applet',
+    'terminal.tasks.run_applet_host_deployment_uninstall_applet',
+)
 # Preserve explicit deployment routes, including routes for other queues.
 routes = settings.CELERY_TASK_ROUTES or {}
 if not isinstance(routes, (tuple, list)):
     routes = [routes]
 configs['CELERY_TASK_ROUTES'] = [
-    *routes, {name: {'queue': 'notifications'} for name in NOTIFICATION_TASKS},
+    *routes,
+    {name: {'queue': 'notifications'} for name in NOTIFICATION_TASKS},
+    {name: {'queue': 'ansible'} for name in DEPLOYMENT_TASKS},
 ]
 
-# Redis serves lower numbers first across every queue a worker consumes. With
-# prefetch disabled, a worker fetches only when a thread is free, so a login
-# code takes the next free thread instead of waiting behind ordinary tasks.
+# Redis serves lower numbers first across the queues a worker consumes.
+# This orders messages still in Redis. ETA tasks already held by the worker
+# enter the local pool when their timers fire.
 TASK_DEFAULT_PRIORITY = 6
 TASK_PRIORITIES = {
     **dict.fromkeys(NOTIFICATION_TASKS, 3),

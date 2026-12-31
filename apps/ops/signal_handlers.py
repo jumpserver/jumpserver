@@ -4,6 +4,7 @@ import time
 from typing import Any
 
 from celery import Task, signals
+from django.conf import settings
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import F

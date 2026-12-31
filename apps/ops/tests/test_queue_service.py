@@ -3,7 +3,9 @@ import select
 import sys
 from unittest import TestCase
 from unittest.mock import patch
+from uuid import uuid4
 
+from celery.app.routes import prepare
 from django.test import TestCase as DjangoTestCase
 from kombu.asynchronous import Hub
 
@@ -91,15 +93,18 @@ class TaskPriorityTests(DjangoTestCase):
     # Publishing records task executions, so roll them back after each test.
     def test_priorities_are_set_for_every_publish_path(self) -> None:
         self.assertTrue(VERIFY_CODE_TASKS <= TASK_PRIORITIES.keys())
+        email = 'user@example.com'
+        mail_args = ('subject', 'message', [email])
+        sms_code = {'args': ('+8613800138000',), 'kwargs': {'code': '123456'}}
+        mail_code = {'args': ('subject', email), 'kwargs': {'message': 'test'}}
         cases = [
-            ('common.utils.verify_code.send_sms_async', {}, 0),
-            ('common.utils.verify_code.send_verify_mail_async', {}, 0),
-            ('authentication.tasks.authenticate_radius_push', {}, 0),
-            ('notifications.notifications.publish_task', {}, 3),
-            ('common.tasks.send_mail_async', {}, 3),
+            ('common.utils.verify_code.send_sms_async', sms_code, 0),
+            ('common.utils.verify_code.send_verify_mail_async', mail_code, 0),
+            ('authentication.tasks.authenticate_radius_push', {'args': ('key', 'attempt')}, 0),
+            ('notifications.notifications.publish_task', {'args': ([], {})}, 3),
+            ('common.tasks.send_mail_async', {'args': mail_args}, 3),
             ('ops.tasks.clean_celery_periodic_tasks', {}, TASK_DEFAULT_PRIORITY),
-            ('xpack.unregistered.task', {}, TASK_DEFAULT_PRIORITY),
-            ('common.tasks.send_mail_async', {'priority': 9}, 9),
+            ('common.tasks.send_mail_async', {'args': mail_args, 'priority': 9}, 9),
             ('ops.tasks.clean_celery_periodic_tasks', {'priority': 0}, 0),
         ]
         self.assertEqual(TASK_DEFAULT_PRIORITY, 6)
@@ -108,18 +113,27 @@ class TaskPriorityTests(DjangoTestCase):
                 for via_task in (True, False):
                     with self.subTest(name=name, options=options, via_task=via_task):
                         publish.reset_mock()
-                        task = celery_app.tasks.get(name)
-                        if via_task and task is not None:
-                            # Only the message matters here, not each task's signature.
-                            with patch.object(task, 'typing', False):
-                                task.apply_async(**options)
+                        if via_task:
+                            celery_app.tasks[name].apply_async(**options)
                         else:
                             celery_app.send_task(name, **options)
                         self.assertEqual(publish.call_args.kwargs['priority'], expected)
 
+    def test_unregistered_task_uses_default_priority(self) -> None:
+        # A name-only publisher has no local task definition for the audit callback.
+        with (
+            patch('kombu.messaging.Producer.publish') as publish,
+            patch(
+                'audits.signal_handlers.activity_log.ActivityLogHandler.task_log_for_celery',
+                return_value=([], '', ''),
+            ),
+        ):
+            celery_app.send_task('xpack.unregistered.task')
+            self.assertEqual(publish.call_args.kwargs['priority'], TASK_DEFAULT_PRIORITY)
+
     def test_login_codes_are_published_at_the_highest_priority(self) -> None:
         # The real sending path, not a bare apply_async(), must not override it.
-        with patch('kombu.messaging.Producer.publish') as publish:
+        with patch('kombu.messaging.Producer.publish') as publish, patch('common.utils.verify_code.cache'):
             for backend, target in (('sms', '+8613800138000'), ('email', 'user@example.com')):
                 with self.subTest(backend=backend):
                     publish.reset_mock()
@@ -128,19 +142,36 @@ class TaskPriorityTests(DjangoTestCase):
                     self.assertEqual(publish.call_args.kwargs['priority'], 0)
 
     def test_long_deployment_tasks_leave_the_shared_queue(self) -> None:
+        did = str(uuid4())
+        cases = (
+            ('terminal.tasks.run_applet_host_deployment', (did, True)),
+            ('terminal.tasks.run_app_provider_deployment', (did,)),
+            ('terminal.tasks.publish_virtual_app', (did,)),
+            ('terminal.tasks.run_app_provider_deployments', ([did],)),
+            ('terminal.tasks.run_applet_host_deployment_install_applet', ([did], did)),
+            ('terminal.tasks.run_applet_host_deployment_uninstall_applet', ([did], did)),
+        )
         with patch('kombu.messaging.Producer.publish') as publish:
-            for name in (
-                'terminal.tasks.run_applet_host_deployment',
-                'terminal.tasks.run_app_provider_deployment',
-                'terminal.tasks.publish_virtual_app',
-                'terminal.tasks.run_app_provider_deployments',
-                'terminal.tasks.run_applet_host_deployment_install_applet',
-                'terminal.tasks.run_applet_host_deployment_uninstall_applet',
-            ):
-                with self.subTest(name=name), patch.object(celery_app.tasks[name], 'typing', False):
-                    celery_app.tasks[name].apply_async()
-                    self.assertEqual(publish.call_args.kwargs['routing_key'], 'ansible')
-                    self.assertEqual(publish.call_args.kwargs['priority'], TASK_DEFAULT_PRIORITY)
+            for name, args in cases:
+                for via_task in (True, False):
+                    with self.subTest(name=name, via_task=via_task):
+                        publish.reset_mock()
+                        if via_task:
+                            celery_app.tasks[name].apply_async(args=args)
+                        else:
+                            celery_app.send_task(name, args=args)
+                        self.assertEqual(publish.call_args.kwargs['routing_key'], 'ansible')
+                        self.assertEqual(publish.call_args.kwargs['priority'], TASK_DEFAULT_PRIORITY)
+
+    def test_explicit_deployment_route_takes_precedence(self) -> None:
+        name = 'terminal.tasks.publish_virtual_app'
+        routes = prepare([{name: {'queue': 'celery'}}, *celery_app.conf.task_routes])
+        with (
+            patch.object(celery_app.amqp.router, 'routes', routes),
+            patch('kombu.messaging.Producer.publish') as publish,
+        ):
+            celery_app.tasks[name].apply_async(args=(str(uuid4()),))
+            self.assertEqual(publish.call_args.kwargs['routing_key'], 'celery')
 
 
 class WakingThreadPoolTests(TestCase):

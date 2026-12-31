@@ -8,7 +8,6 @@ __all__ = ['CeleryDefaultService']
 class CeleryDefaultService(CeleryBaseService):
 
     def __init__(self, **kwargs: Any) -> None:
-        # Notifications share this pool. Task priorities let login codes take
-        # the next free thread ahead of ordinary tasks.
+        # Redis prioritizes queued login codes over ordinary tasks in this pool.
         queue = kwargs.pop('queue', 'celery') + ',notifications'
         super().__init__(queue=queue, **kwargs)

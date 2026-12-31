@@ -196,13 +196,14 @@ REDIS_PORT: 6379
 # REDIS_SOCKET_TIMEOUT: 5
 # REDIS_SOCKET_CONNECT_TIMEOUT: 5
 
-# 普通任务和自动化任务使用 Celery 原生 threads 线程池，基础并发为 10。
+# 每个 Celery Worker 默认使用 10 个线程。
 # CELERY_WORKER_COUNT: 10
 # 消费 celery 队列的 Worker 同时处理 notifications 队列，各队列不预留线程。
 # SERVER_SIZE=large 时默认 celery 和 notifications 共享 10 个线程，ansible 独占 10 个线程。
 # SERVER_SIZE=small 或 CELERY_COMBINE_QUEUES=1 时默认三个队列共享 10 个线程。
-# Worker 只在有空闲线程时取任务，并按优先级挑选：短信和邮件验证码、RADIUS 推送认证最先，
-# 其他通知其次，普通任务最后。正在执行的任务不会被打断。
+# Worker 从 Redis 取任务时，默认优先处理短信和邮件验证码、RADIUS 推送认证，
+# 其次是其他通知，最后是普通任务。优先级只对仍在 Redis 中排队的消息生效。
+# 正在执行的任务不会被打断，Worker 已接收的延迟任务到期后也可能先于验证码执行。
 # 线程池无法强制终止任务，通知任务没有硬超时。请为外部通知渠道设置网络超时；
 # 自定义短信文件中的函数需要自行设置超时，否则卡住时会一直占用一个线程。
 # Core 环境变量 CELERY_EMBED_BEAT 默认为 1，调度器在消费 celery 队列的 Worker 内独立运行。
