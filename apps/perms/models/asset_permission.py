@@ -1,4 +1,6 @@
+from collections.abc import Iterable
 import logging
+from typing import Any
 
 from django.db import models
 from django.db.models import Q
@@ -14,6 +16,7 @@ from labels.mixins import LabeledMixin
 from orgs.mixins.models import JMSOrgBaseModel
 from orgs.mixins.models import OrgManager
 from perms.const import ActionChoices
+from perms.account_alias import build_accounts_filter_q, normalize_permission_accounts
 from users.models import User
 
 __all__ = ['AssetPermission', 'ActionChoices', 'AssetPermissionQuerySet']
@@ -38,10 +41,11 @@ class AssetPermissionQuerySet(models.QuerySet):
         q = (Q(is_active=False) | Q(date_start__gt=now) | Q(date_expired__lt=now))
         return self.filter(q)
 
-    def filter_by_accounts(self, accounts):
-        q = Q(accounts__contains=list(accounts)) | \
-            Q(accounts__contains=AliasAccount.ALL.value)
-        return self.filter(q)
+    def filter_by_accounts(self, accounts: Iterable[str]) -> 'AssetPermissionQuerySet':
+        predicate = build_accounts_filter_q(accounts)
+        if predicate is None:
+            return self
+        return self.filter(predicate)
 
 
 class AssetPermissionManager(OrgManager):
@@ -101,6 +105,12 @@ class AssetPermission(LabeledMixin, JMSOrgBaseModel):
 
     def __str__(self):
         return self.name
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        update_fields = kwargs.get('update_fields')
+        if (update_fields is None or 'accounts' in update_fields) and isinstance(self.accounts, list):
+            self.accounts = normalize_permission_accounts(self.accounts)
+        super().save(*args, **kwargs)
 
     @property
     def is_expired(self):

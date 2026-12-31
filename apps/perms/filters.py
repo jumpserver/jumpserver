@@ -10,6 +10,7 @@ from common.drf.filters import BaseFilterSet, ResourceFilter
 from common.utils import get_object_or_none, is_uuid
 from orgs.utils import current_org
 from perms.models import AssetPermission, AssetPermissionQuerySet
+from perms.account_alias import parse_account_filter_values
 from perms.utils.permission_scope import filter_asset_permissions, filter_node_permissions
 from perms.utils.permission_user_scope import filter_group_permissions, filter_user_permissions
 from users.models import User, UserGroup
@@ -280,13 +281,14 @@ class AssetPermissionFilter(PermissionBaseFilter):
         qs = qs.distinct()
         return qs
 
-    def filter_accounts(self, queryset: AssetPermissionQuerySet):
+    def filter_accounts(self, queryset: AssetPermissionQuerySet) -> AssetPermissionQuerySet:
         accounts = self.get_query_param('accounts')
         if not accounts:
             return queryset
-        accounts = accounts.split(',')
-        queryset = queryset.filter_by_accounts(accounts)
-        return queryset
+        parsed = parse_account_filter_values(accounts)
+        if not parsed:
+            return queryset
+        return queryset.filter_by_accounts(parsed)
 
     def filter_node(self, queryset: QuerySet):
         is_query_all = self.get_query_param(

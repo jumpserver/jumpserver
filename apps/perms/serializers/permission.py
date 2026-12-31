@@ -20,6 +20,7 @@ from common.serializers import ResourceLabelsMixin
 from common.serializers.fields import BitChoicesField, ObjectRelatedField
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 from perms.models import ActionChoices, AssetPermission
+from perms.account_alias import normalize_permission_accounts
 from perms.utils.expire_soon_notice import sync_expire_soon_notice
 from users.models import User, UserGroup
 
@@ -216,7 +217,7 @@ class AssetPermissionSerializer(ResourceLabelsMixin, BulkOrgResourceModelSeriali
             .select_related('su_from').defer('su_from___secret', 'su_from__push_params', 'su_from__password_rules')
         )
         template_usernames = [template.username for template in self.template_accounts]
-        return list(set(account_usernames + template_usernames))
+        return normalize_permission_accounts(account_usernames + template_usernames)
 
     @classmethod
     def setup_eager_loading(cls, queryset):

@@ -1,9 +1,13 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+import importlib
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import Mock, patch
 
-from django.db import connection, transaction
-from django.test import SimpleTestCase, TestCase
+from django.apps import apps
+from django.db import connection, connections, transaction
+from django.test import SimpleTestCase, TestCase, TransactionTestCase, skipUnlessDBFeature
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -272,6 +276,278 @@ class AssetPermissionExpiredFilterTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         names = {item['name'] for item in response.json()['results']}
         self.assertEqual(names, {'expired-filter-valid'})
+
+
+class AssetPermissionAccountsFilterTests(APITestCase):
+    """Accounts filtering must match runtime account resolution, OR semantics, and `!` exclusions."""
+
+    REAL_USERNAMES = ('root', 'bob', 'carol', '@ops')
+    FIXTURES = {
+        'acc-root': ['root'],
+        'acc-bob': ['bob'],
+        'acc-both': ['root', 'bob'],
+        'acc-ops': ['@ops'],
+        'acc-all': ['@ALL'],
+        'acc-all-exclude-root': ['@ALL', '!root'],
+        'acc-all-exclude-ops': ['@ALL', '!@ops'],
+        'acc-all-double-exclude-root': ['@ALL', '!!root'],
+        'acc-all-dup-exclude-root': ['@ALL', '!root', '!!root'],
+        'acc-all-with-exclude-all': ['@ALL', '!@ALL'],
+        'acc-root-exclude-root': ['root', '!root'],
+        'acc-other': ['carol', '!bob'],
+        'acc-input': ['@INPUT'],
+        'acc-input-exclude-input': ['@INPUT', '!@INPUT'],
+        'acc-user': ['@USER'],
+        'acc-anon': ['@ANON'],
+        'acc-spec': ['@SPEC'],
+    }
+
+    def setUp(self) -> None:
+        Organization.expire_orgs_mapping()
+        self.org = Organization.default()
+        self.user = User.objects.create_superuser(
+            username='accounts-filter-admin', password='password',
+            name='Accounts filter admin', email='accounts-filter-admin@example.com',
+        )
+        self.permissions: dict[str, AssetPermission] = {}
+        with tmp_to_org(self.org):
+            platform = Platform.objects.create(name='Filter Linux', category='host', type='linux')
+            self.asset = Host.objects.create(
+                name='filter-host', address='192.0.2.90', platform=platform,
+            )
+            Account.objects.bulk_create([
+                Account(asset=self.asset, name=f'acc-{u}', username=u, is_active=True)
+                for u in self.REAL_USERNAMES
+            ])
+            for name, accounts in self.FIXTURES.items():
+                perm = AssetPermission.objects.create(name=name, accounts=accounts)
+                perm.assets.add(self.asset)
+                self.permissions[name] = perm
+        self.client.force_authenticate(self.user)
+
+    def filtered_names(self, accounts: str) -> set[str]:
+        response = self.client.get(
+            '/api/v1/perms/asset-permissions/', {'accounts': accounts, 'limit': 100},
+        )
+        self.assertEqual(response.status_code, 200)
+        return {item['name'] for item in response.json()['results']}
+
+    def test_filter_matches_runtime_account_grants_for_every_asset_account(self) -> None:
+        with tmp_to_org(self.org):
+            for username in self.REAL_USERNAMES:
+                expected_by_model = {
+                    name
+                    for name, perm in self.permissions.items()
+                    if perm.get_all_accounts().filter(username=username).exists()
+                }
+                expected_by_detail = {
+                    name
+                    for name, perm in self.permissions.items()
+                    if any(
+                        acc.username == username
+                        for acc in PermAssetDetailUtil.get_permed_accounts_from_perms(
+                            [perm], self.user, self.asset,
+                        )
+                    )
+                }
+                with self.subTest(username=username):
+                    self.assertEqual(expected_by_model, expected_by_detail)
+                    self.assertEqual(self.filtered_names(username), expected_by_detail)
+
+    def test_multiple_accounts_use_or_semantics(self) -> None:
+        self.assertEqual(
+            self.filtered_names('root,bob'),
+            self.filtered_names('root') | self.filtered_names('bob'),
+        )
+
+    def test_trailing_comma_whitespace_and_blank_only_queries(self) -> None:
+        self.assertEqual(self.filtered_names('root,'), self.filtered_names('root'))
+        self.assertEqual(self.filtered_names('root, bob'), self.filtered_names('root,bob'))
+        self.assertEqual(self.filtered_names(','), set(self.FIXTURES))
+        self.assertEqual(self.filtered_names(' , '), set(self.FIXTURES))
+
+    def test_reserved_aliases_match_explicitly_and_honor_exclusions(self) -> None:
+        expected = {
+            '@INPUT': {'acc-input'},
+            '@USER': {'acc-user'},
+            '@ANON': {'acc-anon'},
+            '@SPEC': {'acc-spec'},
+            '@ALL': {
+                'acc-all',
+                'acc-all-exclude-root',
+                'acc-all-exclude-ops',
+                'acc-all-double-exclude-root',
+                'acc-all-dup-exclude-root',
+                'acc-all-with-exclude-all',
+            },
+        }
+        for alias, names in expected.items():
+            with self.subTest(alias=alias):
+                self.assertEqual(self.filtered_names(alias), names)
+
+    def test_virtual_alias_combines_with_real_username_as_or(self) -> None:
+        self.assertEqual(
+            self.filtered_names('@INPUT,root'),
+            self.filtered_names('@INPUT') | self.filtered_names('root'),
+        )
+
+    def test_exclusion_prefixed_filter_tokens_never_expand_all(self) -> None:
+        expected_excluded_root = {
+            'acc-all-exclude-root',
+            'acc-all-double-exclude-root',
+            'acc-all-dup-exclude-root',
+            'acc-root-exclude-root',
+        }
+        self.assertEqual(self.filtered_names('!root'), expected_excluded_root)
+        self.assertEqual(self.filtered_names('!!root'), expected_excluded_root)
+        self.assertEqual(self.filtered_names('!'), set())
+        self.assertEqual(self.filtered_names('!!'), set())
+        self.assertEqual(self.filtered_names('!,root'), self.filtered_names('root'))
+
+    def test_write_paths_normalize_and_deduplicate_exclusions(self) -> None:
+        self.assertEqual(
+            self.permissions['acc-all-double-exclude-root'].accounts,
+            ['@ALL', '!root'],
+        )
+        self.assertEqual(
+            self.permissions['acc-all-dup-exclude-root'].accounts,
+            ['@ALL', '!root'],
+        )
+        serializer = AssetPermissionSerializer()
+        self.assertEqual(
+            serializer.validate_accounts(['@ALL', '!root', '!!root', '!!', '']),
+            ['@ALL', '!root'],
+        )
+        response = self.client.post(
+            '/api/v1/perms/asset-permissions/',
+            {'name': 'acc-api-normalized', 'accounts': ['@ALL', '!!root', '!root', '!!!']},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()['accounts'], ['@ALL', '!root'])
+
+
+@skipUnlessDBFeature('has_select_for_update')
+class AssetPermissionAccountsMigrationTests(TransactionTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        Organization.expire_orgs_mapping()
+
+    @staticmethod
+    def _run_on_second_connection(callback: Any) -> Any:
+        def worker() -> Any:
+            try:
+                return callback()
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            return executor.submit(worker).result(timeout=15)
+
+    def _run_migration_with_concurrent_action(
+        self,
+        initial_accounts: list[str],
+        concurrent_action: Any,
+        *,
+        wrap_in_transaction: bool = False,
+    ) -> AssetPermission:
+        created = AssetPermission._base_manager.bulk_create([
+            AssetPermission(
+                name='acc-concurrent-migration-target',
+                accounts=initial_accounts,
+                org_id=Organization.DEFAULT_ID,
+            ),
+        ])
+        target = created[0]
+        migration = importlib.import_module(
+            'perms.migrations.0007_normalize_permission_account_exclusions'
+        )
+        original_update = migration._update_permission_accounts
+        interleaved = False
+
+        def intercepted_update(
+            queryset: Any, db: str, pk: Any, expected_accounts: list[Any], normalized: list[Any],
+        ) -> None:
+            nonlocal interleaved
+            if pk == target.pk and not interleaved:
+                interleaved = True
+                self._run_on_second_connection(lambda: concurrent_action(target.pk))
+            original_update(queryset, db, pk, expected_accounts, normalized)
+
+        with patch.object(migration, '_update_permission_accounts', side_effect=intercepted_update):
+            if wrap_in_transaction:
+                with transaction.atomic():
+                    migration.forwards(apps, SimpleNamespace(connection=connection))
+            else:
+                migration.forwards(apps, SimpleNamespace(connection=connection))
+
+        self.assertTrue(interleaved)
+        return target
+
+    def test_concurrent_tightening_is_preserved_during_migration(self) -> None:
+        for wrap_in_transaction in (False, True):
+            with self.subTest(wrap_in_transaction=wrap_in_transaction):
+                AssetPermission._base_manager.all().delete()
+                target = self._run_migration_with_concurrent_action(
+                    ['@ALL', '!!root'],
+                    lambda pk: AssetPermission._base_manager.filter(pk=pk).update(accounts=['bob']),
+                    wrap_in_transaction=wrap_in_transaction,
+                )
+                first = AssetPermission._base_manager.get(pk=target.pk).accounts
+                second = self._run_on_second_connection(
+                    lambda: AssetPermission._base_manager.get(pk=target.pk).accounts
+                )
+                self.assertEqual(first, ['bob'])
+                self.assertEqual(second, ['bob'])
+
+    def test_concurrent_unnormalized_update_is_reread_and_normalized(self) -> None:
+        target = self._run_migration_with_concurrent_action(
+            ['@ALL', '!!root'],
+            lambda pk: AssetPermission._base_manager.filter(pk=pk).update(accounts=['@ALL', '!!bob']),
+        )
+        first = AssetPermission._base_manager.get(pk=target.pk).accounts
+        second = self._run_on_second_connection(
+            lambda: AssetPermission._base_manager.get(pk=target.pk).accounts
+        )
+        self.assertEqual(first, ['@ALL', '!bob'])
+        self.assertEqual(second, ['@ALL', '!bob'])
+
+    def test_concurrent_delete_during_migration_is_handled_cleanly(self) -> None:
+        target = self._run_migration_with_concurrent_action(
+            ['@ALL', '!!root'],
+            lambda pk: AssetPermission._base_manager.filter(pk=pk).delete(),
+        )
+        self.assertFalse(AssetPermission._base_manager.filter(pk=target.pk).exists())
+
+    def test_migration_batches_across_orgs_and_is_idempotent(self) -> None:
+        other_org_id = '00000000-0000-0000-0000-000000000099'
+        AssetPermission._base_manager.bulk_create([
+            AssetPermission(name='batch-1', accounts=['@ALL', '!!root'], org_id=Organization.DEFAULT_ID),
+            AssetPermission(name='batch-2', accounts=['@ALL', '!root', '!!root', '!!'], org_id=Organization.DEFAULT_ID),
+            AssetPermission(name='batch-3', accounts=['bob'], org_id=Organization.DEFAULT_ID),
+            AssetPermission(name='batch-4', accounts=['@ALL', '!!!alice'], org_id=other_org_id),
+            AssetPermission(name='batch-5', accounts=['@ALL', '!!@ops'], org_id=other_org_id),
+        ])
+        migration = importlib.import_module(
+            'perms.migrations.0007_normalize_permission_account_exclusions'
+        )
+        with patch.object(migration, 'BATCH_SIZE', 2):
+            migration.forwards(apps, SimpleNamespace(connection=connection))
+
+        expected = {
+            'batch-1': ['@ALL', '!root'],
+            'batch-2': ['@ALL', '!root'],
+            'batch-3': ['bob'],
+            'batch-4': ['@ALL', '!alice'],
+            'batch-5': ['@ALL', '!@ops'],
+        }
+        actual = dict(AssetPermission._base_manager.values_list('name', 'accounts'))
+        self.assertEqual(actual, expected)
+
+        with CaptureQueriesContext(connection) as queries, patch.object(migration, 'BATCH_SIZE', 2):
+            migration.forwards(apps, SimpleNamespace(connection=connection))
+        updates = [q['sql'] for q in queries if q['sql'].lstrip().upper().startswith('UPDATE')]
+        self.assertEqual(updates, [])
 
 
 class SVNCWildcardGrantTests(APITestCase):
