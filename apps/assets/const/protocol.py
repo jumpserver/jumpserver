@@ -390,7 +390,12 @@ class Protocol(ChoicesMixin, models.TextChoices):
                         'required': False,
                         'default': '',
                         'label': _('Namespace')
-                    }
+                    },
+                    'allow_invalid_cert': {
+                        'type': 'bool',
+                        'default': True,
+                        'label': _('Ignore certificate verification (insecure)'),
+                    },
                 }
             },
             cls.http: {

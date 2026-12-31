@@ -252,8 +252,16 @@ class PlatformProtocolViewSet(JMSModelViewSet):
     filterset_fields = ['name', 'platform__name']
     rbac_perms = {
         'create': 'assets.change_platform',
+        'update': 'assets.change_platform',
+        'partial_update': 'assets.change_platform',
+        'destroy': 'assets.change_platform',
         '*': 'assets.add_platform',
     }
+
+    def check_object_permissions(self, request: Request, obj: PlatformProtocol) -> None:
+        if request.method in ('PUT', 'PATCH', 'DELETE'):
+            _check_platform_editable(obj.platform)
+        super().check_object_permissions(request, obj)
 
     def perform_create(self, serializer):
         _check_platform_editable(serializer.validated_data['platform'])
