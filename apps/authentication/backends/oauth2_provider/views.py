@@ -1,4 +1,3 @@
-import os
 from typing import Any, Dict, List
 
 from django.conf import settings
@@ -13,7 +12,7 @@ from oauth2_provider.settings import oauth2_settings
 from authentication.services.client_login_session import (
     CLIENT_ACCESS_TOKEN_EXPIRE_SECONDS, client_login_lifetime, client_login_policy,
 )
-from authentication.services.private_access import enabled as private_access_enabled
+from authentication.services.private_access import PrivateAccessUnavailable, private_access_mode
 from .utils import get_or_create_jumpserver_client_application
 
 
@@ -63,16 +62,19 @@ class OAuthAuthorizationServerView(View):
             "client_login_policy": policy,
             "client_login_expires_in": int(lifetime.total_seconds()) if lifetime else 0,
         }
-        if private_access_enabled():
-            metadata["private_access_required"] = os.environ.get("JMS_PRIVATE_ACCESS_MODE") != "pilot"
+        mode = private_access_mode()
+        if mode != "off":
+            metadata["private_access_required"] = mode == "private"
             metadata["private_access_version"] = 1
         metadata["token_expires_in"] = CLIENT_ACCESS_TOKEN_EXPIRE_SECONDS
         metadata["refresh_token_expires_in"] = int(lifetime.total_seconds()) if lifetime else 0
         return metadata
     
-    def get(self, request, *args, **kwargs):
-        metadata = self.get_metadata(request)
-        response = JsonResponse(metadata)
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> JsonResponse:
+        try:
+            response = JsonResponse(self.get_metadata(request))
+        except PrivateAccessUnavailable:
+            response = JsonResponse({"error": "temporarily_unavailable"}, status=503)
         self.add_cors_headers(response)
         return response
     

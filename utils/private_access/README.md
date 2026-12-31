@@ -12,8 +12,19 @@ unset for ordinary installations. Explicit `JMS_PRIVATE_ACCESS_MODE=off`
 also disables discovery, lease management and private endpoint selection. Use
 `pilot` for optional enrollment and `private` only after validating the pilot.
 For compatibility, a configured file without a mode uses mandatory private access.
+Explicit mode values are trimmed and case-insensitive. An unknown value disables
+issuance and returns a configuration error during discovery.
 Enforce network isolation at the gateway. OAuth metadata alone does not close
 public ports. Service accounts cannot enroll or renew a lease.
+
+The installer pins `JMS_PRIVATE_ACCESS_VIP` to the same address as `service_ip`.
+For older overlays without this hint, Core reads the optional configuration only
+for private IPv4 host candidates. `JMS_PRIVATE_ACCESS_GATEWAY` names the direct
+Web peer (default `jms_web`, or a fixed IPv4 address). Keep Core on the trusted
+container network. The gateway must overwrite both Host headers, scheme and
+the single forwarded client IP. Only HTTPS to the VIP via that peer with a live
+tunnel address selects private ports. A trusted external LB must also replace
+client-supplied forwarding headers and exclude the reserved tunnel range.
 
 | JSON property | Purpose |
 | --- | --- |
@@ -28,7 +39,10 @@ A desktop OAuth token from an authorized account can retrieve the public site
 profile with `GET /api/v1/authentication/private-access/lease/`. This does not
 allocate an address. The desktop client calls `POST /api/v1/authentication/private-access/lease/` with
 its desktop OAuth bearer and `{"public_key":"<device public key>"}`. Repeating
-the request renews the lease. `DELETE` releases the calling session's lease.
+the request renews the lease. The response includes the remaining whole
+`ttl_seconds` alongside `expires_at` for compatibility with older clients.
+`DELETE` releases the calling session's lease. Before assigning a new address,
+Core reclaims leases whose owners are no longer authorized.
 Locking the desktop session releases its lease. Normal unlock and re-enrollment
 create a new lease identity.
 

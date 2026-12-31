@@ -87,10 +87,10 @@ class Endpoint(JMSBaseModel):
     ) -> Endpoint:
         # Resolve before generating (and signing) RDP files. A tunnel exposes
         # the container ports, independent of any external NAT or smart rule.
-        from authentication.services.private_access import PrivateAccessConfig, enabled
-        if request is not None and enabled():
-            vip = str(PrivateAccessConfig.load().service_ip)
-            if request.get_host() in (vip, f'{vip}:443'):
+        from authentication.services.private_ingress import private_endpoint
+        if request is not None:
+            vip = private_endpoint(request)
+            if vip:
                 return cls(id=endpoint.id, name=endpoint.name, host=vip, http_port=0, https_port=443)
 
         if not endpoint.host and request:

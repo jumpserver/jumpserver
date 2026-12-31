@@ -6,7 +6,7 @@ from django.utils.crypto import constant_time_compare
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework.authentication import get_authorization_header
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.parsers import JSONParser
 from rest_framework.permissions import BasePermission
 from rest_framework.renderers import JSONRenderer
@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 from authentication.backends.drf import OAuth2Authentication
 from authentication.services.client_login_session import client_session_control, is_client_application
 from authentication.services.private_access import (
-    PrivateAccessConfig, current_peers, issue_lease, release_lease, require_lease_access,
+    PrivateAccessConfig, PrivateAccessUnavailable, current_peers, issue_lease, release_lease, require_lease_access,
 )
 from common.permissions import IsValidUser
 
@@ -79,10 +79,20 @@ class GatewaySnapshotPermission(BasePermission):
     def has_permission(self, request: Request, view: APIView) -> bool:
         if not isinstance(view, PrivateAccessPeersView):
             return False
-        view.config = PrivateAccessConfig.load()
-        parts = get_authorization_header(request).split()
-        return (len(parts) == 2 and parts[0].lower() == b'bearer'
-                and constant_time_compare(parts[1], view.config.gateway_token.encode('ascii')))
+        header = get_authorization_header(request)
+        if not 39 <= len(header) <= 263 or header[:7].lower() != b'bearer ':
+            return False
+        token = header[7:]
+        if not token.isascii() or token.split() != [token]:
+            return False
+        try:
+            config = PrivateAccessConfig.load()
+        except (NotFound, PrivateAccessUnavailable):
+            return False
+        if not constant_time_compare(token, config.gateway_token.encode('ascii')):
+            return False
+        view.config = config
+        return True
 
 
 @method_decorator(never_cache, name='dispatch')
