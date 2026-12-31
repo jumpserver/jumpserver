@@ -11904,6 +11904,10 @@ msgstr ""
 "tác này hoặc phát hiện bất kỳ điều gì bất thường, hãy ngay lập tức thực hiện "
 "các biện pháp cần thiết."
 
+#: tickets/api/flow.py:37
+msgid "Inherited ticket flows cannot be deleted"
+msgstr "Không thể xóa quy trình phiếu yêu cầu kế thừa"
+
 #: tickets/api/ticket.py:101 tickets/models/ticket/general.py:314
 #: tickets/reporting.py:90
 msgid "Applicant"

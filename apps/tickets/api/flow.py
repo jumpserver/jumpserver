@@ -1,12 +1,14 @@
+from django.db import transaction
+from django.utils.translation import gettext_lazy as _
 from rest_framework.decorators import action
-from rest_framework.exceptions import MethodNotAllowed
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from tickets import serializers
-from tickets.models import TicketFlow
 from common.api import JMSBulkModelViewSet
 from common.const.http import GET
+from tickets import serializers
+from tickets.models import ApprovalRule, TicketFlow
 
 __all__ = ['TicketFlowViewSet']
 
@@ -16,8 +18,30 @@ class TicketFlowViewSet(JMSBulkModelViewSet):
     filterset_fields = ['id', 'name', 'type']
     search_fields = ['id', 'name', 'type']
 
-    def destroy(self, request, *args, **kwargs):
-        raise MethodNotAllowed(self.action)
+    def allow_bulk_destroy(self, qs, filtered):
+        # The base queryset already filters on org_id, which is not a flow selection.
+        return any(
+            value.strip()
+            for key in ('spm', 'id', 'ids', 'id__in', 'id__exact')
+            for value in self.request.query_params.get(key, '').split(',')
+        )
+
+    def perform_destroy(self, instance):
+        self.perform_bulk_destroy([instance])
+
+    @transaction.atomic
+    def perform_bulk_destroy(self, objects):
+        flow_ids = []
+        for flow in objects:
+            if flow.is_inherited:
+                raise PermissionDenied(_('Inherited ticket flows cannot be deleted'))
+            flow_ids.append(flow.pk)
+
+        rule_ids = list(
+            ApprovalRule.objects.filter(ticket_flows__in=flow_ids).values_list('pk', flat=True)
+        )
+        TicketFlow.objects.filter(pk__in=flow_ids).delete()
+        ApprovalRule.objects.filter(pk__in=rule_ids, ticket_flows__isnull=True).delete()
 
     def get_queryset(self):
         queryset = TicketFlow.get_org_related_flows()

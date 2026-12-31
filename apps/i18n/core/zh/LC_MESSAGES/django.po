@@ -11541,6 +11541,10 @@ msgstr ""
 "请检查此命令的执行情况，以确保其符合您组织的安全策略。如果您未授权此操作或发"
 "现任何异常，请立即采取必要的措施。"
 
+#: tickets/api/flow.py:37
+msgid "Inherited ticket flows cannot be deleted"
+msgstr "不能删除继承的工单流"
+
 #: tickets/api/ticket.py:101 tickets/models/ticket/general.py:314
 #: tickets/reporting.py:90
 msgid "Applicant"
