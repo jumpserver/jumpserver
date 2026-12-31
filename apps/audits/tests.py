@@ -27,7 +27,7 @@ from audits.signal_handlers.operate_log import (
     on_m2m_changed, signal_of_operate_log_whether_continue,
 )
 from audits.tasks import batch_delete, clean_celery_tasks_period, delete_expired_commands_by_day
-from common.plugins.es import NotFoundError7
+from common.plugins.es import ESClientV7, NotFoundError7
 from ops.api.job import JobExecutionViewSet
 from ops.models import CeleryTaskExecution, Job
 from orgs.models import Organization
@@ -466,19 +466,27 @@ class OperateLogActorAuditTests(SimpleTestCase):
         }, unmapped_user_body['query']['bool']['filter'])
 
     def test_es_actor_type_query_reads_older_daily_indices_when_todays_is_missing(self) -> None:
+        keyword = {'type': 'keyword'}
+        text = {'type': 'text', 'fields': {'keyword': {'type': 'keyword'}}}
+
         def get_mapping(index: str) -> dict:
             if index != 'operate-alias':
                 raise NotFoundError7(404, 'index_not_found_exception')
-            return {'operate-2026-01-01': {'mappings': {'properties': {
-                'actor_type': {'type': 'text', 'fields': {'keyword': {'type': 'keyword'}}},
-            }}}}
+            return {
+                f'operate-2026-01-0{day}': ESClientV7.get_mapping({'actor_type': field_type})
+                for day, field_type in enumerate((text, keyword), start=1)
+            } | {'operate-2026-01-03': {'mappings': {}}}
 
-        with patch('common.plugins.es.ESClient') as client:
+        client = ESClientV7.__new__(ESClientV7)
+        client.es = MagicMock()
+        with patch('common.plugins.es.ESClient', return_value=client):
             store = object.__new__(ESOperateLogStore)
             store.__init__({'INDEX': 'operate', 'INDEX_BY_DATE': True})
-            client.return_value.es.indices.get_mapping.side_effect = get_mapping
+            client.es.indices.get_mapping.side_effect = get_mapping
             body = store.get_query_body(actor_type=ActorTypeChoices.service_account)
-        self.assertIn({'term': {'actor_type.keyword': 'service_account'}}, body['query']['bool']['filter'])
+        self.assertIn({'bool': {'should': [
+            {'term': {'actor_type': 'service_account'}}, {'term': {'actor_type.keyword': 'service_account'}},
+        ], 'minimum_should_match': 1}}, body['query']['bool']['filter'])
 
     def test_chat_ai_runtime_and_audit_models_are_excluded(self):
         MODELS_NEED_RECORD.clear()

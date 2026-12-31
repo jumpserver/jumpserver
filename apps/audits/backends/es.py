@@ -84,13 +84,16 @@ class OperateLogStore(ES, metaclass=Singleton):
         if not values:
             return body
 
-        props = self.get_index_properties()
-        field = 'actor_type' if self.is_keyword(props, 'actor_type') else 'actor_type.keyword'
-        match_clause = (
+        fields = sorted({
+            'actor_type' if self.is_keyword(props, 'actor_type') else 'actor_type.keyword'
+            for props in self.get_index_properties()
+        })
+        match_clause = self.match_any([
             {'term': {field: values[0]}}
             if len(values) == 1
             else {'terms': {field: values}}
-        )
+            for field in fields
+        ])
         if ActorTypeChoices.user in values:
             # Historical documents without actor_type represent regular users.
             actor_filter = {

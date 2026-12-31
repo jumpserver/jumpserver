@@ -2,7 +2,7 @@ import uuid
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from common.plugins.es import NotFoundError7, NotFoundError8
+from common.plugins.es import ESClientV6, ESClientV7, ESClientV8, NotFoundError7, NotFoundError8
 from django.utils import timezone
 from orgs.models import Organization
 from orgs.utils import tmp_to_root_org
@@ -238,45 +238,76 @@ class CommandStorageQueryTests(APITestCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.data, [])
 
-    def test_list_reads_older_daily_es_indices_when_todays_is_missing(self) -> None:
-        storage = CommandStorage(name='daily', type='es', meta={'INDEX': 'daily', 'INDEX_BY_DATE': True})
+    def list_daily_es_commands(
+        self, client_class: type[ESClientV7 | ESClientV8], session_types: list[dict], error: Exception,
+    ) -> tuple[int, list[str]]:
+        """List risk level 5 commands of the session when only older daily indices exist."""
+        storage = CommandStorage(name=str(uuid.uuid4()), type='es', meta={'INDEX': 'daily', 'INDEX_BY_DATE': True})
         CommandStorage.objects.bulk_create([storage])
-        alias, session_id = 'daily-alias', str(self.session.id)
-        mapping = {
-            'daily-2026-01-02': {'mappings': {'properties': {'session': {'type': 'keyword'}}}},
-            'daily-2026-01-01': {'mappings': {'properties': {
-                'session': {'type': 'text'}, 'risk_level': {'type': 'long'},
-            }}},
+        target = {
+            'user': 'tester', 'asset': 'test-asset', 'account': 'test-account', 'output': '', 'risk_level': 5,
+            'session': str(self.session.id), 'timestamp': self.command.timestamp, 'org_id': self.command.org_id,
         }
-        source = {
-            'user': 'tester', 'asset': 'test-asset', 'account': 'test-account', 'input': 'uptime', 'output': '',
-            'session': session_id, 'risk_level': 5, 'timestamp': self.command.timestamp, 'org_id': self.command.org_id,
-        }
-        for error in (NotFoundError7(404, 'index_not_found_exception'), NotFoundError8('', Mock(status=404), {})):
+        days = {}
+        for day, field_type in enumerate(session_types, start=1):
+            days[f'daily-2026-01-0{day}'] = (
+                {'session': field_type, 'org_id': field_type, 'risk_level': {'type': 'long'}},
+                [
+                    {**target, 'input': f'day-{day}'},
+                    {**target, 'input': f'other-org-{day}', 'org_id': str(uuid.uuid4())},
+                    {**target, 'input': f'other-session-{day}', 'session': str(uuid.uuid4())},
+                ],
+            )
 
-            def get_mapping(index: str) -> dict:
-                if index != alias:
-                    raise error
-                return mapping
+        def get_mapping(index: str) -> dict:
+            if index != 'daily-alias':
+                raise error
+            return {name: client_class.get_mapping(props) for name, (props, _) in days.items()}
 
-            with self.subTest(error=type(error)), patch('common.plugins.es.ESClient') as client:
-                es = client.return_value.es
-                es.indices.get_mapping.side_effect = get_mapping
-                es.count.return_value = {'count': 1}
-                es.search.return_value = {'hits': {'hits': [{'_id': '1', '_source': dict(source)}]}}
-                response = self.client.get(self.url, {
-                    'command_storage_id': str(storage.id), 'session_id': session_id, 'risk_level': 5, 'limit': 10,
-                })
-                self.assertEqual(response.status_code, 200, response.content)
-                self.assertEqual(response.data['count'], 1)
-                self.assertEqual([item['input'] for item in response.data['results']], ['uptime'])
-                for call in (es.count, es.search):
-                    self.assertEqual(call.call_args.kwargs['index'], alias)
-                    filters = call.call_args.kwargs['body']['query']['bool']['filter']
-                    # The newest index decides the field type; older ones fill in missing fields.
-                    self.assertIn({'term': {'session': session_id}}, filters)
-                    self.assertIn('risk_level', [name for item in filters for name in item.get('term', {})])
-                es.indices.create.assert_not_called()
+        def matches(clause: dict, props: dict, source: dict) -> bool:
+            if 'bool' in clause:
+                return any(matches(item, props, source) for item in clause['bool']['should'])
+            if 'term' not in clause:
+                return True
+            (path, value), = clause['term'].items()
+            field = path.removesuffix('.keyword')
+            # A full UUID never equals a token of an analyzed text field.
+            is_text = props[field]['type'] == 'text'
+            return is_text == path.endswith('.keyword') and str(source[field]) == str(value)
+
+        def find(index: str, body: dict) -> list[dict]:
+            self.assertEqual(index, 'daily-alias')
+            filters = body['query']['bool']['filter']
+            return [
+                {'_id': source['input'], '_source': dict(source)}
+                for props, sources in days.values() for source in sources
+                if all(matches(clause, props, source) for clause in filters)
+            ]
+
+        client = client_class.__new__(client_class)
+        client.es = Mock()
+        client.es.indices.get_mapping.side_effect = get_mapping
+        client.es.count.side_effect = lambda index, body: {'count': len(find(index, body))}
+        client.es.search.side_effect = lambda index, body, **kwargs: {'hits': {'hits': find(index, body)}}
+        with patch('common.plugins.es.ESClient', return_value=client):
+            response = self.client.get(self.url, {
+                'command_storage_id': str(storage.id), 'session_id': str(self.session.id), 'risk_level': 5, 'limit': 10,
+            })
+        self.assertEqual(response.status_code, 200, response.content)
+        client.es.indices.create.assert_not_called()
+        return response.data['count'], [item['input'] for item in response.data['results']]
+
+    def test_list_reads_older_daily_es_indices_when_todays_is_missing(self) -> None:
+        keyword = {'type': 'keyword'}
+        text = {'type': 'text', 'fields': {'keyword': {'type': 'keyword'}}}
+        error7 = NotFoundError7(404, 'index_not_found_exception')
+        error8 = NotFoundError8('', Mock(status=404), {})
+        for client_class, error in ((ESClientV6, error7), (ESClientV7, error7), (ESClientV8, error8)):
+            for session_types in ([keyword, keyword], [text, keyword], [keyword, text]):
+                with self.subTest(client=client_class.__name__, types=[item['type'] for item in session_types]):
+                    count, inputs = self.list_daily_es_commands(client_class, session_types, error)
+                    self.assertEqual(count, 2)
+                    self.assertEqual(inputs, ['day-1', 'day-2'])
 
     def test_list_with_nonexistent_valid_command_storage_id_returns_404(self) -> None:
         for query in (

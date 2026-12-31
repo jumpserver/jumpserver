@@ -388,17 +388,36 @@ class ES(object):
             clause = {'bool': {'must': parts}}
         return {'bool': {'must_not': [clause]}} if query.negated else clause
 
-    def get_index_properties(self) -> dict[str, dict[str, Any]]:
+    def get_index_properties(self) -> list[dict[str, dict[str, Any]]]:
         try:
             mapping = self.es.indices.get_mapping(index=self.index)
-            return mapping.get(self.index, {}).get('mappings', {}).get('properties', {})
+            return [mapping.get(self.index, {}).get('mappings', {}).get('properties', {})]
         except (NotFoundError8, NotFoundError7):
             # Today's index may not exist yet, while searches still cover the older ones.
             mapping = self.es.indices.get_mapping(index=self.query_index)
-        props: dict[str, dict[str, Any]] = {}
-        for index in sorted(mapping):
-            props.update(mapping[index].get('mappings', {}).get('properties', {}))
-        return props
+        properties = []
+        for index in mapping:
+            try:
+                properties.append(self.client.get_properties(data=mapping, index=index))
+            except KeyError:
+                properties.append({})
+        return properties
+
+    def get_exact_paths(self, properties: list[dict[str, dict[str, Any]]], field: str) -> list[str]:
+        """Return each path that matches the field exactly in at least one index."""
+        paths = set()
+        for props in properties:
+            if (field in ("org_id", "session") and self.is_keyword(props, field)) or self.is_long(props, field):
+                paths.add(field)
+            elif field in self.exact_fields | self.keyword_fields:
+                paths.add(f"{field}.keyword")
+        return sorted(paths)
+
+    @staticmethod
+    def match_any(clauses: list[dict[str, Any]]) -> dict[str, Any]:
+        if len(clauses) == 1:
+            return clauses[0]
+        return {'bool': {'should': clauses, 'minimum_should_match': 1}}
 
     def get_query_body(self, **kwargs: Any) -> dict[str, Any]:
         new_kwargs = {}
@@ -413,32 +432,22 @@ class ES(object):
         kwargs = new_kwargs
 
         index_in_field = 'id__in'
-        keyword_fields = self.keyword_fields
-        exact_fields = self.exact_fields
         match_fields = self.match_fields
         fuzzy_fields = self.fuzzy_fields
 
         match = {}
-        exact = {}
+        exact = []
         fuzzy = {}
         index = {}
 
         if index_in_field in kwargs:
             index['values'] = kwargs[index_in_field]
 
-        props = self.get_index_properties()
-
-        common_keyword_able = exact_fields | keyword_fields
+        properties = self.get_index_properties()
 
         for k, v in kwargs.items():
-            if k in ("org_id", "session") and self.is_keyword(props, k):
-                exact[k] = v
-
-            elif self.is_long(props, k):
-                exact[k] = v
-
-            elif k in common_keyword_able:
-                exact[f"{k}.keyword"] = v
+            if paths := self.get_exact_paths(properties, k):
+                exact.append(self.match_any(self.handle_exact_fields(dict.fromkeys(paths, v))))
 
             elif k in fuzzy_fields:
                 fuzzy[f"{k}.keyword"] = v
@@ -472,7 +481,7 @@ class ES(object):
 
         # Search must narrow results even when time or organization filters exist.
         # Keep alternatives for the default organization separate from search.
-        filters = self.handle_exact_fields(exact) + self.handle_fuzzy_fields(fuzzy)
+        filters = exact + self.handle_fuzzy_fields(fuzzy)
         filters.append({'range': {time_field_name: time_range}})
         filters.extend({'ids': {k: v}} for k, v in index.items())
         if should:
