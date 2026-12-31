@@ -179,6 +179,36 @@ class PlatformProtocolCreateTests(APITestCase):
         protocol.refresh_from_db()
         self.assertEqual(protocol.setting, {'namespace': 'dev', 'allow_invalid_cert': False})
 
+    def test_protocol_switch_uses_the_target_certificate_settings(self) -> None:
+        self.sign_in_with('change_platform')
+        cases = (
+            ('http', 'k8s', 443, {'namespace': 'dev', 'allow_invalid_cert': False}),
+            ('k8s', 'ldap', 636, {}),
+            ('k8s', 'winrm', 5986, {}),
+        )
+        methods = (self.client.post, self.client.put, self.client.patch)
+        for method, (source, target, port, setting) in product(methods, cases):
+            with self.subTest(method=method.__name__, target=target):
+                platform = Platform.objects.create(name=f'{method.__name__}-{target}', category='cloud', type='k8s')
+                data = {'name': target, 'port': port, 'setting': setting}
+                if method == self.client.post:
+                    url = f'{self.url}?name={source}'
+                    data['platform'] = platform.pk
+                else:
+                    current = PlatformProtocol.objects.create(
+                        platform=platform, name=source, port=443,
+                        setting={'allow_invalid_cert': True} if source == 'k8s' else {},
+                    )
+                    url = f'{self.url}{current.pk}/'
+                response = method(url, data, format='json')
+                self.assertEqual(response.status_code, 201 if method == self.client.post else 200, response.content)
+                protocol = PlatformProtocol.objects.get(platform=platform)
+                self.assertEqual(protocol.name, target)
+                self.assertIs(protocol.setting['allow_invalid_cert'], False)
+                self.assertEqual(protocol.setting.get('namespace'), setting.get('namespace'))
+                token_protocol, = _ConnectionTokenPlatformSerializer(platform).data['protocols']
+                self.assertEqual(token_protocol['setting'], protocol.setting)
+
     def test_protocol_writes_require_permission_to_edit_the_platform(self) -> None:
         platform = Platform.objects.create(name='k8s-perms', category='cloud', type='k8s')
         protocol = PlatformProtocol.objects.create(

@@ -129,6 +129,12 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
         # Custom protocols from platform packages and applets keep their own ports.
         port = attrs.get('port', getattr(self.instance, 'port', None))
         builtin = Protocol.settings().get(name) if name else None
+        if isinstance(self.instance, PlatformProtocol) and self.instance.name != name:
+            # A protocol change replaces the old settings, even on PATCH where DRF skips defaults.
+            setting = attrs.setdefault('setting', {})
+            cert_field = (builtin or {}).get('setting', {}).get('allow_invalid_cert')
+            if cert_field:
+                setting.setdefault('allow_invalid_cert', cert_field['default'])
         if port == 0 and builtin is not None and not builtin.get('port_from_addr'):
             raise serializers.ValidationError({'port': _('Port must be between 1 and 65535.')})
         if name == Protocol.clickhouse and 'setting' in attrs:
@@ -198,14 +204,14 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
     @staticmethod
     def _k8s_protocol_for_update(platform: Platform, data: dict, setting: dict) -> PlatformProtocol | None:
         # Nested writes rebuild the rows. Only inherit from the matching protocol on this platform.
-        protocols = PlatformProtocol.objects.filter(platform=platform, name=Protocol.k8s)
+        protocols = PlatformProtocol.objects.filter(platform=platform)
         if data.get('id') is not None:
             try:
                 pk = serializers.IntegerField().run_validation(data['id'])
                 return protocols.get(pk=pk)
             except (serializers.ValidationError, PlatformProtocol.DoesNotExist) as exc:
                 raise serializers.ValidationError({'id': _('Invalid Kubernetes protocol ID.')}) from exc
-        candidates = list(protocols[:2])
+        candidates = list(protocols.filter(name=Protocol.k8s)[:2])
         if len(candidates) > 1:
             if 'allow_invalid_cert' in setting:
                 return None
@@ -263,11 +269,11 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
         validated_data['setting'] = {**(validated_data.get('setting') or {}), 'load_balance_info': value}
         return validated_data
 
-    def get_setting_serializer(self):
+    def get_setting_serializer(self) -> serializers.Serializer:
         request = self.context.get('request')
         default_field = DictSerializer(required=False)
 
-        if not request:
+        if not request or getattr(self.parent, 'field_name', None) == 'protocols':
             return default_field
 
         if self.instance and isinstance(self.instance, (QuerySet, list)):
@@ -275,12 +281,17 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
         else:
             instance = self.instance
 
-        protocol = request.query_params.get('name', '')
-        if instance and not protocol:
-            protocol = instance.name
+        # An OPTIONS hint or the old instance can describe a different protocol than the write.
+        protocol = request.query_params.get('name') or getattr(instance, 'name', '')
+        data = getattr(self, 'initial_data', None)
+        if protocol and isinstance(data, dict) and isinstance(data.get('name'), str):
+            protocol = data['name'].strip()
 
-        protocol_settings = Protocol.settings()
-        setting_fields = protocol_settings.get(protocol, {}).get('setting')
+        try:
+            protocol = Protocol(protocol)
+        except ValueError:
+            return default_field
+        setting_fields = Protocol.settings().get(protocol, {}).get('setting')
         if protocol == Protocol.mysql and request.query_params.get('asset_type') == 'oceanbase':
             setting_fields = {
                 **(setting_fields or {}),
@@ -298,7 +309,8 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
                 if field['name'] == 'autofill':
                     field['choices'] = [(key, label) for key, label in field['choices'] if key != 'script']
         name = '{}ProtocolSettingSerializer'.format(protocol.capitalize())
-        return create_serializer_class(name, setting_fields)()
+        switching = isinstance(instance, PlatformProtocol) and protocol != instance.name
+        return create_serializer_class(name, setting_fields)(required=not switching)
 
     def to_file_representation(self, data):
         return '{name}/{port}'.format(**data)
