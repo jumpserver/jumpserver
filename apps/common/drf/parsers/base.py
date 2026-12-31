@@ -2,7 +2,7 @@ import abc
 import codecs
 import json
 import re
-from typing import Any
+from typing import IO, Any
 
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
@@ -37,12 +37,12 @@ class BaseFileParser(BaseParser):
             raise FileContentOverflowedError(msg)
 
     @classmethod
-    def get_stream_data(cls, stream):
+    def get_stream_data(cls, stream: IO[bytes]) -> bytes:
         stream_data = stream.read(cls.FILE_CONTENT_MAX_LENGTH + 1)
         if len(stream_data) > cls.FILE_CONTENT_MAX_LENGTH:
             msg = FileContentOverflowedError.default_detail.format(cls.FILE_CONTENT_MAX_LENGTH)
             raise FileContentOverflowedError(msg)
-        stream_data = stream_data.strip(codecs.BOM_UTF8)
+        stream_data = stream_data.removeprefix(codecs.BOM_UTF8)
         return stream_data
 
     @abc.abstractmethod
