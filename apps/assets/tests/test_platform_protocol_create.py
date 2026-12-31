@@ -6,6 +6,7 @@ from rest_framework.test import APITestCase
 from assets.const import AllTypes
 from assets.models import Platform, PlatformProtocol
 from assets.serializers.platform import PlatformProtocolSerializer
+from authentication.serializers.connect_token_secret import _ConnectionTokenPlatformSerializer
 from rbac.models import Permission, Role
 from users.models import User
 
@@ -128,6 +129,52 @@ class PlatformProtocolCreateTests(APITestCase):
         )
         data = {'name': 'k8s', 'port': 443, 'setting.namespace': 'dev'}
         response = self.client.put(f'{self.url}{protocol.pk}/', data, format='multipart')
+        self.assertEqual(response.status_code, 200, response.content)
+        protocol.refresh_from_db()
+        self.assertEqual(protocol.setting, {'namespace': 'dev', 'allow_invalid_cert': False})
+
+    def test_k8s_platform_update_matches_the_retained_protocol_by_id(self) -> None:
+        self.sign_in_with('change_platform')
+        attrs = {'name': 'k8s-multiple', 'category': 'cloud', 'type': 'k8s'}
+        platform = Platform.objects.create(**attrs)
+        url = f'/api/v1/assets/platforms/{platform.pk}/'
+        PlatformProtocol.objects.create(platform=platform, name='k8s', port=443, setting={'allow_invalid_cert': True})
+        retained = PlatformProtocol.objects.create(
+            platform=platform, name='k8s', port=6443, setting={'allow_invalid_cert': False}
+        )
+        protocol = {'name': 'k8s', 'port': 6443, 'setting': {'namespace': 'dev'}}
+        response = self.client.put(url, {**attrs, 'protocols': [{'id': retained.pk, **protocol}]}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        saved = PlatformProtocol.objects.get(platform=platform)
+        self.assertEqual(saved.port, 6443)
+        self.assertEqual(saved.setting, {'namespace': 'dev', 'allow_invalid_cert': False})
+        token_protocol, = _ConnectionTokenPlatformSerializer(platform).data['protocols']
+        self.assertEqual(token_protocol['setting'], saved.setting)
+
+    def test_k8s_platform_update_rejects_ambiguous_or_unrelated_protocol_ids(self) -> None:
+        self.sign_in_with('change_platform')
+        platform = Platform.objects.create(name='k8s-ambiguous', category='cloud', type='k8s')
+        url = f'/api/v1/assets/platforms/{platform.pk}/'
+        PlatformProtocol.objects.create(platform=platform, name='k8s', port=443, setting={'allow_invalid_cert': True})
+        retained = PlatformProtocol.objects.create(
+            platform=platform, name='k8s', port=6443, setting={'allow_invalid_cert': False}
+        )
+        other = PlatformProtocol.objects.create(platform=self.platform, name='k8s', port=443)
+        for extra in ({}, {'id': other.pk}):
+            with self.subTest(extra=extra):
+                data = {'protocols': [{'name': 'k8s', 'port': 6443, **extra}]}
+                response = self.client.patch(url, data, format='json')
+                self.assertEqual(response.status_code, 400, response.content)
+        retained.refresh_from_db()
+        self.assertIs(retained.setting['allow_invalid_cert'], False)
+
+    def test_k8s_put_trims_protocol_name_before_merging_settings(self) -> None:
+        self.sign_in_with('change_platform')
+        protocol = PlatformProtocol.objects.create(
+            platform=self.platform, name='k8s', port=443, setting={'allow_invalid_cert': False}
+        )
+        data = {'name': 'k8s ', 'port': 443, 'setting': {'namespace': 'dev'}}
+        response = self.client.put(f'{self.url}{protocol.pk}/', data, format='json')
         self.assertEqual(response.status_code, 200, response.content)
         protocol.refresh_from_db()
         self.assertEqual(protocol.setting, {'namespace': 'dev', 'allow_invalid_cert': False})
