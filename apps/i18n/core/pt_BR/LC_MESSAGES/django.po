@@ -11996,6 +11996,10 @@ msgstr ""
 "estiver autorizado a realizar esta ação ou encontrar qualquer anomalia, tome "
 "as medidas necessárias imediatamente."
 
+#: tickets/api/flow.py:37
+msgid "Inherited ticket flows cannot be deleted"
+msgstr "Fluxos de chamados herdados não podem ser excluídos"
+
 #: tickets/api/ticket.py:101 tickets/models/ticket/general.py:314
 #: tickets/reporting.py:90
 msgid "Applicant"

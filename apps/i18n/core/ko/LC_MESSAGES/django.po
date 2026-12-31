@@ -11796,6 +11796,10 @@ msgstr ""
 "시오. 이 작업이 승인되지 않았거나 이상 징후가 발견되면 즉시 필요한 조치를 취"
 "하십시오."
 
+#: tickets/api/flow.py:37
+msgid "Inherited ticket flows cannot be deleted"
+msgstr "상속된 티켓 흐름은 삭제할 수 없습니다"
+
 #: tickets/api/ticket.py:101 tickets/models/ticket/general.py:314
 #: tickets/reporting.py:90
 msgid "Applicant"

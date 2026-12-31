@@ -11921,6 +11921,10 @@ msgstr ""
 "organization's security policies. If you did not authorize this action or "
 "notice any anomalies, please take necessary measures immediately."
 
+#: tickets/api/flow.py:37
+msgid "Inherited ticket flows cannot be deleted"
+msgstr "Inherited ticket flows cannot be deleted"
+
 #: tickets/api/ticket.py:101 tickets/models/ticket/general.py:314
 #: tickets/reporting.py:90
 msgid "Applicant"

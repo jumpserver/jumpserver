@@ -12083,6 +12083,10 @@ msgstr ""
 "разрешение на это действие или заметили что-то необычное, примите "
 "необходимые меры немедленно."
 
+#: tickets/api/flow.py:37
+msgid "Inherited ticket flows cannot be deleted"
+msgstr "Унаследованные процессы заявок нельзя удалить"
+
 #: tickets/api/ticket.py:101 tickets/models/ticket/general.py:314
 #: tickets/reporting.py:90
 msgid "Applicant"

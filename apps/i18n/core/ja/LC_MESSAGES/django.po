@@ -11863,6 +11863,10 @@ msgstr ""
 "していることを確認してください。もしこの操作が認可されていない場合や、異常を"
 "発見した場合は、直ちに必要な措置を講じてください。"
 
+#: tickets/api/flow.py:37
+msgid "Inherited ticket flows cannot be deleted"
+msgstr "継承したチケットフローは削除できません"
+
 #: tickets/api/ticket.py:101 tickets/models/ticket/general.py:314
 #: tickets/reporting.py:90
 msgid "Applicant"
