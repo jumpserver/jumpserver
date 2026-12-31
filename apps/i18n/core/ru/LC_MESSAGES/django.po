@@ -24615,3 +24615,19 @@ msgstr "Введите IP-адрес или доменное имя. Если т
 #: assets/const/base.py
 msgid "Standard address"
 msgstr "Обычный адрес"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Web session locked"
+msgstr "Веб-сеанс заблокирован"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again to authorize the JumpServer client. This ends the locked web session in this browser."
+msgstr "Войдите снова, чтобы авторизовать клиент JumpServer. Заблокированный веб-сеанс в этом браузере будет завершён."
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again"
+msgstr "Войти снова"
+
+#: authentication/backends/oauth2_provider/client_views.py
+msgid "This request has expired. Start sign-in again from the JumpServer client."
+msgstr "Срок действия запроса истёк. Повторите вход из клиента JumpServer."

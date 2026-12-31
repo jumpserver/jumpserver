@@ -24412,3 +24412,19 @@ msgstr "Bir IP adresi veya alan adı girin. Eksik veya bilinmeyen türler için 
 #: assets/const/base.py
 msgid "Standard address"
 msgstr "Standart adres"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Web session locked"
+msgstr "Web oturumu kilitli"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again to authorize the JumpServer client. This ends the locked web session in this browser."
+msgstr "JumpServer istemcisine yetki vermek için tekrar oturum açın. Bu tarayıcıdaki kilitli web oturumu sonlandırılacak."
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again"
+msgstr "Tekrar oturum aç"
+
+#: authentication/backends/oauth2_provider/client_views.py
+msgid "This request has expired. Start sign-in again from the JumpServer client."
+msgstr "Bu isteğin süresi doldu. JumpServer istemcisinden oturum açma işlemini tekrar başlatın."

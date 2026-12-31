@@ -1,0 +1,16 @@
+{% extends '_base_only_content.html' %}
+{% load i18n %}
+
+{% block html_title %}{% trans 'Web session locked' %}{% endblock %}
+{% block card_class %} auth-status-card{% endblock %}
+{% block title %}{% trans 'Web session locked' %}{% endblock %}
+{% block content %}
+    <div class="auth-status-content">
+        {% trans 'Sign in again to authorize the JumpServer client. This ends the locked web session in this browser.' %}
+    </div>
+    <form method="post" action="{% url 'authentication:oauth2-provider:authorize' %}" class="auth-status-actions">
+        {% csrf_token %}
+        <input type="hidden" name="client_reauth" value="{{ client_reauth }}">
+        <button class="btn btn-primary" type="submit">{% trans 'Sign in again' %}</button>
+    </form>
+{% endblock %}

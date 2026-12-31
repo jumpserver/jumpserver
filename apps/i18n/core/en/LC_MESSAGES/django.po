@@ -24267,3 +24267,19 @@ msgstr "Enter an IP address or domain name. Missing or unknown types default to 
 #: assets/const/base.py
 msgid "Standard address"
 msgstr "Standard address"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Web session locked"
+msgstr "Web session locked"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again to authorize the JumpServer client. This ends the locked web session in this browser."
+msgstr "Sign in again to authorize the JumpServer client. This ends the locked web session in this browser."
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again"
+msgstr "Sign in again"
+
+#: authentication/backends/oauth2_provider/client_views.py
+msgid "This request has expired. Start sign-in again from the JumpServer client."
+msgstr "This request has expired. Start sign-in again from the JumpServer client."
