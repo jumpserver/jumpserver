@@ -166,9 +166,7 @@ def upload_session_replay_file_to_external_storage(session_id, local_path, remot
 
 
 
-# Celery accepts custom task attributes such as verbose_name; its stubs omit them.
-@shared_task(  # pyright: ignore[reportCallIssue]
-    queue='ansible',
+@shared_task(
     verbose_name=_('Run applet host deployment'),
     activity_callback=lambda self, did, *args, **kwargs: ([did],),
     description=_(
@@ -182,8 +180,7 @@ def run_applet_host_deployment(did, install_applets):
         deployment.start(install_applets=install_applets)
 
 
-@shared_task(  # pyright: ignore[reportCallIssue]
-    queue='ansible',
+@shared_task(
     verbose_name=_('Run app provider deployment'),
     activity_callback=lambda self, did, *args, **kwargs: ([did],),
     description=_('Deploy the Panda runtime on an application provider host'),
@@ -195,7 +192,6 @@ def run_app_provider_deployment(did: UUID | str) -> None:
 
 
 @shared_task(
-    queue='ansible',
     base=CeleryTask,
     verbose_name=_('Publish virtual app'),
     activity_callback=lambda self, did, *args, **kwargs: ([did],),
@@ -220,8 +216,7 @@ def _run_app_provider_deployment(did: UUID | str, failure_message: str) -> None:
             raise AppProviderDeploymentError(failure_message)
 
 
-@shared_task(  # pyright: ignore[reportCallIssue]
-    queue='ansible',
+@shared_task(
     verbose_name=_('Publish all virtual apps'),
     activity_callback=lambda self, ids, *args, **kwargs: (ids,),
     description=_('Publish all virtual applications on an application provider'),
@@ -283,8 +278,7 @@ def _run_applet_deployments(
     raise Ignore()
 
 
-@shared_task(  # pyright: ignore[reportCallIssue]
-    queue='ansible',
+@shared_task(
     bind=True, verbose_name=_('Install applet'),
     activity_callback=lambda self, ids, applet_id, *args, **kwargs: (ids,),
     description=_(
@@ -296,8 +290,7 @@ def run_applet_host_deployment_install_applet(self, ids, applet_id):
     _run_applet_deployments(self, ids, applet_id, AppletHostDeployment.install_applet)
 
 
-@shared_task(  # pyright: ignore[reportCallIssue]
-    queue='ansible',
+@shared_task(
     bind=True, verbose_name=_('Uninstall applet'),
     activity_callback=lambda self, ids, applet_id, *args, **kwargs: (ids,),
     description=_(
