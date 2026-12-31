@@ -101,6 +101,14 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
     port_from_addr = serializers.BooleanField(label=_("Port from addr"), read_only=True)
     port = serializers.IntegerField(label=_("Port"), required=False, min_value=0, max_value=65535)
 
+    def to_representation(self, instance: PlatformProtocol) -> dict:
+        data = super().to_representation(instance)
+        # Existing platforms predate TLS verification. Reflect their actual behavior without a migration.
+        if (isinstance(instance, PlatformProtocol) and instance.name == Protocol.k8s
+                and 'allow_invalid_cert' not in instance.setting):
+            data['setting'] = {**data['setting'], 'allow_invalid_cert': True}
+        return data
+
     def validate(self, attrs: dict) -> dict:
         attrs = super().validate(attrs)
         name = attrs.get('name', getattr(self.instance, 'name', None))
@@ -128,6 +136,20 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
             attrs['setting'] = {key: value for key, value in attrs['setting'].items() if key != 'http_port'}
         if name == Protocol.ldap and 'setting' in attrs:
             self.validate_ldap_ca_cert(attrs['setting'])
+        if name == Protocol.k8s and (self.instance is None or 'setting' in attrs):
+            setting = attrs.get('setting', {})
+            if self.root.partial and not {'namespace', 'allow_invalid_cert'}.issubset(setting):
+                # A platform PATCH re-creates its protocol rows from the submitted JSON.
+                current = getattr(self.root, 'instance', None)
+                if isinstance(current, Platform):
+                    current = PlatformProtocol.objects.filter(platform=current, name=name).first()
+                if isinstance(current, PlatformProtocol) and current.name == name:
+                    setting = {**current.setting, **setting}
+            try:
+                skip = serializers.BooleanField().run_validation(setting.get('allow_invalid_cert', True))
+            except serializers.ValidationError as exc:
+                raise serializers.ValidationError({'setting': {'allow_invalid_cert': exc.detail}}) from exc
+            attrs['setting'] = {**setting, 'allow_invalid_cert': skip}
         if name == Protocol.mysql and 'tenant_mode' in attrs.get('setting', {}):
             if attrs['setting']['tenant_mode'] not in ('mysql', 'oracle'):
                 raise serializers.ValidationError({'setting': {'tenant_mode': _('Invalid choice.')}})

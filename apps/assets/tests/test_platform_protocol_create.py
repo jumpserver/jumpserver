@@ -1,8 +1,37 @@
+from django.test import SimpleTestCase
 from rest_framework.test import APITestCase
 
+from assets.const import AllTypes
 from assets.models import Platform, PlatformProtocol
+from assets.serializers.platform import PlatformProtocolSerializer
 from rbac.models import Permission, Role
 from users.models import User
+
+
+class KubernetesProtocolTests(SimpleTestCase):
+    def test_legacy_protocol_keeps_its_behavior_without_changing_stored_settings(self) -> None:
+        protocol = PlatformProtocol(name='k8s', port=443, setting={'namespace': 'dev'})
+        self.assertEqual(PlatformProtocolSerializer(protocol).data['setting'], {
+            'namespace': 'dev', 'allow_invalid_cert': True,
+        })
+        self.assertEqual(protocol.setting, {'namespace': 'dev'})
+
+    def test_namespace_patch_preserves_verification_setting(self) -> None:
+        for setting, expected in (({}, True), ({'allow_invalid_cert': False}, False)):
+            protocol = PlatformProtocol(name='k8s', port=443, setting=setting)
+            serializer = PlatformProtocolSerializer(protocol, data={'setting': {'namespace': 'dev'}}, partial=True)
+            serializer.is_valid(raise_exception=True)
+            self.assertEqual(serializer.validated_data['setting'], {'namespace': 'dev', 'allow_invalid_cert': expected})
+
+    def test_new_protocol_allows_invalid_certificates_by_default(self) -> None:
+        defaults = AllTypes.get_constraints('cloud', 'k8s')['protocols'][0]['setting']
+        self.assertIs(defaults['allow_invalid_cert'], True)
+        for setting, expected in (({}, True), ({'allow_invalid_cert': False}, False)):
+            serializer = PlatformProtocolSerializer(data={'name': 'k8s', 'port': 443, 'setting': setting})
+            serializer.is_valid(raise_exception=True)
+            self.assertIs(serializer.validated_data['setting']['allow_invalid_cert'], expected)
+        invalid = PlatformProtocolSerializer(data={'name': 'k8s', 'setting': {'allow_invalid_cert': 'invalid'}})
+        self.assertFalse(invalid.is_valid())
 
 
 class PlatformProtocolCreateTests(APITestCase):
