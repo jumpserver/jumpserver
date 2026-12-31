@@ -23,7 +23,7 @@ __all__ = ['WebhookViewSet', 'WebhookDeliveryViewSet']
 class WebhookViewSet(JMSBulkModelViewSet):
     queryset = Webhook.objects.all()
     serializer_class = WebhookSerializer
-    permission_classes = [RBACPermission, IsValidLicense]
+    permission_classes = [IsValidLicense, RBACPermission]
     filterset_fields = ('name', 'is_active', 'format')
     search_fields = ('name', 'comment')
     ordering = ('name',)
@@ -79,7 +79,7 @@ class WebhookDeliveryViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, J
         'default': WebhookDeliverySerializer,
         'retrieve': WebhookDeliveryDetailSerializer,
     }
-    permission_classes = [RBACPermission, IsValidLicense]
+    permission_classes = [IsValidLicense, RBACPermission]
     filterset_fields = ('webhook', 'status', 'event_type', 'event_id', 'org_id')
     search_fields = ('event_type',)
     ordering = ('-date_created',)

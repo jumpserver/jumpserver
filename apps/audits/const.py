@@ -52,6 +52,11 @@ class LoginTypeChoices(TextChoices):
 USER_DEVICE_TYPE_CHOICES = [*LoginTypeChoices.choices, ('C', _('Client'))]
 
 
+class ActorTypeChoices(TextChoices):
+    user = "user", _("User")
+    service_account = "service_account", _("Service account")
+
+
 class ActivityChoices(TextChoices):
     operate_log = 'O', _('Operate log')
     session_log = 'S', _('Session log')

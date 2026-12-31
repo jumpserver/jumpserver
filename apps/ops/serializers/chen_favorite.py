@@ -3,7 +3,6 @@ from typing import Any
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
-from ..const import Scope
 from ..models import ChenFavorite
 
 __all__ = ['ChenFavoriteSerializer']
@@ -33,9 +32,7 @@ class ChenFavoriteSerializer(serializers.ModelSerializer):
         else:
             module = attrs['module']
 
-        if module == ChenFavorite.Module.mongodb_filter:
-            attrs['scope'] = Scope.private
-        else:
+        if module != ChenFavorite.Module.mongodb_filter:
             if not attrs.get('name', getattr(self.instance, 'name', '')):
                 raise serializers.ValidationError({'name': _('Enter a favorite name.')})
             if not attrs.get('content', getattr(self.instance, 'content', '')).strip():

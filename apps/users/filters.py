@@ -1,17 +1,22 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.db.models import Q, QuerySet
 from django.db.models.functions import Lower
 from django.utils import timezone
+from django.utils.text import format_lazy
 from django.utils.translation import gettext, gettext_lazy as _
 from django_filters import rest_framework as filters
+from rest_framework.exceptions import ValidationError
 
-from common.drf.filters import BaseFilterSet
+from common.drf.filters import BaseFilterSet, ResourceFilter
 from common.utils import is_uuid, text_hmac_sha256
 from rbac.models import Role, OrgRoleBinding, SystemRoleBinding
 from users.models.user import User
 
 
 class UserFilter(BaseFilterSet):
+    is_active = filters.BooleanFilter(label=_('Enabled'))
     email = filters.CharFilter(method='filter_email', label=_('Email'))
     mfa_level = filters.TypedChoiceFilter(
         choices=User.MFA_LEVEL_CHOICES,
@@ -22,36 +27,41 @@ class UserFilter(BaseFilterSet):
         field_name="groups__name", lookup_expr='iexact',
         label=_('User group name')
     )
-    group_id = filters.CharFilter(
+    group_id = filters.UUIDFilter(
         field_name="groups__id", label=_('User group ID')
     )
-    exclude_group_id = filters.CharFilter(
+    exclude_group_id = filters.UUIDFilter(
         field_name="groups__id", exclude=True,
         label=_('Exclude user group ID')
     )
-    system_roles = filters.CharFilter(
-        method='filter_system_roles', label=_('System role name or ID')
+    system_roles = ResourceFilter(
+        method='filter_system_roles', label=_('System role name or ID'),
+        display_labels={'name': _('System role name'), 'id': _('System role ID')},
     )
-    org_roles = filters.CharFilter(
-        method='filter_org_roles', label=_('Org role name or ID')
+    org_roles = ResourceFilter(
+        method='filter_org_roles', label=_('Org role name or ID'),
+        display_labels={'name': _('Org role name'), 'id': _('Org role ID')},
     )
     is_expired = filters.BooleanFilter(
         method='filter_is_expired', label=_('Is expired')
     )
     is_valid = filters.BooleanFilter(
-        method='filter_is_valid', label=_('Is valid')
+        method='filter_is_valid', label=_('Valid'),
+        help_text=_('The user is enabled and has not expired.'),
     )
     is_password_expired = filters.BooleanFilter(
         method='filter_is_password_expired', label=_('Password expired')
     )
     is_long_time_no_login = filters.BooleanFilter(
-        method='filter_long_time', label=_('Long time no login')
+        method='filter_long_time', label=_('Long time no login'),
+        help_text=_('Includes users who have never logged in. The default period is 30 days.'),
     )
     is_never_login = filters.BooleanFilter(
         method='filter_is_never_login', label=_('Never login')
     )
     is_login_blocked = filters.BooleanFilter(
-        method='filter_is_blocked', label=_('Login blocked')
+        method='filter_is_blocked', label=_('Login blocked'),
+        help_text=_('Login is locked after failed password or MFA attempts.'),
     )
 
     class Meta:
@@ -66,6 +76,14 @@ class UserFilter(BaseFilterSet):
             'is_first_login',
             'ukey_sn',
         )
+        filter_scopes = {
+            'no_login_days': {
+                'depends_on': ('is_long_time_no_login',),
+                'when': True,
+                'default': 30,
+                'choices': tuple((days, format_lazy(_('{} days'), days)) for days in (30, 60, 90, 180)),
+            },
+        }
 
     def filter_email(self, queryset, name, value):
         q = Q(email_lookup=text_hmac_sha256(value))
@@ -96,35 +114,33 @@ class UserFilter(BaseFilterSet):
             return queryset.filter(login_username__in=usernames)
         return queryset.exclude(login_username__in=usernames)
 
-    def filter_is_password_expired(self, queryset, name, value):
+    def filter_is_password_expired(self, queryset: QuerySet[User], name: str, value: bool) -> QuerySet[User]:
+        # Matches User.password_has_expired: only local users expire, after the admin or user interval.
+        # Users without a date have nothing to compare, so they count as not expired.
         now = timezone.now()
-        key = 'date_password_last_updated'
-        if value:
-            operator = 'lt'
-        else:            
-            operator = 'gt'
+        local = Q(source=User.Source.local)
 
         admins = User.get_super_and_org_admins()
-        interval = settings.SECURITY_PASSWORD_EXPIRATION_TIME_ADMIN
-        admins_date_expired = now - timezone.timedelta(days=int(interval))
-        admins_q = Q(**{f'{key}__{operator}': admins_date_expired})
-        admins_ids = admins.filter(admins_q).values_list('id', flat=True)
+        admins_cutoff = now - timedelta(days=int(settings.SECURITY_PASSWORD_EXPIRATION_TIME_ADMIN))
+        admins_ids = admins.filter(local, date_password_last_updated__lt=admins_cutoff).values_list('id', flat=True)
 
         users = User.get_org_users(exclude_admins=True)
-        interval = settings.SECURITY_PASSWORD_EXPIRATION_TIME
-        users_date_expired = now - timezone.timedelta(days=int(interval))
-        users_q = Q(**{f'{key}__{operator}': users_date_expired})
-        users_ids = users.filter(users_q).values_list('id', flat=True)
+        users_cutoff = now - timedelta(days=int(settings.SECURITY_PASSWORD_EXPIRATION_TIME))
+        users_ids = users.filter(local, date_password_last_updated__lt=users_cutoff).values_list('id', flat=True)
 
-        q = Q(id__in=admins_ids) | Q(id__in=users_ids) | Q(**{f'{key}__isnull': True})
-        return queryset.filter(q)
+        expired = Q(id__in=admins_ids) | Q(id__in=users_ids)
+        return queryset.filter(expired) if value else queryset.exclude(expired)
 
-    def filter_long_time(self, queryset, name, value):
+    def filter_long_time(self, queryset: QuerySet[User], name: str, value: bool) -> QuerySet[User]:
         if not value:
             return queryset
 
-        no_login_days = self.request.GET.get('no_login_days', 30)
-        cutoff_time = timezone.now() - timezone.timedelta(days=int(no_login_days))
+        raw_days = self.request.GET.get('no_login_days', 30) if self.request else 30
+        try:
+            no_login_days = max(int(raw_days), 0)
+            cutoff_time = timezone.now() - timedelta(days=no_login_days)
+        except (TypeError, ValueError, OverflowError):
+            raise ValidationError({'no_login_days': [_('A valid integer is required.')]}) from None
 
         return queryset.filter(
             Q(last_login__lt=cutoff_time) |

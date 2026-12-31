@@ -102,7 +102,7 @@ def clean_orphan_session() -> None:
                     continue
                 session.is_finished = True
                 session.date_end = timezone.now()
-                session.save()
+                session.save(update_fields=['is_finished', 'date_end'])
                 triggers.session_finished(session)
                 finished += 1
     logger.info(gettext(

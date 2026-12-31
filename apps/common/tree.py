@@ -3,6 +3,9 @@
 
 from rest_framework import serializers
 
+# Search limits count matching resources, excluding paths needed to display them.
+TREE_SEARCH_LIMIT = 200
+
 
 class TreeNode:
     id = ""

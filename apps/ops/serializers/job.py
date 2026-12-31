@@ -838,6 +838,7 @@ class JobExecutionSerializer(FieldAliasMixin, BulkOrgResourceModelSerializer, Ex
     creator = ReadableHiddenField(default=serializers.CurrentUserDefault())
     job_type = serializers.ReadOnlyField(source='get_job_type_display', label=_("Job type"))
     material = serializers.ReadOnlyField(label=_("Command"))
+    status = LabeledChoiceField(choices=JobStatus.choices, label=_('Status'), read_only=True)
     is_success = serializers.ReadOnlyField(label=_("Is success"))
     is_finished = serializers.ReadOnlyField(label=_("Is finished"))
     time_cost = serializers.ReadOnlyField(label=_("Duration"))

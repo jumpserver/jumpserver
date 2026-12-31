@@ -26,13 +26,14 @@ from django.views.generic.edit import FormView
 
 from common.utils import FlashMessageUtil, safe_next_url, get_logger
 from tickets.workflow.errors import WorkflowConfigurationError
+from users.models import User
 from users.utils import (
     redirect_user_first_login_or_index
 )
 from .. import mixins, errors
-from ..const import RSA_PRIVATE_KEY, RSA_PUBLIC_KEY, USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD
+from ..const import LoginRedirectBackend, RSA_PRIVATE_KEY, RSA_PUBLIC_KEY, USER_LOGIN_GUARD_VIEW_REDIRECT_FIELD
 from ..forms import get_user_login_form_cls, LoginConfirmReasonForm
-from ..utils import get_auth_methods
+from ..utils import AuthMethod, get_auth_methods
 
 __all__ = [
     'UserLoginView', 'UserLogoutView',
@@ -47,7 +48,7 @@ class UserLoginContextMixin:
     request: HttpRequest
     error_origin: str
 
-    def get_support_auth_methods(self):
+    def get_support_auth_methods(self) -> list[AuthMethod]:
         query_params = self.request.GET.copy()
         query_params.pop('admin', None)
         query_string = query_params.urlencode()
@@ -129,24 +130,20 @@ class UserLoginView(mixins.AuthMixin, UserLoginContextMixin, FormView):
     redirect_field_name = 'next'
     template_name = 'authentication/login.html'
 
-    def redirect_third_party_auth_if_need(self, request):
+    def redirect_third_party_auth_if_need(self, request: HttpRequest) -> str | None:
         # show jumpserver login page if request http://{JUMP-SERVER}/?admin=1
         if self.request.GET.get("admin", 0):
             return None
 
-        auth_types = [m for m in self.get_support_auth_methods() if m.get('auto_redirect')]
+        login_to = LoginRedirectBackend.from_setting(settings.LOGIN_REDIRECT_TO_BACKEND)
+        if login_to == LoginRedirectBackend.DIRECT:
+            return None
+
+        auth_types = [m for m in self.get_support_auth_methods() if m.get('redirect_backend')]
         if not auth_types:
             return None
 
-        # 明确直接登录哪个
-        login_to = settings.LOGIN_REDIRECT_TO_BACKEND.upper()
-        if login_to == 'DIRECT':
-            return None
-
-        auth_method = next(filter(lambda x: x['name'] == login_to, auth_types), None)
-        if not auth_method:
-            auth_method = auth_types[0]
-
+        auth_method = next((m for m in auth_types if m.get('redirect_backend') == login_to), auth_types[0])
         auth_name, redirect_url = auth_method['name'], auth_method['url']
         next_url = request.GET.get('next') or '/'
         next_url = safe_next_url(next_url, request=request)
@@ -182,6 +179,11 @@ class UserLoginView(mixins.AuthMixin, UserLoginContextMixin, FormView):
             )
             return redirect(first_login_url)
 
+        # Here is_staff means authenticated and valid. Django can still identify
+        # an expired or disabled account, so end that session before a new login.
+        if request.user.is_authenticated:
+            auth_logout(request)
+
         next_page = request.GET.get(self.redirect_field_name)
         if next_page:
             request.session[self.redirect_field_name] = next_page
@@ -193,6 +195,22 @@ class UserLoginView(mixins.AuthMixin, UserLoginContextMixin, FormView):
             return redirect(redirect_url)
         request.session.set_test_cookie()
         return super().get(request, *args, **kwargs)
+
+    def _check_auth_user_is_valid(self, username: str, password: str, public_key: str) -> User:
+        user = super()._check_auth_user_is_valid(username, password, public_key)
+        request = self.request
+        # A different tab may have signed in since the form was opened. Discard
+        # the previous identity before writing this user's approval and MFA state.
+        pending_id = request.session.get('user_id')
+        if (request.user.is_authenticated and request.user.pk != user.pk) or (
+            pending_id and str(pending_id) != str(user.pk)
+        ):
+            next_page = request.session.get(self.redirect_field_name)
+            auth_logout(request)
+            if next_page:
+                request.session[self.redirect_field_name] = next_page
+            request.session['auth_backend'] = getattr(user, 'backend', settings.AUTH_BACKEND_MODEL)
+        return user
 
     def form_valid(self, form):
         if not self.request.session.test_cookie_worked():
@@ -301,11 +319,21 @@ class UserLoginGuardView(mixins.AuthMixin, RedirectView):
         except errors.PasswordTooSimple as e:
             return e.url
         else:
-            if review_required and self.request.session.get('auth_third_party_required'):
-                # Reviewer exemptions can finish here without polling the approval API.
+            auth_backend = getattr(user, 'backend', None) or self.request.session.get('auth_backend')
+            pending_third_party = bool(self.request.session.get('auth_third_party_required'))
+            mark_third_party_done = (
+                (bool(review_required) and pending_third_party)
+                or (
+                    not pending_third_party
+                    and auth_backend in settings.AUTHENTICATION_BACKENDS_THIRD_PARTY
+                )
+            )
+            self.login_it(user)
+            if mark_third_party_done:
+                # Login guard completes third-party flows whose ACL/review checks already ran
+                # (e.g. QR/OAuth callbacks via check_oauth2_auth, or reviewer-exempt SSO).
                 self.request.session['auth_third_party_done'] = 1
                 self.request.session.pop('auth_third_party_required', None)
-            self.login_it(user)
             self.send_auth_signal(success=True, user=user)
             self.clear_auth_mark()
             url = redirect_user_first_login_or_index(

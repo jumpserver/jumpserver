@@ -1,8 +1,10 @@
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef, Q, QuerySet, TextField
+from django.db.models.functions import Cast
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as filters
 
-from common.drf.filters import BaseFilterSet
+from common.drf.filters import BaseFilterSet, ResourceFilter
+from common.utils import UUID_PATTERN
 from orgs.models import Organization
 from orgs.utils import tmp_to_root_org
 from tickets.const import TicketOrigin
@@ -11,6 +13,10 @@ from tickets.models import (
 )
 from assets.models import Asset
 from tickets.workflow.const import WorkflowStatus
+
+# Keep narrow searches in SQL and cap the number of JSON substring predicates.
+ASSET_SEARCH_INLINE_LIMIT = 3
+ASSET_SEARCH_BATCH_SIZE = 500
 
 
 class WorkflowFilter(BaseFilterSet):
@@ -35,22 +41,34 @@ class TicketFilter(BaseFilterSet):
         field_name='beneficiaries__user_id', label=_('Beneficiary ID')
     )
     assignees__id = filters.UUIDFilter(
-        method='filter_assignees_id', label=_('Assignee ID')
+        method='filter_assignees_id', label=_('Pending approver ID'),
+        help_text=_('Tickets waiting for this user to review.'),
     )
-    processed_by = filters.UUIDFilter(method='filter_processed_by', label=_('Assignee ID'))
+    processed_by = filters.UUIDFilter(
+        method='filter_processed_by', label=_('Past approver ID'),
+        help_text=_('Tickets this user approved, rejected or transferred.'),
+    )
     cc_users__id = filters.UUIDFilter(
         field_name='cc_users__id', label=_('CC users'), distinct=True,
     )
-    relevant_asset = filters.CharFilter(
+    relevant_asset = ResourceFilter(
         method='filter_relevant_asset',
-        label=_('Relevant asset name or address')
+        label=_('Relevant asset name or address'),
+        display_labels={
+            'name': _('Relevant asset name'),
+            'address': _('Relevant asset address'),
+        },
     )
     relevant_command = filters.CharFilter(
         method='filter_relevant_command', label=_('Relevant command')
     )
-    applicant_username_name = filters.CharFilter(
+    applicant_username_name = ResourceFilter(
         method='filter_applicant_username_name',
-        label=_('Applicant name or username')
+        label=_('Applicant name or username'),
+        display_labels={
+            'name': _('Applicant name'),
+            'username': _('Applicant username'),
+        },
     )
     state = filters.CharFilter(
         method='filter_state', label=_('Approval result')
@@ -117,14 +135,27 @@ class TicketFilter(BaseFilterSet):
         return queryset.filter(Exists(tasks))
 
     @staticmethod
-    def filter_relevant_asset(queryset, name, value):
+    def filter_relevant_asset(queryset: QuerySet[Ticket], name: str, value: str) -> QuerySet[Ticket]:
         with tmp_to_root_org():
             assets = Asset.objects.filter(Q(name__icontains=value) | Q(address__icontains=value))
-            ids = [str(pk) for pk in assets.values_list('pk', flat=True)]
-        query = Q(request_data__apply_run_asset__icontains=value) | Q(rel_snapshot__icontains=value)
-        for asset_id in ids:
-            query |= Q(request_data__icontains=asset_id)
-        return queryset.filter(query)
+            ids = assets.order_by().values_list('pk', flat=True)
+            asset_ids = {str(pk) for pk in ids.iterator(chunk_size=ASSET_SEARCH_BATCH_SIZE)}
+
+        # Text in old requests and snapshots can still match a deleted asset.
+        matches = Q(request_data__apply_run_asset__icontains=value) | Q(rel_snapshot__icontains=value)
+        if len(asset_ids) <= ASSET_SEARCH_INLINE_LIMIT:
+            for asset_id in asset_ids:
+                matches |= Q(request_data__icontains=asset_id)
+        else:
+            # Scan only the caller's visible tickets. Reading JSON as text keeps
+            # nested plugin fields and embedded UUIDs searchable without decoding it.
+            rows = queryset.order_by().values_list('pk', Cast('request_data', TextField()))
+            ticket_ids = {
+                pk for pk, data in rows.iterator(chunk_size=ASSET_SEARCH_BATCH_SIZE)
+                if any(m.group().lower() in asset_ids for m in UUID_PATTERN.finditer(data))
+            }
+            matches |= Q(pk__in=ticket_ids)
+        return queryset.filter(matches)
 
     @staticmethod
     def filter_relevant_command(queryset, name, value):

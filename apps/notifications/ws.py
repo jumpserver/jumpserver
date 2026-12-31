@@ -7,10 +7,12 @@ from uuid import UUID
 from asgiref.typing import ASGIReceiveCallable, ASGISendCallable, WebSocketScope
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
+from django.conf import settings
 
 from common.utils import get_logger
 from common.utils.connection import Subscription
 from common.websocket import SubscriptionWebsocketMixin
+from settings.signals import setting_changed
 from .signal_handlers import new_site_msg_chan
 from .site_msg import SiteMessageUtil
 
@@ -28,6 +30,7 @@ class SiteMessageSubscription:
     _lock = threading.Lock()
     _listeners: ClassVar[dict[str, set['SiteMessageSubscription']]] = {}
     _redis: ClassVar[Subscription | None] = None
+    announcement_changed: asyncio.Event | None = None
 
     def __init__(self, user_id: str, loop: asyncio.AbstractEventLoop, pending: asyncio.Event) -> None:
         self.user_id = user_id
@@ -76,6 +79,26 @@ class SiteMessageSubscription:
             self._scheduled = False
         self.pending.set()
 
+    @classmethod
+    def notify_announcement(cls, sender: object, name: str, **kwargs: object) -> None:
+        if name not in ('ANNOUNCEMENT', 'ANNOUNCEMENT_ENABLED'):
+            return
+        # Settings are refreshed on a Redis thread in each worker. Only wake
+        # subscribed sockets, without invalidating their site message counts.
+        with cls._lock:
+            targets = [
+                (listener.loop, listener.announcement_changed)
+                for listeners in cls._listeners.values()
+                for listener in listeners
+                if listener.announcement_changed is not None
+            ]
+        for loop, changed in targets:
+            try:
+                loop.call_soon_threadsafe(changed.set)
+            except RuntimeError:
+                # The socket's event loop closed after the snapshot.
+                continue
+
     def unsubscribe(self) -> None:
         cls = type(self)
         with cls._lock:
@@ -92,18 +115,23 @@ class SiteMessageSubscription:
             subscription.unsubscribe()
 
 
+setting_changed.connect(SiteMessageSubscription.notify_announcement)
+
+
 class SiteMsgWebsocket(SubscriptionWebsocketMixin, AsyncJsonWebsocketConsumer):
     refresh_every_seconds = 10
     _updates: asyncio.Task[None] | None = None
+    _announcements: asyncio.Task[None] | None = None
     _user_id: UUID
 
     async def __call__(self, scope: WebSocketScope, receive: ASGIReceiveCallable, send: ASGISendCallable) -> None:
         try:
             await super().__call__(scope, receive, send)
         finally:
-            if self._updates is not None:
-                self._updates.cancel()
-                await asyncio.gather(self._updates, return_exceptions=True)
+            tasks = [task for task in (self._updates, self._announcements) if task is not None]
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
 
     def _subscribe(self, loop: asyncio.AbstractEventLoop) -> bool:
         user = self.scope.get('user')
@@ -125,11 +153,18 @@ class SiteMsgWebsocket(SubscriptionWebsocketMixin, AsyncJsonWebsocketConsumer):
         self._updates = asyncio.create_task(self._watch_updates())
 
     async def disconnect(self, code: int) -> None:
-        if self._updates is not None:
-            self._updates.cancel()
+        for task in (self._updates, self._announcements):
+            if task is not None:
+                task.cancel()
         await super().disconnect(code)
 
     async def receive_json(self, content: dict[str, object], **kwargs: object) -> None:
+        if content.get('type') == 'subscribe_announcement':
+            if isinstance(self.sub, SiteMessageSubscription) and self._announcements is None:
+                changed = asyncio.Event()
+                self.sub.announcement_changed = changed
+                self._announcements = asyncio.create_task(self._watch_announcements(changed))
+            return
         seconds = content.get('refresh_every_seconds')
         if isinstance(seconds, (str, int, float)):
             try:
@@ -138,6 +173,22 @@ class SiteMsgWebsocket(SubscriptionWebsocketMixin, AsyncJsonWebsocketConsumer):
                 return
             if interval > 0:
                 self.refresh_every_seconds = interval
+
+    async def _watch_announcements(self, changed: asyncio.Event) -> None:
+        fields = ('ID', 'SUBJECT', 'CONTENT', 'LINK', 'DATE_START', 'DATE_END')
+        # Send the current publication on (re)connect, then only on changes.
+        while True:
+            changed.clear()
+            enabled = bool(settings.ANNOUNCEMENT_ENABLED)
+            source = settings.ANNOUNCEMENT if enabled else {}
+            announcement = {key: source[key] for key in fields if key in source} if isinstance(source, dict) else {}
+            try:
+                await self.send_json({'type': 'announcement', 'enabled': enabled, 'announcement': announcement})
+            except Exception:
+                logger.exception('Failed to send announcement')
+            await changed.wait()
+            # A single save may refresh the switch and the document separately.
+            await asyncio.sleep(0.1)
 
     def _snapshot(self, initial: bool) -> tuple[int, list[dict]]:
         user_id = self._user_id

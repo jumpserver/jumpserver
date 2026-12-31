@@ -1,10 +1,12 @@
 from datetime import timedelta
+from typing import Any, Literal
 from unittest.mock import AsyncMock, Mock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from django.db import transaction
 from django.utils import timezone
 
+from accounts.api.account.application import IntegrationApplicationViewSet
 from accounts.api.account.credential import ApplicationCredentialViewSet
 from accounts.const import ApplicationEvent, AuditEvent
 from accounts.credential_client.audit import record
@@ -14,9 +16,8 @@ from accounts.credential_rotation.cycles import cycle_directory, cycle_detail
 from accounts.credential_rotation.events import receive
 from accounts.credential_rotation.manager import CredentialRotationManager
 from accounts.models import (
-    ApplicationCredential, AutomationExecution, ChangeSecretRecord,
-    CredentialApplicationBinding,
-    CredentialClientInstance, CredentialRotationEvent,
+    Account, ApplicationCredential, AutomationExecution, ChangeSecretRecord, CredentialApplicationBinding,
+    CredentialClientInstance, CredentialRotationEvent, CredentialRotationRecord,
 )
 from accounts.tests.base import CredentialTestCase
 
@@ -36,7 +37,34 @@ class CredentialEventCycleTests(CredentialTestCase):
         self.credential.save(update_fields=['mode'])
         self.credential.subscription_accounts.add(self.primary, self.backup)
 
-    def change(self, account=None, status=None):
+    def legacy_cycle(
+        self, scenario: Literal['running', 'success', 'failed', 'update'], account: Account | None = None,
+    ) -> UUID:
+        # Historical subscription audits carried a policy ID. New account changes
+        # belong to the application and must not appear in a policy's directory.
+        start = (AuditEvent.SECRET_CHANGE_STARTED, ApplicationEvent.CREDENTIAL_CHANGE_STARTED)
+        completed = (AuditEvent.SECRET_CHANGE_COMPLETED, ApplicationEvent.CREDENTIAL_CHANGE_COMPLETED)
+        failed = (AuditEvent.SECRET_CHANGE_FAILED, ApplicationEvent.CREDENTIAL_CHANGE_FAILED)
+        updated = (AuditEvent.CREDENTIAL_SECRET_UPDATED, ApplicationEvent.CREDENTIAL_SECRET_UPDATED)
+        events = {
+            'running': [start], 'success': [start, completed, updated],
+            'failed': [start, failed], 'update': [updated],
+        }
+        operation_id = uuid4()
+        for audit_event, code in events[scenario]:
+            audit = record(
+                audit_event, credential=self.credential, account=account or self.primary, operation_id=operation_id,
+            )
+            enqueue(audit, code)
+        return operation_id
+
+    def application_events(self) -> list[dict[str, Any]]:
+        view = IntegrationApplicationViewSet.as_view({'get': 'credential_events'})
+        response = view(self.request('get', '/credential-events/'), pk=self.application.id)
+        self.assertEqual(response.status_code, 200, response.data)
+        return response.data['results']
+
+    def change(self, account: Account | None = None, status: str | None = None) -> ChangeSecretRecord:
         account = account or self.primary
         execution = AutomationExecution.objects.create(snapshot={}, org_id=self.org.id)
         change = ChangeSecretRecord.objects.create(
@@ -51,13 +79,13 @@ class CredentialEventCycleTests(CredentialTestCase):
             change.save(update_fields=['status'])
         return change
 
-    def test_subscription_success_is_one_complete_cycle(self):
+    def test_subscription_success_is_one_complete_cycle(self) -> None:
         self.subscription()
-        change = self.change(status='success')
+        cycle_id = self.legacy_cycle('success')
         result = cycle_directory(self.credential)
         self.assertEqual(result['count'], 1)
-        self.assertEqual(result['results'][0]['id'], str(change.id))
-        detail = cycle_detail(self.credential, change.id)
+        self.assertEqual(result['results'][0]['id'], str(cycle_id))
+        detail = cycle_detail(self.credential, cycle_id)
         self.assertEqual(detail['kind'], 'subscription')
         self.assertEqual(detail['status'], 'success')
         self.assertEqual(detail['account']['id'], str(self.primary.id))
@@ -66,35 +94,44 @@ class CredentialEventCycleTests(CredentialTestCase):
         ])
         self.assertTrue(all(not event['requires_confirmation'] for event in detail['events']))
 
-    def test_concurrent_accounts_and_failed_attempts_are_separate_cycles(self):
+    def test_concurrent_accounts_and_failed_attempts_are_separate_cycles(self) -> None:
         self.subscription()
-        first = self.change()
-        second = self.change(account=self.backup, status='failed')
-        retry = self.change(status='success')
+        first = self.legacy_cycle('running')
+        second = self.legacy_cycle('failed', account=self.backup)
+        retry = self.legacy_cycle('success')
         self.assertEqual(cycle_directory(self.credential)['count'], 3)
-        pending = cycle_detail(self.credential, first.id)
-        failed = cycle_detail(self.credential, second.id)
-        succeeded = cycle_detail(self.credential, retry.id)
+        pending = cycle_detail(self.credential, first)
+        failed = cycle_detail(self.credential, second)
+        succeeded = cycle_detail(self.credential, retry)
         self.assertEqual(pending['status'], 'running')
         self.assertEqual(failed['status'], 'failed')
         self.assertEqual(failed['event_count'], 2)
         self.assertEqual(succeeded['status'], 'success')
         self.assertNotIn('credential.secret.updated', [event['event'] for event in failed['events']])
 
-    def test_direct_updates_do_not_merge_by_date_or_revision(self):
+    def test_direct_updates_do_not_merge_by_date_or_revision(self) -> None:
+        self.subscription()
+        first = self.legacy_cycle('update')
+        second = self.legacy_cycle('update')
+        rows = cycle_directory(self.credential)['results']
+        self.assertCountEqual([row['id'] for row in rows], [str(first), str(second)])
+        self.assertTrue(all(row['kind'] == 'update' and row['event_count'] == 1 for row in rows))
+
+    def test_new_direct_updates_belong_to_the_application_only(self) -> None:
         self.subscription()
         self.primary.secret = 'first-direct-update'
         self.primary.save()
         self.primary.secret = 'second-direct-update'
         self.primary.save()
-        rows = cycle_directory(self.credential)['results']
+        rows = self.application_events()
         self.assertEqual(len(rows), 2)
-        self.assertNotEqual(rows[0]['id'], rows[1]['id'])
-        self.assertTrue(all(row['kind'] == 'update' and row['event_count'] == 1 for row in rows))
+        self.assertNotEqual(rows[0]['operation_id'], rows[1]['operation_id'])
+        self.assertTrue(all(row['event'] == 'credential.secret.updated' and not row['credential_id'] for row in rows))
+        self.assertEqual(cycle_directory(self.credential)['count'], 0)
 
-    def test_scope_excludes_application_wide_and_other_policy_events(self):
+    def test_scope_excludes_application_wide_and_other_policy_events(self) -> None:
         self.subscription()
-        change = self.change()
+        cycle_id = self.legacy_cycle('running')
         global_event = record(AuditEvent.CONFIGURATION_UPDATED, application=self.application)
         enqueue(global_event, ApplicationEvent.APPLICATION_SCOPE_UPDATED)
         other = ApplicationCredential.objects.create(name='Other subscription', mode='subscription')
@@ -102,25 +139,32 @@ class CredentialEventCycleTests(CredentialTestCase):
         foreign = record(AuditEvent.CREDENTIAL_SECRET_UPDATED, credential=other)
         enqueue(foreign, ApplicationEvent.CREDENTIAL_SECRET_UPDATED)
         self.assertEqual(cycle_directory(self.credential)['count'], 1)
-        self.assertEqual(cycle_detail(self.credential, change.id)['event_count'], 1)
+        self.assertEqual(cycle_detail(self.credential, cycle_id)['event_count'], 1)
         self.credential.org_id = uuid4()
         self.assertEqual(cycle_directory(self.credential)['count'], 0)
 
-    def test_queue_and_running_emit_one_change_start_in_the_same_cycle(self):
+    def test_queue_and_running_emit_one_change_start_in_the_same_cycle(self) -> None:
         self.subscription()
         change = self.change()
         change.status = 'running'
         change.save(update_fields=['status'])
-        detail = cycle_detail(self.credential, change.id)
-        self.assertEqual(detail['event_count'], 1)
-        self.assertEqual(detail['events'][0]['event'], 'credential.change.started')
+        rows = self.application_events()
+        self.assertEqual([row['event'] for row in rows], ['credential.change.started'])
+        self.assertEqual(rows[0]['operation_id'], str(change.id))
+        self.assertEqual(cycle_directory(self.credential)['count'], 0)
 
-    def test_cycles_without_clients_still_include_emitted_events(self):
+    def test_cycles_without_clients_still_include_emitted_events(self) -> None:
         self.subscription()
         self.client.delete()
         CredentialRotationEvent.objects.all().delete()
         change = self.change(status='failed')
-        detail = cycle_detail(self.credential, change.id)
+        rows = self.application_events()
+        self.assertCountEqual(
+            [row['event'] for row in rows], ['credential.change.started', 'credential.change.failed'],
+        )
+        self.assertTrue(all(row['operation_id'] == str(change.id) and not row['recipients'] for row in rows))
+
+        detail = cycle_detail(self.credential, self.legacy_cycle('failed'))
         self.assertEqual(detail['event_count'], 2)
         self.assertTrue(all(event['recipient_count'] == 0 for event in detail['events']))
 
@@ -291,26 +335,32 @@ class CredentialEventCycleTests(CredentialTestCase):
         self.assertTrue(detail['events'][0]['requires_confirmation'])
         self.assertEqual(detail['events'][0]['confirmed_count'], 1)
 
-    def test_api_validates_cycle_scope_and_does_not_expose_secrets(self):
-        self.subscription()
+    def test_api_validates_cycle_scope_and_does_not_expose_secrets(self) -> None:
         change = self.change(status='success')
+        CredentialRotationManager(self.credential.id).start()
+        rotation = CredentialRotationRecord.objects.get(credential=self.credential)
         view = ApplicationCredentialViewSet.as_view({'get': 'event_cycles'})
-        for params, expected in [({'cycle_id': 'bad'}, 400), ({'cycle_id': str(uuid4())}, 404),
-                                 ({'limit': 101}, 400), ({'cycle_id': str(change.id)}, 200)]:
+        for params, expected in [
+            ({'cycle_id': 'bad'}, 400), ({'cycle_id': str(uuid4())}, 404),
+            ({'limit': 101}, 400), ({'cycle_id': str(change.id)}, 404),
+            ({'cycle_id': str(rotation.id)}, 200),
+        ]:
             with transaction.atomic():
                 response = view(self.request('get', '/event-cycles/', params), pk=self.credential.id)
             self.assertEqual(response.status_code, expected)
             self.assertNotIn('primary-secret', str(response.data))
+            self.assertNotIn('backup-secret', str(response.data))
             self.assertNotIn(change.new_secret, str(response.data))
 
-    def test_websocket_lifecycle_and_update_share_operation_id(self):
-        self.subscription()
+    def test_websocket_lifecycle_and_update_share_operation_id(self) -> None:
+        self.application.credential_notifications_enabled = True
+        self.application.save(update_fields=['credential_notifications_enabled'])
         change = self.change(status='success')
         layer = Mock(group_send=AsyncMock())
         with patch('accounts.credential_client.events.get_channel_layer', return_value=layer):
             for event in CredentialRotationEvent.objects.filter(cycle_id=change.id):
                 _publish_stream(event.source_event_id, event.event)
-        self.assertTrue(layer.group_send.await_args_list)
+        self.assertEqual(layer.group_send.await_count, 3)
         self.assertTrue(all(call.args[1]['payload']['operation_id'] == str(change.id)
                             for call in layer.group_send.await_args_list))
 
@@ -323,15 +373,13 @@ class CredentialEventCycleTests(CredentialTestCase):
         self.assertEqual(detail['kind'], 'subscription')
         self.assertEqual(detail['event_count'], 1)
 
-    def test_cycle_filters_apply_before_pagination_and_count(self):
+    def test_cycle_filters_apply_before_pagination_and_count(self) -> None:
         self.subscription()
-        running = self.change()
-        failed = self.change(status='failed')
-        success = self.change(status='success')
-        for status, change in [('running', running), ('failed', failed), ('success', success)]:
+        cycles = {status: self.legacy_cycle(status) for status in ('running', 'failed', 'success')}
+        for status, cycle_id in cycles.items():
             result = cycle_directory(self.credential, limit=1, status=status, kind='subscription')
             self.assertEqual(result['count'], 1)
-            self.assertEqual(result['results'][0]['id'], str(change.id))
+            self.assertEqual(result['results'][0]['id'], str(cycle_id))
         self.assertEqual(cycle_directory(self.credential, kind='rotation')['count'], 0)
         result = cycle_directory(self.credential, started_after=timezone.now() + timedelta(seconds=1))
         self.assertEqual(result['count'], 0)
@@ -354,11 +402,15 @@ class CredentialEventCycleTests(CredentialTestCase):
             response = view(self.request('get', '/event-cycles/', params), pk=self.credential.id)
             self.assertEqual(response.status_code, 400)
 
-    def test_api_cycle_status_does_not_filter_the_policy_status(self):
-        self.subscription()
-        failed = self.change(status='failed')
+    def test_api_cycle_status_does_not_filter_the_policy_status(self) -> None:
+        manager = CredentialRotationManager(self.credential.id)
+        credential = manager.start()
+        failed = CredentialRotationRecord.objects.get(credential=credential)
+        manager._finish(credential, failed, 'failed')
+        manager.start()
         view = ApplicationCredentialViewSet.as_view({'get': 'event_cycles'})
         response = view(self.request('get', '/event-cycles/', {'cycle_status': 'failed'}), pk=self.credential.id)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['count'], 1)
         self.assertEqual(response.data['results'][0]['id'], str(failed.id))
+        self.assertEqual(response.data['results'][0]['status'], 'failed')

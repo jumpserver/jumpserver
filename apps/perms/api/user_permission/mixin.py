@@ -2,6 +2,7 @@
 #
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
+from rest_framework.exceptions import NotAuthenticated
 from rest_framework.request import Request
 
 from common.utils import is_uuid
@@ -44,7 +45,7 @@ class SelfOrPKUserMixin:
         )
 
     @property
-    def user(self):
+    def user(self) -> User:
         if self.request_user_is_self():
             user = self.request.user
         elif is_uuid(self.kwargs.get('user')):
@@ -53,7 +54,15 @@ class SelfOrPKUserMixin:
             user = self.request.user
         else:
             raise JMSObjectDoesNotExist(object_name=_('User'))
+        if not isinstance(user, User):
+            raise NotAuthenticated()
         return user
+
+    @property
+    def authorized_favorites_only(self) -> bool:
+        # Only the owner's display tree can use saved associations. Admin views
+        # and action pickers must return currently authorized assets.
+        return not self.request_user_is_self() or self.request.query_params.get('authorized_only') == '1'
 
     def request_user_is_self(self):
         return self.kwargs.get('user') in ['my', 'self']

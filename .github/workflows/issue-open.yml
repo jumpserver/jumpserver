@@ -10,7 +10,7 @@ permissions:
 jobs:
   issue-open-add-labels:
     runs-on: ubuntu-latest
-    if: ${{ !github.event.issue.pull_request }}
+    if: ${{ github.repository == 'jumpserver/jumpserver' && !github.event.issue.pull_request }}
     steps:
       - name: Add labels
         run: |

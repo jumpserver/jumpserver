@@ -3,6 +3,7 @@ import logging
 import os
 import shutil
 import tempfile
+import unicodedata
 import uuid
 from collections import Counter
 from functools import partial
@@ -346,15 +347,34 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
         enqueue_execution(execution)
 
     @staticmethod
+    def has_invalid_filename(filename) -> bool:
+        if not isinstance(filename, str):
+            return True
+        stripped = filename.strip()
+        if not stripped or len(filename) > 128 or len(filename.encode('utf-8')) > 255:
+            return True
+        if stripped in {'.', '..'} or any(
+            char in ('/', '\\') or ord(char) < 32 or ord(char) == 127
+            for char in filename
+        ):
+            return True
+        return False
+
+    @staticmethod
     def get_duplicates_files(files):
         seen = set()
-        duplicates = set()
+        duplicates = []
         for file in files:
-            if file in seen:
-                duplicates.add(file)
+            name = getattr(file, 'name', file)
+            if isinstance(name, str) and name:
+                key = unicodedata.normalize('NFC', os.path.normpath(name))
             else:
-                seen.add(file)
-        return list(duplicates)
+                key = name
+            if key in seen:
+                duplicates.append(file)
+            else:
+                seen.add(key)
+        return duplicates
 
     @staticmethod
     def get_exceeds_limit_files(files):
@@ -371,11 +391,19 @@ class JobTemplateViewSet(RevisionViewSetMixin, LoginAssetACLCheckMixin, OrgBulkM
     @transaction.atomic
     def upload(self, request: Request, *args: object, **kwargs: object) -> Response:
         uploaded_files = request.FILES.getlist('files')
+        if uploaded_files:
+            invalid_files = [file for file in uploaded_files if self.has_invalid_filename(getattr(file, 'name', None))]
+            if invalid_files:
+                return Response({'error': _("Invalid file path")}, status=400)
+
         serializer = self.get_serializer(data=request.data)
 
         if not serializer.is_valid():
             msg = 'Upload data invalid: {}'.format(serializer.errors)
             return Response({'error': msg}, status=400)
+
+        if not uploaded_files:
+            return Response({'error': _("Invalid file path")}, status=400)
 
         same_files = self.get_duplicates_files(uploaded_files)
         if same_files:
@@ -993,7 +1021,7 @@ class QuickTargetsAPI(APIView):
 class ClassifiedHostsAPI(APIView):
     permission_classes = [IsValidUser]
 
-    def post(self, request, **kwargs):
+    def post(self, request: Request, **kwargs: object) -> Response:
         asset_ids = request.data.get('assets', [])
         node_ids = request.data.get('nodes', [])
         runas_policy = request.data.get('runas_policy', 'privileged_first')
@@ -1001,8 +1029,6 @@ class ClassifiedHostsAPI(APIView):
         module = request.data.get('module', 'shell')
         job_type = request.data.get('type')
         assets = list(Asset.objects.filter(id__in=asset_ids).all())
-        tmp_dir = os.path.join(settings.PROJECT_DIR, 'inventory', str(uuid.uuid4()))
-        os.makedirs(tmp_dir, exist_ok=True)
         workspace = get_request_team_workspace(request)
         if workspace is not None:
             is_upload = job_type == Types.upload_file
@@ -1012,19 +1038,20 @@ class ClassifiedHostsAPI(APIView):
                 host_callback=check_workspace_upload_protocols if is_upload else None,
                 action=WorkspaceAssetAction.upload if is_upload else WorkspaceAssetAction.execute,
             )
-            return Response(data=inventory.get_classified_hosts(tmp_dir))
-        inventory = JMSPermedInventory(
-            assets=assets,
-            nodes=node_ids,
-            module=module,
-            account_policy=runas_policy,
-            account_prefer=account_prefer,
-            user=self.request.user,
-            host_callback=(
-                partial(check_upload_permission, user=self.request.user)
-                if job_type == Types.upload_file else None
+        else:
+            inventory = JMSPermedInventory(
+                assets=assets,
+                nodes=node_ids,
+                module=module,
+                account_policy=runas_policy,
+                account_prefer=account_prefer,
+                user=self.request.user,
+                host_callback=(
+                    partial(check_upload_permission, user=self.request.user)
+                    if job_type == Types.upload_file else None
+                )
             )
-        )
-        classified_hosts = inventory.get_classified_hosts(tmp_dir)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            classified_hosts = inventory.get_classified_hosts(tmp_dir)
 
         return Response(data=classified_hosts)

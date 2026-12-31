@@ -1,7 +1,10 @@
 """Bind existing account automation to one PAM rotation, without extending its tables."""
+from collections.abc import Mapping
+from typing import Any
+from uuid import UUID
+
 from django.db import transaction
 from django.utils.translation import gettext_lazy as _
-from common.exceptions import JMSException
 
 from accounts.const import ApplicationEvent, AuditEvent, ChangeSecretRecordStatusChoice
 from accounts.credential_client.audit import record as audit
@@ -13,6 +16,7 @@ from accounts.models import (
 )
 from common.const import Status
 from common.const.choices import Trigger
+from common.exceptions import JMSException
 
 
 def locked_rotation(rotation_id):
@@ -30,19 +34,29 @@ def locked_rotation(rotation_id):
     return credential, rotation
 
 
-def validate_parameters(credential, attrs, instance=None, rotation=None):
-    def value(name, default=None):
+def require_clients_ready(credential: ApplicationCredential) -> None:
+    blockers = credential.get_blockers()
+    if not blockers:
+        return
+    if any(item.get('reason') == 'review_required' for item in blockers):
+        detail = _('Review application failures and wait for participating instances before changing secrets.')
+    else:
+        detail = _('Wait for all enabled clients to apply the target account.')
+    raise JMSException(detail=detail, code='credential_rotation_clients_not_ready')
+
+
+def validate_parameters(
+    credential: ApplicationCredential, attrs: Mapping[str, Any],
+    instance: ChangeSecretAutomation | None = None, rotation: CredentialRotationRecord | None = None,
+) -> None:
+    def value(name: str, default: Any = None) -> Any:
         if name in attrs:
             return attrs[name]
         result = getattr(instance, name, default)
         return result.all() if hasattr(result, 'all') else result
 
-    rotation = rotation or credential.rotation_records.first()
-    if credential.get_blockers():
-        raise JMSException(
-            detail=_('Wait for all enabled clients to apply the target account.'),
-            code='credential_rotation_clients_not_ready',
-        )
+    rotation = rotation or CredentialRotationRecord.objects.filter(credential=credential).first()
+    require_clients_ready(credential)
     account = rotation.change_account if rotation else credential.active_account
     check_secret_reset(account)
     if (
@@ -74,10 +88,12 @@ def dispatch(execution_id, org_id):
 
 
 @transaction.atomic
-def execute(rotation_id, operator='', previous_execution_id=None, reason=''):
+def execute(
+    rotation_id: UUID | str, operator: str = '', previous_execution_id: UUID | str | None = None,
+    reason: str = '',
+) -> AutomationExecution:
     credential, rotation = locked_rotation(rotation_id)
-    if credential.get_blockers():
-        raise JMSException(_('Review application failures and wait for participating instances before changing secrets.'))
+    require_clients_ready(credential)
     existing = rotation.change_execution
     if existing:
         if previous_execution_id is None or str(existing.id) != str(previous_execution_id):

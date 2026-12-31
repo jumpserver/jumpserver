@@ -1,11 +1,13 @@
 import os
 from collections import defaultdict
 from copy import deepcopy
+from typing import Any
 
 from django.db.models import QuerySet
 
 from accounts.const import AutomationTypes
 from accounts.models import Account, GatheredAccount, AccountRisk
+from assets.models import Asset, PlatformAutomation
 from common.const import ConfirmOrIgnore
 from common.utils import get_logger
 from ops.ansible.utils import escape_jinja2_syntax, neutralize_jinja2_syntax
@@ -47,22 +49,21 @@ class RemoveAccountManager(AccountBasePlaybookManager):
         return AutomationTypes.remove_account
 
     def host_callback(
-        self, host, asset=None, account=None, automation=None, path_dir=None, **kwargs
-    ):
-        self.ensure_unique_inventory_host(host, asset)
-        if host.get("error"):
+        self, host: dict, asset: Asset | None = None, account: Account | None = None,
+        automation: PlatformAutomation | None = None, path_dir: str | None = None, **kwargs: Any,
+    ) -> dict | list[dict]:
+        host = super().host_callback(host, asset=asset, automation=automation)
+        if host.get("error") or asset is None:
             return host
-        if automation is not None:
-            host["params"] = self.get_params(automation, self.method_type())
 
         inventory_hosts = []
         accounts_to_remove = self.snapshot_asset_account_map.get(str(asset.id), [])
 
-        for account in accounts_to_remove:
-            username = account.get("username")
+        for target in accounts_to_remove:
+            username = target.get("username")
             h = deepcopy(host)
             h["name"] += "(" + (neutralize_jinja2_syntax(username) or "-") + ")"
-            self.host_account_mapper[h["name"]] = account
+            self.host_account_mapper[h["name"]] = target
             h["account"] = {"username": escape_jinja2_syntax(username)}
             if not username:
                 h["error"] = "Account username is empty"

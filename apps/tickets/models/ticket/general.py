@@ -198,14 +198,20 @@ class StatusMixin:
         return step.processor_display if step else ''
 
     @property
-    def process_map(self):
+    def process_map(self) -> list[dict]:
         instance = getattr(self, 'workflow_instance', None)
         if not instance:
             return self.legacy_process_map
         result = []
-        runs = instance.node_instances.filter(node__type='approval').select_related('node').prefetch_related('tasks')
-        for level, run in enumerate(runs.order_by('date_created', 'id'), 1):
-            tasks = list(run.tasks.all())
+        runs = getattr(instance, '_ticket_runs', None)
+        if runs is None:
+            runs = instance.node_instances.filter(node__type='approval').select_related('node').prefetch_related(
+                models.Prefetch('tasks', to_attr='_ticket_tasks')
+            )
+        else:
+            runs = (run for run in runs if run.node.type == 'approval')
+        for level, run in enumerate(runs, 1):
+            tasks = run._ticket_tasks
             votes = [t for t in tasks if t.state in ('approved', 'rejected')]
             result.append({
                 'state': 'pending' if run.state == 'running' else run.state,

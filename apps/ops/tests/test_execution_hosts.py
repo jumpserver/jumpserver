@@ -232,7 +232,7 @@ class ExecutionHostAPITests(WorkspaceScopeTestCase):
         self.assertEqual(self.execution.failed_host_names(), ['failed'])
         self.use(self.bob, self.team, JOB_PERMS)
         detail = self.client.get(f'{self.executions_url}{self.execution.id}/')
-        self.assertEqual(detail.data['status'], 'timeout')
+        self.assertEqual(detail.data['status']['value'], 'timeout')
         self.assertEqual(detail.data['host_counts']['timeout'], 2)
         self.assertEqual(detail.data['rerun']['failed_hosts'], 1)
 

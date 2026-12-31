@@ -6,7 +6,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ execution.snapshot.name|default:_('Report') }}</title>
-    <style>{% include 'automations/report.css' %}</style>
+    <style>{% include 'automations/report.css' %}{% block report_style %}{% endblock %}</style>
 </head>
 <body>
 <main class="report">

@@ -1,0 +1,79 @@
+.report-tab {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.report-tab + label {
+  display: inline-block;
+  margin: 0 24px 8px 0;
+  padding-bottom: 8px;
+  border-bottom: 2px solid transparent;
+  color: #606266;
+  font-size: 14px;
+  cursor: pointer;
+}
+.report-tab:checked + label {
+  border-color: currentColor;
+  color: #21856f;
+  font-weight: 600;
+}
+.report-tab:focus-visible + label {
+  outline: 2px solid #21856f;
+}
+#gathered:checked ~ #account-changes,
+#changes:checked ~ #gathered-accounts,
+details:not([open]) summary span:last-child,
+details[open] summary span:first-child {
+  display: none;
+}
+.gather-asset {
+  width: 24%;
+}
+.gather-count {
+  width: 12%;
+}
+#gathered-accounts tr:not(:has(details[open])) td {
+  vertical-align: middle;
+}
+#gathered-accounts small,
+.muted {
+  font-size: 12px;
+  color: #757b85;
+}
+code {
+  display: inline-block;
+  max-width: 100%;
+  margin: 2px 6px 2px 0;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: #f2f4f7;
+  font: 12px/1.7 ui-monospace, monospace;
+}
+details {
+  display: inline;
+}
+summary {
+  display: inline-block;
+  color: #21856f;
+  font-size: 12px;
+  cursor: pointer;
+}
+@media (max-height: 560px) {
+  .report {
+    padding-block: 6px;
+  }
+  .metadata {
+    margin: 10px 0;
+  }
+  .summary {
+    padding-block: 10px;
+    margin-bottom: 18px;
+  }
+  .scope-summary {
+    margin-bottom: 12px;
+  }
+  th, td {
+    padding-block: 6px;
+    line-height: 1.4;
+  }
+}

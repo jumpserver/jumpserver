@@ -1,11 +1,13 @@
 from copy import copy
 
 from django.db import transaction
-from django.shortcuts import get_object_or_404
+from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers as drf_serializers
 from rest_framework.decorators import action
-from rest_framework.generics import ListAPIView, CreateAPIView
+from rest_framework.generics import ListAPIView, CreateAPIView, get_object_or_404
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.status import HTTP_200_OK, HTTP_400_BAD_REQUEST
 
@@ -17,6 +19,7 @@ from accounts.mixins import AccountRecordViewLogMixin
 from accounts.models import Account, ChangeSecretRecord, AccountTemplate
 from accounts.tasks import push_accounts_to_assets_task
 from accounts.tree import get_account_tree_metrics
+from assets.api.list_tree import AssetTreeListViewSet
 from assets.const.gpt import create_or_update_chatx_resources
 from assets.models import Asset, Node
 from authentication.permissions import UserConfirmation, ConfirmType
@@ -24,7 +27,6 @@ from common.api.mixin import ExtraFilterFieldsMixin
 from common.drf.filters import AttrRulesFilterBackend
 from common.permissions import IsValidUser
 from common.utils import lazyproperty, get_logger
-from orgs.mixins.api import OrgBulkModelViewSet
 from orgs.utils import tmp_to_root_org
 from rbac.permissions import RBACPermission
 
@@ -36,8 +38,30 @@ __all__ = [
 ]
 
 
-class AccountViewSet(OrgBulkModelViewSet):
+class AccountTreeListViewSet(AssetTreeListViewSet):
+    """Batch metrics for the full tree, including resources with no matching rows."""
+
+    tree_views = ('assets',)
+
+    @extend_schema(responses={200: serializers.AccountTreeMetricsResponseSerializer})
+    @action(methods=['post'], detail=False, url_path='tree-metrics')
+    def tree_metrics(self, request: Request) -> Response:
+        serializer = serializers.AccountTreeMetricsQuerySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        results = get_account_tree_metrics(
+            data['resources'], accounts=self.get_queryset(),
+            include_descendants=data['include_descendants'],
+            include_direct=data['include_direct'],
+            fresh=data['fresh'],
+        )
+        return Response({'results': results})
+
+
+class AccountViewSet(AccountTreeListViewSet):
+    tree_views = ('assets', 'types', 'labels')
     model = Account
+    perm_model = Account
     chat_ai_operation_guidance = {
         'create': (
             'Create a password account on an existing asset using its ID and '
@@ -54,6 +78,7 @@ class AccountViewSet(OrgBulkModelViewSet):
     serializer_classes = {
         'default': serializers.AccountSerializer,
         'retrieve': serializers.AccountDetailSerializer,
+        'tree_metrics': serializers.AccountTreeMetricsQuerySerializer,
     }
     rbac_perms = {
         'partial_update': ['accounts.change_account'],
@@ -76,23 +101,11 @@ class AccountViewSet(OrgBulkModelViewSet):
         queryset = asset.all_accounts.all()
         return queryset
 
-    def limit_queryset_if_no_page(self, queryset):
+    def limit_queryset_if_no_page(self, queryset: QuerySet[Account]) -> QuerySet[Account]:
         # Break ties after the ordering filter runs and before the first slice.
         if self.action == 'list':
             queryset = queryset.order_by(*queryset.query.order_by, 'id')
         return super().limit_queryset_if_no_page(queryset)
-
-    @action(methods=['post'], detail=False, url_path='tree-metrics',
-            serializer_class=serializers.AccountTreeMetricsQuerySerializer)
-    def tree_metrics(self, request):
-        serializer = serializers.AccountTreeMetricsQuerySerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        results = get_account_tree_metrics(
-            data['resources'], accounts=self.get_queryset(),
-            include_descendants=data['include_descendants'],
-        )
-        return Response({'results': results})
 
     def perform_bulk_create(self, serializer):
         result = super().perform_create(serializer)
@@ -281,6 +294,7 @@ class AccountSecretsViewSet(AccountRecordViewLogMixin, AccountViewSet):
     """
     因为可能要导出所有账号,所以单独建立了一个 viewset
     """
+    tree_views = ()
     serializer_classes = {
         'default': serializers.AccountSecretSerializer,
     }
@@ -393,6 +407,7 @@ class AssetAccountBulkCreateApi(CreateAPIView):
 
 class AccountHistoriesSecretAPI(ExtraFilterFieldsMixin, AccountRecordViewLogMixin, ListAPIView):
     model = Account.history.model
+    perm_model = Account
     serializer_class = serializers.AccountHistorySerializer
     http_method_names = ['get', 'options']
     permission_classes = [RBACPermission, UserConfirmation.require(ConfirmType.MFA)]

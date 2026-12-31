@@ -1,7 +1,8 @@
 import json
+from typing import Any
 
 from django.db import transaction
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import HttpRequest, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.utils.decorators import method_decorator
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
@@ -60,7 +61,13 @@ class ClientAuthorizationView(AuthorizationView):
 
 @method_decorator(transaction.non_atomic_requests, name='dispatch')
 class ClientTokenView(TokenView):
-    def post(self, request, *args, **kwargs):
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        if request.POST.get('grant_type') == 'password':
+            return JsonResponse(
+                {'error': 'unsupported_grant_type'}, status=400,
+                headers={'Cache-Control': 'no-store', 'Pragma': 'no-cache'},
+            )
+
         with client_policy_lock(), transaction.atomic():
             response = super().post(request, *args, **kwargs)
             if response.status_code == 400 and request.POST.get('grant_type') == 'refresh_token':

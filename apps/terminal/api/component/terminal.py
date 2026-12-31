@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 #
 import logging
+from itertools import batched
 
 from django.core.cache import cache
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as filters
 from rest_framework import generics
@@ -16,7 +17,9 @@ from common.exceptions import JMSException
 from common.permissions import WithBootstrapToken, IsServiceAccount
 from jumpserver.conf import ConfigCrypto
 from terminal import serializers
-from terminal.models import Terminal
+from terminal.models import Status, Terminal
+from terminal.models.component.status import STATUS_BATCH_SIZE
+from terminal.utils import ComputeLoadUtil
 
 __all__ = [
     'TerminalViewSet', 'TerminalConfig',
@@ -36,22 +39,28 @@ class TerminalFilterSet(BaseFilterSet):
     is_alive = filters.BooleanFilter(
         method='filter_is_alive', label=_('Is alive')
     )
-    load = filters.CharFilter(method='do_nothing', label=_('Load'))
+    load = filters.CharFilter(method='filter_load', label=_('Load'))
 
     class Meta:
         model = Terminal
         fields = ['name', 'remote_addr', 'type', 'is_alive', 'load']
 
-    def filter_is_alive(self, queryset, name, value):
-        ids = list(queryset.values_list('id', flat=True))
-        if not ids:
-            return queryset.none() if value else queryset
+    @staticmethod
+    def filter_is_alive(queryset: QuerySet[Terminal], name: str, value: bool) -> QuerySet[Terminal]:
+        alive_ids = []
+        for batch in batched(queryset.order_by().values_list('id', flat=True).iterator(), STATUS_BATCH_SIZE):
+            keys = {Terminal.ALIVE_KEY.format(pk): pk for pk in batch}
+            alive_ids.extend(keys[key] for key, alive in cache.get_many(list(keys)).items() if alive)
+        return queryset.filter(id__in=alive_ids) if value else queryset.exclude(id__in=alive_ids)
 
-        alive_ids = [pk for pk in ids if cache.get(Terminal.ALIVE_KEY.format(pk))]
-        if value:
-            return queryset.filter(id__in=alive_ids)
-        else:
-            return queryset.exclude(id__in=alive_ids)
+    @staticmethod
+    def filter_load(queryset: QuerySet[Terminal], name: str, value: str) -> QuerySet[Terminal]:
+        terminals = queryset.select_related(None).only('id', 'type').order_by().iterator()
+        ids = [
+            term.pk for term, stat, _ in Status.iter_terminal_snapshots(terminals)
+            if ComputeLoadUtil.compute_load(stat, term.type) == value
+        ]
+        return queryset.filter(pk__in=ids)
 
     def filter_queryset(self, queryset):
         queryset = super().filter_queryset(queryset)
@@ -65,6 +74,7 @@ class TerminalFilterSet(BaseFilterSet):
 
 class TerminalViewSet(JMSBulkModelViewSet):
     queryset = Terminal.objects.filter(is_deleted=False)
+    reload_page = False
     serializer_class = serializers.TerminalSerializer
     filterset_class = TerminalFilterSet
 
@@ -79,13 +89,13 @@ class TerminalViewSet(JMSBulkModelViewSet):
         self.perform_destroy(instance)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
-    def filter_queryset(self, queryset):
-        queryset = super().filter_queryset(queryset)
-        s = self.request.query_params.get('load')
-        if not s:
-            return queryset
-        filtered_queryset_id = [str(q.id) for q in queryset if q.load == s]
-        queryset = queryset.filter(id__in=filtered_queryset_id)
+    def get_queryset(self) -> QuerySet[Terminal]:
+        queryset = super().get_queryset()
+        if self.action == 'list':
+            queryset = queryset.select_related('user').only(
+                'name', 'type', 'remote_addr', 'command_storage', 'replay_storage',
+                'date_created', 'comment', 'user__is_active',
+            )
         return queryset
 
 

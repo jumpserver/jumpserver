@@ -1,4 +1,5 @@
 from collections import defaultdict
+from typing import Any
 
 from django.db.models.deletion import ProtectedError
 from django.db.models.signals import pre_delete, post_delete
@@ -8,11 +9,10 @@ from django.utils.functional import LazyObject
 from django.utils.translation import gettext_noop
 
 from accounts.backends import vault_client, refresh_vault_client
-from accounts.const import AutomationTypes, ChangeSecretRecordStatusChoice, SecretType, Source
+from accounts.const import ChangeSecretRecordStatusChoice, SecretType, Source
 from audits.const import ActivityChoices
 from audits.signal_handlers import create_activities
 from common.decorators import merge_delay_run
-from common.signals import django_ready
 from common.utils import get_logger, i18n_fmt
 from common.utils.connection import RedisPubSub
 from notifications.webhooks import triggers
@@ -63,7 +63,9 @@ def create_accounts_activities(account, action='create'):
 
 
 @receiver(post_save, sender=Account)
-def on_account_create_by_template(sender, instance, created=False, **kwargs):
+def on_account_create_by_template(
+    sender: type[Account], instance: Account, created: bool = False, using: str | None = None, **kwargs: Any,
+) -> None:
     if not created:
         return
     push_accounts_if_need.delay(accounts=(instance,))
@@ -71,12 +73,10 @@ def on_account_create_by_template(sender, instance, created=False, **kwargs):
 
 
 @receiver(post_save, sender=ChangeSecretRecord)
-def on_change_secret_record_failed(sender, instance, **kwargs):
-    # Push automations reuse these records; only report secret changes.
+def on_change_secret_record_failed(
+    sender: type[ChangeSecretRecord], instance: ChangeSecretRecord, **kwargs: object,
+) -> None:
     if instance.status != ChangeSecretRecordStatusChoice.failed or instance.ignore_fail:
-        return
-    execution = instance.execution
-    if execution is None or execution.type != AutomationTypes.change_secret:
         return
     # The record id is the dedupe key, so later saves of a failed record send nothing.
     triggers.secret_change_failed(instance)
@@ -92,6 +92,13 @@ def protect_followed_account_template(sender, instance, **kwargs):
         )
         if accounts.exists():
             raise ProtectedError('Disable account template following before deleting the template.', accounts)
+
+
+@receiver(pre_delete, sender=Account)
+def on_account_pre_delete(sender: type[Account], instance: Account, using: str, **kwargs: Any) -> None:
+    # History and Vault may need deferred attributes after the row is gone.
+    if deferred := instance.get_deferred_fields():
+        instance.refresh_from_db(using=using, fields=deferred)
 
 
 @receiver(post_delete, sender=Account)
@@ -152,13 +159,6 @@ class VaultPubSub(LazyObject):
 
 
 vault_pub_sub = VaultPubSub()
-
-
-@receiver(django_ready)
-def subscribe_vault_change(sender, **kwargs):
-    logger.debug("Start subscribe vault change")
-
-    vault_pub_sub.subscribe(lambda name: refresh_vault_client())
 
 
 @receiver(setting_changed)

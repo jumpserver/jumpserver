@@ -157,11 +157,11 @@ def check_user_expired():
     now = timezone.now()
     date_expired_lt = now + timezone.timedelta(days=first_notice_days + 1)
     logger.info(gettext(
-        'Checking active local users expiring within %(first)s days; '
+        'Checking active users expiring within %(first)s days; '
         'remind %(first)s days before expiry and daily within %(daily)s days.'
     ), {'first': first_notice_days, 'daily': daily_notice_days})
     users = User.get_nature_users() \
-        .filter(source=User.Source.local, is_active=True) \
+        .filter(is_active=True) \
         .filter(date_expired__gte=now, date_expired__lt=date_expired_lt) \
         .only('id', 'name', 'username', 'is_active', 'date_expired')
 

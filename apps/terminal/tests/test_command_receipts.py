@@ -1,17 +1,55 @@
 import copy
 import uuid
-from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from django.test import SimpleTestCase
+from django.db import connection
+from django.db.models.signals import post_save
+from django.test import SimpleTestCase, TestCase
+from django.test.utils import CaptureQueriesContext
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.test import APIRequestFactory, force_authenticate
 
+from orgs.models import Organization
+from orgs.utils import tmp_to_root_org
 from terminal.api.session.command import CommandViewSet
 from terminal.backends.command.db import CommandStore
 from terminal.backends.command.receipt import ComponentCommandReceipt, ReceiptStorageUnavailable
+from terminal.models import Command
 from terminal.serializers.command import SessionCommandReceiptSerializer, SessionCommandSerializer
+
+
+class ReceiptWriteTests(TestCase):
+    def test_bulk_insert_and_mixed_retry_reject_conflicting_content(self) -> None:
+        store = CommandStore(None)
+        command = dict(
+            id=str(uuid.uuid4()), session=str(uuid.uuid4()), org_id=Organization.DEFAULT_ID,
+            user='test', asset='test-db', account='test', input='SELECT 42',
+            output='42', timestamp=1793865600, risk_level=0,
+        )
+        batch = [command] + [{**command, 'id': uuid.uuid4()} for _ in range(4)]
+        new = {**command, 'id': uuid.uuid4()}
+        table = connection.ops.quote_name(Command._meta.db_table)
+        with (
+            tmp_to_root_org(), patch.object(post_save, 'send', wraps=post_save.send) as signal,
+            patch('audits.signal_handlers.other.sys_logger.info'),
+        ):
+            with CaptureQueriesContext(connection) as queries:
+                self.assertTrue(store.bulk_save(batch))
+            statements = [q['sql'].split()[0] for q in queries if table in q['sql']]
+            self.assertEqual(statements.count('INSERT'), 1)
+            self.assertNotIn('SELECT', statements)
+            for retry in (batch, [*batch, new]):
+                with CaptureQueriesContext(connection) as queries:
+                    self.assertTrue(store.bulk_save(retry))
+                selects = [q['sql'] for q in queries if table in q['sql'] and q['sql'].startswith('SELECT')]
+                self.assertEqual(len(selects), 1)
+                self.assertIn(' IN (', selects[0])
+            self.assertEqual(signal.call_count, 6)
+            conflict = {**command, 'input': 'SELECT 99'}
+            self.assertFalse(store.bulk_save([{**command, 'id': uuid.uuid4()}, conflict]))
+            self.assertFalse(store.bulk_save([command, conflict]))
+            self.assertEqual(Command.objects.filter(session=command['session'], input='SELECT 42').count(), 6)
 
 
 class ReceiptTests(SimpleTestCase):
@@ -31,29 +69,6 @@ class ReceiptTests(SimpleTestCase):
         self.assertNotIn('id', legacy.validated_data)
         command = {k: v for k, v in self.command.items() if k != 'id'}
         self.assertFalse(SessionCommandReceiptSerializer(data=command).is_valid())
-
-    def test_retry_uses_unique_id_and_different_content_is_not_overwritten(self):
-        rows = {}
-
-        def get_or_create(id, defaults):
-            if id in rows:
-                return rows[id], False
-            rows[id] = SimpleNamespace(**defaults)
-            return rows[id], True
-
-        manager = SimpleNamespace(get_or_create=get_or_create)
-        store = CommandStore.__new__(CommandStore)
-        store.model = SimpleNamespace(objects=manager)
-        with patch('terminal.backends.command.db.transaction.atomic', side_effect=lambda: nullcontext()):
-            self.assertTrue(store.bulk_save([self.command]))
-            self.assertTrue(store.bulk_save([self.command]))
-            self.assertEqual(len(rows), 1)
-            changed = {**self.command, 'input': 'SELECT 99'}
-            self.assertFalse(store.bulk_save([changed]))
-            self.assertEqual(next(iter(rows.values())).input, 'SELECT 42')
-            another_execution = {**self.command, 'id': str(uuid.uuid4())}
-            self.assertTrue(store.bulk_save([another_execution]))
-            self.assertEqual(len(rows), 2)
 
     def test_endpoint_requires_storage_commit_and_returns_exact_ids(self):
         view = CommandViewSet()

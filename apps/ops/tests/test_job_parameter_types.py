@@ -1,6 +1,7 @@
 import io
 import sys
-from typing import Any, cast
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.test import SimpleTestCase
@@ -116,12 +117,14 @@ class SecretMaskingTests(SimpleTestCase):
         self.assertFalse(SecretMasker([]))
 
     def test_task_log_and_worker_output_are_masked(self) -> None:
-        cb = TaskLogCallback()
+        cb = TaskLogCallback('masked-task')
         cb.masker = SecretMasker(['top-secret'])
-        written = io.StringIO()
-        cb.task_log = cast(Any, written)
-        cb.write_task_output('token=top-secret')
-        self.assertEqual(written.getvalue(), f'token={SECRET_MASK}\n')
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'task.log'
+            with patch('ops.ansible.callback.get_ansible_task_log_path', return_value=path):
+                cb.write_task_output('token=top-secret')
+                cb.close()
+            self.assertEqual(path.read_text(), f'token={SECRET_MASK}\n')
 
         buffer = io.StringIO()
         with patch.object(sys, 'stdout', buffer):

@@ -1,7 +1,8 @@
 # ~*~ coding: utf-8 ~*~
 import datetime
+from uuid import UUID
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.utils import OperationalError
 from django.utils import timezone
 
@@ -68,24 +69,45 @@ class CommandStore(CommandBase):
                 command.save()
         return True
 
-    def _save_receipts(self, commands):
-        # get_or_create resolves concurrent retries against the existing UUID
-        # primary key. Do not ignore arbitrary integrity errors or overwrite a
-        # different event which happens to supply the same id.
+    def _save_receipts(self, commands: list[dict]) -> bool:
+        manager = self.model.objects
+        pending: dict[UUID, dict] = {}
+
+        def insert_pending() -> None:
+            manager.bulk_create([manager.model(id=key, **values) for key, values in pending.items()])
+
         try:
-            with transaction.atomic():
-                for command in commands:
-                    values = {key: command[key] for key in (
-                        'user', 'asset', 'account', 'session', 'org_id', 'timestamp'
-                    )}
-                    values.update(
-                        input=pretty_string(command['input']),
-                        output=pretty_string(command['output'], max_length=1024),
-                        risk_level=command.get('risk_level', 0),
-                    )
-                    obj, created = self.model.objects.get_or_create(id=command['id'], defaults=values)
-                    if not created and any(getattr(obj, key) != value for key, value in values.items()):
-                        raise ValueError('Audit event id reused with different content')
+            for command in commands:
+                event_id = command['id']
+                if not isinstance(event_id, UUID):
+                    event_id = UUID(str(event_id))
+                values = {key: command[key] for key in (
+                    'user', 'asset', 'account', 'session', 'org_id', 'timestamp'
+                )}
+                values.update(
+                    input=pretty_string(command['input']),
+                    output=pretty_string(command['output'], max_length=1024),
+                    risk_level=command.get('risk_level', 0),
+                )
+                if pending.setdefault(event_id, values) != values:
+                    raise ValueError('Audit event id reused with different content')
+
+            # New batches need just one insert. A retry may contain both
+            # previously acknowledged events and new executions.
+            try:
+                with transaction.atomic():
+                    insert_pending()
+            except IntegrityError:
+                with transaction.atomic():
+                    existing = manager.select_for_update().order_by('id').in_bulk(pending)
+                    if not existing:
+                        raise
+                    for event_id, obj in existing.items():
+                        values = pending.pop(event_id)
+                        if any(getattr(obj, key) != value for key, value in values.items()):
+                            raise ValueError('Audit event id reused with different content')
+                    if pending:
+                        insert_pending()
             return True
         except Exception as exc:
             logger.error('Durable audit receipt save failed (%s)', type(exc).__name__)

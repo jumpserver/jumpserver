@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from accounts.models import Account, AccountTemplate
 from accounts.tasks import template_sync_related_accounts
+from assets.automations.methods import validate_automation_params
 from common.serializers import SecretReadableMixin, SecretReadableCheckMixin
 from common.serializers.fields import ObjectRelatedField
 from .base import BaseAccountSerializer
@@ -63,6 +64,7 @@ class AccountTemplateSerializer(BaseAccountSerializer):
             **BaseAccountSerializer.Meta.extra_kwargs,
             'secret_strategy': {'help_text': _('Secret generation strategy for account creation')},
             'auto_push': {'help_text': _('Whether to automatically push the account to the asset')},
+            'push_params': {'validators': [validate_automation_params]},
             'platforms': {
                 'help_text': _(
                     'Associated platform, you can configure push parameters. '

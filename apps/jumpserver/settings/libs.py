@@ -141,6 +141,7 @@ if REDIS_USE_SSL:
 
 if REDIS_SENTINEL_SERVICE_NAME and REDIS_SENTINELS:
     REDIS_LAYERS_HOST['sentinels'] = REDIS_SENTINELS
+    REDIS_LAYERS_HOST['ssl'] = REDIS_USE_SSL
     REDIS_LAYERS_HOST['password'] = CONFIG.REDIS_PASSWORD or None
     REDIS_LAYERS_HOST['master_name'] = REDIS_SENTINEL_SERVICE_NAME
     REDIS_LAYERS_HOST['sentinel_kwargs'] = {
@@ -209,15 +210,12 @@ CELERY_TASK_SERIALIZER = 'json'
 # Register these tasks independently of the settings API URL checks.
 CELERY_IMPORTS = ('accounts.tasks.vault',)
 CELERY_TASK_ROUTES = CONFIG.CELERY_TASK_ROUTES
-_notification_isolation = str(CONFIG.NOTIFICATION_WORKER_ISOLATED).strip().lower()
-if _notification_isolation not in ('1', 'true', '0', 'false'):
-    raise ValueError('NOTIFICATION_WORKER_ISOLATED must be true, false, 1 or 0')
-NOTIFICATION_WORKER_ISOLATED = _notification_isolation in ('1', 'true')
-NOTIFICATION_WORKER_COUNT = int(CONFIG.NOTIFICATION_WORKER_COUNT or 0)
-NOTIFICATION_TASK_TIMEOUT = int(CONFIG.NOTIFICATION_TASK_TIMEOUT or 0)
 CELERY_QUEUE_BACKLOG_THRESHOLD = int(CONFIG.CELERY_QUEUE_BACKLOG_THRESHOLD or 0)
-if NOTIFICATION_WORKER_COUNT < 1 or NOTIFICATION_TASK_TIMEOUT < 2 or CELERY_QUEUE_BACKLOG_THRESHOLD < 1:
-    raise ValueError('Invalid notification worker count, task timeout or queue backlog threshold')
+if CELERY_QUEUE_BACKLOG_THRESHOLD < 1:
+    raise ValueError('Invalid queue backlog threshold')
+# Fetch only when a thread is free, so task priorities decide what runs next.
+# Prefetched messages would otherwise wait in the pool in arrival order.
+CELERY_WORKER_DISABLE_PREFETCH = True
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_RESULT_BACKEND = CELERY_BROKER_URL
 CELERY_ACCEPT_CONTENT = ['json']
@@ -269,6 +267,7 @@ OAUTH2_PROVIDER = {
     'DEFAULT_SCOPES': ['read', 'write'],
     'ALLOWED_REDIRECT_URI_SCHEMES': ['https', 'jms2'],
     'PKCE_REQUIRED': True,
+    'COMPLIANT_BCP_RFC9700_PASSWORD_GRANT': True,
     'ACCESS_TOKEN_EXPIRE_SECONDS': 60 * 60,
     # Desktop login expiry is enforced by ClientLoginSession, not token cleanup.
     'REFRESH_TOKEN_EXPIRE_SECONDS': None,

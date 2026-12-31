@@ -10,7 +10,7 @@ permissions:
 jobs:
   issue-close-remove-labels:
     runs-on: ubuntu-latest
-    if: ${{ !github.event.issue.pull_request }}
+    if: ${{ github.repository == 'jumpserver/jumpserver' && !github.event.issue.pull_request }}
     steps:
       - name: Remove labels
         run: |

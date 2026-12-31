@@ -1,9 +1,13 @@
 # -*- coding: utf-8 -*-
-from django.utils.translation import gettext as _
+from typing import Any
+
+from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
+from common.tree import TREE_SEARCH_LIMIT
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 from .automations.base import AssetReportTaskSerializer
+from ..const import Category
 from ..models import Asset, Node
 
 __all__ = [
@@ -12,6 +16,7 @@ __all__ = [
     "NodeAssetTreeSearchQuerySerializer", "NodeTreeMetricsQuerySerializer",
     "NodeTreeAssetsLimitQuerySerializer", "NodeTreeAssetsOrderQuerySerializer",
     "NodeTaskSerializer", "NodeTreeQuerySerializer", "CategoryTreeMetricsQuerySerializer",
+    "CategoryTreeMetricsResponseSerializer",
 ]
 
 
@@ -107,20 +112,17 @@ class NodeAssetsAmountQuerySerializer(serializers.Serializer):
 
 
 class NodeAssetTreeSearchQuerySerializer(serializers.Serializer):
-    ASSET_LIMIT = 100
-
     search = serializers.CharField(max_length=256, trim_whitespace=True)
     target = serializers.ChoiceField(
         choices=('all', 'node', 'asset'), default='asset', required=False
     )
     include_ancestors = serializers.BooleanField(default=True, required=False)
     limit = serializers.IntegerField(
-        min_value=1, max_value=1000, default=1000, required=False
+        min_value=1, max_value=1000, default=TREE_SEARCH_LIMIT, required=False
     )
 
-    def validate(self, attrs):
-        if attrs['target'] == 'asset':
-            attrs['limit'] = min(attrs['limit'], self.ASSET_LIMIT)
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        attrs['limit'] = min(attrs['limit'], TREE_SEARCH_LIMIT)
         return attrs
 
 
@@ -179,6 +181,8 @@ class NodeTreeMetricsQuerySerializer(serializers.Serializer):
         many=True, allow_empty=False
     )
     metric = serializers.ChoiceField(choices=METRIC_CHOICES)
+    include_direct = serializers.BooleanField(default=False)
+    category = serializers.ChoiceField(choices=Category.choices, required=False)
     search = serializers.CharField(
         required=False, allow_blank=True, max_length=256,
         trim_whitespace=True,
@@ -210,17 +214,27 @@ class NodeTreeMetricsQuerySerializer(serializers.Serializer):
 
 
 class CategoryTreeMetricResourceSerializer(serializers.Serializer):
-    type = serializers.ChoiceField(choices=('category', 'type', 'platform'))
+    type = serializers.ChoiceField(choices=('root', 'category', 'type', 'platform'))
     id = serializers.CharField(max_length=256)
 
 
 class CategoryTreeMetricsQuerySerializer(serializers.Serializer):
     resources = CategoryTreeMetricResourceSerializer(many=True, allow_empty=False)
-    count_resource = serializers.ChoiceField(choices=('asset', 'account'), default='asset')
+    count_resource = serializers.ChoiceField(
+        choices=('asset', 'account', 'gathered_account', 'account_risk'), default='asset',
+    )
 
     @staticmethod
     def validate_resources(resources):
         return list({(item['type'], item['id']): item for item in resources}.values())
+
+
+class CategoryTreeMetricSerializer(CategoryTreeMetricResourceSerializer):
+    count = serializers.IntegerField(min_value=0)
+
+
+class CategoryTreeMetricsResponseSerializer(serializers.Serializer):
+    results = CategoryTreeMetricSerializer(many=True)
 
 
 class NodeAddChildrenSerializer(serializers.Serializer):

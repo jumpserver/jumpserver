@@ -57,9 +57,17 @@ def check_form_version(form, updated_at):
         raise WorkflowConflict(gettext('This saved form has changed. Reopen it before trying again.'))
 
 
+class TicketFormDeleteSerializer(serializers.Serializer):
+    date_updated = serializers.DateTimeField()
+
+
+class TicketFormDeleteItemSerializer(TicketFormDeleteSerializer):
+    id = serializers.UUIDField()
+
+
 class TicketFormBulkDeleteSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=TicketForm.Kind.choices)
-    ids = serializers.ListField(child=serializers.UUIDField(), allow_empty=False, max_length=100)
+    forms = serializers.ListField(child=TicketFormDeleteItemSerializer(), allow_empty=False, max_length=100)
 
 
 class TicketFormSummarySerializer(serializers.ModelSerializer):

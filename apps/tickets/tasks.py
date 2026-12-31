@@ -36,21 +36,21 @@ def expire_workflow_approvals():
 
 
 @shared_task(
-    bind=True, queue='ansible', verbose_name=_('Execute ticket password change'),
-    description=_('Change account passwords according to the approved ticket resources.'),
+    bind=True, queue='ansible', verbose_name=_('Execute ticket credential change'),
+    description=_('Change account credentials according to the approved ticket resources.'),
 )
-def execute_ticket_change_secret(self, execution_id):
+def execute_ticket_change_secret(self, execution_id: str) -> None:
     from tickets.plugins.change_secret.execution import execute
     execute(execution_id, self.request.id, self.request.hostname)
 
 
 @shared_task(
-    verbose_name=_('Dispatch ticket password changes'),
-    description=_('Dispatch pending password change executions every minute.'),
+    verbose_name=_('Dispatch ticket credential changes'),
+    description=_('Dispatch pending credential change executions every minute.'),
 )
 @register_as_period_task(interval=60)
-def dispatch_ticket_change_secrets():
-    with TaskLog(logger, gettext('Dispatch ticket password changes')) as log:
+def dispatch_ticket_change_secrets() -> int:
+    with TaskLog(logger, gettext('Dispatch ticket credential changes')) as log:
         from tickets.plugins.change_secret.execution import pending_executions, dispatch_execution
         with tmp_to_root_org():
             ids = list(pending_executions().order_by('date_created').values_list('id', flat=True)[:100])

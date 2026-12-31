@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from django.http import HttpRequest
+from rest_framework.request import Request
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
 from django.db.models import Prefetch
@@ -78,7 +82,17 @@ class Endpoint(JMSBaseModel):
         return endpoint
 
     @classmethod
-    def handle_endpoint_host(cls, endpoint, request=None):
+    def handle_endpoint_host(
+        cls, endpoint: Endpoint, request: HttpRequest | Request | None = None,
+    ) -> Endpoint:
+        # Resolve before generating (and signing) RDP files. A tunnel exposes
+        # the container ports, independent of any external NAT or smart rule.
+        from authentication.services.private_ingress import private_endpoint
+        if request is not None:
+            vip = private_endpoint(request)
+            if vip:
+                return cls(id=endpoint.id, name=endpoint.name, host=vip, http_port=0, https_port=443)
+
         if not endpoint.host and request:
             # 动态添加 current request host
             host_port = request.get_host()

@@ -13,7 +13,7 @@ from common.utils import (
     lazyproperty,
 )
 from orgs.utils import current_org
-from rbac.const import Scope
+from rbac.const import COMPONENT_PERMISSIONS, Scope
 from rbac.models import RoleBinding
 from users.signals import post_user_leave_org, pre_user_leave_org
 
@@ -206,6 +206,7 @@ class RoleAndPermissions(TypedDict):
 class RoleMixin:
     objects: models.Manager
     is_authenticated: bool
+    is_service_account: bool
     is_valid: bool
     id: str
     source: str
@@ -334,22 +335,28 @@ class RoleMixin:
     def perms(self) -> list[str]:
         # Keep the user/org key and the 'perms' field compatible during rolling upgrades.
         key = self.PERM_CACHE_KEY.format(self.id, current_org.id)
-        if key in self._role_and_perms_by_org:
-            return self._role_and_perms_by_org[key]["perms"]
-
-        data = cache.get(key)
-        if not data:
+        # License changes affect effective permissions even when role bindings stay the same.
+        licensed = settings.XPACK_LICENSE_IS_VALID
+        data = self._role_and_perms_by_org.get(key)
+        if data is None:
+            data = cache.get(key)
+        if not data or data.get("licensed") != licensed:
             # Pickling role QuerySets would issue two extra queries on a cache miss.
-            data = {"perms": self.get_all_permissions()}
+            data = {"perms": self.get_all_permissions(), "licensed": licensed}
             cache.set(key, data, 60 * 60)
         self._role_and_perms_by_org[key] = data
+        # A worker may still have a pre-upgrade permission set in Redis.
+        if self.is_service_account:
+            return [perm for perm in data["perms"] if perm in COMPONENT_PERMISSIONS]
         return data["perms"]
 
     @property
-    def is_superuser(self):
+    def is_superuser(self) -> bool:
         """
         由于这里用了 cache ，所以不能改成 self.system_roles.filter().exists() 会查询的
         """
+        if self.is_service_account:
+            return False
         if self._is_superuser is not None:
             return self._is_superuser
 
@@ -373,8 +380,11 @@ class RoleMixin:
             self.system_roles.remove_role_system_admin()
 
     @lazyproperty
-    def is_org_admin(self):
+    def is_org_admin(self) -> bool:
         from rbac.builtin import BuiltinRole
+
+        if self.is_service_account:
+            return False
 
         if self.is_superuser:
             return True
@@ -457,10 +467,12 @@ class RoleMixin:
         queryset = cls.filter_not_service_account(queryset)
         return queryset
 
-    def get_all_permissions(self):
+    def get_all_permissions(self) -> list[str]:
         from rbac.models import RoleBinding
 
         perms = RoleBinding.get_user_perms(self)
+        if self.is_service_account:
+            return [perm for perm in perms if perm in COMPONENT_PERMISSIONS]
 
         if settings.LIMIT_SUPER_PRIV and "view_console" in perms:
             perms = [p for p in perms if p != "view_audit"]

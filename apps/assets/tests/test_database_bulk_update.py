@@ -2,7 +2,7 @@ from uuid import uuid4
 
 from rest_framework.test import APITestCase
 
-from assets.models import Database, Platform
+from assets.models import Database, Host, Platform
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from rbac.builtin import BuiltinRole
@@ -72,6 +72,17 @@ class DatabaseBulkUpdateTests(APITestCase):
             detail = self.client.get(f"{url}{asset['id']}/")
             self.assertEqual(detail.status_code, 200, detail.data)
             self.assertEqual(detail.data['protocols'], asset['protocols'])
+
+    def test_create_rejects_name_taken_by_host_in_same_org(self) -> None:
+        with tmp_to_org(Organization.default()):
+            linux = Platform.objects.create(name='Test Linux', category='host', type='linux')
+            host = Host.objects.create(name='shared-name', platform=linux, address='192.0.2.4')
+
+        response = self.client.post('/api/v1/assets/databases/', {
+            'name': host.name, 'address': '192.0.2.5', 'platform': self.mysql.platform.pk,
+        }, format='json')
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn('name', response.data)
 
     def test_single_create_keeps_multiple_ports_for_the_same_protocol(self):
         self.mysql.platform.protocols.create(name='mysql', port=3306, primary=True)

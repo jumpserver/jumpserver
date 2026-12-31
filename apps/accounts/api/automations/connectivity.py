@@ -10,6 +10,7 @@ from accounts.serializers.automations.account_match import AccountPreviewSeriali
 from assets.const import AutomationTypes as AssetAutomationTypes
 from assets.models import AutomationExecution as AssetAutomationExecution, BaseAutomation, PingAutomation
 from assets.tasks import execute_asset_automation_task
+from common.drf.suggestions import SuggestionListMixin
 from orgs.mixins.api import OrgBulkModelViewSet, OrgGenericViewSet
 from .base import (
     AccountPreviewMixin,
@@ -28,7 +29,7 @@ __all__ = [
 ]
 
 
-class ConnectivityAutomationViewSet(mixins.ListModelMixin, OrgGenericViewSet):
+class ConnectivityAutomationViewSet(SuggestionListMixin, OrgGenericViewSet):
     model = BaseAutomation
     serializer_class = serializers.ConnectivityAutomationListSerializer
     filterset_fields = ('name', 'type', 'is_active', 'is_periodic')

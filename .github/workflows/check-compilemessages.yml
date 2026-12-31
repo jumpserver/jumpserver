@@ -16,6 +16,7 @@ permissions:
 jobs:
   compile-messages-check:
     runs-on: ubuntu-latest
+    if: github.repository == 'jumpserver/jumpserver'
 
     steps:
       - name: Checkout repository

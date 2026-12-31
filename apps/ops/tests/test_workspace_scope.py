@@ -138,6 +138,19 @@ class JobScopeTests(WorkspaceScopeTestCase):
         data.update(kwargs)
         return data
 
+    def test_name_suggestions_are_scoped_to_the_workspace_after_renaming(self) -> None:
+        self.make_job(self.bob, self.team, name='team')
+        self.make_job(self.bob, None, name='personal')
+        for model in (Script, Project):
+            model.objects.create(name='team', creator=self.bob, workspace=self.team)
+            model.objects.create(name='personal', creator=self.bob)
+
+        self.use(self.bob, self.team, JOB_PERMS + ADHOC_PERMS + ('ops.view_project',))
+        for path in ('job-templates', 'scripts', 'projects'):
+            with self.subTest(path=path):
+                response = self.client.get(f'/api/v1/ops/{path}/', {'name_options': 'name'})
+                self.assertEqual(response.data, {'results': [{'name': 'team'}]})
+
     def test_joined_scope_is_list_only_and_respects_membership(self) -> None:
         team = self.make_job(self.alice, self.team, name='team')
         mine = self.make_job(self.bob, Workspace.objects.get_or_create_personal(self.bob), name='mine')

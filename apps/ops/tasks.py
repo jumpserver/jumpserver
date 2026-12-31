@@ -5,26 +5,72 @@ from typing import Any
 from uuid import UUID
 
 from celery import shared_task
+from django.core.cache import cache
 from django.utils import timezone
 from django.utils.translation import gettext, gettext_lazy as _
 from django_celery_beat.models import PeriodicTask
 
 from common.const.crontab import CRONTAB_AT_AM_TWO
 from common.utils import get_logger, get_object_or_none, get_log_keep_day
+from common.utils.lock import DistributedLock
 from ops.celery import app
 from orgs.utils import tmp_to_root_org
 from .celery.decorator import (
-    register_as_period_task, after_app_ready_start
+    after_app_ready_start,
+    get_register_period_tasks,
+    register_as_period_task,
 )
 from .celery.task_logging import TaskLog
 from .celery.utils import (
-    create_or_update_celery_periodic_tasks, get_celery_periodic_task,
-    disable_celery_periodic_task, delete_celery_periodic_task
+    create_or_update_celery_periodic_tasks,
+    delete_celery_periodic_task_if_task_matches,
+    get_app_ready_cache_key,
+    get_latest_worker_version,
+    is_stale_worker_version,
 )
 from .models import JobTemplate, JobExecution
 from .notifications import ServerPerformanceCheckUtil
 
 logger = get_logger(__file__)
+
+CLEAN_CELERY_PERIODIC_TASKS_LOCK_NAME = 'ops:clean_celery_periodic_tasks'
+CREATE_OR_UPDATE_REGISTERED_PERIODIC_TASKS_LOCK_NAME = 'ops:create_or_update_registered_periodic_tasks'
+STARTUP_PERIODIC_TASK_LOCK_EXPIRE = 60
+STALE_WORKER_RETRY_COUNTDOWN = 5
+STALE_WORKER_MAX_RETRIES = 60
+
+
+def _retry_or_skip_startup_task(action: str, task_name: str | None, reason: str) -> bool:
+    task = app.tasks.get(task_name) if task_name else None
+    if (
+        task is not None
+        and not task.request.called_directly
+        and (task.request.retries or 0) < STALE_WORKER_MAX_RETRIES
+    ):
+        logger.info(
+            gettext('Requeuing %(action)s: %(reason)s.'),
+            {'action': action, 'reason': reason},
+        )
+        raise task.retry(
+            countdown=STALE_WORKER_RETRY_COUNTDOWN,
+            max_retries=STALE_WORKER_MAX_RETRIES,
+        )
+    logger.info(
+        gettext('Skipped %(action)s: %(reason)s.'),
+        {'action': action, 'reason': reason},
+    )
+    return True
+
+
+def _skip_if_stale_worker_version(action: str, task_name: str | None = None) -> bool:
+    if not is_stale_worker_version():
+        return False
+    latest_version = get_latest_worker_version()
+    if latest_version:
+        cache.delete(get_app_ready_cache_key(latest_version))
+    return _retry_or_skip_startup_task(
+        action, task_name, gettext('a newer worker version is active'),
+    )
 
 
 def job_task_activity_callback(self, job_id, *args, **kwargs):
@@ -126,33 +172,64 @@ def sync_project_task(project_id: str | UUID, user_id: str | UUID | None = None,
     )
 )
 @after_app_ready_start
-def clean_celery_periodic_tasks():
+def clean_celery_periodic_tasks() -> None:
     """清除celery定时任务"""
-    logger.info(gettext('Checking periodic tasks; tasks still registered in the worker will be kept.'))
-    register_tasks = PeriodicTask.objects.all()
-    checked = cleaned = kept = failed = 0
-    for task in register_tasks:
-        checked += 1
-        if task.task in app.tasks:
-            kept += 1
-            continue
+    lock = DistributedLock(
+        CLEAN_CELERY_PERIODIC_TASKS_LOCK_NAME,
+        expire=STARTUP_PERIODIC_TASK_LOCK_EXPIRE,
+    )
+    if not lock.acquire(blocking=False):
+        _retry_or_skip_startup_task(
+            'cleaning periodic tasks',
+            'ops.tasks.clean_celery_periodic_tasks',
+            gettext('another worker is already running this task'),
+        )
+        return
 
-        task_name = task.name
-        logger.info(gettext('Removing periodic task %(name)s: its task is no longer registered.'), {
-            'name': task_name,
-        })
-        disable_celery_periodic_task(task_name)
-        delete_celery_periodic_task(task_name)
-        task = get_celery_periodic_task(task_name)
-        if task is None:
-            cleaned += 1
-        else:
-            failed += 1
-            logger.warning(gettext('Periodic task %(name)s still exists after cleanup.'), {'name': task_name})
-    logger.info(gettext(
-        'Periodic tasks checked: %(checked)s; deleted: %(cleaned)s; '
-        'kept because still registered: %(kept)s; cleanup failures: %(failed)s.'
-    ), {'checked': checked, 'cleaned': cleaned, 'kept': kept, 'failed': failed})
+    try:
+        if _skip_if_stale_worker_version(
+            'cleaning periodic tasks',
+            task_name='ops.tasks.clean_celery_periodic_tasks',
+        ):
+            return
+        logger.info(gettext('Checking periodic tasks; tasks still registered in the worker will be kept.'))
+        register_tasks = list(PeriodicTask.objects.all())
+        checked = cleaned = kept = failed = 0
+        for task in register_tasks:
+            if _skip_if_stale_worker_version(
+                'cleaning periodic tasks',
+                task_name='ops.tasks.clean_celery_periodic_tasks',
+            ):
+                return
+            checked += 1
+            if task.task in app.tasks:
+                kept += 1
+                continue
+            if _skip_if_stale_worker_version(
+                'cleaning periodic tasks',
+                task_name='ops.tasks.clean_celery_periodic_tasks',
+            ):
+                return
+
+            task_name = task.name
+            logger.info(gettext('Removing periodic task %(name)s: its task is no longer registered.'), {
+                'name': task_name,
+            })
+            if delete_celery_periodic_task_if_task_matches(task.pk, task.task):
+                cleaned += 1
+            elif PeriodicTask.objects.filter(pk=task.pk, task=task.task).exists():
+                failed += 1
+                logger.warning(gettext('Periodic task %(name)s still exists after cleanup.'), {'name': task_name})
+            elif PeriodicTask.objects.filter(pk=task.pk).exists():
+                kept += 1
+            else:
+                cleaned += 1
+        logger.info(gettext(
+            'Periodic tasks checked: %(checked)s; deleted: %(cleaned)s; '
+            'kept because still registered: %(kept)s; cleanup failures: %(failed)s.'
+        ), {'checked': checked, 'cleaned': cleaned, 'kept': kept, 'failed': failed})
+    finally:
+        lock.release()
 
 
 @shared_task(
@@ -164,23 +241,47 @@ def clean_celery_periodic_tasks():
     )
 )
 @after_app_ready_start
-def create_or_update_registered_periodic_tasks():
-    from .celery.decorator import get_register_period_tasks
-    logger.info(gettext('Starting periodic task registration.'))
-    checked = created = updated = skipped = 0
-    for task in get_register_period_tasks():
-        checked += 1
-        result = create_or_update_celery_periodic_tasks(task)
-        if result is None:
-            skipped += 1
-        elif result[1]:
-            created += 1
-        else:
-            updated += 1
-    logger.info(gettext(
-        'Periodic tasks checked: %(checked)s; created: %(created)s; '
-        'updated: %(updated)s; skipped: %(skipped)s.'
-    ), {'checked': checked, 'created': created, 'updated': updated, 'skipped': skipped})
+def create_or_update_registered_periodic_tasks() -> None:
+    lock = DistributedLock(
+        CREATE_OR_UPDATE_REGISTERED_PERIODIC_TASKS_LOCK_NAME,
+        expire=STARTUP_PERIODIC_TASK_LOCK_EXPIRE,
+    )
+    if not lock.acquire(blocking=False):
+        _retry_or_skip_startup_task(
+            'periodic task registration',
+            'ops.tasks.create_or_update_registered_periodic_tasks',
+            gettext('another worker is already running this task'),
+        )
+        return
+
+    try:
+        if _skip_if_stale_worker_version(
+            'periodic task registration',
+            task_name='ops.tasks.create_or_update_registered_periodic_tasks',
+        ):
+            return
+        logger.info(gettext('Starting periodic task registration.'))
+        checked = created = updated = skipped = 0
+        for task in get_register_period_tasks():
+            if _skip_if_stale_worker_version(
+                'periodic task registration',
+                task_name='ops.tasks.create_or_update_registered_periodic_tasks',
+            ):
+                return
+            checked += 1
+            result = create_or_update_celery_periodic_tasks(task)
+            if result is None:
+                skipped += 1
+            elif result[1]:
+                created += 1
+            else:
+                updated += 1
+        logger.info(gettext(
+            'Periodic tasks checked: %(checked)s; created: %(created)s; '
+            'updated: %(updated)s; skipped: %(skipped)s.'
+        ), {'checked': checked, 'created': created, 'updated': updated, 'skipped': skipped})
+    finally:
+        lock.release()
 
 
 @shared_task(

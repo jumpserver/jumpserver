@@ -1,7 +1,7 @@
 import os
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 from smtplib import SMTPServerDisconnected
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from celery import shared_task
 from celery.exceptions import SoftTimeLimitExceeded
@@ -14,6 +14,9 @@ from common.storage import jms_storage
 from common.utils import text_hmac_sha256
 from users.models import User
 from .utils import get_logger, format_email_subject
+
+if TYPE_CHECKING:
+    from terminal.models import ReplayStorage
 
 logger = get_logger(__file__)
 
@@ -173,15 +176,13 @@ def send_mail_attachment_async(
         "When performing an account backup, this task needs to be executed to external storage (SFTP)"
     )
 )
-def upload_backup_to_obj_storage(recipient, upload_file):
+def upload_backup_to_obj_storage(recipient: 'ReplayStorage', upload_file: str) -> None:
     logger.info(f'Start upload file : {upload_file}')
     remote_path = os.path.join('account_backup', os.path.basename(upload_file))
     storage = jms_storage.get_object_storage(recipient.config)
-    ok, err = storage.upload(src=upload_file, target=remote_path)
-    if not ok:
-        logger.error(f'upload {upload_file} failed, error: {err}')
-        return
-    try:
-        os.remove(upload_file)
-    except Exception as e:
-        print(f'remove upload file : {upload_file} error: {e}')
+    with closing(storage) if hasattr(storage, 'close') else nullcontext():
+        ok, err = storage.upload(src=upload_file, target=remote_path)
+        if not ok:
+            if isinstance(err, Exception):
+                raise err
+            raise RuntimeError(err or _('Unknown error'))

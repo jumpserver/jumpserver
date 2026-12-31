@@ -1,16 +1,22 @@
 # ~*~ coding: utf-8 ~*~
 
+from collections.abc import Mapping
+from typing import Any
 from urllib.parse import urlsplit
 
 from django.db.models import Q
 from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
+from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework.generics import get_object_or_404
+from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.serializers import IntegerField
 
 from assets.locks import NodeAddChildrenLock
 from common.exceptions import JMSException
-from common.tree import TreeNodeSerializer
+from common.permissions import IsValidLicense
+from common.tree import TREE_SEARCH_LIMIT, TreeNodeSerializer
 from common.utils import get_logger
 from orgs.mixins import generics
 from orgs.utils import current_org
@@ -383,34 +389,53 @@ class NodeTreeMetricsApi(generics.CreateAPIView):
         'POST': 'assets.view_asset',
     }
 
-    def create(self, request, *args, **kwargs):
+    def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        category = data.get('category')
         results = get_asset_tree_metrics(
             items=data['resources'],
             metric=data['metric'],
             search=data.get('search'),
             fresh=data['fresh'],
+            category=category,
+            include_direct=data['include_direct'],
         )
         return Response({
             'metric': data['metric'],
+            **({'category': category} if category is not None else {}),
             'results': results,
         })
 
 
+@extend_schema_view(post=extend_schema(responses={200: serializers.CategoryTreeMetricsResponseSerializer}))
 class CategoryTreeMetricsApi(generics.CreateAPIView):
     serializer_class = serializers.CategoryTreeMetricsQuerySerializer
 
     @property
-    def rbac_perms(self):
-        permission = (
-            'accounts.view_account' if self.request.data.get('count_resource') == 'account'
-            else 'assets.view_asset'
-        )
-        return {'POST': permission}
+    def count_resource(self) -> str:
+        data = self.request.data
+        resource = data.get('count_resource') if isinstance(data, Mapping) else None
+        return resource if isinstance(resource, str) else 'asset'
 
-    def create(self, request, *args, **kwargs):
+    @property
+    def rbac_perms(self) -> dict[str, str]:
+        permissions = {
+            'account_risk': 'accounts.view_accountrisk',
+            'gathered_account': 'accounts.view_gatheredaccount',
+            'account': 'accounts.view_account',
+        }
+        return {'POST': permissions.get(self.count_resource, 'assets.view_asset')}
+
+    def check_permissions(self, request: Request) -> None:
+        super().check_permissions(request)
+        if self.count_resource == 'account_risk':
+            license_check = IsValidLicense()
+            if not license_check.has_permission(request, self):
+                self.permission_denied(request, code=license_check.code)
+
+    def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -428,18 +453,22 @@ class CategoryTreeApi(SerializeToTreeNodeMixin, generics.ListAPIView):
     queryset = Node.objects.none()
 
     @staticmethod
-    def filter_tree_nodes(nodes, keyword):
+    def filter_tree_nodes(nodes: list[dict], keyword: str, limit: int = TREE_SEARCH_LIMIT) -> list[dict]:
         keyword = keyword.strip().lower()
         if not keyword:
             return nodes
         nodes_by_id = {str(node.get('id')): node for node in nodes}
         included_ids = set()
+        matches = 0
         for node in nodes:
             text = '{} {}'.format(
                 node.get('name', ''), node.get('title', '')
             ).lower()
             if keyword not in text:
                 continue
+            if matches >= limit:
+                break
+            matches += 1
             current = node
             while current:
                 current_id = str(current.get('id'))
@@ -470,7 +499,7 @@ class CategoryTreeApi(SerializeToTreeNodeMixin, generics.ListAPIView):
         assets = Asset.objects.filter(platform=platform).prefetch_related('platform')
         return self.serialize_assets(assets, key)
 
-    def list(self, request, *args, **kwargs):
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         include_asset = self.request.query_params.get('assets', '0') == '1'
         # 资源数量统计可选项 (asset, account, none)
         count_resource = self.request.query_params.get('count_resource', 'asset')
@@ -483,5 +512,6 @@ class CategoryTreeApi(SerializeToTreeNodeMixin, generics.ListAPIView):
             nodes = []
         search = self.request.query_params.get('search', '')
         if search:
-            nodes = self.filter_tree_nodes(nodes, search)
+            limit = IntegerField(min_value=1).run_validation(request.query_params.get('limit', TREE_SEARCH_LIMIT))
+            nodes = self.filter_tree_nodes(nodes, search, min(limit, TREE_SEARCH_LIMIT))
         return Response(data=nodes)

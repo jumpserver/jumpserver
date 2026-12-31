@@ -33,18 +33,19 @@ class CommandGroup(JMSOrgBaseModel):
         verbose_name = _("Command group")
 
     @lazyproperty
-    def pattern(self):
+    def pattern(self) -> str:
         content = self.content.replace('\r\n', '\n')
         if self.type == 'command':
-            s = self.construct_command_regex(content)
-        else:
-            s = r'{0}'.format(r'{}'.format('|'.join(content.split('\n'))))
-        return s
+            return self.construct_command_regex(content)
+        lines = [line for line in content.split('\n') if line.strip()]
+        return '|'.join(lines)
 
     @classmethod
-    def construct_command_regex(cls, content):
+    def construct_command_regex(cls, content: str) -> str:
         regex = []
         for _cmd in content.split('\n'):
+            if not _cmd.strip():
+                continue
             cmd = re.sub(r'\s+', ' ', _cmd)
             cmd = re.escape(cmd)
             cmd = cmd.replace('\\ ', '\\s+')
@@ -64,8 +65,11 @@ class CommandGroup(JMSOrgBaseModel):
         s = r'{}'.format('|'.join(regex))
         return s
 
-    def match(self, data):
-        succeed, error, pattern = self.compile_regex(self.pattern, self.ignore_case)
+    def match(self, data: str) -> tuple[bool, str]:
+        pattern_str = self.pattern
+        if not pattern_str:
+            return False, ''
+        succeed, error, pattern = self.compile_regex(pattern_str, self.ignore_case)
         if not succeed:
             return False, ''
 

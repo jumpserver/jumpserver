@@ -10,7 +10,7 @@ class TicketReportExporter(BaseListReportExporter):
     report_title = _('Ticket Report')
     report_basename = 'ticket_report'
 
-    def get_summary_sections(self):
+    def get_summary_sections(self) -> list[dict]:
         tickets = self.records
         overview = OrderedDict([
             (_('Total records'), len(tickets)),
@@ -43,7 +43,13 @@ class TicketReportExporter(BaseListReportExporter):
             state_counter[str(ticket.get_state_display())] += 1
             status_counter[str(ticket.get_status_display())] += 1
             instance = getattr(ticket, 'workflow_instance', None)
-            step_count = instance.node_instances.filter(node__type='approval').exclude(state='skipped').count() if instance else ticket.approval_step
+            runs = getattr(instance, '_ticket_runs', None)
+            if runs is not None:
+                step_count = sum(run.node.type == 'approval' and run.state != 'skipped' for run in runs)
+            elif instance:
+                step_count = instance.node_instances.filter(node__type='approval').exclude(state='skipped').count()
+            else:
+                step_count = ticket.approval_step
             approval_step_counter[str(step_count)] += 1
 
             org_name = getattr(ticket, 'org_name', None)

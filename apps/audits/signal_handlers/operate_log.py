@@ -55,7 +55,7 @@ def on_m2m_changed(sender, action, instance, reverse, model, pk_set, **kwargs):
         return
     if not instance:
         return
-    if getattr(instance, OP_LOG_SKIP_SIGNAL, False):
+    if not signal_of_operate_log_whether_continue(instance._meta.model, instance, False):
         return
 
     with translation.override('en'):
@@ -104,28 +104,35 @@ def on_m2m_changed(sender, action, instance, reverse, model, pk_set, **kwargs):
 
 
 def signal_of_operate_log_whether_continue(
-        sender, instance, created, update_fields=None
+        sender, instance, created, update_fields=None, *, is_delete=False,
 ):
     # Django Session payloads contain credentials and must never enter operate logs.
     # Model names alone cannot distinguish them from terminal.Session.
     if sender._meta.app_label == 'sessions':
         return False
-    condition = True
-    if not instance:
-        condition = False
-    if instance and getattr(instance, OP_LOG_SKIP_SIGNAL, False):
-        condition = False
+    if not instance or getattr(instance, OP_LOG_SKIP_SIGNAL, False):
+        return False
     user = current_request.user if current_request else None
-    if not user or getattr(user, 'is_service_account', False):
-        condition = False
-    if instance._meta.object_name == 'Terminal' and created:
-        condition = False
-    if instance._meta.object_name == 'User' and \
+    if not user or not getattr(user, 'is_authenticated', False):
+        return False
+    object_name = instance._meta.object_name
+    is_service_account = getattr(user, 'is_service_account', False) is True
+    if object_name == 'Terminal' and created:
+        return False
+    # Sessions have dedicated session audit and activity records; skip duplicate
+    # creation logs and component lifecycle updates, while keeping deletions and
+    # non-service-account edits.
+    if object_name == 'Session' and not is_delete:
+        if created or getattr(getattr(instance, '_state', None), 'adding', False):
+            return False
+        if is_service_account:
+            return False
+    if object_name == 'User' and \
             update_fields and 'last_login' in update_fields:
-        condition = False
+        return False
     if sender._meta.object_name not in MODELS_NEED_RECORD:
-        condition = False
-    return condition
+        return False
+    return True
 
 
 @receiver([pre_save, pre_delete])
@@ -181,7 +188,7 @@ def on_object_created_or_update(
 
 @receiver(post_delete)
 def on_object_delete(sender, instance=None, **kwargs):
-    ok = signal_of_operate_log_whether_continue(sender, instance, False)
+    ok = signal_of_operate_log_whether_continue(sender, instance, False, is_delete=True)
     if not ok:
         return
 
@@ -200,7 +207,7 @@ def on_object_delete(sender, instance=None, **kwargs):
 
 
 @receiver(django_ready)
-def on_django_start_set_operate_log_monitor_models(sender, **kwargs):
+def on_django_start_set_operate_log_monitor_models(sender: object, **kwargs: object) -> None:
     exclude_apps = {
         'django_cas_ng', 'captcha', 'admin', 'jms_oidc_rp', 'audits',
         'django_celery_beat', 'contenttypes', 'sessions', 'auth',
@@ -220,6 +227,8 @@ def on_django_start_set_operate_log_monitor_models(sender, **kwargs):
         'Permission', 'TicketSession',
         'FavoriteAsset', 'FavoriteFolder', 'ChangeSecretRecord', 'AppProvider',
         'Variable', 'LeakPasswords',
+        # Audit cloud accounts and sync tasks, skipping per-resource sync state and history.
+        'CloudSyncExecutionItem', 'SyncInstanceDetail', 'CloudAssetBinding',
         # Audit records and delivery bookkeeping are not administrator resource changes.
         'ApplicationAudit', 'ApplicationEventDelivery', 'ApplicationEventAttempt',
         # Webhook targets and headers are encrypted application secrets.
@@ -230,6 +239,8 @@ def on_django_start_set_operate_log_monitor_models(sender, **kwargs):
         'CredentialClientStatus',
         # OAuth authorization codes are short-lived protocol artifacts.
         'Grant',
+        # Kael runtime payloads and AI audit transcripts have dedicated stores/retention.
+        'RuntimeStore', 'RuntimeStoreRecord', 'AuditConversation', 'AuditMessage',
     }
     include_models = {'UserSession'}
     for i, app in enumerate(apps.get_models(), 1):

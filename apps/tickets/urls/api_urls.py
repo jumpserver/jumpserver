@@ -4,6 +4,7 @@ from django.urls import path
 from rest_framework_bulk.routes import BulkRouter
 
 from .. import api
+from ..api.connection_request import ConnectionRequestApi
 
 app_name = 'tickets'
 router = BulkRouter()
@@ -20,6 +21,7 @@ router.register('apply-assets', api.ApplyAssetsViewSet, 'apply-assets')
 router.register('apply-nodes', api.ApplyNodesViewSet, 'apply-nodes')
 
 urlpatterns = [
+    path('connection-requests/<uuid:asset_id>/', ConnectionRequestApi.as_view(), name='connection-request'),
     path('tickets/<uuid:ticket_id>/session/', api.TicketSessionApi.as_view(), name='ticket-session'),
     path('tickets/<uuid:ticket_id>/sessions/', api.TicketSessionListApi.as_view(), name='ticket-session-list'),
     path('super-tickets/<uuid:pk>/status/', api.SuperTicketStatusAPI.as_view(), name='super-ticket-status'),

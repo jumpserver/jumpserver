@@ -1,21 +1,20 @@
 - hosts: demo
   gather_facts: no
+  strategy: jms_ad_per_controller
   tasks:
     - name: Push user password
       microsoft.ad.user:
         identity: "{{ account.username }}"
         password: "{{ account.secret }}"
         update_password: always
-        password_never_expires: yes
+        password_never_expires: >-
+          {{ {'policy': false, 'never': true}.get(params.password_expiration | default('keep'), omit) }}
         state: present
         groups:
           add: "{{ params.groups }}"
       ignore_errors: true
       when: account.secret_type == "password"
       register: change_secret_result
-
-    - name: Refresh connection
-      ansible.builtin.meta: reset_connection
 
     - name: Verify password through Active Directory
       ansible.windows.win_powershell:
@@ -102,3 +101,15 @@
         - change_secret_result.failed | default(false)
         - verify_ad.failed | default(false)
           or verify_ad.unreachable | default(false)
+
+    # A successful fallback login confirms the password but not the requested account flag.
+    - name: Mark password expiration as unconfirmed after a failed update
+      ansible.builtin.set_fact:
+        jms_credential_probe:
+          auth_status: unknown
+          reason_code: WINDOWS_PASSWORD_EXPIRATION_UNCONFIRMED
+          change_succeeded: true
+          sync_candidate: true
+      when:
+        - change_secret_result.failed | default(false)
+        - params.password_expiration | default('keep') in ['policy', 'never']

@@ -11,6 +11,7 @@ from rbac.models import Role, RoleBinding
 from users.models import User
 
 
+@override_settings(XPACK_LICENSE_IS_VALID=False)
 class PermissionCacheTests(SimpleTestCase):
     def setUp(self) -> None:
         self.user = User(username='reader')
@@ -29,19 +30,19 @@ class PermissionCacheTests(SimpleTestCase):
     def test_cold_and_warm_cache_store_permissions_without_role_queries(self) -> None:
         key = User.PERM_CACHE_KEY.format(self.user.pk, self.first.pk)
         self.assertEqual(self.user.perms, ['assets.view_asset'])
-        self.cache.set.assert_called_once_with(key, {'perms': ['assets.view_asset']}, 3600)
+        self.cache.set.assert_called_once_with(key, {'perms': ['assets.view_asset'], 'licensed': False}, 3600)
         self.cache.get.return_value = self.cache.set.call_args.args[1]
         fresh = User(id=self.user.pk)
         self.assertEqual(fresh.perms, self.user.perms)
         self.assertEqual(self.cache.get.call_args_list, [call(key), call(key)])
         self.resolve.assert_called_once_with(self.user)
 
-    def test_old_and_new_entries_remain_separate_across_org_switches(self) -> None:
+    def test_entries_remain_separate_across_org_switches(self) -> None:
         first_key = User.PERM_CACHE_KEY.format(self.user.pk, self.first.pk)
         second_key = User.PERM_CACHE_KEY.format(self.user.pk, self.second.pk)
         self.cache.get.side_effect = {
-            first_key: {'org_roles': [], 'system_roles': [], 'perms': ['assets.view_asset']},
-            second_key: {'perms': []},
+            first_key: {'perms': ['assets.view_asset'], 'licensed': False},
+            second_key: {'perms': [], 'licensed': False},
         }.get
         original = self.user.perms
         self.assertEqual(original, ['assets.view_asset'])
@@ -52,6 +53,17 @@ class PermissionCacheTests(SimpleTestCase):
         self.assertEqual(self.cache.get.call_args_list, [call(first_key), call(second_key)])
         self.cache.set.assert_not_called()
         self.resolve.assert_not_called()
+
+    def test_license_changes_invalidate_local_and_shared_permissions(self) -> None:
+        self.cache.get.return_value = {'perms': ['notifications.view_webhook']}
+        self.assertEqual(self.user.perms, ['assets.view_asset'])
+        self.cache.get.return_value = self.cache.set.call_args.args[1]
+        with override_settings(XPACK_LICENSE_IS_VALID=True):
+            self.resolve.return_value = ['notifications.view_webhook']
+            self.assertEqual(self.user.perms, ['notifications.view_webhook'])
+            self.assertEqual(User(id=self.user.pk).perms, ['notifications.view_webhook'])
+        self.resolve.return_value = []
+        self.assertEqual(self.user.perms, [])
 
     def test_user_expiry_also_clears_local_org_entries(self) -> None:
         self.assertTrue(self.user.perms)
