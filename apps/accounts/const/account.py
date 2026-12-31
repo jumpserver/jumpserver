@@ -2,6 +2,17 @@ from django.db.models import TextChoices
 from django.utils.translation import gettext_lazy as _
 
 
+SSH_KEY_BITS = {
+    'rsa': (2048, 3072, 4096),
+    'ecdsa': (256, 384, 521),
+    'ed25519': (),
+}
+
+
+def default_ssh_key_rules() -> dict[str, str | int]:
+    return {'algorithm': 'rsa', 'bits': 2048}
+
+
 class SecretType(TextChoices):
     PASSWORD = 'password', _('Password')
     SSH_KEY = 'ssh_key', _('SSH key')

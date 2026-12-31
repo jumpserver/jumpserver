@@ -5,21 +5,38 @@ from django.core.cache import cache
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
-from accounts.const import SecretType, DEFAULT_PASSWORD_RULES
+from accounts.const import SecretType, DEFAULT_PASSWORD_RULES, SSH_KEY_BITS
 from common.utils import ssh_key_gen, random_string
 from common.utils import validate_ssh_private_key, parse_ssh_private_key_str
 
 
 class SecretGenerator:
-    def __init__(self, secret_strategy, secret_type, password_rules=None):
+    def __init__(
+        self, secret_strategy: str, secret_type: str, password_rules: dict | None = None,
+        ssh_key_rules: dict | None = None,
+    ) -> None:
         self.secret_strategy = secret_strategy
         self.secret_type = secret_type
         self.password_rules = password_rules
+        self.ssh_key_rules = ssh_key_rules or {}
 
-    @staticmethod
-    def generate_ssh_key():
-        private_key, __ = ssh_key_gen()
-        return private_key
+    def generate_ssh_key(self) -> str:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec, ed25519
+
+        algorithm = self.ssh_key_rules.get('algorithm', 'rsa')
+        if algorithm == 'ed25519':
+            key = ed25519.Ed25519PrivateKey.generate()
+        else:
+            bits = self.ssh_key_rules.get('bits', SSH_KEY_BITS[algorithm][0])
+            if algorithm == 'rsa':
+                return ssh_key_gen(length=bits)[0]
+            curves = {256: ec.SECP256R1, 384: ec.SECP384R1, 521: ec.SECP521R1}
+            key = ec.generate_private_key(curves[bits]())
+        return key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH,
+            serialization.NoEncryption(),
+        ).decode('ascii')
 
     def generate_password(self):
         password_rules = self.password_rules
@@ -37,7 +54,7 @@ class SecretGenerator:
         }
         return random_string(**rules)
 
-    def get_secret(self):
+    def get_secret(self) -> str:
         if self.secret_type == SecretType.SSH_KEY:
             secret = self.generate_ssh_key()
         elif self.secret_type == SecretType.PASSWORD:

@@ -1,10 +1,12 @@
+from typing import Any
+
 from django.db import models
 from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import ValidationError
 
-from accounts.const import SecretStrategy, Source
+from accounts.const import SecretStrategy, SecretType, Source, default_ssh_key_rules
 
 from labels.mixins import LabeledMixin
 from .account import Account
@@ -18,6 +20,7 @@ class AccountTemplate(LabeledMixin, BaseAccount, SecretWithRandomMixin):
         'self', related_name='su_to', null=True,
         on_delete=models.SET_NULL, verbose_name=_("Su from")
     )
+    ssh_key_rules = models.JSONField(default=default_ssh_key_rules, verbose_name=_('SSH key rules'))
     auto_push = models.BooleanField(default=False, verbose_name=_('Auto push'))
     platforms = models.ManyToManyField(
         'assets.Platform', related_name='account_templates',
@@ -86,7 +89,7 @@ class AccountTemplate(LabeledMixin, BaseAccount, SecretWithRandomMixin):
         self.bulk_update_accounts(accounts)
         self.bulk_create_history_accounts(accounts, user_id)
 
-    def save(self, *args, **kwargs):
+    def save(self, *args: Any, **kwargs: Any) -> None:
         previous = None
         if not self._state.adding:
             previous = type(self).objects.filter(pk=self.pk).first()
@@ -96,13 +99,20 @@ class AccountTemplate(LabeledMixin, BaseAccount, SecretWithRandomMixin):
                 source_id=str(self.pk), follow_template=True,
             ).exists():
                 raise ValidationError({'secret_type': _('Disable account template following before changing the secret type.')})
-        generation_fields = ('secret_strategy', 'secret_type', 'password_rules')
+        generation_fields = {'secret_strategy', 'secret_type'}
+        if self.secret_type == SecretType.SSH_KEY:
+            generation_fields.add('ssh_key_rules')
+        elif self.secret_type == SecretType.PASSWORD:
+            generation_fields.add('password_rules')
+        if kwargs.get('update_fields') is not None:
+            generation_fields.intersection_update(kwargs['update_fields'])
         generate = self.secret_strategy != SecretStrategy.custom and (
             previous is None or any(getattr(previous, f) != getattr(self, f) for f in generation_fields)
         )
         if generate:
-            self.__dict__.pop('secret_generator', None)
+            vars(self).pop('secret_generator', None)
             self.secret = self.get_secret()
+            vars(self).pop('public_key', None)
             if kwargs.get('update_fields') is not None:
                 kwargs['update_fields'] = list(set(kwargs['update_fields']) | {'_secret'})
         super().save(*args, **kwargs)
