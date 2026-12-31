@@ -30,6 +30,7 @@ class CustomDjangoFilterExtension(DjangoFilterExtension):
                 'description': (
                     'JSON array of OR groups. Each group contains at least two single-field '
                     'filters with string values. Use fields with allow_or in OPTIONS. '
+                    'A search term is allowed when OPTIONS reports search.allow_or. '
                     'Groups and ordinary filters are combined with AND. '
                     f'Up to {self.target.max_or_terms} values in total.'
                 ),

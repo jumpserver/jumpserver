@@ -86,3 +86,19 @@ class FileParserQuoteTests(SimpleTestCase):
         for parse in (self.parse_csv, self.parse_excel):
             with self.subTest(parse=parse.__name__):
                 self.assertEqual(parse(["['a']"], ['other']), {'': ['a']})
+
+    def test_last_character_survives_without_a_final_newline(self) -> None:
+        # The last byte of each text (0xBF) is also a byte of the UTF-8 BOM.
+        cases = (
+            ('办公专线', 'utf-8'), ('办公专线', 'utf-8-sig'), ('模仿', 'utf-8'),
+            ('办公网络设备管理员账号测试可靠', 'gbk'),
+        )
+        for text, encoding in cases:
+            with self.subTest(text=text, encoding=encoding):
+                content = f'name,secret\nweb,{text}'.encode(encoding)
+                data = self.parse(CSVFileParser(), content)
+                self.assertEqual(data, [{'name': 'web', 'secret': text}])
+
+    def test_leading_bom_is_not_part_of_the_first_title(self) -> None:
+        content = 'name,secret\nweb,abc\n'.encode('utf-8-sig')
+        self.assertEqual(self.parse(CSVFileParser(), content), [{'name': 'web', 'secret': 'abc'}])

@@ -4,6 +4,7 @@ import uuid
 from contextlib import contextmanager
 from functools import wraps
 from inspect import signature
+from typing import Any
 
 from django.conf import settings
 from werkzeug.local import LocalProxy
@@ -12,7 +13,7 @@ from common.local import thread_local
 from .models import Organization
 
 
-def get_org_from_request(request):
+def get_org_from_request(request: Any) -> Organization:
     # query中优先级最高
     oid = request.GET.get("oid")
     # 其次header
@@ -23,7 +24,9 @@ def get_org_from_request(request):
         oid = request.COOKIES.get('X-JMS-ORG')
     # 其次session
     if not oid:
-        oid = request.session.get("oid")
+        session = getattr(request, 'session', None)
+        if session is not None:
+            oid = session.get("oid")
 
     if oid and oid.lower() == 'default':
         return Organization.default()
@@ -44,9 +47,10 @@ def get_org_from_request(request):
         # 社区版用户只能使用默认组织
         return Organization.default()
 
-    if not org and request.user.is_authenticated:
+    user = getattr(request, 'user', None)
+    if not org and user is not None and user.is_authenticated:
         # 企业版用户优先从自己有权限的组织中获取
-        org = request.user.orgs.exclude(id=Organization.SYSTEM_ID).first()
+        org = user.orgs.exclude(id=Organization.SYSTEM_ID).first()
 
     if not org:
         org = Organization.default()

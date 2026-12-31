@@ -2,7 +2,7 @@
 #
 from itertools import chain
 
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from rest_framework.generics import ListAPIView
 from rest_framework.response import Response
 
@@ -64,22 +64,25 @@ class UserGroupGrantedNodeAssetsApi(ListAPIView):
         'list': 'perms.view_usergroupassets',
     }
 
-    def get_queryset(self):
+    def get_queryset(self) -> QuerySet[Asset]:
         if getattr(self, 'swagger_fake_view', False):
             return Asset.objects.none()
         user_group_id = self.kwargs.get('pk', '')
         node_id = self.kwargs.get("node_id")
         node = Node.objects.get(id=node_id)
 
+        ancestor_keys = node.get_ancestor_keys(with_self=True)
         granted = AssetPermission.objects.filter(
             user_groups__id=user_group_id,
-            nodes__id=node_id
+            nodes__org_id=node.org_id,
+            nodes__key__in=ancestor_keys,
         ).valid().exists()
         if granted:
             assets = Asset.objects.filter(
                 Q(nodes__key__startswith=f'{node.key}:') |
-                Q(nodes__key=node.key)
-            )
+                Q(nodes__key=node.key),
+                nodes__org_id=node.org_id,
+            ).distinct()
             return assets
         else:
             asset_perm_ids = list(AssetPermission.objects.valid().filter(
