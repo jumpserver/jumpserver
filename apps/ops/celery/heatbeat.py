@@ -1,3 +1,4 @@
+import logging
 import os
 import time
 from pathlib import Path
@@ -12,6 +13,7 @@ from .utils import (
     record_worker_version,
 )
 
+logger = logging.getLogger(__name__)
 _runtime_terminal = None
 _last_worker_version_heartbeat_at: float | None = None
 _owns_default_celery_queue = False
@@ -28,16 +30,17 @@ def _refresh_worker_version_heartbeat(force: bool = False) -> None:
         return
     try:
         recorded = record_worker_version()
+        if not recorded and not is_stale_worker_version():
+            # Lock timeout or cache write failure: retry on the next tick instead
+            # of waiting a full heartbeat interval without a persisted version.
+            return
     except Exception:
         # The heartbeat is retried on the next tick; never break the worker
         # event heartbeat because of a cache outage.
         return
-    if not recorded and not is_stale_worker_version():
-        # Lock timeout or cache write failure: retry on the next tick instead
-        # of waiting a full heartbeat interval without a persisted version.
-        return
     _last_worker_version_heartbeat_at = now
-    _maybe_dispatch_startup_tasks()
+    if recorded:
+        _maybe_dispatch_startup_tasks()
 
 
 def _maybe_dispatch_startup_tasks() -> None:
@@ -45,9 +48,12 @@ def _maybe_dispatch_startup_tasks() -> None:
         return
     from .signal_handler import on_app_ready, startup_tasks_dispatched
 
-    if startup_tasks_dispatched():
-        return
-    on_app_ready()
+    try:
+        if startup_tasks_dispatched():
+            return
+        on_app_ready()
+    except Exception:
+        logger.warning('Failed to dispatch startup tasks from worker heartbeat', exc_info=True)
 
 
 @signals.heartbeat_sent.connect

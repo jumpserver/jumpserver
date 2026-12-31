@@ -706,6 +706,45 @@ class PeriodicTaskMultiNodeTests(TestCase):
             mock_subtask.assert_called_once_with('ops.tests.boot')
             self.assertTrue(startup_tasks_dispatched())
 
+    def test_heartbeat_refresh_guards_stale_check_and_startup_dispatch_errors(self) -> None:
+        sender = SimpleNamespace(
+            hostname='celery@localhost',
+            task_consumer=SimpleNamespace(queues=[SimpleNamespace(name='celery')]),
+        )
+        ready_file = Path('/tmp/worker_ready_celery')
+        self.addCleanup(ready_file.unlink, missing_ok=True)
+
+        with (
+            patch.object(heatbeat, '_last_worker_version_heartbeat_at', None),
+            patch.object(heatbeat.time, 'monotonic', return_value=5.0),
+            patch('ops.celery.heatbeat.record_worker_version', return_value=False),
+            patch('ops.celery.heatbeat.is_stale_worker_version', side_effect=RuntimeError('redis down')),
+        ):
+            heatbeat._refresh_worker_version_heartbeat(force=True)
+            self.assertIsNone(heatbeat._last_worker_version_heartbeat_at)
+
+        with (
+            patch.object(heatbeat, '_last_worker_version_heartbeat_at', None),
+            patch.object(heatbeat.time, 'monotonic', return_value=5.0),
+            patch('ops.celery.heatbeat.record_worker_version', return_value=False),
+            patch('ops.celery.heatbeat.is_stale_worker_version', return_value=True),
+            patch('ops.celery.heatbeat._maybe_dispatch_startup_tasks') as mock_dispatch,
+        ):
+            heatbeat._refresh_worker_version_heartbeat(force=True)
+            self.assertEqual(heatbeat._last_worker_version_heartbeat_at, 5.0)
+            mock_dispatch.assert_not_called()
+
+        with (
+            patch.object(heatbeat, '_last_worker_version_heartbeat_at', None),
+            patch.object(heatbeat.time, 'monotonic', return_value=5.0),
+            patch('ops.celery.heatbeat.record_worker_version', return_value=True),
+            patch('ops.celery.signal_handler.startup_tasks_dispatched', return_value=False),
+            patch('ops.celery.signal_handler.on_app_ready', side_effect=RuntimeError('broker down')),
+            patch('terminal.startup.CeleryTerminal') as mock_terminal,
+        ):
+            heatbeat.worker_ready(sender=sender)
+            mock_terminal.return_value.start_runtime_heartbeat.assert_called_once()
+
     def test_clean_celery_periodic_tasks_aborts_when_newer_version_appears_mid_run(self) -> None:
         interval = IntervalSchedule.objects.create(every=60, period=IntervalSchedule.SECONDS)
         task_name = 'ops.tests.new_only_midrun'
