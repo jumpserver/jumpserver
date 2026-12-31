@@ -170,7 +170,7 @@ class QuerySetMixin:
             return page
 
         serializer_class = self.get_serializer_class()
-        if page and serializer_class:
+        if page and serializer_class and isinstance(page[0], models.Model):
             # 必须要返回 ids，用于排序
             queryset, ids = self._get_page_again(page, model)
             page = self.setup_eager_loading(queryset, is_paginated=True)

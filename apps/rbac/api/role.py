@@ -5,7 +5,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from common.api import JMSModelViewSet
 from orgs.utils import current_org
-from .permission import PermissionViewSet
+from .permission import BasePermissionViewSet
 from ..filters import RoleFilter
 from ..models import Role, SystemRole, OrgRole, RoleBinding
 from ..serializers import RoleSerializer, RoleUserSerializer
@@ -18,10 +18,7 @@ __all__ = [
 
 class RoleViewSet(JMSModelViewSet):
     queryset = Role.objects.all()
-    serializer_classes = {
-        'default': RoleSerializer,
-        'users': RoleUserSerializer,
-    }
+    serializer_class = RoleSerializer
     ordering = ('-builtin', 'name')
     filterset_class = RoleFilter
     search_fields = ('name', 'builtin')
@@ -95,7 +92,7 @@ class RoleViewSet(JMSModelViewSet):
         return queryset
 
     def get_serializer(self, *args, **kwargs):
-        if len(args) == 1 and kwargs.get('many', False):
+        if self.action == 'list' and len(args) == 1 and kwargs.get('many', False):
             queryset = self.set_users_amount(args[0])
             args = (queryset,)
         return super().get_serializer(*args, **kwargs)
@@ -107,7 +104,7 @@ class RoleViewSet(JMSModelViewSet):
             raise PermissionDenied(error)
         return super().perform_update(serializer)
 
-    @action(methods=['GET'], detail=True)
+    @action(methods=['GET'], detail=True, serializer_class=RoleUserSerializer)
     def users(self, *args, **kwargs):
         role = self.get_object()
         queryset = role.users
@@ -130,7 +127,7 @@ class OrgRoleViewSet(RoleViewSet):
         return qs
 
 
-class BaseRolePermissionsViewSet(PermissionViewSet):
+class BaseRolePermissionsViewSet(BasePermissionViewSet):
     model = None
     role_pk = None
     filterset_fields = []
@@ -155,9 +152,6 @@ class SystemRolePermissionsViewSet(BaseRolePermissionsViewSet):
     role_pk = 'system_role_pk'
     model = SystemRole
     queryset = SystemRole.objects.none()
-    rbac_perms = (
-        ('get_tree', 'rbac.view_permission'),
-    )
 
 
 # Sub view set
@@ -165,6 +159,3 @@ class OrgRolePermissionsViewSet(BaseRolePermissionsViewSet):
     role_pk = 'org_role_pk'
     model = OrgRole
     queryset = OrgRole.objects.none()
-    rbac_perms = (
-        ('get_tree', 'rbac.view_permission'),
-    )
