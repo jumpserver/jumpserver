@@ -89,14 +89,16 @@ class TicketOrgIdValidationTests(TestCase):
                 self.assertEqual(response.status_code, 200, response.content)
                 self.assertIn(str(self.workflow.pk), [row['id'] for row in response.json()])
 
-        root_member_response = self.api_client.get(
-            url, {'org_id': Organization.ROOT_ID, 'type': 'login_confirm'}
-        )
-        self.assertEqual(root_member_response.status_code, 403, root_member_response.content)
+        for root_id in (Organization.ROOT_ID, Organization.ROOT_ID.replace('-', '')):
+            with self.subTest(user=self.member.username, root_id=root_id):
+                root_member_response = self.api_client.get(
+                    url, {'org_id': root_id, 'type': 'login_confirm'}
+                )
+                self.assertEqual(root_member_response.status_code, 403, root_member_response.content)
 
         self.api_client.force_authenticate(user=self.superuser)
         for root_id in (Organization.ROOT_ID, Organization.ROOT_ID.replace('-', '')):
-            with self.subTest(root_id=root_id):
+            with self.subTest(user=self.superuser.username, root_id=root_id):
                 response = self.api_client.get(url, {'org_id': root_id, 'type': 'login_confirm'})
                 self.assertEqual(response.status_code, 200, response.content)
                 self.assertIn(str(self.global_workflow.pk), [row['id'] for row in response.json()])
@@ -126,7 +128,7 @@ class TicketOrgIdValidationTests(TestCase):
                 response = self.api_client.post(url, {'org_id': bad_org_id}, format='json')
                 self.assertEqual(response.status_code, 400, response.content)
 
-        with TemporaryDirectory() as media_dir, override_settings(MEDIA_ROOT=media_dir):
+        with TemporaryDirectory() as share_dir, override_settings(SHARE_DIR=share_dir):
             for bad_org_id in ('not-a-uuid', ''):
                 with self.subTest(format='multipart', org_id=bad_org_id):
                     invalid_upload = SimpleUploadedFile('invalid.txt', b'hello world')
@@ -136,6 +138,7 @@ class TicketOrgIdValidationTests(TestCase):
                         format='multipart',
                     )
                     self.assertEqual(invalid_response.status_code, 400, invalid_response.content)
+            self.assertFalse((Path(share_dir) / 'ticket_transfers').exists())
 
             upload = SimpleUploadedFile('sample.txt', b'hello world')
             response = self.api_client.post(
@@ -144,5 +147,8 @@ class TicketOrgIdValidationTests(TestCase):
                 format='multipart',
             )
             self.assertEqual(response.status_code, 201, response.content)
-            self.assertEqual(response.json()['name'], 'sample.txt')
-            self.assertTrue(Path(media_dir).exists())
+            payload = response.json()
+            self.assertEqual(payload['name'], 'sample.txt')
+            staged_path = Path(share_dir) / 'ticket_transfers' / str(self.org.id) / payload['id']
+            self.assertEqual(staged_path.read_bytes(), b'hello world')
+        self.assertFalse(staged_path.exists())
