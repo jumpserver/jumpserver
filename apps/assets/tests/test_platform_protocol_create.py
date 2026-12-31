@@ -176,6 +176,21 @@ class PlatformProtocolCreateTests(APITestCase):
         token_protocol, = _ConnectionTokenPlatformSerializer(platform).data['protocols']
         self.assertEqual(token_protocol['setting'], saved.setting)
 
+    def test_k8s_platform_put_can_retry_the_same_legacy_payload(self) -> None:
+        self.sign_in_with('change_platform')
+        for setting, expected in (({}, True), ({'allow_invalid_cert': False}, False)):
+            with self.subTest(setting=setting):
+                attrs = {'name': f'k8s-retry-{expected}', 'category': 'cloud', 'type': 'k8s'}
+                platform = Platform.objects.create(**attrs)
+                protocol = PlatformProtocol.objects.create(platform=platform, name='k8s', port=443, setting=setting)
+                row = {'id': protocol.pk, 'name': 'k8s', 'port': 443, 'setting': {'namespace': 'dev'}}
+                url = f'/api/v1/assets/platforms/{platform.pk}/'
+                for _ in range(2):
+                    response = self.client.put(url, {**attrs, 'protocols': [row]}, format='json')
+                    self.assertEqual(response.status_code, 200, response.content)
+                protocol.refresh_from_db()
+                self.assertEqual(protocol.setting, {'namespace': 'dev', 'allow_invalid_cert': expected})
+
     def test_k8s_platform_update_rejects_ambiguous_or_unrelated_protocol_ids(self) -> None:
         self.sign_in_with('change_platform')
         platform = Platform.objects.create(name='k8s-ambiguous', category='cloud', type='k8s')
@@ -185,11 +200,15 @@ class PlatformProtocolCreateTests(APITestCase):
             platform=platform, name='k8s', port=6443, setting={'allow_invalid_cert': False}
         )
         other = PlatformProtocol.objects.create(platform=self.platform, name='k8s', port=443)
-        for extra in ({}, {'id': other.pk}):
+        complete = {'namespace': 'dev', 'allow_invalid_cert': True}
+        for extra in ({}, {'id': other.pk}, {'id': other.pk, 'setting': complete}):
             with self.subTest(extra=extra):
                 data = {'protocols': [{'name': 'k8s', 'port': 6443, **extra}]}
                 response = self.client.patch(url, data, format='json')
                 self.assertEqual(response.status_code, 400, response.content)
+        row = {'id': retained.pk, 'name': 'k8s', 'port': 6443}
+        response = self.client.patch(url, {'protocols': [row, {**row, 'setting': complete}]}, format='json')
+        self.assertEqual(response.status_code, 400, response.content)
         retained.refresh_from_db()
         self.assertIs(retained.setting['allow_invalid_cert'], False)
 
