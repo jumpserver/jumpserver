@@ -99,14 +99,12 @@ class OAuth2GroupMappingTests(SimpleTestCase):
 
 class OAuth2GroupSyncTests(SimpleTestCase):
     @override_settings(OAUTH2_ORG_IDS=['org-1'])
-    def test_sync_reconciles_only_oauth2_prefixed_memberships(self):
+    def test_sync_reconciles_only_oauth2_prefixed_memberships(self) -> None:
         user = SimpleNamespace(id='user-1', groups=Mock())
         stale = SimpleNamespace(name='OAuth2_old')
         with patch('users.signal_handlers.bind_user_to_group') as bind, patch(
             'users.signal_handlers.tmp_to_root_org', return_value=nullcontext()
-        ), patch('users.signal_handlers.UserGroup.objects.filter') as groups, patch(
-            'users.signal_handlers.transaction.on_commit'
-        ):
+        ), patch('users.signal_handlers.UserGroup.objects.filter') as groups:
             groups.return_value.exclude.return_value = [stale]
             sync_oauth2_user_groups(user, ['dev', 'ops'])
 
@@ -121,14 +119,12 @@ class OAuth2GroupSyncTests(SimpleTestCase):
         groups.return_value.delete.assert_not_called()
 
     @override_settings(OAUTH2_ORG_IDS=['org-1'])
-    def test_explicit_empty_string_and_list_remove_old_memberships(self):
+    def test_explicit_empty_string_and_list_remove_old_memberships(self) -> None:
         user = SimpleNamespace(id='user-1', groups=Mock())
         stale = SimpleNamespace(name='OAuth2_old')
         with patch('users.signal_handlers.bind_user_to_group') as bind, patch(
             'users.signal_handlers.tmp_to_root_org', return_value=nullcontext()
-        ), patch('users.signal_handlers.UserGroup.objects.filter') as groups, patch(
-            'users.signal_handlers.transaction.on_commit'
-        ):
+        ), patch('users.signal_handlers.UserGroup.objects.filter') as groups:
             groups.return_value.exclude.return_value = [stale]
             for empty in ('', []):
                 with self.subTest(empty=empty):
