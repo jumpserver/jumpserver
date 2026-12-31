@@ -525,6 +525,38 @@ class UserPermAssetUtil(AssetPermissionPermAssetUtil):
         # A missing or ungranted sample proves nothing about the other mounts.
         return not pending
 
+    def get_asset_node_paths(self, asset_ids: set[str]) -> dict[str, list[list[dict[str, str]]]]:
+        """Return only the authorized mounts of this page, including their visible ancestors."""
+        if not asset_ids or not self.perm_ids:
+            return {}
+        direct = set()
+        if not settings.PERM_SINGLE_ASSET_TO_UNGROUP_NODE and not self.is_current_org_root_fully_granted():
+            direct = set(self.direct_asset_grants.filter(asset_id__in=asset_ids).values_list('asset_id', flat=True))
+
+        links = Asset.nodes.through.objects.filter(asset_id__in=asset_ids, node__org_id=F('asset__org_id'))
+        mounts: dict[str, list[str]] = defaultdict(list)
+        for pk, key in links.order_by('node__key').values_list('asset_id', 'node__key'):
+            if pk in direct or self.is_node_fully_granted(key):
+                mounts[str(pk)].append(key)
+
+        # A grant on an organization root also covers assets with no node link.
+        missing = asset_ids - mounts.keys()
+        if missing and self.granted_root_keys:
+            roots = dict(Node.objects.filter(key__in=self.granted_root_keys).values_list('org_id', 'key'))
+            assets = Asset.objects.filter(pk__in=missing, org_id__in=roots.keys())
+            for pk, owner in assets.values_list('pk', 'org_id'):
+                mounts[str(pk)].append(roots[owner])
+
+        keys = {key for values in mounts.values() for key in values}
+        branches = {key: Node.get_node_ancestor_keys(key, with_self=True)[::-1] for key in keys}
+        ancestors = {key for branch in branches.values() for key in branch}
+        names = dict(Node.objects.filter(key__in=ancestors).values_list('key', 'value'))
+        paths = {
+            key: [{'key': k, 'name': names[k]} for k in branch if k in names]
+            for key, branch in branches.items() if key in names
+        }
+        return {pk: [paths[key] for key in keys if key in paths] for pk, keys in mounts.items()}
+
     def get_node_assets(self, key: str) -> QuerySet[Asset]:
         if not self.perm_ids:
             return Asset.objects.none()
