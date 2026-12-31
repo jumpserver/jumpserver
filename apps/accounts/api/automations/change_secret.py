@@ -4,6 +4,7 @@ from django.db import transaction
 from django.db.models import Max, Q, Subquery, OuterRef
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import status, mixins
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -307,6 +308,14 @@ class ChangSecretNodeAddRemoveApi(AutomationNodeAddRemoveApi):
     model = ChangeSecretAutomation
     serializer_class = serializers.ChangeSecretUpdateNodeSerializer
 
+
+@extend_schema_view(
+    destroy=extend_schema(description=(
+        'Clear the password change status without deleting the account. '
+        'For multiple accounts, send `DELETE /api/v1/accounts/change-secret-status/` '
+        'with a JSON body containing an `account_ids` array of account UUIDs.'
+    )),
+)
 class ChangeSecretStatusViewSet(OrgBulkModelViewSet):
     perm_model = ChangeSecretAutomation
     filterset_class = ChangeSecretStatusFilterSet
@@ -319,6 +328,9 @@ class ChangeSecretStatusViewSet(OrgBulkModelViewSet):
     def get_queryset(self):
         account_ids = list(account_secret_task_status.account_ids)
         return Account.objects.filter(id__in=account_ids).select_related('asset')
+
+    def perform_destroy(self, instance: Account) -> None:
+        account_secret_task_status.clear(str(instance.id))
 
     def bulk_destroy(self, request, *args, **kwargs):
         account_ids = request.data.get('account_ids')

@@ -133,6 +133,7 @@ class AccountRiskViewSet(OrgBulkModelViewSet):
             )  # 添加需要的字段
             .annotate(risk_total=Count("id"))  # 计算风险总数
             .annotate(**annotations)  # 使用上面定义的 annotations 进行计数
+            .order_by("asset__id")
         )
         return self.get_paginated_response_from_queryset(queryset)
 
