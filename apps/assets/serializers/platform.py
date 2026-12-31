@@ -227,12 +227,13 @@ class PlatformProtocolSerializer(serializers.ModelSerializer):
         current = getattr(self.root, 'instance', None)
         if isinstance(current, Platform):
             current = self._k8s_protocol_for_update(current, data, setting)
+        # A new protocol starts with empty settings so the dynamic serializer can apply defaults.
+        merged = {}
         if isinstance(current, PlatformProtocol) and current.name == Protocol.k8s:
-            # QueryDict.items() keeps individual form values scalar.
             merged = current.setting.copy()
-            merged.update(setting.items())
-            return dict(data.items(), setting=merged)
-        return data
+        # QueryDict.items() keeps individual form values scalar.
+        merged.update(setting.items())
+        return dict(data.items(), setting=merged)
 
     def to_internal_value(self, data: dict) -> dict:
         # Merge before DRF applies the BooleanField default on a full update.

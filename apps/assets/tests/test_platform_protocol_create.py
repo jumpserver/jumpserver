@@ -101,6 +101,13 @@ class PlatformProtocolCreateTests(APITestCase):
         self.assertIn('port', response.data)
         self.assertEqual(PlatformProtocol.objects.get(platform=website).name, 'http')
 
+    def test_k8s_creation_with_schema_hint_allows_omitting_settings(self) -> None:
+        self.sign_in_with('change_platform')
+        data = {'platform': self.platform.pk, 'name': 'k8s', 'port': 443}
+        response = self.client.post(f'{self.url}?name=k8s', data, format='json')
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertIs(PlatformProtocol.objects.get(platform=self.platform).setting['allow_invalid_cert'], True)
+
     def test_k8s_updates_preserve_omitted_switch_and_accept_explicit_changes(self) -> None:
         self.sign_in_with('change_platform')
         attrs = {'name': 'k8s-update', 'category': 'cloud', 'type': 'k8s'}
