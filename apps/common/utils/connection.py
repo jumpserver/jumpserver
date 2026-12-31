@@ -40,7 +40,14 @@ class RedisPubSub:
             raise
         return ps
 
-    def subscribe(self, _next, error=None, complete=None):
+    def subscribe(
+        self,
+        _next: Callable[[Any], object] | InvalidationHandlers,
+        error: Callable[[dict[str, Any], Any], object] | None = None,
+        complete: Callable[[], object] | None = None,
+        *,
+        on_subscribe: Callable[[], object] | None = None,
+    ) -> 'Subscription':
         try:
             ps = self._new_pubsub()
         except redis.ConnectionError as exc:
@@ -50,7 +57,7 @@ class RedisPubSub:
                 raise
             time.sleep(PUBSUB_POLL_INTERVAL + 0.05)
             ps = self._new_pubsub()
-        sub = Subscription(self, ps)
+        sub = Subscription(self, ps, on_subscribe=on_subscribe)
         try:
             sub.keep_handle_msg(_next, error, complete)
         except BaseException:
@@ -70,10 +77,13 @@ class RedisPubSub:
 
 
 class Subscription:
-    def __init__(self, pb: RedisPubSub, sub: PubSub):
+    def __init__(
+        self, pb: RedisPubSub, sub: PubSub, *, on_subscribe: Callable[[], object] | None = None,
+    ) -> None:
         self.pb = pb
         self.ch = pb.ch
         self.sub = sub
+        self.on_subscribe = on_subscribe
         self._stopped = threading.Event()
         self._pubsub_lock = threading.Lock()
 
@@ -135,13 +145,16 @@ class Subscription:
                                 rejections = 0
                                 self._handle_invalidation(_next, msg)
                                 continue
-                            if msg['type'] != 'message':
-                                continue
                             item = None
                             try:
-                                item = json.loads(msg['data'].decode())
-                                with safe_db_connection():
-                                    _next(item)
+                                # Reconnects also produce a SUBSCRIBE acknowledgement. Handle it
+                                # on the reader so messages arriving during a snapshot stay queued.
+                                if msg['type'] == 'subscribe' and self.on_subscribe:
+                                    self.on_subscribe()
+                                elif msg['type'] == 'message':
+                                    item = json.loads(msg['data'].decode())
+                                    with safe_db_connection():
+                                        _next(item)
                             except Exception as e:
                                 error(msg, item)
                                 logger.error('Subscribe handler handle msg error: {}'.format(e))

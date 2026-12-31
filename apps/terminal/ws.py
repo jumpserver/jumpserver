@@ -1,6 +1,10 @@
 import asyncio
 import datetime
+import threading
+from collections import OrderedDict
+from time import monotonic
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from asgiref.typing import ASGIReceiveCallable, ASGISendCallable
 from channels.db import database_sync_to_async
@@ -9,13 +13,13 @@ from django.utils import timezone
 from rest_framework.renderers import JSONRenderer
 
 from common.db.utils import safe_db_connection
-from common.utils import get_logger
+from common.utils import get_logger, parse_uuid
+from common.utils.connection import Subscription
 from common.websocket import SubscriptionWebsocketMixin
-from terminal.const import TaskNameType
-from terminal.models import Terminal
+from terminal.models import Task, Terminal
 from terminal.serializers import TaskSerializer, StatSerializer
 from .mixin import LokiMixin
-from .signal_handlers import component_event_chan
+from .signal_handlers import terminal_task_channel
 
 if TYPE_CHECKING:
     from channels.consumer import _ChannelScope
@@ -24,7 +28,14 @@ logger = get_logger(__name__)
 
 
 class TerminalTaskWebsocket(SubscriptionWebsocketMixin, JsonWebsocketConsumer):
-    terminal: Terminal = None
+    terminal: Terminal
+    reconcile_interval = 120
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        self._task_lock = threading.Lock()
+        self._sent_at: OrderedDict[UUID, float] = OrderedDict()
+        self._next_reconcile = monotonic() + self.reconcile_interval
 
     def connect(self):
         user = self.scope["user"]
@@ -48,34 +59,48 @@ class TerminalTaskWebsocket(SubscriptionWebsocketMixin, JsonWebsocketConsumer):
             return
         with safe_db_connection():
             serializer.save(terminal=self.terminal)
+        self.send_tasks_msg(periodic=True)
 
-    def send_tasks_msg(self, task_id=None):
-        content = self.get_terminal_tasks(task_id)
-        self.send(bytes_data=content)
+    def send_tasks_msg(self, task_id: UUID | None = None, *, periodic: bool = False) -> None:
+        # Heartbeats and Redis use different threads. Mark a delivery only after sending it.
+        with self._task_lock:
+            now = monotonic()
+            if periodic and now < self._next_reconcile:
+                return
+            # Expire entries on live notifications too, even if a component stops heartbeating.
+            while self._sent_at and now - next(iter(self._sent_at.values())) >= self.reconcile_interval:
+                self._sent_at.popitem(last=False)
+            if task_id is None:
+                self._next_reconcile = now + self.reconcile_interval
+            elif task_id in self._sent_at:
+                return
 
-    def get_terminal_tasks(self, task_id=None):
-        with safe_db_connection():
-            critical_time = timezone.now() - datetime.timedelta(minutes=10)
-            tasks = self.terminal.task_set.filter(is_finished=False, date_created__gte=critical_time)
-            if task_id:
-                tasks = tasks.filter(id=task_id)
-            serializer = TaskSerializer(tasks, many=True)
-            return JSONRenderer().render(serializer.data)
+            with safe_db_connection():
+                tasks = Task.objects.filter(
+                    terminal=self.terminal, is_finished=False,
+                    date_created__gte=timezone.now() - datetime.timedelta(minutes=10),
+                )
+                if task_id is not None:
+                    # A missed lock event must not be replayed after a later unlock.
+                    # Scope both the notification and its pending siblings to this terminal.
+                    tasks = tasks.filter(args=tasks.filter(pk=task_id).values('args')[:1])
+                pending = [
+                    task for task in tasks.order_by('date_created', 'id') if task.pk not in self._sent_at
+                ]
+                if not pending:
+                    return
+                content = JSONRenderer().render(TaskSerializer(pending, many=True).data)
+            self.send(bytes_data=content)
+            self._sent_at.update((task.pk, now) for task in pending)
 
-    def watch_component_event(self):
-        # 先发一次已有的任务
-        self.send_tasks_msg()
+    def handle_task_event(self, msg: object) -> None:
+        task_id = parse_uuid(msg)
+        if task_id is not None:
+            self.send_tasks_msg(task_id)
 
-        ws = self
-
-        def handle_task_msg_recv(msg):
-            logger.debug('New component task msg recv: {}'.format(msg))
-            msg_type = msg.get('type')
-            payload = msg.get('payload')
-            if msg_type in TaskNameType.names:
-                ws.send_tasks_msg(payload.get('id'))
-
-        return component_event_chan.subscribe(handle_task_msg_recv)
+    def watch_component_event(self) -> Subscription:
+        channel = terminal_task_channel(self.terminal.pk)
+        return channel.subscribe(self.handle_task_event, on_subscribe=self.send_tasks_msg)
 
 
 class LokiTailWebsocket(AsyncJsonWebsocketConsumer, LokiMixin):

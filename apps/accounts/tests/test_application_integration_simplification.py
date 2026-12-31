@@ -9,8 +9,9 @@ from accounts.serializers.account.credential import (
     ApplicationCredentialSerializer, CredentialAccessWizardSerializer,
 )
 from accounts.tests.base import CredentialTestCase
-from django.db import transaction
+from django.db import connection, transaction
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from rest_framework.exceptions import PermissionDenied
 
 
@@ -121,14 +122,42 @@ class ApplicationIntegrationSimplificationTests(CredentialTestCase):
                 }, context={'application': self.application})
                 self.assertFalse(serializer.is_valid())
 
-    def test_policy_list_only_exposes_rotations(self):
+    def test_policy_list_only_exposes_rotations(self) -> None:
+        ApplicationCredential.objects.create(
+            name='Legacy subscription', mode=ApplicationCredential.Mode.subscription,
+        )
+        path = '/api/v1/accounts/application-credentials/'
         view = ApplicationCredentialViewSet.as_view({'get': 'list'})
-        response = view(self.request('get', '/api/v1/accounts/application-credentials/', data={'limit': 10}))
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual([str(row['id']) for row in response.data['results']], [str(self.credential.id)])
-        response = view(self.request('get', '/api/v1/accounts/application-credentials/', data={'mode': 'subscription', 'limit': 10}))
+        for extra in ({}, {'fields_size': 'small'}):
+            with self.subTest(extra=extra):
+                with CaptureQueriesContext(connection) as queries:
+                    response = view(self.request('get', path, data={'limit': 10, **extra}))
+                self.assertEqual(response.status_code, 200)
+                rows = response.data['results']
+                self.assertEqual([str(row['id']) for row in rows], [str(self.credential.id)])
+                self.assertEqual(rows[0]['applications_amount'], 1)
+                self.assertNotIn('applications', rows[0])
+                self.assertNotIn('subscription_accounts', rows[0])
+                self.assertNotIn('last_fetched', rows[0])
+                self.assertFalse(any('accounts_credentialclientstatus' in query['sql'] for query in queries))
+        response = view(self.request('get', path, data={'mode': 'subscription', 'limit': 10}))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['results'], [])
+
+    def test_policy_detail_only_exposes_rotations(self) -> None:
+        subscription = ApplicationCredential.objects.create(
+            name='Legacy subscription', mode=ApplicationCredential.Mode.subscription,
+        )
+        view = ApplicationCredentialViewSet.as_view({'get': 'retrieve'})
+        response = view(self.request('get', '/'), pk=self.credential.id)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertNotIn('last_fetched', response.data)
+        for field, account in [('account', self.primary), ('alternate_account', self.backup)]:
+            self.assertEqual(str(response.data[field]['id']), str(account.id))
+            self.assertEqual(str(response.data[field]['asset']['id']), str(account.asset_id))
+            self.assertNotIn('secret', response.data[field])
+        response = view(self.request('get', '/'), pk=subscription.id)
+        self.assertEqual(response.status_code, 404)
 
     @override_settings(XPACK_LICENSE_IS_VALID=False)
     def test_community_edition_cannot_manage_rotation_policies(self):

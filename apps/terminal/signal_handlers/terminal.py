@@ -1,6 +1,7 @@
+from uuid import UUID
+
 from django.db.models.signals import post_save
 from django.dispatch import receiver
-from django.utils.functional import LazyObject
 
 from common.decorators import on_transaction_commit
 from common.utils import get_logger
@@ -11,17 +12,13 @@ from ..models import Task, Session
 logger = get_logger(__file__)
 
 
-class ComponentEventChan(LazyObject):
-    def _setup(self):
-        self._wrapped = RedisPubSub('fm.component_event_chan')
-
-
-component_event_chan = ComponentEventChan()
+def terminal_task_channel(terminal_id: UUID) -> RedisPubSub:
+    return RedisPubSub(f'fm.terminal_task.{terminal_id}')
 
 
 @receiver(post_save, sender=Task)
 @on_transaction_commit
-def on_task_created(sender, instance: Task, created, **kwargs):
+def on_task_created(sender: type[Task], instance: Task, created: bool, **kwargs: object) -> None:
     if not created and instance.is_finished:
         # 当组件完成 task 时，修改 session 的 lock 状态
         session_id = instance.args
@@ -34,10 +31,5 @@ def on_task_created(sender, instance: Task, created, **kwargs):
                      f"session: {session_id}, "
                      f"is_finished: {instance.is_finished}")
         return
-    event = {
-        "type": instance.name,
-        "payload": {
-            "id": str(instance.id),
-        },
-    }
-    component_event_chan.publish(event)
+    if instance.terminal_id is not None and not instance.is_finished:
+        terminal_task_channel(instance.terminal_id).publish(str(instance.pk))

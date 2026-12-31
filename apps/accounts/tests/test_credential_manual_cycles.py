@@ -11,7 +11,8 @@ from accounts.credential_rotation.manual_cycles import start
 from accounts.credential_rotation.manager import CredentialRotationManager
 from accounts.models import (
     ApplicationAudit, ApplicationCredential, AutomationExecution, ChangeSecretRecord,
-    CredentialApplicationBinding, CredentialClientInstance, CredentialRotationEvent, IntegrationApplication,
+    CredentialApplicationBinding, CredentialClientInstance, CredentialRotationEvent, CredentialRotationRecord,
+    IntegrationApplication,
 )
 from accounts.tests.base import CredentialTestCase
 from common.exceptions import JMSException
@@ -136,19 +137,27 @@ class CredentialManualCycleTests(CredentialTestCase):
         self.assertFalse(ApplicationAudit.objects.filter(event=AuditEvent.CREDENTIAL_REPUBLISHED).exists())
 
 
-    def test_start_cycle_api_returns_the_new_cycle_and_respects_organization(self):
-        self.subscription()
+    def test_start_cycle_api_returns_the_new_cycle_and_respects_organization(self) -> None:
         view = ApplicationCredentialViewSet.as_view({'post': 'start_cycle'})
         response = view(self.request('post', '/'), pk=self.credential.id)
-        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(response.data['credential']['id'], str(self.credential.id))
-        self.assertEqual(cycle_detail(self.credential, response.data['cycle_id'])['kind'], 'subscription_refresh')
+        rotation = CredentialRotationRecord.objects.get(credential=self.credential)
+        self.assertEqual(response.data['cycle_id'], str(rotation.id))
+        self.assertEqual(cycle_detail(self.credential, response.data['cycle_id'])['kind'], 'rotation')
         ApplicationCredential.objects.filter(pk=self.credential.id).update(org_id=str(uuid4()))
         response = view(self.request('post', '/'), pk=self.credential.id)
         self.assertEqual(response.status_code, 404)
 
-    def test_start_cycle_requires_policy_change_permission(self):
+    def test_start_cycle_api_does_not_republish_legacy_subscriptions(self) -> None:
         self.subscription()
+        view = ApplicationCredentialViewSet.as_view({'post': 'start_cycle'})
+        with transaction.atomic():
+            response = view(self.request('post', '/'), pk=self.credential.id)
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(ApplicationAudit.objects.filter(event=AuditEvent.CREDENTIAL_REPUBLISHED).exists())
+
+    def test_start_cycle_requires_policy_change_permission(self) -> None:
         view = ApplicationCredentialViewSet.as_view({'post': 'start_cycle'})
         with patch.object(type(self.admin), 'has_perm', return_value=False):
             with transaction.atomic():

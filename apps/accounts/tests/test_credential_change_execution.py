@@ -159,6 +159,30 @@ class CredentialChangeExecutionTests(CredentialTestCase):
         self.assertEqual(self.credential.status, 'ready_for_change')
         self.assertFalse(AutomationExecution.objects.exists())
 
+    def test_application_failure_keeps_review_guidance_when_other_clients_are_offline(self) -> None:
+        from accounts.credential_rotation.participants import enroll_client
+        from accounts.models import CredentialClientInstance, CredentialClientStatus
+
+        self.assertEqual(self.save_task().status_code, 201)
+        for instance_id in ('offline', 'review'):
+            client = CredentialClientInstance.objects.create(
+                application=self.application, instance_id=instance_id, type='sdk',
+            )
+            enroll_client(client)
+            if instance_id == 'review':
+                state = CredentialClientStatus.objects.get(client=client)
+                state.application_failure = {'revision': state.required_revision, 'review_required': True}
+                state.save(update_fields=['application_failure'])
+
+        with translation.override('en'), self.assertRaises(JMSException) as error:
+            execute(self.rotation.id)
+        self.assertEqual(error.exception.get_codes(), 'credential_rotation_clients_not_ready')
+        self.assertEqual(
+            error.exception.detail,
+            'Review application failures and wait for participating instances before changing secrets.',
+        )
+        self.assertFalse(AutomationExecution.objects.exists())
+
     def test_finished_rotation_task_is_not_a_normal_task(self):
         self.assertEqual(self.save_task().status_code, 201)
         self.rotation.refresh_from_db()
