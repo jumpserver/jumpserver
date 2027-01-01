@@ -181,7 +181,13 @@ class DashboardRedisCacheTests(TransactionTestCase):
         self.assertEqual(self.redis.get(self.marker), b'keep-me')
 
     def test_session_end_during_rebuild_returns_200_and_sets_ttl(self) -> None:
+        previous_atomic = connections['default'].settings_dict['ATOMIC_REQUESTS']
         connections['default'].settings_dict['ATOMIC_REQUESTS'] = False
+        self.addCleanup(
+            connections['default'].settings_dict.__setitem__,
+            'ATOMIC_REQUESTS',
+            previous_atomic,
+        )
         admin = User.objects.create_superuser(
             username='redis-race-admin',
             email='redis-race-admin@example.test',
@@ -285,6 +291,174 @@ class DashboardRedisCacheTests(TransactionTestCase):
         next_response = client.get('/api/v1/index/', {'total_count_online_sessions': '1'})
         self.assertEqual(next_response.status_code, 200, next_response.content)
         self.assertEqual(next_response.json().get('total_count_online_sessions'), 0)
+        self.assertEqual(self.redis.get(self.marker), b'keep-me')
+
+    def _index_members(self, org) -> list[str]:
+        cache_obj = OrgResourceStatisticsCache(org)
+        members = cache_obj._read_index()
+        return members
+
+    def test_concurrent_timezone_rebuilds_keep_both_index_keys(self) -> None:
+        previous_atomic = connections['default'].settings_dict['ATOMIC_REQUESTS']
+        connections['default'].settings_dict['ATOMIC_REQUESTS'] = False
+        self.addCleanup(
+            connections['default'].settings_dict.__setitem__,
+            'ATOMIC_REQUESTS',
+            previous_atomic,
+        )
+        admin = User.objects.create_superuser(
+            username='redis-index-admin',
+            email='redis-index-admin@example.test',
+        )
+        session = Session.objects.create(
+            org_id=self.org.id,
+            user='Index User(index-user)',
+            user_id='index-user',
+            asset='index-asset',
+            asset_id='index-asset',
+            account='root',
+            account_id='index-account',
+            date_start=self.now,
+        )
+        OrgResourceStatisticsCache(self.org).expire()
+        OrgResourceStatisticsCache(self.root).expire()
+        self.redis.delete(OrgResourceStatisticsCache(self.org)._keys_index())
+        self.redis.delete(OrgResourceStatisticsCache(self.root)._keys_index())
+
+        la_paused = threading.Event()
+        shanghai_done = threading.Event()
+        paused = {'done': False}
+        original_save = OrgResourceStatisticsCache.save_data_to_db
+
+        def hooked_save(self, data: dict) -> None:
+            tz = timezone.get_current_timezone()
+            tzname = getattr(tz, 'key', None) or getattr(tz, 'zone', None) or str(tz)
+            if 'Los_Angeles' in str(tzname) and not paused['done']:
+                paused['done'] = True
+                la_paused.set()
+                shanghai_done.wait(timeout=30)
+            original_save(self, data)
+
+        def client_for(tzname: str) -> APIClient:
+            client = APIClient()
+            client.force_authenticate(admin)
+            client.credentials(
+                HTTP_X_JMS_ORG=str(self.org.id),
+                HTTP_X_TZ=tzname,
+            )
+            return client
+
+        results: dict[str, int] = {}
+        errors: list[BaseException] = []
+
+        def run_request(tzname: str) -> None:
+            try:
+                close_old_connections()
+                with patch('django.utils.timezone.now', return_value=self.now):
+                    response = client_for(tzname).get(
+                        '/api/v1/index/', {'total_count_online_sessions': '1'}
+                    )
+                results[tzname] = response.status_code
+                self.assertEqual(response.status_code, 200, response.content)
+                self.assertEqual(response.json().get('total_count_online_sessions'), 1)
+            except BaseException as exc:  # noqa: BLE001
+                errors.append(exc)
+            finally:
+                close_old_connections()
+
+        with patch.object(OrgResourceStatisticsCache, 'save_data_to_db', hooked_save):
+            try:
+                la_thread = threading.Thread(
+                    target=run_request, args=('America/Los_Angeles',)
+                )
+                la_thread.start()
+                self.assertTrue(la_paused.wait(timeout=30))
+                shanghai_thread = threading.Thread(
+                    target=run_request, args=('Asia/Shanghai',)
+                )
+                shanghai_thread.start()
+                shanghai_thread.join(timeout=30)
+                shanghai_done.set()
+                la_thread.join(timeout=30)
+            finally:
+                shanghai_done.set()
+
+        self.assertEqual(errors, [])
+        self.assertEqual(results.get('America/Los_Angeles'), 200)
+        self.assertEqual(results.get('Asia/Shanghai'), 200)
+
+        with timezone.override(ZoneInfo('America/Los_Angeles')), patch(
+            'django.utils.timezone.now', return_value=self.now
+        ):
+            la_key = OrgResourceStatisticsCache(self.org).key
+        with timezone.override(ZoneInfo('Asia/Shanghai')), patch(
+            'django.utils.timezone.now', return_value=self.now
+        ):
+            sh_key = OrgResourceStatisticsCache(self.org).key
+        members = self._index_members(self.org)
+        self.assertTrue(self.redis.exists(la_key))
+        self.assertTrue(self.redis.exists(sh_key))
+        self.assertIn(la_key, members)
+        self.assertIn(sh_key, members)
+
+        with timezone.override(ZoneInfo('America/Los_Angeles')):
+            session.is_finished = True
+            session.date_end = self.now
+            session.save()
+
+        with patch('django.utils.timezone.now', return_value=self.now):
+            la_after = client_for('America/Los_Angeles').get(
+                '/api/v1/index/', {'total_count_online_sessions': '1'}
+            )
+            sh_after = client_for('Asia/Shanghai').get(
+                '/api/v1/index/', {'total_count_online_sessions': '1'}
+            )
+        self.assertEqual(la_after.status_code, 200, la_after.content)
+        self.assertEqual(sh_after.status_code, 200, sh_after.content)
+        self.assertEqual(la_after.json().get('total_count_online_sessions'), 0)
+        self.assertEqual(sh_after.json().get('total_count_online_sessions'), 0)
+        self.assertEqual(self.redis.get(self.marker), b'keep-me')
+
+    def test_expired_index_members_do_not_accumulate(self) -> None:
+        OrgResourceStatisticsCache(self.org).expire()
+        OrgResourceStatisticsCache(self.root).expire()
+        self.redis.delete(OrgResourceStatisticsCache(self.org)._keys_index())
+        self.redis.delete(OrgResourceStatisticsCache(self.root)._keys_index())
+
+        written: list[str] = []
+        for day in range(5):
+            when = self.now - timedelta(days=day)
+            written.append(self._write_stats(when, 'Asia/Shanghai', self.org))
+            written.append(self._write_stats(when, 'Asia/Shanghai', self.root))
+
+        live_keys = written[:4]
+        for key in written[4:]:
+            self.redis.delete(key)
+
+        session = Session(
+            org_id=self.org.id,
+            user='Index Expire(index-expire)',
+            user_id='index-expire',
+            asset='index-expire-asset',
+            asset_id='index-expire-asset',
+            account='root',
+            account_id='index-expire-account',
+            date_start=self.now,
+        )
+        counts = _count_commands(self.redis, session.save)
+        self.assertEqual(counts['SCAN'], 0)
+        self.assertEqual(counts['FLUSHDB'], 0)
+        # Two live hashes per organization, plus the current and legacy keys.
+        self.assertLessEqual(counts['HDEL'], 8)
+
+        org_members = self._index_members(self.org)
+        root_members = self._index_members(self.root)
+        self.assertEqual(sorted(org_members), sorted(key for key in live_keys if str(self.org.id) in key))
+        self.assertEqual(sorted(root_members), sorted(key for key in live_keys if str(self.root.id) in key))
+        for key in written[4:]:
+            self.assertNotIn(key, org_members)
+            self.assertNotIn(key, root_members)
+        self.assertGreater(_as_int(self.redis.ttl(OrgResourceStatisticsCache(self.org)._keys_index())), 0)
         self.assertEqual(self.redis.get(self.marker), b'keep-me')
 
 

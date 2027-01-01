@@ -1,3 +1,5 @@
+import time
+
 from django.db.transaction import on_commit
 from redis.exceptions import ResponseError
 
@@ -80,7 +82,7 @@ class OrgResourceStatisticsCache(OrgRelatedCache):
         return f'{self.key_prefix}.org_{self.org.id}.version'
 
     def _keys_index(self) -> str:
-        return f'{self.key_prefix}.org_{self.org.id}.keyindex'
+        return f'{self.key_prefix}.org_{self.org.id}.keyset'
 
     def _current_version(self) -> int:
         value = self.redis.get(self._version_key())
@@ -92,19 +94,31 @@ class OrgResourceStatisticsCache(OrgRelatedCache):
             return int(value)
         return 0
 
+    def _decode_index_member(self, value: bytes | str) -> str:
+        if isinstance(value, bytes):
+            return value.decode()
+        return value
+
+    def _prune_index(self) -> None:
+        self.redis.zremrangebyscore(self._keys_index(), '-inf', time.time())
+
     def _read_index(self) -> list[str]:
         try:
-            raw = self.redis.get(self._keys_index())
+            self._prune_index()
+            members = self.redis.zrange(self._keys_index(), 0, -1)
         except ResponseError:
             self.redis.delete(self._keys_index())
             return []
-        if raw is None:
+        if not isinstance(members, list):
             return []
-        if isinstance(raw, bytes):
-            raw = raw.decode()
-        if not isinstance(raw, str) or not raw:
-            return []
-        return [part for part in raw.split('\n') if part]
+        live = []
+        for raw in members:
+            key = self._decode_index_member(raw)
+            if self.redis.exists(key):
+                live.append(key)
+            else:
+                self.redis.zrem(self._keys_index(), key)
+        return live
 
     def _known_keys(self) -> list[str]:
         keys = self._read_index()
@@ -151,15 +165,16 @@ class OrgResourceStatisticsCache(OrgRelatedCache):
             self._store_local_data(data)
             return
 
-        indexed_keys = self._read_index()
-        if key not in indexed_keys:
-            indexed_keys.append(key)
+        expire_at = time.time() + DATE_CACHE_TTL
         pipe = self.redis.pipeline(transaction=True)
         pipe.hset(key, mapping=data)
         pipe.expire(key, DATE_CACHE_TTL)
-        # Record the key in the same transaction as the write so a concurrent
-        # field invalidation can find this hash without scanning Redis.
-        pipe.set(self._keys_index(), '\n'.join(indexed_keys), ex=DATE_CACHE_TTL)
+        # ZADD is atomic, so concurrent timezone rebuilds cannot drop each
+        # other's keys. Scores are hash expiry times so stale names can be
+        # removed without scanning Redis.
+        pipe.zadd(self._keys_index(), {key: expire_at})
+        pipe.zremrangebyscore(self._keys_index(), '-inf', time.time())
+        pipe.expire(self._keys_index(), DATE_CACHE_TTL)
         pipe.execute()
         loaded = self.load_data_from_db()
         if not loaded:
@@ -179,7 +194,8 @@ class OrgResourceStatisticsCache(OrgRelatedCache):
             # Session and other partial invalidations drop only the named
             # fields from known hashes. Unrelated totals stay cached.
             for key in self._known_keys():
-                self.redis.hdel(key, *fields)
+                if self.redis.exists(key):
+                    self.redis.hdel(key, *fields)
 
         on_commit(func)
 
