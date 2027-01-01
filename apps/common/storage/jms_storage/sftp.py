@@ -76,7 +76,7 @@ class SFTPStorage(ObjectStorage):
             self.confirm_connected()
             mode = os.stat(local_file).st_mode
             remote_dir = os.path.dirname(remote_file)
-            if not self.exists(remote_dir):
+            if not self.check_dir_exist(remote_dir):
                 self.sftp.mkdir(remote_dir)
             self.sftp.put(local_file, remote_file)
             self.sftp.chmod(remote_file, mode)
@@ -84,17 +84,20 @@ class SFTPStorage(ObjectStorage):
         except Exception as e:
             return False, e
 
-    def download(self, src, target):
-        remote_file = src
+    def download(self, src: str, target: str) -> tuple[bool, Exception | None]:
+        remote_file = os.path.join(self.sftp_root_path, src)
         local_file = target
         self.confirm_connected()
         try:
             local_dir = os.path.dirname(local_file)
             if not os.path.exists(local_dir):
                 os.makedirs(local_dir)
+            if self.sftp is None:
+                raise OSError('SFTP storage unavailable')
             mode = self.sftp.stat(remote_file).st_mode
             self.sftp.get(remote_file, local_file)
-            os.chmod(local_file, mode)
+            if mode is not None:
+                os.chmod(local_file, mode)
             return True, None
         except Exception as e:
             return False, e
@@ -102,7 +105,7 @@ class SFTPStorage(ObjectStorage):
     def delete(self, path):
         path = os.path.join(self.sftp_root_path, path)
         self.confirm_connected()
-        if not self.exists(path):
+        if not self.check_dir_exist(path):
             raise FileNotFoundError('File not exist error(%s)' % path)
         try:
             self.sftp.remove(path)
@@ -121,18 +124,26 @@ class SFTPStorage(ObjectStorage):
     def mkdir(self, dirs):
         self.confirm_connected()
         try:
-            if not self.exists(dirs):
+            if not self.check_dir_exist(dirs):
                 self.sftp.mkdir(dirs)
             return True, None
         except Exception as e:
             return False, e
 
-    def exists(self, target):
+    def exists_strict(self, path: str) -> bool:
         self.confirm_connected()
+        if self.sftp is None:
+            raise OSError('SFTP storage unavailable')
         try:
-            self.sftp.stat(target)
+            self.sftp.stat(os.path.join(self.sftp_root_path, path))
             return True
-        except:
+        except FileNotFoundError:
+            return False
+
+    def exists(self, target: str) -> bool:
+        try:
+            return self.exists_strict(target)
+        except Exception:
             return False
 
     def close(self):

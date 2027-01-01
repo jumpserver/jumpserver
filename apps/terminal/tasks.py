@@ -2,8 +2,11 @@
 #
 
 import datetime
+import os
+import tempfile
 from collections.abc import Callable, Iterable
 from itertools import chain
+from pathlib import Path
 from uuid import UUID
 
 from celery import Task as CeleryTask, shared_task, signals
@@ -15,7 +18,7 @@ from django.utils import timezone
 from django.utils.text import format_lazy
 from django.utils.translation import gettext, gettext_lazy as _
 
-from common.storage.replay import ReplayStorageHandler
+from common.storage.replay import ReplayStorageHandler, SessionPartReplayStorageHandler
 from notifications.webhooks import triggers
 from ops.celery.decorator import (
     register_as_period_task, after_app_ready_start, cancellable_task)
@@ -29,6 +32,7 @@ from .models import (
     AppProviderDeployment, ReplayStorage, CommandStorage
 )
 from .notifications import StorageConnectivityMessage
+from .utils.replay_signature import matches_replay_manifest
 
 CACHE_REFRESH_INTERVAL = 10
 ORPHAN_SESSION_BATCH_SIZE = 500
@@ -147,25 +151,148 @@ def upload_session_replay_to_external_storage(session_id):
     return
 
 
+def _upload_replay_file(path: str, remote: str) -> None:
+    ok, err = server_replay_storage.upload(path, remote)
+    if not ok:
+        raise OSError(f'Cannot upload replay file {remote}: {err}')
+
+
+def _manifest_was_published(snapshot: Path, remote: str) -> bool:
+    # A timeout can mean that only the response was lost. Never roll back
+    # a signature when the new manifest is already visible or cannot be read.
+    if not server_replay_storage.exists_strict(remote):
+        return False
+    current = str(snapshot.parent / 'current.json')
+    ok, err = server_replay_storage.download(remote, current)
+    if not ok:
+        raise OSError(f'Cannot check published replay manifest {remote}: {err}')
+    content, _ = SessionPartReplayStorageHandler.read_manifest(current)
+    return content == snapshot.read_bytes()
+
+
+def _publish_signed_pair(snapshot: Path, remote: str) -> None:
+    # Object stores replace one object at a time. Preserve the old signature
+    # before writing either object, and don't treat a failed probe as absence.
+    previous = str(snapshot.parent / 'previous.sig')
+    remote_sig = remote + '.sig'
+    replacing = server_replay_storage.exists_strict(remote_sig)
+    if replacing:
+        ok, err = server_replay_storage.download(remote_sig, previous)
+        if not ok:
+            raise OSError(f'Cannot preserve replay signature {remote_sig}: {err}')
+        SessionPartReplayStorageHandler.read_signature_file(previous)
+    signature_uploaded = False
+    try:
+        _upload_replay_file(str(snapshot.with_suffix('.sig')), remote_sig)
+        signature_uploaded = True
+        _upload_replay_file(str(snapshot), remote + '.json')
+    except Exception:
+        if signature_uploaded and _manifest_was_published(snapshot, remote + '.json'):
+            return
+        if replacing:
+            _upload_replay_file(previous, remote_sig)
+        elif signature_uploaded:
+            ok, err = server_replay_storage.delete(remote_sig)
+            if not ok:
+                raise OSError(f'Cannot remove unpublished replay signature {remote_sig}: {err}')
+        raise
+
+
+def _publish_replay_metadata(local: str, remote: str, raw: bytes, sig: bytes | None) -> None:
+    # Downloads may refill the playback cache at any time. Publish exactly
+    # the bytes checked under the session lock, including for old queued tasks.
+    cache = os.path.join(Session.upload_to, remote)
+    suffixes = ('.json', '.sig') if sig is not None else ('.json',)
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(default_storage.path(local))) as directory:
+        snapshot = Path(directory, 'manifest.json')
+        snapshot.write_bytes(raw)
+        if sig is not None:
+            snapshot.with_suffix('.sig').write_bytes(sig)
+        try:
+            if sig is None:
+                _upload_replay_file(str(snapshot), remote + '.json')
+            else:
+                _publish_signed_pair(snapshot, remote)
+        except Exception as exc:
+            # Keep first-time uploads playable during an outage. Never move
+            # the only retry copy or overwrite a previously cached recording.
+            if local != cache and not default_storage.exists(cache + '.json'):
+                for suffix in reversed(suffixes):
+                    os.replace(snapshot.with_suffix(suffix), default_storage.path(cache + suffix))
+            raise OSError('Recording metadata transfer failed') from exc
+
+    # Invalidate the playback cache before releasing the staged upload.
+    for suffix in suffixes:
+        default_storage.delete(cache + suffix)
+    if local != cache:
+        for suffix in suffixes:
+            default_storage.delete(local + suffix)
+
+
+def _signed_replay_exists(local: str, remote: str) -> bool:
+    # An older component can finish after a signed upload, even on an empty
+    # playback cache. A failed lookup must never authorize a legacy write.
+    if default_storage.exists(local + '.sig') or default_storage.exists(os.path.join(Session.upload_to, remote + '.sig')):
+        return True
+    try:
+        return server_replay_storage.exists_strict(remote + '.sig')
+    except Exception as exc:
+        raise OSError('Cannot check existing replay signature') from exc
+
+
+def _offload_replay_metadata(session_id: str, local_path: str, remote_path: str) -> None:
+    local = os.path.splitext(local_path)[0]
+    remote = os.path.splitext(remote_path)[0]
+    manifest = local + '.json'
+    signature = local + '.sig'
+    sig = None
+    try:
+        raw, data = SessionPartReplayStorageHandler.read_manifest(default_storage.path(manifest))
+        if 'signature_version' in data:
+            sig = SessionPartReplayStorageHandler.read_signature_file(default_storage.path(signature))
+            if data.get('id') != session_id or not matches_replay_manifest(session_id, raw, sig):
+                logger.warning('Waiting for matching recording metadata for session %s', session_id)
+                return
+    except FileNotFoundError:
+        return  # Waiting for the other file, or the pair was already transferred.
+    except (ValueError, RecursionError):
+        logger.exception('Cannot prepare recording metadata for session %s', session_id)
+        return
+    if sig is None and _signed_replay_exists(local, remote):
+        logger.warning('Refusing unsigned replacement of signed recording for session %s', session_id)
+        return
+    try:
+        _publish_replay_metadata(local, remote, raw, sig)
+    finally:
+        # Invalidate in-flight downloads before releasing the publication lock,
+        # even if a failed transfer installed a local playback copy.
+        Session.invalidate_replay_metadata(session_id)
+
+
 @shared_task(
     verbose_name=_('Upload session replay part file to external storage'),
     description=_(
         """If SERVER_REPLAY_STORAGE is configured in the config.txt, session commands and 
         recordings will be uploaded to external storage"""
     ))
-def upload_session_replay_file_to_external_storage(session_id, local_path, remote_path):
-    abs_path = default_storage.path(local_path)
-    ok, err = server_replay_storage.upload(abs_path, remote_path)
-    if not ok:
-        logger.error(f'Session replay file {local_path} upload to external error: {err}')
+def upload_session_replay_file_to_external_storage(session_id: str, local_path: str, remote_path: str) -> None:
+    if Session.is_replay_metadata(session_id, remote_path):
+        # Both files enqueue a task. Serialize only the metadata, never the media parts.
+        try:
+            with Session.replay_metadata_lock(session_id):
+                _offload_replay_metadata(session_id, local_path, remote_path)
+        except BlockingIOError as exc:
+            raise upload_session_replay_file_to_external_storage.retry(exc=exc, countdown=5, max_retries=3)
+        except OSError as exc:
+            raise upload_session_replay_file_to_external_storage.retry(
+                args=(session_id, local_path, remote_path), exc=exc, countdown=30, max_retries=3,
+            )
         return
-
     try:
+        _upload_replay_file(default_storage.path(local_path), remote_path)
         default_storage.delete(local_path)
-    except:
-        pass
-    return
-
+    except Exception:
+        logger.exception('Retaining local replay after transfer failure: %s', local_path)
 
 
 @shared_task(

@@ -16,6 +16,10 @@ class PublicSettingSerializer(serializers.Serializer):
 
 
 class PrivateSettingSerializer(PublicSettingSerializer):
+    REPLAY_SIGNING_KEY = serializers.DictField(child=serializers.CharField(), allow_null=True, read_only=True)
+    REPLAY_SIGNING_CERTIFICATES = serializers.ListField(
+        child=serializers.DictField(child=serializers.CharField(allow_null=True)), read_only=True,
+    )
     MCP_ENABLED = serializers.BooleanField()
     MCP_PUBLIC_URL = serializers.CharField(allow_blank=True)
     MCP_DCR_ENABLED = serializers.BooleanField()

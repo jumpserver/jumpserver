@@ -40,6 +40,16 @@ class OBSStorage(ObjectStorage):
         except Exception as e:
             return False, e
 
+    def exists_strict(self, path: str) -> bool:
+        if self.obsClient is None:
+            raise OSError('OBS storage unavailable')
+        response = self.obsClient.getObjectMetadata(self.bucket, path)
+        if response.status == 404:
+            return False
+        if response.status >= 300:
+            raise OSError(f'OBS metadata lookup failed: {response.status}')
+        return True
+
     def exists(self, path):
         resp = self.obsClient.getObjectMetadata(self.bucket, path)
         if resp.status < 300:

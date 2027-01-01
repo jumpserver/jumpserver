@@ -114,6 +114,22 @@ class FTPStorage(ObjectStorage):
         finally:
             self.client.cwd(pwd)
 
+    def exists_strict(self, path: str) -> bool:
+        self.confirm_connected()
+        return self._listed(os.path.normpath(path))
+
+    def _listed(self, path: str) -> bool:
+        directory, name = os.path.split(path)
+        try:
+            entries = self.client.nlst(directory or '.')
+        except error_perm as exc:
+            # 550 also means permission denied. Only a readable ancestor can
+            # confirm a missing directory before a session's first upload.
+            if str(exc).startswith('550') and directory and directory != path and not self._listed(directory):
+                return False
+            raise
+        return any(os.path.basename(item.rstrip('/')) == name for item in entries)
+
     def exists(self, target):
         self.confirm_connected()
         try:

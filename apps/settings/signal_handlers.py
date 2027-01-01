@@ -33,8 +33,8 @@ setting_pub_sub = SettingSubPub()
 
 @receiver(post_save, sender=Setting)
 @on_transaction_commit
-def refresh_settings_on_changed(sender, instance=None, **kwargs):
-    if not instance:
+def refresh_settings_on_changed(sender: type[Setting], instance: Setting | None = None, **kwargs: object) -> None:
+    if not instance or instance.name == Setting.REPLAY_AUTHORITY:
         return
     from authentication.services.client_login_session import CLIENT_LOGIN_POLICY_CACHE_KEY, POLICY_FIELDS
     if instance.name in POLICY_FIELDS:

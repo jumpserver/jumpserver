@@ -35,9 +35,12 @@ class AzureStorage(ObjectStorage):
         else:
             self.client = None
 
-    def upload(self, src, target):
+    def upload(self, src: str, target: str) -> tuple[bool, Exception | None]:
         try:
-            self.client.upload_blob(target, src)
+            if self.client is None:
+                raise OSError('Azure storage unavailable')
+            with open(src, 'rb') as source:
+                self.client.upload_blob(target, source, overwrite=True)
             return True, None
         except Exception as e:
             return False, e
@@ -59,9 +62,10 @@ class AzureStorage(ObjectStorage):
         except Exception as e:
             return False, e
 
-    def exists(self, path):
-        resp = self.client.list_blobs(name_starts_with=path)
-        return len(list(resp)) != 0
+    def exists(self, path: str) -> bool:
+        if self.client is None:
+            raise OSError('Azure storage unavailable')
+        return self.client.get_blob_client(path).exists()
 
     def list_buckets(self):
         return list(self.service_client.list_containers())

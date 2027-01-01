@@ -34,10 +34,15 @@ class OSSStorage(ObjectStorage):
         except Exception as e:
             return False, e
 
-    def exists(self, path):
+    def exists_strict(self, path: str) -> bool:
+        if self.client is None:
+            raise OSError('OSS storage unavailable')
+        return self.client.object_exists(path)
+
+    def exists(self, path: str) -> bool:
         try:
-            return self.client.object_exists(path)
-        except Exception as e:
+            return self.exists_strict(path)
+        except Exception:
             return False
 
     def delete(self, path):

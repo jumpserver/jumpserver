@@ -7,6 +7,7 @@ import socket
 import boto3
 from boto3.s3.transfer import TransferConfig
 from botocore.config import Config
+from botocore.exceptions import ClientError
 from botocore.exceptions import ConnectionError as BotoConnectionError
 from django.conf import settings
 from django.core.cache import cache
@@ -78,17 +79,26 @@ class S3Storage(ObjectStorage):
         except Exception as e:
             return False, e
 
-    def exists(self, path):
-        if not self.is_available():
+    def exists(self, path: str) -> bool:
+        try:
+            return self.exists_strict(path)
+        except Exception:
             return False
+
+    def exists_strict(self, path: str) -> bool:
+        if not self.is_available():
+            raise OSError('Replay storage unavailable')
         try:
             self.client.head_object(Bucket=self.bucket, Key=path)
             return True
         except BotoConnectionError as e:
             self._mark_unavailable(e)
-            return False
-        except Exception as e:
-            return False
+            raise
+        except ClientError as e:
+            code = e.response.get('Error', {}).get('Code')
+            if str(code) in ('404', 'NoSuchKey', 'NotFound'):
+                return False
+            raise
 
     def download(self, src: str, target: str | os.PathLike[str]) -> tuple[bool, Exception | str | None]:
         if not self.is_available():

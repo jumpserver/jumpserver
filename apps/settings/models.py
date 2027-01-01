@@ -14,6 +14,7 @@ from rest_framework.utils.encoders import JSONEncoder
 
 from common.db.utils import Encryptor
 from common.utils import get_logger
+from .const import REPLAY_AUTHORITY_NAME
 from .signals import setting_changed
 
 
@@ -36,6 +37,8 @@ class SettingManager(models.Manager):
 
 
 class Setting(models.Model):
+    REPLAY_AUTHORITY = REPLAY_AUTHORITY_NAME
+
     name = models.CharField(max_length=128, unique=True, verbose_name=_("Name"))
     value = models.TextField(verbose_name=_("Value"), null=True, blank=True)
     category = models.CharField(max_length=128, default="default", verbose_name=_('Category'))
@@ -93,7 +96,10 @@ class Setting(models.Model):
         item.refresh_setting()
         setting_changed.send(sender=cls, name=name, item=item)
 
-    def refresh_setting(self):
+    def refresh_setting(self) -> None:
+        # The private replay authority is used only by Core's signing service.
+        if self.name == self.REPLAY_AUTHORITY:
+            return
         # This limit is configured in config.yml; an old UI setting must not override it.
         if self.name == 'APPLICATION_ACCOUNT_SCOPE_LIMIT':
             return
