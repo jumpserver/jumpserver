@@ -6,7 +6,7 @@ from ipaddress import IPv6Address
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import connection
-from django.db.models import Exists, Model, OuterRef, Q, QuerySet, Value
+from django.db.models import Exists, OuterRef, Q, QuerySet, Value
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as drf_filters
 from rest_framework import filters
@@ -75,22 +75,13 @@ class ProtocolFilter(drf_filters.CharFilter):
     """Match the protocol and port shown together in asset and platform lists."""
 
     operators = ('icontains', 'icontains_any', 'exact', 'in')
+    protocol_pairs = True
     max_values = LookupFilterBackend.max_or_terms
     _native_label = 'ClickHouse Native'
     _http_label = 'ClickHouse HTTP'
 
     def __init__(self, *, exact: bool = False) -> None:
         super().__init__(method=self.match, lookup_expr='exact' if exact else 'icontains', label=_('Protocols'))
-
-    def get_positive_port_protocols(self, model: type[Model] | None) -> list[str]:
-        # Asset endpoints can use port 0 even for SSH. Only platform defaults
-        # require a positive port for all non-address-based builtins.
-        if model is not Platform:
-            return [ProtocolName.svnc, CLICKHOUSE_HTTP_PROTOCOL, self._http_label.casefold()]
-        return [
-            name for name, settings in ProtocolName.settings().items()
-            if not settings.get('port_from_addr')
-        ] + [CLICKHOUSE_HTTP_PROTOCOL, self._native_label.casefold(), self._http_label.casefold()]
 
     @staticmethod
     def platform_protocols() -> QuerySet[PlatformProtocol]:
@@ -152,26 +143,25 @@ class ProtocolFilter(drf_filters.CharFilter):
             for name, port in pairs
         ]
 
-    def _parse_endpoint(self, name: str, item: str, model: type[Model]) -> tuple[str, str]:
-        # A slash delimits an endpoint unambiguously. Colons in the name
-        # belong to the custom protocol, e.g. vendor:db/5432.
+    def _parse_endpoint(self, name: str, item: str) -> tuple[str, str]:
+        # Only a trailing numeric port is shorthand. A custom protocol such
+        # as vendor:db can be searched with or without an explicit /port.
         item = item.strip()
         if '/' not in item:
-            item = re.sub(r'[:：]\s*(\d+)$', r'/\1', item)
+            item = re.sub(r'[:：]\s*((?:[+-]\s*)?\d+)$', r'/\1', item)
         protocol, slash, port = item.partition('/')
         protocol, port = protocol.strip(), port.strip()
         exact = self.lookup_expr == 'exact'
-        if not (protocol or port) or (not slash and (':' in protocol or '：' in protocol)):
+        if not (protocol or port):
             raise ValidationError({name: _('Invalid value.')})
         if exact and (not protocol or (slash and not port)):
             raise ValidationError({name: _('Invalid value.')})
         if protocol.casefold() == self._http_label.casefold():
             protocol = CLICKHOUSE_HTTP_PROTOCOL
-        if port:
-            if not re.fullmatch(r'[0-9]{1,5}', port) or int(port) > 65535:
-                raise ValidationError({name: _('port out of range (0-65535)')})
-            if exact and int(port) == 0 and protocol.casefold() in self.get_positive_port_protocols(model):
-                raise ValidationError({name: _('Port must be between 1 and 65535.')})
+        # Searches must accept stored values, including custom protocols
+        # with port 0. Restrictions on builtin defaults belong to the writer.
+        if port and (not re.fullmatch(r'[0-9]{1,5}', port) or int(port) > 65535):
+            raise ValidationError({name: _('port out of range (0-65535)')})
         return protocol, port
 
     def match[T: (Asset, Platform)](self, queryset: QuerySet[T], name: str, value: str) -> QuerySet[T]:
@@ -182,7 +172,7 @@ class ProtocolFilter(drf_filters.CharFilter):
         platform = queryset.model is Platform
         matches = Q()
         for item in values:
-            protocol, port = self._parse_endpoint(name, item, queryset.model)
+            protocol, port = self._parse_endpoint(name, item)
             if self.lookup_expr == 'exact':
                 # A selected pair must match one displayed endpoint, including its full port.
                 if platform and protocol.casefold() == self._native_label.casefold():

@@ -535,8 +535,8 @@ class SimpleMetadataWithFilters(SimpleMetadata):
                 field_info["lookup"] = filter_field.lookup_expr
                 if max_values := getattr(filter_field, "max_values", None):
                     field_info["max_values"] = max_values
-                if get_protocols := getattr(filter_field, "get_positive_port_protocols", None):
-                    field_info["positive_port_protocols"] = get_protocols(model)
+                if getattr(filter_field, "protocol_pairs", False):
+                    field_info["protocol_pairs"] = True
                 if (
                     describe_case and field_info["type"] == "string"
                     and isinstance(model_field, (models.CharField, models.TextField))
