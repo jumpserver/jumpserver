@@ -51,6 +51,9 @@ class OrgRelatedCache(Cache):
         on_commit(func)
 
 
+DATE_CACHE_TTL = 60 * 60 * 48
+
+
 class OrgResourceStatisticsCache(OrgRelatedCache):
     users_amount = IntegerField()
     assets_amount = IntegerField()
@@ -70,32 +73,39 @@ class OrgResourceStatisticsCache(OrgRelatedCache):
         super().__init__()
         self.org = org
 
+    def _version_key(self) -> str:
+        return f'{self.key_prefix}.org_{self.org.id}.version'
+
+    def _current_version(self) -> int:
+        value = self.redis.get(self._version_key())
+        if value is None:
+            return 0
+        if isinstance(value, bytes):
+            value = value.decode()
+        if isinstance(value, str):
+            return int(value)
+        return 0
+
     def get_key_suffix(self) -> str:
         today_start = int(local_zero_hour().timestamp())
         week_start = int(local_monday().timestamp())
-        return f'org_{self.org.id}:{today_start}:{week_start}'
+        return f'org_{self.org.id}:v{self._current_version()}:{today_start}:{week_start}'
 
-    def _org_cache_keys(self) -> list[str]:
-        pattern = f'{self.key_prefix}.org_{self.org.id}*'
-        keys = [
-            key.decode() if isinstance(key, bytes) else key
-            for key in self.redis.scan_iter(match=pattern)
-        ]
-        if self.key not in keys:
-            keys.append(self.key)
-        return keys
+    @property
+    def key(self) -> str:
+        return f'{self.key_prefix}.{self.get_key_suffix()}'
+
+    def save_data_to_db(self, data):
+        super().save_data_to_db(data)
+        self.redis.expire(self.key, DATE_CACHE_TTL)
 
     def expire(self, *fields):
         def func():
             self._data = None
-            keys = self._org_cache_keys()
-            if not keys:
-                return
-            if not fields:
-                self.redis.delete(*keys)
-                return
-            for key in keys:
-                self.redis.hdel(key, *fields)
+            # Bump the organization version so every timezone/date variant becomes
+            # unreachable without scanning Redis. TTL reclaims the old hashes.
+            self.redis.incr(self._version_key())
+            self.redis.delete(f'{self.key_prefix}.org_{self.org.id}')
 
         on_commit(func)
 
