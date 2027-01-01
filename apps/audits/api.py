@@ -389,6 +389,11 @@ class OperateLogViewSet(ReportExportMixin, OrgReadonlyModelViewSet):
     search_fields = ['resource', 'user']
     ordering = ['-datetime']
 
+    @property
+    def uses_database_filters(self) -> bool:
+        # The store may fall back to SQL per request. OPTIONS must not probe it.
+        return not settings.OPERATE_LOG_ELASTICSEARCH_CONFIG
+
     @lazyproperty
     def is_action_detail(self):
         return self.detail and self.request.query_params.get('type') == 'action_detail'

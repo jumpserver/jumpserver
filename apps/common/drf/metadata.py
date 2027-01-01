@@ -457,6 +457,11 @@ class SimpleMetadataWithFilters(SimpleMetadata):
             return filters_metadata
         model = cls.get_filterset_model(view)
         text_filters: dict[str, TextFilter] = {}
+        # GET also builds this metadata to validate OR branches. It needs no display hints.
+        describe_case = (
+            getattr(getattr(view, "request", None), "method", None) == "OPTIONS"
+            and getattr(view, "uses_database_filters", True)
+        )
 
         for field_name in dict.fromkeys(field_names):
             filter_field = base_filters.get(field_name)
@@ -526,8 +531,10 @@ class SimpleMetadataWithFilters(SimpleMetadata):
                 ]
             if filter_field is not None:
                 field_info["lookup"] = filter_field.lookup_expr
+                if max_values := getattr(filter_field, "max_values", None):
+                    field_info["max_values"] = max_values
                 if (
-                    field_info["type"] == "string"
+                    describe_case and field_info["type"] == "string"
                     and isinstance(model_field, (models.CharField, models.TextField))
                     and isinstance(filter_field, drf_filters.CharFilter)
                     and not filter_field.method
@@ -567,9 +574,8 @@ class SimpleMetadataWithFilters(SimpleMetadata):
                     ],
                 }
         add_suggestions(view, model, filters_metadata)
-        # OR validation uses the same metadata on GET. It needs no display hints.
-        if getattr(getattr(view, "request", None), "method", None) == "OPTIONS":
-            add_case_sensitivity(filters_metadata, text_filters)
+        if text_filters:
+            add_case_sensitivity(filters_metadata, text_filters, base_filters.keys())
         return filters_metadata
 
     @classmethod

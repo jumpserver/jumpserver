@@ -1,5 +1,5 @@
 """Describe list comparisons without changing their SQL or exposing schema names."""
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import NamedTuple
 
 from django.db import DatabaseError, connection, models
@@ -36,46 +36,55 @@ def _mysql_columns(filters: Mapping[str, TextFilter]) -> dict[tuple[str, str], b
         return {}
 
 
+def _comparisons(
+    item: TextFilter, columns: Mapping[tuple[str, str], bool],
+) -> dict[str, bool | None]:
+    field = item.field
+    postgres = connection.vendor == 'postgresql'
+    if postgres:
+        # Do not make assumptions about a custom PostgreSQL collation.
+        if field.db_parameters(connection).get('collation'):
+            return {}
+        sensitive = True
+    else:
+        sensitive = columns.get((field.model._meta.db_table, field.column))
+    # Django folds i-lookups on PostgreSQL. MySQL uses the column collation,
+    # except for explicit LOWER lookups on identity fields.
+    folded = False if postgres or isinstance(field, CaseSensitiveCharField) else sensitive
+    return {
+        'icontains': folded,
+        'icontains_any': folded,
+        'icontains_all': folded,
+        'startswith': True,  # Django uses LIKE BINARY on MySQL.
+        'istartswith': folded,
+        'iexact': folded,
+        'exact': sensitive,
+        # LookupFilterBackend uses UPPER on both sides for iexact lists.
+        'in': False if item.lookup == 'iexact' else sensitive,
+    }
+
+
 def add_case_sensitivity(
     metadata: Mapping[str, dict[str, object]], filters: Mapping[str, TextFilter],
+    declared: Collection[str],
 ) -> None:
     """Map only comparisons with known semantics. Absent is different from False."""
-    vendor = connection.vendor
-    if vendor not in ('postgresql', 'mysql'):
+    if connection.vendor not in ('postgresql', 'mysql'):
         return
-    columns = _mysql_columns(filters) if vendor == 'mysql' else {}
-    for name, (field, lookup, operators) in filters.items():
-        if vendor == 'postgresql':
-            # Standard PostgreSQL text comparisons use deterministic collations.
-            # Do not make assumptions about a custom column collation.
-            if field.db_parameters(connection).get('collation'):
-                continue
-            sensitive = True
-        else:
-            sensitive = columns.get((field.model._meta.db_table, field.column))
-        # Django folds i-lookups on PostgreSQL. On MySQL they use the column
-        # collation, except for the explicit LOWER lookups on identity fields.
-        i_lookup_sensitive = (
-            False if vendor == 'postgresql' or isinstance(field, CaseSensitiveCharField)
-            else sensitive
-        )
-        comparisons = {
-            'icontains': i_lookup_sensitive,
-            'icontains_any': i_lookup_sensitive,
-            'icontains_all': i_lookup_sensitive,
-            'startswith': True,  # Django uses LIKE BINARY on MySQL.
-            'istartswith': i_lookup_sensitive,
-            'iexact': i_lookup_sensitive,
-            'exact': sensitive,
-            # LookupFilterBackend uses UPPER on both sides for iexact lists.
-            'in': False if lookup == 'iexact' else sensitive,
-        }
+    columns = _mysql_columns(filters) if connection.vendor == 'mysql' else {}
+    comparisons = {name: _comparisons(item, columns) for name, item in filters.items()}
+    for name, item in filters.items():
         rules = {}
-        for operator in operators:
-            # A bare parameter or an explicitly declared lookup runs its
-            # own FilterSet comparison. Other operators use dynamic lookups.
-            declared = operator == 'exact' or name.endswith('__' + operator)
-            case_sensitive = comparisons.get(lookup if declared else operator)
+        for operator in item.operators:
+            # LookupFilterBackend skips dynamic lookups for declared parameters.
+            # A custom method or hidden override has no reliable SQL hint.
+            param = name if operator == 'exact' or name.endswith('__' + operator) else f'{name}__{operator}'
+            if param in declared:
+                if param not in filters:
+                    continue
+                case_sensitive = comparisons[param].get(filters[param].lookup)
+            else:
+                case_sensitive = comparisons[name].get(operator)
             if case_sensitive is not None:
                 rules[operator] = case_sensitive
         if rules:
