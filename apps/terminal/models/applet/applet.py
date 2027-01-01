@@ -194,6 +194,7 @@ class Applet(JMSBaseModel):
             moved_backup = False
             package_dest = None
             package_backup = None
+            package_staging = None
             package_created = False
             package_moved_backup = False
 
@@ -223,8 +224,8 @@ class Applet(JMSBaseModel):
                             package_parent, f'.{package.id}.{token}.old'
                         )
                         package_created = not os.path.lexists(package_dest)
-                        shutil.copytree(path, package_staging)
                         try:
+                            shutil.copytree(path, package_staging)
                             if os.path.lexists(package_dest):
                                 os.rename(package_dest, package_backup)
                                 package_moved_backup = True
@@ -243,6 +244,8 @@ class Applet(JMSBaseModel):
                 except Exception:
                     logger.exception('Failed to restore applet install files for %s', name)
                 shutil.rmtree(staging_path, ignore_errors=True)
+                if package_staging:
+                    shutil.rmtree(package_staging, ignore_errors=True)
                 raise
             if moved_backup:
                 shutil.rmtree(backup_path, ignore_errors=True)

@@ -121,7 +121,7 @@ def _startup_lock(
     timeout: int | None = None,
     *,
     required: bool = True,
-) -> Iterator[bool]:
+) -> Iterator[object]:
     import redis
     from common.utils.lock import AcquireFailed, DistributedLock
 
@@ -146,12 +146,34 @@ def _startup_lock(
     if not acquired:
         raise AcquireFailed(f"Timed out waiting for startup lock {name}")
     try:
-        yield True
+        yield lock
     finally:
         try:
             lock.release()
         except Exception:
             logging.warning("Failed to release startup lock %s", name, exc_info=True)
+
+
+def _startup_lock_held(lock: object) -> bool:
+    if not lock:
+        return False
+    locked_by_me = getattr(lock, 'locked_by_me', None)
+    if not callable(locked_by_me):
+        return False
+    try:
+        return bool(locked_by_me())
+    except Exception:
+        logging.warning("Failed to check startup lock ownership", exc_info=True)
+        return False
+
+
+def _ensure_startup_lock_held(lock: object) -> None:
+    if not lock:
+        return
+    if _startup_lock_held(lock):
+        return
+    logging.error("Startup lock lost; aborting remaining startup steps")
+    sys.exit(12)
 
 
 def _clear_response_cache() -> None:
@@ -189,12 +211,45 @@ def expire_caches(force: bool = False) -> bool:
         return False
 
 
+# Stable key so every Core node serializes migrate even if the Redis lock is lost.
+STARTUP_MIGRATE_DB_LOCK_KEY = 0x4A4D535F4D494752
+STARTUP_MIGRATE_DB_LOCK_NAME = 'core:startup:migrate'
+
+
+@contextmanager
+def _database_migrate_lock() -> Iterator[None]:
+    from django.db import connection
+
+    vendor = connection.vendor
+    if vendor == 'postgresql':
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT pg_advisory_lock(%s)', [STARTUP_MIGRATE_DB_LOCK_KEY])
+            try:
+                yield
+            finally:
+                cursor.execute('SELECT pg_advisory_unlock(%s)', [STARTUP_MIGRATE_DB_LOCK_KEY])
+        return
+    if vendor == 'mysql':
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT GET_LOCK(%s, %s)', [STARTUP_MIGRATE_DB_LOCK_NAME, 3600])
+            acquired = cursor.fetchone()
+            if not acquired or acquired[0] != 1:
+                raise RuntimeError('Timed out waiting for database migrate lock')
+            try:
+                yield
+            finally:
+                cursor.execute('SELECT RELEASE_LOCK(%s)', [STARTUP_MIGRATE_DB_LOCK_NAME])
+        return
+    yield
+
+
 def perform_db_migrate() -> None:
     logging.info("Check database structure change ...")
     logging.info("Migrate model change to database ...")
 
     try:
-        management.call_command('migrate')
+        with _database_migrate_lock():
+            management.call_command('migrate')
     except Exception as e:
         logging.error('Perform migrate failed')
         raise e
@@ -296,9 +351,11 @@ def init_oauth2_provider() -> None:
         logging.error("Initialize OAuth2 Provider err: {}".format(e))
 
 
-def _upgrade_db_unlocked() -> None:
+def _upgrade_db_unlocked(lock: object = None) -> None:
     collect_static()
+    _ensure_startup_lock_held(lock)
     perform_db_migrate()
+    _ensure_startup_lock_held(lock)
 
 
 def upgrade_db() -> None:
@@ -310,22 +367,25 @@ def upgrade_db() -> None:
             "%s enabled; upgrade_db may run without the distributed startup lock",
             SINGLE_NODE_UPGRADE_ENV,
         )
-    with _startup_lock(required=not allow_unlocked) as locked:
-        if not locked and not allow_unlocked:
+    with _startup_lock(required=not allow_unlocked) as lock:
+        if not lock and not allow_unlocked:
             logging.error("Startup lock unavailable; aborting upgrade_db")
             sys.exit(11)
-        _upgrade_db_unlocked()
+        _upgrade_db_unlocked(lock)
 
 
 def prepare() -> None:
     from django.core.cache import cache
 
     check_database_connection()
-    with _startup_lock(required=True):
-        _upgrade_db_unlocked()
+    with _startup_lock(required=True) as lock:
+        _upgrade_db_unlocked(lock)
         caches_cleaned = expire_caches()
+        _ensure_startup_lock_held(lock)
         install_builtin_applets()
+        _ensure_startup_lock_held(lock)
         init_oauth2_provider()
+        _ensure_startup_lock_held(lock)
         if caches_cleaned:
             try:
                 cache.set(

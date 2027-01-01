@@ -1,10 +1,12 @@
 import importlib.machinery
 import importlib.util
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
 import threading
+import time
 import types
 from contextlib import closing
 from pathlib import Path
@@ -152,7 +154,7 @@ class StartupBootstrapTests(SimpleTestCase):
             override_settings(VERSION='v9.9.8-test'),
             patch.object(self.jms, 'check_database_connection', side_effect=lambda: events.append('db')),
             patch.object(self.jms, 'check_redis_connection', return_value=True),
-            patch.object(self.jms, '_upgrade_db_unlocked', side_effect=lambda: events.append('upgrade')),
+            patch.object(self.jms, '_upgrade_db_unlocked', side_effect=lambda *args, **kwargs: events.append('upgrade')),
             patch.object(self.jms, 'install_builtin_applets', side_effect=lambda: events.append('applets')),
             patch.object(self.jms, 'init_oauth2_provider', side_effect=lambda: events.append('oauth2')),
             patch.object(self.jms, 'download_ip_db', side_effect=lambda: events.append('ipdb')),
@@ -313,7 +315,7 @@ class StartupBootstrapTests(SimpleTestCase):
             patch.object(self.jms, '_upgrade_db_unlocked') as upgrade,
         ):
             self.jms.upgrade_db()
-            upgrade.assert_called_once_with()
+            upgrade.assert_called_once()
 
     def test_expire_caches_skip_does_not_renew_wave_ttl(self) -> None:
         version_key = self.jms.LAST_PREPARED_VERSION_CACHE_KEY
@@ -658,3 +660,182 @@ class AppletConcurrentInstallTests(TransactionTestCase):
                 self.assertEqual(disk_manifest['version'], '1.0')
                 self.assertEqual(platform.charset, 'utf-8')
                 self.assertEqual(disk_platform['charset'], 'utf-8')
+
+    def test_platform_package_copytree_failure_cleans_temp_dirs(self) -> None:
+        import yaml
+
+        with TemporaryDirectory() as root_str:
+            root = Path(root_str)
+            media = root / 'media'
+            source = root / 'source'
+            source.mkdir()
+            (source / 'manifest.yml').write_text(yaml.safe_dump({
+                'name': 'demo_partial', 'display_name': 'Demo Partial', 'version': '1.0',
+                'author': 'JumpServer', 'type': 'general', 'protocols': ['ssh'],
+            }))
+            (source / 'setup.yml').write_text('type: exe\n')
+            (source / 'icon.png').write_bytes(b'icon')
+            (source / 'platform.yml').write_text(yaml.safe_dump({
+                'name': 'DemoPartialPlatform', 'category': 'custom', 'type': 'demo',
+                'protocols': [{'name': 'ssh', 'port': 22, 'primary': True}],
+            }))
+            action = source / 'automations' / 'ping'
+            action.mkdir(parents=True)
+            (action / 'main.yml').write_text('---\n', encoding='utf-8')
+            (action / 'manifest.yml').write_text(yaml.safe_dump({
+                'id': 'demo_partial_ping', 'name': 'Ping', 'method': 'ping',
+                'category': ['custom'], 'type': ['demo'],
+            }))
+
+            real_copytree = shutil.copytree
+
+            def flaky_copytree(
+                src: str | os.PathLike[str],
+                dst: str | os.PathLike[str],
+                *args: Any,
+                **kwargs: Any,
+            ) -> Any:
+                dst_path = Path(dst)
+                if 'platforms' in dst_path.parts and dst_path.name.endswith('.tmp'):
+                    dst_path.mkdir(parents=True, exist_ok=True)
+                    (dst_path / 'PARTIAL_WRITE.txt').write_text('partial', encoding='utf-8')
+                    raise OSError('simulated partial platform copy')
+                return real_copytree(src, dst, *args, **kwargs)
+
+            with (
+                override_settings(MEDIA_ROOT=str(media)),
+                patch('terminal.models.applet.applet.shutil.copytree', side_effect=flaky_copytree),
+                self.assertRaises(OSError),
+            ):
+                Applet.install_from_dir(source)
+
+            self.assertEqual(list((media / 'applets').glob('.demo_partial.*')), [])
+            packages_root = media / 'platforms' / 'packages' / 'by-id'
+            leftovers = list(packages_root.glob('.*.tmp')) if packages_root.exists() else []
+            self.assertEqual(leftovers, [])
+            self.assertFalse(any(packages_root.rglob('PARTIAL_WRITE.txt')) if packages_root.exists() else False)
+
+
+class StartupLockLossTests(TransactionTestCase):
+    def setUp(self) -> None:
+        self.jms = _load_jms_module()
+
+    def _delete_startup_lock(self) -> None:
+        from common.utils.connection import get_redis_client
+        get_redis_client(cache_alias='blocking').delete('lock:{core:startup:prepare}')
+
+    def test_lock_loss_during_collectstatic_prevents_second_migrate_overlap(self) -> None:
+        collect_started = threading.Event()
+        release_collect = threading.Event()
+        migrate_windows: list[tuple[str, float, float]] = []
+        migrate_active = 0
+        max_migrate = 0
+        guard = threading.Lock()
+        errors: list[BaseException] = []
+        migrate_callers: list[str] = []
+
+        def fake_collect() -> None:
+            if threading.current_thread().name == 'node-a':
+                collect_started.set()
+                self.assertTrue(release_collect.wait(10))
+
+        def fake_migrate() -> None:
+            nonlocal migrate_active, max_migrate
+            started = time.monotonic()
+            with guard:
+                migrate_active += 1
+                max_migrate = max(max_migrate, migrate_active)
+                migrate_callers.append(threading.current_thread().name)
+            time.sleep(0.2)
+            with guard:
+                migrate_active -= 1
+                migrate_windows.append((threading.current_thread().name, started, time.monotonic()))
+
+        def run_upgrade() -> None:
+            from django.db import close_old_connections
+            close_old_connections()
+            try:
+                self.jms.upgrade_db()
+            except BaseException as exc:
+                errors.append(exc)
+            finally:
+                close_old_connections()
+
+        with (
+            patch.object(self.jms, 'collect_static', side_effect=fake_collect),
+            patch.object(self.jms, 'perform_db_migrate', side_effect=fake_migrate),
+        ):
+            thread_a = threading.Thread(target=run_upgrade, name='node-a')
+            thread_a.start()
+            self.assertTrue(collect_started.wait(10))
+            self._delete_startup_lock()
+            thread_b = threading.Thread(target=run_upgrade, name='node-b')
+            thread_b.start()
+            thread_b.join(timeout=15)
+            release_collect.set()
+            thread_a.join(timeout=15)
+
+        self.assertFalse(thread_a.is_alive())
+        self.assertFalse(thread_b.is_alive())
+        self.assertEqual(max_migrate, 1)
+        self.assertEqual(migrate_callers, ['node-b'])
+        self.assertTrue(any(isinstance(exc, SystemExit) and exc.code == 12 for exc in errors))
+
+    def test_lock_loss_during_migrate_blocks_concurrent_migrate(self) -> None:
+        migrate_started = threading.Event()
+        release_migrate = threading.Event()
+        migrate_active = 0
+        max_migrate = 0
+        guard = threading.Lock()
+        errors: list[BaseException] = []
+        migrate_callers: list[str] = []
+        real_call_command = self.jms.management.call_command
+
+        def fake_call_command(command: str, *args: object, **kwargs: object) -> object:
+            nonlocal migrate_active, max_migrate
+            if command != 'migrate':
+                return real_call_command(command, *args, **kwargs)
+            with guard:
+                migrate_active += 1
+                max_migrate = max(max_migrate, migrate_active)
+                migrate_callers.append(threading.current_thread().name)
+            migrate_started.set()
+            self.assertTrue(release_migrate.wait(10))
+            with guard:
+                migrate_active -= 1
+            return None
+
+        def run_upgrade() -> None:
+            from django.db import close_old_connections
+            close_old_connections()
+            try:
+                self.jms.upgrade_db()
+            except BaseException as exc:
+                errors.append(exc)
+            finally:
+                close_old_connections()
+
+        with (
+            patch.object(self.jms, 'collect_static'),
+            patch.object(self.jms.management, 'call_command', side_effect=fake_call_command),
+        ):
+            thread_a = threading.Thread(target=run_upgrade, name='node-a')
+            thread_a.start()
+            self.assertTrue(migrate_started.wait(10))
+            self._delete_startup_lock()
+            thread_b = threading.Thread(target=run_upgrade, name='node-b')
+            thread_b.start()
+            time.sleep(0.5)
+            with guard:
+                self.assertEqual(migrate_active, 1)
+                self.assertEqual(max_migrate, 1)
+            release_migrate.set()
+            thread_a.join(timeout=15)
+            thread_b.join(timeout=15)
+
+        self.assertFalse(thread_a.is_alive())
+        self.assertFalse(thread_b.is_alive())
+        self.assertEqual(max_migrate, 1)
+        self.assertEqual(migrate_callers[0], 'node-a')
+        self.assertIn('node-b', migrate_callers)
+        self.assertTrue(any(isinstance(exc, SystemExit) and exc.code == 12 for exc in errors))
