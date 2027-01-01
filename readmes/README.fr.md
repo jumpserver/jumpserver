@@ -26,6 +26,8 @@ JumpServer est une plateforme open source de gestion des accès à privilèges (
 
 <img alt="Schéma d’architecture de JumpServer" src="assets/jumpserver-architecture.gif" />
 
+JumpServer utilise [Codacy](https://www.codacy.com/) pour analyser les pull requests et, à chaque nouvelle version, scanner les images de conteneurs afin de détecter les problèmes de sécurité.
+
 ## Démarrage rapide
 
 Préparez un serveur Linux 64 bits vierge disposant d’au moins 4 cœurs de processeur et 8 Go de RAM.

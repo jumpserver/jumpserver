@@ -26,6 +26,8 @@ JumpServer는 AI 기능을 갖춘 오픈 소스 특권 접근 관리(PAM) 플랫
 
 <img alt="JumpServer 아키텍처 다이어그램" src="assets/jumpserver-architecture.gif" />
 
+JumpServer는 [Codacy](https://www.codacy.com/)를 사용해 풀 리퀘스트를 분석하고 릴리스마다 컨테이너 이미지를 스캔하여 보안 문제를 확인합니다.
+
 ## 빠른 시작
 
 CPU 코어 4개 이상, 메모리 8 GB 이상을 갖춘 깨끗한 64비트 Linux 서버를 준비하세요.

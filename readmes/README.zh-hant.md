@@ -26,6 +26,8 @@ JumpServer 是具備 AI 能力的開源特權存取管理（PAM）平台，為 D
 
 <img alt="JumpServer 架構圖" src="assets/jumpserver-architecture.gif" />
 
+JumpServer 使用 [Codacy](https://www.codacy.com/) 分析 Pull Request，並在每次發布時掃描容器映像檔，檢查是否有安全性問題。
+
 ## 快速開始
 
 準備一台乾淨的 64 位元 Linux 伺服器，至少配備 4 核心 CPU 和 8 GB 記憶體。

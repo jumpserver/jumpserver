@@ -26,6 +26,8 @@ JumpServer là nền tảng quản lý truy cập đặc quyền (PAM) mã ngu�
 
 <img alt="Sơ đồ kiến trúc JumpServer" src="assets/jumpserver-architecture.gif" />
 
+JumpServer sử dụng [Codacy](https://www.codacy.com/) để phân tích các pull request và quét các image container nhằm phát hiện các vấn đề bảo mật mỗi khi phát hành phiên bản mới.
+
 ## Bắt đầu nhanh
 
 Chuẩn bị một máy chủ Linux 64 bit mới, có ít nhất 4 nhân CPU và 8 GB RAM.
