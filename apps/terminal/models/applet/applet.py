@@ -8,7 +8,7 @@ import yaml
 from django.conf import settings
 from django.core.cache import cache
 from django.core.files.storage import default_storage
-from django.db import models
+from django.db import models, transaction
 from django.utils.translation import gettext, gettext_lazy as _
 from rest_framework.serializers import ValidationError
 
@@ -131,9 +131,9 @@ class Applet(JMSBaseModel):
     def locate_pkg_root(extract_to, filename):
         return locate_package_root(extract_to, filename, 'manifest.yml')
 
-    def load_platform_if_need(self, d):
+    def load_platform_if_need(self, d, persist: bool = True) -> Platform | None:
         if not PlatformPackage.source_exists(d):
-            return
+            return None
         created_by = 'Applet:{}'.format(self.name)
         instance = self.get_related_platform()
         platform = PlatformPackage.sync_platform(
@@ -150,7 +150,8 @@ class Applet(JMSBaseModel):
             package = PlatformPackage.objects.create(name=platform.name)
             platform.package = package
             platform.save(update_fields=['package'])
-        package.persist(d)
+        if persist:
+            package.persist(d)
         return platform
 
     @classmethod
@@ -167,12 +168,21 @@ class Applet(JMSBaseModel):
         manifest = cls.validate_pkg(path)
         name = manifest['name']
 
+        def _restore_replaced_dir(dest_path: str, backup_path: str, created: bool) -> None:
+            if os.path.lexists(backup_path):
+                if os.path.lexists(dest_path):
+                    shutil.rmtree(dest_path, ignore_errors=True)
+                try:
+                    os.rename(backup_path, dest_path)
+                except OSError:
+                    logger.exception('Failed to restore directory backup %s', dest_path)
+            elif created and os.path.lexists(dest_path):
+                shutil.rmtree(dest_path, ignore_errors=True)
+
         def _install_locked() -> tuple['Applet', 'AppletSerializer']:
             instance = cls.objects.filter(name=name).first()
             serializer = AppletSerializer(instance=instance, data=manifest)
             serializer.is_valid(raise_exception=True)
-            instance = serializer.save(builtin=builtin)
-            platform = instance.load_platform_if_need(path)
 
             pkg_path = default_storage.path('applets/{}'.format(name))
             parent_dir = os.path.dirname(pkg_path)
@@ -180,25 +190,64 @@ class Applet(JMSBaseModel):
             token = uuid.uuid4().hex
             staging_path = os.path.join(parent_dir, f'.{name}.{token}.tmp')
             backup_path = os.path.join(parent_dir, f'.{name}.{token}.old')
+            pkg_existed = os.path.lexists(pkg_path)
             moved_backup = False
+            package_dest = None
+            package_backup = None
+            package_created = False
+            package_moved_backup = False
+
+            platform = None
+            # Stage files before any database write so a later failure cannot
+            # leave a committed version that disagrees with the package on disk.
             try:
                 shutil.copytree(path, staging_path)
-                if os.path.lexists(pkg_path):
-                    os.rename(pkg_path, backup_path)
-                    moved_backup = True
-                os.rename(staging_path, pkg_path)
-            except BaseException:
-                if moved_backup and os.path.lexists(backup_path) and not os.path.lexists(pkg_path):
-                    try:
-                        os.rename(backup_path, pkg_path)
-                    except OSError:
-                        logger.exception(
-                            'Failed to restore applet package backup for %s', name,
+                with transaction.atomic():
+                    instance = serializer.save(builtin=builtin)
+                    platform = instance.load_platform_if_need(path, persist=False)
+
+                    if os.path.lexists(pkg_path):
+                        os.rename(pkg_path, backup_path)
+                        moved_backup = True
+                    os.rename(staging_path, pkg_path)
+
+                    if platform is not None and platform.package is not None:
+                        package = platform.package
+                        package_dest = package.path
+                        package_parent = os.path.dirname(package_dest)
+                        os.makedirs(package_parent, exist_ok=True)
+                        package_staging = os.path.join(
+                            package_parent, f'.{package.id}.{token}.tmp'
                         )
+                        package_backup = os.path.join(
+                            package_parent, f'.{package.id}.{token}.old'
+                        )
+                        package_created = not os.path.lexists(package_dest)
+                        shutil.copytree(path, package_staging)
+                        try:
+                            if os.path.lexists(package_dest):
+                                os.rename(package_dest, package_backup)
+                                package_moved_backup = True
+                            os.rename(package_staging, package_dest)
+                        except BaseException:
+                            shutil.rmtree(package_staging, ignore_errors=True)
+                            raise
+            except BaseException:
+                try:
+                    if moved_backup or not pkg_existed:
+                        _restore_replaced_dir(pkg_path, backup_path, created=not pkg_existed)
+                    if package_dest and (package_moved_backup or package_created):
+                        _restore_replaced_dir(
+                            package_dest, package_backup or '', created=package_created,
+                        )
+                except Exception:
+                    logger.exception('Failed to restore applet install files for %s', name)
                 shutil.rmtree(staging_path, ignore_errors=True)
                 raise
             if moved_backup:
                 shutil.rmtree(backup_path, ignore_errors=True)
+            if package_moved_backup and package_backup:
+                shutil.rmtree(package_backup, ignore_errors=True)
 
             # Builtin applets without a platform leave the automation catalog unchanged.
             if not builtin or platform is not None:

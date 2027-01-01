@@ -85,19 +85,58 @@ class StartupBootstrapTests(SimpleTestCase):
 
     def test_collect_static_omits_clear_and_reruns_for_same_version(self) -> None:
         with TemporaryDirectory() as tmp_dir, override_settings(STATIC_ROOT=tmp_dir, VERSION='v9.9.9-test'):
-            def fake_call_command(command: str, *args: object, **kwargs: object) -> None:
+            collected: list[tuple[str, tuple[object, ...]]] = []
+            real_call_command = self.jms.management.call_command
+
+            def tracking_call_command(command: str, *args: object, **kwargs: object) -> None:
+                collected.append((command, args))
                 self.assertEqual(command, 'collectstatic')
                 self.assertNotIn('-c', args)
                 self.assertNotIn('--clear', args)
-                (Path(tmp_dir) / 'app.css').write_text('body {}', encoding='utf-8')
+                real_call_command(command, *args, **kwargs)
 
-            with patch.object(self.jms.management, 'call_command', side_effect=fake_call_command) as call_cmd:
+            with patch.object(self.jms.management, 'call_command', side_effect=tracking_call_command):
                 self.jms.collect_static()
-                self.assertEqual(call_cmd.call_count, 1)
+                self.assertEqual(len(collected), 1)
 
                 # VERSION is unchanged across a release train, so collect again.
                 self.jms.collect_static()
-                self.assertEqual(call_cmd.call_count, 2)
+                self.assertEqual(len(collected), 2)
+
+    def test_collect_static_rollback_restores_content_and_keeps_old_files(self) -> None:
+        with TemporaryDirectory() as root_str:
+            root = Path(root_str)
+            static_root = root / 'static'
+            source_dir = root / 'src'
+            js_dir = source_dir / 'js'
+            js_dir.mkdir(parents=True)
+            source_js = js_dir / 'jumpserver.js'
+
+            def write_source(content: str, mtime: int) -> None:
+                source_js.write_text(content, encoding='utf-8')
+                os.utime(source_js, (mtime, mtime))
+
+            with override_settings(
+                STATIC_ROOT=str(static_root),
+                STATICFILES_DIRS=(str(source_dir),),
+            ):
+                write_source('console.log("v1")\n', 1_700_000_000)
+                self.jms.collect_static()
+                published = static_root / 'js' / 'jumpserver.js'
+                self.assertEqual(published.read_text(encoding='utf-8'), 'console.log("v1")\n')
+
+                write_source('console.log("v2")\n', 1_800_000_000)
+                self.jms.collect_static()
+                self.assertEqual(published.read_text(encoding='utf-8'), 'console.log("v2")\n')
+
+                leftover = static_root / 'legacy-only.js'
+                leftover.write_text('old-node\n', encoding='utf-8')
+
+                # Rollback to v1 content with an older source mtime.
+                write_source('console.log("v1")\n', 1_600_000_000)
+                self.jms.collect_static()
+                self.assertEqual(published.read_text(encoding='utf-8'), 'console.log("v1")\n')
+                self.assertEqual(leftover.read_text(encoding='utf-8'), 'old-node\n')
 
     def test_prepare_gates_expire_caches_by_version_under_lock(self) -> None:
         version_key = self.jms.LAST_PREPARED_VERSION_CACHE_KEY
@@ -239,6 +278,42 @@ class StartupBootstrapTests(SimpleTestCase):
         ):
             with self.jms._startup_lock(name='test:startup:prepare:fallback', required=False) as acquired:
                 self.assertFalse(acquired)
+
+    def test_upgrade_db_aborts_when_redis_probe_fails(self) -> None:
+        with (
+            patch.dict(os.environ, {self.jms.SINGLE_NODE_UPGRADE_ENV: ''}, clear=False),
+            patch.object(self.jms, 'check_redis_connection', return_value=False),
+            patch.object(self.jms, '_upgrade_db_unlocked') as upgrade,
+        ):
+            os.environ.pop(self.jms.SINGLE_NODE_UPGRADE_ENV, None)
+            with self.assertRaises(SystemExit) as raised:
+                self.jms.upgrade_db()
+            self.assertEqual(raised.exception.code, 11)
+            upgrade.assert_not_called()
+
+    def test_upgrade_db_aborts_when_lock_acquire_fails(self) -> None:
+        lock = types.SimpleNamespace(
+            acquire=lambda **kwargs: (_ for _ in ()).throw(redis.RedisError('acquire failed')),
+            release=lambda: None,
+        )
+        with (
+            patch.object(self.jms, 'check_redis_connection', return_value=True),
+            patch('common.utils.lock.DistributedLock', return_value=lock),
+            patch.object(self.jms, '_upgrade_db_unlocked') as upgrade,
+        ):
+            os.environ.pop(self.jms.SINGLE_NODE_UPGRADE_ENV, None)
+            with self.assertRaises(redis.RedisError):
+                self.jms.upgrade_db()
+            upgrade.assert_not_called()
+
+    def test_upgrade_db_single_node_mode_allows_offline_upgrade(self) -> None:
+        with (
+            patch.dict(os.environ, {self.jms.SINGLE_NODE_UPGRADE_ENV: 'true'}),
+            patch.object(self.jms, 'check_redis_connection', return_value=False),
+            patch.object(self.jms, '_upgrade_db_unlocked') as upgrade,
+        ):
+            self.jms.upgrade_db()
+            upgrade.assert_called_once_with()
 
     def test_expire_caches_skip_does_not_renew_wave_ttl(self) -> None:
         version_key = self.jms.LAST_PREPARED_VERSION_CACHE_KEY
@@ -513,3 +588,73 @@ class AppletConcurrentInstallTests(TransactionTestCase):
                     Applet.install_from_dir(source)
                 self.assertEqual(str(raised.exception), 'simulated swap failure')
                 self.assertEqual(list((media / 'applets').glob('.demo_rollback.*.tmp')), [])
+
+    def test_install_from_dir_failure_keeps_db_platform_and_manifest_aligned(self) -> None:
+        import yaml
+        from assets.models import Platform
+
+        with TemporaryDirectory() as root_str:
+            root = Path(root_str)
+            media = root / 'media'
+            source = root / 'source'
+            source.mkdir()
+
+            def write_package(version: str, charset: str) -> None:
+                (source / 'manifest.yml').write_text(yaml.safe_dump({
+                    'name': 'demo_atomic', 'display_name': 'Demo Atomic', 'version': version,
+                    'author': 'JumpServer', 'type': 'general', 'protocols': ['ssh'],
+                }))
+                (source / 'setup.yml').write_text('type: exe\n')
+                (source / 'icon.png').write_bytes(version.encode())
+                (source / 'platform.yml').write_text(yaml.safe_dump({
+                    'name': 'DemoAtomicPlatform', 'category': 'custom', 'type': 'demo',
+                    'charset': charset,
+                    'protocols': [{'name': 'ssh', 'port': 22, 'primary': True}],
+                }))
+                action = source / 'automations' / 'ping'
+                action.mkdir(parents=True, exist_ok=True)
+                (action / 'main.yml').write_text('---\n', encoding='utf-8')
+                (action / 'manifest.yml').write_text(yaml.safe_dump({
+                    'id': 'demo_atomic_ping', 'name': 'Ping', 'method': 'ping',
+                    'category': ['custom'], 'type': ['demo'],
+                }))
+
+            with override_settings(MEDIA_ROOT=str(media)):
+                write_package('1.0', 'utf-8')
+                Applet.install_from_dir(source)
+                applet = Applet.objects.get(name='demo_atomic')
+                platform = applet.get_related_platform()
+                self.assertIsNotNone(platform)
+                assert platform is not None
+                self.assertIsNotNone(platform.package)
+                assert platform.package is not None
+                package_manifest = Path(platform.package.path) / 'platform.yml'
+                self.assertTrue(package_manifest.is_file())
+
+                write_package('2.0', 'gbk')
+                real_rename = os.rename
+                calls = {'count': 0}
+
+                def flaky_rename(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
+                    calls['count'] += 1
+                    if calls['count'] == 2:
+                        raise OSError('simulated swap failure')
+                    real_rename(src, dst)
+
+                with (
+                    patch('os.rename', side_effect=flaky_rename),
+                    self.assertRaises(OSError),
+                ):
+                    Applet.install_from_dir(source)
+
+                applet = Applet.objects.get(name='demo_atomic')
+                related_platform = applet.get_related_platform()
+                self.assertIsNotNone(related_platform)
+                assert related_platform is not None
+                platform = Platform.objects.get(id=related_platform.id)
+                disk_manifest = yaml.safe_load((media / 'applets' / 'demo_atomic' / 'manifest.yml').read_text())
+                disk_platform = yaml.safe_load(package_manifest.read_text())
+                self.assertEqual(applet.version, '1.0')
+                self.assertEqual(disk_manifest['version'], '1.0')
+                self.assertEqual(platform.charset, 'utf-8')
+                self.assertEqual(disk_platform['charset'], 'utf-8')

@@ -2,11 +2,15 @@
 # coding: utf-8
 
 import argparse
+import filecmp
 import logging
 import logging.handlers
 import os
+import shutil
 import sys
+import tempfile
 import time
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -70,6 +74,8 @@ STARTUP_PREPARE_LOCK_NAME = 'core:startup:prepare'
 STARTUP_PREPARE_WAVE_TTL = 600
 LAST_PREPARED_VERSION_CACHE_KEY = 'core:last_prepared_version'
 RESPONSE_CACHE_CLEARED_KEY_PREFIX = 'core:response_cache_cleared'
+# Offline/single-node upgrade when Redis cannot provide the startup lock.
+SINGLE_NODE_UPGRADE_ENV = 'JMS_SINGLE_NODE_UPGRADE'
 
 
 def _env_flag(name: str) -> bool:
@@ -194,11 +200,66 @@ def perform_db_migrate() -> None:
         raise e
 
 
-def collect_static() -> None:
-    # Omit --clear so files that running replicas still serve remain available.
-    logging.info("Collect static files")
+def _reset_staticfiles_storage() -> None:
+    from django.contrib.staticfiles.storage import staticfiles_storage
+    from django.core.files.storage import storages
+    from django.utils.functional import empty
+
+    storages._storages.pop('staticfiles', None)
+    staticfiles_storage._wrapped = empty
+
+
+def _files_equal(left: str, right: str) -> bool:
     try:
-        management.call_command('collectstatic', '--no-input', verbosity=0, interactive=False)
+        return filecmp.cmp(left, right, shallow=False)
+    except OSError:
+        return False
+
+
+def _publish_collected_static(staging_root: str, static_root: str) -> None:
+    # Publish by content so a rollback replaces same-name files even when the
+    # restored source mtime is older. Leave unmatched files in STATIC_ROOT so
+    # old nodes can still read assets that the current build no longer ships.
+    for dirpath, _, filenames in os.walk(staging_root):
+        rel_dir = os.path.relpath(dirpath, staging_root)
+        dest_dir = static_root if rel_dir == '.' else os.path.join(static_root, rel_dir)
+        os.makedirs(dest_dir, exist_ok=True)
+        for filename in filenames:
+            src = os.path.join(dirpath, filename)
+            dst = os.path.join(dest_dir, filename)
+            if os.path.isfile(dst) and _files_equal(src, dst):
+                continue
+            tmp_path = f'{dst}.{os.getpid()}.{uuid.uuid4().hex}.tmp'
+            try:
+                shutil.copy2(src, tmp_path)
+                os.replace(tmp_path, dst)
+            finally:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+
+
+def collect_static() -> None:
+    # Collect into a staging directory, then atomically publish changed files.
+    # Do not use --clear on the shared STATIC_ROOT: old nodes may still read
+    # files that the current build no longer contains.
+    logging.info("Collect static files")
+    static_root = settings.STATIC_ROOT
+    try:
+        os.makedirs(static_root, exist_ok=True)
+        staging_parent = os.path.dirname(os.path.abspath(static_root)) or static_root
+        os.makedirs(staging_parent, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix='.static-collect-', dir=staging_parent) as staging_root:
+            previous_root = settings.STATIC_ROOT
+            settings.STATIC_ROOT = staging_root
+            _reset_staticfiles_storage()
+            try:
+                management.call_command('collectstatic', '--no-input', verbosity=0, interactive=False)
+            finally:
+                settings.STATIC_ROOT = previous_root
+                _reset_staticfiles_storage()
+            _publish_collected_static(staging_root, static_root)
         logging.info("Collect static files done")
     except Exception:
         logging.exception("Collect static files failed")
@@ -241,7 +302,18 @@ def _upgrade_db_unlocked() -> None:
 
 
 def upgrade_db() -> None:
-    with _startup_lock(required=False):
+    # Default: refuse to migrate unless the distributed lock is held.
+    # Set JMS_SINGLE_NODE_UPGRADE=true only for an explicit offline/single-node upgrade.
+    allow_unlocked = _env_flag(SINGLE_NODE_UPGRADE_ENV)
+    if allow_unlocked:
+        logging.warning(
+            "%s enabled; upgrade_db may run without the distributed startup lock",
+            SINGLE_NODE_UPGRADE_ENV,
+        )
+    with _startup_lock(required=not allow_unlocked) as locked:
+        if not locked and not allow_unlocked:
+            logging.error("Startup lock unavailable; aborting upgrade_db")
+            sys.exit(11)
         _upgrade_db_unlocked()
 
 
