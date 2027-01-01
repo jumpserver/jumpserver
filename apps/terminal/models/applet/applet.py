@@ -156,6 +156,7 @@ class Applet(JMSBaseModel):
     @classmethod
     def install_from_dir(
         cls, path: str | os.PathLike[str], builtin: bool = True,
+        lock_timeout: float | None = 120,
     ) -> tuple['Applet', 'AppletSerializer']:
         import uuid
 
@@ -188,7 +189,12 @@ class Applet(JMSBaseModel):
                 os.rename(staging_path, pkg_path)
             except BaseException:
                 if moved_backup and os.path.lexists(backup_path) and not os.path.lexists(pkg_path):
-                    os.rename(backup_path, pkg_path)
+                    try:
+                        os.rename(backup_path, pkg_path)
+                    except OSError:
+                        logger.exception(
+                            'Failed to restore applet package backup for %s', name,
+                        )
                 shutil.rmtree(staging_path, ignore_errors=True)
                 raise
             if moved_backup:
@@ -204,7 +210,7 @@ class Applet(JMSBaseModel):
             return _install_locked()
 
         lock = DistributedLock(f'terminal:applet:install:{name}', auto_renewal_seconds=60)
-        if not lock.acquire(blocking=True, timeout=None):
+        if not lock.acquire(blocking=True, timeout=lock_timeout):
             raise AcquireFailed(f'Timed out acquiring applet install lock for {name}')
         try:
             return _install_locked()

@@ -129,14 +129,15 @@ def _startup_lock(
 
     try:
         lock = DistributedLock(name, auto_renewal_seconds=60)
+        acquired = lock.acquire(blocking=True, timeout=timeout)
     except redis.RedisError as exc:
         if required:
             raise
-        logging.warning("Redis lock init failed for %s: %s", name, exc)
+        logging.warning("Redis lock unavailable for %s: %s", name, exc)
         yield False
         return
 
-    if not lock.acquire(blocking=True, timeout=timeout):
+    if not acquired:
         raise AcquireFailed(f"Timed out waiting for startup lock {name}")
     try:
         yield True
@@ -153,10 +154,19 @@ def _clear_response_cache() -> None:
     delete_pattern = getattr(cache, 'delete_pattern', None)
     if callable(delete_pattern):
         delete_pattern('views.decorators.cache.cache_page:*')
-    cache.set(f'{RESPONSE_CACHE_CLEARED_KEY_PREFIX}:{settings.VERSION}', 1, timeout=None)
+    cache.set(
+        f'{RESPONSE_CACHE_CLEARED_KEY_PREFIX}:{settings.VERSION}',
+        1,
+        timeout=STARTUP_PREPARE_WAVE_TTL,
+    )
 
 
 def expire_caches(force: bool = False) -> bool:
+    """Expire caches for this prepare wave.
+
+    Returns True only when cleanup actually ran. A skip or failure returns False
+    so callers do not refresh LAST_PREPARED_VERSION_CACHE_KEY.
+    """
     from django.core.cache import cache
 
     current_version = str(settings.VERSION)
@@ -164,7 +174,7 @@ def expire_caches(force: bool = False) -> bool:
         last_version = cache.get(LAST_PREPARED_VERSION_CACHE_KEY)
         if not force and not _env_flag('FORCE_EXPIRE_CACHES') and last_version == current_version:
             logging.info("Skip expire_caches for recently prepared version %s", current_version)
-            return True
+            return False
         management.call_command('expire_caches')
         _clear_response_cache()
         return True
@@ -241,15 +251,22 @@ def prepare() -> None:
     check_database_connection()
     with _startup_lock(required=True):
         _upgrade_db_unlocked()
-        caches_ok = expire_caches()
+        caches_cleaned = expire_caches()
         install_builtin_applets()
         init_oauth2_provider()
-        if caches_ok:
-            cache.set(
-                LAST_PREPARED_VERSION_CACHE_KEY,
-                str(settings.VERSION),
-                timeout=STARTUP_PREPARE_WAVE_TTL,
-            )
+        if caches_cleaned:
+            try:
+                cache.set(
+                    LAST_PREPARED_VERSION_CACHE_KEY,
+                    str(settings.VERSION),
+                    timeout=STARTUP_PREPARE_WAVE_TTL,
+                )
+            except Exception:
+                logging.warning(
+                    "Failed to record prepared version %s",
+                    settings.VERSION,
+                    exc_info=True,
+                )
     download_ip_db()
 
 

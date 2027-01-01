@@ -3,7 +3,7 @@
 import json
 import os
 import shutil
-from django.db import connections
+from django.db import connections, transaction
 from django.conf import LazySettings, settings
 from django.db.models.signals import post_save
 from django.db.utils import ProgrammingError, OperationalError
@@ -78,7 +78,10 @@ def update_site_url() -> None:
     from django.db import IntegrityError
     scheme = 'https' if os.environ.get('HTTPS_PORT') else 'http'
     try:
-        site_url, _ = Setting.objects.get_or_create(name='SITE_URL')
+        # Nested atomic() uses a savepoint so IntegrityError does not poison an
+        # outer transaction with TransactionManagementError.
+        with transaction.atomic():
+            site_url, _ = Setting.objects.get_or_create(name='SITE_URL')
     except IntegrityError:
         site_url = Setting.objects.get(name='SITE_URL')
 
@@ -118,7 +121,8 @@ def init_sqlite_db(sender: object, app_config: object, **kwargs: object) -> str 
 
     db_path = settings.LEAK_PASSWORD_DB_PATH
     db_dir = os.path.dirname(db_path)
-    os.makedirs(db_dir, exist_ok=True)
+    if db_dir:
+        os.makedirs(db_dir, exist_ok=True)
     lock_path = f'{db_path}.lock'
     with open(lock_path, 'a+') as lock_file:
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)

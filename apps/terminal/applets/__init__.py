@@ -12,7 +12,8 @@ def install_or_update_builtin_applets():
         if not os.path.isdir(path) or not os.path.exists(os.path.join(path, 'manifest.yml')):
             continue
         try:
-            if Applet.install_from_dir(path):
+            # Startup can wait longer than the HTTP upload path; None blocks until acquired.
+            if Applet.install_from_dir(path, lock_timeout=None):
                 print("Install or update applet: {}".format(path))
         except Exception as e:
             print(e)

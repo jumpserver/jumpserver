@@ -12,11 +12,14 @@ from tempfile import TemporaryDirectory
 from typing import Any
 from unittest.mock import patch
 
+import redis
 from django.conf import settings
 from django.core.cache import cache
+from django.db import transaction
 from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 
-from common.signal_handlers import clear_response_cache
+from common.signal_handlers import RESPONSE_CACHE_CLEARED_TTL, clear_response_cache
+from common.utils.lock import AcquireFailed
 from settings.models import Setting
 from settings.signal_handlers import init_sqlite_db, update_site_url
 from terminal.models import Applet
@@ -153,6 +156,11 @@ class StartupBootstrapTests(SimpleTestCase):
             clear_response_cache(sender=None)
             clear_response_cache(sender=None)
             delete_pattern.assert_called_once_with('views.decorators.cache.cache_page:*')
+            ttl = getattr(cache, 'ttl')(key_a)
+            self.assertIsNotNone(ttl)
+            self.assertGreater(ttl, 0)
+            self.assertLessEqual(ttl, RESPONSE_CACHE_CLEARED_TTL)
+            self.assertEqual(RESPONSE_CACHE_CLEARED_TTL, self.jms.STARTUP_PREPARE_WAVE_TTL)
 
             cache.delete(key_a)
             clear_response_cache(sender=None)
@@ -163,6 +171,18 @@ class StartupBootstrapTests(SimpleTestCase):
         ) as delete_pattern:
             clear_response_cache(sender=None)
             delete_pattern.assert_called_once_with('views.decorators.cache.cache_page:*')
+
+    def test_clear_response_cache_deletes_marker_on_exception(self) -> None:
+        version = 'v8.3.0-test'
+        key = f'core:response_cache_cleared:{version}'
+        cache.delete(key)
+        self.addCleanup(cache.delete, key)
+
+        with override_settings(DEBUG=False, VERSION=version), patch.object(
+            cache, 'delete_pattern', create=True, side_effect=RuntimeError('cache down'),
+        ):
+            clear_response_cache(sender=None)
+        self.assertIsNone(cache.get(key))
 
     def test_skip_prepare_bypasses_prepare_steps(self) -> None:
         self.jms.action = 'start'
@@ -208,6 +228,97 @@ class StartupBootstrapTests(SimpleTestCase):
         self.assertEqual(errors, [])
         self.assertEqual(max_active, 1)
 
+    def test_startup_lock_optional_falls_back_when_acquire_raises(self) -> None:
+        lock = types.SimpleNamespace(
+            acquire=lambda **kwargs: (_ for _ in ()).throw(redis.RedisError('acquire failed')),
+            release=lambda: None,
+        )
+        with (
+            patch.object(self.jms, 'check_redis_connection', return_value=True),
+            patch('common.utils.lock.DistributedLock', return_value=lock),
+        ):
+            with self.jms._startup_lock(name='test:startup:prepare:fallback', required=False) as acquired:
+                self.assertFalse(acquired)
+
+    def test_expire_caches_skip_does_not_renew_wave_ttl(self) -> None:
+        version_key = self.jms.LAST_PREPARED_VERSION_CACHE_KEY
+        cache.delete(version_key)
+        self.addCleanup(cache.delete, version_key)
+
+        with override_settings(VERSION='v9.9.6-test'):
+            cache.set(version_key, 'v9.9.6-test', timeout=30)
+            ttl_before = getattr(cache, 'ttl')(version_key)
+            self.assertFalse(self.jms.expire_caches())
+            ttl_after = getattr(cache, 'ttl')(version_key)
+            self.assertIsNotNone(ttl_before)
+            self.assertIsNotNone(ttl_after)
+            self.assertLessEqual(ttl_after, ttl_before)
+            self.assertLessEqual(ttl_after, 30)
+
+            with patch.object(cache, 'set', wraps=cache.set) as cache_set:
+                with (
+                    patch.object(self.jms, 'check_database_connection'),
+                    patch.object(self.jms, 'check_redis_connection', return_value=True),
+                    patch.object(self.jms, '_upgrade_db_unlocked'),
+                    patch.object(self.jms, 'install_builtin_applets'),
+                    patch.object(self.jms, 'init_oauth2_provider'),
+                    patch.object(self.jms, 'download_ip_db'),
+                    patch.object(self.jms.management, 'call_command') as call_cmd,
+                ):
+                    self.jms.prepare()
+                    call_cmd.assert_not_called()
+                written_keys = [call.args[0] for call in cache_set.call_args_list if call.args]
+                self.assertNotIn(version_key, written_keys)
+
+    def test_expire_caches_failure_does_not_write_wave_cache(self) -> None:
+        version_key = self.jms.LAST_PREPARED_VERSION_CACHE_KEY
+        cache.delete(version_key)
+        self.addCleanup(cache.delete, version_key)
+
+        with (
+            override_settings(VERSION='v9.9.5-test'),
+            patch.object(self.jms, 'check_database_connection'),
+            patch.object(self.jms, 'check_redis_connection', return_value=True),
+            patch.object(self.jms, '_upgrade_db_unlocked'),
+            patch.object(self.jms, 'install_builtin_applets'),
+            patch.object(self.jms, 'init_oauth2_provider'),
+            patch.object(self.jms, 'download_ip_db'),
+            patch.object(self.jms.management, 'call_command', side_effect=RuntimeError('expire failed')),
+        ):
+            self.assertFalse(self.jms.expire_caches())
+            self.jms.prepare()
+            self.assertIsNone(cache.get(version_key))
+
+    def test_prepare_cache_set_failure_does_not_abort_startup(self) -> None:
+        version_key = self.jms.LAST_PREPARED_VERSION_CACHE_KEY
+        cache.delete(version_key)
+        self.addCleanup(cache.delete, version_key)
+
+        original_set = cache.set
+
+        def flaky_set(
+            key: str,
+            value: object,
+            timeout: float | None = None,
+            version: int | None = None,
+        ) -> object:
+            if key == version_key:
+                raise redis.RedisError('set failed')
+            return original_set(key, value, timeout=timeout, version=version)
+
+        with (
+            override_settings(VERSION='v9.9.4-test'),
+            patch.object(self.jms, 'check_database_connection'),
+            patch.object(self.jms, 'check_redis_connection', return_value=True),
+            patch.object(self.jms, '_upgrade_db_unlocked'),
+            patch.object(self.jms, 'install_builtin_applets'),
+            patch.object(self.jms, 'init_oauth2_provider'),
+            patch.object(self.jms, 'download_ip_db'),
+            patch.object(self.jms.management, 'call_command'),
+            patch.object(cache, 'set', side_effect=flaky_set),
+        ):
+            self.jms.prepare()
+
 
 class PostMigrateSafetyTests(TestCase):
     def test_update_site_url_is_idempotent(self) -> None:
@@ -226,16 +337,16 @@ class PostMigrateSafetyTests(TestCase):
 
             def run_init() -> None:
                 try:
-                    with override_settings(LEAK_PASSWORD_DB_PATH=db_path):
-                        init_sqlite_db(sender=None, app_config=app_config)
+                    init_sqlite_db(sender=None, app_config=app_config)
                 except BaseException as exc:
                     errors.append(exc)
 
-            threads = [threading.Thread(target=run_init) for _ in range(4)]
-            for t in threads:
-                t.start()
-            for t in threads:
-                t.join(timeout=30)
+            with override_settings(LEAK_PASSWORD_DB_PATH=db_path):
+                threads = [threading.Thread(target=run_init) for _ in range(4)]
+                for t in threads:
+                    t.start()
+                for t in threads:
+                    t.join(timeout=30)
             self.assertEqual(errors, [])
             self.assertTrue(os.path.isfile(db_path))
             with closing(sqlite3.connect(db_path)) as conn:
@@ -243,6 +354,44 @@ class PostMigrateSafetyTests(TestCase):
                     "SELECT name FROM sqlite_master WHERE type='index' AND name='uniq_passwords_password'"
                 ).fetchone()
             self.assertIsNotNone(index)
+
+    def test_init_sqlite_db_accepts_bare_filename(self) -> None:
+        with TemporaryDirectory() as tmp_dir:
+            previous_cwd = os.getcwd()
+            os.chdir(tmp_dir)
+            self.addCleanup(os.chdir, previous_cwd)
+            db_path = 'leak_passwords.db'
+            app_config = types.SimpleNamespace(name='settings')
+            with override_settings(LEAK_PASSWORD_DB_PATH=db_path):
+                init_sqlite_db(sender=None, app_config=app_config)
+            self.assertTrue(os.path.isfile(db_path))
+
+
+class SiteUrlConcurrencyTests(TransactionTestCase):
+    def test_update_site_url_concurrent_inside_transaction(self) -> None:
+        for obj in list(Setting.objects.filter(name='SITE_URL')):
+            obj.delete()
+        errors: list[BaseException] = []
+
+        def worker() -> None:
+            from django.db import close_old_connections
+            close_old_connections()
+            try:
+                with transaction.atomic():
+                    update_site_url()
+            except BaseException as exc:
+                errors.append(exc)
+            finally:
+                close_old_connections()
+
+        with patch.dict(os.environ, {'HOST_IP': '10.0.0.11', 'HTTPS_PORT': '443'}):
+            threads = [threading.Thread(target=worker) for _ in range(4)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(timeout=30)
+        self.assertEqual(errors, [])
+        self.assertEqual(Setting.objects.get(name='SITE_URL').cleaned_value, 'https://10.0.0.11')
 
 
 class AppletConcurrentInstallTests(TransactionTestCase):
@@ -267,18 +416,18 @@ class AppletConcurrentInstallTests(TransactionTestCase):
                 from django.db import close_old_connections
                 close_old_connections()
                 try:
-                    with override_settings(MEDIA_ROOT=str(media)):
-                        Applet.install_from_dir(source)
+                    Applet.install_from_dir(source)
                 except BaseException as exc:
                     errors.append(exc)
                 finally:
                     close_old_connections()
 
-            threads = [threading.Thread(target=worker) for _ in range(4)]
-            for t in threads:
-                t.start()
-            for t in threads:
-                t.join(timeout=30)
+            with override_settings(MEDIA_ROOT=str(media)):
+                threads = [threading.Thread(target=worker) for _ in range(4)]
+                for t in threads:
+                    t.start()
+                for t in threads:
+                    t.join(timeout=30)
             self.assertEqual(errors, [])
             target = media / 'applets' / 'demo_parallel'
             self.assertEqual((target / 'icon.png').read_bytes(), b'v1')
@@ -303,3 +452,64 @@ class AppletConcurrentInstallTests(TransactionTestCase):
                 Applet.install_from_dir(source)
             self.assertEqual((target / 'icon.png').read_bytes(), b'v1')
             self.assertEqual(list((media / 'applets').glob('.demo_parallel.*')), [])
+
+    def test_install_from_dir_lock_timeout_raises(self) -> None:
+        import yaml
+
+        with TemporaryDirectory() as root_str:
+            root = Path(root_str)
+            media = root / 'media'
+            source = root / 'source'
+            source.mkdir()
+            (source / 'manifest.yml').write_text(yaml.safe_dump({
+                'name': 'demo_timeout', 'display_name': 'Demo Timeout', 'version': '1.0',
+                'author': 'JumpServer', 'type': 'general', 'protocols': ['ssh'],
+            }))
+            (source / 'setup.yml').write_text('type: exe\n')
+            (source / 'icon.png').write_bytes(b'v1')
+
+            lock = types.SimpleNamespace(acquire=lambda **kwargs: False, release=lambda: None)
+            with (
+                override_settings(MEDIA_ROOT=str(media)),
+                patch('common.utils.lock.DistributedLock', return_value=lock),
+                self.assertRaises(AcquireFailed) as raised,
+            ):
+                Applet.install_from_dir(source, lock_timeout=0)
+            self.assertIn('Timed out acquiring applet install lock', str(raised.exception))
+
+    def test_install_from_dir_rollback_oserror_does_not_mask_original(self) -> None:
+        import yaml
+
+        with TemporaryDirectory() as root_str:
+            root = Path(root_str)
+            media = root / 'media'
+            source = root / 'source'
+            source.mkdir()
+            (source / 'manifest.yml').write_text(yaml.safe_dump({
+                'name': 'demo_rollback', 'display_name': 'Demo Rollback', 'version': '1.0',
+                'author': 'JumpServer', 'type': 'general', 'protocols': ['ssh'],
+            }))
+            (source / 'setup.yml').write_text('type: exe\n')
+            (source / 'icon.png').write_bytes(b'v1')
+
+            with override_settings(MEDIA_ROOT=str(media)):
+                Applet.install_from_dir(source)
+                (source / 'icon.png').write_bytes(b'v2')
+                real_rename = os.rename
+                calls = {'count': 0}
+
+                def flaky_rename(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
+                    calls['count'] += 1
+                    if calls['count'] == 2:
+                        raise OSError('simulated swap failure')
+                    if calls['count'] == 3:
+                        raise OSError('simulated rollback failure')
+                    real_rename(src, dst)
+
+                with (
+                    patch('os.rename', side_effect=flaky_rename),
+                    self.assertRaises(OSError) as raised,
+                ):
+                    Applet.install_from_dir(source)
+                self.assertEqual(str(raised.exception), 'simulated swap failure')
+                self.assertEqual(list((media / 'applets').glob('.demo_rollback.*.tmp')), [])

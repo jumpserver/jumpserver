@@ -164,6 +164,11 @@ def check_migrations_file_prefix_conflict(*args, **kwargs):
         raise SystemExit(f'Migration number validation failed:\n{error}') from error
 
 
+# Keep in sync with jms.STARTUP_PREPARE_WAVE_TTL so version markers expire with the
+# prepare wave and a later restart or VERSION rollback can clear caches again.
+RESPONSE_CACHE_CLEARED_TTL = 600
+
+
 @receiver(django_ready)
 def clear_response_cache(sender: object, **kwargs: object) -> None:
     from django.core.cache import cache
@@ -171,7 +176,9 @@ def clear_response_cache(sender: object, **kwargs: object) -> None:
     try:
         # Concurrent workers collapse onto one clear through cache.add.
         # prepare() clears again on a later restart of the same VERSION.
-        should_clear = settings.DEBUG or cache.add(version_key, 1, timeout=None)
+        should_clear = settings.DEBUG or cache.add(
+            version_key, 1, timeout=RESPONSE_CACHE_CLEARED_TTL,
+        )
     except Exception:
         logger.warning('Failed to check response cache clear marker %s', version_key, exc_info=True)
         return
