@@ -19,9 +19,11 @@ class CommonConfig(AppConfig):
         # already owns periodic-task registration and long-lived subscribers.
         if sys.argv[:2] == ['-c', 'cloud_sync_child']:
             return
+        if os.environ.get('JMS_BOOTSTRAP_SKIP_READY') == '1':
+            return
         excludes = [
-            'migrate', 'compilemessages', 'makemigrations', 
-            'check', 'makemessages', 'upgrade_db', 'collect_static',
+            'migrate', 'compilemessages', 'makemigrations',
+            'check', 'makemessages', 'upgrade_db', 'collect_static', 'prepare',
         ]
         for i in excludes:
             if i in sys.argv:
