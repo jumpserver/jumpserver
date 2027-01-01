@@ -1,4 +1,5 @@
 from django.db.transaction import on_commit
+from redis.exceptions import ResponseError
 
 from accounts.models import Account
 from assets.models import Node, Zone, Asset
@@ -72,9 +73,14 @@ class OrgResourceStatisticsCache(OrgRelatedCache):
     def __init__(self, org):
         super().__init__()
         self.org = org
+        self._pinned_suffix: str | None = None
+        self._pinned_version: int | None = None
 
     def _version_key(self) -> str:
         return f'{self.key_prefix}.org_{self.org.id}.version'
+
+    def _keys_index(self) -> str:
+        return f'{self.key_prefix}.org_{self.org.id}.keyindex'
 
     def _current_version(self) -> int:
         value = self.redis.get(self._version_key())
@@ -86,26 +92,94 @@ class OrgResourceStatisticsCache(OrgRelatedCache):
             return int(value)
         return 0
 
+    def _read_index(self) -> list[str]:
+        try:
+            raw = self.redis.get(self._keys_index())
+        except ResponseError:
+            self.redis.delete(self._keys_index())
+            return []
+        if raw is None:
+            return []
+        if isinstance(raw, bytes):
+            raw = raw.decode()
+        if not isinstance(raw, str) or not raw:
+            return []
+        return [part for part in raw.split('\n') if part]
+
+    def _known_keys(self) -> list[str]:
+        keys = self._read_index()
+        keys.append(self.key)
+        keys.append(f'{self.key_prefix}.org_{self.org.id}')
+        # Preserve order while dropping duplicates.
+        return list(dict.fromkeys(keys))
+
+    def _unpin_key(self) -> None:
+        self._pinned_suffix = None
+        self._pinned_version = None
+
     def get_key_suffix(self) -> str:
-        today_start = int(local_zero_hour().timestamp())
-        week_start = int(local_monday().timestamp())
-        return f'org_{self.org.id}:v{self._current_version()}:{today_start}:{week_start}'
+        # Pin version and date bounds for one rebuild so lock, write, reread,
+        # and TTL all use the same Redis key.
+        if self._pinned_suffix is None:
+            today_start = int(local_zero_hour().timestamp())
+            week_start = int(local_monday().timestamp())
+            self._pinned_version = self._current_version()
+            self._pinned_suffix = (
+                f'org_{self.org.id}:v{self._pinned_version}:{today_start}:{week_start}'
+            )
+        return self._pinned_suffix
 
     @property
     def key(self) -> str:
         return f'{self.key_prefix}.{self.get_key_suffix()}'
 
-    def save_data_to_db(self, data):
-        super().save_data_to_db(data)
-        self.redis.expire(self.key, DATE_CACHE_TTL)
+    def _store_local_data(self, data: dict) -> None:
+        internal = {}
+        for field, value in data.items():
+            name = field.decode() if isinstance(field, bytes) else field
+            if name in self:
+                internal[name] = self[name].to_internal_value(value)
+        self._data = internal
 
-    def expire(self, *fields):
-        def func():
+    def save_data_to_db(self, data: dict) -> None:
+        key = self.key
+        pinned_version = self._pinned_version
+        if pinned_version is not None and self._current_version() != pinned_version:
+            # The organization version moved during this rebuild. Keep the
+            # computed values for the current request, but do not write the
+            # stale result into the new version.
+            self._store_local_data(data)
+            return
+
+        indexed_keys = self._read_index()
+        if key not in indexed_keys:
+            indexed_keys.append(key)
+        pipe = self.redis.pipeline(transaction=True)
+        pipe.hset(key, mapping=data)
+        pipe.expire(key, DATE_CACHE_TTL)
+        # Record the key in the same transaction as the write so a concurrent
+        # field invalidation can find this hash without scanning Redis.
+        pipe.set(self._keys_index(), '\n'.join(indexed_keys), ex=DATE_CACHE_TTL)
+        pipe.execute()
+        loaded = self.load_data_from_db()
+        if not loaded:
+            self._store_local_data(data)
+
+    def expire(self, *fields: str) -> None:
+        def func() -> None:
             self._data = None
-            # Bump the organization version so every timezone/date variant becomes
-            # unreachable without scanning Redis. TTL reclaims the old hashes.
-            self.redis.incr(self._version_key())
-            self.redis.delete(f'{self.key_prefix}.org_{self.org.id}')
+            if not fields:
+                # Full invalidation: bump the organization version so every
+                # timezone/date variant becomes unreachable without SCAN.
+                self._unpin_key()
+                self.redis.incr(self._version_key())
+                self.redis.delete(f'{self.key_prefix}.org_{self.org.id}')
+                return
+
+            # Session and other partial invalidations drop only the named
+            # fields from known hashes. Unrelated totals stay cached.
+            for key in self._known_keys():
+                self.redis.hdel(key, *fields)
 
         on_commit(func)
 

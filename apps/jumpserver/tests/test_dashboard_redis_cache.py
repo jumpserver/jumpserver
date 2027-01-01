@@ -1,14 +1,20 @@
+import threading
 from datetime import datetime, timedelta, timezone as dt_timezone
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
+from django.db import close_old_connections, connection, connections
 from django.test import TestCase, TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from common.utils.connection import get_redis_client
 from orgs.caches import DATE_CACHE_TTL, OrgResourceStatisticsCache
 from orgs.models import Organization
+from rbac.models import Role
 from terminal.models import Session
+from users.models import User
 
 
 def _as_int(value) -> int:
@@ -19,6 +25,18 @@ def _as_int(value) -> int:
     if isinstance(value, int):
         return value
     return 0
+
+
+SESSION_CACHE_FIELDS = (
+    'total_count_online_users',
+    'total_count_online_sessions',
+    'total_count_today_active_assets',
+    'total_count_today_failed_sessions',
+)
+
+
+def _count_sql(queries: list) -> int:
+    return sum(1 for query in queries if 'COUNT(' in query['sql'].upper())
 
 
 def _count_commands(redis, fn):
@@ -48,7 +66,11 @@ class DashboardRedisCacheTests(TransactionTestCase):
         self.marker = 'pr18611-unrelated-marker'
         self.redis.set(self.marker, 'keep-me')
         self.addCleanup(self.redis.delete, self.marker)
+        # TransactionTestCase flushes rows but not the process-local org mapping.
+        Organization.expire_orgs_mapping()
         self.org = Organization.default()
+        Organization.system()
+        Role.create_builtin_roles()
         self.root = Organization.root()
 
     def _write_stats(self, when, tzname: str, org) -> str:
@@ -84,7 +106,11 @@ class DashboardRedisCacheTests(TransactionTestCase):
         self.assertEqual(create_counts['SCAN'], 0)
         self.assertEqual(create_counts['FLUSHDB'], 0)
         version_after = _as_int(self.redis.get(OrgResourceStatisticsCache(self.org)._version_key()))
-        self.assertGreater(version_after, version_before)
+        self.assertEqual(version_after, version_before)
+        for key in written:
+            self.assertTrue(self.redis.hexists(key, 'assets_amount'))
+            for field in SESSION_CACHE_FIELDS:
+                self.assertFalse(self.redis.hexists(key, field))
 
         def end_session():
             session.is_finished = True
@@ -118,6 +144,147 @@ class DashboardRedisCacheTests(TransactionTestCase):
             current.refresh()
             self.assertGreater(_as_int(self.redis.ttl(current.key)), 0)
         self.assertGreater(_as_int(self.redis.ttl(first_key)), 0)
+        self.assertEqual(self.redis.get(self.marker), b'keep-me')
+
+    def test_session_end_does_not_recompute_assets_amount(self) -> None:
+        admin = User.objects.create_superuser(
+            username='redis-count-admin',
+            email='redis-count-admin@example.test',
+        )
+        session = Session.objects.create(
+            org_id=self.org.id,
+            user='Count User(count-user)',
+            user_id='count-user',
+            asset='count-asset',
+            asset_id='count-asset',
+            account='root',
+            account_id='count-account',
+            date_start=self.now,
+        )
+        OrgResourceStatisticsCache(self.org).expire()
+        OrgResourceStatisticsCache(self.root).expire()
+
+        client = APIClient()
+        client.force_authenticate(admin)
+        client.credentials(HTTP_X_JMS_ORG=str(self.org.id))
+        warm = client.get('/api/v1/index/', {'all': '1'})
+        self.assertEqual(warm.status_code, 200, warm.content)
+
+        session.is_finished = True
+        session.date_end = self.now
+        session.save()
+
+        with CaptureQueriesContext(connection) as captured:
+            assets_amount = OrgResourceStatisticsCache(self.org).assets_amount
+        self.assertEqual(assets_amount, warm.json().get('total_count_assets'))
+        self.assertEqual(_count_sql(captured.captured_queries), 0)
+        self.assertEqual(self.redis.get(self.marker), b'keep-me')
+
+    def test_session_end_during_rebuild_returns_200_and_sets_ttl(self) -> None:
+        connections['default'].settings_dict['ATOMIC_REQUESTS'] = False
+        admin = User.objects.create_superuser(
+            username='redis-race-admin',
+            email='redis-race-admin@example.test',
+        )
+        session = Session.objects.create(
+            org_id=self.org.id,
+            user='Race User(race-user)',
+            user_id='race-user',
+            asset='race-asset',
+            asset_id='race-asset',
+            account='root',
+            account_id='race-account',
+            date_start=self.now,
+        )
+        OrgResourceStatisticsCache(self.org).expire()
+        OrgResourceStatisticsCache(self.root).expire()
+
+        cache_obj = OrgResourceStatisticsCache(self.org)
+        redis = cache_obj.redis
+        written_keys: list[str] = []
+        fired = {'done': False}
+        thread_error: list[BaseException] = []
+        original_hset = redis.hset
+        original_pipeline = redis.pipeline
+
+        def end_session_in_thread() -> None:
+            def worker() -> None:
+                try:
+                    close_old_connections()
+                    live = Session.objects.get(id=session.id)
+                    live.is_finished = True
+                    live.date_end = self.now
+                    live.save()
+                except BaseException as exc:  # noqa: BLE001
+                    thread_error.append(exc)
+                finally:
+                    close_old_connections()
+
+            thread = threading.Thread(target=worker)
+            thread.start()
+            thread.join(timeout=30)
+            self.assertFalse(thread.is_alive())
+            if thread_error:
+                raise thread_error[0]
+
+        def maybe_fire(key) -> None:
+            decoded = key.decode() if isinstance(key, bytes) else str(key)
+            if (
+                'OrgResourceStatisticsCache' in decoded
+                and str(self.org.id) in decoded
+                and not fired['done']
+            ):
+                fired['done'] = True
+                written_keys.append(decoded)
+                end_session_in_thread()
+
+        def wrapped_hset(name, *args, **kwargs):
+            result = original_hset(name, *args, **kwargs)
+            maybe_fire(name)
+            return result
+
+        def wrapped_pipeline(*args, **kwargs):
+            pipe = original_pipeline(*args, **kwargs)
+            original_execute = pipe.execute
+
+            def execute(*execute_args, **execute_kwargs):
+                # Pipeline.execute() resets command_stack before returning.
+                commands = list(getattr(pipe, 'command_stack', []))
+                result = original_execute(*execute_args, **execute_kwargs)
+                for command in commands:
+                    cmd_args = command[0] if isinstance(command, tuple) else command
+                    if not cmd_args:
+                        continue
+                    cmd_name = cmd_args[0].decode() if isinstance(cmd_args[0], bytes) else str(cmd_args[0])
+                    if cmd_name.upper() == 'HSET' and len(cmd_args) > 1:
+                        maybe_fire(cmd_args[1])
+                return result
+
+            pipe.execute = execute
+            return pipe
+
+        redis.hset = wrapped_hset
+        redis.pipeline = wrapped_pipeline
+        client = APIClient()
+        client.raise_request_exception = False
+        client.force_authenticate(admin)
+        client.credentials(HTTP_X_JMS_ORG=str(self.org.id))
+        try:
+            response = client.get('/api/v1/index/', {'total_count_online_sessions': '1'})
+        finally:
+            redis.hset = original_hset
+            redis.pipeline = original_pipeline
+
+        self.assertTrue(fired['done'])
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(written_keys)
+        old_key = written_keys[0]
+        self.assertGreater(_as_int(redis.ttl(old_key)), 0)
+        self.assertLessEqual(_as_int(redis.ttl(old_key)), DATE_CACHE_TTL)
+
+        next_response = client.get('/api/v1/index/', {'total_count_online_sessions': '1'})
+        self.assertEqual(next_response.status_code, 200, next_response.content)
+        self.assertEqual(next_response.json().get('total_count_online_sessions'), 0)
         self.assertEqual(self.redis.get(self.marker), b'keep-me')
 
 
