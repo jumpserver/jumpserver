@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 from datetime import datetime
+from typing import Any
 
 import pytz
 
@@ -91,6 +92,18 @@ class CommandStore(ES):
 
         super().__init__(config, properties, keyword_fields, exact_fields, fuzzy_fields, match_fields)
         self._receipt_indices = set()
+
+    def get_index_properties(self) -> list[dict[str, dict[str, Any]]]:
+        # Searches cover every index behind the alias, and their field types may differ.
+        mapping = self.es.indices.get_mapping(index=self.query_index)
+        properties = []
+        for index in mapping:
+            try:
+                properties.append(self.client.get_properties(data=mapping, index=index))
+            except KeyError:
+                properties.append({})
+        # Never drop the organization and session filters, even without any mapping.
+        return properties or [{}]
 
     @staticmethod
     def make_data(command):
