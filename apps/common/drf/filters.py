@@ -258,7 +258,11 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
                 if param != name and (field.get("custom") or lookup not in operators):
                     raise invalid
                 if param == name and not field.get("custom") and "exact" not in operators:
-                    raise invalid
+                    # A declared parameter such as name__startswith is a
+                    # complete FilterSet key with its own allowed operator.
+                    lookup = self.split_lookup_param(param)[1]
+                    if lookup not in operators:
+                        raise invalid
                 csv_method = field.get("custom") and (
                     field.get("conjoined") or "in" in operators or "icontains_any" in operators
                 )

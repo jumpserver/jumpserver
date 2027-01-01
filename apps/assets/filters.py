@@ -29,6 +29,7 @@ def get_name_option(request: Request) -> str | None:
 
 class ExtraAddressFilter(drf_filters.CharFilter):
     operators = ('icontains', 'icontains_any', 'exact', 'in')
+    max_values = LookupFilterBackend.max_or_terms
 
     def __init__(self, *, exact: bool = False) -> None:
         super().__init__(
@@ -38,7 +39,7 @@ class ExtraAddressFilter(drf_filters.CharFilter):
 
     def match(self, queryset: QuerySet[Asset], name: str, value: str) -> QuerySet[Asset]:
         terms = LookupFilterBackend.split_csv_values([value])
-        if len(terms) > LookupFilterBackend.max_or_terms:
+        if len(terms) > self.max_values:
             raise ValidationError({name: _('Invalid value.')})
         if self.lookup_expr == 'exact':
             addresses = []
@@ -74,6 +75,7 @@ class ProtocolFilter(drf_filters.CharFilter):
     """Match the protocol and port shown together in asset and platform lists."""
 
     operators = ('icontains', 'icontains_any', 'exact', 'in')
+    max_values = LookupFilterBackend.max_or_terms
     _native_label = 'ClickHouse Native'
     _http_label = 'ClickHouse HTTP'
 
@@ -142,7 +144,7 @@ class ProtocolFilter(drf_filters.CharFilter):
 
     def match[T: (Asset, Platform)](self, queryset: QuerySet[T], name: str, value: str) -> QuerySet[T]:
         values = LookupFilterBackend.split_csv_values([value])
-        if len(values) > LookupFilterBackend.max_or_terms:
+        if len(values) > self.max_values:
             raise ValidationError({name: _('Invalid value.')})
         platform = queryset.model is Platform
         matches = Q()

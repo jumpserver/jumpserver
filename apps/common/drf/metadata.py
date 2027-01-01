@@ -21,6 +21,7 @@ from rest_framework.metadata import SimpleMetadata
 from rest_framework.request import clone_request
 
 from common.serializers.fields import TreeChoicesField
+from .case_metadata import TextFilter, add_case_sensitivity
 from .suggestion_metadata import add_suggestions
 
 if TYPE_CHECKING:
@@ -455,6 +456,12 @@ class SimpleMetadataWithFilters(SimpleMetadata):
         if not field_names:
             return filters_metadata
         model = cls.get_filterset_model(view)
+        text_filters: dict[str, TextFilter] = {}
+        # GET also builds this metadata to validate OR branches. It needs no display hints.
+        describe_case = (
+            getattr(getattr(view, "request", None), "method", None) == "OPTIONS"
+            and getattr(view, "uses_database_filters", True)
+        )
 
         for field_name in dict.fromkeys(field_names):
             filter_field = base_filters.get(field_name)
@@ -524,6 +531,15 @@ class SimpleMetadataWithFilters(SimpleMetadata):
                 ]
             if filter_field is not None:
                 field_info["lookup"] = filter_field.lookup_expr
+                if max_values := getattr(filter_field, "max_values", None):
+                    field_info["max_values"] = max_values
+                if (
+                    describe_case and field_info["type"] == "string"
+                    and isinstance(model_field, (models.CharField, models.TextField))
+                    and isinstance(filter_field, drf_filters.CharFilter)
+                    and not filter_field.method
+                ):
+                    text_filters[field_name] = TextFilter(model_field, filter_field.lookup_expr, operators)
                 if filter_field.exclude:
                     field_info["exclude"] = True
                 if getattr(filter_field, "method", None):
@@ -558,6 +574,8 @@ class SimpleMetadataWithFilters(SimpleMetadata):
                     ],
                 }
         add_suggestions(view, model, filters_metadata)
+        if text_filters:
+            add_case_sensitivity(filters_metadata, text_filters, base_filters.keys())
         return filters_metadata
 
     @classmethod
