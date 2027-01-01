@@ -1,22 +1,25 @@
 import abc
 from typing import Any
-from uuid import UUID
 
 from django.conf import settings
 from django.db import connections
 from django.db.models import F, FilteredRelation, Q, QuerySet, Value
 from django.db.models.functions import Coalesce, NullIf
+from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import ValidationError
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import ListSerializer
 
+from assets.filters import ProtocolFilter, get_name_option
 from assets.models import Asset, FavoriteAsset, FavoriteFolder, MyAsset, Node, Protocol
 from common.api.mixin import ExtraFilterFieldsMixin
 from common.drf.filters import SearchFilter
+from common.drf.suggestions import text_options
+from common.exceptions import JMSObjectDoesNotExist
 from common.tree import TREE_SEARCH_LIMIT
-from common.utils import get_logger, lazyproperty, is_uuid
+from common.utils import get_logger, lazyproperty, parse_uuid
 from orgs.utils import current_org, tmp_to_root_org
 from perms import serializers
 from perms.filters import PermedAssetFilterSet
@@ -59,6 +62,14 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
     perm_model = Asset
     pagination_class = AllPermedAssetPagination
     _project_page = False
+    _name_option: str | None = None
+    _option_fields = {
+        'name': 'name',
+        'address': 'address',
+        'zone': 'zone__name',
+        'platform': 'platform__name',
+        'user_name': 'user_custom__name',
+    }
     ordering = []
     search_fields = (
         'name', 'address', 'comment',
@@ -72,7 +83,7 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
         if getattr(self, 'swagger_fake_view', False):
             return Asset.objects.none()
         assets = self.with_user_values(self.get_assets())
-        if self._project_page:
+        if self._project_page or self._name_option:
             return self.with_search_values(assets)
         return self.serializer_class.setup_eager_loading(assets)
 
@@ -116,7 +127,17 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
     def include_favorite(self) -> bool:
         return self.request_user_is_self() and self.request.query_params.get('include_favorite') == '1'
 
+    @property
+    def authorized_favorites_only(self) -> bool:
+        # Saved associations can outlive a grant. A linked search must use live grants.
+        return 'global_search' in self.request.query_params or super().authorized_favorites_only
+
     def get_paginated_response(self, data: list[dict[str, Any]]) -> Response:
+        if (data and 'id' in data[0] and self.request_user_is_self()
+                and self.request.query_params.get('include_node_paths') == '1'):
+            paths = self.query_asset_util.get_asset_node_paths({str(row['id']) for row in data})
+            for row in data:
+                row['node_paths'] = paths.get(str(row['id']), [])
         if self.include_favorite and data and 'id' in data[0]:
             # The page already determines which assets may be displayed.
             saved = FavoriteAsset.saved_for(self.user).filter(asset_id__in=[row['id'] for row in data])
@@ -144,9 +165,12 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
 
     _page_params = frozenset({
         'limit', 'offset', 'order', 'fields', 'fields!', 'fields_size', 'search', 'display',
-        'type', 'category', 'protocols', 'platform', 'zone', 'is_active', 'connectable_protocols',
+        'type', 'category', 'protocols', 'protocols__exact', 'platform', 'zone', 'zone__exact',
+        'is_active', 'connectable_protocols',
+        'connectivity', 'connectivity__exact', 'connectivity__in',
+        'connectivity!', 'connectivity__exact!', 'connectivity__in!',
         'name', 'address', 'comment', 'user_name', 'user_comment', 'node_id', 'include_favorite',
-        'q', 'search__icontains_any', 'search__icontains_all',
+        'q', 'search__icontains_any', 'search__icontains_all', 'global_search', 'include_node_paths',
     } | {
         f'{field}__{lookup}' for field in ('name', 'address', 'comment')
         for lookup in ('icontains', 'icontains_any', 'icontains_all', 'startswith')
@@ -194,16 +218,29 @@ class BaseUserPermedAssetsApi(SelfOrPKUserMixin, ExtraFilterFieldsMixin, ListAPI
         return isinstance(self.paginator, AllPermedAssetPagination) and bool(self.paginator.get_limit(request))
 
     def list(self, request: Request, *args: object, **kwargs: object) -> Response:
+        self._name_option = get_name_option(request)
+        if self._name_option and self._name_option != 'protocols' and self._name_option not in self._option_fields:
+            return Response({'results': []})
         self._project_page = self._can_project_page(request)
         raw = request.query_params.get('connectable_protocols')
         supported = None
         if raw is not None:
             protocols = [p.strip() for p in raw.split(',') if p.strip()]
-            if not self._project_page or not protocols:
+            if not (self._project_page or self._name_option) or not protocols:
                 raise ValidationError({'connectable_protocols': 'Expected protocols on a paginated asset list.'})
             # This is a display filter on configured protocols. The normal
             # connection flow still checks the user's protocol and account grants.
             supported = Protocol.objects.filter(name__in=protocols).order_by().values('asset_id')
+
+        if self._name_option:
+            assets = self.filter_queryset(self.get_queryset())
+            if supported is not None:
+                assets = assets.filter(is_active=True, pk__in=supported)
+            if self._name_option == 'protocols':
+                return Response({'results': ProtocolFilter.options(assets, request)})
+            column = self._option_fields[self._name_option]
+            key = column.split('__')[-1]
+            return Response({'results': text_options(assets, request, column, key)})
 
         paginator = self.paginator
         if not self._project_page or not isinstance(paginator, AllPermedAssetPagination):
@@ -277,12 +314,13 @@ class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
         # A list-linked type tree without a target searches its node labels only.
         tree_search = bool(options['tree_search']) and (view != 'types' or 'tree_target' in request.query_params)
         if view == 'favorites':
-            util = FavoriteAssetQuery(self.user, authorized_only=self.authorized_favorites_only)
+            util = FavoriteAssetQuery.for_tree(self.user, authorized_only=self.authorized_favorites_only)
             assets = util.get_assets() if tree_search else util.candidates
         else:
             util = self.query_asset_util
-            if view == 'authorization':
-                # The tree applies grants to each specific node membership.
+            if view == 'authorization' and 'global_search' not in request.query_params:
+                # Memberships enforce grants later. Linked searches also need an
+                # authorized asset queryset before matching personal fields.
                 assets = Asset.objects.order_by() if util.perm_ids else Asset.objects.none()
             else:
                 assets = util.get_list_assets(for_page=tree_search)
@@ -319,12 +357,22 @@ class UserAllPermedAssetsApi(BaseUserPermedAssetsApi):
 
     def get_assets(self) -> QuerySet[Asset]:
         node_id = self.request.query_params.get('node_id')
-        if node_id and is_uuid(node_id):
-            _, assets = UserPermAssetUtil.get_node_list_assets(self.user, node_id)
+        if node_id:
+            node_uuid = parse_uuid(node_id)
+            if node_uuid is None:
+                raise JMSObjectDoesNotExist(object_name=_('PermNode'))
+            __, assets = UserPermAssetUtil.get_node_list_assets(self.user, node_uuid)
             return assets
-        if self.request.query_params.get('id') and self.user.is_superuser:
-            return Asset.objects.filter(id=self.request.query_params['id'])
-        if self._project_page or self.include_favorite:
+        if 'global_search' in self.request.query_params:
+            # Keep the linked list scoped to live grants even for a superuser's ID lookup.
+            return self.query_asset_util.get_list_assets()
+        asset_id = self.request.query_params.get('id')
+        if not self._name_option and asset_id and self.user.is_superuser:
+            asset_uuid = parse_uuid(asset_id)
+            if asset_uuid is None:
+                return Asset.objects.none()
+            return Asset.objects.filter(id=asset_uuid)
+        if self._project_page or self._name_option or self.include_favorite:
             if self._project_page and self.has_search:
                 return self._search_granted_assets(tree_search=False)
             util = self.query_asset_util
@@ -351,12 +399,19 @@ class UserFavoriteAssetsApi(BaseUserPermedAssetsApi):
     pagination_class = LimitedPermedAssetPagination
 
     def get_assets(self) -> QuerySet[Asset]:
-        query = FavoriteAssetQuery(self.user, authorized_only=self.authorized_favorites_only)
-        folder_id = self.request.query_params.get('folder_id')
-        if not is_uuid(folder_id):
+        if self._name_option:
+            # Check live grants without reconciling or modifying saved favorites.
+            query = FavoriteAssetQuery(self.user, authorized_only=True)
+        else:
+            query = FavoriteAssetQuery.for_tree(self.user, authorized_only=self.authorized_favorites_only)
+        folder_id_raw = self.request.query_params.get('folder_id')
+        if not folder_id_raw:
             return query.get_assets()
+        folder_id = parse_uuid(folder_id_raw)
+        if folder_id is None:
+            return Asset.objects.none()
         folders = FavoriteFolder.objects.filter(user=self.user).values_list('id', 'parent_id')
-        folder_ids = FavoriteFolder.subtree_ids([UUID(folder_id)], folders)
+        folder_ids = FavoriteFolder.subtree_ids([folder_id], folders)
         return query.get_assets(folder_ids)
 
 

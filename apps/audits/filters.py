@@ -1,19 +1,18 @@
 from django.apps import apps
 from django.db.models import Q, QuerySet
 from django.utils import translation
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import gettext_lazy as _, pgettext_lazy
 
 from django_filters import rest_framework as drf_filters
 from rest_framework import filters
-from rest_framework.exceptions import ValidationError
-from common.drf.filters import BaseFilterSet, LookupFilterBackend
+from common.drf.filters import BaseFilterSet, ResourceFilter
 from common.sessions.cache import user_session_manager
-from common.utils import is_uuid, is_ip_address
+from common.utils import is_uuid
 from ops.const import JobStatus
 from ops.models import Job
 from orgs.utils import current_org
 from .auth_backends import get_auth_backend_choices
-from .const import LoginTypeChoices, MFAChoices, USER_DEVICE_TYPE_CHOICES
+from .const import ActorTypeChoices, LoginTypeChoices, MFAChoices, USER_DEVICE_TYPE_CHOICES
 from .models import (
     FTPLog, JobLog, OperateLog,
     PasswordChangeLog, UserLoginLog, UserSession,
@@ -49,8 +48,13 @@ class CurrentOrgMembersFilter(filters.BaseFilterBackend):
 
 
 class UserSessionFilterSet(BaseFilterSet):
-    user = drf_filters.CharFilter(
-        method='filter_user', label=_('User name, username or ID')
+    user = ResourceFilter(
+        method='filter_user', label=_('User name, username or ID'),
+        display_labels={
+            'name': pgettext_lazy('Search field', 'User name'),
+            'username': _('Username'),
+            'id': _('User ID'),
+        },
     )
     is_active = drf_filters.BooleanFilter(
         method='filter_is_active', label=_('Is active')
@@ -73,7 +77,9 @@ class UserSessionFilterSet(BaseFilterSet):
         return queryset.filter(query)
 
     @staticmethod
-    def filter_is_active(queryset, name, is_active):
+    def filter_is_active(queryset: QuerySet[UserSession], name: str, is_active: bool) -> QuerySet[UserSession]:
+        if 'is_active' in queryset.query.annotations:
+            return queryset.filter(is_active=is_active)
         keys = user_session_manager.get_active_keys()
         if is_active:
             queryset = queryset.filter(key__in=keys)
@@ -152,19 +158,6 @@ class UserLoginLogFilterSet(BaseFilterSet):
         choices=get_auth_backend_choices(), label=_('Auth backend')
     )
 
-    def filter_queryset(self, queryset):
-        for param in ('ip', 'ip!', 'ip__exact', 'ip__exact!', 'ip__in', 'ip__in!'):
-            values = [self.data.get(param, '')]
-            if hasattr(self.data, 'getlist'):
-                values = self.data.getlist(param)
-            if '__in' in param:
-                values = LookupFilterBackend.split_csv_values(values)
-            for value in values:
-                if value and not is_ip_address(value):
-                    msg = _('IP address invalid: `{}`').format(value)
-                    raise ValidationError({'ip': msg})
-        return super().filter_queryset(queryset)
-
     class Meta:
         model = UserLoginLog
         fields = [
@@ -197,6 +190,9 @@ class OperateLogFilterSet(BaseFilterSet):
     user = drf_filters.CharFilter(
         lookup_expr='iexact', label=_('User name')
     )
+    actor_type = drf_filters.ChoiceFilter(
+        choices=ActorTypeChoices.choices, label=_('Actor type')
+    )
     remote_addr = drf_filters.CharFilter(
         lookup_expr='iexact', label=_('Remote address')
     )
@@ -224,7 +220,7 @@ class OperateLogFilterSet(BaseFilterSet):
     class Meta:
         model = OperateLog
         fields = [
-            'id', 'user', 'action', 'resource_type', 'resource',
+            'id', 'user', 'actor_type', 'action', 'resource_type', 'resource',
             'remote_addr',
         ]
         fields_operator = {

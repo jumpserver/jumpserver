@@ -271,7 +271,10 @@ class ES(object):
             data = []
         return data
 
-    def _filter(self, query: dict, from_=None, size=None, sort=None):
+    def _filter(
+            self, query: dict[str, Any], from_: int | None = None,
+            size: int | None = None, sort: str | list[dict] | None = None,
+    ) -> list[dict]:
         body = self.get_query_body(**query)
         search_params = {
             'index': self.query_index,
@@ -281,6 +284,10 @@ class ES(object):
         }
         if sort is not None:
             search_params['sort'] = sort
+        if session := query.get('session'):
+            # _doc is local to a shard copy. Keep pages of a session on the
+            # same replicas while the cluster routing remains unchanged.
+            search_params['preference'] = f'jms-session-{session}'
         logger.info('search_params: {}'.format(search_params))
         data = self.es.search(**search_params)
 
@@ -522,8 +529,19 @@ class QuerySet(DJQuerySet):
             striped_kwargs[k] = v
         return striped_kwargs
 
+    def order_by_fields(self, *fields: str) -> 'QuerySet':
+        """Use explicit sort priority for merging sorted streams, without a relevance prefix."""
+        return self.__stage_method_call('order_by_fields', *fields)
+
     @lazyproperty
-    def _sort(self):
+    def _sort(self) -> str | list[dict]:
+        explicit = self._grouped_method_calls.get('order_by_fields')
+        if explicit:
+            fields = explicit[-1][1]
+            return self._storage.client.get_sorts([
+                self._storage.client.get_sort(field.lstrip('-'), 'desc' if field.startswith('-') else 'asc')
+                for field in fields
+            ])
         order_by = self._grouped_method_calls.get('order_by')
         _sorts = [self._storage.client.get_sort('_score', 'desc')]
         if order_by:

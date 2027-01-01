@@ -187,7 +187,7 @@ def get_auth_methods() -> list[AuthMethod]:
             'name': _('WeCom') if is_chinese else 'WeChat',
             'enabled': settings.AUTH_WECOM,
             'url': reverse('authentication:wecom-qr-login'),
-            'logo': static('img/auth/wecom_logo.svg'),
+            'logo': static('img/auth/wecom_logo.png'),
         },
         {
             'name': _('DingTalk'),

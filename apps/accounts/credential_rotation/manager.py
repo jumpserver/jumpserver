@@ -172,17 +172,14 @@ class CredentialRotationManager:
         return credential, []
 
     @transaction.atomic
-    def change_secret(self):
+    def change_secret(self) -> ApplicationCredential:
+        from .execution import require_clients_ready
         from .source_traffic import require_idle
 
         credential = self._get_locked_credential()
         if credential.status != ApplicationCredential.Status.ready_for_change:
             raise JMSException(_('The credential policy is not ready for secret change.'))
-        if credential.get_blockers():
-            raise JMSException(
-                detail=_('Wait for all enabled clients to apply the target account.'),
-                code='credential_rotation_clients_not_ready',
-            )
+        require_clients_ready(credential)
         require_idle(credential)
         return credential
 

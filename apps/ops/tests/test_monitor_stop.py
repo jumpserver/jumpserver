@@ -7,6 +7,7 @@ from celery.concurrency.thread import TaskPool as ThreadPool
 
 from ops.celery import decorator, monitor_control
 from ops.celery.monitor import safe_task
+from ops.celery.thread_pool import TaskPool as WakingThreadPool
 
 
 class MonitorStopTests(TestCase):
@@ -46,6 +47,18 @@ class MonitorStopTests(TestCase):
                 raise RuntimeError
         self.assertFalse(self.can_stop())
         self.assertEqual(self.stop(), 'unsupported_pool')
+
+    def test_waking_thread_pool_supports_cooperative_cancellation(self) -> None:
+        pool = WakingThreadPool(limit=1)
+        self.addCleanup(pool.on_stop)
+        self.state.consumer.pool = pool
+        self.assertEqual(monitor_control.pool_name(pool), 'threads')
+        self.assertFalse(self.can_stop())
+        with patch.object(decorator, 'current_task', Mock(request=Mock(id='job'))), decorator.cancellable_task():
+            self.assertTrue(self.can_stop())
+            self.assertEqual(self.stop(), 'revoke_requested')
+            self.revoke.assert_called_once_with(self.state, 'job', terminate=False)
+        self.assertFalse(self.can_stop())
 
     def test_prefork_uses_termination(self) -> None:
         self.state.consumer.pool = PreforkPool(limit=1)

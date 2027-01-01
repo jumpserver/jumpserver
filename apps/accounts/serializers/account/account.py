@@ -300,7 +300,7 @@ class SuFromAccountRelatedField(ObjectRelatedField):
 
 class AccountSerializer(AccountCreateUpdateSerializerMixin, BaseAccountSerializer):
     asset = AccountAssetSerializer(label=_('Asset'))
-    asset_address = serializers.CharField(source='asset.address', read_only=True, label=_('Asset IP'))
+    asset_address = serializers.CharField(source='asset.address', read_only=True, label=_('Asset address'))
     source = LabeledChoiceField(
         choices=Source.choices, label=_("Source"), required=False,
         allow_null=True, default=Source.LOCAL

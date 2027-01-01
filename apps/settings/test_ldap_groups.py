@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils.translation import override
@@ -69,6 +69,14 @@ class LDAPGroupSearchTests(SimpleTestCase):
         self.conn.strategy.remove_entry(DEPT)
         with self.assertRaises(LDAPUserGroupMappingError):
             self.search()
+
+    def test_successful_group_lookup_without_readable_attributes_is_rejected(self) -> None:
+        server = LDAPServerUtil()
+        entry = Mock()
+        entry.objectClass.values = entry.memberOf.values = []
+        server._conn = Mock(result={'result': 0}, entries=[entry])
+        with self.assertRaises(LDAPUserGroupMappingError):
+            server._expand_nested_groups([{'groups': [DEPT]}], deadline=float('inf'))
 
     def test_unsuccessful_user_search_is_not_an_empty_directory(self) -> None:
         with self.settings(AUTH_LDAP_SEARCH_OU=f'ou=Missing,{BASE_DN}'):

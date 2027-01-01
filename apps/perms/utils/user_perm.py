@@ -20,7 +20,7 @@ from assets.models import FavoriteAsset, Asset, Node
 from common.utils import lazyproperty
 from common.utils.common import timeit, get_logger
 from orgs.models import Organization
-from orgs.utils import get_current_org, get_current_org_id, tmp_to_org
+from orgs.utils import get_current_org, get_current_org_id, tmp_to_org, tmp_to_root_org
 from perms.models import PermNode, AssetPermission
 from perms.utils.permission_tree_cache import user_tree_scope
 from users.models import User
@@ -29,6 +29,7 @@ __all__ = ['AssetPermissionPermAssetUtil', 'UserPermAssetUtil', 'UserPermNodeUti
 
 logger = get_logger(__name__)
 USER_PERMISSION_IDS_CACHE_TIMEOUT = 15
+FAVORITE_RECONCILE_INTERVAL = 24 * 60 * 60
 # A large OR of materialized-path prefixes becomes disproportionately expensive
 # to plan and execute. Above this size, scan the current org's much smaller node
 # key set once and keep the matching node ids.
@@ -426,9 +427,55 @@ class UserPermAssetUtil(AssetPermissionPermAssetUtil):
             key = f'perms:type-nodes-tree:{user_id}:{org_id}*'
             cache.delete_pattern(key)
 
+    @classmethod
+    def reconcile_favorites(cls, user: User, *, force: bool = False) -> dict[str, int] | None:
+        """Check the owner's favorites across organizations, once per day or on demand."""
+        key = f'perms:favorites:last-reconciled:{user.pk}'
+
+        def recent() -> bool:
+            last = cache.get(key)
+            if not isinstance(last, (int, float)):
+                return False
+            return 0 <= timezone.now().timestamp() - last < FAVORITE_RECONCILE_INTERVAL
+
+        def remember() -> None:
+            cache.set(key, timezone.now().timestamp(), timeout=FAVORITE_RECONCILE_INTERVAL)
+
+        # Check before constructing the permission utility. Even its constructor
+        # loads grants, which a warm tree request should not need.
+        if not force and recent():
+            return None
+
+        with tmp_to_root_org(), transaction.atomic():
+            # The tree, list and counters can open together. Wait for a slow
+            # reconciliation in the same row order as refresh_favorite_assets.
+            favorites = FavoriteAsset.objects.filter(user=user).select_for_update().order_by('pk')
+            if favorites.values_list('pk', flat=True).first() is None:
+                transaction.on_commit(remember, robust=True)
+                return {'removed': 0, 'restored': 0, 'deleted': 0}
+
+            # The row lock is released just before on_commit publishes the
+            # timestamp. Bridge that gap without blocking on a rolled-back request.
+            make_lock = getattr(cache, 'lock', None)
+            lock = make_lock(cache.make_key(key), expire=10) if make_lock else None
+            if lock and not lock.acquire(timeout=1):
+                lock = None
+            try:
+                if not force and recent():
+                    return None
+                result = cls(user).refresh_favorite_assets()
+                transaction.on_commit(remember, robust=True)
+                if lock:
+                    transaction.on_commit(lock.release, robust=True)
+                    lock = None
+                return result
+            finally:
+                if lock:
+                    lock.release()
+
     @transaction.atomic
     def refresh_favorite_assets(self) -> dict[str, int]:
-        """Reconcile this user's saved rows against current grants only on explicit refresh."""
+        """Reconcile this user's saved rows against current grants in the active scope."""
         favorites = FavoriteAsset.objects.filter(user=self.user)
         if not _global_scope():
             favorites = favorites.filter(asset__org_id=get_current_org_id())
@@ -477,6 +524,38 @@ class UserPermAssetUtil(AssetPermissionPermAssetUtil):
             pending.difference_update(Node.get_node_ancestor_keys(key, with_self=True))
         # A missing or ungranted sample proves nothing about the other mounts.
         return not pending
+
+    def get_asset_node_paths(self, asset_ids: set[str]) -> dict[str, list[list[dict[str, str]]]]:
+        """Return only the authorized mounts of this page, including their visible ancestors."""
+        if not asset_ids or not self.perm_ids:
+            return {}
+        direct = set()
+        if not settings.PERM_SINGLE_ASSET_TO_UNGROUP_NODE and not self.is_current_org_root_fully_granted():
+            direct = set(self.direct_asset_grants.filter(asset_id__in=asset_ids).values_list('asset_id', flat=True))
+
+        links = Asset.nodes.through.objects.filter(asset_id__in=asset_ids, node__org_id=F('asset__org_id'))
+        mounts: dict[str, list[str]] = defaultdict(list)
+        for pk, key in links.order_by('node__key').values_list('asset_id', 'node__key'):
+            if pk in direct or self.is_node_fully_granted(key):
+                mounts[str(pk)].append(key)
+
+        # A grant on an organization root also covers assets with no node link.
+        missing = asset_ids - mounts.keys()
+        if missing and self.granted_root_keys:
+            roots = dict(Node.objects.filter(key__in=self.granted_root_keys).values_list('org_id', 'key'))
+            assets = Asset.objects.filter(pk__in=missing, org_id__in=roots.keys())
+            for pk, owner in assets.values_list('pk', 'org_id'):
+                mounts[str(pk)].append(roots[owner])
+
+        keys = {key for values in mounts.values() for key in values}
+        branches = {key: Node.get_node_ancestor_keys(key, with_self=True)[::-1] for key in keys}
+        ancestors = {key for branch in branches.values() for key in branch}
+        names = dict(Node.objects.filter(key__in=ancestors).values_list('key', 'value'))
+        paths = {
+            key: [{'key': k, 'name': names[k]} for k in branch if k in names]
+            for key, branch in branches.items() if key in names
+        }
+        return {pk: [paths[key] for key in keys if key in paths] for pk, keys in mounts.items()}
 
     def get_node_assets(self, key: str) -> QuerySet[Asset]:
         if not self.perm_ids:
@@ -839,6 +918,11 @@ class FavoriteAssetQuery:
     def __init__(self, user: User, *, authorized_only: bool = False) -> None:
         self.user = user
         self.authorized_only = authorized_only
+
+    @classmethod
+    def for_tree(cls, user: User, *, authorized_only: bool = False) -> 'FavoriteAssetQuery':
+        UserPermAssetUtil.reconcile_favorites(user)
+        return cls(user, authorized_only=authorized_only)
 
     @cached_property
     def candidates(self) -> QuerySet[Asset]:

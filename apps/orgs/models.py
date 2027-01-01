@@ -1,3 +1,4 @@
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from django.db import models
@@ -7,6 +8,10 @@ from rest_framework.serializers import ValidationError
 from common.db.models import JMSBaseModel
 from common.tree import TreeNode
 from common.utils import lazyproperty, settings, get_logger
+
+if TYPE_CHECKING:
+    from rbac.models import Role
+    from users.models import User
 
 logger = get_logger(__name__)
 
@@ -29,16 +34,14 @@ class OrgRoleMixin:
         else:
             return self.members.all().distinct()
 
-    def add_member(self, user, role=None):
+    def add_member(self, user: "User", role: "Role | None" = None) -> None:
         from rbac.builtin import BuiltinRole
         from .utils import tmp_to_org
 
-        if role:
-            role_id = role.id
-        elif user.is_service_account:
-            role_id = BuiltinRole.system_component.id
-        else:
-            role_id = BuiltinRole.org_user.id
+        # Component identities are system-scoped and never organization members.
+        if user.is_service_account:
+            return
+        role_id = role.id if role else BuiltinRole.org_user.id
 
         with tmp_to_org(self):
             defaults = {

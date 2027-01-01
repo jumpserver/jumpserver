@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 #
+import io
 import os
 import tarfile
+import tempfile
+import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -31,7 +34,7 @@ from audits.utils import record_operate_log_and_activity_log
 from common.api import AsyncApiMixin, ReportExportMixin
 from common.const.http import GET, POST
 from common.db.utils import close_idle_db_connections
-from common.drf.filters import BaseFilterSet
+from common.drf.filters import BaseFilterSet, ResourceFilter
 from common.drf.filters import DatetimeRangeFilterBackend
 from common.drf.renders import PassthroughRenderer
 from common.drf.throttling import FileTransferThrottle
@@ -69,10 +72,8 @@ class MySessionAPIView(generics.ListAPIView):
     permission_classes = (IsAuthenticated,)
     serializer_class = serializers.SessionSerializer
 
-    def get_queryset(self):
-        user = self.request.user
-        qs = Session.objects.filter(user_id=user.id)
-        return qs
+    def get_queryset(self) -> QuerySet[Session]:
+        return Session.objects.filter(user_id=self.request.user.pk).select_related('terminal')
 
 
 class SessionFilterSet(BaseFilterSet):
@@ -89,8 +90,12 @@ class SessionFilterSet(BaseFilterSet):
     account = filters.CharFilter(
         lookup_expr='iexact', label=gettext_lazy('Account name')
     )
-    terminal = filters.CharFilter(
-        method='filter_terminal', label=gettext_lazy('Terminal name or ID')
+    terminal = ResourceFilter(
+        method='filter_terminal', label=gettext_lazy('Terminal name or ID'),
+        display_labels={
+            'name': gettext_lazy('Terminal name'),
+            'id': gettext_lazy('Terminal ID'),
+        },
     )
 
     class Meta:
@@ -118,6 +123,7 @@ class SessionFilterSet(BaseFilterSet):
 
 class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
     model = Session
+    reload_page = False
     report_exporter_class = SessionReportExporter
     serializer_classes = {
         'default': serializers.SessionSerializer,
@@ -220,17 +226,28 @@ class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
         offline_filename = '{}.tar'.format(session.id)
         offline_path = os.path.join(dir_path, offline_filename)
 
-        meta_path = os.path.join(dir_path, meta_filename)
-        with open(meta_path, 'wt') as f:
-            serializer = serializers.SessionDisplaySerializer(session)
-            data = data_to_json(serializer.data)
-            f.write(data)
+        serializer = serializers.SessionDisplaySerializer(session)
+        meta_bytes = data_to_json(serializer.data).encode('utf-8')
 
         # 打包大文件比较耗时, 先释放数据库连接
         close_idle_db_connections()
-        with tarfile.open(offline_path, 'w') as f:
-            f.add(replay_path, arcname=replay_filename)
-            f.add(meta_path, arcname=meta_filename)
+        temporary_fd, temporary_path = tempfile.mkstemp(
+            prefix='{}.temporary-'.format(offline_filename), dir=dir_path
+        )
+        os.close(temporary_fd)
+        try:
+            with tarfile.open(temporary_path, 'w') as f:
+                f.add(replay_path, arcname=replay_filename)
+                meta_info = tarfile.TarInfo(name=meta_filename)
+                meta_info.size = len(meta_bytes)
+                meta_info.mode = 0o644
+                meta_info.mtime = int(time.time())
+                f.addfile(meta_info, io.BytesIO(meta_bytes))
+            os.chmod(temporary_path, 0o644)
+            os.replace(temporary_path, offline_path)
+        finally:
+            if os.path.exists(temporary_path):
+                os.remove(temporary_path)
         return offline_path
 
     @action(methods=[GET], detail=True, renderer_classes=(PassthroughRenderer,), url_path='replay/download',
@@ -319,7 +336,7 @@ class SessionViewSet(ReportExportMixin, OrgBulkModelViewSet):
     def get_queryset(self) -> QuerySet[Session]:
         queryset = super().get_queryset()
         if self.request.method in ('GET',):
-            queryset = queryset.prefetch_related('terminal').annotate(terminal_display=F('terminal__name'))
+            queryset = queryset.select_related('terminal').annotate(terminal_display=F('terminal__name'))
         elif self.request.method in ('PATCH', 'PUT'):
             # postgres reports an error for statements that use select_for_update for out join
             # so we need to use select_for_update only for have not prefetch_related and annotate

@@ -1213,12 +1213,27 @@ msgstr "SFTP"
 msgid "Success"
 msgstr "Успех"
 
-#: accounts/const/automation.py:117 common/const/choices.py:64
-#: common/const/choices.py:132 ops/api/celery.py:228 ops/api/celery.py:229
+#: accounts/const/automation.py:117 common/const/choices.py:141
+#: ops/api/celery.py:234 ops/api/celery.py:235
 #: terminal/const.py:83 tickets/workflow/const.py:20
 #: tickets/workflow/const.py:38 xpack/plugins/cloud/const.py:57
 msgid "Pending"
 msgstr "В ожидании"
+
+#: common/const/choices.py:72
+msgctxt "Execution status"
+msgid "Pending"
+msgstr "В ожидании"
+
+#: ops/api/celery.py:261
+msgctxt "Celery task state"
+msgid "Received"
+msgstr "Получена"
+
+#: ops/api/celery.py:263
+msgctxt "Celery task state"
+msgid "Started"
+msgstr "Запущена"
 
 #: accounts/const/automation.py:118
 #: accounts/serializers/automations/change_secret.py:281
@@ -3293,7 +3308,15 @@ msgstr "Изменить пароль и добавить"
 msgid "Invalid risk type: %(type)s"
 msgstr "Недопустимый тип риска: %(type)s"
 
-#: accounts/risk_handlers.py:129
+#: accounts/risk_handlers.py:60
+msgid "The last discovery did not find this account on the asset."
+msgstr "При последнем поиске на активе эта учётная запись не найдена."
+
+#: accounts/risk_handlers.py:147
+msgid "Check the Ansible executor address, SSH private key and known_hosts file."
+msgstr "Проверьте адрес исполнителя Ansible, закрытый ключ SSH и файл known_hosts."
+
+#: accounts/risk_handlers.py:140
 msgid "Execution failed: {}"
 msgstr "Выполнение не удалось: {}"
 
@@ -5754,6 +5777,14 @@ msgid ""
 msgstr ""
 "Ошибка проверки ключа SSH-хоста. Убедитесь, что ключ хоста актива изменился "
 "ожидаемым образом."
+
+#: assets/automations/base/manager.py:885
+msgid ""
+"TLS certificate verification failed. Check the CA certificate, server "
+"certificate chain, and hostname."
+msgstr ""
+"Не удалось проверить сертификат TLS. Проверьте сертификат центра "
+"сертификации, цепочку сертификатов сервера и имя хоста."
 
 #: assets/automations/base/manager.py:815
 msgid "Connection timed out; check the network, port, or gateway"
@@ -8788,6 +8819,10 @@ msgstr "Пользовательский"
 msgid "Username/password check failed"
 msgstr "Не удалось проверить имя пользователя и пароль"
 
+#: authentication/errors/const.py:25
+msgid "Incorrect password"
+msgstr "Неверный пароль"
+
 #: authentication/errors/const.py:24
 msgid "Password decrypt failed"
 msgstr "Расшифровка пароля не удалась"
@@ -9386,6 +9421,7 @@ msgstr "Уведомление о создании учётных данных"
 #: authentication/notifications.py:107
 #: authentication/templates/authentication/_msg_credential_activity_digest.html:21
 #: authentication/templates/authentication/_msg_credential_created.html:5
+#: tickets/plugins/change_secret/serializer.py:19
 msgid "Credential type"
 msgstr "Тип учётных данных"
 
@@ -15162,13 +15198,13 @@ msgstr "ID агента"
 
 #: settings/serializers/auth/dingtalk.py:14 settings/serializers/auth/sms.py:72
 msgid "App Key"
-msgstr "Ключ приложения"
+msgstr "Ключ приложения (App Key)"
 
 #: settings/serializers/auth/dingtalk.py:15
 #: settings/serializers/auth/feishu.py:16 settings/serializers/auth/lark.py:15
 #: settings/serializers/auth/sms.py:73 settings/serializers/auth/wecom.py:15
 msgid "App Secret"
-msgstr "Секрет приложения"
+msgstr "Секрет приложения (App Secret)"
 
 #: settings/serializers/auth/dingtalk.py:16
 msgid "Dingtalk"
@@ -19876,42 +19912,44 @@ msgstr "Запрошенные учётные записи изменились.
 msgid "The applicant is no longer eligible for this operation."
 msgstr "Заявитель больше не может выполнять эту операцию."
 
-#: tickets/plugins/change_secret/execution.py:60
-msgid "The password change execution conflicts with an existing task."
-msgstr "Выполнение смены пароля конфликтует с существующей задачей."
+#: tickets/plugins/change_secret/execution.py:69
+msgid "The credential change execution conflicts with an existing task."
+msgstr "Изменение учётных данных конфликтует с существующей задачей."
 
 #: tickets/plugins/change_secret/execution.py:87
 #: tickets/plugins/file_transfer/execution.py:38
 msgid "The execution is no longer eligible for dispatch."
 msgstr "Выполнение больше не соответствует условиям отправки."
 
-#: tickets/plugins/change_secret/execution.py:100
+#: tickets/plugins/change_secret/execution.py:109
 #, python-format
-msgid "Unable to queue password change for ticket %(ticket)s (%(error)s)."
+msgid "Unable to queue credential change for ticket %(ticket)s (%(error)s)."
 msgstr ""
-"Не удалось поставить в очередь смену пароля для заявки %(ticket)s "
-"(%(error)s)."
+"Не удалось поставить в очередь изменение учётных данных по заявке %(ticket)s"
+" (%(error)s)."
 
 #: tickets/plugins/change_secret/execution.py:125
 msgid "The execution no longer matches the approved resources."
 msgstr "Параметры выполнения больше не соответствуют одобренным ресурсам."
 
-#: tickets/plugins/change_secret/plugin.py:8
-msgid "Change account password"
-msgstr "Сменить пароль учётной записи"
+#: tickets/plugins/change_secret/plugin.py:14
+msgid "Change account credentials"
+msgstr "Изменить учётные данные"
 
-#: tickets/plugins/change_secret/serializer.py:10
-msgid "Select active password accounts that allow password changes."
+#: tickets/plugins/change_secret/serializer.py:21
+msgid ""
+"Select active accounts that allow changes to the selected credential type."
 msgstr ""
-"Выберите активные учётные записи с паролем, для которых разрешена его смена."
+"Выберите активные учётные записи, для которых разрешено менять учётные "
+"данные выбранного типа."
 
-#: tickets/plugins/change_secret/serializer.py:16
-msgid "A valid license is required to change account passwords."
-msgstr "Для смены паролей учётных записей нужна действующая лицензия."
+#: tickets/plugins/change_secret/serializer.py:32
+msgid "A valid license is required to change account credentials."
+msgstr "Для изменения учётных данных необходима действующая лицензия."
 
-#: tickets/plugins/change_secret/serializer.py:24
-msgid "Enable password changes on the asset platform first."
-msgstr "Сначала разрешите смену паролей на платформе актива."
+#: tickets/plugins/change_secret/serializer.py:40
+msgid "Enable credential changes on the asset platform first."
+msgstr "Сначала разрешите изменение учётных данных на платформе актива."
 
 #: tickets/plugins/command_confirm/plugin.py:21
 msgid "The command session asset no longer exists."
@@ -20441,21 +20479,21 @@ msgstr ""
 "Проверять сроки согласования каждую минуту и выполнять настроенное действие "
 "по истечении срока."
 
-#: tickets/tasks.py:38
-msgid "Execute ticket password change"
-msgstr "Выполнить смену пароля по заявке"
-
 #: tickets/tasks.py:39
-msgid "Change account passwords according to the approved ticket resources."
-msgstr "Сменить пароли учётных записей согласно ресурсам, одобренным в заявке."
+msgid "Execute ticket credential change"
+msgstr "Изменить учётные данные по заявке"
 
-#: tickets/tasks.py:47 tickets/tasks.py:52
-msgid "Dispatch ticket password changes"
-msgstr "Планировать смену паролей по заявкам"
+#: tickets/tasks.py:40
+msgid "Change account credentials according to the approved ticket resources."
+msgstr "Изменить учётные данные для ресурсов, одобренных в заявке."
 
-#: tickets/tasks.py:48
-msgid "Dispatch pending password change executions every minute."
-msgstr "Каждую минуту планировать ожидающие выполнения смены паролей."
+#: tickets/tasks.py:48 tickets/tasks.py:53
+msgid "Dispatch ticket credential changes"
+msgstr "Запланировать изменение учётных данных по заявкам"
+
+#: tickets/tasks.py:49
+msgid "Dispatch pending credential change executions every minute."
+msgstr "Каждую минуту планировать ожидающие задачи изменения учётных данных."
 
 #: tickets/tasks.py:65
 msgid "Execute ticket file transfer"
@@ -21229,6 +21267,22 @@ msgstr "Название или ID системной роли"
 #: users/filters.py:35
 msgid "Org role name or ID"
 msgstr "Название или ID роли организации"
+
+#: users/filters.py:74
+msgid "System role name"
+msgstr "Название системной роли"
+
+#: users/filters.py:75
+msgid "System role ID"
+msgstr "ID системной роли"
+
+#: users/filters.py:78
+msgid "Org role name"
+msgstr "Название роли организации"
+
+#: users/filters.py:79
+msgid "Org role ID"
+msgstr "ID роли организации"
 
 #: users/filters.py:50
 msgid "Never login"
@@ -24360,3 +24414,220 @@ msgstr "Срок действия истёк"
 
 #~ msgid "This field may not be null."
 #~ msgstr "Значение поля не может быть null."
+
+#: assets/api/asset/asset.py:71 perms/filters.py:27
+msgid "Platform name"
+msgstr "Название платформы"
+
+#: terminal/api/applet/applet.py:154
+msgid "Host name"
+msgstr "Имя хоста"
+
+#: terminal/api/applet/applet.py:155
+msgid "Host address"
+msgstr "Адрес хоста"
+
+#: terminal/api/session/session.py:95
+msgid "Terminal name"
+msgstr "Имя терминала"
+
+#: terminal/api/session/session.py:96
+msgid "Terminal ID"
+msgstr "ID терминала"
+
+#: acls/api/common.py:13 audits/filters.py:55 chat_ai/filters.py:15
+msgctxt "Search field"
+msgid "User name"
+msgstr "Отображаемое имя пользователя"
+
+#: tickets/filters.py:48
+msgid "Relevant asset name"
+msgstr "Имя связанного актива"
+
+#: tickets/filters.py:49
+msgid "Relevant asset address"
+msgstr "Адрес связанного актива"
+
+#: tickets/filters.py:59
+msgid "Applicant name"
+msgstr "Имя заявителя"
+
+#: tickets/filters.py:60
+msgid "Applicant username"
+msgstr "Логин заявителя"
+
+#: ops/api/celery.py:90
+msgid "Task comment"
+msgstr "Описание задачи"
+
+#: perms/filters.py:84 users/filters.py:48
+msgid "Valid"
+msgstr "Действует"
+
+#: perms/filters.py:88
+msgid "Outside validity period"
+msgstr "Вне срока действия"
+
+#: perms/filters.py:105 perms/filters.py:108 perms/filters.py:253
+msgid "Include inherited grants"
+msgstr "С учётом наследования"
+
+#: perms/filters.py:211
+msgid "Effective"
+msgstr "Применяется"
+
+#: perms/filters.py:225
+msgid "Authorized accounts"
+msgstr "Разрешённые аккаунты"
+
+#: perms/filters.py:229
+msgid "Incomplete rule"
+msgstr "Неполное правило"
+
+#: perms/filters.py:85
+msgid "The rule is enabled and within its validity period. Its configuration may be incomplete."
+msgstr "Правило включено и срок его действия не истёк. Настройка может быть неполной."
+
+#: perms/filters.py:89
+msgid "The rule has not started yet or has already expired."
+msgstr "Срок действия правила ещё не начался или уже истёк."
+
+#: perms/filters.py:101
+msgid "This scope applies to all user, asset and node filters. Grants can be inherited from user groups or parent nodes."
+msgstr "Область действия общая для фильтров пользователей, активов и узлов. Права наследуются от групп пользователей или родительских узлов."
+
+#: perms/filters.py:212
+msgid "The rule is valid and specifies who can access which assets and what actions they can perform."
+msgstr "Правило действует. Указаны пользователи, доступные им активы и разрешённые действия."
+
+#: perms/filters.py:226
+msgid "Matches rules granting access to the specified accounts or to all accounts."
+msgstr "Правила, разрешающие доступ к указанным или ко всем аккаунтам."
+
+#: perms/filters.py:230
+msgid "The rule is missing users or groups, assets or nodes, or allowed actions."
+msgstr "Не заданы пользователи или группы, активы или узлы либо разрешённые действия."
+
+#: users/filters.py:49
+msgid "The user is enabled and has not expired."
+msgstr "Пользователь включён, и срок действия учётной записи не истёк."
+
+#: users/filters.py:56
+msgid "Includes users who have never logged in. The default period is 30 days."
+msgstr "Включает пользователей, которые ни разу не входили. По умолчанию период составляет 30 дней."
+
+#: users/filters.py:63
+msgid "Login is locked after failed password or MFA attempts."
+msgstr "Вход заблокирован из-за неудачных попыток ввода пароля или многофакторной аутентификации."
+
+#: perms/filters.py:253
+msgid "Direct grants only"
+msgstr "Только прямые разрешения"
+
+#: common/drf/metadata.py:363
+msgid "Message format"
+msgstr "Формат сообщения"
+
+#: common/drf/metadata.py:366
+msgid "Label name"
+msgstr "Имя метки"
+
+#: common/drf/metadata.py:367
+msgid "Label value"
+msgstr "Значение метки"
+
+#: common/drf/metadata.py:372
+msgid "Created by me"
+msgstr "Созданные мной"
+
+#: common/drf/metadata.py:374
+msgid "Provider name"
+msgstr "Имя провайдера"
+
+#: assets/api/node.py:43
+msgid "Node key"
+msgstr "Ключ узла"
+
+#: accounts/filters.py:180
+msgid "Covers the last 7 days."
+msgstr "Учитываются последние 7 дней."
+
+#: accounts/filters.py:181
+msgid "More than 30 days ago or no record yet."
+msgstr "Более 30 дней назад или записей ещё нет."
+
+#: terminal/filters.py:194
+msgid "Exclude null storage"
+msgstr "Исключить пустое хранилище"
+
+#: terminal/filters.py:195
+msgid "Hide the built-in null storage, which does not save commands."
+msgstr "Скрыть встроенное хранилище null, в котором команды не сохраняются."
+
+#: assets/api/asset/asset.py:135
+msgid "Includes assets created over three months ago that have never been accessed."
+msgstr "Включает активы, созданные более трёх месяцев назад, к которым ещё не обращались."
+
+#: assets/api/asset/asset.py:139
+msgid "No valid rule grants access directly or through an asset node."
+msgstr "Нет действующих правил, предоставляющих доступ напрямую или через узел активов."
+
+#: users/filters.py:84
+msgid "{} days"
+msgstr "{} дн."
+
+#: tickets/filters.py:38
+msgid "Pending approver ID"
+msgstr "ID текущего согласующего"
+
+#: tickets/filters.py:39
+msgid "Tickets waiting for this user to review."
+msgstr "Заявки, ожидающие решения этого пользователя."
+
+#: tickets/filters.py:42
+msgid "Past approver ID"
+msgstr "ID обработавшего заявку"
+
+#: tickets/filters.py:43
+msgid "Tickets this user approved, rejected or transferred."
+msgstr "Заявки, которые этот пользователь одобрил, отклонил или передал."
+
+#: accounts/filters.py:206
+msgid "Shared application IDs"
+msgstr "ID общих приложений"
+
+#: accounts/filters.py:207
+msgid "Only accounts authorized by every listed application."
+msgstr "Только учётные записи с доступом во всех указанных приложениях."
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "Основной адрес"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "Дополнительные адреса"
+
+#: assets/serializers/asset/common.py
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "Введите IP-адрес или доменное имя. Если тип не указан или неизвестен, используется обычный адрес. Для подключения используется только основной адрес."
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "Обычный адрес"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Web session locked"
+msgstr "Веб-сеанс заблокирован"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again to authorize the JumpServer client. This ends the locked web session in this browser."
+msgstr "Войдите снова, чтобы авторизовать клиент JumpServer. Заблокированный веб-сеанс в этом браузере будет завершён."
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again"
+msgstr "Войти снова"
+
+#: authentication/backends/oauth2_provider/client_views.py
+msgid "This request has expired. Start sign-in again from the JumpServer client."
+msgstr "Срок действия запроса истёк. Повторите вход из клиента JumpServer."

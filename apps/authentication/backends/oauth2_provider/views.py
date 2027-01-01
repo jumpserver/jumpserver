@@ -1,16 +1,19 @@
-from django.views.generic import View
-from django.http import JsonResponse
+from typing import Any, Dict, List
+
+from django.conf import settings
+from django.http import HttpRequest, JsonResponse
+from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
-from django.conf import settings
-from django.urls import reverse
+from django.views.generic import View
 from oauth2_provider.settings import oauth2_settings
-from typing import List, Dict, Any
-from .utils import get_or_create_jumpserver_client_application
+
 from authentication.services.client_login_session import (
     CLIENT_ACCESS_TOKEN_EXPIRE_SECONDS, client_login_lifetime, client_login_policy,
 )
+from authentication.services.private_access import PrivateAccessUnavailable, private_access_mode
+from .utils import get_or_create_jumpserver_client_application
 
 
 @method_decorator(csrf_exempt, name='dispatch')
@@ -35,7 +38,7 @@ class OAuthAuthorizationServerView(View):
             return list(scopes_config.keys())
         return []
     
-    def get_metadata(self, request) -> Dict[str, Any]:
+    def get_metadata(self, request: HttpRequest) -> Dict[str, Any]:
         base_url = self.get_base_url(request)
         application = get_or_create_jumpserver_client_application()
         # Startup restoration must check the authoritative settings before using saved credentials.
@@ -59,13 +62,19 @@ class OAuthAuthorizationServerView(View):
             "client_login_policy": policy,
             "client_login_expires_in": int(lifetime.total_seconds()) if lifetime else 0,
         }
+        mode = private_access_mode()
+        if mode != "off":
+            metadata["private_access_required"] = mode == "private"
+            metadata["private_access_version"] = 1
         metadata["token_expires_in"] = CLIENT_ACCESS_TOKEN_EXPIRE_SECONDS
         metadata["refresh_token_expires_in"] = int(lifetime.total_seconds()) if lifetime else 0
         return metadata
     
-    def get(self, request, *args, **kwargs):
-        metadata = self.get_metadata(request)
-        response = JsonResponse(metadata)
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> JsonResponse:
+        try:
+            response = JsonResponse(self.get_metadata(request))
+        except PrivateAccessUnavailable:
+            response = JsonResponse({"error": "temporarily_unavailable"}, status=503)
         self.add_cors_headers(response)
         return response
     

@@ -2,6 +2,7 @@
 #
 import re
 from collections import defaultdict
+from typing import Any
 
 from django.conf import settings
 from django.core.signals import request_finished
@@ -13,6 +14,7 @@ from jumpserver.utils import get_current_request
 from .local import thread_local
 from .signals import django_ready
 from .utils import get_logger
+from .utils.connection import RedisPubSub, Subscription
 
 pattern = re.compile(r'FROM `(\w+)`')
 logger = get_logger(__name__)
@@ -128,6 +130,25 @@ if settings.DEBUG_DEV:
     request_finished.connect(on_request_finished_logging_db_query)
 else:
     request_finished.connect(on_request_finished_release_local)
+
+
+@receiver(django_ready)
+def subscribe_local_cache_invalidations(sender: type, **kwargs: Any) -> Subscription:
+    from accounts.backends import refresh_vault_client
+    from accounts.signal_handlers import vault_pub_sub
+    from assets.signal_handlers.node_assets_mapping import handle_node_relation_change, node_assets_mapping_pub_sub
+    from orgs.models import Organization
+    from orgs.signal_handlers.common import orgs_mapping_for_memory_pub_sub
+    from terminal.connect_methods import ConnectMethodUtil
+    from terminal.signal_handlers.applet import applet_host_change_pub_sub
+
+    # These handlers run serially. Keep database and network work on independent listeners.
+    return RedisPubSub.subscribe_invalidations({
+        orgs_mapping_for_memory_pub_sub.ch: lambda _: Organization.expire_orgs_mapping(),
+        node_assets_mapping_pub_sub.ch: handle_node_relation_change,
+        applet_host_change_pub_sub.ch: lambda _: ConnectMethodUtil.refresh_methods(),
+        vault_pub_sub.ch: lambda _: refresh_vault_client(),
+    })
 
 
 @receiver(django_ready)

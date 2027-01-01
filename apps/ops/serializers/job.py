@@ -5,7 +5,8 @@ from rest_framework import serializers
 
 from assets.models import Asset, Node
 from common.serializers import WritableNestedModelSerializer
-from common.serializers.fields import ReadableHiddenField, ObjectRelatedField
+from common.serializers.fields import LabeledChoiceField, ReadableHiddenField, ObjectRelatedField
+from ops.const import JobStatus
 from ops.mixin import PeriodTaskSerializerMixin
 from ops.models import Job, JobExecution
 from ops.serializers import JobVariableSerializer
@@ -101,6 +102,7 @@ class JobExecutionSerializer(BulkOrgResourceModelSerializer):
     creator = ReadableHiddenField(default=serializers.CurrentUserDefault())
     job_type = serializers.ReadOnlyField(source='get_job_type_display', label=_("Job type"))
     material = serializers.ReadOnlyField(label=_("Command"))
+    status = LabeledChoiceField(choices=JobStatus.choices, label=_('Status'), read_only=True)
     is_success = serializers.ReadOnlyField(label=_("Is success"))
     is_finished = serializers.ReadOnlyField(label=_("Is finished"))
     time_cost = serializers.ReadOnlyField(label=_("Duration"))
@@ -110,7 +112,7 @@ class JobExecutionSerializer(BulkOrgResourceModelSerializer):
         read_only_fields = ["id", "task_id", "timedelta", "time_cost",
                             'is_finished', 'date_start', 'date_finished',
                             'date_created', 'is_success', 'job_type',
-                            'summary', 'material']
+                            'summary', 'material', 'status']
         fields = read_only_fields + [
             "job", "parameters", "creator"
         ]

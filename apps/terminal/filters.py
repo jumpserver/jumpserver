@@ -28,7 +28,7 @@ class AgentSessionAuditFilterSet(AgentAuditFilterSet):
     user_display = filters.CharFilter(lookup_expr='iexact', label=_('User'))
     asset_name = filters.CharFilter(lookup_expr='iexact', label=_('Asset name'))
     asset_address = filters.CharFilter(lookup_expr='iexact', label=_('Asset address'))
-    account_name = filters.CharFilter(lookup_expr='iexact', label=_('Account'))
+    account_name = filters.CharFilter(lookup_expr='iexact', label=_('Account name'))
     status = filters.ChoiceFilter(choices=AgentSessionStatus.choices, label=_('Status'))
     client_id = filters.CharFilter(lookup_expr='iexact', label=_('Client ID'))
 
@@ -191,7 +191,8 @@ class CommandFilter(BaseFilterSet):
 
 class CommandStorageFilter(filters.FilterSet):
     real = filters.BooleanFilter(
-        method='filter_real', label=_('Real storage')
+        method='filter_real', label=_('Exclude null storage'),
+        help_text=_('Hide the built-in null storage, which does not save commands.'),
     )
 
     class Meta:

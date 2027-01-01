@@ -2,7 +2,7 @@ import os
 import shutil
 
 from django.core.files.storage import default_storage
-from django.db.models import Subquery, OuterRef, Count, Value
+from django.db.models import Subquery, OuterRef, Count, Q, QuerySet, Value
 from django.db.models.functions import Coalesce
 from django.utils.translation import gettext, gettext_lazy as _
 from django_filters import rest_framework as filters
@@ -10,11 +10,13 @@ from rest_framework import generics
 from rest_framework import serializers
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import ValidationError
 
 from assets.automations.methods import automation_params_serializer
-from assets.const import AllTypes
+from assets.const import AllTypes, Category
+from assets.filters import ProtocolFilter, get_name_option
 from assets.icons import PLATFORM_ICONS, icon_url
 from assets.models import (
     Platform, PlatformPackage, Node, Asset, PlatformProtocol, PlatformAutomation,
@@ -26,6 +28,7 @@ from assets.utils.platform_package import (
     locate_package_root,
 )
 from common.api import JMSModelViewSet
+from common.drf.suggestions import option_limit, option_search
 from common.permissions import IsValidUser
 from common.serializers import GroupedChoiceSerializer, FileSerializer
 from common.utils.zip import safe_extract_zip
@@ -40,6 +43,8 @@ def _check_platform_editable(platform):
 
 
 class PlatformFilter(filters.FilterSet):
+    protocols = ProtocolFilter()
+    protocols__exact = ProtocolFilter(exact=True)
     name__startswith = filters.CharFilter(
         field_name='name', lookup_expr='istartswith',
         label=_('Name starts with')
@@ -47,13 +52,16 @@ class PlatformFilter(filters.FilterSet):
 
     class Meta:
         model = Platform
-        fields = ['name', 'name__startswith', 'category', 'type']
+        fields = ['name', 'name__startswith', 'category', 'type', 'protocols']
         fields_operator = {
             'name__startswith': ('startswith',),
+            'protocols': ProtocolFilter.operators,
         }
 
 
 class AssetPlatformViewSet(JMSModelViewSet):
+    # RBAC can reject a request without resolving dynamic platform types.
+    perm_model = Platform
     queryset = Platform.objects.all()
     serializer_classes = {
         'default': PlatformSerializer,
@@ -73,6 +81,30 @@ class AssetPlatformViewSet(JMSModelViewSet):
         'upload': 'assets.add_platform',
     }
     page_no_limit = True
+
+    def list(self, request: Request, *args: object, **kwargs: object) -> Response:
+        option = get_name_option(request)
+        if option in ('protocols', 'category', 'type'):
+            queryset = self.filter_queryset(self.get_queryset())
+            if not isinstance(queryset, QuerySet):
+                return Response({'results': []})
+            if option == 'protocols':
+                return Response({'results': ProtocolFilter.options(queryset, request)})
+            return self._choice_options(queryset, request, option)
+        return super().list(request, *args, **kwargs)
+
+    @staticmethod
+    def _choice_options(queryset: QuerySet[Platform], request: Request, field: str) -> Response:
+        # Use static labels plus the actual scoped values, without constructing
+        # platform constraints or fetching full definitions for each result.
+        labels = dict(Category.choices) if field == 'category' else {
+            value: label for _, types in AllTypes.category_types() for value, label in types.choices
+        }
+        if keyword := option_search(request).casefold():
+            aliases = [key for key, label in labels.items() if keyword in str(label).casefold()]
+            queryset = queryset.filter(Q(**{f'{field}__icontains': keyword}) | Q(**{f'{field}__in': aliases}))
+        values = queryset.order_by(field).values_list(field, flat=True).distinct()[:option_limit(request)]
+        return Response({'results': [{'value': key, 'label': labels.get(key, key)} for key in values]})
 
     @action(methods=['get'], detail=False)
     def icons(self, request, *args, **kwargs):
@@ -220,8 +252,16 @@ class PlatformProtocolViewSet(JMSModelViewSet):
     filterset_fields = ['name', 'platform__name']
     rbac_perms = {
         'create': 'assets.change_platform',
+        'update': 'assets.change_platform',
+        'partial_update': 'assets.change_platform',
+        'destroy': 'assets.change_platform',
         '*': 'assets.add_platform',
     }
+
+    def check_object_permissions(self, request: Request, obj: PlatformProtocol) -> None:
+        if request.method in ('PUT', 'PATCH', 'DELETE'):
+            _check_platform_editable(obj.platform)
+        super().check_object_permissions(request, obj)
 
     def perform_create(self, serializer):
         _check_platform_editable(serializer.validated_data['platform'])

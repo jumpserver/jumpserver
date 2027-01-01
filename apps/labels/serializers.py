@@ -8,12 +8,13 @@ from common.exceptions import JMSException
 from common.serializers.fields import ObjectRelatedField, LabeledChoiceField
 from common.validators import ProjectUniqueValidator
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
-from .const import label_resource_types
+from .const import Selection, label_resource_types
 from .models import Label, LabeledResource
 
 __all__ = [
     'LabelSerializer', 'LabeledResourceSerializer', 'ContentTypeResourceSerializer',
-    'LabelBindingSerializer', 'LabelBindingResultSerializer',
+    'LabelBindingSerializer', 'LabelBindingResultSerializer', 'LabelSelectionSerializer',
+    'LabelBindingCountSerializer',
 ]
 
 
@@ -87,7 +88,37 @@ class LabelBindingSerializer(serializers.Serializer):
 
 
 class LabelBindingResultSerializer(serializers.Serializer):
-    total = serializers.IntegerField(min_value=0, help_text=_('Number of resource IDs submitted.'))
+    total = serializers.IntegerField(min_value=0, help_text=_('Number of bound resources.'))
+
+
+class LabelBindingCountSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    total = serializers.IntegerField(min_value=0)
+
+
+class LabelSelectionSerializer(serializers.Serializer):
+    max_changes = 1000
+    include = serializers.ListField(
+        child=serializers.CharField(max_length=36), max_length=max_changes, required=False, default=list,
+    )
+    exclude = serializers.ListField(
+        child=serializers.CharField(max_length=36), max_length=max_changes, required=False, default=list,
+    )
+
+    def validate(self, attrs: Selection) -> Selection:
+        count = len(attrs['include']) + len(attrs['exclude'])
+        if set(self.initial_data) - self.fields.keys() or not 0 < count <= self.max_changes:
+            raise serializers.ValidationError(_('Invalid data'))
+        view = self.context['view']
+        for key in ('include', 'exclude'):
+            values = attrs[key]
+            if values and view.can_assign:
+                values = validate_resource_ids(view.content_type, values)
+            attrs[key] = list(dict.fromkeys(values))
+        if set(attrs['include']).intersection(attrs['exclude']):
+            raise serializers.ValidationError(_('Invalid data'))
+        return attrs
 
 
 class LabeledResourceSerializer(serializers.ModelSerializer):

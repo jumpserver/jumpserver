@@ -1,7 +1,10 @@
 import os
 import time
 from collections import defaultdict
+from collections.abc import Collection
+from tempfile import TemporaryDirectory
 
+from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.db.models import F, QuerySet
 from django.utils.translation import gettext_lazy as _
@@ -85,10 +88,10 @@ class BaseAccountHandler:
 
 class AssetAccountHandler(BaseAccountHandler):
     @staticmethod
-    def get_filename(name):
+    def get_filename(name: str, directory: str | None = None) -> str:
         name = name.replace('/', '-')
         filename = os.path.join(
-            PATH, f'{name}-{local_now_filename()}-{time.time()}.xlsx'
+            directory or PATH, f'{name}-{local_now_filename()}-{time.time()}.xlsx'
         )
         return filename
 
@@ -160,7 +163,7 @@ class AccountBackupHandler:
         qs = AccountSecretSerializer.setup_eager_loading(qs)
         return AccountSecretSerializer.setup_eager_labels(qs)
 
-    def create_excel(self, section='complete'):
+    def create_excel(self, section: str = 'complete', directory: str | None = None) -> list[str]:
         from xlsxwriter import Workbook
 
         hint = _('Generating asset related backup information files')
@@ -177,9 +180,9 @@ class AccountBackupHandler:
         if not count:
             return files
 
-        filename = AssetAccountHandler.get_filename(self.name)
+        filename = AssetAccountHandler.get_filename(self.name, directory)
 
-        with Workbook(filename, {'constant_memory': True}) as wb:
+        with Workbook(filename, {'constant_memory': True, 'tmpdir': directory}) as wb:
             worksheets = {}
             row_indices = defaultdict(int)
             for sheet, row_data in AssetAccountHandler.iter_sheet_rows(accounts, section):
@@ -220,31 +223,43 @@ class AccountBackupHandler:
         for file in files:
             os.remove(file)
 
-    def send_backup_obj_storage(self, files, recipients, password):
-        if not files:
-            return
-        recipients = ReplayStorage.objects.filter(id__in=list(recipients))
-        print(
-            '\033[32m>>> 📃 ---> sftp \033[0m'
-            ''
-        )
-        name = self.name
-        encrypt_file = _('Encrypting files using encryption password')
-        for rec in recipients:
-            attachment = os.path.join(PATH, f'{name}-{local_now_filename()}-{time.time()}.zip')
+    def _record_error(self, error: str, status: Status = Status.failed) -> None:
+        previous = self.manager.summary.get('error')
+        self.manager.summary['error'] = f'{previous}; {error}' if previous else error
+        self.manager.status = status
+
+    def send_backup_obj_storage(
+        self, recipients: Collection[str], password: str | None, section: str = 'complete',
+    ) -> None:
+        with TemporaryDirectory(dir=PATH) as directory:
+            files = self.create_excel(section, directory)
+            if not files:
+                return
+            print('\033[32m>>> 📃 ---> sftp \033[0m')
+            attachment = os.path.splitext(files[0])[0] + '.zip'
             if password:
+                encrypt_file = _('Encrypting files using encryption password')
                 print(f'\033[32m>>> {encrypt_file}\033[0m')
                 encrypt_and_compress_zip_file(attachment, password, files)
             else:
                 zip_files(attachment, files)
-            attachment_list = attachment
-            AccountBackupByObjStorageExecutionTaskMsg(name, rec).publish(attachment_list)
-            file_sent_to = _('The backup file will be sent to')
-            print('{}: {}({})'.format(file_sent_to, rec.name, rec.id))
-        for file in files:
-            os.remove(file)
 
-    def _run(self):
+            targets = {str(rec.id): rec for rec in ReplayStorage.objects.filter(id__in=list(recipients))}
+            for target_id in recipients:
+                rec = targets.get(str(target_id))
+                if rec is None:
+                    self._record_error(f"{target_id}: {_('Recipients not found')}")
+                    continue
+                try:
+                    AccountBackupByObjStorageExecutionTaskMsg(self.name, rec).publish(attachment)
+                except SoftTimeLimitExceeded:
+                    raise
+                except Exception as exc:
+                    self._record_error(f'{rec.name}: {str(exc) or type(exc).__name__}')
+                else:
+                    print('{}: {}({})'.format(_('The backup file will be sent to'), rec.name, rec.id))
+
+    def _run(self) -> None:
         try:
             backup_type = self.execution.snapshot.get('backup_type', AccountBackupType.email)
             if backup_type == AccountBackupType.email:
@@ -252,12 +267,11 @@ class AccountBackupHandler:
             elif backup_type == AccountBackupType.object_storage:
                 self.backup_by_obj_storage()
         except Exception as e:
-            error = str(e)
+            error = str(e) or type(e).__name__
             print(f'\033[31m>>> {error}\033[0m')
-            self.manager.status = Status.error
-            self.manager.summary['error'] = error
+            self._record_error(error, Status.error)
 
-    def backup_by_obj_storage(self):
+    def backup_by_obj_storage(self) -> None:
         object_id = self.execution.snapshot.get('id')
         zip_encrypt_password = BackupAccountAutomation.objects.get(id=object_id).zip_encrypt_password
         obj_recipients_part_one = self.execution.snapshot.get('obj_recipients_part_one', [])
@@ -272,15 +286,11 @@ class AccountBackupHandler:
             raise RecipientsNotFound(_('Recipients not found'))
         if obj_recipients_part_one and obj_recipients_part_two:
             print(f'\033[32m>>> {split_help_text}\033[0m')
-            files = self.create_excel(section='front')
-            self.send_backup_obj_storage(files, obj_recipients_part_one, zip_encrypt_password)
-
-            files = self.create_excel(section='back')
-            self.send_backup_obj_storage(files, obj_recipients_part_two, zip_encrypt_password)
+            self.send_backup_obj_storage(obj_recipients_part_one, zip_encrypt_password, 'front')
+            self.send_backup_obj_storage(obj_recipients_part_two, zip_encrypt_password, 'back')
         else:
             recipients = obj_recipients_part_one or obj_recipients_part_two
-            files = self.create_excel()
-            self.send_backup_obj_storage(files, recipients, zip_encrypt_password)
+            self.send_backup_obj_storage(recipients, zip_encrypt_password)
 
     def backup_by_email(self):
         warn_text = _('The backup task has no assigned recipient')

@@ -1203,12 +1203,27 @@ msgstr "SFTP"
 msgid "Success"
 msgstr "Başarılı"
 
-#: accounts/const/automation.py:117 common/const/choices.py:64
-#: common/const/choices.py:132 ops/api/celery.py:228 ops/api/celery.py:229
+#: accounts/const/automation.py:117 common/const/choices.py:141
+#: ops/api/celery.py:234 ops/api/celery.py:235
 #: terminal/const.py:83 tickets/workflow/const.py:20
 #: tickets/workflow/const.py:38 xpack/plugins/cloud/const.py:57
 msgid "Pending"
 msgstr "Beklemede"
+
+#: common/const/choices.py:72
+msgctxt "Execution status"
+msgid "Pending"
+msgstr "Beklemede"
+
+#: ops/api/celery.py:261
+msgctxt "Celery task state"
+msgid "Received"
+msgstr "Alındı"
+
+#: ops/api/celery.py:263
+msgctxt "Celery task state"
+msgid "Started"
+msgstr "Başlatıldı"
 
 #: accounts/const/automation.py:118
 #: accounts/serializers/automations/change_secret.py:281
@@ -3266,7 +3281,15 @@ msgstr "Parolayı değiştir ve ekle"
 msgid "Invalid risk type: %(type)s"
 msgstr "Geçersiz risk türü: %(type)s"
 
-#: accounts/risk_handlers.py:129
+#: accounts/risk_handlers.py:60
+msgid "The last discovery did not find this account on the asset."
+msgstr "Son keşifte bu hesap varlık üzerinde bulunamadı."
+
+#: accounts/risk_handlers.py:147
+msgid "Check the Ansible executor address, SSH private key and known_hosts file."
+msgstr "Ansible çalıştırıcısının adresini, SSH özel anahtarını ve known_hosts dosyasını kontrol edin."
+
+#: accounts/risk_handlers.py:140
 msgid "Execution failed: {}"
 msgstr "Yürütme başarısız oldu: {}"
 
@@ -5678,6 +5701,14 @@ msgid ""
 msgstr ""
 "SSH ana bilgisayar anahtarı doğrulaması başarısız oldu. Lütfen varlığın ana "
 "bilgisayar anahtarının beklendiği gibi değişip değişmediğini doğrulayın"
+
+#: assets/automations/base/manager.py:885
+msgid ""
+"TLS certificate verification failed. Check the CA certificate, server "
+"certificate chain, and hostname."
+msgstr ""
+"TLS sertifikası doğrulanamadı. CA sertifikasını, sunucunun sertifika "
+"zincirini ve ana bilgisayar adını kontrol edin."
 
 #: assets/automations/base/manager.py:815
 msgid "Connection timed out; check the network, port, or gateway"
@@ -8676,6 +8707,10 @@ msgstr "Özel"
 msgid "Username/password check failed"
 msgstr "Kullanıcı adı/parola doğrulanamadı"
 
+#: authentication/errors/const.py:25
+msgid "Incorrect password"
+msgstr "Parola yanlış"
+
 #: authentication/errors/const.py:24
 msgid "Password decrypt failed"
 msgstr "Parolanın şifresi çözülemedi"
@@ -9270,6 +9305,7 @@ msgstr "Kimlik bilgisi oluşturma hatırlatması"
 #: authentication/notifications.py:107
 #: authentication/templates/authentication/_msg_credential_activity_digest.html:21
 #: authentication/templates/authentication/_msg_credential_created.html:5
+#: tickets/plugins/change_secret/serializer.py:19
 msgid "Credential type"
 msgstr "Kimlik bilgisi türü"
 
@@ -15007,13 +15043,13 @@ msgstr "Agent Kimliği"
 
 #: settings/serializers/auth/dingtalk.py:14 settings/serializers/auth/sms.py:72
 msgid "App Key"
-msgstr "Uygulama Anahtarı"
+msgstr "Uygulama anahtarı (App Key)"
 
 #: settings/serializers/auth/dingtalk.py:15
 #: settings/serializers/auth/feishu.py:16 settings/serializers/auth/lark.py:15
 #: settings/serializers/auth/sms.py:73 settings/serializers/auth/wecom.py:15
 msgid "App Secret"
-msgstr "Uygulama gizli anahtarı"
+msgstr "Uygulama gizli anahtarı (App Secret)"
 
 #: settings/serializers/auth/dingtalk.py:16
 msgid "Dingtalk"
@@ -17726,6 +17762,31 @@ msgctxt "Agent status"
 msgid "Expired"
 msgstr "Süresi doldu"
 
+#: assets/api/asset/asset.py:71 perms/filters.py:27
+msgid "Platform name"
+msgstr "Platform adı"
+
+#: terminal/api/applet/applet.py:154
+msgid "Host name"
+msgstr "Ana bilgisayar adı"
+
+#: terminal/api/applet/applet.py:155
+msgid "Host address"
+msgstr "Ana bilgisayar adresi"
+
+#: terminal/api/session/session.py:95
+msgid "Terminal name"
+msgstr "Terminal adı"
+
+#: terminal/api/session/session.py:96
+msgid "Terminal ID"
+msgstr "Terminal kimliği"
+
+#: acls/api/common.py:13 audits/filters.py:55 chat_ai/filters.py:15
+msgctxt "Search field"
+msgid "User name"
+msgstr "Kullanıcı görünen adı"
+
 #: terminal/const.py:112
 msgctxt "Agent status"
 msgid "Failed"
@@ -19685,40 +19746,45 @@ msgstr "Talep edilen hesaplar değişti. Yeni bir talep gönderin."
 msgid "The applicant is no longer eligible for this operation."
 msgstr "Başvuran artık bu işlem için uygun değil."
 
-#: tickets/plugins/change_secret/execution.py:60
-msgid "The password change execution conflicts with an existing task."
-msgstr "Parola değiştirme yürütmesi mevcut bir görevle çakışıyor."
+#: tickets/plugins/change_secret/execution.py:69
+msgid "The credential change execution conflicts with an existing task."
+msgstr "Kimlik bilgisi değişikliği mevcut bir görevle çakışıyor."
 
 #: tickets/plugins/change_secret/execution.py:87
 #: tickets/plugins/file_transfer/execution.py:38
 msgid "The execution is no longer eligible for dispatch."
 msgstr "Yürütme artık işleme alınmaya uygun değil."
 
-#: tickets/plugins/change_secret/execution.py:100
+#: tickets/plugins/change_secret/execution.py:109
 #, python-format
-msgid "Unable to queue password change for ticket %(ticket)s (%(error)s)."
+msgid "Unable to queue credential change for ticket %(ticket)s (%(error)s)."
 msgstr ""
-"%(ticket)s talebi için parola değişikliği kuyruğa alınamadı (%(error)s)."
+"%(ticket)s numaralı talebin kimlik bilgisi değişikliği kuyruğa alınamadı "
+"(%(error)s)."
 
 #: tickets/plugins/change_secret/execution.py:125
 msgid "The execution no longer matches the approved resources."
 msgstr "Yürütme artık onaylanan kaynaklarla eşleşmiyor."
 
-#: tickets/plugins/change_secret/plugin.py:8
-msgid "Change account password"
-msgstr "Hesap parolasını değiştir"
+#: tickets/plugins/change_secret/plugin.py:14
+msgid "Change account credentials"
+msgstr "Hesap kimlik bilgilerini değiştir"
 
-#: tickets/plugins/change_secret/serializer.py:10
-msgid "Select active password accounts that allow password changes."
-msgstr "Parola değişikliğine izin veren etkin parola hesaplarını seçin."
+#: tickets/plugins/change_secret/serializer.py:21
+msgid ""
+"Select active accounts that allow changes to the selected credential type."
+msgstr ""
+"Seçilen türdeki kimlik bilgilerinin değiştirilmesine izin veren etkin "
+"hesapları seçin."
 
-#: tickets/plugins/change_secret/serializer.py:16
-msgid "A valid license is required to change account passwords."
-msgstr "Hesap parolalarını değiştirmek için geçerli bir lisans gereklidir."
+#: tickets/plugins/change_secret/serializer.py:32
+msgid "A valid license is required to change account credentials."
+msgstr "Hesap kimlik bilgilerini değiştirmek için geçerli bir lisans gerekir."
 
-#: tickets/plugins/change_secret/serializer.py:24
-msgid "Enable password changes on the asset platform first."
-msgstr "Önce varlığın platformunda parola değiştirmeyi etkinleştirin."
+#: tickets/plugins/change_secret/serializer.py:40
+msgid "Enable credential changes on the asset platform first."
+msgstr ""
+"Önce varlık platformunda kimlik bilgisi değişikliklerini etkinleştirin."
 
 #: tickets/plugins/command_confirm/plugin.py:21
 msgid "The command session asset no longer exists."
@@ -20244,21 +20310,21 @@ msgstr ""
 "Onay son tarihlerini her dakika denetler ve yapılandırılan zaman aşımı "
 "eylemini uygular."
 
-#: tickets/tasks.py:38
-msgid "Execute ticket password change"
-msgstr "Talep parola değişikliğini yürüt"
-
 #: tickets/tasks.py:39
-msgid "Change account passwords according to the approved ticket resources."
-msgstr "Hesap parolalarını onaylanan talep kaynaklarına göre değiştirir."
+msgid "Execute ticket credential change"
+msgstr "Talep kapsamında kimlik bilgilerini değiştir"
 
-#: tickets/tasks.py:47 tickets/tasks.py:52
-msgid "Dispatch ticket password changes"
-msgstr "Talep parola değişikliklerini işleme al"
+#: tickets/tasks.py:40
+msgid "Change account credentials according to the approved ticket resources."
+msgstr "Talepte onaylanan kaynaklara göre hesap kimlik bilgilerini değiştir."
 
-#: tickets/tasks.py:48
-msgid "Dispatch pending password change executions every minute."
-msgstr "Bekleyen parola değiştirme yürütmelerini her dakika işleme alır."
+#: tickets/tasks.py:48 tickets/tasks.py:53
+msgid "Dispatch ticket credential changes"
+msgstr "Taleplerdeki kimlik bilgisi değişikliklerini zamanla"
+
+#: tickets/tasks.py:49
+msgid "Dispatch pending credential change executions every minute."
+msgstr "Bekleyen kimlik bilgisi değişikliklerini her dakika zamanla."
 
 #: tickets/tasks.py:65
 msgid "Execute ticket file transfer"
@@ -21036,6 +21102,22 @@ msgstr "Sistem rolü adı veya kimliği"
 #: users/filters.py:35
 msgid "Org role name or ID"
 msgstr "Kuruluş rolü adı veya kimliği"
+
+#: users/filters.py:74
+msgid "System role name"
+msgstr "Sistem rolü adı"
+
+#: users/filters.py:75
+msgid "System role ID"
+msgstr "Sistem rolü kimliği"
+
+#: users/filters.py:78
+msgid "Org role name"
+msgstr "Kuruluş rolü adı"
+
+#: users/filters.py:79
+msgid "Org role ID"
+msgstr "Kuruluş rolü kimliği"
 
 #: users/filters.py:50
 msgid "Never login"
@@ -24154,3 +24236,195 @@ msgstr "Reddedildi"
 msgctxt "Ticket approval status"
 msgid "Expired"
 msgstr "Süresi doldu"
+
+#: tickets/filters.py:48
+msgid "Relevant asset name"
+msgstr "İlgili varlığın adı"
+
+#: tickets/filters.py:49
+msgid "Relevant asset address"
+msgstr "İlgili varlığın adresi"
+
+#: tickets/filters.py:59
+msgid "Applicant name"
+msgstr "Başvuranın adı"
+
+#: tickets/filters.py:60
+msgid "Applicant username"
+msgstr "Başvuranın kullanıcı adı"
+
+#: ops/api/celery.py:90
+msgid "Task comment"
+msgstr "Görev açıklaması"
+
+#: perms/filters.py:84 users/filters.py:48
+msgid "Valid"
+msgstr "Geçerli"
+
+#: perms/filters.py:88
+msgid "Outside validity period"
+msgstr "Geçerlilik süresi dışında"
+
+#: perms/filters.py:105 perms/filters.py:108 perms/filters.py:253
+msgid "Include inherited grants"
+msgstr "Devralınan izinler dahil"
+
+#: perms/filters.py:211
+msgid "Effective"
+msgstr "Yürürlükte"
+
+#: perms/filters.py:225
+msgid "Authorized accounts"
+msgstr "Yetkili hesaplar"
+
+#: perms/filters.py:229
+msgid "Incomplete rule"
+msgstr "Eksik kural"
+
+#: perms/filters.py:85
+msgid "The rule is enabled and within its validity period. Its configuration may be incomplete."
+msgstr "Kural etkin ve geçerlilik süresi içinde. Yapılandırma eksik olabilir."
+
+#: perms/filters.py:89
+msgid "The rule has not started yet or has already expired."
+msgstr "Kuralın süresi henüz başlamadı veya sona erdi."
+
+#: perms/filters.py:101
+msgid "This scope applies to all user, asset and node filters. Grants can be inherited from user groups or parent nodes."
+msgstr "Kapsam tüm kullanıcı, varlık ve düğüm filtreleri için geçerlidir. Yetkiler kullanıcı gruplarından veya üst düğümlerden devralınır."
+
+#: perms/filters.py:212
+msgid "The rule is valid and specifies who can access which assets and what actions they can perform."
+msgstr "Kural geçerli ve hangi kullanıcıların hangi varlıklarda neler yapabileceği tanımlanmış."
+
+#: perms/filters.py:226
+msgid "Matches rules granting access to the specified accounts or to all accounts."
+msgstr "Belirtilen hesaplara veya tüm hesaplara erişim sağlayan kuralları gösterir."
+
+#: perms/filters.py:230
+msgid "The rule is missing users or groups, assets or nodes, or allowed actions."
+msgstr "Kullanıcı veya gruplar, varlık veya düğümler ya da izin verilen işlemler eksik."
+
+#: users/filters.py:49
+msgid "The user is enabled and has not expired."
+msgstr "Kullanıcı etkin ve süresi dolmamış."
+
+#: users/filters.py:56
+msgid "Includes users who have never logged in. The default period is 30 days."
+msgstr "Hiç giriş yapmamış kullanıcıları da içerir. Varsayılan süre 30 gündür."
+
+#: users/filters.py:63
+msgid "Login is locked after failed password or MFA attempts."
+msgstr "Hatalı parola veya çok faktörlü kimlik doğrulama denemeleri nedeniyle giriş kilitlenmiştir."
+
+#: perms/filters.py:253
+msgid "Direct grants only"
+msgstr "Yalnızca doğrudan yetkiler"
+
+#: common/drf/metadata.py:363
+msgid "Message format"
+msgstr "Mesaj biçimi"
+
+#: common/drf/metadata.py:366
+msgid "Label name"
+msgstr "Etiket adı"
+
+#: common/drf/metadata.py:367
+msgid "Label value"
+msgstr "Etiket değeri"
+
+#: common/drf/metadata.py:372
+msgid "Created by me"
+msgstr "Oluşturduklarım"
+
+#: common/drf/metadata.py:374
+msgid "Provider name"
+msgstr "Sağlayıcı adı"
+
+#: assets/api/node.py:43
+msgid "Node key"
+msgstr "Düğüm anahtarı"
+
+#: accounts/filters.py:180
+msgid "Covers the last 7 days."
+msgstr "Son 7 günü kapsar."
+
+#: accounts/filters.py:181
+msgid "More than 30 days ago or no record yet."
+msgstr "30 günden eski veya henüz kayıt yok."
+
+#: terminal/filters.py:194
+msgid "Exclude null storage"
+msgstr "Boş depolamayı hariç tut"
+
+#: terminal/filters.py:195
+msgid "Hide the built-in null storage, which does not save commands."
+msgstr "Komutları kaydetmeyen yerleşik null depolamasını gizler."
+
+#: assets/api/asset/asset.py:135
+msgid "Includes assets created over three months ago that have never been accessed."
+msgstr "Üç aydan uzun süre önce oluşturulmuş, hiç erişilmemiş varlıkları da kapsar."
+
+#: assets/api/asset/asset.py:139
+msgid "No valid rule grants access directly or through an asset node."
+msgstr "Doğrudan veya varlık düğümü üzerinden erişim sağlayan geçerli bir kural yok."
+
+#: users/filters.py:84
+msgid "{} days"
+msgstr "{} gün"
+
+#: tickets/filters.py:38
+msgid "Pending approver ID"
+msgstr "Bekleyen onaylayan kimliği"
+
+#: tickets/filters.py:39
+msgid "Tickets waiting for this user to review."
+msgstr "Bu kullanıcının incelemesini bekleyen talepler."
+
+#: tickets/filters.py:42
+msgid "Past approver ID"
+msgstr "Önceki onaylayan kimliği"
+
+#: tickets/filters.py:43
+msgid "Tickets this user approved, rejected or transferred."
+msgstr "Bu kullanıcının onayladığı, reddettiği veya devrettiği talepler."
+
+#: accounts/filters.py:206
+msgid "Shared application IDs"
+msgstr "Ortak uygulama kimlikleri"
+
+#: accounts/filters.py:207
+msgid "Only accounts authorized by every listed application."
+msgstr "Yalnızca belirtilen tüm uygulamaların yetkilendirdiği hesaplar."
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "Birincil adres"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "İkincil adresler"
+
+#: assets/serializers/asset/common.py
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "Bir IP adresi veya alan adı girin. Eksik veya bilinmeyen türler için Standart adres kullanılır. Bağlantılar yalnızca birincil adresi kullanır."
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "Standart adres"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Web session locked"
+msgstr "Web oturumu kilitli"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again to authorize the JumpServer client. This ends the locked web session in this browser."
+msgstr "JumpServer istemcisine yetki vermek için tekrar oturum açın. Bu tarayıcıdaki kilitli web oturumu sonlandırılacak."
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again"
+msgstr "Tekrar oturum aç"
+
+#: authentication/backends/oauth2_provider/client_views.py
+msgid "This request has expired. Start sign-in again from the JumpServer client."
+msgstr "Bu isteğin süresi doldu. JumpServer istemcisinden oturum açma işlemini tekrar başlatın."

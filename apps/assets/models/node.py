@@ -430,13 +430,10 @@ class NodeAllAssetsMappingMixin:
             cls._mapping_cache_metadata.pop(org_id, None)
 
     @classmethod
-    def expire_all_orgs_node_all_asset_ids_memory_mapping(cls):
-        orgs = Organization.objects.all()
-        org_ids = [str(org.id) for org in orgs]
-        org_ids.append(Organization.ROOT_ID)
-
-        for i in org_ids:
-            cls.expire_node_all_asset_ids_memory_mapping(i)
+    def expire_all_orgs_node_all_asset_ids_memory_mapping(cls) -> None:
+        with cls._mapping_cache_lock:
+            cls.orgid_nodekey_assetsid_mapping.clear()
+            cls._mapping_cache_metadata.clear()
 
     # get order: from memory -> (from cache -> to generate)
     @classmethod
@@ -832,6 +829,14 @@ class Node(JMSOrgBaseModel, SomeNodesMixin, FamilyMixin, NodeAssetsMixin):
         path_value, path_key = self._saved_path_components(
             normalized_update_fields, stored_path,
         )
+        # FamilyMixin.parent moves nodes with a full save() (update_fields
+        # is None), so the post-save signal cannot rely on update_fields to
+        # detect a changed key. Compare the persisted key with the stored one;
+        # the signal reads _key_changed to expire the node-asset mapping cache.
+        key_changed = (
+            rebuild_path and not is_insert and stored_path is not None
+            and stored_path[2] != path_key
+        )
         if rebuild_path:
             with self._using_path_fields(path_value, path_key):
                 self.full_value = self.computed_full_value()
@@ -840,12 +845,16 @@ class Node(JMSOrgBaseModel, SomeNodesMixin, FamilyMixin, NodeAssetsMixin):
                 normalized_update_fields.append('full_value')
             if 'key' in normalized_update_fields and 'parent_key' not in normalized_update_fields:
                 normalized_update_fields.append('parent_key')
-        super().save(
-            force_insert=force_insert,
-            force_update=force_update,
-            using=using,
-            update_fields=normalized_update_fields,
-        )
+        self._key_changed = key_changed
+        try:
+            super().save(
+                force_insert=force_insert,
+                force_update=force_update,
+                using=using,
+                update_fields=normalized_update_fields,
+            )
+        finally:
+            self._key_changed = False
         if rebuild_path and not is_insert and previous_full_value != self.full_value:
             with self._using_path_fields(path_value, path_key):
                 self.update_child_full_value()

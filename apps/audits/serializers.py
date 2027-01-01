@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 from collections.abc import Mapping
+from typing import TypedDict
 
 from django.utils.translation import gettext_lazy as _
 from django.utils.text import format_lazy
@@ -18,7 +19,7 @@ from terminal.const import LoginFrom
 from users.models import User
 from . import models
 from .const import (
-    ActionChoices, OperateChoices,
+    ActionChoices, ActorTypeChoices, OperateChoices,
     MFAChoices, LoginStatusChoices,
     LoginTypeChoices, ActivityChoices, USER_DEVICE_TYPE_CHOICES,
 )
@@ -69,7 +70,7 @@ class JobLogSerializer(JobExecutionSerializer):
         read_only_fields = [
             "id", "material", 'job_type', "time_cost", 'date_start',
             'date_finished', 'date_created',
-            'is_finished', 'is_success',
+            'is_finished', 'is_success', 'status',
             'task_id', 'creator_name', 'creator_id'
         ]
         fields = read_only_fields + []
@@ -129,6 +130,20 @@ class FTPLogSerializer(serializers.ModelSerializer):
         fields = fields_small
 
 
+class FTPLogBatchItemSerializer(FTPLogSerializer):
+    # Check existing IDs once per batch, including retries after a lost response.
+    id = serializers.UUIDField()
+    date_start = serializers.DateTimeField(input_formats=['%Y-%m-%d %H:%M:%S %z', 'iso-8601'])
+    session = serializers.CharField(max_length=36, allow_blank=True)
+
+    class Meta(FTPLogSerializer.Meta):
+        read_only_fields = ['has_file']
+
+
+class FTPLogBatchSerializer(serializers.Serializer):
+    logs = serializers.ListSerializer(child=FTPLogBatchItemSerializer(), allow_empty=False, max_length=32)
+
+
 class UserLoginLogSerializer(serializers.ModelSerializer):
     mfa = LabeledChoiceField(choices=MFAChoices.choices, label=_("MFA"))
     type = LabeledChoiceField(choices=LoginTypeChoices.choices, label=_("Login type"))
@@ -164,6 +179,7 @@ class OperateLogActionDetailSerializer(serializers.ModelSerializer):
 
 
 class OperateLogSerializer(BulkOrgResourceModelSerializer):
+    actor_type = LabeledChoiceField(choices=ActorTypeChoices.choices, label=_("Actor type"))
     action = LabeledChoiceField(choices=ActionChoices.choices, label=_("Action"))
     resource = serializers.SerializerMethodField(label=_("Resource"))
     resource_type = serializers.SerializerMethodField(label=_('Resource Type'))
@@ -172,7 +188,7 @@ class OperateLogSerializer(BulkOrgResourceModelSerializer):
         model = models.OperateLog
         fields_mini = ["id"]
         fields_small = fields_mini + [
-            "user", "action", "resource_type",
+            "user", "actor_type", "action", "resource_type",
             "resource", "remote_addr", "datetime",
             "org_id",
         ]
@@ -234,6 +250,12 @@ class SessionAuditSerializer(serializers.ModelSerializer):
         fields = "__all__"
 
 
+class ActivityContent(TypedDict):
+    r_detail: str | None
+    r_action: str | None
+    r_user: str | None
+
+
 class ActivityUnionLogSerializer(serializers.Serializer):
     id = serializers.CharField()
     timestamp = serializers.SerializerMethodField()
@@ -246,13 +268,13 @@ class ActivityUnionLogSerializer(serializers.Serializer):
         return as_current_tz(obj['datetime']).strftime('%Y-%m-%d %H:%M:%S')
 
     @staticmethod
-    def get_content(obj) -> str:
-        if not obj['r_detail']:
-            action = obj['r_action'].replace('_', ' ').capitalize()
-            ctn = _('%s %s this resource') % (obj['r_user'], _(action).lower())
-        else:
-            ctn = i18n_trans(obj['r_detail'])
-        return ctn
+    def get_content(obj: ActivityContent) -> str:
+        if detail := obj['r_detail']:
+            return i18n_trans(detail)
+        if not (action := obj['r_action']):
+            return ''
+        label = action.replace('_', ' ').capitalize()
+        return _('%s %s this resource') % (obj['r_user'], _(label).lower())
 
     @staticmethod
     def get_detail_url(obj) -> str:

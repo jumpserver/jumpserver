@@ -11,11 +11,20 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 
 from audits.api import TicketAuditViewSet
 from audits.backends.db import OperateLogStore
-from audits.filters import JobLogFilterSet
+from audits.backends.es import OperateLogStore as ESOperateLogStore
+from audits.const import ActorTypeChoices
+from audits.filters import (
+    FTPLogFilterSet, JobLogFilterSet, OperateLogFilterSet, PasswordChangeLogFilterSet,
+)
 from audits.handler import OperatorLogHandler
 from audits.models import JobLog, OperateLog
 from audits.serializers import (
-    JobLogSerializer, OperateLogActionDetailSerializer, OperateLogFullSerializer, OperateLogSyslogSerializer,
+    JobLogSerializer, OperateLogActionDetailSerializer, OperateLogFullSerializer,
+    OperateLogSerializer, OperateLogSyslogSerializer,
+)
+from audits.signal_handlers.operate_log import (
+    MODELS_NEED_RECORD, on_django_start_set_operate_log_monitor_models,
+    on_m2m_changed, signal_of_operate_log_whether_continue,
 )
 from audits.tasks import batch_delete, clean_celery_tasks_period, delete_expired_commands_by_day
 from ops.api.job import JobExecutionViewSet
@@ -326,3 +335,191 @@ class TicketAuditDateFilterTestCase(SimpleTestCase):
                     _, sql_params = queryset.query.sql_with_params()
                     for value in (str(current_org.id), 'login_asset_confirm', 'approved'):
                         self.assertIn(value, sql_params)
+
+
+class OperateLogActorAuditTests(SimpleTestCase):
+    def setUp(self):
+        self.handler = object.__new__(OperatorLogHandler)
+        self.handler.log_client = MagicMock()
+
+    @patch('audits.handler.transaction.atomic')
+    def test_records_actor_type_for_users_and_service_accounts(self, atomic):
+        cases = (
+            (MagicMock(is_authenticated=True, is_service_account=False), ActorTypeChoices.user),
+            (MagicMock(is_authenticated=True, is_service_account=True), ActorTypeChoices.service_account),
+            (MagicMock(is_authenticated=True), ActorTypeChoices.user),
+        )
+        for user, expected in cases:
+            with self.subTest(expected=expected):
+                self.handler.log_client.reset_mock()
+                self.handler.create_or_update_operate_log(
+                    'update', 'Account', before={'Name': {'value': 'a'}},
+                    after={'Name': {'value': 'b'}}, user=user, org_id='test-org',
+                    remote_addr='127.0.0.1', resource_display='acc', resource_id='acc-id',
+                )
+                self.handler.log_client.save.assert_called_once()
+                self.assertEqual(self.handler.log_client.save.call_args.kwargs['actor_type'], expected)
+
+    def test_es_make_data_includes_actor_type(self):
+        payload = ESOperateLogStore.make_data({
+            'id': 'log-1', 'user': 'koko', 'actor_type': ActorTypeChoices.service_account,
+            'action': 'update', 'resource_type': 'Account', 'resource': 'acc',
+            'remote_addr': '127.0.0.1', 'before': {}, 'after': {}, 'org_id': 'org-1',
+        })
+        self.assertEqual(payload['actor_type'], ActorTypeChoices.service_account)
+        fallback = ESOperateLogStore.make_data({
+            'id': 'log-2', 'user': 'admin',
+            'action': 'update', 'resource_type': 'Account', 'resource': 'acc',
+            'remote_addr': '127.0.0.1', 'before': {}, 'after': {}, 'org_id': 'org-1',
+        })
+        self.assertEqual(fallback['actor_type'], ActorTypeChoices.user)
+
+    @patch('audits.signal_handlers.operate_log.MODELS_NEED_RECORD', {'Account', 'Session', 'Terminal'})
+    def test_signal_filter_audits_service_accounts_and_dedups_sessions(self):
+        def make_instance(app_label, object_name, *, adding=False, skip=False):
+            meta = MagicMock(app_label=app_label, object_name=object_name)
+            meta.model = MagicMock(_meta=meta)
+            state = MagicMock(adding=adding)
+            inst = MagicMock(_meta=meta, _state=state, operate_log_skip_signal=skip)
+            return inst
+
+        service_req = MagicMock(user=MagicMock(is_authenticated=True, is_service_account=True))
+        admin_req = MagicMock(user=MagicMock(is_authenticated=True, is_service_account=False))
+        anon_req = MagicMock(user=MagicMock(is_authenticated=False, is_service_account=False))
+
+        account = make_instance('accounts', 'Account')
+        session_new = make_instance('terminal', 'Session', adding=True)
+        session_existing = make_instance('terminal', 'Session', adding=False)
+
+        with patch('audits.signal_handlers.operate_log.current_request', service_req):
+            self.assertTrue(signal_of_operate_log_whether_continue(account._meta.model, account, False))
+            self.assertFalse(signal_of_operate_log_whether_continue(session_new._meta.model, session_new, True))
+            self.assertFalse(signal_of_operate_log_whether_continue(session_new._meta.model, session_new, False))
+            self.assertFalse(signal_of_operate_log_whether_continue(session_existing._meta.model, session_existing, False))
+            self.assertTrue(signal_of_operate_log_whether_continue(
+                session_existing._meta.model, session_existing, False, is_delete=True,
+            ))
+
+        with patch('audits.signal_handlers.operate_log.current_request', admin_req):
+            self.assertFalse(signal_of_operate_log_whether_continue(session_new._meta.model, session_new, True))
+            self.assertTrue(signal_of_operate_log_whether_continue(session_existing._meta.model, session_existing, False))
+            self.assertTrue(signal_of_operate_log_whether_continue(
+                session_existing._meta.model, session_existing, False, is_delete=True,
+            ))
+
+        with patch('audits.signal_handlers.operate_log.current_request', anon_req):
+            self.assertFalse(signal_of_operate_log_whether_continue(account._meta.model, account, False))
+
+    @patch('audits.signal_handlers.operate_log.model_to_dict')
+    @patch('audits.signal_handlers.operate_log.signal_of_operate_log_whether_continue', return_value=False)
+    def test_m2m_signal_uses_shared_continue_check(self, should_continue, mock_to_dict):
+        instance = MagicMock()
+        on_m2m_changed(sender=MagicMock(), action='post_add', instance=instance, reverse=False, model=MagicMock(), pk_set={1})
+        should_continue.assert_called_once_with(instance._meta.model, instance, False)
+        mock_to_dict.assert_not_called()
+
+    def test_es_get_query_body_handles_actor_type_mappings_and_history(self):
+        def make_store(props):
+            store = object.__new__(ESOperateLogStore)
+            store.index = 'jumpserver_operate_log'
+            store.keyword_fields = {'id', 'user', 'actor_type', 'action', 'resource_type', 'org_id'}
+            store.exact_fields = set(store.keyword_fields)
+            store.match_fields = set(store.keyword_fields) | {'resource', 'remote_addr'}
+            store.fuzzy_fields = set()
+            store.es = MagicMock()
+            store.es.indices.get_mapping.return_value = {
+                store.index: {'mappings': {'properties': props}},
+            }
+            return store
+
+        new_store = make_store({'actor_type': {'type': 'keyword'}})
+        sa_body = new_store.get_query_body(actor_type=ActorTypeChoices.service_account)
+        self.assertIn({'term': {'actor_type': 'service_account'}}, sa_body['query']['bool']['filter'])
+        self.assertNotIn('actor_type.keyword', str(sa_body))
+
+        user_body = new_store.get_query_body(actor_type=ActorTypeChoices.user)
+        self.assertIn({
+            'bool': {
+                'should': [
+                    {'term': {'actor_type': 'user'}},
+                    {'bool': {'must_not': [{'exists': {'field': 'actor_type'}}]}},
+                ],
+                'minimum_should_match': 1,
+            }
+        }, user_body['query']['bool']['filter'])
+
+        legacy_store = make_store({'actor_type': {'type': 'text', 'fields': {'keyword': {'type': 'keyword'}}}})
+        legacy_body = legacy_store.get_query_body(actor_type=ActorTypeChoices.service_account)
+        self.assertIn({'term': {'actor_type.keyword': 'service_account'}}, legacy_body['query']['bool']['filter'])
+
+        unmapped_store = make_store({})
+        unmapped_user_body = unmapped_store.get_query_body(actor_type=ActorTypeChoices.user)
+        self.assertIn({
+            'bool': {
+                'should': [
+                    {'term': {'actor_type': 'user'}},
+                    {'bool': {'must_not': [{'exists': {'field': 'actor_type'}}]}},
+                ],
+                'minimum_should_match': 1,
+            }
+        }, unmapped_user_body['query']['bool']['filter'])
+
+    def test_chat_ai_runtime_and_audit_models_are_excluded(self):
+        MODELS_NEED_RECORD.clear()
+        on_django_start_set_operate_log_monitor_models(sender=None)
+        for model_name in ('RuntimeStore', 'RuntimeStoreRecord', 'AuditConversation', 'AuditMessage'):
+            self.assertNotIn(model_name, MODELS_NEED_RECORD)
+
+    def test_serializer_and_filter_expose_actor_type(self):
+        self.assertIn('actor_type', OperateLogSerializer.Meta.fields)
+        self.assertIn('actor_type', OperateLogFilterSet.Meta.fields)
+        self.assertNotIn('actor_type', FTPLogFilterSet.base_filters)
+        self.assertNotIn('actor_type', PasswordChangeLogFilterSet.base_filters)
+
+
+class OperateLogActorFilterDBTests(TestCase):
+    def test_session_deletion_records_long_service_account_name(self) -> None:
+        from terminal.models import Session
+
+        name = 'k' * 64
+        request = APIRequestFactory().delete('/')
+        request.user = User(name=name, username=name, is_service_account=True)
+        with (
+            tmp_to_org(Organization.default()),
+            patch('audits.signal_handlers.operate_log.current_request', request),
+            patch('audits.handler.current_request', request),
+        ):
+            session = Session.objects.create(user='alice', asset='server')
+            session.has_replay = True
+            session.save(update_fields=['has_replay'])
+            logs = OperateLog.objects.filter(resource_id=str(session.pk))
+            self.assertFalse(logs.exists())
+            session.delete()
+            log = logs.get()
+            self.assertEqual(log.action, 'delete')
+            self.assertEqual(log.actor_type, ActorTypeChoices.service_account)
+            self.assertEqual(log.user, name)
+
+    def test_filter_and_serialize_actor_type(self):
+        org = Organization.default()
+        with tmp_to_org(org):
+            user_log = OperateLog.objects.create(
+                user='alice', actor_type=ActorTypeChoices.user,
+                action='update', resource_type='Account', resource='acc-1',
+            )
+            sa_log = OperateLog.objects.create(
+                user='koko', actor_type=ActorTypeChoices.service_account,
+                action='update', resource_type='Account', resource='acc-2',
+            )
+            self.assertEqual(
+                list(OperateLogFilterSet({'actor_type': 'service_account'}, queryset=OperateLog.objects.all()).qs),
+                [sa_log],
+            )
+            self.assertEqual(
+                list(OperateLogFilterSet({'actor_type': 'user'}, queryset=OperateLog.objects.all()).qs),
+                [user_log],
+            )
+            self.assertEqual(
+                OperateLogSerializer(sa_log).data['actor_type']['value'],
+                ActorTypeChoices.service_account,
+            )

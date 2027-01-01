@@ -1,9 +1,17 @@
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Barrier
+from unittest.mock import DEFAULT, patch
 
-from django.db import transaction
-from django.test import TestCase
+from django.core.files.storage import default_storage
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connections, transaction
+from django.test import TestCase, TransactionTestCase, override_settings, skipUnlessDBFeature
 from django.urls import resolve
 from rest_framework.request import Request
+from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from audits.api import FTPLogViewSet
@@ -11,7 +19,7 @@ from audits.ftp import ftp_log_sources
 from audits.models import FTPLog
 from audits.serializers import FTPLogSerializer
 from orgs.models import Organization
-from orgs.utils import tmp_to_org
+from orgs.utils import tmp_to_org, tmp_to_root_org
 from rbac.models import Permission, Role
 from terminal.api.session.session import SessionFilterSet
 from terminal.models import Session
@@ -132,3 +140,156 @@ class FTPAgentAuditTests(TestCase):
         self.assertTrue(filtered.is_valid(), filtered.errors)
         self.assertEqual(set(filtered.qs.values_list('login_from', flat=True)), {'AH', 'WT'})
         self.assertEqual(queryset.count(), 3)
+
+
+@skipUnlessDBFeature('has_select_for_update')
+class FTPConcurrentUploadTests(TransactionTestCase):
+    @override_settings(SERVER_REPLAY_STORAGE={'TYPE': 's3'})
+    def test_parallel_retries_publish_and_enqueue_once(self) -> None:
+        media = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(override_settings(MEDIA_ROOT=media))
+        with tmp_to_root_org():
+            log = FTPLog.objects.create(org_id=Organization.DEFAULT_ID, user='user', asset='asset',
+                                        account='root', operate='upload', filename='/file')
+        path = f'/api/v1/audits/ftp-logs/{log.pk}/upload/'
+        route = resolve(path)
+        ready = Barrier(3, timeout=10)
+
+        def upload() -> Response:
+            try:
+                with tmp_to_root_org():
+                    request = APIRequestFactory().post(path, {'file': SimpleUploadedFile('file', b'content')})
+                    force_authenticate(request, user=User(username='koko', is_service_account=True))
+                    ready.wait()
+                    return route.func(request, **route.kwargs)
+            finally:
+                connections.close_all()
+
+        with (
+            patch('audits.tasks.upload_ftp_file_to_external_storage.delay') as enqueue,
+            patch.object(default_storage, 'save', wraps=default_storage.save) as save,
+            ThreadPoolExecutor(max_workers=3) as pool,
+        ):
+            pending = [pool.submit(upload) for _ in range(3)]
+            responses = [future.result(timeout=20) for future in pending]
+        self.assertEqual([response.status_code for response in responses], [201] * 3)
+        self.assertEqual({response.data['url'] for response in responses}, {default_storage.url(log.filepath)})
+        save.assert_called_once()
+        enqueue.assert_called_once_with(str(log.pk), 'file')
+        log.refresh_from_db()
+        self.assertTrue(log.has_file)
+        target = media / log.filepath
+        self.assertEqual(target.read_bytes(), b'content')
+        self.assertEqual(list(target.parent.iterdir()), [target])
+
+
+class FTPBatchTests(TestCase):
+    def setUp(self) -> None:
+        self.media = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(override_settings(MEDIA_ROOT=self.media, SERVER_REPLAY_STORAGE={}))
+
+    def test_upload_confirms_storage_once_even_after_retry(self) -> None:
+        service = User(username='koko', is_service_account=True)
+        with tmp_to_root_org():
+            log = FTPLog.objects.create(org_id=Organization.DEFAULT_ID, user='user', asset='asset',
+                                        account='root', operate='upload', filename='/file')
+            path = f'/api/v1/audits/ftp-logs/{log.pk}/upload/'
+            route = resolve(path)
+
+            def upload() -> int:
+                request = APIRequestFactory().post(path, {'file': SimpleUploadedFile('file', b'data')})
+                force_authenticate(request, user=service)
+                response = route.func(request, **route.kwargs)
+                log.refresh_from_db()
+                self.assertEqual(log.has_file, response.data.get('has_file', False))
+                return response.status_code
+
+            with patch.object(default_storage, 'save', wraps=default_storage.save, side_effect=[OSError(), DEFAULT]) as save:
+                self.assertEqual(upload(), 400)
+                self.assertFalse(log.has_file)
+                self.assertEqual(upload(), 201)
+                self.assertTrue(log.has_file)
+                self.assertEqual(upload(), 201)
+                self.assertEqual(save.call_count, 2)
+
+    @override_settings(SERVER_REPLAY_STORAGE={'TYPE': 's3'})
+    def test_upload_after_rollback_reuses_only_identical_content(self) -> None:
+        service = User(username='koko', is_service_account=True)
+        with tmp_to_root_org(), patch('audits.tasks.upload_ftp_file_to_external_storage.delay') as enqueue:
+            log = FTPLog.objects.create(org_id=Organization.DEFAULT_ID, user='user', asset='asset',
+                                        account='root', operate='upload', filename='/file')
+            path = f'/api/v1/audits/ftp-logs/{log.pk}/upload/'
+            route = resolve(path)
+
+            def upload(data: bytes) -> Response:
+                request = APIRequestFactory().post(path, {'file': SimpleUploadedFile('file', data)})
+                force_authenticate(request, user=service)
+                return route.func(request, **route.kwargs)
+
+            with self.captureOnCommitCallbacks(execute=True):
+                with transaction.atomic():
+                    first = upload(b'original')
+                    self.assertEqual(first.status_code, 201)
+                    transaction.set_rollback(True)
+                log.refresh_from_db()
+                self.assertFalse(log.has_file)
+                for conflict in (b'orig', b'original+', b'changed!'):
+                    self.assertEqual(upload(conflict).status_code, 400)
+                retry = upload(b'original')
+                self.assertEqual(retry.status_code, 201)
+                self.assertEqual(first.data, retry.data)
+                self.assertEqual(upload(b'original').data, retry.data)
+                enqueue.assert_not_called()
+            enqueue.assert_called_once_with(str(log.pk), 'file')
+            target = self.media / log.filepath
+            self.assertEqual(list(target.parent.iterdir()), [target])
+            self.assertEqual(target.read_bytes(), b'original')
+            self.assertEqual(retry.data['url'], default_storage.url(log.filepath))
+
+    def test_failed_publication_cleans_up_staging_file(self) -> None:
+        log = FTPLog(org_id=Organization.DEFAULT_ID)
+        with patch('audits.models.os.replace', side_effect=OSError('storage unavailable')):
+            name, error = log.save_file_to_storage(SimpleUploadedFile('file', b'data'))
+        self.assertIsNone(name)
+        self.assertIsInstance(error, OSError)
+        self.assertEqual(list((self.media / log.filepath).parent.iterdir()), [])
+
+    def test_batch_retries_keep_dates_and_do_not_repeat_failure_notifications(self) -> None:
+        service = User(username='koko', is_service_account=True)
+        path = '/api/v1/audits/ftp-logs/batch/'
+        route = resolve(path)
+        rows = [{
+            'id': str(uuid.uuid4()), 'org_id': Organization.DEFAULT_ID, 'session': str(uuid.uuid4()),
+            'user': 'user', 'asset': 'asset', 'account': 'root', 'operate': operation,
+            'is_success': operation == 'upload', 'filename': '/file', 'date_start': '2025-01-01 23:59:59 +0000',
+        } for operation in ('upload', 'download')]
+
+        def send() -> int:
+            request = APIRequestFactory().post(path, {'logs': rows}, format='json')
+            force_authenticate(request, user=service)
+            with transaction.atomic():
+                return route.func(request, **route.kwargs).status_code
+
+        with (
+            tmp_to_root_org(), patch.object(service, 'has_perms', return_value=True),
+            patch('notifications.webhooks.triggers.file_transfer_failed') as notify,
+        ):
+            self.assertEqual(send(), 204)
+            self.assertEqual(send(), 204)
+            self.assertEqual(FTPLog.objects.filter(pk__in=[row['id'] for row in rows]).count(), 2)
+            self.assertIn('/2025-01-01/', FTPLog.objects.get(pk=rows[0]['id']).filepath)
+            notify.assert_called_once()
+            other = Organization(id=str(uuid.uuid4()), name='Other')
+            with patch.object(Organization, 'orgs_mapping', {str(other.pk): other}), tmp_to_org(other):
+                self.assertEqual(send(), 400)
+                self.assertFalse(FTPLog.objects.filter(pk=rows[0]['id']).exists())
+            rows[0]['org_id'] = ''
+            self.assertEqual(send(), 400)
+            rows[0]['org_id'] = Organization.DEFAULT_ID
+            rows[0]['filename'] = '/different'
+            self.assertEqual(send(), 400)
+            rows[:] = [dict(rows[0], id=str(uuid.uuid4())) for _ in range(33)]
+            self.assertEqual(send(), 400)
+            self.assertFalse(FTPLog.objects.filter(pk=rows[0]['id']).exists())
+            service.is_service_account = False
+            self.assertEqual(send(), 403)

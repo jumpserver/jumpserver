@@ -17,7 +17,7 @@ from rest_framework.response import Response
 from rest_framework.serializers import ValidationError
 
 from common.api import JMSBulkModelViewSet
-from common.drf.filters import BaseFilterSet
+from common.drf.filters import BaseFilterSet, ResourceFilter
 from common.serializers import FileSerializer
 from common.utils import is_uuid
 from common.utils.http import is_true
@@ -148,8 +148,13 @@ class AppletViewSet(DownloadUploadMixin, JMSBulkModelViewSet):
 
 
 class AppletPublicationFilterSet(BaseFilterSet):
-    host = filters.CharFilter(
-        method='filter_host', label=gettext_lazy('Host name, address or ID')
+    host = ResourceFilter(
+        method='filter_host', label=gettext_lazy('Host name, address or ID'),
+        display_labels={
+            'name': gettext_lazy('Host name'),
+            'address': gettext_lazy('Host address'),
+            'id': gettext_lazy('Host ID'),
+        },
     )
 
     class Meta:

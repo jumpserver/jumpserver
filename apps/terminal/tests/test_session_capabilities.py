@@ -1,18 +1,109 @@
 from datetime import timedelta
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.core.cache import cache
+from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
-from rest_framework.test import APIRequestFactory
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.test import APIRequestFactory, APITestCase, force_authenticate
 
 from orgs.models import Organization
-from terminal.models import Session, Terminal
+from orgs.utils import tmp_to_org, tmp_to_root_org
+from terminal.api.session.session import SessionViewSet
+from terminal.models import Session, Task, Terminal
 from terminal.runtime_stats import StatSerializer
 from terminal.serializers import SessionDisplaySerializer, SessionSerializer
 from terminal.tasks import clean_orphan_session
 from users.models import User
+
+
+class SessionPageTests(TestCase):
+    def test_page_batches_only_visible_unfinished_locks_and_keeps_missing_terminals(self) -> None:
+        reader = User.objects.create(username='session-page')
+        terminal = Terminal.objects.create(name='session-page')
+        with tmp_to_root_org():
+            active, unlocked, closed, missing, other = Session.objects.bulk_create([
+                Session(terminal=terminal, org_id=Organization.DEFAULT_ID),
+                Session(terminal=terminal, org_id=Organization.DEFAULT_ID),
+                Session(is_finished=True, org_id=Organization.DEFAULT_ID),
+                Session(terminal_id=uuid4(), org_id=Organization.DEFAULT_ID),
+                Session(terminal=terminal, org_id=str(uuid4())),
+            ])
+        for session in (active, closed, other):
+            Session.lock_session(session.pk)
+            self.addCleanup(Session.unlock_session, session.pk)
+        route = SessionViewSet.as_view({'get': 'list'}, permission_classes=[IsAuthenticated])
+        request = APIRequestFactory().get('/', {'limit': 10})
+        force_authenticate(request, reader)
+        with (
+            tmp_to_org(Organization.default()), CaptureQueriesContext(connection) as queries,
+            patch.object(cache, 'get_many', wraps=cache.get_many) as lookup,
+        ):
+            response = route(request)
+        if not isinstance(response, Response):
+            self.fail('Expected a DRF response')
+        self.assertEqual(response.status_code, 200, response.data)
+        rows = {str(row['id']): row for row in response.data['results']}
+        self.assertEqual(set(rows), {str(s.id) for s in [active, unlocked, closed, missing]})
+        self.assertEqual([pk for pk, row in rows.items() if row['is_locked']], [str(active.pk)])
+        self.assertEqual(rows[str(active.pk)]['terminal']['name'], terminal.name)
+        self.assertTrue(rows[str(active.pk)]['can_join'])
+        for session in (closed, missing):
+            self.assertIsNone(rows[str(session.pk)]['terminal'])
+            self.assertFalse(rows[str(session.pk)]['can_join'])
+        terminal_table = connection.ops.quote_name(Terminal._meta.db_table)
+        session_table = connection.ops.quote_name(Session._meta.db_table)
+        self.assertEqual(sum(f'FROM {terminal_table}' in q['sql'] for q in queries), 0)
+        self.assertEqual(sum(f'FROM {session_table}' in q['sql'] for q in queries), 2)
+        batches = [c.args[0] for c in lookup.call_args_list if any('TOGGLE_LOCKED_SESSION_' in k for k in c.args[0])]
+        self.assertEqual(len(batches), 1)
+        self.assertCountEqual(batches[0], [Session.LOCK_CACHE_KEY_PREFIX.format(s.pk) for s in (active, unlocked, missing)])
+        Session.unlock_session(active.pk)
+        self.assertFalse(SessionDisplaySerializer(active).data['is_locked'])
+        request = APIRequestFactory().get('/', {'limit': 1, 'fields': 'id,terminal_display', 'id': str(active.pk)})
+        force_authenticate(request, reader)
+        with tmp_to_org(Organization.default()), patch.object(cache, 'get_many', wraps=cache.get_many) as lookup:
+            response = route(request)
+        if not isinstance(response, Response):
+            self.fail('Expected a DRF response')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['results'], [{'id': str(active.pk), 'terminal_display': terminal.name}])
+        self.assertFalse(any('TOGGLE_LOCKED_SESSION_' in k for c in lookup.call_args_list for k in c.args[0]))
+
+
+class SessionLockTests(APITestCase):
+    lock_url = '/api/v1/terminal/tasks/toggle-lock-session/'
+    ticket_url = '/api/v1/terminal/tasks/toggle-lock-session-for-ticket/'
+
+    def setUp(self) -> None:
+        self.client.force_authenticate(User.objects.create_superuser(username='session-lock-admin'))
+
+    def test_invalid_session_id_is_rejected_on_both_routes(self) -> None:
+        for url in (self.lock_url, self.ticket_url):
+            for value in ('bad', 'a' * 40, 'a' * 41):
+                with self.subTest(url=url, session_id=value):
+                    response = self.client.post(url, {'session_id': value, 'task_name': 'lock_session'}, format='json')
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn('session_id', response.data)
+        self.assertFalse(Task.objects.exists())
+
+    def test_valid_session_id_preserves_lookup_and_approval_checks(self) -> None:
+        data = {'session_id': str(uuid4()), 'task_name': 'lock_session'}
+        self.assertEqual(self.client.post(self.lock_url, data, format='json').json(), {'ok': []})
+        self.assertEqual(self.client.post(self.ticket_url, data, format='json').status_code, 403)
+        session = Session.objects.create(org_id=Organization.DEFAULT_ID)
+        data['session_id'] = str(session.pk)
+        with patch('terminal.api.session.task.is_session_approver', return_value=True):
+            for url in (self.lock_url, self.ticket_url):
+                with self.subTest(url=url):
+                    response = self.client.post(url, data, format='json')
+                    self.assertEqual(response.json(), {'ok': [str(session.pk)]})
+        self.assertEqual(Task.objects.filter(name='lock_session', args=str(session.pk)).count(), 2)
 
 
 @override_settings(CHANGE_SECRET_AFTER_SESSION_END=False)
