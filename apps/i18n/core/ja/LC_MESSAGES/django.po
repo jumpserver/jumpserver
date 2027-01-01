@@ -12152,16 +12152,9 @@ msgstr "バージョン管理 URL"
 msgid "Variable name"
 msgstr "変数名"
 
-#: ops/models/variable.py:12 ops/serializers/variable.py:23
-msgid ""
-"The variable name used in the script will have a fixed prefix jms_ added to "
-"the input variable name. For example, if the input variable name is name, "
-"the resulting environment variable will be jms_name, and it can be "
-"referenced in the script using {{ jms_name }}"
-msgstr ""
-"スクリプトで使用する変数名は、固定接頭辞 jms_ + 入力された変数名となります。"
-"例えば、変数名が name の場合、最終的に生成される環境変数は jms_name となりま"
-"す。スクリプト内で引用する際は {{ jms_name }} を使用します。"
+#: ops/models/variable.py:13
+msgid "Use {{ region }} or {{ jms_region }} in scripts and {{ jms_region }} in playbooks. Shell scripts can read target environment variables such as $HOME and $HTTP_PROXY."
+msgstr "スクリプトでは {{ region }} または {{ jms_region }}、Playbook では {{ jms_region }} を使います。シェルでは対象ホストの $HOME や $HTTP_PROXY を参照できます。"
 
 #: ops/models/variable.py:16 ops/serializers/variable.py:32
 msgid "Default Value"
@@ -24023,6 +24016,330 @@ msgid "Expired"
 msgstr "期限切れ"
 
 #, python-format
+#: ops/const.py
+msgid "Personal"
+msgstr "個人"
+
+#: ops/const.py
+msgid "Team"
+msgstr "チーム"
+
+#: ops/const.py
+msgid "Maintainer"
+msgstr "メンテナー"
+
+#: ops/const.py
+msgid "Viewer"
+msgstr "閲覧者"
+
+#: ops/const.py
+msgid "Run"
+msgstr "実行"
+
+#: ops/const.py
+msgid "Edit"
+msgstr "編集"
+
+#: ops/const.py
+msgid "Stop"
+msgstr "停止"
+
+#: ops/const.py
+msgid "Manage"
+msgstr "管理"
+
+#: ops/models/workspace.py
+msgid "Settings"
+msgstr "設定"
+
+#: ops/models/workspace.py
+msgid "Workspace"
+msgstr "ワークスペース"
+
+#: ops/models/workspace.py
+msgid "A personal workspace must belong to a user"
+msgstr "個人ワークスペースはユーザーに属している必要があります"
+
+#: ops/models/workspace.py
+msgid "A personal workspace does not belong to an organization"
+msgstr "個人ワークスペースは組織に属しません"
+
+#: ops/models/workspace.py
+msgid "A team workspace cannot belong to a single user"
+msgstr "チームワークスペースを 1 人のユーザーに所属させることはできません"
+
+#: ops/models/workspace.py
+msgid "A team workspace must belong to an organization"
+msgstr "チームワークスペースは組織に属している必要があります"
+
+#: ops/models/workspace.py
+msgid "Workspace member"
+msgstr "ワークスペースメンバー"
+
+#: ops/models/workspace.py
+msgid "Specify either a user or a user group"
+msgstr "ユーザーまたはユーザーグループのいずれかを指定してください"
+
+#: ops/workspace.py
+msgid "You do not have the {action} permission in this workspace"
+msgstr "このワークスペースでの{action}権限がありません"
+
+#: ops/workspace.py
+msgid "Workspace not found"
+msgstr "ワークスペースが見つかりません"
+
+#: ops/serializers/workspace.py
+msgid "Organization not found"
+msgstr "組織が見つかりません"
+
+#: ops/serializers/workspace.py
+msgid "Users are not members of the workspace organization: {users}"
+msgstr "次のユーザーはワークスペースの組織のメンバーではありません: {users}"
+
+#: ops/serializers/workspace.py
+msgid "My role"
+msgstr "自分のロール"
+
+#: ops/serializers/workspace.py
+msgid "Members amount"
+msgstr "メンバー数"
+
+#: ops/serializers/workspace.py
+msgid "Owners"
+msgstr "オーナー"
+
+#: ops/serializers/workspace.py
+msgid "Initial owners of the team workspace. Defaults to the creator."
+msgstr "チームワークスペースの初期オーナーです。既定では作成者になります。"
+
+#: ops/serializers/workspace.py
+msgid "A workspace with this name already exists"
+msgstr "この名前のワークスペースは既に存在します"
+
+#: ops/serializers/workspace.py
+msgid "The user group does not belong to the workspace organization"
+msgstr "このユーザーグループはワークスペースの組織に属していません"
+
+#: ops/serializers/workspace.py
+msgid "Already a member of this workspace"
+msgstr "既にこのワークスペースのメンバーです"
+
+#: ops/api/workspace.py
+msgid "Select an organization before creating a team workspace"
+msgstr "チームワークスペースを作成する前に組織を選択してください"
+
+#: ops/api/workspace.py
+msgid "You do not have permission to create a team workspace"
+msgstr "チームワークスペースを作成する権限がありません"
+
+#: ops/api/workspace.py
+msgid "A personal workspace cannot be modified or deleted"
+msgstr "個人ワークスペースは変更も削除もできません"
+
+#: ops/api/workspace.py
+msgid "A team workspace must keep at least one owner"
+msgstr "チームワークスペースには少なくとも 1 人のオーナーが必要です"
+
+#: ops/const.py
+msgid "Execute (commands and playbooks)"
+msgstr "実行（コマンドと Playbook）"
+
+#: ops/const.py
+msgid "Upload files"
+msgstr "ファイルのアップロード"
+
+#: ops/const.py
+msgid "Added by administrator"
+msgstr "管理者が追加"
+
+#: ops/const.py
+msgid "Approved request"
+msgstr "承認された申請"
+
+#: ops/const.py
+msgid "Manual approval"
+msgstr "手動承認"
+
+#: ops/const.py
+msgid "Automatic approval"
+msgstr "自動承認"
+
+#: ops/models/workspace_asset.py
+msgid "Includes every asset under the node, including assets added later"
+msgstr "ノード配下のすべての資産を含みます。後から追加された資産も含まれます"
+
+#: ops/models/workspace_asset.py
+msgid "Approval type"
+msgstr "承認方法"
+
+#: ops/models/workspace_asset.py
+msgid "Request"
+msgstr "申請"
+
+#: ops/models/workspace_asset.py
+msgid "Approved by"
+msgstr "承認者"
+
+#: ops/models/workspace_asset.py
+msgid "Approval rule"
+msgstr "承認ルール"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset grant"
+msgstr "ワークスペースの資産付与"
+
+#: ops/models/workspace_asset.py
+msgid "Specify either an asset or a node"
+msgstr "資産またはノードのいずれかを指定してください"
+
+#: ops/models/workspace_asset.py
+msgid "Select at least one account"
+msgstr "アカウントを 1 つ以上選択してください"
+
+#: ops/models/workspace_asset.py
+msgid "Processed by"
+msgstr "処理者"
+
+#: ops/models/workspace_asset.py
+msgid "Process comment"
+msgstr "処理コメント"
+
+#: ops/models/workspace_asset.py
+msgid "Date processed"
+msgstr "処理日時"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset request"
+msgstr "ワークスペースの資産申請"
+
+#: ops/models/workspace_asset.py
+msgid "Can approve workspace asset request"
+msgstr "ワークスペースの資産申請を承認できる"
+
+#: ops/models/workspace_asset.py
+msgid "Applicants"
+msgstr "申請者"
+
+#: ops/models/workspace_asset.py
+msgid "Workspaces"
+msgstr "ワークスペース"
+
+#: ops/models/workspace_asset.py
+msgid "Leave empty to apply to every team workspace in the organization"
+msgstr "空欄の場合、組織内のすべてのチームワークスペースに適用されます"
+
+#: ops/models/workspace_asset.py
+msgid "Account usernames that may be approved automatically. Use @ALL for any account."
+msgstr "自動承認できるアカウントのユーザー名です。すべてのアカウントを対象にするには @ALL を使用します。"
+
+#: ops/models/workspace_asset.py
+msgid "Maximum validity (days)"
+msgstr "最大有効期間（日）"
+
+#: ops/models/workspace_asset.py
+msgid "Grants approved by this rule expire after this many days. Leave empty for no limit."
+msgstr "このルールで承認された付与は、指定した日数が経過すると失効します。空欄の場合は無期限です。"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset auto approval rule"
+msgstr "ワークスペースの資産自動承認ルール"
+
+#: ops/workspace_asset.py
+msgid "Request specific accounts instead of all accounts"
+msgstr "すべてのアカウントではなく、特定のアカウントを申請してください"
+
+#: ops/workspace_asset.py
+msgid "You cannot request the selected accounts or actions on these assets: {assets}"
+msgstr "次の資産では、選択したアカウントまたは操作を申請できません: {assets}"
+
+#: ops/workspace_asset.py
+msgid "The request has already been processed"
+msgstr "この申請は既に処理されています"
+
+#: ops/workspace_asset.py
+msgid "Only the applicant can cancel the request"
+msgstr "申請を取り消せるのは申請者のみです"
+
+#: ops/serializers/workspace_asset.py
+msgid "These objects do not belong to the workspace organization: {objs}"
+msgstr "次のオブジェクトはワークスペースの組織に属していません: {objs}"
+
+#: ops/serializers/workspace_asset.py
+msgid "Only team workspaces have an asset pool"
+msgstr "資産プールがあるのはチームワークスペースのみです"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one action"
+msgstr "操作を 1 つ以上選択してください"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one asset"
+msgstr "資産を 1 つ以上選択してください"
+
+#: ops/serializers/workspace_asset.py
+msgid "A request can include at most {count} assets"
+msgstr "1 件の申請に含められる資産は最大 {count} 件です"
+
+#: ops/serializers/workspace_asset.py
+msgid "Overrides the expiration requested by the applicant when approving"
+msgstr "承認時に、申請者が指定した有効期限を上書きします"
+
+#: ops/api/workspace_asset.py
+msgid "Only owners and maintainers can request assets for the workspace"
+msgstr "ワークスペースの資産を申請できるのはオーナーとメンテナーのみです"
+
+#: ops/models/workspace.py
+msgid "Asset request approvers"
+msgstr "資産申請の承認者"
+
+#: ops/models/workspace.py
+msgid "Approve asset requests of this workspace. Leave empty to let organization administrators approve them."
+msgstr "このワークスペースの資産申請を承認します。空欄の場合は組織管理者が承認します。"
+
+#: ops/workspace_notifications.py
+msgid "A member requested assets for a team workspace."
+msgstr "メンバーがチームワークスペースの資産を申請しました。"
+
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request to approve: %(workspace)s"
+msgstr "承認待ちの資産申請: %(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request approved: %(workspace)s"
+msgstr "資産申請が承認されました: %(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request rejected: %(workspace)s"
+msgstr "資産申請が却下されました: %(workspace)s"
+
+#: ops/models/job.py
+msgid "Target group"
+msgstr "ターゲットグループ"
+
+#: ops/serializers/job.py
+msgid "Ad hoc commands: run on the hosts of this group of the targets only; empty runs on all hosts"
+msgstr "コマンド: ターゲットのこのグループのホストでのみ実行します。空の場合はすべてのホストで実行します"
+
+#: ops/serializers/job.py
+msgid "Only ad hoc templates run on a target group"
+msgstr "ターゲットグループで実行できるのはコマンドテンプレートだけです"
+
+#: ops/serializers/job.py
+msgid "The targets have no group {name}"
+msgstr "ターゲットにグループ {name} がありません"
+
+#: ops/models/job.py
+msgid "The target group {name} has no hosts"
+msgstr "ターゲットグループ {name} にホストがありません"
+
+#: ops/models/job.py
+msgid "Hosts outside the target group {name}: {hosts}"
+msgstr "ターゲットグループ {name} 外のホスト: {hosts}"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "%(field_label)sが同じ%(model_name)sがすでに存在します。%(field_label)sを変"
@@ -24050,6 +24367,1475 @@ msgstr "期限切れ"
 
 #~ msgid "This field may not be null."
 #~ msgstr "このフィールドに null は指定できません。"
+
+#: ops/workspace_inventory.py
+msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
+msgstr "資産がワークスペースのアセットプールにないか、プールでこの操作が許可されていません"
+
+#: ops/workspace.py
+msgid "You do not have permission to run quick jobs in this workspace"
+msgstr "このワークスペースでクイック実行する権限がありません"
+
+#: ops/workspace_scope.py
+msgid "The workspace belongs to another organization"
+msgstr "このワークスペースは別の組織に属しています"
+
+#: ops/workspace_scope.py
+msgid "This name already exists in the workspace"
+msgstr "この名前はワークスペース内に既に存在します"
+
+#: ops/serializers/job.py
+msgid "The playbook is not in this workspace"
+msgstr "この Playbook はこのワークスペースにありません"
+
+#: ops/serializers/workspace.py
+msgid "Operators can run quick jobs"
+msgstr "オペレーターにクイック実行を許可"
+
+#: ops/serializers/workspace.py
+msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
+msgstr "保存済みジョブだけでなく、オペレーターにアドホックコマンドの実行とファイルのアップロードを許可します"
+
+#: ops/const.py
+msgid "Trigger"
+msgstr "トリガー"
+
+#: ops/const.py
+msgid "Scheduled"
+msgstr "スケジュール"
+
+#: ops/models/job.py
+msgid "Scheduled run as"
+msgstr "スケジュール実行の実行者"
+
+#: ops/models/job.py
+msgid "Scheduled runs use this identity when they run as the owner"
+msgstr "スケジュール実行が所有者として実行される場合、この ID を使用します"
+
+#: ops/models/job.py
+msgid "Schedule paused reason"
+msgstr "スケジュール一時停止の理由"
+
+#: ops/models/job.py
+msgid "System (job {name}, last configured by {user})"
+msgstr "System（ジョブ {name}、最終設定者 {user}）"
+
+#: ops/job_schedule.py
+msgid "The workspace {workspace} is disabled"
+msgstr "ワークスペース {workspace} は無効です"
+
+#: ops/job_schedule.py
+msgid "Only jobs of team workspaces can run as System"
+msgstr "System として実行できるのはチームワークスペースのジョブだけです"
+
+#: ops/job_schedule.py
+msgid "The job has no owner"
+msgstr "ジョブに所有者がいません"
+
+#: ops/job_schedule.py
+msgid "The owner {user} is disabled or expired"
+msgstr "所有者 {user} は無効または期限切れです"
+
+#: ops/job_schedule.py
+msgid "The owner {user} can no longer run jobs in the workspace {workspace}"
+msgstr "所有者 {user} はワークスペース {workspace} でジョブを実行できなくなりました"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can make jobs run as System"
+msgstr "ジョブを System として実行するよう設定できるのはワークスペースのオーナーだけです"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can hand jobs to other members"
+msgstr "ジョブを他のメンバーに引き継げるのはワークスペースのオーナーだけです"
+
+#: ops/serializers/job.py
+msgid "The owner must be able to run jobs in the workspace"
+msgstr "所有者はワークスペースでジョブを実行できる必要があります"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Scheduled job paused: %(job)s"
+msgstr "スケジュールジョブが一時停止されました: %(job)s"
+
+#: ops/workspace_notifications.py
+msgid "The schedule of a job was paused because its next run could not start."
+msgstr "次回の実行を開始できないため、ジョブのスケジュールが一時停止されました。"
+
+#: ops/workspace_notifications.py
+msgid "Fix the owner or the run identity of the job, then enable the schedule again."
+msgstr "ジョブの所有者または実行 ID を修正してから、スケジュールを再度有効にしてください。"
+
+#: ops/models/library.py
+msgid "Source workspace"
+msgstr "ソースワークスペース"
+
+#: ops/models/library.py
+msgid "Publisher"
+msgstr "公開者"
+
+#: ops/models/library.py
+msgid "Copies"
+msgstr "コピー数"
+
+#: ops/models/library.py
+msgid "Template market item"
+msgstr "テンプレートマーケットの項目"
+
+#: ops/library.py
+msgid "The playbook files are missing"
+msgstr "Playbook のファイルがありません"
+
+#: ops/library.py
+msgid "A template with this name is already in the market"
+msgstr "同じ名前のテンプレートが既にマーケットにあります"
+
+#: ops/api/library.py
+msgid "You cannot read this template"
+msgstr "このテンプレートを閲覧する権限がありません"
+
+#: ops/serializers/library.py
+msgid "Name in the workspace. Defaults to the template name."
+msgstr "ワークスペース内での名前。既定はテンプレート名です。"
+
+#: ops/serializers/workspace.py
+msgid "My actions"
+msgstr "自分の操作権限"
+
+#: ops/serializers/workspace.py
+msgid "Workspace actions the current user may perform"
+msgstr "現在のユーザーがワークスペースで実行できる操作"
+
+#: ops/serializers/workspace.py
+msgid "Can run quick jobs"
+msgstr "クイック実行可能"
+
+#: ops/workspace_notifications.py
+msgid "Approve or reject it in Job center > Asset approvals."
+msgstr "ジョブセンター > 資産承認 で承認または却下してください。"
+
+#: rbac/tree.py
+msgid "Workspace management"
+msgstr "ワークスペース管理"
+
+#: ops/serializers/workspace_asset.py
+msgid "Can approve"
+msgstr "承認可能"
+
+#: ops/serializers/workspace_asset.py
+msgid "The request is pending and the current user may process it"
+msgstr "申請が承認待ちで、現在のユーザーが処理できます"
+
+#: ops/workspace_notifications.py
+msgid "Open asset approvals"
+msgstr "資産承認を開く"
+
+#: ops/workspace_notifications.py
+msgid "Open the job"
+msgstr "ジョブを開く"
+
+#: workspaces/serializers/workspace.py
+msgid "Capabilities"
+msgstr "機能"
+
+#: workspaces/serializers/workspace.py
+msgid "What the current user may do in each feature of the workspace"
+msgstr "現在のユーザーがワークスペースの各機能で実行できる操作"
+
+#: ops/run_options.py
+msgid "Forks"
+msgstr "並列数"
+
+#: ops/run_options.py
+msgid "How many hosts run in parallel; empty uses the Ansible default (5)"
+msgstr "同時に実行するホスト数。空の場合は Ansible の既定値（5）"
+
+#: ops/run_options.py
+msgid "Dry run"
+msgstr "ドライラン"
+
+#: ops/run_options.py
+msgid "Run in check mode: report what would change without changing anything"
+msgstr "チェックモードで実行し、変更内容を報告するだけで何も変更しません"
+
+#: ops/run_options.py
+msgid "Show diff"
+msgstr "差分を表示"
+
+#: ops/run_options.py
+msgid "Show the changes made to files and templates"
+msgstr "ファイルとテンプレートへの変更を表示します"
+
+#: ops/run_options.py
+msgid "Only run tasks with these tags (playbooks only)"
+msgstr "これらのタグを持つタスクのみ実行します（Playbook のみ）"
+
+#: ops/run_options.py
+msgid "Skip tags"
+msgstr "スキップするタグ"
+
+#: ops/run_options.py
+msgid "Skip tasks with these tags (playbooks only)"
+msgstr "これらのタグを持つタスクをスキップします（Playbook のみ）"
+
+#: ops/run_options.py
+msgid "Limit hosts"
+msgstr "ホストを限定"
+
+#: ops/run_options.py
+msgid "Only run on the job hosts whose name or address matches; * and ? are wildcards"
+msgstr "名前またはアドレスが一致するジョブのホストでのみ実行します。* と ? はワイルドカードです"
+
+#: ops/run_options.py
+msgid "Verbosity"
+msgstr "ログの詳細度"
+
+#: ops/run_options.py
+msgid "Ansible log detail, 0 to 4 (-v to -vvvv)"
+msgstr "Ansible ログの詳細度、0〜4（-v〜-vvvv）"
+
+#: ops/run_options.py
+msgid "No job host matches the host limit"
+msgstr "ホストの限定に一致するジョブのホストがありません"
+
+#: ops/run_options.py
+msgid "Run options"
+msgstr "実行オプション"
+
+#: ops/run_options.py
+msgid "Run options must be an object"
+msgstr "実行オプションはオブジェクトである必要があります"
+
+#: ops/models/job.py
+msgid "Hosts outside the scope of this run: {hosts}"
+msgstr "今回の実行対象外のホスト: {hosts}"
+
+#: ops/serializers/job.py
+msgid "Default Ansible options of runs: forks, dry run, diff, tags, host limit"
+msgstr "実行時の既定の Ansible オプション: 並列数、ドライラン、差分、タグ、ホストの限定"
+
+#: ops/serializers/job.py
+msgid "Options of this run; the keys given replace the job defaults"
+msgstr "今回の実行のオプション。指定した項目がジョブの既定値を置き換えます"
+
+#: ops/const.py
+msgid "All hosts"
+msgstr "すべてのホスト"
+
+#: ops/const.py
+msgid "Failed hosts"
+msgstr "失敗したホスト"
+
+#: ops/const.py
+msgid "Unreachable"
+msgstr "到達不能"
+
+#: ops/models/job.py
+msgid "Rescued"
+msgstr "レスキュー済み"
+
+#: ops/models/job.py
+msgid "Tasks"
+msgstr "タスク"
+
+#: ops/models/job.py
+msgid "Tasks not recorded"
+msgstr "記録されなかったタスク数"
+
+#: ops/models/job.py
+msgid "Job execution host"
+msgstr "ジョブ実行ホスト"
+
+#: ops/models/job.py
+msgid "Retry of"
+msgstr "再実行元"
+
+#: ops/models/job.py
+msgid "Retry scope"
+msgstr "再実行の範囲"
+
+#: ops/serializers/job.py
+msgid "Host counts"
+msgstr "ホスト集計"
+
+#: ops/serializers/job.py
+msgid "Hosts per result status (detail only)"
+msgstr "結果ステータスごとのホスト数（詳細のみ）"
+
+#: ops/serializers/job.py
+msgid "Rerun"
+msgstr "再実行"
+
+#: ops/serializers/job.py
+msgid "Which reruns the current user may start (detail only)"
+msgstr "現在のユーザーが開始できる再実行（詳細のみ）"
+
+#: ops/serializers/job.py
+msgid "Run on all selected hosts or only those that failed or were unreachable in the original run"
+msgstr "選択したすべてのホスト、または元の実行で失敗したホストと到達できなかったホストのみで再実行します"
+
+#: ops/filters.py
+msgid "One status, or several separated by commas"
+msgstr "1 つのステータス、またはカンマ区切りの複数のステータス"
+
+#: ops/api/job.py
+msgid "The job of this execution no longer exists"
+msgstr "この実行のジョブはもう存在しません"
+
+#: ops/api/job.py
+msgid "Only command and playbook executions can be retried"
+msgstr "再実行できるのはコマンドと Playbook の実行のみです"
+
+#: ops/api/job.py
+msgid "No host failed in this execution"
+msgstr "この実行で失敗したホストはありません"
+
+#: ops/models/job.py
+msgid "Entry file"
+msgstr "エントリファイル"
+
+#: ops/playbook_entry.py
+msgid "The entry must be a file name"
+msgstr "エントリはファイル名で指定してください"
+
+#: ops/playbook_entry.py
+msgid "The entry must be a .yml or .yaml file at the top level of the playbook"
+msgstr "エントリは playbook の最上位にある .yml または .yaml ファイルでなければなりません"
+
+#: ops/playbook_entry.py
+msgid "The playbook has no main.yml; choose an entry file"
+msgstr "playbook に main.yml がありません。エントリファイルを選択してください"
+
+#: ops/playbook_entry.py
+msgid "Entry file not found in the playbook: {}"
+msgstr "playbook にエントリファイルが見つかりません: {}"
+
+#: ops/serializers/playbook.py
+msgid "Plays"
+msgstr "Play 数"
+
+#: ops/serializers/playbook.py
+msgid "Default entry"
+msgstr "既定のエントリ"
+
+#: ops/serializers/playbook.py
+msgid "The entry of jobs that name none"
+msgstr "エントリを指定しないジョブが使うエントリ"
+
+#: ops/serializers/playbook.py
+msgid "Entry files"
+msgstr "エントリファイル"
+
+#: ops/serializers/playbook.py
+msgid "Directories"
+msgstr "ディレクトリ"
+
+#: ops/serializers/playbook.py
+msgid "Directories of the standard Ansible layout in the project"
+msgstr "プロジェクト内にある Ansible 標準構成のディレクトリ"
+
+#: ops/serializers/playbook.py
+msgid "Excluded"
+msgstr "除外"
+
+#: ops/serializers/playbook.py
+msgid "Plugins, configuration and links that runs leave out"
+msgstr "実行時に除外されるプラグイン、設定、リンク"
+
+#: ops/api/job.py
+msgid "Check the parameters of the job"
+msgstr "ジョブのパラメータを確認してください"
+
+#: ops/serializers/variable.py
+msgid "Group"
+msgstr "グループ"
+
+#: ops/serializers/variable.py
+msgid "Leave empty to keep the current value; send clear_secret_default to remove it"
+msgstr "空のままにすると現在の値を保持します。削除するには clear_secret_default を送信してください"
+
+#: ops/serializers/variable.py
+msgid "min_length, max_length, pattern, pattern_message (text); min, max, integer (number)"
+msgstr "min_length、max_length、pattern、pattern_message（テキスト）、min、max、integer（数値）"
+
+#: ops/const.py
+msgid "Multi-line text"
+msgstr "複数行テキスト"
+
+#: ops/const.py
+msgid "Multiple select"
+msgstr "複数選択"
+
+#: ops/const.py
+msgid "Number"
+msgstr "数値"
+
+#: ops/serializers/variable.py
+msgid "Secret default set"
+msgstr "シークレットの既定値が設定済み"
+
+#: ops/serializers/variable.py
+msgid "Secret default value"
+msgstr "シークレットの既定値"
+
+#: ops/models/job.py
+msgid "Secret parameters"
+msgstr "シークレットパラメータ"
+
+#: ops/serializers/variable.py
+msgid "Typed by the parameter: text, a number, true/false or a list for multiple select"
+msgstr "パラメータの型に従う: テキスト、数値、true/false、複数選択ではリスト"
+
+#: ops/serializers/variable.py
+msgid "Validation rules"
+msgstr "検証ルール"
+
+#: ops/serializers/job.py
+msgid "Values of secret parameters given at run time; the execution does not keep them"
+msgstr "実行時に指定するシークレットパラメータの値。実行記録には保存されません"
+
+#: ops/parameters.py
+msgid "{name} is required"
+msgstr "{name} は必須です"
+
+#: ops/parameters.py
+msgid "Add at least one option, one per line as label:value"
+msgstr "オプションを 1 つ以上追加してください（1 行に 1 つ、ラベル:値）"
+
+#: ops/parameters.py
+msgid "Add at most {count} options"
+msgstr "オプションは最大 {count} 個です"
+
+#: ops/parameters.py
+msgid "Choose from the options"
+msgstr "オプションから選択してください"
+
+#: ops/parameters.py
+msgid "Enter a number"
+msgstr "数値を入力してください"
+
+#: ops/parameters.py
+msgid "Enter a value of at least {value}"
+msgstr "{value} 以上の値を入力してください"
+
+#: ops/parameters.py
+msgid "Enter a value of at most {value}"
+msgstr "{value} 以下の値を入力してください"
+
+#: ops/parameters.py
+msgid "Enter a whole number"
+msgstr "整数を入力してください"
+
+#: ops/parameters.py
+msgid "Enter at least {count} characters"
+msgstr "{count} 文字以上入力してください"
+
+#: ops/parameters.py
+msgid "Enter at most {count} characters"
+msgstr "{count} 文字以内で入力してください"
+
+#: ops/parameters.py
+msgid "Enter text"
+msgstr "テキストを入力してください"
+
+#: ops/parameters.py
+msgid "Enter true or false"
+msgstr "true または false を入力してください"
+
+#: ops/parameters.py
+msgid "Invalid pattern: {error}"
+msgstr "無効なパターン: {error}"
+
+#: ops/parameters.py
+msgid "Length limits must be positive"
+msgstr "長さの制限は正の数である必要があります"
+
+#: ops/parameters.py
+msgid "Names starting with ansible_ are reserved by Ansible"
+msgstr "ansible_ で始まる名前は Ansible で予約されています"
+
+#: ops/parameters.py
+msgid "Option values must be unique and not empty"
+msgstr "オプションの値は一意で空でない必要があります"
+
+#: ops/parameters.py
+msgid "The maximum length is at most {count}"
+msgstr "最大長は {count} 以下です"
+
+#: ops/parameters.py
+msgid "The minimum is larger than the maximum"
+msgstr "最小値が最大値より大きいです"
+
+#: ops/parameters.py
+msgid "The minimum length is larger than the maximum length"
+msgstr "最小長が最大長より大きいです"
+
+#: ops/parameters.py
+msgid "The pattern is at most {count} characters"
+msgstr "パターンは {count} 文字以内です"
+
+#: ops/parameters.py
+msgid "The pattern of this parameter is invalid"
+msgstr "このパラメータのパターンが無効です"
+
+#: ops/parameters.py
+msgid "The value does not match the required format"
+msgstr "値が必要な形式と一致しません"
+
+#: ops/parameters.py
+msgid "The value is too long to check against the pattern"
+msgstr "値が長すぎてパターンで検証できません"
+
+#: ops/parameters.py
+msgid "Use letters, digits and underscores, starting with a letter or underscore"
+msgstr "英字・数字・アンダースコアを使用し、英字またはアンダースコアで始めてください"
+
+#: ops/models/project.py
+msgid "Playbook project"
+msgstr "Playbook プロジェクト"
+
+#: ops/models/job.py
+msgid "Job template"
+msgstr "ジョブテンプレート"
+
+#: ops/models/revision.py
+msgid "Changelog"
+msgstr "変更内容"
+
+#: ops/models/revision.py
+msgid "Content hash"
+msgstr "コンテンツハッシュ"
+
+#: ops/library.py
+msgid "Copied from the template market: {name}"
+msgstr "テンプレートマーケットからコピー：{name}"
+
+#: ops/serializers/mixin.py
+msgid "Deprecated: use {name}"
+msgstr "非推奨：{name} を使用してください"
+
+#: ops/models/job.py
+msgid "Draft run"
+msgstr "下書きの試行"
+
+#: ops/models/revision.py
+msgid "File stats"
+msgstr "ファイル情報"
+
+#: ops/serializers/revision.py
+msgid "Has unpublished changes"
+msgstr "未公開の変更あり"
+
+#: ops/api/job.py
+msgid "Initial revision"
+msgstr "初版"
+
+#: ops/revisions.py
+msgid "Invalid revision"
+msgstr "無効なバージョン"
+
+#: ops/filters.py
+msgid "Job template ID"
+msgstr "ジョブテンプレート ID"
+
+#: ops/models/revision.py
+msgid "Latest revision"
+msgstr "最新バージョン"
+
+#: ops/api/job.py
+msgid "Only editors of the job may run its draft"
+msgstr "下書きを実行できるのはジョブの編集者のみです"
+
+#: ops/models/job.py
+msgid "Project revision"
+msgstr "プロジェクトのバージョン"
+
+#: ops/revisions.py
+msgid "Projects with symbolic links cannot be published"
+msgstr "シンボリックリンクを含むプロジェクトは公開できません"
+
+#: ops/library.py
+msgid "Publish a revision of it first"
+msgstr "先にバージョンを公開してください"
+
+#: ops/api/revision.py
+msgid "Quick commands and file transfers have no revisions"
+msgstr "クイックコマンドとファイル転送にはバージョンがありません"
+
+#: ops/serializers/job.py
+msgid "Reuse the original version, inputs and options, or use the latest published job and its defaults"
+msgstr "元の実行のバージョン、入力パラメータ、実行オプションを再利用するか、ジョブの最新の公開バージョンとそのデフォルト値を使用します"
+
+#: ops/models/revision.py
+msgid "Resource revision"
+msgstr "リソースのバージョン"
+
+#: ops/revisions.py
+msgid "Revision {version} does not exist"
+msgstr "バージョン {version} は存在しません"
+
+#: ops/serializers/job.py
+msgid "Run the draft"
+msgstr "下書きを実行"
+
+#: ops/serializers/job.py
+msgid "Run the unpublished draft instead of a published revision (needs the edit role)"
+msgstr "公開済みのバージョンではなく未公開の下書きを実行します（編集ロールが必要）"
+
+#: ops/serializers/job.py
+msgid "Same revision"
+msgstr "同じバージョン"
+
+#: ops/models/job.py
+msgid "Script revision"
+msgstr "スクリプトのバージョン"
+
+#: ops/models/job.py
+msgid "Template revision"
+msgstr "テンプレートのバージョン"
+
+#: ops/run_preview.py
+msgid "The job or targets changed. Review the run again."
+msgstr "ジョブまたは実行対象が変更されました。実行内容を再確認してください。"
+
+#: ops/revisions.py
+msgid "The job has no published revision; publish it or run the draft"
+msgstr "このジョブには公開済みのバージョンがありません。公開するか下書きを実行してください"
+
+#: ops/revisions.py
+msgid "The project files changed while publishing"
+msgstr "公開中にプロジェクトのファイルが変更されました"
+
+#: ops/revisions.py
+msgid "The project is too large to publish"
+msgstr "プロジェクトが大きすぎて公開できません"
+
+#: ops/serializers/job.py
+msgid "The published template revision to run; the latest one when empty"
+msgstr "実行するテンプレートの公開バージョン。空の場合は最新です"
+
+#: ops/revisions.py
+msgid "The revision files already exist"
+msgstr "バージョンのファイルは既に存在します"
+
+#: ops/serializers/revision.py
+msgid "The revision whose content replaces the draft; the latest one when empty"
+msgstr "下書きを置き換えるバージョン。空の場合は最新です"
+
+#: ops/serializers/job.py
+msgid "The script is not in this workspace"
+msgstr "スクリプトはこのワークスペースにありません"
+
+#: ops/revisions.py
+msgid "The {resource} of the job no longer exists"
+msgstr "ジョブの{resource}は存在しなくなりました"
+
+#: ops/api/revision.py
+msgid "This revision does not exist"
+msgstr "このバージョンは存在しません"
+
+#: ops/serializers/revision.py
+msgid "Whether the draft differs from the latest revision"
+msgstr "下書きが最新バージョンと異なるかどうか"
+
+#: ops/revisions.py
+msgid "Revision {version} of {resource} \"{name}\" does not exist"
+msgstr "{resource}「{name}」のバージョン {version} は存在しません"
+
+#: ops/revisions.py
+msgid "{resource} \"{name}\" has no published revision"
+msgstr "{resource}「{name}」には公開済みのバージョンがありません"
+
+#: ops/credentials.py
+msgid "Add at least one field"
+msgstr "フィールドを 1 つ以上追加してください"
+
+#: ops/credentials.py
+msgid "Variable set"
+msgstr "変数セット"
+
+#: ops/credentials.py
+msgid "Credential"
+msgstr "認証情報"
+
+#: ops/credentials.py
+msgid "A user name and password, or an SSH private key with an optional passphrase"
+msgstr "ユーザー名とパスワード、または SSH 秘密鍵（パスフレーズは任意）"
+
+#: ops/credentials.py
+msgid "A token for HTTP APIs, with the name of the header that carries it"
+msgstr "HTTP API 用のトークンと、それを送るヘッダー名"
+
+#: ops/credentials.py
+msgid "Lets playbooks read files encrypted with ansible-vault; set a vault ID to use several"
+msgstr "Playbook が ansible-vault で暗号化されたファイルを読めるようにします。複数使う場合は Vault ID を設定してください"
+
+#: ops/credentials.py
+msgid "Secret fields of your own, injected as you choose"
+msgstr "独自の秘密フィールドを、選んだ方法で注入します"
+
+#: ops/credentials.py
+msgid "Enter a password or an SSH private key"
+msgstr "パスワードまたは SSH 秘密鍵を入力してください"
+
+#: ops/credentials.py
+msgid "A passphrase needs an SSH private key"
+msgstr "パスフレーズには SSH 秘密鍵が必要です"
+
+#: ops/credentials.py
+msgid "File transfers cannot use credentials or variable sets"
+msgstr "ファイル転送では認証情報や変数セットを使用できません"
+
+#: ops/credentials.py
+msgid "Each one can be bound once"
+msgstr "それぞれ 1 回だけ割り当てられます"
+
+#: ops/credentials.py
+msgid "Invalid injectors"
+msgstr "注入設定が無効です"
+
+#: ops/credentials.py
+msgid "Invalid variables"
+msgstr "変数が無効です"
+
+#: ops/credentials.py
+msgid "Vault credentials of one job need different vault IDs"
+msgstr "同じジョブの Vault 認証情報には異なる Vault ID が必要です"
+
+#: ops/credentials.py
+msgid "SSH key passphrase"
+msgstr "SSH 鍵のパスフレーズ"
+
+#: ops/credentials.py
+msgid "Header name"
+msgstr "ヘッダー名"
+
+#: ops/credentials.py
+msgid "Vault password"
+msgstr "Vault パスワード"
+
+#: ops/credentials.py
+msgid "Vault ID"
+msgstr "Vault ID"
+
+#: ops/credentials.py
+msgid "The environment variable {name} cannot be set by a credential"
+msgstr "認証情報で環境変数 {name} は設定できません"
+
+#: ops/credentials.py
+msgid "{name} is a variable of JumpServer"
+msgstr "{name} は JumpServer の変数です"
+
+#: ops/credentials.py
+msgid "The value is longer than {count} characters"
+msgstr "値が {count} 文字を超えています"
+
+#: ops/credentials.py
+msgid "Vault credentials are always used as the vault password"
+msgstr "Vault 認証情報は常に Vault パスワードとして使われます"
+
+#: ops/credentials.py
+msgid "{name} is set twice"
+msgstr "{name} が 2 回設定されています"
+
+#: ops/credentials.py
+msgid "{label} {ids} no longer exists; bind another one to the job and publish it"
+msgstr "{label} {ids} は存在しません。ジョブに別のものを割り当てて公開してください"
+
+#: ops/credentials.py
+msgid "Unknown injector type: {name}"
+msgstr "不明な注入方式: {name}"
+
+#: ops/credentials.py
+msgid "Add at most {count} injectors"
+msgstr "注入は最大 {count} 個までです"
+
+#: ops/credentials.py
+msgid "Add at most {count} variables"
+msgstr "変数は最大 {count} 個までです"
+
+#: ops/credentials.py
+msgid "Enter the value of the secret {name}"
+msgstr "秘密 {name} の値を入力してください"
+
+#: ops/credentials.py
+msgid "{name} is not in the workspace of the job"
+msgstr "{name} はジョブのワークスペースにありません"
+
+#: ops/credentials.py
+msgid "Add at most {count} fields"
+msgstr "フィールドは最大 {count} 個までです"
+
+#: ops/credentials.py
+msgid "{name}: unknown field {field}"
+msgstr "{name}: 不明なフィールド {field}"
+
+#: ops/credentials.py
+msgid "The extra var {name} of credential {credential} is also a parameter or a variable set variable; rename one of them"
+msgstr "認証情報 {credential} の追加変数 {name} がパラメーターまたは変数セットの変数と重複しています。どちらかの名前を変更してください"
+
+#: ops/credentials.py
+msgid "Credentials {a} and {b} both set {name}"
+msgstr "認証情報 {a} と {b} の両方が {name} を設定しています"
+
+#: ops/models/credential.py
+msgid "Git"
+msgstr "Git"
+
+#: ops/models/credential.py
+msgid "HTTP token"
+msgstr "HTTP トークン"
+
+#: ops/models/credential.py
+msgid "Ansible Vault"
+msgstr "Ansible Vault"
+
+#: ops/models/credential.py
+msgid "Generic"
+msgstr "汎用"
+
+#: ops/models/credential.py
+msgid "Kind"
+msgstr "種類"
+
+#: ops/models/credential.py
+msgid "Inputs"
+msgstr "入力"
+
+#: ops/models/credential.py
+msgid "Injectors"
+msgstr "注入方式"
+
+#: ops/models/credential.py
+msgid "Variables"
+msgstr "変数"
+
+#: ops/models/credential.py
+msgid "Secret values"
+msgstr "秘密の値"
+
+#: ops/serializers/credential.py
+msgid "Used by"
+msgstr "使用元"
+
+#: ops/serializers/credential.py
+msgid "Jobs and inventories that reference this resource (detail only)"
+msgstr "このリソースを参照するジョブとインベントリ（詳細のみ）"
+
+#: ops/serializers/credential.py
+msgid "Field values; secret fields left empty keep their value. Secret values are never returned"
+msgstr "フィールドの値。秘密フィールドを空にすると元の値を保持します。秘密の値は返されません"
+
+#: ops/serializers/credential.py
+msgid "Clear fields"
+msgstr "クリアするフィールド"
+
+#: ops/serializers/credential.py
+msgid "Fields to remove"
+msgstr "削除するフィールド"
+
+#: ops/serializers/credential.py
+msgid "How runs receive the inputs: env, extra_vars, file_env, file_extra_vars, each {name: field}"
+msgstr "実行時に入力を受け取る方法: env、extra_vars、file_env、file_extra_vars（それぞれ {名前: フィールド}）"
+
+#: ops/serializers/credential.py
+msgid "Ordered [{name, value, secret}]; secret values are never returned, and left empty they keep their value"
+msgstr "順序付きの [{name, value, secret}]。秘密の値は返されず、空にすると元の値を保持します"
+
+#: ops/serializers/credential.py
+msgid "The kind of a credential cannot change"
+msgstr "認証情報の種類は変更できません"
+
+#: ops/api/credential.py
+msgid "{name} (used by {jobs})"
+msgstr "{name}（{jobs} が使用中）"
+
+#: ops/api/credential.py
+msgid "Remove these references before deleting: {names}"
+msgstr "削除する前に次の参照を解除してください：{names}"
+
+#: ops/serializers/job.py
+msgid "Variable sets"
+msgstr "変数セット"
+
+#: ops/serializers/job.py
+msgid "Variable sets of the workspace, in order; later ones win"
+msgstr "ワークスペースの変数セット（順序あり、後のものが優先）"
+
+#: ops/serializers/job.py
+msgid "Credentials"
+msgstr "認証情報"
+
+#: ops/serializers/job.py
+msgid "Variables of variable sets"
+msgstr "変数セットの変数"
+
+#: ops/serializers/job.py
+msgid "The variables the bound variable sets provide, and which set wins (detail only)"
+msgstr "割り当てた変数セットが提供する変数と、優先されるセット（詳細のみ）"
+
+#: ops/models/job.py
+msgid "Bindings"
+msgstr "割り当て"
+
+#: ops/serializers/job.py
+msgid "The credentials and variable sets the run used: ids, names and kinds"
+msgstr "この実行で使用した認証情報と変数セット（ID、名前、種類）"
+
+#: ops/targets.py
+msgid "Enter a list"
+msgstr "リストを入力してください"
+
+#: ops/targets.py
+msgid "Invalid group"
+msgstr "無効なグループです"
+
+#: ops/targets.py
+msgid "Use letters, digits and underscores, starting with a letter or underscore (at most 64)"
+msgstr "英字、数字、アンダースコアのみ使用でき、英字またはアンダースコアで始めてください（64 文字以内）"
+
+#: ops/targets.py
+msgid "Unknown selector keys: {keys}"
+msgstr "不明なセレクターのキー: {keys}"
+
+#: ops/targets.py
+msgid "Invalid targets"
+msgstr "無効なターゲットです"
+
+#: ops/targets.py
+msgid "Unknown keys: {keys}"
+msgstr "不明なキー: {keys}"
+
+#: ops/targets.py
+msgid "Add at most {count} groups"
+msgstr "グループは最大 {count} 個まで追加できます"
+
+#: ops/targets.py
+msgid "The asset is inactive"
+msgstr "資産は無効です"
+
+#: ops/targets.py
+msgid "Invalid id: {id}"
+msgstr "無効な ID: {id}"
+
+#: ops/targets.py
+msgid "{name} is a group of Ansible"
+msgstr "{name} は Ansible の組み込みグループです"
+
+#: ops/targets.py
+msgid "Reference at most {count} assets, nodes, labels and platforms"
+msgstr "参照できる資産、ノード、タグ、プラットフォームは合計 {count} 個までです"
+
+#: ops/targets.py
+msgid "{name} is used twice"
+msgstr "{name} が重複しています"
+
+#: ops/targets.py
+msgid "{kind} not found: {ids}"
+msgstr "{kind}が見つかりません: {ids}"
+
+#: ops/serializers/inventory.py
+msgid "{assets, nodes, groups: [{name, assets, nodes, selector: {nodes, labels, platforms}, vars}], vars}; assets and nodes at the top are ungrouped hosts"
+msgstr "{assets, nodes, groups: [{name, assets, nodes, selector: {nodes, labels, platforms}, vars}], vars}。最上位の assets と nodes はグループに属さないホストです"
+
+#: ops/serializers/inventory.py
+msgid "Definition"
+msgstr "定義"
+
+#: ops/serializers/inventory.py
+msgid "Counts of the definition"
+msgstr "定義に含まれる項目の数"
+
+#: ops/serializers/inventory.py
+msgid "References"
+msgstr "参照"
+
+#: ops/serializers/inventory.py
+msgid "Names of the assets, nodes, tags and platforms the definition references, by id (detail only)"
+msgstr "定義が参照する資産、ノード、タグ、プラットフォームの名前（ID ごと、詳細のみ）"
+
+#: ops/serializers/inventory.py
+msgid "Inline targets"
+msgstr "インラインターゲット"
+
+#: ops/serializers/inventory.py
+msgid "Inventory"
+msgstr "インベントリ"
+
+#: ops/serializers/inventory.py
+msgid "Inventory revision"
+msgstr "インベントリのバージョン"
+
+#: ops/serializers/inventory.py
+msgid "`draft`, `latest` (the default) or a version number"
+msgstr "`draft`、`latest`（既定）またはバージョン番号"
+
+#: ops/serializers/inventory.py
+msgid "The inventory is not in this workspace"
+msgstr "インベントリはこのワークスペースにありません"
+
+#: ops/models/job.py
+msgid "Target groups"
+msgstr "ターゲットグループ"
+
+#: ops/models/job.py
+msgid "Target vars"
+msgstr "ターゲット変数"
+
+#: ops/models/job.py
+msgid "The inventory of the job no longer exists"
+msgstr "ジョブのインベントリはもう存在しません"
+
+#: ops/models/job.py
+msgid "Target groups give {name} different values; an ad hoc command needs one value for every host. Use a playbook, or a parameter"
+msgstr "ターゲットグループによって {name} の値が異なります。アドホックコマンドではすべてのホストで同じ値が必要です。Playbook かパラメーターを使用してください"
+
+#: ops/serializers/job.py
+msgid "An inventory of the workspace; templates with one have no inline targets"
+msgstr "ワークスペースのインベントリ。インベントリを使うテンプレートにはインラインターゲットを設定できません"
+
+#: ops/serializers/job.py
+msgid "Inline targets: {assets, nodes, groups, vars} (see inventories); assets and nodes are the same as the assets and nodes fields"
+msgstr "インラインターゲット: {assets, nodes, groups, vars}（インベントリと同じ形式）。assets と nodes は assets、nodes フィールドと同じです"
+
+#: ops/serializers/job.py
+msgid "Target references"
+msgstr "ターゲットの参照"
+
+#: ops/serializers/job.py
+msgid "Names of the assets, nodes, tags and platforms the inline targets reference (detail only)"
+msgstr "インラインターゲットが参照する資産、ノード、タグ、プラットフォームの名前（詳細のみ）"
+
+#: ops/serializers/job.py
+msgid "Quick commands and file transfers run on assets and nodes, without inventories, groups or vars"
+msgstr "クイックコマンドとファイル転送は資産とノードで実行し、インベントリ、グループ、変数は使用できません"
+
+#: ops/serializers/job.py
+msgid "Use an inventory or inline targets, not both; clear the assets, nodes, groups and vars first"
+msgstr "インベントリとインラインターゲットはどちらか一方のみ使用できます。先に資産、ノード、グループ、変数をクリアしてください"
+
+#: ops/serializers/job.py
+msgid "Choose an inventory first"
+msgstr "先にインベントリを選択してください"
+
+#: ops/credentials.py
+msgid "The extra var {name} of credential {credential} is also a parameter, a variable set variable or a target variable; rename one of them"
+msgstr "認証情報 {credential} の extra var {name} がパラメーター、変数セットの変数、またはターゲット変数と同名です。どちらかの名前を変更してください"
+
+#: ops/run_options.py
+msgid "Only run on the job hosts whose name or address matches, or on target groups (@web); * and ? are wildcards"
+msgstr "名前またはアドレスが一致するジョブホスト、またはターゲットグループ（@web）でのみ実行します。* と ? はワイルドカードです"
+
+#: ops/const.py
+msgid "Built-in files"
+msgstr "組み込みファイル"
+
+#: ops/const.py
+msgid "Git repository"
+msgstr "Git リポジトリ"
+
+#: ops/const.py
+msgid "Branch"
+msgstr "ブランチ"
+
+#: ops/const.py
+msgid "Commit"
+msgstr "コミット"
+
+#: ops/const.py
+msgid "Never synced"
+msgstr "未同期"
+
+#: ops/const.py
+msgid "Syncing"
+msgstr "同期中"
+
+#: ops/const.py
+msgid "Sync failed"
+msgstr "同期に失敗しました"
+
+#: ops/models/project.py
+msgid "Source type"
+msgstr "ソースタイプ"
+
+#: ops/models/project.py
+msgid "Git URL"
+msgstr "Git URL"
+
+#: ops/models/project.py
+msgid "Git ref type"
+msgstr "Git 参照タイプ"
+
+#: ops/models/project.py
+msgid "Git ref"
+msgstr "Git 参照"
+
+#: ops/models/project.py
+msgid "Git credential"
+msgstr "Git 認証情報"
+
+#: ops/models/project.py
+msgid "Sync before run"
+msgstr "実行前に同期"
+
+#: ops/models/project.py
+msgid "Git commit"
+msgstr "Git コミット"
+
+#: ops/models/project.py
+msgid "Last synced at"
+msgstr "最終同期日時"
+
+#: ops/models/project.py
+msgid "Git host key"
+msgstr "Git ホスト鍵"
+
+#: ops/api/project.py
+msgid "Only Git projects can be synced"
+msgstr "同期できるのは Git プロジェクトだけです"
+
+#: ops/api/project.py
+msgid "The credential is not in this workspace"
+msgstr "認証情報がこのワークスペースにありません"
+
+#: ops/api/project.py
+msgid "The files of a Git project come from its repository; change them there and sync"
+msgstr "Git プロジェクトのファイルはリポジトリから取得されます。リポジトリで変更してから同期してください"
+
+#: ops/api/revision.py
+msgid "Git projects are published by syncing, not by hand"
+msgstr "Git プロジェクトは同期で公開されます。手動では公開できません"
+
+#: ops/git_sync.py
+msgid "Use an https://, ssh:// or user@host:path URL"
+msgstr "https://、ssh:// または user@host:path 形式の URL を使用してください"
+
+#: ops/git_sync.py
+msgid "Enter the URL of the repository"
+msgstr "リポジトリの URL を入力してください"
+
+#: ops/git_sync.py
+msgid "Put user names and passwords in a Git credential, not in the URL"
+msgstr "ユーザー名とパスワードは URL ではなく Git 認証情報に設定してください"
+
+#: ops/git_sync.py
+msgid "Enter the full 40-character commit SHA"
+msgstr "40 文字の完全なコミット SHA を入力してください"
+
+#: ops/git_sync.py
+msgid "Choose a branch, tag or commit"
+msgstr "ブランチ、タグまたはコミットを選択してください"
+
+#: ops/git_sync.py
+msgid "Enter a branch or tag"
+msgstr "ブランチまたはタグを入力してください"
+
+#: ops/git_sync.py
+msgid "Invalid branch or tag name"
+msgstr "無効なブランチ名またはタグ名です"
+
+#: ops/git_sync.py
+msgid "The host {host} is not one of the allowed Git hosts"
+msgstr "ホスト {host} は許可された Git ホストではありません"
+
+#: ops/git_sync.py
+msgid "Cannot resolve the host {host}"
+msgstr "ホスト {host} を名前解決できません"
+
+#: ops/git_sync.py
+msgid "The host {host} resolves to a local address; add it to OPS_GIT_ALLOWED_HOSTS to allow it"
+msgstr "ホスト {host} はローカルアドレスに解決されます。許可するには OPS_GIT_ALLOWED_HOSTS に追加してください"
+
+#: ops/git_sync.py
+msgid "Git timed out after {seconds} seconds"
+msgstr "Git が {seconds} 秒でタイムアウトしました"
+
+#: ops/git_sync.py
+msgid "Cannot run git: {error}"
+msgstr "git を実行できません: {error}"
+
+#: ops/git_sync.py
+msgid "Git exited with status {code}"
+msgstr "Git がステータス {code} で終了しました"
+
+#: ops/git_sync.py
+msgid "The SSH host key of the server changed. Check the server; if the change is expected, reset the host key of the project and sync again"
+msgstr "サーバーの SSH ホスト鍵が変わりました。サーバーを確認し、想定どおりの変更であればプロジェクトのホスト鍵をリセットしてから再度同期してください"
+
+#: ops/git_sync.py
+msgid "Commit {commit} is not in the repository"
+msgstr "コミット {commit} はリポジトリにありません"
+
+#: ops/git_sync.py
+msgid "Invalid file path in the repository: {path}"
+msgstr "リポジトリに無効なファイルパスがあります: {path}"
+
+#: ops/git_sync.py
+msgid "Projects with symbolic links cannot be synced: {path}"
+msgstr "シンボリックリンクを含むプロジェクトは同期できません: {path}"
+
+#: ops/git_sync.py
+msgid "The repository has more than {count} files"
+msgstr "リポジトリのファイルが {count} 個を超えています"
+
+#: ops/git_sync.py
+msgid "The repository is larger than {size} MB"
+msgstr "リポジトリが {size} MB を超えています"
+
+#: ops/git_sync.py
+msgid "Another sync of this project is still running"
+msgstr "このプロジェクトの別の同期がまだ実行中です"
+
+#: ops/git_sync.py
+msgid "The sync failed: {error}"
+msgstr "同期に失敗しました: {error}"
+
+#: ops/git_sync.py
+msgid "The credential of a Git project must be a Git credential"
+msgstr "Git プロジェクトの認証情報は Git タイプである必要があります"
+
+#: ops/git_sync.py
+msgid "Fetching {ref} from {url}"
+msgstr "{url} から {ref} を取得しています"
+
+#: ops/git_sync.py
+msgid "Recorded the SSH host key: {keys}"
+msgstr "SSH ホスト鍵を記録しました: {keys}"
+
+#: ops/git_sync.py
+msgid "Commit {commit}"
+msgstr "コミット {commit}"
+
+#: ops/git_sync.py
+msgid "Submodules are not synced: {paths}"
+msgstr "サブモジュールは同期されません: {paths}"
+
+#: ops/git_sync.py
+msgid "The repository has no playbook entry at its top level"
+msgstr "リポジトリの最上位に Playbook のエントリがありません"
+
+#: ops/git_sync.py
+msgid "Line {line} of {file} contains the dangerous keyword '{keyword}'"
+msgstr "{file} の {line} 行目に危険なキーワード '{keyword}' が含まれています"
+
+#: ops/git_sync.py
+msgid "Published revision {version}"
+msgstr "バージョン {version} を公開しました"
+
+#: ops/git_sync.py
+msgid "No new commit; revision {version} is current"
+msgstr "新しいコミットはありません。現在のバージョンは {version} です"
+
+#: ops/git_sync.py
+msgid "Syncing Git project {name} before the run"
+msgstr "実行前に Git プロジェクト {name} を同期しています"
+
+#: ops/git_sync.py
+msgid "Syncing the Git project failed: {error}"
+msgstr "Git プロジェクトの同期に失敗しました: {error}"
+
+#: ops/git_sync.py
+msgid "The run uses revision {version} ({commit})"
+msgstr "この実行ではバージョン {version}（{commit}）を使用します"
+
+#: ops/serializers/job.py
+msgid "The Git project has not been synced yet"
+msgstr "Git プロジェクトはまだ同期されていません"
+
+#: ops/serializers/project.py
+msgid "Built-in files or a Git repository; chosen at creation"
+msgstr "組み込みファイルまたは Git リポジトリ。作成時に選択します"
+
+#: ops/serializers/project.py
+msgid "Host key fingerprints"
+msgstr "ホスト鍵のフィンガープリント"
+
+#: ops/serializers/project.py
+msgid "SSH host keys recorded by the first sync"
+msgstr "最初の同期で記録された SSH ホスト鍵"
+
+#: ops/serializers/project.py
+msgid "The source of a project cannot change"
+msgstr "プロジェクトのソースは変更できません"
+
+#: ops/serializers/project.py
+msgid "Only Git projects have this field"
+msgstr "このフィールドは Git プロジェクトにのみあります"
+
+#: ops/serializers/project.py
+msgid "Git projects take their files from the repository"
+msgstr "Git プロジェクトのファイルはリポジトリから取得されます"
+
+#: ops/serializers/project.py
+msgid "https://, ssh:// or user@host:path; credentials go in git_credential"
+msgstr "https://、ssh:// または user@host:path。認証情報は git_credential に設定します"
+
+#: ops/serializers/project.py
+msgid "A branch or tag name, or a full commit SHA"
+msgstr "ブランチ名、タグ名、または完全なコミット SHA"
+
+#: ops/serializers/project.py
+msgid "Sync before runs of job templates that use the latest revision"
+msgstr "最新バージョンを使うジョブテンプレートの実行前に同期します"
+
+#: ops/serializers/project.py
+msgid "The commit of the last successful sync"
+msgstr "最後に成功した同期のコミット"
+
+#: ops/serializers/project.py
+msgid "Branches"
+msgstr "ブランチ"
+
+#: ops/serializers/project.py
+msgid "Truncated"
+msgstr "切り詰め"
+
+#: ops/serializers/revision.py
+msgid "The commit of a Git project revision"
+msgstr "Git プロジェクトのバージョンのコミット"
+
+#: ops/tasks.py
+msgid "Sync Git project"
+msgstr "Git プロジェクトを同期"
+
+#: ops/tasks.py
+msgid "Fetch the files of a Git project and publish a new commit as a revision"
+msgstr "Git プロジェクトのファイルを取得し、新しいコミットをバージョンとして公開します"
+
+#: ops/library.py
+msgid "Untitled"
+msgstr "無題"
+
+#: ops/library.py
+msgid "This kind of resource cannot be published to the market"
+msgstr "この種類のリソースはテンプレートマーケットに公開できません"
+
+#: ops/library.py
+msgid "Only command and playbook job templates can be published"
+msgstr "公開できるのはコマンドと Playbook のジョブテンプレートだけです"
+
+#: ops/library.py
+msgid "Switch to an organization to copy a job template"
+msgstr "ジョブテンプレートをコピーするには組織に切り替えてください"
+
+#: ops/library.py
+msgid "No such file"
+msgstr "ファイルが存在しません"
+
+#: ops/library.py
+msgid "You cannot read the {resource} of this job"
+msgstr "このジョブの{resource}を閲覧できません"
+
+#: ops/library.py
+msgid "The job has no playbook project"
+msgstr "このジョブには Playbook プロジェクトがありません"
+
+#: ops/api/library.py
+msgid "You do not have permission to create this kind of resource"
+msgstr "この種類のリソースを作成する権限がありません"
+
+#: ops/serializers/library.py
+msgid "The published revision to publish. Defaults to the latest one."
+msgstr "公開する公開済みバージョン。既定は最新バージョンです"
+
+#: ops/serializers/library.py
+msgid "Dependencies"
+msgstr "依存リソース"
+
+#: ops/serializers/library.py
+msgid "Scripts and projects created for a job template"
+msgstr "ジョブテンプレートのために作成されたスクリプトとプロジェクト"
+
+#: ops/serializers/library.py
+msgid "The published snapshot: module and args (scripts); files (projects); the template fields, the bundled script or project and what the template used (job templates). Parameters are in parameters."
+msgstr "公開されたスナップショット：モジュールと引数（スクリプト）、ファイル（プロジェクト）、テンプレートのフィールド・同梱のスクリプトまたはプロジェクト・テンプレートが使っていたもの（ジョブテンプレート）。パラメータは parameters にあります。"
+
+#: ops/serializers/library.py
+msgid "The revision of the source the item was published from"
+msgstr "公開元リソースのバージョン"
+
+#: ops/models/library.py
+msgid "Source revision"
+msgstr "公開元バージョン"
+
+#: ops/models/job.py ops/serializers/job.py
+msgid "Inventory credentials"
+msgstr "インベントリの認証情報"
+
+#: ops/credentials.py
+msgid "Select credentials from the chosen inventory revision"
+msgstr "選択したインベントリのバージョンに含まれる認証情報を選択してください"
+
+#: ops/targets.py
+#, python-brace-format
+msgid "Required assets unavailable. Execution blocked. {assets}"
+msgstr "必須の資産が利用できないため、実行を中止しました。{assets}"
+
+#: ops/models/job.py
+msgid "Parameter sources"
+msgstr "パラメーターの取得元"
+
+#: ops/serializers/variable.py
+msgid "Leave empty to use the bound variable"
+msgstr "空欄の場合は関連付けた変数を使用します"
+
+#: ops/job_inputs.py
+msgid "Invalid input type"
+msgstr "入力の種類が無効です"
+
+#: ops/job_inputs.py
+msgid "Invalid input mapping"
+msgstr "パラメーターの取得元が無効です"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: invalid input mapping"
+msgstr "{name} の取得元が無効です"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: select a bound credential of the requested type"
+msgstr "{name} に指定の種類の関連付け済み認証情報を選択してください"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: select an available variable"
+msgstr "{name} に利用可能な変数を選択してください"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: enter a non-secret value"
+msgstr "{name} に機密でない値を入力してください"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: scheduled jobs cannot prompt at run time"
+msgstr "定期ジョブでは実行前に {name} を設定してください"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "Unknown parameters: {names}"
+msgstr "未定義のパラメーター {names}"
+
+#: ops/parameters.py
+#, python-brace-format
+msgid "{name} is bound by the job"
+msgstr "{name} はジョブで設定済みのため変更できません"
+
+#: ops/ansible/target_environment.py
+msgid "This module does not support target environment variables"
+msgstr "このモジュールは対象ホストの環境変数に対応していません"
+
+#: ops/ansible/target_environment.py
+msgid "Cannot apply the environment to this playbook import"
+msgstr "この Playbook のインポートに環境変数を適用できません"
+
+#: ops/ansible/target_environment.py
+msgid "Expected a list of plays"
+msgstr "Play のリストが必要です"
+
+#: ops/models/credential.py
+msgid "Username and password"
+msgstr "ユーザー名とパスワード"
 
 #: assets/api/asset/asset.py:71 perms/filters.py:27
 msgid "Platform name"
@@ -24108,7 +25894,7 @@ msgstr "有効期間外"
 msgid "Include inherited grants"
 msgstr "継承した権限を含む"
 
-#: perms/filters.py:211
+#: ops/serializers/workspace_asset.py perms/filters.py:211
 msgid "Effective"
 msgstr "適用中"
 

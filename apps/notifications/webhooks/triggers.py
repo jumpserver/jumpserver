@@ -343,7 +343,9 @@ def account_risks_detected(risks: Iterable[Any], execution_id: Any = '') -> None
 
 @_safe
 def job_execution_failed(execution: Any) -> None:
-    job = execution.current_job or execution.job
+    # A missing revision may itself have caused the failure. Use the recorded
+    # workspace even if the original template has since been deleted.
+    job = execution.job_template
     _emit(
         catalog.JOB_EXECUTION_FAILED, org_id=execution.org_id, actor=user_party(execution.creator),
         resource=resource_party('job_execution', execution, name=getattr(job, 'name', '') or ''),
@@ -351,8 +353,14 @@ def job_execution_failed(execution: Any) -> None:
             'job': getattr(job, 'name', '') or '', 'job_type': execution.job_type, 'status': execution.status,
             'error': str((execution.summary or {}).get('error', ''))[:1000],
             'date_start': execution.date_start, 'date_finished': execution.date_finished,
+            # The published template revision that ran; empty for draft runs.
+            'revision': getattr(execution.template_revision, 'version', None),
+            'draft_run': bool(getattr(execution, 'is_draft_run', False)),
         },
-        detail_url=ui_url(f'/workbench/ops/executions/{execution.id}', execution.org_id),
+        detail_url=ui_url(
+            f'/jobs/executions/{execution.id}?workspace={execution.workspace_id or "personal"}',
+            execution.org_id,
+        ),
         dedupe_key=str(execution.id),
     )
 

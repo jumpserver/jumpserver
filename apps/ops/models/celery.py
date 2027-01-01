@@ -107,10 +107,10 @@ class CeleryTaskExecution(models.Model):
         return self.state == 'SUCCESS'
 
     def set_creator_if_need(self) -> None:
-        from ops.models import Job
+        from ops.models import JobTemplate
         if self.creator_id or self.name != 'ops.tasks.run_ops_job' or not self.args:
             return
-        creator_id = Job.objects.filter(pk=self.args[0]).values_list('creator_id', flat=True).first()
+        creator_id = JobTemplate.objects.filter(pk=self.args[0]).values_list('creator_id', flat=True).first()
         if creator_id is not None:
             self.creator_id = creator_id
             self.save(update_fields=['creator'])

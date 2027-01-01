@@ -2,8 +2,9 @@
 #
 import abc
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
-from celery.schedules import crontab
+from celery.schedules import ParseException, crontab
 from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -94,10 +95,10 @@ class PeriodTaskModelMixin(models.Model):
     def execute(self, *args, **kwargs):
         self.date_last_run = timezone.now()
 
-    def save(self, *args, **kwargs):
-        instance = super().save(**kwargs)
-        self.set_period_schedule()
-        return instance
+    def save(self, *args: Any, sync_schedule: bool = True, **kwargs: Any) -> None:
+        super().save(**kwargs)
+        if sync_schedule:
+            self.set_period_schedule()
 
     def delete(self, using=None, keep_parents=False):
         name = self.get_register_task()[0]
@@ -127,7 +128,10 @@ class PeriodTaskModelMixin(models.Model):
             if self.crontab:
                 minute, hour, day, month, week = self.crontab.split()
                 schedule = crontab(minute, hour, week, day, month, nowfun=lambda: after)
-                return after.astimezone(UTC) + schedule.remaining_estimate(after)
+                # Apply the wall-clock rule in the supplied zone before converting to UTC.
+                # Celery's remaining_estimate otherwise falls back to the server zone with UTC disabled.
+                _, delta, _ = schedule.remaining_delta(after)
+                return (after + delta).astimezone(UTC)
             if self.interval:
                 return after.astimezone(UTC) + timedelta(seconds=self.interval * self.interval_ratio[0])
             return None
@@ -192,38 +196,41 @@ class PeriodTaskSerializerMixin(serializers.Serializer):
     )
     periodic_display = serializers.CharField(read_only=True, label=_('Run period'))
 
-    def validate_crontab(self, crontab):
-        if not crontab:
-            return crontab
-        if isinstance(crontab, str) and len(crontab.strip().split()) != 5:
-            msg = _('* Please enter a valid crontab expression')
-            raise serializers.ValidationError(msg)
-
-        crontab = crontab.strip()
-        if crontab.startswith('*'):
+    def validate_crontab(self, value: str | None) -> str:
+        if not value:
+            return ''
+        value = ' '.join(value.split())
+        if value.startswith('*'):
             raise serializers.ValidationError(_("Crontab minute must not contain '*'"))
-        return crontab
+        try:
+            # Parse all five fields with the same parser Beat uses.
+            crontab.from_string(value)
+        except (ValueError, ParseException) as exc:
+            raise serializers.ValidationError(_('* Please enter a valid crontab expression')) from exc
+        return value
 
-    def validate_interval(self, interval):
-        if not interval and not isinstance(interval, int):
-            return interval
-        return interval
+    def validate_is_periodic(self, value: bool) -> bool:
+        # The interval field has a default. Enabling a schedule still requires
+        # an explicit choice from the caller.
+        if value and not (self.initial_data.get('crontab') or self.initial_data.get('interval')):
+            raise serializers.ValidationError(_("Require interval or crontab setting"))
+        return value
 
-    def validate_is_periodic(self, ok):
-        if not ok:
-            return ok
-        crontab = self.initial_data.get('crontab')
-        interval = self.initial_data.get('interval')
-        if ok and not any([crontab, interval]):
-            msg = _("Require interval or crontab setting")
-            raise serializers.ValidationError(msg)
-        return ok
-
-    def validate(self, attrs):
+    def validate(self, attrs: dict) -> dict:
         attrs = super().validate(attrs)
-        if not attrs.get('is_periodic'):
-            attrs['interval'] = None
-            attrs['crontab'] = ''
+        if self.partial and not {'is_periodic', 'crontab', 'interval'}.intersection(attrs):
+            return attrs
+        current = self.instance if self.partial else None
+        if not attrs.get('is_periodic', getattr(current, 'is_periodic', False)):
+            attrs.update(interval=None, crontab='')
+            return attrs
+
+        # A supplied schedule replaces the other mode, even on a partial update.
         if attrs.get('crontab'):
             attrs['interval'] = None
+        elif attrs.get('interval'):
+            attrs['crontab'] = ''
+        elif not (attrs.get('crontab', getattr(current, 'crontab', '')) or
+                  attrs.get('interval', getattr(current, 'interval', None))):
+            raise serializers.ValidationError({'is_periodic': _('Require interval or crontab setting')})
         return attrs

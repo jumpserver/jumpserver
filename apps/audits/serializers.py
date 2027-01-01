@@ -11,7 +11,7 @@ from common.serializers.fields import LabeledChoiceField, ObjectRelatedField
 from common.utils import reverse, i18n_trans
 from common.utils.timezone import as_current_tz
 from ops.celery import app
-from ops.serializers.job import JobExecutionSerializer, JobSerializer
+from ops.serializers.job import JobExecutionSerializer, JobTemplateSerializer
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
 from terminal.models import Session
 from terminal.const import LoginFrom
@@ -78,14 +78,14 @@ class JobLogSerializer(JobExecutionSerializer):
         }
 
 
-class JobsAuditSerializer(JobSerializer):
+class JobsAuditSerializer(JobTemplateSerializer):
     summary = serializers.ReadOnlyField(label=_("Summary"))
     crontab = serializers.ReadOnlyField(label=_("Execution cycle"))
     is_periodic_display = serializers.BooleanField(
         read_only=True, source='is_periodic', label=_("Periodic execution")
     )
 
-    class Meta(JobSerializer.Meta):
+    class Meta(JobTemplateSerializer.Meta):
         read_only_fields = [
             "id", 'name', 'args', 'type', 'crontab', 'interval', 'date_last_run', 'summary', 'created_by',
             'is_periodic_display'

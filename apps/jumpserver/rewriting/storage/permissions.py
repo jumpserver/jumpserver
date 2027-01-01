@@ -12,7 +12,7 @@ path_perms_map = {
     'replay': 'terminal.view_sessionreplay',
     'applets': 'terminal.view_applet',
     'virtual_apps': 'terminal.view_virtualapp',
-    'playbooks': 'ops.view_playbook',
+    'playbooks': 'ops.view_project',
     'images': 'default'
 }
 
@@ -79,15 +79,15 @@ def allow_access(private_file: PrivateFile) -> bool:
         if policy_locked(request.session.login_policy):
             return False
     if path_base == 'playbooks':
-        from django.db.models import Q
-        from ops.const import Scope
-        from ops.models import Playbook
+        from ops.models import Project
+        from ops.workspace_scope import has_resource_perm
+        from workspaces.const import WorkspaceAction
 
         if not request.user.is_authenticated or not request.user.has_perms([path_perm]):
             return False
-        return Playbook.objects.filter(path=private_file.relative_name).filter(
-            Q(creator=request.user) | Q(scope=Scope.public)
-        ).exists()
+        # The uploaded archive of a project is readable by whoever can read the project.
+        projects = Project.objects.filter(path=private_file.relative_name).select_related('workspace')
+        return any(has_resource_perm(p, request.user, WorkspaceAction.view) for p in projects)
     if path_base == 'replay':
         return allow_replay_access(private_file)
     if request.user.has_perms([path_perm]):

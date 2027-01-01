@@ -144,33 +144,31 @@ class SSHBackendTest(SimpleTestCase):
                 })
                 self.assertEqual(env.get('ANSIBLE_FORCE_COLOR'), color)
 
+    def test_native_runs_do_not_share_ssh_connections(self) -> None:
+        paths = []
+        env = {'TASK_VALUE': 'ok'}
+        with patch('ansible_runner.run') as run:
+            for _ in range(2):
+                AnsibleNativeRunner(envvars=env).run()
+                options = run.call_args.kwargs['envvars']
+                self.assertEqual(options['TASK_VALUE'], 'ok')
+                paths.append(Path(options['ANSIBLE_SSH_CONTROL_PATH_DIR']))
+        self.assertNotEqual(paths[0], paths[1])
+        self.assertFalse(any(path.exists() for path in paths))
+        self.assertNotIn('ANSIBLE_SSH_CONTROL_PATH_DIR', env)
+
     def test_job_stop_persists_uuid_for_another_worker_process(self):
         from ops.models.job import JobExecution
         with TemporaryDirectory() as root:
             job_id = str(uuid.uuid4())
             metadata = {'backend': 'ssh', 'job_id': job_id}
             (Path(root) / 'remote.json').write_text(json.dumps(metadata))
-            job = SimpleNamespace(private_dir=root, set_error=Mock())
+            job = SimpleNamespace(date_start=True, private_dir=root, set_error=Mock())
             with patch('ops.signal_handlers.job_execution_stop_pub_sub') as notifications:
                 JobExecution.stop(job)
             self.assertTrue((Path(root) / f'cancel-{job_id}').exists())
             notifications.publish.assert_called_once_with(metadata)
             job.set_error.assert_called_once()
-
-    def test_canceled_result_remains_a_finished_job(self):
-        from ops.const import JobStatus
-        from ops.models.job import JobExecution
-        execution = JobExecution(
-            status=JobStatus.failed, summary={'error': 'Job stop by "user cancel"'},
-        )
-        callback = SimpleNamespace(status='canceled', summary={}, result={})
-        with patch.object(JobExecution.objects, 'get', return_value=execution), \
-                patch.object(execution, 'save'):
-            execution.set_result(callback)
-        self.assertEqual(execution.status, JobStatus.failed)
-        self.assertTrue(execution.is_finished)
-        self.assertIsNotNone(execution.date_finished)
-        self.assertEqual(execution.summary['error'], 'Job stop by "user cancel"')
 
     def test_remote_task_paths_only_map_to_the_private_project(self):
         with TemporaryDirectory() as root:
@@ -303,10 +301,10 @@ m.exit_json(changed=False, msg='staged JumpServer runtime loaded')
         runner.envs['ANSIBLE_SUPER_MODE'] = '1'
         original = runner.cb.event_handler
         stopped = []
-        def event_handler(data):
-            original(data)
+        def event_handler(data: dict, **kwargs: object) -> None:
+            original(data, **kwargs)
             if data['event'] == 'runner_on_start':
-                job = SimpleNamespace(private_dir=str(self.private), set_error=Mock())
+                job = SimpleNamespace(date_start=True, private_dir=str(self.private), set_error=Mock())
                 # Simulate a separate web process: no local registry notification.
                 with patch('ops.signal_handlers.job_execution_stop_pub_sub'):
                     JobExecution.stop(job)

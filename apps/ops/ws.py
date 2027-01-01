@@ -56,6 +56,16 @@ class TaskLogWebsocket(AsyncJsonWebsocketConsumer, OrgMixin):
             return None
 
     @sync_to_async
+    def can_view_workspace_execution(self, user, task_id) -> bool:
+        # Executions of team workspace jobs are visible to the workspace members.
+        from .models import JobExecution
+        from .workspace_scope import can_view_execution
+
+        with tmp_to_org(self.org):
+            execution = JobExecution.objects.filter(id=task_id).select_related('job_template').first()
+            return execution is not None and can_view_execution(execution, user)
+
+    @sync_to_async
     def get_current_user_role_ids(self, user):
         with tmp_to_org(self.org):
             org_roles = user.org_roles.all()
@@ -82,6 +92,8 @@ class TaskLogWebsocket(AsyncJsonWebsocketConsumer, OrgMixin):
         has_admin_auditor_role = bool(admin_auditor_role_ids & user_role_ids)
         has_perms = await self.has_perms(user, ['audits.view_joblog'])
         user_can_view = task.creator == user or (task.name in self.user_tasks and has_perms)
+        if not user_can_view and task.name in self.user_tasks:
+            user_can_view = await self.can_view_workspace_execution(user, task_id)
         # (有管理员或审计员角色) 或者 (任务是用户自己创建的 或者 有查看任务日志权限), 其他情况没有权限
         if not (has_admin_auditor_role or user_can_view):
             await self.send_json({'message': gettext('No permission'), 'task': task_id})

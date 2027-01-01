@@ -1,7 +1,7 @@
 import errno
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 
 from django.test import SimpleTestCase, override_settings
 
@@ -24,10 +24,10 @@ class AnsibleCleanupTestCase(SimpleTestCase):
         self.sleep.assert_not_called()
 
     def test_transient_errors_retry_cleanup_only(self) -> None:
-        attempts = [OSError(errno.ENOTEMPTY, 'not empty'), OSError(errno.EBUSY, 'busy'), None]
+        remove = Mock(side_effect=[OSError(errno.ENOTEMPTY, 'not empty'), OSError(errno.EBUSY, 'busy'), None])
         with (
             patch('ansible_runner.run') as run,
-            patch('ops.ansible.cleaner.shutil.rmtree', side_effect=attempts) as remove,
+            patch('ops.ansible.cleaner.shutil', rmtree=remove),
         ):
             self.runner.run()
         run.assert_called_once()
@@ -36,10 +36,10 @@ class AnsibleCleanupTestCase(SimpleTestCase):
 
     def test_successful_retry_preserves_runner_error(self) -> None:
         error = TimeoutError('runner timed out')
-        attempts = [OSError(errno.ENOTEMPTY, 'not empty'), None]
+        remove = Mock(side_effect=[OSError(errno.ENOTEMPTY, 'not empty'), None])
         with (
             patch('ansible_runner.run', side_effect=error) as run,
-            patch('ops.ansible.cleaner.shutil.rmtree', side_effect=attempts) as remove,
+            patch('ops.ansible.cleaner.shutil', rmtree=remove),
             self.assertRaises(TimeoutError) as raised,
         ):
             self.runner.run()

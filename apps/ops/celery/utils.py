@@ -337,10 +337,11 @@ def _upsert_periodic_task(
     existing_qs = PeriodicTask.objects.filter(name=name)
     if connection.features.has_select_for_update:
         existing_qs = existing_qs.select_for_update()
-    existing_schedule = existing_qs.values_list('interval_id', 'crontab_id').first()
+    existing_schedule = existing_qs.values_list('interval_id', 'crontab_id', 'enabled').first()
     target_interval_id = interval.pk if interval is not None else None
     target_crontab_id = crontab.pk if crontab is not None else None
-    if existing_schedule != (target_interval_id, target_crontab_id):
+    # A resumed task must not catch up on runs missed while it was disabled.
+    if existing_schedule != (target_interval_id, target_crontab_id, True):
         defaults['last_run_at'] = last_run_at
 
     enabled = detail.get('enabled')

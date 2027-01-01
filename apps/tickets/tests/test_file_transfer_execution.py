@@ -191,7 +191,7 @@ class FileTransferExecutionTests(helpers.TicketPluginFixture):
         from perms.const import ActionChoices
         ticket, _ = self.request_ticket()
         rule = SimpleNamespace(name='Block file transfers', id=UUID(int=1))
-        with patch('ops.models.job.match_rejected_login_asset_acl',
+        with patch('ops.acl.match_rejected_login_asset_acl',
                    return_value=(self.asset, SimpleNamespace(rules=(rule,)))):
             response = self.action(ticket)
             self.assertEqual(response.status_code, 403)
@@ -211,7 +211,7 @@ class FileTransferExecutionTests(helpers.TicketPluginFixture):
         for direction in ('upload', 'download'):
             with self.subTest(direction=direction):
                 ticket, _ = self.request_ticket(direction=direction)
-                with patch('ops.models.job.match_rejected_login_asset_acl', return_value=(self.asset, policy)), \
+                with patch('ops.acl.match_rejected_login_asset_acl', return_value=(self.asset, policy)), \
                         patch('tickets.plugins.file_transfer.actions.dispatch') as dispatch, override('zh-hans'):
                     response = self.action(ticket)
                     self.assertEqual(response.status_code, 403)

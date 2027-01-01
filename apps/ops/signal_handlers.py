@@ -8,7 +8,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import F
-from django.db.models.signals import pre_save
+from django.db.models.signals import post_delete, post_save, pre_delete, pre_save
 from django.db.utils import ProgrammingError
 from django.dispatch import receiver
 from django.utils import translation, timezone
@@ -22,10 +22,12 @@ from common.utils.connection import RedisPubSub
 from common.utils.lock import DistributedLock
 from common.utils.verify_code import VERIFY_CODE_TASKS
 from jumpserver.utils import get_current_request
-from orgs.utils import get_current_org_id, set_current_org
+from orgs.utils import get_current_org_id, set_current_org, tmp_to_root_org
+from users.models import User
+from workspaces.models import Workspace, WorkspaceMember
 from .celery import NOTIFICATION_TASKS, app
 from .celery.utils import is_stale_worker_version, record_worker_version
-from .models import CeleryTaskExecution, CeleryTask, Job
+from .models import CeleryTaskExecution, CeleryTask, Inventory, JobTemplate, Project, ResourceRevision, Script
 
 logger = get_logger(__name__)
 
@@ -38,7 +40,7 @@ SYNC_REGISTERED_TASKS_LOCK_EXPIRE = 15
 SYNC_REGISTERED_TASKS_LOCK_TIMEOUT = 15
 
 
-@receiver(pre_save, sender=Job)
+@receiver(pre_save, sender=JobTemplate)
 def on_account_pre_create(sender, instance, **kwargs):
     # 升级版本号
     instance.version += 1
@@ -204,6 +206,23 @@ def on_notification_failure(
     logger.error('Notification task failed: task=%s id=%s error=%s', name, task_id, type(exception).__name__)
 
 
+@signals.task_revoked.connect
+def close_revoked_queued_job(sender: Task, request: Any, **kwargs: Any) -> None:
+    # A revoke from the worker monitor skips the job task entirely.
+    if sender.name not in ('ops.tasks.run_ops_job', 'ops.tasks.run_ops_job_execution'):
+        return
+    from .models import JobExecution
+    from orgs.utils import tmp_to_org
+
+    with tmp_to_root_org(), transaction.atomic():
+        queued = JobExecution.objects.select_for_update().filter(
+            pk=request.id, task_id=request.id, date_start__isnull=True, date_finished__isnull=True,
+        ).first()
+        if queued:
+            with tmp_to_org(queued.org):
+                queued.set_error('Task revoked', cancelled=True)
+
+
 @receiver(signals.task_revoked)
 def on_celery_task_revoked(request=None, **kwargs):
     task_id = getattr(request, 'id', None)
@@ -286,6 +305,13 @@ def task_sent_handler(headers: dict[str, Any] | None = None, body: Any = None, *
         if not CeleryTaskExecution.objects.filter(pk=i).exists():
             raise
         task_definition.update(date_last_publish=timezone.now())
+        return
+
+    if task == 'ops.tasks.run_ops_job' and args:
+        # Both embedded and standalone Beat publish here. A worker can race this
+        # callback, so both paths serialize creation on the template.
+        from .job_execution import _prepare_scheduled_execution
+        _prepare_scheduled_execution(args[0], published_id=str(i))
 
 
 @receiver(django_ready)
@@ -307,3 +333,70 @@ class JobExecutionPubSub(LazyObject):
 
 
 job_execution_stop_pub_sub = JobExecutionPubSub()
+
+
+@receiver(pre_delete, sender=Workspace)
+def delete_workspace_job_schedules(sender: type[Workspace], instance: Workspace, **kwargs: Any) -> None:
+    # Jobs are deleted by cascade, which skips Job.delete() and its schedule cleanup.
+    from .celery.utils import delete_celery_periodic_task
+
+    with tmp_to_root_org():
+        jobs = list(JobTemplate.objects.filter(workspace=instance, is_periodic=True))
+    for job in jobs:
+        delete_celery_periodic_task(job.get_register_task()[0])
+
+
+@receiver(post_save, sender=WorkspaceMember)
+@receiver(post_delete, sender=WorkspaceMember)
+def pause_schedules_on_member_change(sender: type[WorkspaceMember], instance: WorkspaceMember, **kwargs: Any) -> None:
+    """Owners who can no longer run jobs in the workspace stop their schedules."""
+    from .job_schedule import pause_blocked_schedules, scheduled_jobs_of_workspace
+
+    workspace = Workspace.objects.filter(id=instance.workspace_id).first()
+    if workspace is not None:
+        pause_blocked_schedules(scheduled_jobs_of_workspace(workspace))
+
+
+@receiver(post_save, sender=Workspace)
+def pause_schedules_on_workspace_disable(sender: type[Workspace], instance: Workspace, **kwargs: Any) -> None:
+    if instance.is_active:
+        return
+    from .job_schedule import pause_blocked_schedules, scheduled_jobs_of_workspace
+
+    pause_blocked_schedules(scheduled_jobs_of_workspace(instance))
+
+
+@receiver(post_save, sender=User)
+def pause_schedules_on_user_disable(sender: type[User], instance: User, **kwargs: Any) -> None:
+    if instance.is_valid:
+        return
+    from .job_schedule import pause_blocked_schedules, scheduled_jobs_owned_by
+
+    pause_blocked_schedules(scheduled_jobs_owned_by(instance))
+
+
+@receiver(pre_delete, sender=User)
+def pause_schedules_on_owner_delete(sender: type[User], instance: User, **kwargs: Any) -> None:
+    # SET_NULL would otherwise make an assigned owner indistinguishable from a legacy job.
+    from .job_schedule import pause_job_schedule, scheduled_jobs_owned_by
+
+    with tmp_to_root_org():
+        for job in scheduled_jobs_owned_by(instance):
+            pause_job_schedule(job, translation.gettext('The job has no owner'))
+
+
+@receiver(post_delete, sender=Inventory)
+@receiver(post_delete, sender=Script)
+@receiver(post_delete, sender=Project)
+@receiver(post_delete, sender=JobTemplate)
+def delete_resource_revisions(sender: type, instance: Any, **kwargs: Any) -> None:
+    """Revisions go with their resource; executions keep their other records."""
+    import os
+    import shutil
+    from django.conf import settings
+
+    ResourceRevision.objects.filter(resource_type=instance.revision_type, resource_id=instance.pk).delete()
+    if sender is Project:
+        directory = os.path.join(settings.DATA_DIR, 'ops', 'projects', str(instance.pk))
+        if os.path.isdir(directory) and not os.path.islink(directory):
+            transaction.on_commit(lambda: shutil.rmtree(directory, ignore_errors=True))

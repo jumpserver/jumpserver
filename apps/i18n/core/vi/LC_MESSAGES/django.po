@@ -12195,16 +12195,9 @@ msgstr "URL VCS"
 msgid "Variable name"
 msgstr "Tên biến"
 
-#: ops/models/variable.py:12 ops/serializers/variable.py:23
-msgid ""
-"The variable name used in the script will have a fixed prefix jms_ added to "
-"the input variable name. For example, if the input variable name is name, "
-"the resulting environment variable will be jms_name, and it can be "
-"referenced in the script using {{ jms_name }}"
-msgstr ""
-"Tên biến sử dụng trong script, tiền tố cố định jms_ + tên biến đầu vào, ví "
-"dụ: tên biến là name, thì biến môi trường cuối cùng sẽ là jms_name, khi tham "
-"chiếu trong script sẽ sử dụng {{ jms_name }}"
+#: ops/models/variable.py:13
+msgid "Use {{ region }} or {{ jms_region }} in scripts and {{ jms_region }} in playbooks. Shell scripts can read target environment variables such as $HOME and $HTTP_PROXY."
+msgstr "Dùng {{ region }} hoặc {{ jms_region }} trong tập lệnh và {{ jms_region }} trong playbook. Shell có thể đọc biến môi trường trên máy đích như $HOME và $HTTP_PROXY."
 
 #: ops/models/variable.py:16 ops/serializers/variable.py:32
 msgid "Default Value"
@@ -24203,6 +24196,330 @@ msgid "Expired"
 msgstr "Đã hết hạn"
 
 #, python-format
+#: ops/const.py
+msgid "Personal"
+msgstr "Cá nhân"
+
+#: ops/const.py
+msgid "Team"
+msgstr "Nhóm"
+
+#: ops/const.py
+msgid "Maintainer"
+msgstr "Người duy trì"
+
+#: ops/const.py
+msgid "Viewer"
+msgstr "Người xem"
+
+#: ops/const.py
+msgid "Run"
+msgstr "Chạy"
+
+#: ops/const.py
+msgid "Edit"
+msgstr "Chỉnh sửa"
+
+#: ops/const.py
+msgid "Stop"
+msgstr "Dừng"
+
+#: ops/const.py
+msgid "Manage"
+msgstr "Quản lý"
+
+#: ops/models/workspace.py
+msgid "Settings"
+msgstr "Cài đặt"
+
+#: ops/models/workspace.py
+msgid "Workspace"
+msgstr "Không gian làm việc"
+
+#: ops/models/workspace.py
+msgid "A personal workspace must belong to a user"
+msgstr "Không gian làm việc cá nhân phải thuộc về một người dùng"
+
+#: ops/models/workspace.py
+msgid "A personal workspace does not belong to an organization"
+msgstr "Không gian làm việc cá nhân không thuộc tổ chức nào"
+
+#: ops/models/workspace.py
+msgid "A team workspace cannot belong to a single user"
+msgstr "Không gian làm việc nhóm không thể thuộc về một người dùng"
+
+#: ops/models/workspace.py
+msgid "A team workspace must belong to an organization"
+msgstr "Không gian làm việc nhóm phải thuộc về một tổ chức"
+
+#: ops/models/workspace.py
+msgid "Workspace member"
+msgstr "Thành viên không gian làm việc"
+
+#: ops/models/workspace.py
+msgid "Specify either a user or a user group"
+msgstr "Hãy chỉ định một người dùng hoặc một nhóm người dùng"
+
+#: ops/workspace.py
+msgid "You do not have the {action} permission in this workspace"
+msgstr "Bạn không có quyền {action} trong không gian làm việc này"
+
+#: ops/workspace.py
+msgid "Workspace not found"
+msgstr "Không tìm thấy không gian làm việc"
+
+#: ops/serializers/workspace.py
+msgid "Organization not found"
+msgstr "Không tìm thấy tổ chức"
+
+#: ops/serializers/workspace.py
+msgid "Users are not members of the workspace organization: {users}"
+msgstr "Những người dùng này không thuộc tổ chức của không gian làm việc: {users}"
+
+#: ops/serializers/workspace.py
+msgid "My role"
+msgstr "Vai trò của tôi"
+
+#: ops/serializers/workspace.py
+msgid "Members amount"
+msgstr "Số thành viên"
+
+#: ops/serializers/workspace.py
+msgid "Owners"
+msgstr "Chủ sở hữu"
+
+#: ops/serializers/workspace.py
+msgid "Initial owners of the team workspace. Defaults to the creator."
+msgstr "Chủ sở hữu ban đầu của không gian làm việc nhóm. Mặc định là người tạo."
+
+#: ops/serializers/workspace.py
+msgid "A workspace with this name already exists"
+msgstr "Đã có không gian làm việc với tên này"
+
+#: ops/serializers/workspace.py
+msgid "The user group does not belong to the workspace organization"
+msgstr "Nhóm người dùng không thuộc tổ chức của không gian làm việc"
+
+#: ops/serializers/workspace.py
+msgid "Already a member of this workspace"
+msgstr "Đã là thành viên của không gian làm việc này"
+
+#: ops/api/workspace.py
+msgid "Select an organization before creating a team workspace"
+msgstr "Hãy chọn một tổ chức trước khi tạo không gian làm việc nhóm"
+
+#: ops/api/workspace.py
+msgid "You do not have permission to create a team workspace"
+msgstr "Bạn không có quyền tạo không gian làm việc nhóm"
+
+#: ops/api/workspace.py
+msgid "A personal workspace cannot be modified or deleted"
+msgstr "Không thể sửa hoặc xóa không gian làm việc cá nhân"
+
+#: ops/api/workspace.py
+msgid "A team workspace must keep at least one owner"
+msgstr "Không gian làm việc nhóm phải giữ lại ít nhất một chủ sở hữu"
+
+#: ops/const.py
+msgid "Execute (commands and playbooks)"
+msgstr "Thực thi (lệnh và playbook)"
+
+#: ops/const.py
+msgid "Upload files"
+msgstr "Tải tệp lên"
+
+#: ops/const.py
+msgid "Added by administrator"
+msgstr "Do quản trị viên thêm"
+
+#: ops/const.py
+msgid "Approved request"
+msgstr "Yêu cầu đã được phê duyệt"
+
+#: ops/const.py
+msgid "Manual approval"
+msgstr "Phê duyệt thủ công"
+
+#: ops/const.py
+msgid "Automatic approval"
+msgstr "Phê duyệt tự động"
+
+#: ops/models/workspace_asset.py
+msgid "Includes every asset under the node, including assets added later"
+msgstr "Bao gồm mọi tài sản trong nút, kể cả tài sản được thêm sau"
+
+#: ops/models/workspace_asset.py
+msgid "Approval type"
+msgstr "Hình thức phê duyệt"
+
+#: ops/models/workspace_asset.py
+msgid "Request"
+msgstr "Yêu cầu"
+
+#: ops/models/workspace_asset.py
+msgid "Approved by"
+msgstr "Người phê duyệt"
+
+#: ops/models/workspace_asset.py
+msgid "Approval rule"
+msgstr "Quy tắc phê duyệt"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset grant"
+msgstr "Cấp tài sản cho không gian làm việc"
+
+#: ops/models/workspace_asset.py
+msgid "Specify either an asset or a node"
+msgstr "Hãy chỉ định một tài sản hoặc một nút"
+
+#: ops/models/workspace_asset.py
+msgid "Select at least one account"
+msgstr "Hãy chọn ít nhất một tài khoản"
+
+#: ops/models/workspace_asset.py
+msgid "Processed by"
+msgstr "Người xử lý"
+
+#: ops/models/workspace_asset.py
+msgid "Process comment"
+msgstr "Ghi chú xử lý"
+
+#: ops/models/workspace_asset.py
+msgid "Date processed"
+msgstr "Ngày xử lý"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset request"
+msgstr "Yêu cầu tài sản cho không gian làm việc"
+
+#: ops/models/workspace_asset.py
+msgid "Can approve workspace asset request"
+msgstr "Có thể phê duyệt yêu cầu tài sản của không gian làm việc"
+
+#: ops/models/workspace_asset.py
+msgid "Applicants"
+msgstr "Người yêu cầu"
+
+#: ops/models/workspace_asset.py
+msgid "Workspaces"
+msgstr "Không gian làm việc"
+
+#: ops/models/workspace_asset.py
+msgid "Leave empty to apply to every team workspace in the organization"
+msgstr "Để trống để áp dụng cho mọi không gian làm việc nhóm trong tổ chức"
+
+#: ops/models/workspace_asset.py
+msgid "Account usernames that may be approved automatically. Use @ALL for any account."
+msgstr "Tên người dùng của các tài khoản có thể được phê duyệt tự động. Dùng @ALL cho mọi tài khoản."
+
+#: ops/models/workspace_asset.py
+msgid "Maximum validity (days)"
+msgstr "Thời hạn tối đa (ngày)"
+
+#: ops/models/workspace_asset.py
+msgid "Grants approved by this rule expire after this many days. Leave empty for no limit."
+msgstr "Các quyền được cấp theo quy tắc này sẽ hết hạn sau số ngày này. Để trống nếu không giới hạn."
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset auto approval rule"
+msgstr "Quy tắc tự động phê duyệt tài sản cho không gian làm việc"
+
+#: ops/workspace_asset.py
+msgid "Request specific accounts instead of all accounts"
+msgstr "Hãy yêu cầu các tài khoản cụ thể thay vì tất cả tài khoản"
+
+#: ops/workspace_asset.py
+msgid "You cannot request the selected accounts or actions on these assets: {assets}"
+msgstr "Bạn không thể yêu cầu các tài khoản hoặc thao tác đã chọn trên những tài sản này: {assets}"
+
+#: ops/workspace_asset.py
+msgid "The request has already been processed"
+msgstr "Yêu cầu đã được xử lý"
+
+#: ops/workspace_asset.py
+msgid "Only the applicant can cancel the request"
+msgstr "Chỉ người yêu cầu mới có thể hủy yêu cầu"
+
+#: ops/serializers/workspace_asset.py
+msgid "These objects do not belong to the workspace organization: {objs}"
+msgstr "Những đối tượng này không thuộc tổ chức của không gian làm việc: {objs}"
+
+#: ops/serializers/workspace_asset.py
+msgid "Only team workspaces have an asset pool"
+msgstr "Chỉ không gian làm việc nhóm mới có kho tài sản"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one action"
+msgstr "Hãy chọn ít nhất một thao tác"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one asset"
+msgstr "Hãy chọn ít nhất một tài sản"
+
+#: ops/serializers/workspace_asset.py
+msgid "A request can include at most {count} assets"
+msgstr "Mỗi yêu cầu có thể gồm tối đa {count} tài sản"
+
+#: ops/serializers/workspace_asset.py
+msgid "Overrides the expiration requested by the applicant when approving"
+msgstr "Khi phê duyệt, thay thế thời hạn mà người yêu cầu đã đề nghị"
+
+#: ops/api/workspace_asset.py
+msgid "Only owners and maintainers can request assets for the workspace"
+msgstr "Chỉ chủ sở hữu và người duy trì mới có thể yêu cầu tài sản cho không gian làm việc"
+
+#: ops/models/workspace.py
+msgid "Asset request approvers"
+msgstr "Người phê duyệt yêu cầu tài sản"
+
+#: ops/models/workspace.py
+msgid "Approve asset requests of this workspace. Leave empty to let organization administrators approve them."
+msgstr "Phê duyệt các yêu cầu tài sản của không gian làm việc này. Để trống để quản trị viên tổ chức phê duyệt."
+
+#: ops/workspace_notifications.py
+msgid "A member requested assets for a team workspace."
+msgstr "Một thành viên đã yêu cầu tài sản cho không gian làm việc nhóm."
+
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request to approve: %(workspace)s"
+msgstr "Yêu cầu tài sản chờ phê duyệt: %(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request approved: %(workspace)s"
+msgstr "Yêu cầu tài sản đã được phê duyệt: %(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request rejected: %(workspace)s"
+msgstr "Yêu cầu tài sản đã bị từ chối: %(workspace)s"
+
+#: ops/models/job.py
+msgid "Target group"
+msgstr "Nhóm mục tiêu"
+
+#: ops/serializers/job.py
+msgid "Ad hoc commands: run on the hosts of this group of the targets only; empty runs on all hosts"
+msgstr "Lệnh: chỉ chạy trên các máy chủ thuộc nhóm này của mục tiêu; để trống thì chạy trên mọi máy chủ"
+
+#: ops/serializers/job.py
+msgid "Only ad hoc templates run on a target group"
+msgstr "Chỉ mẫu lệnh mới chạy trên nhóm mục tiêu"
+
+#: ops/serializers/job.py
+msgid "The targets have no group {name}"
+msgstr "Mục tiêu không có nhóm {name}"
+
+#: ops/models/job.py
+msgid "The target group {name} has no hosts"
+msgstr "Nhóm mục tiêu {name} không có máy chủ nào"
+
+#: ops/models/job.py
+msgid "Hosts outside the target group {name}: {hosts}"
+msgstr "Máy chủ nằm ngoài nhóm mục tiêu {name}: {hosts}"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "%(model_name)s có cùng giá trị %(field_label)s đã tồn tại. Vui lòng thay "
@@ -24230,6 +24547,1475 @@ msgstr "Đã hết hạn"
 
 #~ msgid "The connection is restricted by an access control rule."
 #~ msgstr "Kết nối bị hạn chế bởi quy tắc kiểm soát truy cập."
+
+#: ops/workspace_inventory.py
+msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
+msgstr "Tài sản không có trong nhóm tài sản của không gian làm việc, hoặc nhóm không cho phép thao tác này"
+
+#: ops/workspace.py
+msgid "You do not have permission to run quick jobs in this workspace"
+msgstr "Bạn không có quyền chạy tác vụ nhanh trong không gian làm việc này"
+
+#: ops/workspace_scope.py
+msgid "The workspace belongs to another organization"
+msgstr "Không gian làm việc thuộc về tổ chức khác"
+
+#: ops/workspace_scope.py
+msgid "This name already exists in the workspace"
+msgstr "Tên này đã tồn tại trong không gian làm việc"
+
+#: ops/serializers/job.py
+msgid "The playbook is not in this workspace"
+msgstr "Playbook không nằm trong không gian làm việc này"
+
+#: ops/serializers/workspace.py
+msgid "Operators can run quick jobs"
+msgstr "Người vận hành có thể chạy tác vụ nhanh"
+
+#: ops/serializers/workspace.py
+msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
+msgstr "Cho phép người vận hành chạy lệnh tức thời và tải tệp lên, không chỉ các tác vụ đã lưu"
+
+#: ops/const.py
+msgid "Trigger"
+msgstr "Kích hoạt"
+
+#: ops/const.py
+msgid "Scheduled"
+msgstr "Theo lịch"
+
+#: ops/models/job.py
+msgid "Scheduled run as"
+msgstr "Chạy theo lịch với danh tính"
+
+#: ops/models/job.py
+msgid "Scheduled runs use this identity when they run as the owner"
+msgstr "Các lần chạy theo lịch dùng danh tính này khi chạy với tư cách chủ sở hữu"
+
+#: ops/models/job.py
+msgid "Schedule paused reason"
+msgstr "Lý do tạm dừng lịch"
+
+#: ops/models/job.py
+msgid "System (job {name}, last configured by {user})"
+msgstr "System (tác vụ {name}, cấu hình lần cuối bởi {user})"
+
+#: ops/job_schedule.py
+msgid "The workspace {workspace} is disabled"
+msgstr "Không gian làm việc {workspace} đã bị vô hiệu hóa"
+
+#: ops/job_schedule.py
+msgid "Only jobs of team workspaces can run as System"
+msgstr "Chỉ tác vụ của không gian làm việc nhóm mới có thể chạy với tư cách System"
+
+#: ops/job_schedule.py
+msgid "The job has no owner"
+msgstr "Tác vụ không có chủ sở hữu"
+
+#: ops/job_schedule.py
+msgid "The owner {user} is disabled or expired"
+msgstr "Chủ sở hữu {user} đã bị vô hiệu hóa hoặc hết hạn"
+
+#: ops/job_schedule.py
+msgid "The owner {user} can no longer run jobs in the workspace {workspace}"
+msgstr "Chủ sở hữu {user} không còn có thể chạy tác vụ trong không gian làm việc {workspace}"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can make jobs run as System"
+msgstr "Chỉ chủ sở hữu không gian làm việc mới có thể cho tác vụ chạy với tư cách System"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can hand jobs to other members"
+msgstr "Chỉ chủ sở hữu không gian làm việc mới có thể chuyển tác vụ cho thành viên khác"
+
+#: ops/serializers/job.py
+msgid "The owner must be able to run jobs in the workspace"
+msgstr "Chủ sở hữu phải có thể chạy tác vụ trong không gian làm việc"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Scheduled job paused: %(job)s"
+msgstr "Tác vụ theo lịch đã tạm dừng: %(job)s"
+
+#: ops/workspace_notifications.py
+msgid "The schedule of a job was paused because its next run could not start."
+msgstr "Lịch của một tác vụ đã bị tạm dừng vì lần chạy tiếp theo không thể bắt đầu."
+
+#: ops/workspace_notifications.py
+msgid "Fix the owner or the run identity of the job, then enable the schedule again."
+msgstr "Hãy sửa chủ sở hữu hoặc danh tính chạy của tác vụ, rồi bật lại lịch."
+
+#: ops/models/library.py
+msgid "Source workspace"
+msgstr "Không gian làm việc nguồn"
+
+#: ops/models/library.py
+msgid "Publisher"
+msgstr "Người phát hành"
+
+#: ops/models/library.py
+msgid "Copies"
+msgstr "Số lần sao chép"
+
+#: ops/models/library.py
+msgid "Template market item"
+msgstr "Mục chợ mẫu"
+
+#: ops/library.py
+msgid "The playbook files are missing"
+msgstr "Thiếu tệp của playbook"
+
+#: ops/library.py
+msgid "A template with this name is already in the market"
+msgstr "Đã có mẫu cùng tên trong chợ mẫu"
+
+#: ops/api/library.py
+msgid "You cannot read this template"
+msgstr "Bạn không thể xem mẫu này"
+
+#: ops/serializers/library.py
+msgid "Name in the workspace. Defaults to the template name."
+msgstr "Tên trong không gian làm việc. Mặc định là tên mẫu."
+
+#: ops/serializers/workspace.py
+msgid "My actions"
+msgstr "Thao tác của tôi"
+
+#: ops/serializers/workspace.py
+msgid "Workspace actions the current user may perform"
+msgstr "Các thao tác trong không gian làm việc mà người dùng hiện tại có thể thực hiện"
+
+#: ops/serializers/workspace.py
+msgid "Can run quick jobs"
+msgstr "Có thể chạy tác vụ nhanh"
+
+#: ops/workspace_notifications.py
+msgid "Approve or reject it in Job center > Asset approvals."
+msgstr "Hãy phê duyệt hoặc từ chối tại Trung tâm tác vụ > Phê duyệt tài sản."
+
+#: rbac/tree.py
+msgid "Workspace management"
+msgstr "Quản lý không gian làm việc"
+
+#: ops/serializers/workspace_asset.py
+msgid "Can approve"
+msgstr "Có thể phê duyệt"
+
+#: ops/serializers/workspace_asset.py
+msgid "The request is pending and the current user may process it"
+msgstr "Yêu cầu đang chờ duyệt và người dùng hiện tại có thể xử lý"
+
+#: ops/workspace_notifications.py
+msgid "Open asset approvals"
+msgstr "Mở phê duyệt tài sản"
+
+#: ops/workspace_notifications.py
+msgid "Open the job"
+msgstr "Mở tác vụ"
+
+#: workspaces/serializers/workspace.py
+msgid "Capabilities"
+msgstr "Khả năng"
+
+#: workspaces/serializers/workspace.py
+msgid "What the current user may do in each feature of the workspace"
+msgstr "Những gì người dùng hiện tại có thể làm trong từng tính năng của không gian làm việc"
+
+#: ops/run_options.py
+msgid "Forks"
+msgstr "Số luồng song song"
+
+#: ops/run_options.py
+msgid "How many hosts run in parallel; empty uses the Ansible default (5)"
+msgstr "Số máy chạy song song; để trống dùng mặc định của Ansible (5)"
+
+#: ops/run_options.py
+msgid "Dry run"
+msgstr "Chạy thử"
+
+#: ops/run_options.py
+msgid "Run in check mode: report what would change without changing anything"
+msgstr "Chạy ở chế độ check: chỉ báo cáo những gì sẽ thay đổi, không thay đổi gì"
+
+#: ops/run_options.py
+msgid "Show diff"
+msgstr "Hiển thị khác biệt"
+
+#: ops/run_options.py
+msgid "Show the changes made to files and templates"
+msgstr "Hiển thị các thay đổi trên tệp và mẫu"
+
+#: ops/run_options.py
+msgid "Only run tasks with these tags (playbooks only)"
+msgstr "Chỉ chạy các tác vụ có các thẻ này (chỉ playbook)"
+
+#: ops/run_options.py
+msgid "Skip tags"
+msgstr "Bỏ qua thẻ"
+
+#: ops/run_options.py
+msgid "Skip tasks with these tags (playbooks only)"
+msgstr "Bỏ qua các tác vụ có các thẻ này (chỉ playbook)"
+
+#: ops/run_options.py
+msgid "Limit hosts"
+msgstr "Giới hạn máy"
+
+#: ops/run_options.py
+msgid "Only run on the job hosts whose name or address matches; * and ? are wildcards"
+msgstr "Chỉ chạy trên các máy của tác vụ có tên hoặc địa chỉ khớp; * và ? là ký tự đại diện"
+
+#: ops/run_options.py
+msgid "Verbosity"
+msgstr "Mức chi tiết nhật ký"
+
+#: ops/run_options.py
+msgid "Ansible log detail, 0 to 4 (-v to -vvvv)"
+msgstr "Mức chi tiết nhật ký Ansible, 0 đến 4 (-v đến -vvvv)"
+
+#: ops/run_options.py
+msgid "No job host matches the host limit"
+msgstr "Không có máy nào của tác vụ khớp với giới hạn máy"
+
+#: ops/run_options.py
+msgid "Run options"
+msgstr "Tùy chọn chạy"
+
+#: ops/run_options.py
+msgid "Run options must be an object"
+msgstr "Tùy chọn chạy phải là một đối tượng"
+
+#: ops/models/job.py
+msgid "Hosts outside the scope of this run: {hosts}"
+msgstr "Các máy ngoài phạm vi lần chạy này: {hosts}"
+
+#: ops/serializers/job.py
+msgid "Default Ansible options of runs: forks, dry run, diff, tags, host limit"
+msgstr "Tùy chọn Ansible mặc định khi chạy: song song, chạy thử, khác biệt, thẻ, giới hạn máy"
+
+#: ops/serializers/job.py
+msgid "Options of this run; the keys given replace the job defaults"
+msgstr "Tùy chọn của lần chạy này; các khóa được cung cấp thay thế giá trị mặc định của tác vụ"
+
+#: ops/const.py
+msgid "All hosts"
+msgstr "Tất cả máy chủ"
+
+#: ops/const.py
+msgid "Failed hosts"
+msgstr "Máy chủ thất bại"
+
+#: ops/const.py
+msgid "Unreachable"
+msgstr "Không thể kết nối"
+
+#: ops/models/job.py
+msgid "Rescued"
+msgstr "Đã khôi phục"
+
+#: ops/models/job.py
+msgid "Tasks"
+msgstr "Tác vụ"
+
+#: ops/models/job.py
+msgid "Tasks not recorded"
+msgstr "Tác vụ không được ghi lại"
+
+#: ops/models/job.py
+msgid "Job execution host"
+msgstr "Máy chủ thực thi tác vụ"
+
+#: ops/models/job.py
+msgid "Retry of"
+msgstr "Chạy lại từ"
+
+#: ops/models/job.py
+msgid "Retry scope"
+msgstr "Phạm vi chạy lại"
+
+#: ops/serializers/job.py
+msgid "Host counts"
+msgstr "Thống kê máy chủ"
+
+#: ops/serializers/job.py
+msgid "Hosts per result status (detail only)"
+msgstr "Số máy chủ theo trạng thái kết quả (chỉ chi tiết)"
+
+#: ops/serializers/job.py
+msgid "Rerun"
+msgstr "Chạy lại"
+
+#: ops/serializers/job.py
+msgid "Which reruns the current user may start (detail only)"
+msgstr "Các lần chạy lại người dùng hiện tại có thể bắt đầu (chỉ chi tiết)"
+
+#: ops/serializers/job.py
+msgid "Run on all selected hosts or only those that failed or were unreachable in the original run"
+msgstr "Chạy trên tất cả máy chủ đã chọn hoặc chỉ trên những máy chủ gặp lỗi hoặc không thể kết nối trong lần chạy gốc"
+
+#: ops/filters.py
+msgid "One status, or several separated by commas"
+msgstr "Một trạng thái, hoặc nhiều trạng thái cách nhau bằng dấu phẩy"
+
+#: ops/api/job.py
+msgid "The job of this execution no longer exists"
+msgstr "Tác vụ của lần thực thi này không còn tồn tại"
+
+#: ops/api/job.py
+msgid "Only command and playbook executions can be retried"
+msgstr "Chỉ có thể chạy lại các lần thực thi lệnh và playbook"
+
+#: ops/api/job.py
+msgid "No host failed in this execution"
+msgstr "Không có máy chủ nào thất bại trong lần thực thi này"
+
+#: ops/models/job.py
+msgid "Entry file"
+msgstr "Tệp đầu vào"
+
+#: ops/playbook_entry.py
+msgid "The entry must be a file name"
+msgstr "Tệp đầu vào phải là tên tệp"
+
+#: ops/playbook_entry.py
+msgid "The entry must be a .yml or .yaml file at the top level of the playbook"
+msgstr "Tệp đầu vào phải là tệp .yml hoặc .yaml ở thư mục gốc của playbook"
+
+#: ops/playbook_entry.py
+msgid "The playbook has no main.yml; choose an entry file"
+msgstr "Playbook không có main.yml; hãy chọn tệp đầu vào"
+
+#: ops/playbook_entry.py
+msgid "Entry file not found in the playbook: {}"
+msgstr "Không tìm thấy tệp đầu vào trong playbook: {}"
+
+#: ops/serializers/playbook.py
+msgid "Plays"
+msgstr "Số play"
+
+#: ops/serializers/playbook.py
+msgid "Default entry"
+msgstr "Tệp đầu vào mặc định"
+
+#: ops/serializers/playbook.py
+msgid "The entry of jobs that name none"
+msgstr "Tệp đầu vào của các công việc không chỉ định tệp nào"
+
+#: ops/serializers/playbook.py
+msgid "Entry files"
+msgstr "Tệp đầu vào"
+
+#: ops/serializers/playbook.py
+msgid "Directories"
+msgstr "Thư mục"
+
+#: ops/serializers/playbook.py
+msgid "Directories of the standard Ansible layout in the project"
+msgstr "Các thư mục theo cấu trúc Ansible chuẩn có trong dự án"
+
+#: ops/serializers/playbook.py
+msgid "Excluded"
+msgstr "Bị loại"
+
+#: ops/serializers/playbook.py
+msgid "Plugins, configuration and links that runs leave out"
+msgstr "Plugin, cấu hình và liên kết bị loại khi chạy"
+
+#: ops/api/job.py
+msgid "Check the parameters of the job"
+msgstr "Kiểm tra tham số của tác vụ"
+
+#: ops/serializers/variable.py
+msgid "Group"
+msgstr "Nhóm"
+
+#: ops/serializers/variable.py
+msgid "Leave empty to keep the current value; send clear_secret_default to remove it"
+msgstr "Để trống để giữ giá trị hiện tại; gửi clear_secret_default để xóa"
+
+#: ops/serializers/variable.py
+msgid "min_length, max_length, pattern, pattern_message (text); min, max, integer (number)"
+msgstr "min_length, max_length, pattern, pattern_message (văn bản); min, max, integer (số)"
+
+#: ops/const.py
+msgid "Multi-line text"
+msgstr "Văn bản nhiều dòng"
+
+#: ops/const.py
+msgid "Multiple select"
+msgstr "Chọn nhiều"
+
+#: ops/const.py
+msgid "Number"
+msgstr "Số"
+
+#: ops/serializers/variable.py
+msgid "Secret default set"
+msgstr "Đã đặt giá trị bí mật mặc định"
+
+#: ops/serializers/variable.py
+msgid "Secret default value"
+msgstr "Giá trị bí mật mặc định"
+
+#: ops/models/job.py
+msgid "Secret parameters"
+msgstr "Tham số bí mật"
+
+#: ops/serializers/variable.py
+msgid "Typed by the parameter: text, a number, true/false or a list for multiple select"
+msgstr "Theo kiểu tham số: văn bản, số, true/false hoặc danh sách cho chọn nhiều"
+
+#: ops/serializers/variable.py
+msgid "Validation rules"
+msgstr "Quy tắc kiểm tra"
+
+#: ops/serializers/job.py
+msgid "Values of secret parameters given at run time; the execution does not keep them"
+msgstr "Giá trị tham số bí mật nhập khi chạy; lần chạy không lưu lại"
+
+#: ops/parameters.py
+msgid "{name} is required"
+msgstr "{name} là bắt buộc"
+
+#: ops/parameters.py
+msgid "Add at least one option, one per line as label:value"
+msgstr "Thêm ít nhất một tùy chọn, mỗi dòng một tùy chọn dạng nhãn:giá trị"
+
+#: ops/parameters.py
+msgid "Add at most {count} options"
+msgstr "Tối đa {count} tùy chọn"
+
+#: ops/parameters.py
+msgid "Choose from the options"
+msgstr "Chọn trong các tùy chọn"
+
+#: ops/parameters.py
+msgid "Enter a number"
+msgstr "Nhập một số"
+
+#: ops/parameters.py
+msgid "Enter a value of at least {value}"
+msgstr "Nhập giá trị tối thiểu {value}"
+
+#: ops/parameters.py
+msgid "Enter a value of at most {value}"
+msgstr "Nhập giá trị tối đa {value}"
+
+#: ops/parameters.py
+msgid "Enter a whole number"
+msgstr "Nhập số nguyên"
+
+#: ops/parameters.py
+msgid "Enter at least {count} characters"
+msgstr "Nhập ít nhất {count} ký tự"
+
+#: ops/parameters.py
+msgid "Enter at most {count} characters"
+msgstr "Nhập tối đa {count} ký tự"
+
+#: ops/parameters.py
+msgid "Enter text"
+msgstr "Nhập văn bản"
+
+#: ops/parameters.py
+msgid "Enter true or false"
+msgstr "Nhập true hoặc false"
+
+#: ops/parameters.py
+msgid "Invalid pattern: {error}"
+msgstr "Mẫu không hợp lệ: {error}"
+
+#: ops/parameters.py
+msgid "Length limits must be positive"
+msgstr "Giới hạn độ dài phải là số dương"
+
+#: ops/parameters.py
+msgid "Names starting with ansible_ are reserved by Ansible"
+msgstr "Tên bắt đầu bằng ansible_ được Ansible dành riêng"
+
+#: ops/parameters.py
+msgid "Option values must be unique and not empty"
+msgstr "Giá trị tùy chọn phải duy nhất và không trống"
+
+#: ops/parameters.py
+msgid "The maximum length is at most {count}"
+msgstr "Độ dài tối đa không vượt quá {count}"
+
+#: ops/parameters.py
+msgid "The minimum is larger than the maximum"
+msgstr "Giá trị tối thiểu lớn hơn tối đa"
+
+#: ops/parameters.py
+msgid "The minimum length is larger than the maximum length"
+msgstr "Độ dài tối thiểu lớn hơn tối đa"
+
+#: ops/parameters.py
+msgid "The pattern is at most {count} characters"
+msgstr "Mẫu tối đa {count} ký tự"
+
+#: ops/parameters.py
+msgid "The pattern of this parameter is invalid"
+msgstr "Mẫu của tham số này không hợp lệ"
+
+#: ops/parameters.py
+msgid "The value does not match the required format"
+msgstr "Giá trị không khớp định dạng yêu cầu"
+
+#: ops/parameters.py
+msgid "The value is too long to check against the pattern"
+msgstr "Giá trị quá dài để kiểm tra theo mẫu"
+
+#: ops/parameters.py
+msgid "Use letters, digits and underscores, starting with a letter or underscore"
+msgstr "Dùng chữ, số và dấu gạch dưới, bắt đầu bằng chữ hoặc dấu gạch dưới"
+
+#: ops/models/project.py
+msgid "Playbook project"
+msgstr "Dự án playbook"
+
+#: ops/models/job.py
+msgid "Job template"
+msgstr "Mẫu tác vụ"
+
+#: ops/models/revision.py
+msgid "Changelog"
+msgstr "Nhật ký thay đổi"
+
+#: ops/models/revision.py
+msgid "Content hash"
+msgstr "Mã băm nội dung"
+
+#: ops/library.py
+msgid "Copied from the template market: {name}"
+msgstr "Sao chép từ chợ mẫu: {name}"
+
+#: ops/serializers/mixin.py
+msgid "Deprecated: use {name}"
+msgstr "Không còn dùng: hãy dùng {name}"
+
+#: ops/models/job.py
+msgid "Draft run"
+msgstr "Chạy thử bản nháp"
+
+#: ops/models/revision.py
+msgid "File stats"
+msgstr "Thông tin tệp"
+
+#: ops/serializers/revision.py
+msgid "Has unpublished changes"
+msgstr "Có thay đổi chưa phát hành"
+
+#: ops/api/job.py
+msgid "Initial revision"
+msgstr "Phiên bản đầu tiên"
+
+#: ops/revisions.py
+msgid "Invalid revision"
+msgstr "Phiên bản không hợp lệ"
+
+#: ops/filters.py
+msgid "Job template ID"
+msgstr "ID mẫu tác vụ"
+
+#: ops/models/revision.py
+msgid "Latest revision"
+msgstr "Phiên bản mới nhất"
+
+#: ops/api/job.py
+msgid "Only editors of the job may run its draft"
+msgstr "Chỉ người chỉnh sửa tác vụ mới được chạy bản nháp"
+
+#: ops/models/job.py
+msgid "Project revision"
+msgstr "Phiên bản dự án"
+
+#: ops/revisions.py
+msgid "Projects with symbolic links cannot be published"
+msgstr "Không thể phát hành dự án có liên kết tượng trưng"
+
+#: ops/library.py
+msgid "Publish a revision of it first"
+msgstr "Hãy phát hành một phiên bản trước"
+
+#: ops/api/revision.py
+msgid "Quick commands and file transfers have no revisions"
+msgstr "Lệnh nhanh và truyền tệp không có phiên bản"
+
+#: ops/serializers/job.py
+msgid "Reuse the original version, inputs and options, or use the latest published job and its defaults"
+msgstr "Dùng lại phiên bản, tham số đầu vào và tùy chọn của lần chạy gốc hoặc dùng phiên bản công việc được phát hành gần nhất cùng các giá trị mặc định"
+
+#: ops/models/revision.py
+msgid "Resource revision"
+msgstr "Phiên bản tài nguyên"
+
+#: ops/revisions.py
+msgid "Revision {version} does not exist"
+msgstr "Phiên bản {version} không tồn tại"
+
+#: ops/serializers/job.py
+msgid "Run the draft"
+msgstr "Chạy bản nháp"
+
+#: ops/serializers/job.py
+msgid "Run the unpublished draft instead of a published revision (needs the edit role)"
+msgstr "Chạy bản nháp chưa phát hành thay vì phiên bản đã phát hành (cần vai trò chỉnh sửa)"
+
+#: ops/serializers/job.py
+msgid "Same revision"
+msgstr "Cùng phiên bản"
+
+#: ops/models/job.py
+msgid "Script revision"
+msgstr "Phiên bản kịch bản"
+
+#: ops/models/job.py
+msgid "Template revision"
+msgstr "Phiên bản mẫu"
+
+#: ops/run_preview.py
+msgid "The job or targets changed. Review the run again."
+msgstr "Tác vụ hoặc đích thực thi đã thay đổi. Vui lòng kiểm tra lại trước khi chạy."
+
+#: ops/revisions.py
+msgid "The job has no published revision; publish it or run the draft"
+msgstr "Tác vụ chưa có phiên bản phát hành; hãy phát hành hoặc chạy bản nháp"
+
+#: ops/revisions.py
+msgid "The project files changed while publishing"
+msgstr "Tệp dự án đã thay đổi trong khi phát hành"
+
+#: ops/revisions.py
+msgid "The project is too large to publish"
+msgstr "Dự án quá lớn để phát hành"
+
+#: ops/serializers/job.py
+msgid "The published template revision to run; the latest one when empty"
+msgstr "Phiên bản mẫu đã phát hành để chạy; để trống sẽ dùng bản mới nhất"
+
+#: ops/revisions.py
+msgid "The revision files already exist"
+msgstr "Tệp của phiên bản đã tồn tại"
+
+#: ops/serializers/revision.py
+msgid "The revision whose content replaces the draft; the latest one when empty"
+msgstr "Phiên bản thay thế bản nháp; để trống sẽ dùng bản mới nhất"
+
+#: ops/serializers/job.py
+msgid "The script is not in this workspace"
+msgstr "Kịch bản không thuộc không gian làm việc này"
+
+#: ops/revisions.py
+msgid "The {resource} of the job no longer exists"
+msgstr "{resource} của tác vụ không còn tồn tại"
+
+#: ops/api/revision.py
+msgid "This revision does not exist"
+msgstr "Phiên bản này không tồn tại"
+
+#: ops/serializers/revision.py
+msgid "Whether the draft differs from the latest revision"
+msgstr "Bản nháp có khác phiên bản mới nhất hay không"
+
+#: ops/revisions.py
+msgid "Revision {version} of {resource} \"{name}\" does not exist"
+msgstr "Phiên bản {version} của {resource} \"{name}\" không tồn tại"
+
+#: ops/revisions.py
+msgid "{resource} \"{name}\" has no published revision"
+msgstr "{resource} \"{name}\" chưa có phiên bản phát hành"
+
+#: ops/credentials.py
+msgid "Add at least one field"
+msgstr "Thêm ít nhất một trường"
+
+#: ops/credentials.py
+msgid "Variable set"
+msgstr "Bộ biến"
+
+#: ops/credentials.py
+msgid "Credential"
+msgstr "Thông tin xác thực"
+
+#: ops/credentials.py
+msgid "A user name and password, or an SSH private key with an optional passphrase"
+msgstr "Tên người dùng và mật khẩu, hoặc khóa riêng SSH kèm cụm mật khẩu tùy chọn"
+
+#: ops/credentials.py
+msgid "A token for HTTP APIs, with the name of the header that carries it"
+msgstr "Mã thông báo cho API HTTP, kèm tên tiêu đề chứa nó"
+
+#: ops/credentials.py
+msgid "Lets playbooks read files encrypted with ansible-vault; set a vault ID to use several"
+msgstr "Cho phép playbook đọc tệp mã hóa bằng ansible-vault; đặt Vault ID để dùng nhiều cái"
+
+#: ops/credentials.py
+msgid "Secret fields of your own, injected as you choose"
+msgstr "Các trường bí mật của riêng bạn, được chèn theo cách bạn chọn"
+
+#: ops/credentials.py
+msgid "Enter a password or an SSH private key"
+msgstr "Nhập mật khẩu hoặc khóa riêng SSH"
+
+#: ops/credentials.py
+msgid "A passphrase needs an SSH private key"
+msgstr "Cụm mật khẩu cần có khóa riêng SSH"
+
+#: ops/credentials.py
+msgid "File transfers cannot use credentials or variable sets"
+msgstr "Truyền tệp không thể dùng thông tin xác thực hoặc bộ biến"
+
+#: ops/credentials.py
+msgid "Each one can be bound once"
+msgstr "Mỗi mục chỉ được gắn một lần"
+
+#: ops/credentials.py
+msgid "Invalid injectors"
+msgstr "Cấu hình chèn không hợp lệ"
+
+#: ops/credentials.py
+msgid "Invalid variables"
+msgstr "Biến không hợp lệ"
+
+#: ops/credentials.py
+msgid "Vault credentials of one job need different vault IDs"
+msgstr "Thông tin xác thực Vault của một tác vụ cần Vault ID khác nhau"
+
+#: ops/credentials.py
+msgid "SSH key passphrase"
+msgstr "Cụm mật khẩu khóa SSH"
+
+#: ops/credentials.py
+msgid "Header name"
+msgstr "Tên tiêu đề"
+
+#: ops/credentials.py
+msgid "Vault password"
+msgstr "Mật khẩu Vault"
+
+#: ops/credentials.py
+msgid "Vault ID"
+msgstr "Vault ID"
+
+#: ops/credentials.py
+msgid "The environment variable {name} cannot be set by a credential"
+msgstr "Thông tin xác thực không thể đặt biến môi trường {name}"
+
+#: ops/credentials.py
+msgid "{name} is a variable of JumpServer"
+msgstr "{name} là biến của JumpServer"
+
+#: ops/credentials.py
+msgid "The value is longer than {count} characters"
+msgstr "Giá trị dài hơn {count} ký tự"
+
+#: ops/credentials.py
+msgid "Vault credentials are always used as the vault password"
+msgstr "Thông tin xác thực Vault luôn được dùng làm mật khẩu Vault"
+
+#: ops/credentials.py
+msgid "{name} is set twice"
+msgstr "{name} được đặt hai lần"
+
+#: ops/credentials.py
+msgid "{label} {ids} no longer exists; bind another one to the job and publish it"
+msgstr "{label} {ids} không còn tồn tại; hãy gắn mục khác vào tác vụ và phát hành"
+
+#: ops/credentials.py
+msgid "Unknown injector type: {name}"
+msgstr "Kiểu chèn không xác định: {name}"
+
+#: ops/credentials.py
+msgid "Add at most {count} injectors"
+msgstr "Thêm tối đa {count} mục chèn"
+
+#: ops/credentials.py
+msgid "Add at most {count} variables"
+msgstr "Thêm tối đa {count} biến"
+
+#: ops/credentials.py
+msgid "Enter the value of the secret {name}"
+msgstr "Nhập giá trị của bí mật {name}"
+
+#: ops/credentials.py
+msgid "{name} is not in the workspace of the job"
+msgstr "{name} không thuộc không gian làm việc của tác vụ"
+
+#: ops/credentials.py
+msgid "Add at most {count} fields"
+msgstr "Thêm tối đa {count} trường"
+
+#: ops/credentials.py
+msgid "{name}: unknown field {field}"
+msgstr "{name}: trường không xác định {field}"
+
+#: ops/credentials.py
+msgid "The extra var {name} of credential {credential} is also a parameter or a variable set variable; rename one of them"
+msgstr "Biến bổ sung {name} của thông tin xác thực {credential} trùng với tham số hoặc biến của bộ biến; hãy đổi tên một trong số đó"
+
+#: ops/credentials.py
+msgid "Credentials {a} and {b} both set {name}"
+msgstr "Thông tin xác thực {a} và {b} đều đặt {name}"
+
+#: ops/models/credential.py
+msgid "Git"
+msgstr "Git"
+
+#: ops/models/credential.py
+msgid "HTTP token"
+msgstr "Mã thông báo HTTP"
+
+#: ops/models/credential.py
+msgid "Ansible Vault"
+msgstr "Ansible Vault"
+
+#: ops/models/credential.py
+msgid "Generic"
+msgstr "Chung"
+
+#: ops/models/credential.py
+msgid "Kind"
+msgstr "Loại"
+
+#: ops/models/credential.py
+msgid "Inputs"
+msgstr "Dữ liệu nhập"
+
+#: ops/models/credential.py
+msgid "Injectors"
+msgstr "Cách chèn"
+
+#: ops/models/credential.py
+msgid "Variables"
+msgstr "Biến"
+
+#: ops/models/credential.py
+msgid "Secret values"
+msgstr "Giá trị bí mật"
+
+#: ops/serializers/credential.py
+msgid "Used by"
+msgstr "Được dùng bởi"
+
+#: ops/serializers/credential.py
+msgid "Jobs and inventories that reference this resource (detail only)"
+msgstr "Các tác vụ và danh sách đích tham chiếu đến tài nguyên này (chỉ trong phần chi tiết)"
+
+#: ops/serializers/credential.py
+msgid "Field values; secret fields left empty keep their value. Secret values are never returned"
+msgstr "Giá trị trường; trường bí mật để trống sẽ giữ giá trị cũ. Giá trị bí mật không bao giờ được trả về"
+
+#: ops/serializers/credential.py
+msgid "Clear fields"
+msgstr "Xóa trường"
+
+#: ops/serializers/credential.py
+msgid "Fields to remove"
+msgstr "Các trường cần xóa"
+
+#: ops/serializers/credential.py
+msgid "How runs receive the inputs: env, extra_vars, file_env, file_extra_vars, each {name: field}"
+msgstr "Cách lần chạy nhận dữ liệu nhập: env, extra_vars, file_env, file_extra_vars, mỗi mục {tên: trường}"
+
+#: ops/serializers/credential.py
+msgid "Ordered [{name, value, secret}]; secret values are never returned, and left empty they keep their value"
+msgstr "Danh sách có thứ tự [{name, value, secret}]; giá trị bí mật không bao giờ được trả về, để trống sẽ giữ giá trị cũ"
+
+#: ops/serializers/credential.py
+msgid "The kind of a credential cannot change"
+msgstr "Không thể đổi loại của thông tin xác thực"
+
+#: ops/api/credential.py
+msgid "{name} (used by {jobs})"
+msgstr "{name} (được dùng bởi {jobs})"
+
+#: ops/api/credential.py
+msgid "Remove these references before deleting: {names}"
+msgstr "Hãy gỡ các tham chiếu này trước khi xóa: {names}"
+
+#: ops/serializers/job.py
+msgid "Variable sets"
+msgstr "Bộ biến"
+
+#: ops/serializers/job.py
+msgid "Variable sets of the workspace, in order; later ones win"
+msgstr "Các bộ biến của không gian làm việc, theo thứ tự; bộ sau được ưu tiên"
+
+#: ops/serializers/job.py
+msgid "Credentials"
+msgstr "Thông tin xác thực"
+
+#: ops/serializers/job.py
+msgid "Variables of variable sets"
+msgstr "Biến của các bộ biến"
+
+#: ops/serializers/job.py
+msgid "The variables the bound variable sets provide, and which set wins (detail only)"
+msgstr "Các biến do bộ biến đã gắn cung cấp và bộ nào được ưu tiên (chỉ ở chi tiết)"
+
+#: ops/models/job.py
+msgid "Bindings"
+msgstr "Liên kết"
+
+#: ops/serializers/job.py
+msgid "The credentials and variable sets the run used: ids, names and kinds"
+msgstr "Thông tin xác thực và bộ biến mà lần chạy đã dùng: ID, tên và loại"
+
+#: ops/targets.py
+msgid "Enter a list"
+msgstr "Nhập một danh sách"
+
+#: ops/targets.py
+msgid "Invalid group"
+msgstr "Nhóm không hợp lệ"
+
+#: ops/targets.py
+msgid "Use letters, digits and underscores, starting with a letter or underscore (at most 64)"
+msgstr "Dùng chữ cái, chữ số và dấu gạch dưới, bắt đầu bằng chữ cái hoặc dấu gạch dưới (tối đa 64)"
+
+#: ops/targets.py
+msgid "Unknown selector keys: {keys}"
+msgstr "Khóa bộ chọn không xác định: {keys}"
+
+#: ops/targets.py
+msgid "Invalid targets"
+msgstr "Mục tiêu không hợp lệ"
+
+#: ops/targets.py
+msgid "Unknown keys: {keys}"
+msgstr "Khóa không xác định: {keys}"
+
+#: ops/targets.py
+msgid "Add at most {count} groups"
+msgstr "Thêm tối đa {count} nhóm"
+
+#: ops/targets.py
+msgid "The asset is inactive"
+msgstr "Tài sản đang bị vô hiệu hóa"
+
+#: ops/targets.py
+msgid "Invalid id: {id}"
+msgstr "ID không hợp lệ: {id}"
+
+#: ops/targets.py
+msgid "{name} is a group of Ansible"
+msgstr "{name} là nhóm có sẵn của Ansible"
+
+#: ops/targets.py
+msgid "Reference at most {count} assets, nodes, labels and platforms"
+msgstr "Tham chiếu tối đa {count} tài sản, nút, thẻ và nền tảng"
+
+#: ops/targets.py
+msgid "{name} is used twice"
+msgstr "{name} bị dùng hai lần"
+
+#: ops/targets.py
+msgid "{kind} not found: {ids}"
+msgstr "Không tìm thấy {kind}: {ids}"
+
+#: ops/serializers/inventory.py
+msgid "{assets, nodes, groups: [{name, assets, nodes, selector: {nodes, labels, platforms}, vars}], vars}; assets and nodes at the top are ungrouped hosts"
+msgstr "{assets, nodes, groups: [{name, assets, nodes, selector: {nodes, labels, platforms}, vars}], vars}; assets và nodes ở cấp trên cùng là các máy chủ không thuộc nhóm"
+
+#: ops/serializers/inventory.py
+msgid "Definition"
+msgstr "Định nghĩa"
+
+#: ops/serializers/inventory.py
+msgid "Counts of the definition"
+msgstr "Số lượng các mục trong định nghĩa"
+
+#: ops/serializers/inventory.py
+msgid "References"
+msgstr "Tham chiếu"
+
+#: ops/serializers/inventory.py
+msgid "Names of the assets, nodes, tags and platforms the definition references, by id (detail only)"
+msgstr "Tên của tài sản, nút, thẻ và nền tảng mà định nghĩa tham chiếu, theo ID (chỉ ở chi tiết)"
+
+#: ops/serializers/inventory.py
+msgid "Inline targets"
+msgstr "Mục tiêu nội tuyến"
+
+#: ops/serializers/inventory.py
+msgid "Inventory"
+msgstr "Danh mục mục tiêu"
+
+#: ops/serializers/inventory.py
+msgid "Inventory revision"
+msgstr "Phiên bản danh mục mục tiêu"
+
+#: ops/serializers/inventory.py
+msgid "`draft`, `latest` (the default) or a version number"
+msgstr "`draft`, `latest` (mặc định) hoặc số phiên bản"
+
+#: ops/serializers/inventory.py
+msgid "The inventory is not in this workspace"
+msgstr "Danh mục mục tiêu không thuộc không gian làm việc này"
+
+#: ops/models/job.py
+msgid "Target groups"
+msgstr "Nhóm mục tiêu"
+
+#: ops/models/job.py
+msgid "Target vars"
+msgstr "Biến mục tiêu"
+
+#: ops/models/job.py
+msgid "The inventory of the job no longer exists"
+msgstr "Danh mục mục tiêu của tác vụ không còn tồn tại"
+
+#: ops/models/job.py
+msgid "Target groups give {name} different values; an ad hoc command needs one value for every host. Use a playbook, or a parameter"
+msgstr "Các nhóm mục tiêu đặt giá trị khác nhau cho {name}; lệnh ad hoc cần một giá trị cho mọi máy chủ. Hãy dùng playbook hoặc tham số"
+
+#: ops/serializers/job.py
+msgid "An inventory of the workspace; templates with one have no inline targets"
+msgstr "Một danh mục mục tiêu của không gian làm việc; mẫu dùng danh mục thì không có mục tiêu nội tuyến"
+
+#: ops/serializers/job.py
+msgid "Inline targets: {assets, nodes, groups, vars} (see inventories); assets and nodes are the same as the assets and nodes fields"
+msgstr "Mục tiêu nội tuyến: {assets, nodes, groups, vars} (giống danh mục mục tiêu); assets và nodes chính là các trường assets và nodes"
+
+#: ops/serializers/job.py
+msgid "Target references"
+msgstr "Tham chiếu mục tiêu"
+
+#: ops/serializers/job.py
+msgid "Names of the assets, nodes, tags and platforms the inline targets reference (detail only)"
+msgstr "Tên của tài sản, nút, thẻ và nền tảng mà mục tiêu nội tuyến tham chiếu (chỉ ở chi tiết)"
+
+#: ops/serializers/job.py
+msgid "Quick commands and file transfers run on assets and nodes, without inventories, groups or vars"
+msgstr "Lệnh nhanh và truyền tệp chạy trên tài sản và nút, không dùng danh mục mục tiêu, nhóm hay biến"
+
+#: ops/serializers/job.py
+msgid "Use an inventory or inline targets, not both; clear the assets, nodes, groups and vars first"
+msgstr "Chỉ dùng danh mục mục tiêu hoặc mục tiêu nội tuyến; hãy xóa tài sản, nút, nhóm và biến trước"
+
+#: ops/serializers/job.py
+msgid "Choose an inventory first"
+msgstr "Hãy chọn danh mục mục tiêu trước"
+
+#: ops/credentials.py
+msgid "The extra var {name} of credential {credential} is also a parameter, a variable set variable or a target variable; rename one of them"
+msgstr "Extra var {name} của thông tin xác thực {credential} trùng tên với một tham số, biến của bộ biến hoặc biến mục tiêu; hãy đổi tên một trong số đó"
+
+#: ops/run_options.py
+msgid "Only run on the job hosts whose name or address matches, or on target groups (@web); * and ? are wildcards"
+msgstr "Chỉ chạy trên các máy chủ của tác vụ có tên hoặc địa chỉ khớp, hoặc trên nhóm mục tiêu (@web); * và ? là ký tự đại diện"
+
+#: ops/const.py
+msgid "Built-in files"
+msgstr "Tệp tích hợp"
+
+#: ops/const.py
+msgid "Git repository"
+msgstr "Kho Git"
+
+#: ops/const.py
+msgid "Branch"
+msgstr "Nhánh"
+
+#: ops/const.py
+msgid "Commit"
+msgstr "Commit"
+
+#: ops/const.py
+msgid "Never synced"
+msgstr "Chưa từng đồng bộ"
+
+#: ops/const.py
+msgid "Syncing"
+msgstr "Đang đồng bộ"
+
+#: ops/const.py
+msgid "Sync failed"
+msgstr "Đồng bộ thất bại"
+
+#: ops/models/project.py
+msgid "Source type"
+msgstr "Loại nguồn"
+
+#: ops/models/project.py
+msgid "Git URL"
+msgstr "URL Git"
+
+#: ops/models/project.py
+msgid "Git ref type"
+msgstr "Loại tham chiếu Git"
+
+#: ops/models/project.py
+msgid "Git ref"
+msgstr "Tham chiếu Git"
+
+#: ops/models/project.py
+msgid "Git credential"
+msgstr "Thông tin xác thực Git"
+
+#: ops/models/project.py
+msgid "Sync before run"
+msgstr "Đồng bộ trước khi chạy"
+
+#: ops/models/project.py
+msgid "Git commit"
+msgstr "Commit Git"
+
+#: ops/models/project.py
+msgid "Last synced at"
+msgstr "Lần đồng bộ cuối"
+
+#: ops/models/project.py
+msgid "Git host key"
+msgstr "Khóa máy chủ Git"
+
+#: ops/api/project.py
+msgid "Only Git projects can be synced"
+msgstr "Chỉ có thể đồng bộ dự án Git"
+
+#: ops/api/project.py
+msgid "The credential is not in this workspace"
+msgstr "Thông tin xác thực không thuộc không gian làm việc này"
+
+#: ops/api/project.py
+msgid "The files of a Git project come from its repository; change them there and sync"
+msgstr "Tệp của dự án Git lấy từ kho của nó; hãy sửa trong kho rồi đồng bộ"
+
+#: ops/api/revision.py
+msgid "Git projects are published by syncing, not by hand"
+msgstr "Dự án Git được phát hành bằng đồng bộ, không phát hành thủ công"
+
+#: ops/git_sync.py
+msgid "Use an https://, ssh:// or user@host:path URL"
+msgstr "Hãy dùng URL dạng https://, ssh:// hoặc user@host:path"
+
+#: ops/git_sync.py
+msgid "Enter the URL of the repository"
+msgstr "Nhập URL của kho"
+
+#: ops/git_sync.py
+msgid "Put user names and passwords in a Git credential, not in the URL"
+msgstr "Hãy đặt tên người dùng và mật khẩu trong thông tin xác thực Git, không đặt trong URL"
+
+#: ops/git_sync.py
+msgid "Enter the full 40-character commit SHA"
+msgstr "Nhập đầy đủ SHA commit 40 ký tự"
+
+#: ops/git_sync.py
+msgid "Choose a branch, tag or commit"
+msgstr "Chọn nhánh, thẻ hoặc commit"
+
+#: ops/git_sync.py
+msgid "Enter a branch or tag"
+msgstr "Nhập nhánh hoặc thẻ"
+
+#: ops/git_sync.py
+msgid "Invalid branch or tag name"
+msgstr "Tên nhánh hoặc thẻ không hợp lệ"
+
+#: ops/git_sync.py
+msgid "The host {host} is not one of the allowed Git hosts"
+msgstr "Máy chủ {host} không nằm trong các máy chủ Git được phép"
+
+#: ops/git_sync.py
+msgid "Cannot resolve the host {host}"
+msgstr "Không thể phân giải máy chủ {host}"
+
+#: ops/git_sync.py
+msgid "The host {host} resolves to a local address; add it to OPS_GIT_ALLOWED_HOSTS to allow it"
+msgstr "Máy chủ {host} phân giải tới địa chỉ cục bộ; thêm nó vào OPS_GIT_ALLOWED_HOSTS để cho phép"
+
+#: ops/git_sync.py
+msgid "Git timed out after {seconds} seconds"
+msgstr "Git hết thời gian chờ sau {seconds} giây"
+
+#: ops/git_sync.py
+msgid "Cannot run git: {error}"
+msgstr "Không thể chạy git: {error}"
+
+#: ops/git_sync.py
+msgid "Git exited with status {code}"
+msgstr "Git thoát với mã {code}"
+
+#: ops/git_sync.py
+msgid "The SSH host key of the server changed. Check the server; if the change is expected, reset the host key of the project and sync again"
+msgstr "Khóa máy chủ SSH của máy chủ đã thay đổi. Hãy kiểm tra máy chủ; nếu thay đổi là dự kiến, đặt lại khóa máy chủ của dự án rồi đồng bộ lại"
+
+#: ops/git_sync.py
+msgid "Commit {commit} is not in the repository"
+msgstr "Commit {commit} không có trong kho"
+
+#: ops/git_sync.py
+msgid "Invalid file path in the repository: {path}"
+msgstr "Đường dẫn tệp không hợp lệ trong kho: {path}"
+
+#: ops/git_sync.py
+msgid "Projects with symbolic links cannot be synced: {path}"
+msgstr "Không thể đồng bộ dự án có liên kết tượng trưng: {path}"
+
+#: ops/git_sync.py
+msgid "The repository has more than {count} files"
+msgstr "Kho có hơn {count} tệp"
+
+#: ops/git_sync.py
+msgid "The repository is larger than {size} MB"
+msgstr "Kho lớn hơn {size} MB"
+
+#: ops/git_sync.py
+msgid "Another sync of this project is still running"
+msgstr "Một lần đồng bộ khác của dự án này vẫn đang chạy"
+
+#: ops/git_sync.py
+msgid "The sync failed: {error}"
+msgstr "Đồng bộ thất bại: {error}"
+
+#: ops/git_sync.py
+msgid "The credential of a Git project must be a Git credential"
+msgstr "Thông tin xác thực của dự án Git phải thuộc loại Git"
+
+#: ops/git_sync.py
+msgid "Fetching {ref} from {url}"
+msgstr "Đang lấy {ref} từ {url}"
+
+#: ops/git_sync.py
+msgid "Recorded the SSH host key: {keys}"
+msgstr "Đã ghi lại khóa máy chủ SSH: {keys}"
+
+#: ops/git_sync.py
+msgid "Commit {commit}"
+msgstr "Commit {commit}"
+
+#: ops/git_sync.py
+msgid "Submodules are not synced: {paths}"
+msgstr "Không đồng bộ submodule: {paths}"
+
+#: ops/git_sync.py
+msgid "The repository has no playbook entry at its top level"
+msgstr "Kho không có tệp playbook đầu vào ở cấp cao nhất"
+
+#: ops/git_sync.py
+msgid "Line {line} of {file} contains the dangerous keyword '{keyword}'"
+msgstr "Dòng {line} của {file} chứa từ khóa nguy hiểm '{keyword}'"
+
+#: ops/git_sync.py
+msgid "Published revision {version}"
+msgstr "Đã phát hành phiên bản {version}"
+
+#: ops/git_sync.py
+msgid "No new commit; revision {version} is current"
+msgstr "Không có commit mới; phiên bản hiện tại là {version}"
+
+#: ops/git_sync.py
+msgid "Syncing Git project {name} before the run"
+msgstr "Đang đồng bộ dự án Git {name} trước khi chạy"
+
+#: ops/git_sync.py
+msgid "Syncing the Git project failed: {error}"
+msgstr "Đồng bộ dự án Git thất bại: {error}"
+
+#: ops/git_sync.py
+msgid "The run uses revision {version} ({commit})"
+msgstr "Lần chạy này dùng phiên bản {version} ({commit})"
+
+#: ops/serializers/job.py
+msgid "The Git project has not been synced yet"
+msgstr "Dự án Git chưa được đồng bộ"
+
+#: ops/serializers/project.py
+msgid "Built-in files or a Git repository; chosen at creation"
+msgstr "Tệp tích hợp hoặc kho Git; chọn khi tạo"
+
+#: ops/serializers/project.py
+msgid "Host key fingerprints"
+msgstr "Dấu vân tay khóa máy chủ"
+
+#: ops/serializers/project.py
+msgid "SSH host keys recorded by the first sync"
+msgstr "Khóa máy chủ SSH được ghi lại ở lần đồng bộ đầu tiên"
+
+#: ops/serializers/project.py
+msgid "The source of a project cannot change"
+msgstr "Không thể thay đổi nguồn của dự án"
+
+#: ops/serializers/project.py
+msgid "Only Git projects have this field"
+msgstr "Chỉ dự án Git có trường này"
+
+#: ops/serializers/project.py
+msgid "Git projects take their files from the repository"
+msgstr "Dự án Git lấy tệp từ kho"
+
+#: ops/serializers/project.py
+msgid "https://, ssh:// or user@host:path; credentials go in git_credential"
+msgstr "https://, ssh:// hoặc user@host:path; thông tin xác thực đặt trong git_credential"
+
+#: ops/serializers/project.py
+msgid "A branch or tag name, or a full commit SHA"
+msgstr "Tên nhánh hoặc thẻ, hoặc SHA commit đầy đủ"
+
+#: ops/serializers/project.py
+msgid "Sync before runs of job templates that use the latest revision"
+msgstr "Đồng bộ trước khi chạy các mẫu công việc dùng phiên bản mới nhất"
+
+#: ops/serializers/project.py
+msgid "The commit of the last successful sync"
+msgstr "Commit của lần đồng bộ thành công gần nhất"
+
+#: ops/serializers/project.py
+msgid "Branches"
+msgstr "Các nhánh"
+
+#: ops/serializers/project.py
+msgid "Truncated"
+msgstr "Bị cắt bớt"
+
+#: ops/serializers/revision.py
+msgid "The commit of a Git project revision"
+msgstr "Commit của một phiên bản dự án Git"
+
+#: ops/tasks.py
+msgid "Sync Git project"
+msgstr "Đồng bộ dự án Git"
+
+#: ops/tasks.py
+msgid "Fetch the files of a Git project and publish a new commit as a revision"
+msgstr "Lấy tệp của dự án Git và phát hành commit mới thành phiên bản"
+
+#: ops/library.py
+msgid "Untitled"
+msgstr "Chưa đặt tên"
+
+#: ops/library.py
+msgid "This kind of resource cannot be published to the market"
+msgstr "Không thể xuất bản loại tài nguyên này lên chợ mẫu"
+
+#: ops/library.py
+msgid "Only command and playbook job templates can be published"
+msgstr "Chỉ có thể xuất bản mẫu tác vụ lệnh và playbook"
+
+#: ops/library.py
+msgid "Switch to an organization to copy a job template"
+msgstr "Hãy chuyển sang một tổ chức để sao chép mẫu tác vụ"
+
+#: ops/library.py
+msgid "No such file"
+msgstr "Tệp không tồn tại"
+
+#: ops/library.py
+msgid "You cannot read the {resource} of this job"
+msgstr "Bạn không thể xem {resource} của tác vụ này"
+
+#: ops/library.py
+msgid "The job has no playbook project"
+msgstr "Tác vụ không có dự án playbook"
+
+#: ops/api/library.py
+msgid "You do not have permission to create this kind of resource"
+msgstr "Bạn không có quyền tạo loại tài nguyên này"
+
+#: ops/serializers/library.py
+msgid "The published revision to publish. Defaults to the latest one."
+msgstr "Phiên bản đã phát hành cần xuất bản. Mặc định là phiên bản mới nhất."
+
+#: ops/serializers/library.py
+msgid "Dependencies"
+msgstr "Phụ thuộc"
+
+#: ops/serializers/library.py
+msgid "Scripts and projects created for a job template"
+msgstr "Các script và dự án được tạo cho mẫu tác vụ"
+
+#: ops/serializers/library.py
+msgid "The published snapshot: module and args (scripts); files (projects); the template fields, the bundled script or project and what the template used (job templates). Parameters are in parameters."
+msgstr "Bản chụp đã xuất bản: module và tham số (script); tệp (dự án); các trường của mẫu, script hoặc dự án đi kèm và những gì mẫu đã dùng (mẫu tác vụ). Tham số nằm trong parameters."
+
+#: ops/serializers/library.py
+msgid "The revision of the source the item was published from"
+msgstr "Phiên bản của tài nguyên nguồn được dùng để xuất bản"
+
+#: ops/models/library.py
+msgid "Source revision"
+msgstr "Phiên bản nguồn"
+
+#: ops/models/job.py ops/serializers/job.py
+msgid "Inventory credentials"
+msgstr "Thông tin xác thực của danh sách đích"
+
+#: ops/credentials.py
+msgid "Select credentials from the chosen inventory revision"
+msgstr "Chọn thông tin xác thực từ phiên bản danh sách đích đã chọn"
+
+#: ops/targets.py
+#, python-brace-format
+msgid "Required assets unavailable. Execution blocked. {assets}"
+msgstr "Đã chặn thực thi vì các tài sản bắt buộc không khả dụng. {assets}"
+
+#: ops/models/job.py
+msgid "Parameter sources"
+msgstr "Nguồn tham số"
+
+#: ops/serializers/variable.py
+msgid "Leave empty to use the bound variable"
+msgstr "Để trống để dùng biến đã liên kết"
+
+#: ops/job_inputs.py
+msgid "Invalid input type"
+msgstr "Loại đầu vào không hợp lệ"
+
+#: ops/job_inputs.py
+msgid "Invalid input mapping"
+msgstr "Ánh xạ đầu vào không hợp lệ"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: invalid input mapping"
+msgstr "Ánh xạ không hợp lệ cho {name}"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: select a bound credential of the requested type"
+msgstr "Chọn thông tin xác thực đã liên kết đúng loại cho {name}"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: select an available variable"
+msgstr "Chọn biến khả dụng cho {name}"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: enter a non-secret value"
+msgstr "Nhập giá trị không nhạy cảm cho {name}"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: scheduled jobs cannot prompt at run time"
+msgstr "Cấu hình {name} trước khi chạy tác vụ theo lịch"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "Unknown parameters: {names}"
+msgstr "Tham số không xác định {names}"
+
+#: ops/parameters.py
+#, python-brace-format
+msgid "{name} is bound by the job"
+msgstr "Công việc đã liên kết {name}"
+
+#: ops/ansible/target_environment.py
+msgid "This module does not support target environment variables"
+msgstr "Mô-đun không hỗ trợ biến môi trường máy đích"
+
+#: ops/ansible/target_environment.py
+msgid "Cannot apply the environment to this playbook import"
+msgstr "Không thể áp dụng môi trường cho playbook được nhập"
+
+#: ops/ansible/target_environment.py
+msgid "Expected a list of plays"
+msgstr "Cần một danh sách play"
+
+#: ops/models/credential.py
+msgid "Username and password"
+msgstr "Tên người dùng và mật khẩu"
 
 #: assets/api/asset/asset.py:71 perms/filters.py:27
 msgid "Platform name"
@@ -24288,7 +26074,7 @@ msgstr "Ngoài thời hạn"
 msgid "Include inherited grants"
 msgstr "Gồm quyền kế thừa"
 
-#: perms/filters.py:211
+#: ops/serializers/workspace_asset.py perms/filters.py:211
 msgid "Effective"
 msgstr "Đang áp dụng"
 

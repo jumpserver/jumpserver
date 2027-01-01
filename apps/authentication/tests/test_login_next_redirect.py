@@ -15,6 +15,7 @@ from authentication.decorators import (
 )
 from authentication.mixins import AuthMixin
 from common.sdk.im.wecom import wecom_tool
+from jumpserver.views.index import IndexView
 from users.models import User
 from users.utils import redirect_user_first_login_or_index
 
@@ -31,6 +32,13 @@ def _attach_session(request: HttpRequest, data: dict[str, Any] | None = None) ->
 class RedirectNextCleanupUnitTests(SimpleTestCase):
     def setUp(self) -> None:
         self.factory = RequestFactory()
+
+    def test_index_keeps_first_login_setup_and_lands_in_luna(self) -> None:
+        request = self.factory.get('/')
+        request.user = User(is_first_login=True)
+        self.assertEqual(IndexView().get(request).url, '/ui/#/profile/improvement')
+        request.user.is_first_login = False
+        self.assertEqual(IndexView().get(request).url, '/luna/')
 
     def test_redirect_user_first_login_or_index_consumes_session_next(self) -> None:
         request = self.factory.get('/core/auth/login/guard/')

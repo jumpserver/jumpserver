@@ -1,3 +1,5 @@
+import uuid
+from collections.abc import Iterable
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -205,9 +207,25 @@ class PermAssetAccountsBatchUtil:
     def get_permitted_account_usernames(
         self, assets, action_required, protocols_required=None, query=None,
     ):
+        usernames_map = self.get_permitted_account_usernames_map(
+            assets, action_required, protocols_required=protocols_required, query=query,
+        )
+        usernames = []
+        for asset_usernames in usernames_map.values():
+            usernames.extend(asset_usernames)
+        return usernames
+
+    def get_permitted_account_usernames_map(
+        self,
+        assets: Iterable[Asset],
+        action_required: int,
+        protocols_required: Iterable[str] | None = None,
+        query: str | None = None,
+    ) -> dict[uuid.UUID | str, list[str]]:
+        """Permitted account usernames of each asset, keyed by asset id."""
         asset_ids = [asset.id for asset in assets]
         if not asset_ids:
-            return []
+            return {}
 
         asset_permission_ids = self.get_asset_permission_ids(asset_ids)
         candidate_permission_ids = {
@@ -216,7 +234,7 @@ class PermAssetAccountsBatchUtil:
             for permission_id in permission_ids
         }
         if not candidate_permission_ids:
-            return []
+            return {}
 
         permissions = list(
             AssetPermissionUtil().get_permissions_for_user_by_ids(
@@ -228,7 +246,7 @@ class PermAssetAccountsBatchUtil:
             permission.id: permission for permission in permissions
         }
         if not permissions_by_id:
-            return []
+            return {}
 
         available_permission_ids = set(permissions_by_id)
         asset_permission_ids = {
@@ -240,7 +258,7 @@ class PermAssetAccountsBatchUtil:
             if asset_permission_ids.get(asset_id)
         ]
         if not asset_ids:
-            return []
+            return {}
 
         context = PermAssetAccountsBatchContext(
             permissions_by_id=permissions_by_id,
@@ -252,14 +270,14 @@ class PermAssetAccountsBatchUtil:
             action_required=action_required,
         )
 
-        usernames = []
-        for asset_id in asset_ids:
-            usernames.extend(self.get_asset_permitted_usernames(
+        return {
+            asset_id: self.get_asset_permitted_usernames(
                 asset_id,
                 asset_permission_ids[asset_id],
                 context,
-            ))
-        return usernames
+            )
+            for asset_id in asset_ids
+        }
 
 
 class PermAssetDetailUtil:

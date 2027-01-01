@@ -2,7 +2,7 @@ import stat
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from typing import IO
+from typing import IO, Any
 from unittest.mock import patch
 from urllib.parse import urlencode
 
@@ -12,23 +12,23 @@ from drf_spectacular.generators import SchemaGenerator
 from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
 
-from ops.api.playbook import PlaybookFileViewSet, PlaybookViewSet
-from ops.models import Playbook
-from ops.serializers.playbook import PlaybookFileUpdateSerializer
+from ops.api.project import ProjectFileViewSet, ProjectViewSet
+from ops.models import Project
+from ops.serializers.project import ProjectFileUpdateSerializer
 from rbac.permissions import RBACPermission
 
 
-FILE_ACTIONS = {'get': 'retrieve', 'post': 'create', 'patch': 'partial_update', 'delete': 'destroy'}
+FILE_ACTIONS: dict[str, Any] = {'get': 'retrieve', 'post': 'create', 'patch': 'partial_update', 'delete': 'destroy'}
 
 
 class PlaybookSchemaTests(SimpleTestCase):
     def setUp(self):
         patterns = [
-            path('api/v1/ops/playbooks/', PlaybookViewSet.as_view({'get': 'list', 'post': 'create'})),
-            path('api/v1/ops/playbook/<uuid:pk>/file/', PlaybookFileViewSet.as_view(FILE_ACTIONS.copy())),
+            path('api/v1/ops/projects/', ProjectViewSet.as_view({'get': 'list', 'post': 'create'})),
+            path('api/v1/ops/project/<uuid:pk>/file/', ProjectFileViewSet.as_view(FILE_ACTIONS.copy())),
         ]
         self.schema = SchemaGenerator(patterns=patterns).get_schema(public=True)
-        self.files = self.schema['paths']['/api/v1/ops/playbook/{id}/file/']
+        self.files = self.schema['paths']['/api/v1/ops/project/{id}/file/']
 
     def resolve(self, schema):
         return self.schema['components']['schemas'][schema['$ref'].rsplit('/', 1)[-1]]
@@ -41,19 +41,19 @@ class PlaybookSchemaTests(SimpleTestCase):
         self.assertEqual(set(self.request_fields('post')), {'key', 'name', 'is_directory', 'content'})
         self.assertEqual(set(self.request_fields('patch')), {'key', 'new_name', 'is_directory', 'content'})
         self.assertEqual(self.request_fields('post')['content']['type'], 'string')
-        self.assertEqual(self.files['patch']['operationId'], 'ops_playbook_file_partial_update')
+        self.assertEqual(self.files['patch']['operationId'], 'ops_project_file_partial_update')
 
     def test_actions_preserve_route_operation_ids_and_permissions(self):
-        callback = resolve('/api/v1/ops/playbook/00000000-0000-0000-0000-000000000001/file/').func
-        self.assertIs(callback.cls, PlaybookFileViewSet)
+        callback = resolve('/api/v1/ops/project/00000000-0000-0000-0000-000000000001/file/').func
+        self.assertIs(callback.cls, ProjectFileViewSet)
         for method, action in FILE_ACTIONS.items():
             self.assertEqual(callback.actions[method], action)
-            self.assertEqual(self.files[method]['operationId'], f'ops_playbook_file_{action}')
-            view = PlaybookFileViewSet()
+            self.assertEqual(self.files[method]['operationId'], f'ops_project_file_{action}')
+            view = ProjectFileViewSet()
             view.action = action
             request = SimpleNamespace(method=method.upper())
             permission = RBACPermission().get_require_perms(request, view)
-            expected = 'ops.view_playbook' if method == 'get' else 'ops.change_playbook'
+            expected = 'ops.view_project' if method == 'get' else 'ops.change_project'
             self.assertEqual(permission, expected)
 
     def test_file_requests_and_responses_have_separate_schemas(self) -> None:
@@ -75,7 +75,7 @@ class PlaybookSchemaTests(SimpleTestCase):
         examples = patch['requestBody']['content']['application/json']['examples']
         self.assertEqual(len(examples), 2)
         for example in examples.values():
-            serializer = PlaybookFileUpdateSerializer(data=example['value'])
+            serializer = ProjectFileUpdateSerializer(data=example['value'])
             self.assertTrue(serializer.is_valid(), serializer.errors)
         error = patch['responses']['400']['content']['application/json']['schema']
         self.assertEqual(error['additionalProperties'], {'type': 'array', 'items': {'type': 'string'}})
@@ -86,7 +86,7 @@ class PlaybookSchemaTests(SimpleTestCase):
         delete = {p['name']: p for p in self.files['delete']['parameters']}
         self.assertTrue(delete['key']['required'])
         self.assertNotIn('expand', delete)
-        playbooks = self.schema['paths']['/api/v1/ops/playbooks/']
+        playbooks = self.schema['paths']['/api/v1/ops/projects/']
         list_parameters = {p['name']: p for p in playbooks['get']['parameters']}
         self.assertEqual(list_parameters['only_mine']['schema']['type'], 'boolean')
         create_parameters = {p['name']: p for p in playbooks['post']['parameters']}
@@ -98,11 +98,11 @@ class PlaybookFileInputTests(SimpleTestCase):
     def setUp(self) -> None:
         data_dir = self.enterContext(TemporaryDirectory())
         self.enterContext(self.settings(DATA_DIR=data_dir))
-        self.playbook = Playbook(name='example')
+        self.playbook = Project(name='example')
         self.directory = Path(self.playbook.work_dir)
         self.directory.mkdir(parents=True)
         self.factory = APIRequestFactory()
-        self.api = PlaybookFileViewSet.as_view(
+        self.api = ProjectFileViewSet.as_view(
             FILE_ACTIONS.copy(),
             authentication_classes=[], permission_classes=[], throttle_classes=[],
         )
@@ -112,7 +112,7 @@ class PlaybookFileInputTests(SimpleTestCase):
             request = getattr(self.factory, method)('/?' + urlencode(data))
         else:
             request = getattr(self.factory, method)('/', data, format='json')
-        with patch('ops.api.playbook.get_object_or_404', return_value=self.playbook):
+        with patch('ops.api.project.get_object_or_404', return_value=self.playbook):
             return self.api(request, pk=self.playbook.pk)
 
     def test_create_and_edit_preserve_yaml_whitespace_and_response(self):
@@ -288,7 +288,7 @@ class PlaybookFileInputTests(SimpleTestCase):
             Path(path).write_text('first')
             return open(path, mode)
 
-        with patch('ops.api.playbook.open', create=True, side_effect=create_first):
+        with patch('ops.api.project.open', create=True, side_effect=create_first):
             response = self.call('post', {'name': 'tasks.yml', 'content': 'second'})
         self.assertEqual(response.status_code, 400)
         self.assertEqual((self.directory / 'tasks.yml').read_text(), 'first')

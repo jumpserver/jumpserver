@@ -1,10 +1,13 @@
+from datetime import UTC, datetime
 from threading import Event
 from unittest.mock import Mock, patch
+from zoneinfo import ZoneInfo
 
 from celery import Celery
 from django.conf import settings
 from django.test import SimpleTestCase
 from django.utils.translation import get_language, override
+from django_celery_beat.models import CrontabSchedule, PeriodicTask
 
 from common.beat import BeatLease, BeatLeaseLost, leased_database_scheduler
 from ops.celery.beat_leader import EmbeddedBeat, run_scheduler
@@ -33,6 +36,21 @@ class EmbeddedBeatTests(SimpleTestCase):
                 scheduler.apply_async(Mock(), advance=False)
             scheduler.sync()
             sync.assert_not_called()
+
+    def test_job_cron_uses_plan_time_even_when_celery_uses_server_time(self) -> None:
+        app = Celery('scheduled-job', set_as_current=False)
+        self.addCleanup(app.close)
+        app.conf.update(enable_utc=False, timezone='Asia/Shanghai')
+        task = PeriodicTask(
+            name='daily', task='ops.tasks.run_ops_job', last_run_at=datetime(2027, 1, 1, tzinfo=UTC),
+            crontab=CrontabSchedule(id=1, minute='17', hour='3', timezone=ZoneInfo('UTC')),
+        )
+        entry = leased_database_scheduler(self.lease).Entry(task, app=app)
+        with patch('celery.schedules.timezone.to_local_fallback', side_effect=AssertionError):
+            for minute in (16, 17):
+                now = datetime(2027, 1, 1, 3, minute, tzinfo=UTC)
+                with patch.object(entry.schedule, 'now', return_value=now):
+                    self.assertEqual(entry.is_due().is_due, minute == 17)
 
     def test_scheduler_publishes_as_root_and_closes_before_thread_reuse(self) -> None:
         wake = Event()

@@ -9,7 +9,7 @@ from rest_framework.routers import SimpleRouter
 from rest_framework.test import APIRequestFactory
 
 from jumpserver.views.schema import CustomAutoSchema
-from ops.api.job import JobExecutionViewSet, JobViewSet
+from ops.api.job import JobExecutionViewSet, JobTemplateViewSet
 
 
 class JobExecutionSchemaTests(SimpleTestCase):
@@ -21,13 +21,14 @@ class JobExecutionSchemaTests(SimpleTestCase):
         patterns = [
             path('api/v1/ops/', include(router.urls)),
             path(
-                'api/v1/ops/jobs/<uuid:pk>/executions/',
-                JobViewSet.as_view({'get': 'list'}),
+                'api/v1/ops/job-templates/<uuid:pk>/executions/',
+                JobTemplateViewSet.as_view({'get': 'list'}),
             ),
         ]
         headers = {'HTTP_X_JMS_AI_SCHEMA': '1'} if ai else {}
         request = Request(APIRequestFactory().get('/api/docs/', **headers))
-        with patch.object(JobExecutionViewSet, 'schema', schema):
+        # Generate the public schema independently of the previous request's organization.
+        with patch('orgs.utils.get_current_org_id', return_value=None), patch.object(JobExecutionViewSet, 'schema', schema):
             return SchemaGenerator(patterns=patterns).get_schema(request=request, public=True)
 
     def test_only_read_only_history_is_discoverable(self):
@@ -72,7 +73,7 @@ class JobExecutionSchemaTests(SimpleTestCase):
         for route in (
             '/api/v1/ops/task-executions/',
             '/api/v1/accounts/change-secret-executions/',
-            '/api/v1/ops/jobs/{id}/executions/',
+            '/api/v1/ops/job-templates/{id}/executions/',
         ):
             with self.subTest(route=route):
                 schema.path = route

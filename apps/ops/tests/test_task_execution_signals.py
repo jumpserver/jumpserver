@@ -115,7 +115,7 @@ class TaskExecutionSignalTests(TestCase):
         execution.name = 'ops.tasks.run_ops_job'
         execution.args = [str(uuid4())]
         creator_id = uuid4()
-        with patch('ops.models.Job.objects.filter') as jobs:
+        with patch('ops.models.JobTemplate.objects.filter') as jobs:
             jobs.return_value.values_list.return_value.first.return_value = creator_id
             with self.assertNumQueries(1):
                 execution.set_creator_if_need()

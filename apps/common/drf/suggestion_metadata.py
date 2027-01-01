@@ -116,8 +116,8 @@ def add_suggestions(
         sources.update(username=USERNAME, address=ADDRESS, accounts=ACCOUNT_USERNAME)
         if not isinstance(view, SuggestionListMixin):
             sources['name'] = source('perms/asset-permissions')
-    if label == 'ops.Job' and not isinstance(view, SuggestionListMixin):
-        sources['name'] = source('ops/jobs')
+    if label == 'ops.JobTemplate' and not isinstance(view, SuggestionListMixin):
+        sources['name'] = source('ops/job-templates')
     if label == 'accounts.Account':
         sources['address'] = ADDRESS
         if not isinstance(view, SuggestionListMixin):

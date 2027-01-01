@@ -142,6 +142,7 @@ INSTALLED_APPS = [
     'assets.apps.AssetsConfig',
     'accounts.apps.AccountsConfig',
     'perms.apps.PermsConfig',
+    'workspaces.apps.WorkspacesConfig',
     'ops.apps.OpsConfig',
     'settings.apps.SettingsConfig',
     'terminal.apps.TerminalConfig',

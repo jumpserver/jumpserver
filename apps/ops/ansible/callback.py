@@ -5,12 +5,17 @@ import queue
 import threading
 import time
 from collections import defaultdict
+from typing import Any, TYPE_CHECKING
 from functools import reduce
 from uuid import UUID
 
 from django.conf import settings
 
+from .host_events import HostEventRecorder, collect_host_stats
 from .utils import get_ansible_task_log_path
+
+if TYPE_CHECKING:
+    from ops.parameters import SecretMasker
 
 
 class DefaultCallback:
@@ -47,6 +52,10 @@ class DefaultCallback:
         # terminal event for the current task. This makes slow or blocked
         # connections observable while ansible-runner is still waiting.
         self.running_hosts = {}
+        # Per-host task outcomes and timing, kept bounded, for per-host results.
+        self.host_events = HostEventRecorder()
+        # Per-host counts from playbook_on_stats: ok, changed, failures, dark, ...
+        self.host_stats = {}
 
     @property
     def host_results(self):
@@ -99,10 +108,15 @@ class DefaultCallback:
         host = json.dumps(str(host), ensure_ascii=False)[1:-1]
         return f'\033[0;{color}m{label}: [{host}] => {detail}\033[0m'
 
-    def event_handler(self, data, **kwargs):
+    def event_handler(self, data: dict, **kwargs: Any) -> None:
         event = data.get("event", None)
         if not event:
             return
+
+        stages = self.host_events.stages
+        if stages and event in ('playbook_on_play_start', 'playbook_on_stats'):
+            stages.boundary(data)
+            self.summary.update(stages.summary)
 
         pid = data.get("pid", None)
         if pid:
@@ -125,6 +139,7 @@ class DefaultCallback:
     def runner_on_ok(self, event_data, host=None, task=None, res=None):
         self._finish_host_task(host, task)
         res = res or {}
+        self.host_events.record(host, 'ok', event_data, res)
         detail = {
             "action": event_data.get("task_action", ""),
             "res": res,
@@ -135,6 +150,7 @@ class DefaultCallback:
 
     def runner_on_skipped(self, event_data, host=None, task=None, **kwargs):
         self._finish_host_task(host, task)
+        self.host_events.record(host, 'skipped', event_data, {})
         detail = {
             "action": event_data.get("task_action", ""),
             "res": {},
@@ -153,6 +169,7 @@ class DefaultCallback:
             "stderr": ";".join([res.get("stderr", ""), res.get("msg", "")]).strip(";"),
         }
         ignore_errors = event_data.get("ignore_errors", False)
+        self.host_events.record(host, 'ignored' if ignore_errors else 'failed', event_data, res)
         error_key = "ignored" if ignore_errors else "failures"
         self.result[error_key][host][task] = detail
 
@@ -172,6 +189,9 @@ class DefaultCallback:
             ignore_unreachable = self._task_path_ignores_unreachable(
                 event_data.get("task_path", "")
             )
+        self.host_events.record(
+            host, 'ignored' if ignore_unreachable else 'unreachable', event_data, res
+        )
         error_key = "ignored" if ignore_unreachable else "dark"
         self.result[error_key][host][task] = detail
 
@@ -225,6 +245,7 @@ class DefaultCallback:
     ):
         if not host:
             return
+        self.host_events.started(host, event_data)
         self.running_hosts[host] = {
             'task': task or '',
             'started_at': time.monotonic(),
@@ -270,6 +291,7 @@ class DefaultCallback:
     def playbook_on_stats(self, event_data, **kwargs):
         self.finished = True
         self.running_hosts.clear()
+        self.host_stats = collect_host_stats(event_data)
         error_func = (
             lambda err, task_detail: err
                                      + f"{task_detail[0]}: {task_detail[1]['stderr']};"
@@ -344,6 +366,7 @@ class TaskLogCallback(DefaultCallback):
     def __init__(self, task_id: str | UUID | None = None) -> None:
         super().__init__()
         self.task_id = task_id
+        self.masker: SecretMasker | None = None
         self._log_queue: queue.Queue[str] = queue.Queue(maxsize=self._LOG_QUEUE_SIZE)
         self._log_thread: threading.Thread | None = None
         self._last_pid: tuple[str, int] | None = None
@@ -361,7 +384,7 @@ class TaskLogCallback(DefaultCallback):
     def write_task_output(self, output: object) -> None:
         if not self.task_id or not output:
             return
-        line = str(output)
+        line = self.masker.text(str(output)) if self.masker else str(output)
         if not line.endswith(('\n', '\r')):
             line += '\n'
         if self._log_thread is None:

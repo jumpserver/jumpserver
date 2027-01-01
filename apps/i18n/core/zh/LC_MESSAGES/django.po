@@ -11902,15 +11902,9 @@ msgstr "版本控制地址"
 msgid "Variable name"
 msgstr "变量名"
 
-#: ops/models/variable.py:12 ops/serializers/variable.py:23
-msgid ""
-"The variable name used in the script will have a fixed prefix jms_ added to "
-"the input variable name. For example, if the input variable name is name, "
-"the resulting environment variable will be jms_name, and it can be "
-"referenced in the script using {{ jms_name }}"
-msgstr ""
-"在脚本使用的变量名称，固定前缀 jms_ + 输入的变量名，例如变量名name，则最终生"
-"成环境变量为 jms_name，在脚本中引用时使用 {{ jms_name }}"
+#: ops/models/variable.py:13
+msgid "Use {{ region }} or {{ jms_region }} in scripts and {{ jms_region }} in playbooks. Shell scripts can read target environment variables such as $HOME and $HTTP_PROXY."
+msgstr "脚本中可用 {{ region }} 或 {{ jms_region }}，Playbook 中用 {{ jms_region }}。Shell 脚本可直接读取目标主机的环境变量，例如 $HOME 和 $HTTP_PROXY。"
 
 #: ops/models/variable.py:16 ops/serializers/variable.py:32
 msgid "Default Value"
@@ -23579,6 +23573,330 @@ msgid "Expired"
 msgstr "已过期"
 
 #, python-format
+#: ops/const.py
+msgid "Personal"
+msgstr "个人"
+
+#: ops/const.py
+msgid "Team"
+msgstr "团队"
+
+#: ops/const.py
+msgid "Maintainer"
+msgstr "维护者"
+
+#: ops/const.py
+msgid "Viewer"
+msgstr "观察者"
+
+#: ops/const.py
+msgid "Run"
+msgstr "运行"
+
+#: ops/const.py
+msgid "Edit"
+msgstr "编辑"
+
+#: ops/const.py
+msgid "Stop"
+msgstr "停止"
+
+#: ops/const.py
+msgid "Manage"
+msgstr "管理"
+
+#: ops/models/workspace.py
+msgid "Settings"
+msgstr "设置"
+
+#: ops/models/workspace.py
+msgid "Workspace"
+msgstr "工作空间"
+
+#: ops/models/workspace.py
+msgid "A personal workspace must belong to a user"
+msgstr "个人空间必须属于某个用户"
+
+#: ops/models/workspace.py
+msgid "A personal workspace does not belong to an organization"
+msgstr "个人空间不属于任何组织"
+
+#: ops/models/workspace.py
+msgid "A team workspace cannot belong to a single user"
+msgstr "团队空间不能只属于单个用户"
+
+#: ops/models/workspace.py
+msgid "A team workspace must belong to an organization"
+msgstr "团队空间必须属于某个组织"
+
+#: ops/models/workspace.py
+msgid "Workspace member"
+msgstr "工作空间成员"
+
+#: ops/models/workspace.py
+msgid "Specify either a user or a user group"
+msgstr "请指定一个用户或一个用户组"
+
+#: ops/workspace.py
+msgid "You do not have the {action} permission in this workspace"
+msgstr "你在此工作空间中没有{action}权限"
+
+#: ops/workspace.py
+msgid "Workspace not found"
+msgstr "工作空间不存在"
+
+#: ops/serializers/workspace.py
+msgid "Organization not found"
+msgstr "组织不存在"
+
+#: ops/serializers/workspace.py
+msgid "Users are not members of the workspace organization: {users}"
+msgstr "以下用户不是工作空间所属组织的成员：{users}"
+
+#: ops/serializers/workspace.py
+msgid "My role"
+msgstr "我的角色"
+
+#: ops/serializers/workspace.py
+msgid "Members amount"
+msgstr "成员数量"
+
+#: ops/serializers/workspace.py
+msgid "Owners"
+msgstr "所有者"
+
+#: ops/serializers/workspace.py
+msgid "Initial owners of the team workspace. Defaults to the creator."
+msgstr "团队空间的初始所有者，默认为创建者。"
+
+#: ops/serializers/workspace.py
+msgid "A workspace with this name already exists"
+msgstr "同名的工作空间已存在"
+
+#: ops/serializers/workspace.py
+msgid "The user group does not belong to the workspace organization"
+msgstr "该用户组不属于工作空间所在的组织"
+
+#: ops/serializers/workspace.py
+msgid "Already a member of this workspace"
+msgstr "已经是该工作空间的成员"
+
+#: ops/api/workspace.py
+msgid "Select an organization before creating a team workspace"
+msgstr "请先选择组织，再创建团队空间"
+
+#: ops/api/workspace.py
+msgid "You do not have permission to create a team workspace"
+msgstr "你没有创建团队空间的权限"
+
+#: ops/api/workspace.py
+msgid "A personal workspace cannot be modified or deleted"
+msgstr "个人空间不能修改或删除"
+
+#: ops/api/workspace.py
+msgid "A team workspace must keep at least one owner"
+msgstr "团队空间至少要保留一位所有者"
+
+#: ops/const.py
+msgid "Execute (commands and playbooks)"
+msgstr "执行（命令和 Playbook）"
+
+#: ops/const.py
+msgid "Upload files"
+msgstr "上传文件"
+
+#: ops/const.py
+msgid "Added by administrator"
+msgstr "管理员添加"
+
+#: ops/const.py
+msgid "Approved request"
+msgstr "申请通过"
+
+#: ops/const.py
+msgid "Manual approval"
+msgstr "人工审批"
+
+#: ops/const.py
+msgid "Automatic approval"
+msgstr "自动审批"
+
+#: ops/models/workspace_asset.py
+msgid "Includes every asset under the node, including assets added later"
+msgstr "包含节点下的所有资产，包括之后新增的资产"
+
+#: ops/models/workspace_asset.py
+msgid "Approval type"
+msgstr "审批方式"
+
+#: ops/models/workspace_asset.py
+msgid "Request"
+msgstr "申请"
+
+#: ops/models/workspace_asset.py
+msgid "Approved by"
+msgstr "批准人"
+
+#: ops/models/workspace_asset.py
+msgid "Approval rule"
+msgstr "审批规则"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset grant"
+msgstr "工作空间资产授予"
+
+#: ops/models/workspace_asset.py
+msgid "Specify either an asset or a node"
+msgstr "请指定一个资产或一个节点"
+
+#: ops/models/workspace_asset.py
+msgid "Select at least one account"
+msgstr "请至少选择一个账号"
+
+#: ops/models/workspace_asset.py
+msgid "Processed by"
+msgstr "处理人"
+
+#: ops/models/workspace_asset.py
+msgid "Process comment"
+msgstr "处理意见"
+
+#: ops/models/workspace_asset.py
+msgid "Date processed"
+msgstr "处理时间"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset request"
+msgstr "工作空间资产申请"
+
+#: ops/models/workspace_asset.py
+msgid "Can approve workspace asset request"
+msgstr "可以审批工作空间资产申请"
+
+#: ops/models/workspace_asset.py
+msgid "Applicants"
+msgstr "申请人"
+
+#: ops/models/workspace_asset.py
+msgid "Workspaces"
+msgstr "工作空间"
+
+#: ops/models/workspace_asset.py
+msgid "Leave empty to apply to every team workspace in the organization"
+msgstr "留空表示适用于组织内的所有团队空间"
+
+#: ops/models/workspace_asset.py
+msgid "Account usernames that may be approved automatically. Use @ALL for any account."
+msgstr "可以自动审批的账号用户名，填写 @ALL 表示任意账号。"
+
+#: ops/models/workspace_asset.py
+msgid "Maximum validity (days)"
+msgstr "最长有效期（天）"
+
+#: ops/models/workspace_asset.py
+msgid "Grants approved by this rule expire after this many days. Leave empty for no limit."
+msgstr "按此规则自动批准的授予在指定天数后过期，留空表示不限。"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset auto approval rule"
+msgstr "工作空间资产自动审批规则"
+
+#: ops/workspace_asset.py
+msgid "Request specific accounts instead of all accounts"
+msgstr "请申请具体的账号，不能申请全部账号"
+
+#: ops/workspace_asset.py
+msgid "You cannot request the selected accounts or actions on these assets: {assets}"
+msgstr "以下资产上无法申请所选账号或动作：{assets}"
+
+#: ops/workspace_asset.py
+msgid "The request has already been processed"
+msgstr "该申请已经处理过了"
+
+#: ops/workspace_asset.py
+msgid "Only the applicant can cancel the request"
+msgstr "只有申请人可以撤销申请"
+
+#: ops/serializers/workspace_asset.py
+msgid "These objects do not belong to the workspace organization: {objs}"
+msgstr "以下对象不属于工作空间所在的组织：{objs}"
+
+#: ops/serializers/workspace_asset.py
+msgid "Only team workspaces have an asset pool"
+msgstr "只有团队空间有资产池"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one action"
+msgstr "请至少选择一个动作"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one asset"
+msgstr "请至少选择一个资产"
+
+#: ops/serializers/workspace_asset.py
+msgid "A request can include at most {count} assets"
+msgstr "一次申请最多包含 {count} 个资产"
+
+#: ops/serializers/workspace_asset.py
+msgid "Overrides the expiration requested by the applicant when approving"
+msgstr "批准时覆盖申请人填写的过期时间"
+
+#: ops/api/workspace_asset.py
+msgid "Only owners and maintainers can request assets for the workspace"
+msgstr "只有所有者和维护者可以为工作空间申请资产"
+
+#: ops/models/workspace.py
+msgid "Asset request approvers"
+msgstr "资产申请审批人"
+
+#: ops/models/workspace.py
+msgid "Approve asset requests of this workspace. Leave empty to let organization administrators approve them."
+msgstr "负责审批该工作空间的资产申请。留空时由组织管理员审批。"
+
+#: ops/workspace_notifications.py
+msgid "A member requested assets for a team workspace."
+msgstr "有成员为团队空间申请了资产。"
+
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request to approve: %(workspace)s"
+msgstr "待审批的工作空间资产申请：%(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request approved: %(workspace)s"
+msgstr "工作空间资产申请已批准：%(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request rejected: %(workspace)s"
+msgstr "工作空间资产申请已拒绝：%(workspace)s"
+
+#: ops/models/job.py
+msgid "Target group"
+msgstr "目标分组"
+
+#: ops/serializers/job.py
+msgid "Ad hoc commands: run on the hosts of this group of the targets only; empty runs on all hosts"
+msgstr "命令：只在目标的这个分组里的主机上运行；为空则在所有主机上运行"
+
+#: ops/serializers/job.py
+msgid "Only ad hoc templates run on a target group"
+msgstr "只有命令模板可以在目标分组上运行"
+
+#: ops/serializers/job.py
+msgid "The targets have no group {name}"
+msgstr "目标里没有分组 {name}"
+
+#: ops/models/job.py
+msgid "The target group {name} has no hosts"
+msgstr "目标分组 {name} 里没有主机"
+
+#: ops/models/job.py
+msgid "Hosts outside the target group {name}: {hosts}"
+msgstr "不在目标分组 {name} 里的主机：{hosts}"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr "已存在相同%(field_label)s的%(model_name)s，请修改%(field_label)s。"
 
@@ -23631,6 +23949,1535 @@ msgstr "机器人 Secret"
 #: settings/serializers/auth/slack.py:20
 msgid "App-Level Token"
 msgstr "App-Level Token"
+
+#: ops/workspace_inventory.py
+msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
+msgstr "资产不在工作空间资产池中，或资产池未允许此操作"
+
+#: ops/workspace.py
+msgid "You do not have permission to run quick jobs in this workspace"
+msgstr "你没有在此工作空间中快速执行的权限"
+
+#: ops/workspace_scope.py
+msgid "The workspace belongs to another organization"
+msgstr "该工作空间属于其他组织"
+
+#: ops/workspace_scope.py
+msgid "This name already exists in the workspace"
+msgstr "工作空间中已存在该名称"
+
+#: ops/serializers/job.py
+msgid "The playbook is not in this workspace"
+msgstr "该 Playbook 不在此工作空间中"
+
+#: ops/serializers/workspace.py
+msgid "Operators can run quick jobs"
+msgstr "允许操作员快速执行"
+
+#: ops/serializers/workspace.py
+msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
+msgstr "允许操作员执行临时命令和上传文件，而不仅是运行已保存的作业"
+
+#: ops/const.py
+msgid "Trigger"
+msgstr "触发方式"
+
+#: ops/const.py
+msgid "Scheduled"
+msgstr "定时"
+
+#: ops/models/job.py
+msgid "Scheduled run as"
+msgstr "定时执行身份"
+
+#: ops/models/job.py
+msgid "Scheduled runs use this identity when they run as the owner"
+msgstr "定时执行按负责人身份运行时使用此身份"
+
+#: ops/models/job.py
+msgid "Schedule paused reason"
+msgstr "定时暂停原因"
+
+#: ops/models/job.py
+msgid "System (job {name}, last configured by {user})"
+msgstr "System（作业 {name}，最后配置人 {user}）"
+
+#: ops/job_schedule.py
+msgid "The workspace {workspace} is disabled"
+msgstr "工作空间 {workspace} 已停用"
+
+#: ops/job_schedule.py
+msgid "Only jobs of team workspaces can run as System"
+msgstr "只有团队空间的作业可以按 System 身份执行"
+
+#: ops/job_schedule.py
+msgid "The job has no owner"
+msgstr "作业没有负责人"
+
+#: ops/job_schedule.py
+msgid "The owner {user} is disabled or expired"
+msgstr "负责人 {user} 已禁用或已过期"
+
+#: ops/job_schedule.py
+msgid "The owner {user} can no longer run jobs in the workspace {workspace}"
+msgstr "负责人 {user} 已不能在工作空间 {workspace} 中运行作业"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can make jobs run as System"
+msgstr "只有工作空间 Owner 可以设置按 System 身份执行"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can hand jobs to other members"
+msgstr "只有工作空间 Owner 可以把作业转交给其他成员"
+
+#: ops/serializers/job.py
+msgid "The owner must be able to run jobs in the workspace"
+msgstr "负责人必须能在工作空间中运行作业"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Scheduled job paused: %(job)s"
+msgstr "定时作业已暂停：%(job)s"
+
+#: ops/workspace_notifications.py
+msgid "The schedule of a job was paused because its next run could not start."
+msgstr "作业的下一次定时执行无法启动，定时已暂停。"
+
+#: ops/workspace_notifications.py
+msgid "Fix the owner or the run identity of the job, then enable the schedule again."
+msgstr "请修正作业的负责人或执行身份，然后重新启用定时。"
+
+#: ops/models/library.py
+msgid "Source workspace"
+msgstr "来源工作空间"
+
+#: ops/models/library.py
+msgid "Publisher"
+msgstr "发布人"
+
+#: ops/models/library.py
+msgid "Copies"
+msgstr "复制次数"
+
+#: ops/models/library.py
+msgid "Template market item"
+msgstr "模板市场条目"
+
+#: ops/library.py
+msgid "The playbook files are missing"
+msgstr "Playbook 文件不存在"
+
+#: ops/library.py
+msgid "A template with this name is already in the market"
+msgstr "模板市场中已有同名模板"
+
+#: ops/api/library.py
+msgid "You cannot read this template"
+msgstr "你没有查看该模板的权限"
+
+#: ops/serializers/library.py
+msgid "Name in the workspace. Defaults to the template name."
+msgstr "在工作空间中的名称，默认使用模板名称。"
+
+#: ops/serializers/workspace.py
+msgid "My actions"
+msgstr "我的操作权限"
+
+#: ops/serializers/workspace.py
+msgid "Workspace actions the current user may perform"
+msgstr "当前用户在工作空间中可以执行的操作"
+
+#: ops/serializers/workspace.py
+msgid "Can run quick jobs"
+msgstr "可以快速执行"
+
+#: ops/workspace_notifications.py
+msgid "Approve or reject it in Job center > Asset approvals."
+msgstr "请在“作业中心 > 资产审批”中批准或拒绝。"
+
+#: rbac/tree.py
+msgid "Workspace management"
+msgstr "工作空间管理"
+
+#: ops/serializers/workspace_asset.py
+msgid "Can approve"
+msgstr "可审批"
+
+#: ops/serializers/workspace_asset.py
+msgid "The request is pending and the current user may process it"
+msgstr "申请待审批，且当前用户可以处理"
+
+#: ops/workspace_notifications.py
+msgid "Open asset approvals"
+msgstr "打开资产审批"
+
+#: ops/workspace_notifications.py
+msgid "Open the job"
+msgstr "打开作业"
+
+#: workspaces/serializers/workspace.py
+msgid "Capabilities"
+msgstr "能力"
+
+#: workspaces/serializers/workspace.py
+msgid "What the current user may do in each feature of the workspace"
+msgstr "当前用户在工作空间各功能中可以执行的操作"
+
+#: ops/run_options.py
+msgid "Forks"
+msgstr "并发数"
+
+#: ops/run_options.py
+msgid "How many hosts run in parallel; empty uses the Ansible default (5)"
+msgstr "同时执行的主机数；留空使用 Ansible 默认值（5）"
+
+#: ops/run_options.py
+msgid "Dry run"
+msgstr "演练"
+
+#: ops/run_options.py
+msgid "Run in check mode: report what would change without changing anything"
+msgstr "以 check 模式运行：只报告会发生的变更，不做任何修改"
+
+#: ops/run_options.py
+msgid "Show diff"
+msgstr "显示差异"
+
+#: ops/run_options.py
+msgid "Show the changes made to files and templates"
+msgstr "显示对文件和模板所做的修改"
+
+#: ops/run_options.py
+msgid "Only run tasks with these tags (playbooks only)"
+msgstr "只运行带这些标签的任务（仅 Playbook）"
+
+#: ops/run_options.py
+msgid "Skip tags"
+msgstr "跳过标签"
+
+#: ops/run_options.py
+msgid "Skip tasks with these tags (playbooks only)"
+msgstr "跳过带这些标签的任务（仅 Playbook）"
+
+#: ops/run_options.py
+msgid "Limit hosts"
+msgstr "限定主机"
+
+#: ops/run_options.py
+msgid "Only run on the job hosts whose name or address matches; * and ? are wildcards"
+msgstr "只在名称或地址匹配的作业主机上运行；* 和 ? 是通配符"
+
+#: ops/run_options.py
+msgid "Verbosity"
+msgstr "日志详细程度"
+
+#: ops/run_options.py
+msgid "Ansible log detail, 0 to 4 (-v to -vvvv)"
+msgstr "Ansible 日志详细程度，0 到 4（-v 到 -vvvv）"
+
+#: ops/run_options.py
+msgid "No job host matches the host limit"
+msgstr "没有作业主机匹配限定主机"
+
+#: ops/run_options.py
+msgid "Run options"
+msgstr "执行选项"
+
+#: ops/run_options.py
+msgid "Run options must be an object"
+msgstr "执行选项必须是对象"
+
+#: ops/models/job.py
+msgid "Hosts outside the scope of this run: {hosts}"
+msgstr "本次执行范围外的主机：{hosts}"
+
+#: ops/serializers/job.py
+msgid "Default Ansible options of runs: forks, dry run, diff, tags, host limit"
+msgstr "运行时的默认 Ansible 选项：并发数、演练、差异、标签、限定主机"
+
+#: ops/serializers/job.py
+msgid "Options of this run; the keys given replace the job defaults"
+msgstr "本次运行的选项；提供的项会替换作业的默认值"
+
+#: ops/const.py
+msgid "All hosts"
+msgstr "全部主机"
+
+#: ops/const.py
+msgid "Failed hosts"
+msgstr "失败的主机"
+
+#: ops/const.py
+msgid "Unreachable"
+msgstr "不可达"
+
+#: ops/models/job.py
+msgid "Rescued"
+msgstr "已恢复"
+
+#: ops/models/job.py
+msgid "Tasks"
+msgstr "任务"
+
+#: ops/models/job.py
+msgid "Tasks not recorded"
+msgstr "未记录的任务数"
+
+#: ops/models/job.py
+msgid "Job execution host"
+msgstr "作业执行主机"
+
+#: ops/models/job.py
+msgid "Retry of"
+msgstr "重跑自"
+
+#: ops/models/job.py
+msgid "Retry scope"
+msgstr "重跑范围"
+
+#: ops/serializers/job.py
+msgid "Host counts"
+msgstr "主机统计"
+
+#: ops/serializers/job.py
+msgid "Hosts per result status (detail only)"
+msgstr "按结果状态统计的主机数（仅详情）"
+
+#: ops/serializers/job.py
+msgid "Rerun"
+msgstr "重跑"
+
+#: ops/serializers/job.py
+msgid "Which reruns the current user may start (detail only)"
+msgstr "当前用户可发起的重跑（仅详情）"
+
+#: ops/serializers/job.py
+msgid "Run on all selected hosts or only those that failed or were unreachable in the original run"
+msgstr "在所有选中的主机上重跑，或仅在原执行中失败或不可达的主机上重跑"
+
+#: ops/filters.py
+msgid "One status, or several separated by commas"
+msgstr "一个状态，或用逗号分隔的多个状态"
+
+#: ops/api/job.py
+msgid "The job of this execution no longer exists"
+msgstr "该执行对应的作业已不存在"
+
+#: ops/api/job.py
+msgid "Only command and playbook executions can be retried"
+msgstr "只有命令和 Playbook 的执行可以重跑"
+
+#: ops/api/job.py
+msgid "No host failed in this execution"
+msgstr "本次执行没有失败的主机"
+
+#: ops/models/job.py
+msgid "Entry file"
+msgstr "入口文件"
+
+#: ops/playbook_entry.py
+msgid "The entry must be a file name"
+msgstr "入口必须是文件名"
+
+#: ops/playbook_entry.py
+msgid "The entry must be a .yml or .yaml file at the top level of the playbook"
+msgstr "入口必须是 Playbook 根目录下的 .yml 或 .yaml 文件"
+
+#: ops/playbook_entry.py
+msgid "The playbook has no main.yml; choose an entry file"
+msgstr "Playbook 中没有 main.yml，请选择入口文件"
+
+#: ops/playbook_entry.py
+msgid "Entry file not found in the playbook: {}"
+msgstr "Playbook 中找不到入口文件：{}"
+
+#: ops/serializers/playbook.py
+msgid "Plays"
+msgstr "Play 数"
+
+#: ops/serializers/playbook.py
+msgid "Default entry"
+msgstr "默认入口"
+
+#: ops/serializers/playbook.py
+msgid "The entry of jobs that name none"
+msgstr "未指定入口的作业使用的入口"
+
+#: ops/serializers/playbook.py
+msgid "Entry files"
+msgstr "入口文件"
+
+#: ops/serializers/playbook.py
+msgid "Directories"
+msgstr "目录"
+
+#: ops/serializers/playbook.py
+msgid "Directories of the standard Ansible layout in the project"
+msgstr "项目中符合 Ansible 标准结构的目录"
+
+#: ops/serializers/playbook.py
+msgid "Excluded"
+msgstr "已排除"
+
+#: ops/serializers/playbook.py
+msgid "Plugins, configuration and links that runs leave out"
+msgstr "运行时排除的插件、配置和链接"
+
+#: ops/api/job.py
+msgid "Check the parameters of the job"
+msgstr "请检查作业参数"
+
+#: ops/serializers/variable.py
+msgid "Group"
+msgstr "分组"
+
+#: ops/serializers/variable.py
+msgid "Leave empty to keep the current value; send clear_secret_default to remove it"
+msgstr "留空则保留当前值；传 clear_secret_default 可清除"
+
+#: ops/serializers/variable.py
+msgid "min_length, max_length, pattern, pattern_message (text); min, max, integer (number)"
+msgstr "min_length、max_length、pattern、pattern_message（文本）；min、max、integer（数字）"
+
+#: ops/const.py
+msgid "Multi-line text"
+msgstr "多行文本"
+
+#: ops/const.py
+msgid "Multiple select"
+msgstr "多选"
+
+#: ops/const.py
+msgid "Number"
+msgstr "数字"
+
+#: ops/serializers/variable.py
+msgid "Secret default set"
+msgstr "已设置密文默认值"
+
+#: ops/serializers/variable.py
+msgid "Secret default value"
+msgstr "密文默认值"
+
+#: ops/models/job.py
+msgid "Secret parameters"
+msgstr "密文参数"
+
+#: ops/serializers/variable.py
+msgid "Typed by the parameter: text, a number, true/false or a list for multiple select"
+msgstr "按参数类型：文本、数字、true/false，多选为列表"
+
+#: ops/serializers/variable.py
+msgid "Validation rules"
+msgstr "校验规则"
+
+#: ops/serializers/job.py
+msgid "Values of secret parameters given at run time; the execution does not keep them"
+msgstr "运行时填写的密文参数值，执行记录不会保存"
+
+#: ops/parameters.py
+msgid "{name} is required"
+msgstr "{name} 为必填项"
+
+#: ops/parameters.py
+msgid "Add at least one option, one per line as label:value"
+msgstr "请至少添加一个选项，每行一个，格式为 显示名:值"
+
+#: ops/parameters.py
+msgid "Add at most {count} options"
+msgstr "最多 {count} 个选项"
+
+#: ops/parameters.py
+msgid "Choose from the options"
+msgstr "请从选项中选择"
+
+#: ops/parameters.py
+msgid "Enter a number"
+msgstr "请输入数字"
+
+#: ops/parameters.py
+msgid "Enter a value of at least {value}"
+msgstr "请输入不小于 {value} 的值"
+
+#: ops/parameters.py
+msgid "Enter a value of at most {value}"
+msgstr "请输入不大于 {value} 的值"
+
+#: ops/parameters.py
+msgid "Enter a whole number"
+msgstr "请输入整数"
+
+#: ops/parameters.py
+msgid "Enter at least {count} characters"
+msgstr "请至少输入 {count} 个字符"
+
+#: ops/parameters.py
+msgid "Enter at most {count} characters"
+msgstr "最多输入 {count} 个字符"
+
+#: ops/parameters.py
+msgid "Enter text"
+msgstr "请输入文本"
+
+#: ops/parameters.py
+msgid "Enter true or false"
+msgstr "请输入 true 或 false"
+
+#: ops/parameters.py
+msgid "Invalid pattern: {error}"
+msgstr "正则表达式无效：{error}"
+
+#: ops/parameters.py
+msgid "Length limits must be positive"
+msgstr "长度限制必须为正数"
+
+#: ops/parameters.py
+msgid "Names starting with ansible_ are reserved by Ansible"
+msgstr "以 ansible_ 开头的名称为 Ansible 保留"
+
+#: ops/parameters.py
+msgid "Option values must be unique and not empty"
+msgstr "选项值必须唯一且不能为空"
+
+#: ops/parameters.py
+msgid "The maximum length is at most {count}"
+msgstr "最大长度不能超过 {count}"
+
+#: ops/parameters.py
+msgid "The minimum is larger than the maximum"
+msgstr "最小值大于最大值"
+
+#: ops/parameters.py
+msgid "The minimum length is larger than the maximum length"
+msgstr "最小长度大于最大长度"
+
+#: ops/parameters.py
+msgid "The pattern is at most {count} characters"
+msgstr "正则表达式最多 {count} 个字符"
+
+#: ops/parameters.py
+msgid "The pattern of this parameter is invalid"
+msgstr "该参数的正则表达式无效"
+
+#: ops/parameters.py
+msgid "The value does not match the required format"
+msgstr "值不符合要求的格式"
+
+#: ops/parameters.py
+msgid "The value is too long to check against the pattern"
+msgstr "值过长，无法按正则表达式校验"
+
+#: ops/parameters.py
+msgid "Use letters, digits and underscores, starting with a letter or underscore"
+msgstr "只能使用字母、数字和下划线，并以字母或下划线开头"
+
+#: ops/models/project.py
+msgid "Playbook project"
+msgstr "Playbook 项目"
+
+#: ops/models/job.py
+msgid "Job template"
+msgstr "作业模板"
+
+#: ops/models/revision.py
+msgid "Changelog"
+msgstr "变更说明"
+
+#: ops/models/revision.py
+msgid "Content hash"
+msgstr "内容哈希"
+
+#: ops/library.py
+msgid "Copied from the template market: {name}"
+msgstr "从模板市场复制：{name}"
+
+#: ops/serializers/mixin.py
+msgid "Deprecated: use {name}"
+msgstr "已弃用：请使用 {name}"
+
+#: ops/models/job.py
+msgid "Draft run"
+msgstr "试运行草稿"
+
+#: ops/models/revision.py
+msgid "File stats"
+msgstr "文件状态"
+
+#: ops/serializers/revision.py
+msgid "Has unpublished changes"
+msgstr "有未发布的修改"
+
+#: ops/api/job.py
+msgid "Initial revision"
+msgstr "初始版本"
+
+#: ops/revisions.py
+msgid "Invalid revision"
+msgstr "无效的版本"
+
+#: ops/filters.py
+msgid "Job template ID"
+msgstr "作业模板 ID"
+
+#: ops/models/revision.py
+msgid "Latest revision"
+msgstr "最新版本"
+
+#: ops/api/job.py
+msgid "Only editors of the job may run its draft"
+msgstr "只有作业的编辑者可以试运行草稿"
+
+#: ops/models/job.py
+msgid "Project revision"
+msgstr "项目版本"
+
+#: ops/revisions.py
+msgid "Projects with symbolic links cannot be published"
+msgstr "包含符号链接的项目不能发布"
+
+#: ops/library.py
+msgid "Publish a revision of it first"
+msgstr "请先发布一个版本"
+
+#: ops/api/revision.py
+msgid "Quick commands and file transfers have no revisions"
+msgstr "快捷命令和文件传输没有版本"
+
+#: ops/serializers/job.py
+msgid "Reuse the original version, inputs and options, or use the latest published job and its defaults"
+msgstr "沿用原执行的版本、输入参数和运行选项，或使用作业最新发布的版本及其默认值"
+
+#: ops/models/revision.py
+msgid "Resource revision"
+msgstr "资源版本"
+
+#: ops/revisions.py
+msgid "Revision {version} does not exist"
+msgstr "版本 {version} 不存在"
+
+#: ops/serializers/job.py
+msgid "Run the draft"
+msgstr "试运行草稿"
+
+#: ops/serializers/job.py
+msgid "Run the unpublished draft instead of a published revision (needs the edit role)"
+msgstr "运行未发布的草稿而不是已发布的版本（需要编辑角色）"
+
+#: ops/serializers/job.py
+msgid "Same revision"
+msgstr "相同版本"
+
+#: ops/models/job.py
+msgid "Script revision"
+msgstr "脚本版本"
+
+#: ops/models/job.py
+msgid "Template revision"
+msgstr "模板版本"
+
+#: ops/run_preview.py
+msgid "The job or targets changed. Review the run again."
+msgstr "作业或执行目标已变更，请重新确认。"
+
+#: ops/revisions.py
+msgid "The job has no published revision; publish it or run the draft"
+msgstr "该作业没有已发布的版本，请先发布或试运行草稿"
+
+#: ops/revisions.py
+msgid "The project files changed while publishing"
+msgstr "发布过程中项目文件发生了变化"
+
+#: ops/revisions.py
+msgid "The project is too large to publish"
+msgstr "项目太大，无法发布"
+
+#: ops/serializers/job.py
+msgid "The published template revision to run; the latest one when empty"
+msgstr "要运行的模板发布版本，为空时使用最新版本"
+
+#: ops/revisions.py
+msgid "The revision files already exist"
+msgstr "版本文件已存在"
+
+#: ops/serializers/revision.py
+msgid "The revision whose content replaces the draft; the latest one when empty"
+msgstr "用来替换草稿的版本，为空时使用最新版本"
+
+#: ops/serializers/job.py
+msgid "The script is not in this workspace"
+msgstr "该脚本不在此工作空间中"
+
+#: ops/revisions.py
+msgid "The {resource} of the job no longer exists"
+msgstr "作业引用的{resource}已不存在"
+
+#: ops/revisions.py
+msgid "The original job version is unavailable. Run the latest revision."
+msgstr "原作业版本已不可用，请运行最新发布的版本。"
+
+#: ops/models/job.py
+msgid "The project draft has changed. Start a new draft run."
+msgstr "项目草稿已变更，请重新试运行。"
+
+#: ops/api/revision.py
+msgid "This revision does not exist"
+msgstr "该版本不存在"
+
+#: ops/serializers/revision.py
+msgid "Whether the draft differs from the latest revision"
+msgstr "草稿是否与最新版本不同"
+
+#: ops/revisions.py
+msgid "Revision {version} of {resource} \"{name}\" does not exist"
+msgstr "{resource}“{name}”的版本 {version} 不存在"
+
+#: ops/revisions.py
+msgid "{resource} \"{name}\" has no published revision"
+msgstr "{resource}“{name}”没有已发布的版本"
+
+#: ops/credentials.py
+msgid "Add at least one field"
+msgstr "至少添加一个字段"
+
+#: ops/credentials.py
+msgid "Variable set"
+msgstr "变量组"
+
+#: ops/credentials.py
+msgid "Credential"
+msgstr "凭据"
+
+#: ops/credentials.py
+msgid "A user name and password, or an SSH private key with an optional passphrase"
+msgstr "用户名和密码，或 SSH 私钥（可带密码短语）"
+
+#: ops/credentials.py
+msgid "A token for HTTP APIs, with the name of the header that carries it"
+msgstr "用于 HTTP API 的令牌，以及携带它的请求头名称"
+
+#: ops/credentials.py
+msgid "Lets playbooks read files encrypted with ansible-vault; set a vault ID to use several"
+msgstr "让 Playbook 读取 ansible-vault 加密的文件；使用多个时需设置 Vault ID"
+
+#: ops/credentials.py
+msgid "Secret fields of your own, injected as you choose"
+msgstr "自定义的机密字段，按你的选择注入"
+
+#: ops/credentials.py
+msgid "Enter a password or an SSH private key"
+msgstr "请输入密码或 SSH 私钥"
+
+#: ops/credentials.py
+msgid "A passphrase needs an SSH private key"
+msgstr "密码短语需要配合 SSH 私钥"
+
+#: ops/credentials.py
+msgid "File transfers cannot use credentials or variable sets"
+msgstr "文件传输不能使用凭据或变量组"
+
+#: ops/credentials.py
+msgid "Each one can be bound once"
+msgstr "每个只能绑定一次"
+
+#: ops/credentials.py
+msgid "Invalid injectors"
+msgstr "注入配置无效"
+
+#: ops/credentials.py
+msgid "Invalid variables"
+msgstr "变量无效"
+
+#: ops/credentials.py
+msgid "Vault credentials of one job need different vault IDs"
+msgstr "同一作业的 Vault 凭据需要不同的 Vault ID"
+
+#: ops/credentials.py
+msgid "SSH key passphrase"
+msgstr "SSH 私钥密码短语"
+
+#: ops/credentials.py
+msgid "Header name"
+msgstr "请求头名称"
+
+#: ops/credentials.py
+msgid "Vault password"
+msgstr "Vault 密码"
+
+#: ops/credentials.py
+msgid "Vault ID"
+msgstr "Vault ID"
+
+#: ops/credentials.py
+msgid "The environment variable {name} cannot be set by a credential"
+msgstr "凭据不能设置环境变量 {name}"
+
+#: ops/credentials.py
+msgid "{name} is a variable of JumpServer"
+msgstr "{name} 是 JumpServer 的内置变量"
+
+#: ops/credentials.py
+msgid "The value is longer than {count} characters"
+msgstr "值超过 {count} 个字符"
+
+#: ops/credentials.py
+msgid "Vault credentials are always used as the vault password"
+msgstr "Vault 凭据始终作为 Vault 密码使用"
+
+#: ops/credentials.py
+msgid "{name} is set twice"
+msgstr "{name} 被设置了两次"
+
+#: ops/credentials.py
+msgid "{label} {ids} no longer exists; bind another one to the job and publish it"
+msgstr "{label} {ids} 已不存在；请为作业绑定其他的并发布"
+
+#: ops/credentials.py
+msgid "Unknown injector type: {name}"
+msgstr "未知的注入方式：{name}"
+
+#: ops/credentials.py
+msgid "Add at most {count} injectors"
+msgstr "最多添加 {count} 个注入项"
+
+#: ops/credentials.py
+msgid "Add at most {count} variables"
+msgstr "最多添加 {count} 个变量"
+
+#: ops/credentials.py
+msgid "Enter the value of the secret {name}"
+msgstr "请输入机密变量 {name} 的值"
+
+#: ops/credentials.py
+msgid "{name} is not in the workspace of the job"
+msgstr "{name} 不在作业所在的工作空间中"
+
+#: ops/credentials.py
+msgid "Add at most {count} fields"
+msgstr "最多添加 {count} 个字段"
+
+#: ops/credentials.py
+msgid "{name}: unknown field {field}"
+msgstr "{name}：未知字段 {field}"
+
+#: ops/credentials.py
+msgid "The extra var {name} of credential {credential} is also a parameter or a variable set variable; rename one of them"
+msgstr "凭据 {credential} 的额外变量 {name} 与参数或变量组中的变量同名；请重命名其中一个"
+
+#: ops/credentials.py
+msgid "Credentials {a} and {b} both set {name}"
+msgstr "凭据 {a} 和 {b} 都设置了 {name}"
+
+#: ops/models/credential.py
+msgid "Git"
+msgstr "Git"
+
+#: ops/models/credential.py
+msgid "HTTP token"
+msgstr "HTTP 令牌"
+
+#: ops/models/credential.py
+msgid "Ansible Vault"
+msgstr "Ansible Vault"
+
+#: ops/models/credential.py
+msgid "Generic"
+msgstr "通用"
+
+#: ops/models/credential.py
+msgid "Kind"
+msgstr "类型"
+
+#: ops/models/credential.py
+msgid "Inputs"
+msgstr "输入项"
+
+#: ops/models/credential.py
+msgid "Injectors"
+msgstr "注入方式"
+
+#: ops/models/credential.py
+msgid "Variables"
+msgstr "变量"
+
+#: ops/models/credential.py
+msgid "Secret values"
+msgstr "机密值"
+
+#: ops/serializers/credential.py
+msgid "Used by"
+msgstr "使用者"
+
+#: ops/serializers/credential.py
+msgid "Jobs and inventories that reference this resource (detail only)"
+msgstr "引用此资源的作业和目标清单（仅详情）"
+
+#: ops/serializers/credential.py
+msgid "Field values; secret fields left empty keep their value. Secret values are never returned"
+msgstr "字段值；机密字段留空则保留原值。机密值永远不会返回"
+
+#: ops/serializers/credential.py
+msgid "Clear fields"
+msgstr "清除字段"
+
+#: ops/serializers/credential.py
+msgid "Fields to remove"
+msgstr "要移除的字段"
+
+#: ops/serializers/credential.py
+msgid "How runs receive the inputs: env, extra_vars, file_env, file_extra_vars, each {name: field}"
+msgstr "运行时如何接收输入项：env、extra_vars、file_env、file_extra_vars，每项为 {名称: 字段}"
+
+#: ops/serializers/credential.py
+msgid "Ordered [{name, value, secret}]; secret values are never returned, and left empty they keep their value"
+msgstr "有序的 [{name, value, secret}]；机密值永远不会返回，留空则保留原值"
+
+#: ops/serializers/credential.py
+msgid "The kind of a credential cannot change"
+msgstr "凭据的类型不能修改"
+
+#: ops/api/credential.py
+msgid "{name} (used by {jobs})"
+msgstr "{name}（被 {jobs} 使用）"
+
+#: ops/api/credential.py
+msgid "Remove these references before deleting: {names}"
+msgstr "删除前请先解除以下引用：{names}"
+
+#: ops/serializers/job.py
+msgid "Variable sets"
+msgstr "变量组"
+
+#: ops/serializers/job.py
+msgid "Variable sets of the workspace, in order; later ones win"
+msgstr "工作空间中的变量组，按顺序排列；靠后的优先"
+
+#: ops/serializers/job.py
+msgid "Credentials"
+msgstr "凭据"
+
+#: ops/serializers/job.py
+msgid "Variables of variable sets"
+msgstr "变量组提供的变量"
+
+#: ops/serializers/job.py
+msgid "The variables the bound variable sets provide, and which set wins (detail only)"
+msgstr "绑定的变量组提供的变量，以及最终生效的变量组（仅详情）"
+
+#: ops/models/job.py
+msgid "Bindings"
+msgstr "绑定资源"
+
+#: ops/serializers/job.py
+msgid "The credentials and variable sets the run used: ids, names and kinds"
+msgstr "本次运行使用的凭据和变量组：ID、名称和类型"
+
+#: ops/targets.py
+msgid "Enter a list"
+msgstr "请输入列表"
+
+#: ops/targets.py
+msgid "Invalid group"
+msgstr "无效的分组"
+
+#: ops/targets.py
+msgid "Use letters, digits and underscores, starting with a letter or underscore (at most 64)"
+msgstr "只能使用字母、数字和下划线，以字母或下划线开头（最多 64 个字符）"
+
+#: ops/targets.py
+msgid "Unknown selector keys: {keys}"
+msgstr "未知的选择器字段：{keys}"
+
+#: ops/targets.py
+msgid "Invalid targets"
+msgstr "无效的目标"
+
+#: ops/targets.py
+msgid "Unknown keys: {keys}"
+msgstr "未知的字段：{keys}"
+
+#: ops/targets.py
+msgid "Add at most {count} groups"
+msgstr "最多添加 {count} 个分组"
+
+#: ops/targets.py
+msgid "The asset is inactive"
+msgstr "资产已禁用"
+
+#: ops/targets.py
+msgid "Invalid id: {id}"
+msgstr "无效的 ID：{id}"
+
+#: ops/targets.py
+msgid "{name} is a group of Ansible"
+msgstr "{name} 是 Ansible 的内置分组"
+
+#: ops/targets.py
+msgid "Reference at most {count} assets, nodes, labels and platforms"
+msgstr "最多引用 {count} 个资产、节点、标签和平台"
+
+#: ops/targets.py
+msgid "{name} is used twice"
+msgstr "{name} 重复了"
+
+#: ops/targets.py
+msgid "{kind} not found: {ids}"
+msgstr "{kind}不存在：{ids}"
+
+#: ops/serializers/inventory.py
+msgid "{assets, nodes, groups: [{name, assets, nodes, selector: {nodes, labels, platforms}, vars}], vars}; assets and nodes at the top are ungrouped hosts"
+msgstr "{assets, nodes, groups: [{name, assets, nodes, selector: {nodes, labels, platforms}, vars}], vars}；顶层的 assets 和 nodes 是未分组的主机"
+
+#: ops/serializers/inventory.py
+msgid "Definition"
+msgstr "定义"
+
+#: ops/serializers/inventory.py
+msgid "Counts of the definition"
+msgstr "定义中各项的数量"
+
+#: ops/serializers/inventory.py
+msgid "References"
+msgstr "引用"
+
+#: ops/serializers/inventory.py
+msgid "Names of the assets, nodes, tags and platforms the definition references, by id (detail only)"
+msgstr "定义中引用的资产、节点、标签和平台的名称，按 ID 索引（仅详情）"
+
+#: ops/serializers/inventory.py
+msgid "Inline targets"
+msgstr "内联目标"
+
+#: ops/serializers/inventory.py
+msgid "Inventory"
+msgstr "目标清单"
+
+#: ops/serializers/inventory.py
+msgid "Inventory revision"
+msgstr "目标清单版本"
+
+#: ops/serializers/inventory.py
+msgid "`draft`, `latest` (the default) or a version number"
+msgstr "`draft`、`latest`（默认）或版本号"
+
+#: ops/serializers/inventory.py
+msgid "The inventory is not in this workspace"
+msgstr "目标清单不在当前工作空间"
+
+#: ops/models/job.py
+msgid "Target groups"
+msgstr "目标分组"
+
+#: ops/models/job.py
+msgid "Target vars"
+msgstr "目标变量"
+
+#: ops/models/job.py
+msgid "The inventory of the job no longer exists"
+msgstr "作业的目标清单已不存在"
+
+#: ops/models/job.py
+msgid "Target groups give {name} different values; an ad hoc command needs one value for every host. Use a playbook, or a parameter"
+msgstr "不同目标分组给 {name} 设置了不同的值；快捷命令要求所有主机使用同一个值。请改用 Playbook 或参数"
+
+#: ops/serializers/job.py
+msgid "An inventory of the workspace; templates with one have no inline targets"
+msgstr "工作空间中的目标清单；使用目标清单的模板不能再有内联目标"
+
+#: ops/serializers/job.py
+msgid "Inline targets: {assets, nodes, groups, vars} (see inventories); assets and nodes are the same as the assets and nodes fields"
+msgstr "内联目标：{assets, nodes, groups, vars}（格式同目标清单）；assets 和 nodes 与 assets、nodes 字段相同"
+
+#: ops/serializers/job.py
+msgid "Target references"
+msgstr "目标引用"
+
+#: ops/serializers/job.py
+msgid "Names of the assets, nodes, tags and platforms the inline targets reference (detail only)"
+msgstr "内联目标引用的资产、节点、标签和平台的名称（仅详情）"
+
+#: ops/serializers/job.py
+msgid "Quick commands and file transfers run on assets and nodes, without inventories, groups or vars"
+msgstr "快捷命令和文件传输只能选择资产和节点，不能使用目标清单、分组或变量"
+
+#: ops/serializers/job.py
+msgid "Use an inventory or inline targets, not both; clear the assets, nodes, groups and vars first"
+msgstr "目标清单和内联目标只能二选一；请先清空资产、节点、分组和变量"
+
+#: ops/serializers/job.py
+msgid "Choose an inventory first"
+msgstr "请先选择目标清单"
+
+#: ops/credentials.py
+msgid "The extra var {name} of credential {credential} is also a parameter, a variable set variable or a target variable; rename one of them"
+msgstr "凭据 {credential} 的 extra var {name} 与参数、变量组变量或目标变量同名，请重命名其中一个"
+
+#: ops/run_options.py
+msgid "Only run on the job hosts whose name or address matches, or on target groups (@web); * and ? are wildcards"
+msgstr "只在名称或地址匹配的作业主机上运行，或在目标分组上运行（@web）；* 和 ? 是通配符"
+
+#: ops/const.py
+msgid "Built-in files"
+msgstr "内置文件"
+
+#: ops/const.py
+msgid "Git repository"
+msgstr "Git 仓库"
+
+#: ops/const.py
+msgid "Branch"
+msgstr "分支"
+
+#: ops/const.py
+msgid "Commit"
+msgstr "提交"
+
+#: ops/const.py
+msgid "Never synced"
+msgstr "从未同步"
+
+#: ops/const.py
+msgid "Syncing"
+msgstr "同步中"
+
+#: ops/const.py
+msgid "Sync failed"
+msgstr "同步失败"
+
+#: ops/models/project.py
+msgid "Source type"
+msgstr "来源类型"
+
+#: ops/models/project.py
+msgid "Git URL"
+msgstr "Git 地址"
+
+#: ops/models/project.py
+msgid "Git ref type"
+msgstr "Git 引用类型"
+
+#: ops/models/project.py
+msgid "Git ref"
+msgstr "Git 引用"
+
+#: ops/models/project.py
+msgid "Git credential"
+msgstr "Git 凭据"
+
+#: ops/models/project.py
+msgid "Sync before run"
+msgstr "运行前同步"
+
+#: ops/models/project.py
+msgid "Git commit"
+msgstr "Git 提交"
+
+#: ops/models/project.py
+msgid "Last synced at"
+msgstr "最近同步时间"
+
+#: ops/models/project.py
+msgid "Git host key"
+msgstr "Git 主机公钥"
+
+#: ops/api/project.py
+msgid "Only Git projects can be synced"
+msgstr "只有 Git 项目可以同步"
+
+#: ops/api/project.py
+msgid "The credential is not in this workspace"
+msgstr "凭据不在这个工作空间里"
+
+#: ops/api/project.py
+msgid "The files of a Git project come from its repository; change them there and sync"
+msgstr "Git 项目的文件来自它的仓库，请在仓库里修改后同步"
+
+#: ops/api/revision.py
+msgid "Git projects are published by syncing, not by hand"
+msgstr "Git 项目通过同步发布，不能手动发布"
+
+#: ops/git_sync.py
+msgid "Use an https://, ssh:// or user@host:path URL"
+msgstr "请使用 https://、ssh:// 或 user@host:path 形式的地址"
+
+#: ops/git_sync.py
+msgid "Enter the URL of the repository"
+msgstr "请输入仓库地址"
+
+#: ops/git_sync.py
+msgid "Put user names and passwords in a Git credential, not in the URL"
+msgstr "用户名和密码请放在 Git 凭据里，不要写在地址里"
+
+#: ops/git_sync.py
+msgid "Enter the full 40-character commit SHA"
+msgstr "请输入完整的 40 位 commit SHA"
+
+#: ops/git_sync.py
+msgid "Choose a branch, tag or commit"
+msgstr "请选择分支、标签或提交"
+
+#: ops/git_sync.py
+msgid "Enter a branch or tag"
+msgstr "请输入分支或标签"
+
+#: ops/git_sync.py
+msgid "Invalid branch or tag name"
+msgstr "无效的分支或标签名"
+
+#: ops/git_sync.py
+msgid "The host {host} is not one of the allowed Git hosts"
+msgstr "主机 {host} 不在允许的 Git 主机里"
+
+#: ops/git_sync.py
+msgid "Cannot resolve the host {host}"
+msgstr "无法解析主机 {host}"
+
+#: ops/git_sync.py
+msgid "The host {host} resolves to a local address; add it to OPS_GIT_ALLOWED_HOSTS to allow it"
+msgstr "主机 {host} 解析到本地地址；如需允许，请把它加入 OPS_GIT_ALLOWED_HOSTS"
+
+#: ops/git_sync.py
+msgid "Git timed out after {seconds} seconds"
+msgstr "Git 在 {seconds} 秒后超时"
+
+#: ops/git_sync.py
+msgid "Cannot run git: {error}"
+msgstr "无法运行 git：{error}"
+
+#: ops/git_sync.py
+msgid "Git exited with status {code}"
+msgstr "Git 退出，状态码 {code}"
+
+#: ops/git_sync.py
+msgid "The SSH host key of the server changed. Check the server; if the change is expected, reset the host key of the project and sync again"
+msgstr "服务器的 SSH 主机公钥变了。请检查服务器；如果这个变化是预期的，重置项目的主机公钥后再同步"
+
+#: ops/git_sync.py
+msgid "Commit {commit} is not in the repository"
+msgstr "仓库里没有提交 {commit}"
+
+#: ops/git_sync.py
+msgid "Invalid file path in the repository: {path}"
+msgstr "仓库里有无效的文件路径：{path}"
+
+#: ops/git_sync.py
+msgid "Projects with symbolic links cannot be synced: {path}"
+msgstr "包含符号链接的项目不能同步：{path}"
+
+#: ops/git_sync.py
+msgid "The repository has more than {count} files"
+msgstr "仓库的文件超过 {count} 个"
+
+#: ops/git_sync.py
+msgid "The repository is larger than {size} MB"
+msgstr "仓库大于 {size} MB"
+
+#: ops/git_sync.py
+msgid "Another sync of this project is still running"
+msgstr "这个项目的另一次同步还在进行"
+
+#: ops/git_sync.py
+msgid "The sync failed: {error}"
+msgstr "同步失败：{error}"
+
+#: ops/git_sync.py
+msgid "The credential of a Git project must be a Git credential"
+msgstr "Git 项目的凭据必须是 Git 类型"
+
+#: ops/git_sync.py
+msgid "Fetching {ref} from {url}"
+msgstr "正在从 {url} 获取 {ref}"
+
+#: ops/git_sync.py
+msgid "Recorded the SSH host key: {keys}"
+msgstr "已记录 SSH 主机公钥：{keys}"
+
+#: ops/git_sync.py
+msgid "Commit {commit}"
+msgstr "提交 {commit}"
+
+#: ops/git_sync.py
+msgid "Submodules are not synced: {paths}"
+msgstr "不同步子模块：{paths}"
+
+#: ops/git_sync.py
+msgid "The repository has no playbook entry at its top level"
+msgstr "仓库顶层没有可用的 Playbook 入口"
+
+#: ops/git_sync.py
+msgid "Line {line} of {file} contains the dangerous keyword '{keyword}'"
+msgstr "{file} 第 {line} 行包含危险关键字 '{keyword}'"
+
+#: ops/git_sync.py
+msgid "Published revision {version}"
+msgstr "已发布版本 {version}"
+
+#: ops/git_sync.py
+msgid "No new commit; revision {version} is current"
+msgstr "没有新提交；当前是版本 {version}"
+
+#: ops/git_sync.py
+msgid "Syncing Git project {name} before the run"
+msgstr "运行前同步 Git 项目 {name}"
+
+#: ops/git_sync.py
+msgid "Syncing the Git project failed: {error}"
+msgstr "同步 Git 项目失败：{error}"
+
+#: ops/git_sync.py
+msgid "The run uses revision {version} ({commit})"
+msgstr "这次运行使用版本 {version}（{commit}）"
+
+#: ops/serializers/job.py
+msgid "The Git project has not been synced yet"
+msgstr "Git 项目还没有同步过"
+
+#: ops/serializers/project.py
+msgid "Built-in files or a Git repository; chosen at creation"
+msgstr "内置文件或 Git 仓库，创建时选定"
+
+#: ops/serializers/project.py
+msgid "Host key fingerprints"
+msgstr "主机公钥指纹"
+
+#: ops/serializers/project.py
+msgid "SSH host keys recorded by the first sync"
+msgstr "首次同步时记录的 SSH 主机公钥"
+
+#: ops/serializers/project.py
+msgid "The source of a project cannot change"
+msgstr "项目的来源不能修改"
+
+#: ops/serializers/project.py
+msgid "Only Git projects have this field"
+msgstr "只有 Git 项目有这个字段"
+
+#: ops/serializers/project.py
+msgid "Git projects take their files from the repository"
+msgstr "Git 项目的文件来自仓库"
+
+#: ops/serializers/project.py
+msgid "https://, ssh:// or user@host:path; credentials go in git_credential"
+msgstr "https://、ssh:// 或 user@host:path；认证信息放在 git_credential"
+
+#: ops/serializers/project.py
+msgid "A branch or tag name, or a full commit SHA"
+msgstr "分支名、标签名或完整的 commit SHA"
+
+#: ops/serializers/project.py
+msgid "Sync before runs of job templates that use the latest revision"
+msgstr "使用最新版本的作业模板运行前先同步"
+
+#: ops/serializers/project.py
+msgid "The commit of the last successful sync"
+msgstr "最近一次成功同步的提交"
+
+#: ops/serializers/project.py
+msgid "Branches"
+msgstr "分支"
+
+#: ops/serializers/project.py
+msgid "Truncated"
+msgstr "已截断"
+
+#: ops/serializers/revision.py
+msgid "The commit of a Git project revision"
+msgstr "Git 项目版本对应的提交"
+
+#: ops/tasks.py
+msgid "Sync Git project"
+msgstr "同步 Git 项目"
+
+#: ops/tasks.py
+msgid "Fetch the files of a Git project and publish a new commit as a revision"
+msgstr "获取 Git 项目的文件，有新提交时发布为新版本"
+
+#: ops/library.py
+msgid "Untitled"
+msgstr "未命名"
+
+#: ops/library.py
+msgid "This kind of resource cannot be published to the market"
+msgstr "这类资源不能发布到模板市场"
+
+#: ops/library.py
+msgid "Only command and playbook job templates can be published"
+msgstr "只有命令和 Playbook 类型的作业模板可以发布"
+
+#: ops/library.py
+msgid "Switch to an organization to copy a job template"
+msgstr "请切换到某个组织后再复制作业模板"
+
+#: ops/library.py
+msgid "No such file"
+msgstr "文件不存在"
+
+#: ops/library.py
+msgid "You cannot read the {resource} of this job"
+msgstr "你无法查看该作业的{resource}"
+
+#: ops/library.py
+msgid "The job has no playbook project"
+msgstr "该作业没有 Playbook 项目"
+
+#: ops/api/library.py
+msgid "You do not have permission to create this kind of resource"
+msgstr "你没有创建这类资源的权限"
+
+#: ops/serializers/library.py
+msgid "The published revision to publish. Defaults to the latest one."
+msgstr "要发布的已发布版本，默认最新版本"
+
+#: ops/serializers/library.py
+msgid "Dependencies"
+msgstr "依赖"
+
+#: ops/serializers/library.py
+msgid "Scripts and projects created for a job template"
+msgstr "为作业模板一起创建的脚本和项目"
+
+#: ops/serializers/library.py
+msgid "The published snapshot: module and args (scripts); files (projects); the template fields, the bundled script or project and what the template used (job templates). Parameters are in parameters."
+msgstr "发布的快照：模块和内容（脚本）；文件（项目）；模板字段、附带的脚本或项目以及模板原来使用的资源（作业模板）。参数在 parameters 中。"
+
+#: ops/serializers/library.py
+msgid "The revision of the source the item was published from"
+msgstr "发布时使用的源资源版本"
+
+#: ops/models/library.py
+msgid "Source revision"
+msgstr "源版本"
+
+#: ops/models/job.py ops/serializers/job.py
+msgid "Inventory credentials"
+msgstr "清单凭据"
+
+#: ops/credentials.py
+msgid "Select credentials from the chosen inventory revision"
+msgstr "请从所选清单版本中选择凭据"
+
+#: ops/targets.py
+#, python-brace-format
+msgid "Required assets unavailable. Execution blocked. {assets}"
+msgstr "以下必需资产不可用，已阻止执行。{assets}"
+
+#: ops/models/job.py
+msgid "Parameter sources"
+msgstr "参数来源"
+
+#: ops/serializers/variable.py
+msgid "Leave empty to use the bound variable"
+msgstr "留空则使用已绑定的变量"
+
+#: ops/job_inputs.py
+msgid "Invalid input type"
+msgstr "参数用途或类型无效"
+
+#: ops/job_inputs.py
+msgid "Invalid input mapping"
+msgstr "参数来源配置无效"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: invalid input mapping"
+msgstr "{name} 的参数来源配置无效"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: select a bound credential of the requested type"
+msgstr "请为 {name} 选择符合类型的已绑定凭据"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: select an available variable"
+msgstr "请为 {name} 选择可用变量"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: enter a non-secret value"
+msgstr "请为 {name} 输入非敏感值"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: scheduled jobs cannot prompt at run time"
+msgstr "定时任务无法在执行时填写 {name}，请预先配置"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "Unknown parameters: {names}"
+msgstr "存在未声明的参数 {names}"
+
+#: ops/parameters.py
+#, python-brace-format
+msgid "{name} is bound by the job"
+msgstr "{name} 已在作业中绑定，执行时无法修改"
+
+#: ops/ansible/target_environment.py
+msgid "This module does not support target environment variables"
+msgstr "该模块不支持目标端环境变量"
+
+#: ops/ansible/target_environment.py
+msgid "Cannot apply the environment to this playbook import"
+msgstr "此 Playbook 导入无法应用环境变量"
+
+#: ops/ansible/target_environment.py
+msgid "Expected a list of plays"
+msgstr "Playbook 顶层应为 Play 列表"
+
+#: ops/models/credential.py
+msgid "Username and password"
+msgstr "用户名密码"
+
+#: ops/playbook_entry.py
+msgid "Invalid script entry file: {}"
+msgstr "脚本入口文件无效：{}"
+
+#: ops/playbook_entry.py
+msgid "Script entry file not found: {}"
+msgstr "找不到脚本入口文件：{}"
+
+#: ops/playbook_entry.py
+msgid "Cannot read script entry: {}"
+msgstr "无法读取脚本入口文件：{}"
+
+#: ops/playbook_entry.py
+msgid "Invalid script content: {}"
+msgstr "脚本 {} 内容为空、包含空字符或超过 65536 个字符"
+
+#: ops/models/project.py
+msgid "Choose an entry file"
+msgstr "请选择入口文件"
+
+#: ops/serializers/project.py
+msgid "Script content"
+msgstr "脚本内容"
+
+#: ops/serializers/project.py
+msgid "Only for new built-in scripts"
+msgstr "仅在创建内置脚本项目时可以填写脚本内容"
+
+#: ops/serializers/project.py
+msgid "The project type cannot change"
+msgstr "项目创建后无法修改类型"
+
+#: ops/serializers/project.py
+msgid "Entry file not found: {}"
+msgstr "找不到入口文件：{}"
+
+#: ops/serializers/job.py
+msgid "The project does not match the job type"
+msgstr "项目与作业类型不匹配"
+
+#: ops/serializers/job.py
+msgid "Invalid script module"
+msgstr "请选择脚本支持的执行方式"
+
+#: ops/git_sync.py
+msgid "The repository has no script entry"
+msgstr "仓库中没有可用的脚本入口文件"
+
+#: ops/revisions.py
+msgid "Choose an existing entry file"
+msgstr "请选择已有的入口文件"
 
 #: assets/api/asset/asset.py:71 perms/filters.py:27
 msgid "Platform name"
@@ -23689,7 +25536,7 @@ msgstr "有效期外"
 msgid "Include inherited grants"
 msgstr "包含继承授权"
 
-#: perms/filters.py:211
+#: ops/serializers/workspace_asset.py perms/filters.py:211
 msgid "Effective"
 msgstr "已生效"
 

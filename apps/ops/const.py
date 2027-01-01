@@ -30,9 +30,22 @@ DEFAULT_PASSWORD_RULES = {
 }
 
 
-class CreateMethods(models.TextChoices):
-    blank = 'blank', _('Blank')
-    vcs = 'vcs', _('VCS')
+class ProjectSourceType(models.TextChoices):
+    builtin = 'builtin', _('Built-in files')
+    git = 'git', _('Git repository')
+
+
+class GitRefType(models.TextChoices):
+    branch = 'branch', _('Branch')
+    tag = 'tag', _('Tag')
+    commit = 'commit', _('Commit')
+
+
+class GitSyncStatus(models.TextChoices):
+    never = 'never', _('Never synced')
+    running = 'running', _('Syncing')
+    success = 'success', _('Synced')
+    failed = 'failed', _('Sync failed')
 
 
 class Types(models.TextChoices):
@@ -104,4 +117,51 @@ class Scope(models.TextChoices):
 
 class FieldType(models.TextChoices):
     text = 'text', _('Text')
+    textarea = 'textarea', _('Multi-line text')
+    number = 'number', _('Number')
+    bool = 'bool', _('Switch')
     select = 'select', _('Select')
+    multi_select = 'multi_select', _('Multiple select')
+    secret = 'secret', _('Secret')
+
+
+class JobRunAs(models.TextChoices):
+    """Identity of scheduled runs."""
+    owner = 'owner', _('Owner')
+    system = 'system', _('System')
+
+
+class JobTrigger(models.TextChoices):
+    manual = 'manual', _('Manual')
+    scheduled = 'scheduled', _('Scheduled')
+
+
+class JobHostStatus(models.TextChoices):
+    timeout = 'timeout', _('Timeout')
+    ok = 'ok', _('OK')
+    changed = 'changed', _('Changed')
+    failed = 'failed', _('Failed')
+    unreachable = 'unreachable', _('Unreachable')
+    skipped = 'skipped', _('Skipped')
+
+
+class JobRetryScope(models.TextChoices):
+    all = 'all', _('All hosts')
+    failed = 'failed', _('Failed hosts')
+
+
+class LibraryResourceType(models.TextChoices):
+    script = 'script', _('Script')
+    project = 'project', _('Playbook project')
+    job_template = 'job_template', _('Job')
+
+
+# Market items published before R6 stored the old resource names; the publish API still accepts them.
+LEGACY_LIBRARY_RESOURCE_TYPES = {'adhoc': LibraryResourceType.script, 'playbook': LibraryResourceType.project}
+
+
+class RevisionResourceType(models.TextChoices):
+    script = 'script', _('Script')
+    project = 'project', _('Playbook project')
+    job_template = 'job_template', _('Job')
+    inventory = 'inventory', _('Inventory')

@@ -2,6 +2,7 @@
 
 import threading
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any, Protocol
 
 from django.core.cache import cache
@@ -92,9 +93,31 @@ class BeatLease:
 
 def leased_database_scheduler(lease: BeatLease) -> type:
     # Import only after Celery has initialized Django and its task loader.
-    from django_celery_beat.schedulers import DatabaseScheduler
+    from celery import Celery
+    from django_celery_beat.models import PeriodicTask
+    from django_celery_beat.schedulers import DatabaseScheduler, ModelEntry
+    from django_celery_beat.tzcrontab import TzAwareCrontab
+
+    class JobCrontab(TzAwareCrontab):
+        def to_local(self, dt: datetime) -> datetime:
+            # TzAwareCrontab already converted the cursor to the plan zone. Celery's
+            # default would convert it again to the server zone with UTC disabled.
+            return dt
+
+    class JobScheduleEntry(ModelEntry):
+        def __init__(self, model: PeriodicTask, app: Celery | None = None) -> None:
+            super().__init__(model, app=app)
+            if self.task == 'ops.tasks.run_ops_job' and model.crontab is not None:
+                cron = model.crontab
+                self.schedule = JobCrontab(
+                    minute=cron.minute, hour=cron.hour, day_of_week=cron.day_of_week,
+                    day_of_month=cron.day_of_month, month_of_year=cron.month_of_year,
+                    tz=cron.timezone, app=app,
+                )
 
     class LeasedDatabaseScheduler(DatabaseScheduler):
+        Entry = JobScheduleEntry
+
         def tick(self, *args: Any, **kwargs: Any) -> float:
             lease.check()
             return super().tick(*args, **kwargs)

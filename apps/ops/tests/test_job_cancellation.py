@@ -6,10 +6,11 @@ from uuid import uuid4
 
 from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
+from django.utils import timezone
 
-from ops.api.job import JobExecutionViewSet
 from ops.const import Types
 from ops.models import JobExecution
+from ops.tests.test_workspace_scope import JOB_PERMS, WorkspaceScopeTestCase
 
 
 @override_settings(
@@ -21,6 +22,8 @@ class JobCancellationTests(SimpleTestCase):
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.pid_file = self.root / 'local.pid'
         self.enterContext(patch.object(JobExecution, 'private_dir', str(self.root)))
+        self.enterContext(patch.object(JobExecution, 'effective_run_options', {}))
+        self.enterContext(patch.object(JobExecution, 'stop_requested', return_value=False))
         self.enterContext(patch('assets.automations.base.manager.SSHTunnelManager'))
         self.notifications = self.enterContext(patch('ops.signal_handlers.job_execution_stop_pub_sub', new=Mock()))
         self.set_error = self.enterContext(patch.object(JobExecution, 'set_error'))
@@ -48,7 +51,7 @@ class JobCancellationTests(SimpleTestCase):
                 self.pid_file.write_text('123')
                 self.pid_file.unlink()
                 # The API and the worker have separate instances of the same execution.
-                JobExecution(id=job.id).stop()
+                JobExecution(id=job.id, date_start=job.date_start).stop()
                 self.assertTrue(cancel())
                 self.assertFalse(other_cancel())
                 self.notifications.publish.assert_not_called()
@@ -105,7 +108,10 @@ class JobCancellationTests(SimpleTestCase):
     def test_ssh_keeps_its_own_stop_and_upload_callbacks(self) -> None:
         with patch.object(cache, 'get') as read, patch.object(cache, 'set') as write:
             job = JobExecution(job_type=Types.playbook)
-            self.assertNotIn('cancel_callback', self.start_job(job).call_args.kwargs)
+            cancel = self.start_job(job).call_args.kwargs['cancel_callback']
+            self.assertFalse(cancel())
+            with patch.object(job, 'stop_requested', return_value=True):
+                self.assertTrue(cancel())
             remote_id = uuid4()
             (self.root / 'remote.json').write_text(f'{{"backend":"ssh","job_id":"{remote_id}"}}')
             job.stop()
@@ -117,31 +123,30 @@ class JobCancellationTests(SimpleTestCase):
             read.assert_not_called()
             write.assert_not_called()
 
-    def test_only_queued_jobs_are_revoked_when_multiple_workers_are_registered(self) -> None:
-        task_id = str(uuid4())
-        view = JobExecutionViewSet()
-        request = Mock(data={'task_id': task_id})
+
+@override_settings(SECURITY_COMMAND_EXECUTION=True)
+class JobStopTests(WorkspaceScopeTestCase):
+    def test_only_queued_jobs_are_revoked_even_if_workers_are_unreachable(self) -> None:
+        job = self.make_job(self.bob, self.team)
+        running = job.create_execution()
+        JobExecution.objects.filter(pk=running.pk).update(date_start=timezone.now())
+        queued = job.create_execution()
+        self.use(self.bob, self.team, JOB_PERMS)
+        url = '/api/v1/ops/job-executions/stop/'
         with (
-            patch.object(view, 'get_serializer') as serializer,
-            patch('ops.api.job.get_object_or_404') as lookup,
             patch('ops.api.job.app') as app,
             patch('ops.api.job.AsyncResult') as task,
+            patch.object(JobExecution, 'stop') as stop,
         ):
-            serializer.return_value.validated_data = request.data
-            inspect = app.control.inspect.return_value
-            inspect.registered.return_value = {'ansible@1': [], 'ansible@2': []}
-            for active in (
-                {'ansible@1': [], 'ansible@2': [{'id': task_id}]},
-                {'ansible@1': []},  # The second worker did not reply.
-                {'ansible@1': [], 'ansible@2': [], 'ansible@3': [{'id': task_id}]},
-            ):
-                with self.subTest(active=active):
-                    inspect.active.return_value = active
-                    self.assertEqual(JobExecutionViewSet.stop(view, request).status_code, 200)
-                    lookup.return_value.stop.assert_called_once_with()
-                    task.return_value.revoke.assert_not_called()
-                    lookup.return_value.stop.reset_mock()
-            inspect.active.return_value = {'ansible@1': [], 'ansible@2': []}
-            self.assertEqual(JobExecutionViewSet.stop(view, request).status_code, 200)
-            task.return_value.revoke.assert_called_once_with(terminate=True)
-            lookup.return_value.stop.assert_not_called()
+            # The database claim is authoritative, even without a complete worker snapshot.
+            response = self.client.post(url, {'task_id': str(running.pk)}, format='json')
+            self.assertEqual(response.status_code, 200, response.data)
+            stop.assert_called_once_with()
+            task.assert_not_called()
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(url, {'task_id': str(queued.pk)}, format='json')
+                self.assertEqual(response.status_code, 200, response.data)
+                task.assert_not_called()
+            task.assert_called_once_with(str(queued.pk), app=app)
+            task.return_value.revoke.assert_called_once_with()
+            app.control.inspect.assert_not_called()

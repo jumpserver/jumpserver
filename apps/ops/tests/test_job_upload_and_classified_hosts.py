@@ -12,9 +12,9 @@ from rest_framework.test import APIClient
 
 from accounts.models import Account
 from assets.models import Asset, Platform, PlatformAutomation, PlatformProtocol, Protocol
-from ops.api.job import JobViewSet
+from ops.api.job import JobTemplateViewSet
 from ops.const import Types
-from ops.models import JMSPermedInventory, Job
+from ops.models import JMSPermedInventory, JobTemplate
 from ops.serializers.job import FileSerializer
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
@@ -30,7 +30,7 @@ class JobUploadDuplicatesTests(TestCase):
         self.enterContext(tmp_to_org(self.org))
         self.user = User.objects.create(username=f'upload-user-{uuid.uuid4().hex[:6]}')
         SystemRoleBinding.objects.create(user=self.user, role=BuiltinRole.system_admin.get_role())
-        self.job = Job.objects.create(
+        self.job = JobTemplate.objects.create(
             name=f'upload-job-{uuid.uuid4().hex[:6]}',
             type=Types.upload_file,
             args=json.dumps({'dst_path': '/tmp'}),
@@ -47,7 +47,7 @@ class JobUploadDuplicatesTests(TestCase):
         nfd = SimpleUploadedFile('cafe\u0301.txt', b'nfd')
         unique = SimpleUploadedFile('other.txt', b'other')
 
-        duplicates = JobViewSet.get_duplicates_files([first, second, normalized, nfc, nfd, unique])
+        duplicates = JobTemplateViewSet.get_duplicates_files([first, second, normalized, nfc, nfd, unique])
         self.assertEqual(duplicates, [second, normalized, nfd])
 
     def test_get_duplicates_files_returns_empty_for_unique_filenames(self) -> None:
@@ -55,11 +55,11 @@ class JobUploadDuplicatesTests(TestCase):
             SimpleUploadedFile('a.txt', b'a'),
             SimpleUploadedFile('b.txt', b'b'),
         ]
-        self.assertEqual(JobViewSet.get_duplicates_files(files), [])
+        self.assertEqual(JobTemplateViewSet.get_duplicates_files(files), [])
 
     def test_get_duplicates_files_handles_plain_strings(self) -> None:
         self.assertEqual(
-            JobViewSet.get_duplicates_files(['a.txt', './a.txt', 'b.txt']),
+            JobTemplateViewSet.get_duplicates_files(['a.txt', './a.txt', 'b.txt']),
             ['./a.txt'],
         )
 
@@ -68,7 +68,7 @@ class JobUploadDuplicatesTests(TestCase):
         file_b = SimpleUploadedFile('dup.txt', b'two')
         with tempfile.TemporaryDirectory() as directory, \
                 override_settings(SHARE_DIR=directory), \
-                patch.object(JobViewSet, 'run_job') as run_job:
+                patch.object(JobTemplateViewSet, 'run_job') as run_job:
             response = self.client.post(
                 '/api/v1/ops/jobs/upload/',
                 data={'job_id': str(self.job.id), 'files': [file_a, file_b]},
@@ -84,7 +84,7 @@ class JobUploadDuplicatesTests(TestCase):
         file_b = SimpleUploadedFile('beta.txt', b'beta')
         with tempfile.TemporaryDirectory() as directory, \
                 override_settings(SHARE_DIR=directory), \
-                patch.object(JobViewSet, 'run_job') as run_job:
+                patch.object(JobTemplateViewSet, 'run_job') as run_job:
             response = self.client.post(
                 '/api/v1/ops/jobs/upload/',
                 data={'job_id': str(self.job.id), 'files': [file_a, file_b]},
@@ -114,7 +114,7 @@ class JobUploadDuplicatesTests(TestCase):
             with self.subTest(case=label), \
                     tempfile.TemporaryDirectory() as directory, \
                     override_settings(SHARE_DIR=directory), \
-                    patch.object(JobViewSet, 'run_job') as run_job:
+                    patch.object(JobTemplateViewSet, 'run_job') as run_job:
                 response = self.client.post(
                     '/api/v1/ops/jobs/upload/',
                     data={'job_id': str(self.job.id), 'files': files},
@@ -126,7 +126,7 @@ class JobUploadDuplicatesTests(TestCase):
                 run_job.assert_not_called()
 
     def test_upload_rejects_invalid_filenames_without_raising_500(self) -> None:
-        view = JobViewSet()
+        view = JobTemplateViewSet()
         view.get_serializer = FileSerializer
         valid_last = SimpleUploadedFile('ok.txt', b'ok')
         for bad_name in ('', '   ', '.', '..', ' . ', ' .. ', 'sub/file.txt', 'sub\\file.txt', 'bad\x00name.txt', 'bad\nname.txt', 'bad\x1bname.txt'):

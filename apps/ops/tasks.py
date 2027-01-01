@@ -28,7 +28,7 @@ from .celery.utils import (
     get_latest_worker_version,
     is_stale_worker_version,
 )
-from .models import Job, JobExecution
+from .models import JobTemplate, JobExecution
 from .notifications import ServerPerformanceCheckUtil
 
 logger = get_logger(__file__)
@@ -74,7 +74,7 @@ def _skip_if_stale_worker_version(action: str, task_name: str | None = None) -> 
 
 
 def job_task_activity_callback(self, job_id, *args, **kwargs):
-    job = get_object_or_none(Job, id=job_id)
+    job = get_object_or_none(JobTemplate, id=job_id)
     if not job:
         return
     resource_ids = [job.id]
@@ -119,6 +119,50 @@ def run_ops_job_execution(execution_id: str | UUID, **kwargs: Any) -> None:
     from .job_execution import run_existing_execution
 
     run_existing_execution(execution_id)
+
+
+def project_sync_activity_callback(self, project_id, *args, **kwargs):
+    from .models import Project
+    project = get_object_or_none(Project, id=project_id)
+    if not project:
+        return
+    # Projects have no organization; the activity goes to the current one.
+    resource_ids = [project.id]
+    org_id = getattr(project, 'org_id', None)
+    return resource_ids, org_id
+
+
+# JumpServer's task options (verbose_name, activity_callback...) are not in the celery stubs.
+@shared_task(  # pyright: ignore[reportCallIssue]
+    verbose_name=_('Sync Git project'),
+    activity_callback=project_sync_activity_callback,
+    description=_('Fetch the files of a Git project and publish a new commit as a revision'),
+)
+def sync_project_task(project_id: str | UUID, user_id: str | UUID | None = None, *,
+                      detect_kind: bool = False) -> dict:
+    """Sync a Git project; the task log shows the progress, the project the result."""
+    from users.models import User
+    from .git_sync import GitError, SyncAlreadyRunning, sync_project
+    from .models import Project
+
+    project = get_object_or_none(Project, id=project_id)
+    if project is None:
+        logger.error('Did not get the project: %s', project_id)
+        return {'ok': False}
+    user = get_object_or_none(User, id=user_id) if user_id else None
+    try:
+        result = sync_project(project, user, wait=False, detect_kind=detect_kind)
+    except SyncAlreadyRunning as e:
+        # The running sync publishes what this one would have; don't hold a worker for it.
+        print(str(e))
+        return {'ok': True, 'skipped': True}
+    except GitError as e:
+        print('\033[31m{}\033[0m'.format(e))
+        return {'ok': False, 'error': str(e)}
+    return {
+        'ok': True, 'commit': result.commit, 'created': result.created,
+        'version': result.revision.version,
+    }
 
 
 @shared_task(
@@ -270,13 +314,13 @@ def check_server_performance_period():
     description=_(
         """Due to exceptions caused by executing adhoc and playbooks in the Job Center, 
         which result in the task status not being updated, the system will clean up abnormal jobs 
-        that have not been completed for more than 3 hours every hour and mark these tasks as 
-        failed"""
+        that have run for more than 3 hours or waited in the queue for more than 24 hours.
+        The check runs hourly."""
     )
 )
 @register_as_period_task(interval=3600)
-def clean_up_unexpected_jobs():
-    logger.info(gettext('Checking running jobs; jobs older than %(hours)s hours will be marked failed.'), {
+def clean_up_unexpected_jobs() -> None:
+    logger.info(gettext('Checking jobs running for over %(hours)s hours or queued for over 24 hours.'), {
         'hours': 3,
     })
     with tmp_to_root_org():
@@ -299,13 +343,13 @@ def clean_up_unexpected_jobs():
     )
 )
 @register_as_period_task(crontab=CRONTAB_AT_AM_TWO)
-def clean_job_execution_period():
+def clean_job_execution_period() -> None:
     now = timezone.now()
     days = get_log_keep_day('JOB_EXECUTION_KEEP_DAYS')
     logger.info(gettext('Checking job execution records older than %(days)s days.'), {'days': days})
     expired_day = now - datetime.timedelta(days=days)
     with tmp_to_root_org():
-        expired = JobExecution.objects.filter(date_created__lt=expired_day)
+        expired = JobExecution.objects.filter(date_created__lt=expired_day, date_finished__isnull=False)
         checked = expired.count()
         _, deleted = expired.delete()
     logger.info(gettext('Expired records matched: %(checked)s; deleted: %(deleted)s.'), {

@@ -22,6 +22,7 @@ resource_api = [
     path('perms/', include('perms.urls.api_urls', namespace='api-perms')),
     path('terminal/', include('terminal.urls.api_urls', namespace='api-terminal')),
     path('ops/', include('ops.urls.api_urls', namespace='api-ops')),
+    path('workspaces/', include('workspaces.urls.api_urls', namespace='api-workspaces')),
     path('audits/', include('audits.urls.api_urls', namespace='api-audits')),
     path('orgs/', include('orgs.urls.api_urls', namespace='api-orgs')),
     path('settings/', include('settings.urls.api_urls', namespace='api-settings')),

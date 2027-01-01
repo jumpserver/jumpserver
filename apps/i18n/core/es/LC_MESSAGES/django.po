@@ -12403,17 +12403,9 @@ msgstr "URL de VCS"
 msgid "Variable name"
 msgstr "Nombre de variable"
 
-#: ops/models/variable.py:12 ops/serializers/variable.py:23
-msgid ""
-"The variable name used in the script will have a fixed prefix jms_ added to "
-"the input variable name. For example, if the input variable name is name, "
-"the resulting environment variable will be jms_name, and it can be "
-"referenced in the script using {{ jms_name }}"
-msgstr ""
-"Nombre de la variable utilizada en el script, con el prefijo fijo jms_ + el "
-"nombre de la variable ingresada, por ejemplo, si el nombre de la variable es "
-"name, la variable de entorno generada será jms_name. Al hacer referencia en "
-"el script, se utiliza {{ jms_name }}"
+#: ops/models/variable.py:13
+msgid "Use {{ region }} or {{ jms_region }} in scripts and {{ jms_region }} in playbooks. Shell scripts can read target environment variables such as $HOME and $HTTP_PROXY."
+msgstr "Usa {{ region }} o {{ jms_region }} en scripts y {{ jms_region }} en playbooks. Los scripts de shell pueden leer variables del host de destino como $HOME y $HTTP_PROXY."
 
 #: ops/models/variable.py:16 ops/serializers/variable.py:32
 msgid "Default Value"
@@ -24637,6 +24629,330 @@ msgid "Expired"
 msgstr "Caducado"
 
 #, python-format
+#: ops/const.py
+msgid "Personal"
+msgstr "Personal"
+
+#: ops/const.py
+msgid "Team"
+msgstr "Equipo"
+
+#: ops/const.py
+msgid "Maintainer"
+msgstr "Mantenedor"
+
+#: ops/const.py
+msgid "Viewer"
+msgstr "Observador"
+
+#: ops/const.py
+msgid "Run"
+msgstr "Ejecutar"
+
+#: ops/const.py
+msgid "Edit"
+msgstr "Editar"
+
+#: ops/const.py
+msgid "Stop"
+msgstr "Detener"
+
+#: ops/const.py
+msgid "Manage"
+msgstr "Administrar"
+
+#: ops/models/workspace.py
+msgid "Settings"
+msgstr "Configuración"
+
+#: ops/models/workspace.py
+msgid "Workspace"
+msgstr "Espacio de trabajo"
+
+#: ops/models/workspace.py
+msgid "A personal workspace must belong to a user"
+msgstr "Un espacio de trabajo personal debe pertenecer a un usuario"
+
+#: ops/models/workspace.py
+msgid "A personal workspace does not belong to an organization"
+msgstr "Un espacio de trabajo personal no pertenece a ninguna organización"
+
+#: ops/models/workspace.py
+msgid "A team workspace cannot belong to a single user"
+msgstr "Un espacio de trabajo de equipo no puede pertenecer a un solo usuario"
+
+#: ops/models/workspace.py
+msgid "A team workspace must belong to an organization"
+msgstr "Un espacio de trabajo de equipo debe pertenecer a una organización"
+
+#: ops/models/workspace.py
+msgid "Workspace member"
+msgstr "Miembro del espacio de trabajo"
+
+#: ops/models/workspace.py
+msgid "Specify either a user or a user group"
+msgstr "Especifique un usuario o un grupo de usuarios"
+
+#: ops/workspace.py
+msgid "You do not have the {action} permission in this workspace"
+msgstr "No tiene el permiso {action} en este espacio de trabajo"
+
+#: ops/workspace.py
+msgid "Workspace not found"
+msgstr "No se encontró el espacio de trabajo"
+
+#: ops/serializers/workspace.py
+msgid "Organization not found"
+msgstr "No se encontró la organización"
+
+#: ops/serializers/workspace.py
+msgid "Users are not members of the workspace organization: {users}"
+msgstr "Estos usuarios no son miembros de la organización del espacio de trabajo: {users}"
+
+#: ops/serializers/workspace.py
+msgid "My role"
+msgstr "Mi rol"
+
+#: ops/serializers/workspace.py
+msgid "Members amount"
+msgstr "Número de miembros"
+
+#: ops/serializers/workspace.py
+msgid "Owners"
+msgstr "Propietarios"
+
+#: ops/serializers/workspace.py
+msgid "Initial owners of the team workspace. Defaults to the creator."
+msgstr "Propietarios iniciales del espacio de trabajo de equipo. De forma predeterminada, el creador."
+
+#: ops/serializers/workspace.py
+msgid "A workspace with this name already exists"
+msgstr "Ya existe un espacio de trabajo con este nombre"
+
+#: ops/serializers/workspace.py
+msgid "The user group does not belong to the workspace organization"
+msgstr "El grupo de usuarios no pertenece a la organización del espacio de trabajo"
+
+#: ops/serializers/workspace.py
+msgid "Already a member of this workspace"
+msgstr "Ya es miembro de este espacio de trabajo"
+
+#: ops/api/workspace.py
+msgid "Select an organization before creating a team workspace"
+msgstr "Seleccione una organización antes de crear un espacio de trabajo de equipo"
+
+#: ops/api/workspace.py
+msgid "You do not have permission to create a team workspace"
+msgstr "No tiene permiso para crear un espacio de trabajo de equipo"
+
+#: ops/api/workspace.py
+msgid "A personal workspace cannot be modified or deleted"
+msgstr "Un espacio de trabajo personal no se puede modificar ni eliminar"
+
+#: ops/api/workspace.py
+msgid "A team workspace must keep at least one owner"
+msgstr "Un espacio de trabajo de equipo debe conservar al menos un propietario"
+
+#: ops/const.py
+msgid "Execute (commands and playbooks)"
+msgstr "Ejecutar (comandos y playbooks)"
+
+#: ops/const.py
+msgid "Upload files"
+msgstr "Subir archivos"
+
+#: ops/const.py
+msgid "Added by administrator"
+msgstr "Añadido por un administrador"
+
+#: ops/const.py
+msgid "Approved request"
+msgstr "Solicitud aprobada"
+
+#: ops/const.py
+msgid "Manual approval"
+msgstr "Aprobación manual"
+
+#: ops/const.py
+msgid "Automatic approval"
+msgstr "Aprobación automática"
+
+#: ops/models/workspace_asset.py
+msgid "Includes every asset under the node, including assets added later"
+msgstr "Incluye todos los activos del nodo, también los que se añadan más adelante"
+
+#: ops/models/workspace_asset.py
+msgid "Approval type"
+msgstr "Tipo de aprobación"
+
+#: ops/models/workspace_asset.py
+msgid "Request"
+msgstr "Solicitud"
+
+#: ops/models/workspace_asset.py
+msgid "Approved by"
+msgstr "Aprobado por"
+
+#: ops/models/workspace_asset.py
+msgid "Approval rule"
+msgstr "Regla de aprobación"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset grant"
+msgstr "Concesión de activos del espacio de trabajo"
+
+#: ops/models/workspace_asset.py
+msgid "Specify either an asset or a node"
+msgstr "Especifique un activo o un nodo"
+
+#: ops/models/workspace_asset.py
+msgid "Select at least one account"
+msgstr "Seleccione al menos una cuenta"
+
+#: ops/models/workspace_asset.py
+msgid "Processed by"
+msgstr "Procesado por"
+
+#: ops/models/workspace_asset.py
+msgid "Process comment"
+msgstr "Comentario de la resolución"
+
+#: ops/models/workspace_asset.py
+msgid "Date processed"
+msgstr "Fecha de procesamiento"
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset request"
+msgstr "Solicitud de activos del espacio de trabajo"
+
+#: ops/models/workspace_asset.py
+msgid "Can approve workspace asset request"
+msgstr "Puede aprobar solicitudes de activos del espacio de trabajo"
+
+#: ops/models/workspace_asset.py
+msgid "Applicants"
+msgstr "Solicitantes"
+
+#: ops/models/workspace_asset.py
+msgid "Workspaces"
+msgstr "Espacios de trabajo"
+
+#: ops/models/workspace_asset.py
+msgid "Leave empty to apply to every team workspace in the organization"
+msgstr "Déjelo vacío para aplicarlo a todos los espacios de trabajo de equipo de la organización"
+
+#: ops/models/workspace_asset.py
+msgid "Account usernames that may be approved automatically. Use @ALL for any account."
+msgstr "Nombres de usuario de las cuentas que se pueden aprobar automáticamente. Use @ALL para cualquier cuenta."
+
+#: ops/models/workspace_asset.py
+msgid "Maximum validity (days)"
+msgstr "Validez máxima (días)"
+
+#: ops/models/workspace_asset.py
+msgid "Grants approved by this rule expire after this many days. Leave empty for no limit."
+msgstr "Las concesiones aprobadas por esta regla caducan tras este número de días. Déjelo vacío para no limitarlas."
+
+#: ops/models/workspace_asset.py
+msgid "Workspace asset auto approval rule"
+msgstr "Regla de aprobación automática de activos del espacio de trabajo"
+
+#: ops/workspace_asset.py
+msgid "Request specific accounts instead of all accounts"
+msgstr "Solicite cuentas concretas en lugar de todas las cuentas"
+
+#: ops/workspace_asset.py
+msgid "You cannot request the selected accounts or actions on these assets: {assets}"
+msgstr "No puede solicitar las cuentas o acciones seleccionadas en estos activos: {assets}"
+
+#: ops/workspace_asset.py
+msgid "The request has already been processed"
+msgstr "La solicitud ya se ha procesado"
+
+#: ops/workspace_asset.py
+msgid "Only the applicant can cancel the request"
+msgstr "Solo el solicitante puede cancelar la solicitud"
+
+#: ops/serializers/workspace_asset.py
+msgid "These objects do not belong to the workspace organization: {objs}"
+msgstr "Estos objetos no pertenecen a la organización del espacio de trabajo: {objs}"
+
+#: ops/serializers/workspace_asset.py
+msgid "Only team workspaces have an asset pool"
+msgstr "Solo los espacios de trabajo de equipo tienen un grupo de activos"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one action"
+msgstr "Seleccione al menos una acción"
+
+#: ops/serializers/workspace_asset.py
+msgid "Select at least one asset"
+msgstr "Seleccione al menos un activo"
+
+#: ops/serializers/workspace_asset.py
+msgid "A request can include at most {count} assets"
+msgstr "Una solicitud puede incluir como máximo {count} activos"
+
+#: ops/serializers/workspace_asset.py
+msgid "Overrides the expiration requested by the applicant when approving"
+msgstr "Al aprobar, reemplaza la caducidad solicitada por el solicitante"
+
+#: ops/api/workspace_asset.py
+msgid "Only owners and maintainers can request assets for the workspace"
+msgstr "Solo los propietarios y mantenedores pueden solicitar activos para el espacio de trabajo"
+
+#: ops/models/workspace.py
+msgid "Asset request approvers"
+msgstr "Aprobadores de solicitudes de activos"
+
+#: ops/models/workspace.py
+msgid "Approve asset requests of this workspace. Leave empty to let organization administrators approve them."
+msgstr "Aprueban las solicitudes de activos de este espacio de trabajo. Déjelo vacío para que las aprueben los administradores de la organización."
+
+#: ops/workspace_notifications.py
+msgid "A member requested assets for a team workspace."
+msgstr "Un miembro ha solicitado activos para un espacio de trabajo de equipo."
+
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request to approve: %(workspace)s"
+msgstr "Solicitud de activos pendiente de aprobación: %(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request approved: %(workspace)s"
+msgstr "Solicitud de activos aprobada: %(workspace)s"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Workspace asset request rejected: %(workspace)s"
+msgstr "Solicitud de activos rechazada: %(workspace)s"
+
+#: ops/models/job.py
+msgid "Target group"
+msgstr "Grupo de destino"
+
+#: ops/serializers/job.py
+msgid "Ad hoc commands: run on the hosts of this group of the targets only; empty runs on all hosts"
+msgstr "Comandos: ejecutar solo en los hosts de este grupo de los destinos; vacío ejecuta en todos los hosts"
+
+#: ops/serializers/job.py
+msgid "Only ad hoc templates run on a target group"
+msgstr "Solo las plantillas de comandos se ejecutan en un grupo de destino"
+
+#: ops/serializers/job.py
+msgid "The targets have no group {name}"
+msgstr "Los destinos no tienen el grupo {name}"
+
+#: ops/models/job.py
+msgid "The target group {name} has no hosts"
+msgstr "El grupo de destino {name} no tiene hosts"
+
+#: ops/models/job.py
+msgid "Hosts outside the target group {name}: {hosts}"
+msgstr "Hosts fuera del grupo de destino {name}: {hosts}"
+
 #~ msgid "%(model_name)s with this %(field_label)s already exists."
 #~ msgstr ""
 #~ "Ya existe un registro de %(model_name)s con el mismo valor en "
@@ -24664,6 +24980,1475 @@ msgstr "Caducado"
 
 #~ msgid "This field may not be null."
 #~ msgstr "Este campo no puede ser nulo."
+
+#: ops/workspace_inventory.py
+msgid "The asset is not in the workspace asset pool, or the pool does not allow this action"
+msgstr "El activo no está en el grupo de activos del espacio de trabajo o el grupo no permite esta acción"
+
+#: ops/workspace.py
+msgid "You do not have permission to run quick jobs in this workspace"
+msgstr "No tiene permiso para ejecutar trabajos rápidos en este espacio de trabajo"
+
+#: ops/workspace_scope.py
+msgid "The workspace belongs to another organization"
+msgstr "El espacio de trabajo pertenece a otra organización"
+
+#: ops/workspace_scope.py
+msgid "This name already exists in the workspace"
+msgstr "Este nombre ya existe en el espacio de trabajo"
+
+#: ops/serializers/job.py
+msgid "The playbook is not in this workspace"
+msgstr "El playbook no está en este espacio de trabajo"
+
+#: ops/serializers/workspace.py
+msgid "Operators can run quick jobs"
+msgstr "Los operadores pueden ejecutar trabajos rápidos"
+
+#: ops/serializers/workspace.py
+msgid "Let operators run ad hoc commands and upload files, not only saved jobs"
+msgstr "Permite a los operadores ejecutar comandos ad hoc y subir archivos, no solo trabajos guardados"
+
+#: ops/const.py
+msgid "Trigger"
+msgstr "Desencadenante"
+
+#: ops/const.py
+msgid "Scheduled"
+msgstr "Programado"
+
+#: ops/models/job.py
+msgid "Scheduled run as"
+msgstr "Las ejecuciones programadas se ejecutan como"
+
+#: ops/models/job.py
+msgid "Scheduled runs use this identity when they run as the owner"
+msgstr "Las ejecuciones programadas usan esta identidad cuando se ejecutan como el propietario"
+
+#: ops/models/job.py
+msgid "Schedule paused reason"
+msgstr "Motivo de la pausa de la programación"
+
+#: ops/models/job.py
+msgid "System (job {name}, last configured by {user})"
+msgstr "System (trabajo {name}, configurado por última vez por {user})"
+
+#: ops/job_schedule.py
+msgid "The workspace {workspace} is disabled"
+msgstr "El espacio de trabajo {workspace} está deshabilitado"
+
+#: ops/job_schedule.py
+msgid "Only jobs of team workspaces can run as System"
+msgstr "Solo los trabajos de espacios de trabajo de equipo pueden ejecutarse como System"
+
+#: ops/job_schedule.py
+msgid "The job has no owner"
+msgstr "El trabajo no tiene propietario"
+
+#: ops/job_schedule.py
+msgid "The owner {user} is disabled or expired"
+msgstr "El propietario {user} está deshabilitado o caducado"
+
+#: ops/job_schedule.py
+msgid "The owner {user} can no longer run jobs in the workspace {workspace}"
+msgstr "El propietario {user} ya no puede ejecutar trabajos en el espacio de trabajo {workspace}"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can make jobs run as System"
+msgstr "Solo los propietarios del espacio de trabajo pueden hacer que los trabajos se ejecuten como System"
+
+#: ops/serializers/job.py
+msgid "Only workspace owners can hand jobs to other members"
+msgstr "Solo los propietarios del espacio de trabajo pueden transferir trabajos a otros miembros"
+
+#: ops/serializers/job.py
+msgid "The owner must be able to run jobs in the workspace"
+msgstr "El propietario debe poder ejecutar trabajos en el espacio de trabajo"
+
+#: ops/workspace_notifications.py
+#, python-format
+msgid "Scheduled job paused: %(job)s"
+msgstr "Trabajo programado en pausa: %(job)s"
+
+#: ops/workspace_notifications.py
+msgid "The schedule of a job was paused because its next run could not start."
+msgstr "La programación de un trabajo se pausó porque su próxima ejecución no pudo iniciarse."
+
+#: ops/workspace_notifications.py
+msgid "Fix the owner or the run identity of the job, then enable the schedule again."
+msgstr "Corrija el propietario o la identidad de ejecución del trabajo y vuelva a habilitar la programación."
+
+#: ops/models/library.py
+msgid "Source workspace"
+msgstr "Espacio de trabajo de origen"
+
+#: ops/models/library.py
+msgid "Publisher"
+msgstr "Publicador"
+
+#: ops/models/library.py
+msgid "Copies"
+msgstr "Copias"
+
+#: ops/models/library.py
+msgid "Template market item"
+msgstr "Elemento del mercado de plantillas"
+
+#: ops/library.py
+msgid "The playbook files are missing"
+msgstr "Faltan los archivos del playbook"
+
+#: ops/library.py
+msgid "A template with this name is already in the market"
+msgstr "Ya hay una plantilla con este nombre en el mercado"
+
+#: ops/api/library.py
+msgid "You cannot read this template"
+msgstr "No puede leer esta plantilla"
+
+#: ops/serializers/library.py
+msgid "Name in the workspace. Defaults to the template name."
+msgstr "Nombre en el espacio de trabajo. Por defecto, el nombre de la plantilla."
+
+#: ops/serializers/workspace.py
+msgid "My actions"
+msgstr "Mis acciones"
+
+#: ops/serializers/workspace.py
+msgid "Workspace actions the current user may perform"
+msgstr "Acciones del espacio de trabajo que puede realizar el usuario actual"
+
+#: ops/serializers/workspace.py
+msgid "Can run quick jobs"
+msgstr "Puede ejecutar trabajos rápidos"
+
+#: ops/workspace_notifications.py
+msgid "Approve or reject it in Job center > Asset approvals."
+msgstr "Apruébela o recházela en Centro de trabajos > Aprobaciones de activos."
+
+#: rbac/tree.py
+msgid "Workspace management"
+msgstr "Gestión de espacios de trabajo"
+
+#: ops/serializers/workspace_asset.py
+msgid "Can approve"
+msgstr "Puede aprobar"
+
+#: ops/serializers/workspace_asset.py
+msgid "The request is pending and the current user may process it"
+msgstr "La solicitud está pendiente y el usuario actual puede procesarla"
+
+#: ops/workspace_notifications.py
+msgid "Open asset approvals"
+msgstr "Abrir aprobaciones de activos"
+
+#: ops/workspace_notifications.py
+msgid "Open the job"
+msgstr "Abrir el trabajo"
+
+#: workspaces/serializers/workspace.py
+msgid "Capabilities"
+msgstr "Capacidades"
+
+#: workspaces/serializers/workspace.py
+msgid "What the current user may do in each feature of the workspace"
+msgstr "Lo que el usuario actual puede hacer en cada función del espacio de trabajo"
+
+#: ops/run_options.py
+msgid "Forks"
+msgstr "Paralelismo"
+
+#: ops/run_options.py
+msgid "How many hosts run in parallel; empty uses the Ansible default (5)"
+msgstr "Cuántos hosts se ejecutan en paralelo; vacío usa el valor predeterminado de Ansible (5)"
+
+#: ops/run_options.py
+msgid "Dry run"
+msgstr "Simulación"
+
+#: ops/run_options.py
+msgid "Run in check mode: report what would change without changing anything"
+msgstr "Ejecutar en modo check: informa de lo que cambiaría sin cambiar nada"
+
+#: ops/run_options.py
+msgid "Show diff"
+msgstr "Mostrar diferencias"
+
+#: ops/run_options.py
+msgid "Show the changes made to files and templates"
+msgstr "Muestra los cambios realizados en archivos y plantillas"
+
+#: ops/run_options.py
+msgid "Only run tasks with these tags (playbooks only)"
+msgstr "Solo ejecutar tareas con estas etiquetas (solo playbooks)"
+
+#: ops/run_options.py
+msgid "Skip tags"
+msgstr "Omitir etiquetas"
+
+#: ops/run_options.py
+msgid "Skip tasks with these tags (playbooks only)"
+msgstr "Omitir tareas con estas etiquetas (solo playbooks)"
+
+#: ops/run_options.py
+msgid "Limit hosts"
+msgstr "Limitar hosts"
+
+#: ops/run_options.py
+msgid "Only run on the job hosts whose name or address matches; * and ? are wildcards"
+msgstr "Solo ejecutar en los hosts del trabajo cuyo nombre o dirección coincida; * y ? son comodines"
+
+#: ops/run_options.py
+msgid "Verbosity"
+msgstr "Nivel de detalle"
+
+#: ops/run_options.py
+msgid "Ansible log detail, 0 to 4 (-v to -vvvv)"
+msgstr "Detalle del registro de Ansible, de 0 a 4 (-v a -vvvv)"
+
+#: ops/run_options.py
+msgid "No job host matches the host limit"
+msgstr "Ningún host del trabajo coincide con el límite de hosts"
+
+#: ops/run_options.py
+msgid "Run options"
+msgstr "Opciones de ejecución"
+
+#: ops/run_options.py
+msgid "Run options must be an object"
+msgstr "Las opciones de ejecución deben ser un objeto"
+
+#: ops/models/job.py
+msgid "Hosts outside the scope of this run: {hosts}"
+msgstr "Hosts fuera del alcance de esta ejecución: {hosts}"
+
+#: ops/serializers/job.py
+msgid "Default Ansible options of runs: forks, dry run, diff, tags, host limit"
+msgstr "Opciones de Ansible predeterminadas de las ejecuciones: paralelismo, simulación, diferencias, etiquetas, límite de hosts"
+
+#: ops/serializers/job.py
+msgid "Options of this run; the keys given replace the job defaults"
+msgstr "Opciones de esta ejecución; las claves indicadas sustituyen a los valores predeterminados del trabajo"
+
+#: ops/const.py
+msgid "All hosts"
+msgstr "Todos los hosts"
+
+#: ops/const.py
+msgid "Failed hosts"
+msgstr "Hosts fallidos"
+
+#: ops/const.py
+msgid "Unreachable"
+msgstr "Inaccesible"
+
+#: ops/models/job.py
+msgid "Rescued"
+msgstr "Rescatado"
+
+#: ops/models/job.py
+msgid "Tasks"
+msgstr "Tareas"
+
+#: ops/models/job.py
+msgid "Tasks not recorded"
+msgstr "Tareas no registradas"
+
+#: ops/models/job.py
+msgid "Job execution host"
+msgstr "Host de ejecución de trabajo"
+
+#: ops/models/job.py
+msgid "Retry of"
+msgstr "Reintento de"
+
+#: ops/models/job.py
+msgid "Retry scope"
+msgstr "Alcance del reintento"
+
+#: ops/serializers/job.py
+msgid "Host counts"
+msgstr "Recuento de hosts"
+
+#: ops/serializers/job.py
+msgid "Hosts per result status (detail only)"
+msgstr "Hosts por estado de resultado (solo detalle)"
+
+#: ops/serializers/job.py
+msgid "Rerun"
+msgstr "Volver a ejecutar"
+
+#: ops/serializers/job.py
+msgid "Which reruns the current user may start (detail only)"
+msgstr "Reejecuciones que el usuario actual puede iniciar (solo detalle)"
+
+#: ops/serializers/job.py
+msgid "Run on all selected hosts or only those that failed or were unreachable in the original run"
+msgstr "Ejecutar en todos los hosts seleccionados o solo en los que fallaron o no estaban accesibles en la ejecución original"
+
+#: ops/filters.py
+msgid "One status, or several separated by commas"
+msgstr "Un estado, o varios separados por comas"
+
+#: ops/api/job.py
+msgid "The job of this execution no longer exists"
+msgstr "El trabajo de esta ejecución ya no existe"
+
+#: ops/api/job.py
+msgid "Only command and playbook executions can be retried"
+msgstr "Solo se pueden reintentar las ejecuciones de comandos y playbooks"
+
+#: ops/api/job.py
+msgid "No host failed in this execution"
+msgstr "Ningún host falló en esta ejecución"
+
+#: ops/models/job.py
+msgid "Entry file"
+msgstr "Archivo de entrada"
+
+#: ops/playbook_entry.py
+msgid "The entry must be a file name"
+msgstr "La entrada debe ser un nombre de archivo"
+
+#: ops/playbook_entry.py
+msgid "The entry must be a .yml or .yaml file at the top level of the playbook"
+msgstr "La entrada debe ser un archivo .yml o .yaml del nivel superior del playbook"
+
+#: ops/playbook_entry.py
+msgid "The playbook has no main.yml; choose an entry file"
+msgstr "El playbook no tiene main.yml; elija un archivo de entrada"
+
+#: ops/playbook_entry.py
+msgid "Entry file not found in the playbook: {}"
+msgstr "No se encontró el archivo de entrada en el playbook: {}"
+
+#: ops/serializers/playbook.py
+msgid "Plays"
+msgstr "Plays"
+
+#: ops/serializers/playbook.py
+msgid "Default entry"
+msgstr "Entrada predeterminada"
+
+#: ops/serializers/playbook.py
+msgid "The entry of jobs that name none"
+msgstr "La entrada de los trabajos que no indican ninguna"
+
+#: ops/serializers/playbook.py
+msgid "Entry files"
+msgstr "Archivos de entrada"
+
+#: ops/serializers/playbook.py
+msgid "Directories"
+msgstr "Directorios"
+
+#: ops/serializers/playbook.py
+msgid "Directories of the standard Ansible layout in the project"
+msgstr "Directorios de la estructura estándar de Ansible presentes en el proyecto"
+
+#: ops/serializers/playbook.py
+msgid "Excluded"
+msgstr "Excluido"
+
+#: ops/serializers/playbook.py
+msgid "Plugins, configuration and links that runs leave out"
+msgstr "Plugins, configuración y enlaces que las ejecuciones omiten"
+
+#: ops/api/job.py
+msgid "Check the parameters of the job"
+msgstr "Revise los parámetros del trabajo"
+
+#: ops/serializers/variable.py
+msgid "Group"
+msgstr "Grupo"
+
+#: ops/serializers/variable.py
+msgid "Leave empty to keep the current value; send clear_secret_default to remove it"
+msgstr "Déjelo vacío para mantener el valor actual; envíe clear_secret_default para eliminarlo"
+
+#: ops/serializers/variable.py
+msgid "min_length, max_length, pattern, pattern_message (text); min, max, integer (number)"
+msgstr "min_length, max_length, pattern, pattern_message (texto); min, max, integer (número)"
+
+#: ops/const.py
+msgid "Multi-line text"
+msgstr "Texto de varias líneas"
+
+#: ops/const.py
+msgid "Multiple select"
+msgstr "Selección múltiple"
+
+#: ops/const.py
+msgid "Number"
+msgstr "Número"
+
+#: ops/serializers/variable.py
+msgid "Secret default set"
+msgstr "Valor secreto predeterminado establecido"
+
+#: ops/serializers/variable.py
+msgid "Secret default value"
+msgstr "Valor secreto predeterminado"
+
+#: ops/models/job.py
+msgid "Secret parameters"
+msgstr "Parámetros secretos"
+
+#: ops/serializers/variable.py
+msgid "Typed by the parameter: text, a number, true/false or a list for multiple select"
+msgstr "Según el tipo del parámetro: texto, un número, true/false o una lista para selección múltiple"
+
+#: ops/serializers/variable.py
+msgid "Validation rules"
+msgstr "Reglas de validación"
+
+#: ops/serializers/job.py
+msgid "Values of secret parameters given at run time; the execution does not keep them"
+msgstr "Valores de los parámetros secretos indicados al ejecutar; la ejecución no los guarda"
+
+#: ops/parameters.py
+msgid "{name} is required"
+msgstr "{name} es obligatorio"
+
+#: ops/parameters.py
+msgid "Add at least one option, one per line as label:value"
+msgstr "Añada al menos una opción, una por línea como etiqueta:valor"
+
+#: ops/parameters.py
+msgid "Add at most {count} options"
+msgstr "Añada como máximo {count} opciones"
+
+#: ops/parameters.py
+msgid "Choose from the options"
+msgstr "Elija entre las opciones"
+
+#: ops/parameters.py
+msgid "Enter a number"
+msgstr "Introduzca un número"
+
+#: ops/parameters.py
+msgid "Enter a value of at least {value}"
+msgstr "Introduzca un valor de al menos {value}"
+
+#: ops/parameters.py
+msgid "Enter a value of at most {value}"
+msgstr "Introduzca un valor de como máximo {value}"
+
+#: ops/parameters.py
+msgid "Enter a whole number"
+msgstr "Introduzca un número entero"
+
+#: ops/parameters.py
+msgid "Enter at least {count} characters"
+msgstr "Introduzca al menos {count} caracteres"
+
+#: ops/parameters.py
+msgid "Enter at most {count} characters"
+msgstr "Introduzca como máximo {count} caracteres"
+
+#: ops/parameters.py
+msgid "Enter text"
+msgstr "Introduzca texto"
+
+#: ops/parameters.py
+msgid "Enter true or false"
+msgstr "Introduzca true o false"
+
+#: ops/parameters.py
+msgid "Invalid pattern: {error}"
+msgstr "Patrón no válido: {error}"
+
+#: ops/parameters.py
+msgid "Length limits must be positive"
+msgstr "Los límites de longitud deben ser positivos"
+
+#: ops/parameters.py
+msgid "Names starting with ansible_ are reserved by Ansible"
+msgstr "Los nombres que empiezan por ansible_ están reservados por Ansible"
+
+#: ops/parameters.py
+msgid "Option values must be unique and not empty"
+msgstr "Los valores de las opciones deben ser únicos y no vacíos"
+
+#: ops/parameters.py
+msgid "The maximum length is at most {count}"
+msgstr "La longitud máxima es como mucho {count}"
+
+#: ops/parameters.py
+msgid "The minimum is larger than the maximum"
+msgstr "El mínimo es mayor que el máximo"
+
+#: ops/parameters.py
+msgid "The minimum length is larger than the maximum length"
+msgstr "La longitud mínima es mayor que la máxima"
+
+#: ops/parameters.py
+msgid "The pattern is at most {count} characters"
+msgstr "El patrón tiene como máximo {count} caracteres"
+
+#: ops/parameters.py
+msgid "The pattern of this parameter is invalid"
+msgstr "El patrón de este parámetro no es válido"
+
+#: ops/parameters.py
+msgid "The value does not match the required format"
+msgstr "El valor no coincide con el formato requerido"
+
+#: ops/parameters.py
+msgid "The value is too long to check against the pattern"
+msgstr "El valor es demasiado largo para comprobarlo con el patrón"
+
+#: ops/parameters.py
+msgid "Use letters, digits and underscores, starting with a letter or underscore"
+msgstr "Use letras, dígitos y guiones bajos, empezando por una letra o un guion bajo"
+
+#: ops/models/project.py
+msgid "Playbook project"
+msgstr "Proyecto de playbook"
+
+#: ops/models/job.py
+msgid "Job template"
+msgstr "Plantilla de trabajo"
+
+#: ops/models/revision.py
+msgid "Changelog"
+msgstr "Registro de cambios"
+
+#: ops/models/revision.py
+msgid "Content hash"
+msgstr "Hash del contenido"
+
+#: ops/library.py
+msgid "Copied from the template market: {name}"
+msgstr "Copiado del mercado de plantillas: {name}"
+
+#: ops/serializers/mixin.py
+msgid "Deprecated: use {name}"
+msgstr "Obsoleto: use {name}"
+
+#: ops/models/job.py
+msgid "Draft run"
+msgstr "Ejecución del borrador"
+
+#: ops/models/revision.py
+msgid "File stats"
+msgstr "Estado de los archivos"
+
+#: ops/serializers/revision.py
+msgid "Has unpublished changes"
+msgstr "Tiene cambios sin publicar"
+
+#: ops/api/job.py
+msgid "Initial revision"
+msgstr "Versión inicial"
+
+#: ops/revisions.py
+msgid "Invalid revision"
+msgstr "Versión no válida"
+
+#: ops/filters.py
+msgid "Job template ID"
+msgstr "ID de plantilla de trabajo"
+
+#: ops/models/revision.py
+msgid "Latest revision"
+msgstr "Última versión"
+
+#: ops/api/job.py
+msgid "Only editors of the job may run its draft"
+msgstr "Solo los editores del trabajo pueden ejecutar su borrador"
+
+#: ops/models/job.py
+msgid "Project revision"
+msgstr "Versión del proyecto"
+
+#: ops/revisions.py
+msgid "Projects with symbolic links cannot be published"
+msgstr "No se pueden publicar proyectos con enlaces simbólicos"
+
+#: ops/library.py
+msgid "Publish a revision of it first"
+msgstr "Publique primero una versión"
+
+#: ops/api/revision.py
+msgid "Quick commands and file transfers have no revisions"
+msgstr "Los comandos rápidos y las transferencias de archivos no tienen versiones"
+
+#: ops/serializers/job.py
+msgid "Reuse the original version, inputs and options, or use the latest published job and its defaults"
+msgstr "Reutilizar la versión, los parámetros de entrada y las opciones originales o usar la última versión publicada del trabajo con sus valores predeterminados"
+
+#: ops/models/revision.py
+msgid "Resource revision"
+msgstr "Versión del recurso"
+
+#: ops/revisions.py
+msgid "Revision {version} does not exist"
+msgstr "La versión {version} no existe"
+
+#: ops/serializers/job.py
+msgid "Run the draft"
+msgstr "Ejecutar el borrador"
+
+#: ops/serializers/job.py
+msgid "Run the unpublished draft instead of a published revision (needs the edit role)"
+msgstr "Ejecutar el borrador sin publicar en lugar de una versión publicada (requiere el rol de edición)"
+
+#: ops/serializers/job.py
+msgid "Same revision"
+msgstr "Misma versión"
+
+#: ops/models/job.py
+msgid "Script revision"
+msgstr "Versión del script"
+
+#: ops/models/job.py
+msgid "Template revision"
+msgstr "Versión de la plantilla"
+
+#: ops/run_preview.py
+msgid "The job or targets changed. Review the run again."
+msgstr "La tarea o los destinos han cambiado. Vuelve a revisar la ejecución."
+
+#: ops/revisions.py
+msgid "The job has no published revision; publish it or run the draft"
+msgstr "El trabajo no tiene una versión publicada; publíquelo o ejecute el borrador"
+
+#: ops/revisions.py
+msgid "The project files changed while publishing"
+msgstr "Los archivos del proyecto cambiaron durante la publicación"
+
+#: ops/revisions.py
+msgid "The project is too large to publish"
+msgstr "El proyecto es demasiado grande para publicarlo"
+
+#: ops/serializers/job.py
+msgid "The published template revision to run; the latest one when empty"
+msgstr "La versión publicada de la plantilla que se ejecuta; la última si está vacía"
+
+#: ops/revisions.py
+msgid "The revision files already exist"
+msgstr "Los archivos de la versión ya existen"
+
+#: ops/serializers/revision.py
+msgid "The revision whose content replaces the draft; the latest one when empty"
+msgstr "La versión cuyo contenido reemplaza el borrador; la última si está vacía"
+
+#: ops/serializers/job.py
+msgid "The script is not in this workspace"
+msgstr "El script no está en este espacio de trabajo"
+
+#: ops/revisions.py
+msgid "The {resource} of the job no longer exists"
+msgstr "El {resource} del trabajo ya no existe"
+
+#: ops/api/revision.py
+msgid "This revision does not exist"
+msgstr "Esta versión no existe"
+
+#: ops/serializers/revision.py
+msgid "Whether the draft differs from the latest revision"
+msgstr "Si el borrador difiere de la última versión"
+
+#: ops/revisions.py
+msgid "Revision {version} of {resource} \"{name}\" does not exist"
+msgstr "La versión {version} de {resource} \"{name}\" no existe"
+
+#: ops/revisions.py
+msgid "{resource} \"{name}\" has no published revision"
+msgstr "{resource} \"{name}\" no tiene una versión publicada"
+
+#: ops/credentials.py
+msgid "Add at least one field"
+msgstr "Añada al menos un campo"
+
+#: ops/credentials.py
+msgid "Variable set"
+msgstr "Conjunto de variables"
+
+#: ops/credentials.py
+msgid "Credential"
+msgstr "Credencial"
+
+#: ops/credentials.py
+msgid "A user name and password, or an SSH private key with an optional passphrase"
+msgstr "Un usuario y contraseña, o una clave privada SSH con frase de contraseña opcional"
+
+#: ops/credentials.py
+msgid "A token for HTTP APIs, with the name of the header that carries it"
+msgstr "Un token para API HTTP, con el nombre de la cabecera que lo lleva"
+
+#: ops/credentials.py
+msgid "Lets playbooks read files encrypted with ansible-vault; set a vault ID to use several"
+msgstr "Permite a los playbooks leer archivos cifrados con ansible-vault; defina un ID de vault para usar varios"
+
+#: ops/credentials.py
+msgid "Secret fields of your own, injected as you choose"
+msgstr "Campos secretos propios, inyectados como elija"
+
+#: ops/credentials.py
+msgid "Enter a password or an SSH private key"
+msgstr "Introduzca una contraseña o una clave privada SSH"
+
+#: ops/credentials.py
+msgid "A passphrase needs an SSH private key"
+msgstr "Una frase de contraseña necesita una clave privada SSH"
+
+#: ops/credentials.py
+msgid "File transfers cannot use credentials or variable sets"
+msgstr "Las transferencias de archivos no pueden usar credenciales ni conjuntos de variables"
+
+#: ops/credentials.py
+msgid "Each one can be bound once"
+msgstr "Cada uno solo puede vincularse una vez"
+
+#: ops/credentials.py
+msgid "Invalid injectors"
+msgstr "Inyectores no válidos"
+
+#: ops/credentials.py
+msgid "Invalid variables"
+msgstr "Variables no válidas"
+
+#: ops/credentials.py
+msgid "Vault credentials of one job need different vault IDs"
+msgstr "Las credenciales de vault de un trabajo necesitan ID de vault distintos"
+
+#: ops/credentials.py
+msgid "SSH key passphrase"
+msgstr "Frase de contraseña de la clave SSH"
+
+#: ops/credentials.py
+msgid "Header name"
+msgstr "Nombre de la cabecera"
+
+#: ops/credentials.py
+msgid "Vault password"
+msgstr "Contraseña de vault"
+
+#: ops/credentials.py
+msgid "Vault ID"
+msgstr "ID de vault"
+
+#: ops/credentials.py
+msgid "The environment variable {name} cannot be set by a credential"
+msgstr "Una credencial no puede definir la variable de entorno {name}"
+
+#: ops/credentials.py
+msgid "{name} is a variable of JumpServer"
+msgstr "{name} es una variable de JumpServer"
+
+#: ops/credentials.py
+msgid "The value is longer than {count} characters"
+msgstr "El valor supera los {count} caracteres"
+
+#: ops/credentials.py
+msgid "Vault credentials are always used as the vault password"
+msgstr "Las credenciales de vault siempre se usan como contraseña de vault"
+
+#: ops/credentials.py
+msgid "{name} is set twice"
+msgstr "{name} está definido dos veces"
+
+#: ops/credentials.py
+msgid "{label} {ids} no longer exists; bind another one to the job and publish it"
+msgstr "{label} {ids} ya no existe; vincule otro al trabajo y publíquelo"
+
+#: ops/credentials.py
+msgid "Unknown injector type: {name}"
+msgstr "Tipo de inyector desconocido: {name}"
+
+#: ops/credentials.py
+msgid "Add at most {count} injectors"
+msgstr "Añada como máximo {count} inyectores"
+
+#: ops/credentials.py
+msgid "Add at most {count} variables"
+msgstr "Añada como máximo {count} variables"
+
+#: ops/credentials.py
+msgid "Enter the value of the secret {name}"
+msgstr "Introduzca el valor del secreto {name}"
+
+#: ops/credentials.py
+msgid "{name} is not in the workspace of the job"
+msgstr "{name} no está en el espacio de trabajo del trabajo"
+
+#: ops/credentials.py
+msgid "Add at most {count} fields"
+msgstr "Añada como máximo {count} campos"
+
+#: ops/credentials.py
+msgid "{name}: unknown field {field}"
+msgstr "{name}: campo desconocido {field}"
+
+#: ops/credentials.py
+msgid "The extra var {name} of credential {credential} is also a parameter or a variable set variable; rename one of them"
+msgstr "La variable extra {name} de la credencial {credential} también es un parámetro o una variable de un conjunto; cambie el nombre de una de ellas"
+
+#: ops/credentials.py
+msgid "Credentials {a} and {b} both set {name}"
+msgstr "Las credenciales {a} y {b} definen ambas {name}"
+
+#: ops/models/credential.py
+msgid "Git"
+msgstr "Git"
+
+#: ops/models/credential.py
+msgid "HTTP token"
+msgstr "Token HTTP"
+
+#: ops/models/credential.py
+msgid "Ansible Vault"
+msgstr "Ansible Vault"
+
+#: ops/models/credential.py
+msgid "Generic"
+msgstr "Genérico"
+
+#: ops/models/credential.py
+msgid "Kind"
+msgstr "Tipo"
+
+#: ops/models/credential.py
+msgid "Inputs"
+msgstr "Entradas"
+
+#: ops/models/credential.py
+msgid "Injectors"
+msgstr "Inyectores"
+
+#: ops/models/credential.py
+msgid "Variables"
+msgstr "Variables"
+
+#: ops/models/credential.py
+msgid "Secret values"
+msgstr "Valores secretos"
+
+#: ops/serializers/credential.py
+msgid "Used by"
+msgstr "Usado por"
+
+#: ops/serializers/credential.py
+msgid "Jobs and inventories that reference this resource (detail only)"
+msgstr "Trabajos e inventarios que hacen referencia a este recurso (solo en los detalles)"
+
+#: ops/serializers/credential.py
+msgid "Field values; secret fields left empty keep their value. Secret values are never returned"
+msgstr "Valores de los campos; los campos secretos vacíos conservan su valor. Los valores secretos nunca se devuelven"
+
+#: ops/serializers/credential.py
+msgid "Clear fields"
+msgstr "Campos a borrar"
+
+#: ops/serializers/credential.py
+msgid "Fields to remove"
+msgstr "Campos que eliminar"
+
+#: ops/serializers/credential.py
+msgid "How runs receive the inputs: env, extra_vars, file_env, file_extra_vars, each {name: field}"
+msgstr "Cómo reciben las ejecuciones las entradas: env, extra_vars, file_env, file_extra_vars, cada uno {nombre: campo}"
+
+#: ops/serializers/credential.py
+msgid "Ordered [{name, value, secret}]; secret values are never returned, and left empty they keep their value"
+msgstr "Lista ordenada [{name, value, secret}]; los valores secretos nunca se devuelven y, vacíos, conservan su valor"
+
+#: ops/serializers/credential.py
+msgid "The kind of a credential cannot change"
+msgstr "El tipo de una credencial no puede cambiar"
+
+#: ops/api/credential.py
+msgid "{name} (used by {jobs})"
+msgstr "{name} (usado por {jobs})"
+
+#: ops/api/credential.py
+msgid "Remove these references before deleting: {names}"
+msgstr "Elimina estas referencias antes de borrar el recurso: {names}"
+
+#: ops/serializers/job.py
+msgid "Variable sets"
+msgstr "Conjuntos de variables"
+
+#: ops/serializers/job.py
+msgid "Variable sets of the workspace, in order; later ones win"
+msgstr "Conjuntos de variables del espacio de trabajo, en orden; los últimos prevalecen"
+
+#: ops/serializers/job.py
+msgid "Credentials"
+msgstr "Credenciales"
+
+#: ops/serializers/job.py
+msgid "Variables of variable sets"
+msgstr "Variables de los conjuntos"
+
+#: ops/serializers/job.py
+msgid "The variables the bound variable sets provide, and which set wins (detail only)"
+msgstr "Las variables que aportan los conjuntos vinculados y qué conjunto prevalece (solo detalle)"
+
+#: ops/models/job.py
+msgid "Bindings"
+msgstr "Vínculos"
+
+#: ops/serializers/job.py
+msgid "The credentials and variable sets the run used: ids, names and kinds"
+msgstr "Las credenciales y conjuntos de variables que usó la ejecución: ID, nombres y tipos"
+
+#: ops/targets.py
+msgid "Enter a list"
+msgstr "Introduzca una lista"
+
+#: ops/targets.py
+msgid "Invalid group"
+msgstr "Grupo no válido"
+
+#: ops/targets.py
+msgid "Use letters, digits and underscores, starting with a letter or underscore (at most 64)"
+msgstr "Use letras, dígitos y guiones bajos, empezando por una letra o un guion bajo (máximo 64)"
+
+#: ops/targets.py
+msgid "Unknown selector keys: {keys}"
+msgstr "Claves de selector desconocidas: {keys}"
+
+#: ops/targets.py
+msgid "Invalid targets"
+msgstr "Destinos no válidos"
+
+#: ops/targets.py
+msgid "Unknown keys: {keys}"
+msgstr "Claves desconocidas: {keys}"
+
+#: ops/targets.py
+msgid "Add at most {count} groups"
+msgstr "Añada como máximo {count} grupos"
+
+#: ops/targets.py
+msgid "The asset is inactive"
+msgstr "El activo está inactivo"
+
+#: ops/targets.py
+msgid "Invalid id: {id}"
+msgstr "ID no válido: {id}"
+
+#: ops/targets.py
+msgid "{name} is a group of Ansible"
+msgstr "{name} es un grupo de Ansible"
+
+#: ops/targets.py
+msgid "Reference at most {count} assets, nodes, labels and platforms"
+msgstr "Haga referencia como máximo a {count} activos, nodos, etiquetas y plataformas"
+
+#: ops/targets.py
+msgid "{name} is used twice"
+msgstr "{name} se usa dos veces"
+
+#: ops/targets.py
+msgid "{kind} not found: {ids}"
+msgstr "{kind} no encontrados: {ids}"
+
+#: ops/serializers/inventory.py
+msgid "{assets, nodes, groups: [{name, assets, nodes, selector: {nodes, labels, platforms}, vars}], vars}; assets and nodes at the top are ungrouped hosts"
+msgstr "{assets, nodes, groups: [{name, assets, nodes, selector: {nodes, labels, platforms}, vars}], vars}; los assets y nodes del nivel superior son hosts sin grupo"
+
+#: ops/serializers/inventory.py
+msgid "Definition"
+msgstr "Definición"
+
+#: ops/serializers/inventory.py
+msgid "Counts of the definition"
+msgstr "Recuentos de la definición"
+
+#: ops/serializers/inventory.py
+msgid "References"
+msgstr "Referencias"
+
+#: ops/serializers/inventory.py
+msgid "Names of the assets, nodes, tags and platforms the definition references, by id (detail only)"
+msgstr "Nombres de los activos, nodos, etiquetas y plataformas a los que hace referencia la definición, por ID (solo en el detalle)"
+
+#: ops/serializers/inventory.py
+msgid "Inline targets"
+msgstr "Destinos en línea"
+
+#: ops/serializers/inventory.py
+msgid "Inventory"
+msgstr "Inventario"
+
+#: ops/serializers/inventory.py
+msgid "Inventory revision"
+msgstr "Versión del inventario"
+
+#: ops/serializers/inventory.py
+msgid "`draft`, `latest` (the default) or a version number"
+msgstr "`draft`, `latest` (predeterminado) o un número de versión"
+
+#: ops/serializers/inventory.py
+msgid "The inventory is not in this workspace"
+msgstr "El inventario no está en este espacio de trabajo"
+
+#: ops/models/job.py
+msgid "Target groups"
+msgstr "Grupos de destino"
+
+#: ops/models/job.py
+msgid "Target vars"
+msgstr "Variables de destino"
+
+#: ops/models/job.py
+msgid "The inventory of the job no longer exists"
+msgstr "El inventario del trabajo ya no existe"
+
+#: ops/models/job.py
+msgid "Target groups give {name} different values; an ad hoc command needs one value for every host. Use a playbook, or a parameter"
+msgstr "Los grupos de destino dan valores distintos a {name}; un comando ad hoc necesita un único valor para todos los hosts. Use un playbook o un parámetro"
+
+#: ops/serializers/job.py
+msgid "An inventory of the workspace; templates with one have no inline targets"
+msgstr "Un inventario del espacio de trabajo; las plantillas que lo usan no tienen destinos en línea"
+
+#: ops/serializers/job.py
+msgid "Inline targets: {assets, nodes, groups, vars} (see inventories); assets and nodes are the same as the assets and nodes fields"
+msgstr "Destinos en línea: {assets, nodes, groups, vars} (como en los inventarios); assets y nodes son los mismos que los campos assets y nodes"
+
+#: ops/serializers/job.py
+msgid "Target references"
+msgstr "Referencias de destino"
+
+#: ops/serializers/job.py
+msgid "Names of the assets, nodes, tags and platforms the inline targets reference (detail only)"
+msgstr "Nombres de los activos, nodos, etiquetas y plataformas a los que hacen referencia los destinos en línea (solo en el detalle)"
+
+#: ops/serializers/job.py
+msgid "Quick commands and file transfers run on assets and nodes, without inventories, groups or vars"
+msgstr "Los comandos rápidos y las transferencias de archivos se ejecutan en activos y nodos, sin inventarios, grupos ni variables"
+
+#: ops/serializers/job.py
+msgid "Use an inventory or inline targets, not both; clear the assets, nodes, groups and vars first"
+msgstr "Use un inventario o destinos en línea, no ambos; primero borre los activos, nodos, grupos y variables"
+
+#: ops/serializers/job.py
+msgid "Choose an inventory first"
+msgstr "Elija primero un inventario"
+
+#: ops/credentials.py
+msgid "The extra var {name} of credential {credential} is also a parameter, a variable set variable or a target variable; rename one of them"
+msgstr "La extra var {name} de la credencial {credential} también es un parámetro, una variable de un conjunto de variables o una variable de destino; cambie el nombre de una de ellas"
+
+#: ops/run_options.py
+msgid "Only run on the job hosts whose name or address matches, or on target groups (@web); * and ? are wildcards"
+msgstr "Ejecutar solo en los hosts del trabajo cuyo nombre o dirección coincida, o en grupos de destino (@web); * y ? son comodines"
+
+#: ops/const.py
+msgid "Built-in files"
+msgstr "Archivos integrados"
+
+#: ops/const.py
+msgid "Git repository"
+msgstr "Repositorio Git"
+
+#: ops/const.py
+msgid "Branch"
+msgstr "Rama"
+
+#: ops/const.py
+msgid "Commit"
+msgstr "Commit"
+
+#: ops/const.py
+msgid "Never synced"
+msgstr "Nunca sincronizado"
+
+#: ops/const.py
+msgid "Syncing"
+msgstr "Sincronizando"
+
+#: ops/const.py
+msgid "Sync failed"
+msgstr "Error de sincronización"
+
+#: ops/models/project.py
+msgid "Source type"
+msgstr "Tipo de origen"
+
+#: ops/models/project.py
+msgid "Git URL"
+msgstr "URL de Git"
+
+#: ops/models/project.py
+msgid "Git ref type"
+msgstr "Tipo de referencia Git"
+
+#: ops/models/project.py
+msgid "Git ref"
+msgstr "Referencia Git"
+
+#: ops/models/project.py
+msgid "Git credential"
+msgstr "Credencial Git"
+
+#: ops/models/project.py
+msgid "Sync before run"
+msgstr "Sincronizar antes de ejecutar"
+
+#: ops/models/project.py
+msgid "Git commit"
+msgstr "Commit de Git"
+
+#: ops/models/project.py
+msgid "Last synced at"
+msgstr "Última sincronización"
+
+#: ops/models/project.py
+msgid "Git host key"
+msgstr "Clave de host Git"
+
+#: ops/api/project.py
+msgid "Only Git projects can be synced"
+msgstr "Solo se pueden sincronizar los proyectos Git"
+
+#: ops/api/project.py
+msgid "The credential is not in this workspace"
+msgstr "La credencial no está en este espacio de trabajo"
+
+#: ops/api/project.py
+msgid "The files of a Git project come from its repository; change them there and sync"
+msgstr "Los archivos de un proyecto Git vienen de su repositorio; cámbielos allí y sincronice"
+
+#: ops/api/revision.py
+msgid "Git projects are published by syncing, not by hand"
+msgstr "Los proyectos Git se publican al sincronizar, no a mano"
+
+#: ops/git_sync.py
+msgid "Use an https://, ssh:// or user@host:path URL"
+msgstr "Use una URL https://, ssh:// o user@host:path"
+
+#: ops/git_sync.py
+msgid "Enter the URL of the repository"
+msgstr "Introduzca la URL del repositorio"
+
+#: ops/git_sync.py
+msgid "Put user names and passwords in a Git credential, not in the URL"
+msgstr "Ponga los usuarios y contraseñas en una credencial Git, no en la URL"
+
+#: ops/git_sync.py
+msgid "Enter the full 40-character commit SHA"
+msgstr "Introduzca el SHA completo de 40 caracteres del commit"
+
+#: ops/git_sync.py
+msgid "Choose a branch, tag or commit"
+msgstr "Elija una rama, etiqueta o commit"
+
+#: ops/git_sync.py
+msgid "Enter a branch or tag"
+msgstr "Introduzca una rama o etiqueta"
+
+#: ops/git_sync.py
+msgid "Invalid branch or tag name"
+msgstr "Nombre de rama o etiqueta no válido"
+
+#: ops/git_sync.py
+msgid "The host {host} is not one of the allowed Git hosts"
+msgstr "El host {host} no es uno de los hosts Git permitidos"
+
+#: ops/git_sync.py
+msgid "Cannot resolve the host {host}"
+msgstr "No se puede resolver el host {host}"
+
+#: ops/git_sync.py
+msgid "The host {host} resolves to a local address; add it to OPS_GIT_ALLOWED_HOSTS to allow it"
+msgstr "El host {host} resuelve a una dirección local; añádalo a OPS_GIT_ALLOWED_HOSTS para permitirlo"
+
+#: ops/git_sync.py
+msgid "Git timed out after {seconds} seconds"
+msgstr "Git agotó el tiempo de espera tras {seconds} segundos"
+
+#: ops/git_sync.py
+msgid "Cannot run git: {error}"
+msgstr "No se puede ejecutar git: {error}"
+
+#: ops/git_sync.py
+msgid "Git exited with status {code}"
+msgstr "Git terminó con el estado {code}"
+
+#: ops/git_sync.py
+msgid "The SSH host key of the server changed. Check the server; if the change is expected, reset the host key of the project and sync again"
+msgstr "La clave de host SSH del servidor cambió. Revise el servidor; si el cambio es esperado, restablezca la clave de host del proyecto y vuelva a sincronizar"
+
+#: ops/git_sync.py
+msgid "Commit {commit} is not in the repository"
+msgstr "El commit {commit} no está en el repositorio"
+
+#: ops/git_sync.py
+msgid "Invalid file path in the repository: {path}"
+msgstr "Ruta de archivo no válida en el repositorio: {path}"
+
+#: ops/git_sync.py
+msgid "Projects with symbolic links cannot be synced: {path}"
+msgstr "Los proyectos con enlaces simbólicos no se pueden sincronizar: {path}"
+
+#: ops/git_sync.py
+msgid "The repository has more than {count} files"
+msgstr "El repositorio tiene más de {count} archivos"
+
+#: ops/git_sync.py
+msgid "The repository is larger than {size} MB"
+msgstr "El repositorio ocupa más de {size} MB"
+
+#: ops/git_sync.py
+msgid "Another sync of this project is still running"
+msgstr "Otra sincronización de este proyecto sigue en curso"
+
+#: ops/git_sync.py
+msgid "The sync failed: {error}"
+msgstr "La sincronización falló: {error}"
+
+#: ops/git_sync.py
+msgid "The credential of a Git project must be a Git credential"
+msgstr "La credencial de un proyecto Git debe ser de tipo Git"
+
+#: ops/git_sync.py
+msgid "Fetching {ref} from {url}"
+msgstr "Obteniendo {ref} de {url}"
+
+#: ops/git_sync.py
+msgid "Recorded the SSH host key: {keys}"
+msgstr "Clave de host SSH registrada: {keys}"
+
+#: ops/git_sync.py
+msgid "Commit {commit}"
+msgstr "Commit {commit}"
+
+#: ops/git_sync.py
+msgid "Submodules are not synced: {paths}"
+msgstr "Los submódulos no se sincronizan: {paths}"
+
+#: ops/git_sync.py
+msgid "The repository has no playbook entry at its top level"
+msgstr "El repositorio no tiene ninguna entrada de playbook en su nivel superior"
+
+#: ops/git_sync.py
+msgid "Line {line} of {file} contains the dangerous keyword '{keyword}'"
+msgstr "La línea {line} de {file} contiene la palabra clave peligrosa '{keyword}'"
+
+#: ops/git_sync.py
+msgid "Published revision {version}"
+msgstr "Versión {version} publicada"
+
+#: ops/git_sync.py
+msgid "No new commit; revision {version} is current"
+msgstr "No hay commits nuevos; la versión {version} es la actual"
+
+#: ops/git_sync.py
+msgid "Syncing Git project {name} before the run"
+msgstr "Sincronizando el proyecto Git {name} antes de ejecutar"
+
+#: ops/git_sync.py
+msgid "Syncing the Git project failed: {error}"
+msgstr "Error al sincronizar el proyecto Git: {error}"
+
+#: ops/git_sync.py
+msgid "The run uses revision {version} ({commit})"
+msgstr "La ejecución usa la versión {version} ({commit})"
+
+#: ops/serializers/job.py
+msgid "The Git project has not been synced yet"
+msgstr "El proyecto Git aún no se ha sincronizado"
+
+#: ops/serializers/project.py
+msgid "Built-in files or a Git repository; chosen at creation"
+msgstr "Archivos integrados o un repositorio Git; se elige al crear"
+
+#: ops/serializers/project.py
+msgid "Host key fingerprints"
+msgstr "Huellas de la clave de host"
+
+#: ops/serializers/project.py
+msgid "SSH host keys recorded by the first sync"
+msgstr "Claves de host SSH registradas en la primera sincronización"
+
+#: ops/serializers/project.py
+msgid "The source of a project cannot change"
+msgstr "El origen de un proyecto no puede cambiar"
+
+#: ops/serializers/project.py
+msgid "Only Git projects have this field"
+msgstr "Solo los proyectos Git tienen este campo"
+
+#: ops/serializers/project.py
+msgid "Git projects take their files from the repository"
+msgstr "Los proyectos Git toman sus archivos del repositorio"
+
+#: ops/serializers/project.py
+msgid "https://, ssh:// or user@host:path; credentials go in git_credential"
+msgstr "https://, ssh:// o user@host:path; las credenciales van en git_credential"
+
+#: ops/serializers/project.py
+msgid "A branch or tag name, or a full commit SHA"
+msgstr "Un nombre de rama o etiqueta, o un SHA de commit completo"
+
+#: ops/serializers/project.py
+msgid "Sync before runs of job templates that use the latest revision"
+msgstr "Sincronizar antes de las ejecuciones de plantillas que usan la última versión"
+
+#: ops/serializers/project.py
+msgid "The commit of the last successful sync"
+msgstr "El commit de la última sincronización correcta"
+
+#: ops/serializers/project.py
+msgid "Branches"
+msgstr "Ramas"
+
+#: ops/serializers/project.py
+msgid "Truncated"
+msgstr "Truncado"
+
+#: ops/serializers/revision.py
+msgid "The commit of a Git project revision"
+msgstr "El commit de una versión de proyecto Git"
+
+#: ops/tasks.py
+msgid "Sync Git project"
+msgstr "Sincronizar proyecto Git"
+
+#: ops/tasks.py
+msgid "Fetch the files of a Git project and publish a new commit as a revision"
+msgstr "Obtiene los archivos de un proyecto Git y publica un commit nuevo como versión"
+
+#: ops/library.py
+msgid "Untitled"
+msgstr "Sin título"
+
+#: ops/library.py
+msgid "This kind of resource cannot be published to the market"
+msgstr "Este tipo de recurso no se puede publicar en el mercado"
+
+#: ops/library.py
+msgid "Only command and playbook job templates can be published"
+msgstr "Solo se pueden publicar plantillas de trabajo de comando y de playbook"
+
+#: ops/library.py
+msgid "Switch to an organization to copy a job template"
+msgstr "Cambie a una organización para copiar una plantilla de trabajo"
+
+#: ops/library.py
+msgid "No such file"
+msgstr "El archivo no existe"
+
+#: ops/library.py
+msgid "You cannot read the {resource} of this job"
+msgstr "No puede leer el {resource} de este trabajo"
+
+#: ops/library.py
+msgid "The job has no playbook project"
+msgstr "El trabajo no tiene un proyecto de playbook"
+
+#: ops/api/library.py
+msgid "You do not have permission to create this kind of resource"
+msgstr "No tiene permiso para crear este tipo de recurso"
+
+#: ops/serializers/library.py
+msgid "The published revision to publish. Defaults to the latest one."
+msgstr "La revisión publicada que se publicará. Por defecto, la más reciente."
+
+#: ops/serializers/library.py
+msgid "Dependencies"
+msgstr "Dependencias"
+
+#: ops/serializers/library.py
+msgid "Scripts and projects created for a job template"
+msgstr "Scripts y proyectos creados para una plantilla de trabajo"
+
+#: ops/serializers/library.py
+msgid "The published snapshot: module and args (scripts); files (projects); the template fields, the bundled script or project and what the template used (job templates). Parameters are in parameters."
+msgstr "La instantánea publicada: módulo y argumentos (scripts); archivos (proyectos); los campos de la plantilla, el script o proyecto incluido y lo que usaba la plantilla (plantillas de trabajo). Los parámetros están en parameters."
+
+#: ops/serializers/library.py
+msgid "The revision of the source the item was published from"
+msgstr "La revisión del origen desde la que se publicó el elemento"
+
+#: ops/models/library.py
+msgid "Source revision"
+msgstr "Revisión de origen"
+
+#: ops/models/job.py ops/serializers/job.py
+msgid "Inventory credentials"
+msgstr "Credenciales del inventario"
+
+#: ops/credentials.py
+msgid "Select credentials from the chosen inventory revision"
+msgstr "Selecciona las credenciales de la versión de inventario elegida"
+
+#: ops/targets.py
+#, python-brace-format
+msgid "Required assets unavailable. Execution blocked. {assets}"
+msgstr "Ejecución bloqueada. Activos obligatorios no disponibles: {assets}"
+
+#: ops/models/job.py
+msgid "Parameter sources"
+msgstr "Fuentes de parámetros"
+
+#: ops/serializers/variable.py
+msgid "Leave empty to use the bound variable"
+msgstr "Deje en blanco para usar la variable vinculada"
+
+#: ops/job_inputs.py
+msgid "Invalid input type"
+msgstr "Tipo de entrada no válido"
+
+#: ops/job_inputs.py
+msgid "Invalid input mapping"
+msgstr "Asignación de entrada no válida"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: invalid input mapping"
+msgstr "Asignación no válida para {name}"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: select a bound credential of the requested type"
+msgstr "Seleccione una credencial vinculada del tipo requerido para {name}"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: select an available variable"
+msgstr "Seleccione una variable disponible para {name}"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: enter a non-secret value"
+msgstr "Introduzca un valor no secreto para {name}"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "{name}: scheduled jobs cannot prompt at run time"
+msgstr "Configure {name} antes de ejecutar la tarea programada"
+
+#: ops/job_inputs.py
+#, python-brace-format
+msgid "Unknown parameters: {names}"
+msgstr "Parámetros desconocidos {names}"
+
+#: ops/parameters.py
+#, python-brace-format
+msgid "{name} is bound by the job"
+msgstr "La tarea ya define {name}"
+
+#: ops/ansible/target_environment.py
+msgid "This module does not support target environment variables"
+msgstr "El módulo no admite variables de entorno de destino"
+
+#: ops/ansible/target_environment.py
+msgid "Cannot apply the environment to this playbook import"
+msgstr "No se puede aplicar el entorno al playbook importado"
+
+#: ops/ansible/target_environment.py
+msgid "Expected a list of plays"
+msgstr "Se esperaba una lista de plays"
+
+#: ops/models/credential.py
+msgid "Username and password"
+msgstr "Usuario y contraseña"
 
 #: assets/api/asset/asset.py:71 perms/filters.py:27
 msgid "Platform name"
@@ -24722,7 +26507,7 @@ msgstr "Fuera de vigencia"
 msgid "Include inherited grants"
 msgstr "Incluir permisos heredados"
 
-#: perms/filters.py:211
+#: ops/serializers/workspace_asset.py perms/filters.py:211
 msgid "Effective"
 msgstr "En vigor"
 

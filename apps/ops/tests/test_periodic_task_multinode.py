@@ -459,6 +459,15 @@ class PeriodicTaskMultiNodeTests(TestCase):
         self.assertFalse(same_schedule[1])
         self.assertEqual(same_schedule[0].last_run_at, preserved_last_run)
 
+        PeriodicTask.objects.filter(pk=single[0].pk).update(enabled=False)
+        resumed = create_or_update_celery_periodic_tasks({
+            'ops.tests.single': {'task': 'ops.tests.single', 'interval': 45, 'enabled': True},
+        })
+        assert resumed is not None
+        self.assertTrue(resumed[0].enabled)
+        self.assertNotEqual(resumed[0].last_run_at, preserved_last_run)
+        PeriodicTask.objects.filter(pk=single[0].pk).update(last_run_at=preserved_last_run)
+
         changed_schedule = create_or_update_celery_periodic_tasks({
             'ops.tests.single': {'task': 'ops.tests.single', 'interval': 90},
         })

@@ -51,7 +51,7 @@ COLUMNS: dict[str, tuple[str, ...]] = {
         'accounts.GatherAccountsAutomation', 'accounts.PushAccountAutomation', 'accounts.VerifyAccountAutomation',
         'assets.BaseAutomation', 'assets.PingAutomation', 'terminal.Terminal', 'terminal.ReplayStorage',
         'terminal.CommandStorage', 'terminal.Endpoint', 'terminal.EndpointRule', 'terminal.Applet',
-        'terminal.VirtualApp', 'ops.Job', 'ops.AdHoc', 'ops.Playbook', 'ops.CeleryTask',
+        'terminal.VirtualApp', 'ops.JobTemplate', 'ops.Script', 'ops.Project', 'ops.CeleryTask',
         'ops.CeleryTaskExecution', 'authentication.SSHKey', 'xpack.Strategy',
         'acls.LoginACL', 'acls.LoginAssetACL', 'acls.CommandFilterACL', 'acls.ClipboardACL',
         'acls.CommandGroup', 'acls.ConnectMethodACL', 'acls.DataMaskingRule', 'notifications.Webhook',

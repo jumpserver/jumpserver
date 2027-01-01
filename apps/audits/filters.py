@@ -10,7 +10,7 @@ from common.drf.filters import BaseFilterSet, LookupFilterBackend, ResourceFilte
 from common.sessions.cache import user_session_manager
 from common.utils import is_uuid, is_ip_address
 from ops.const import JobStatus
-from ops.models import Job
+from ops.models import JobTemplate
 from orgs.utils import current_org
 from .auth_backends import get_auth_backend_choices
 from .const import ActorTypeChoices, LoginTypeChoices, MFAChoices, USER_DEVICE_TYPE_CHOICES
@@ -275,7 +275,7 @@ class JobsAuditFilterSet(BaseFilterSet):
     )
 
     class Meta:
-        model = Job
+        model = JobTemplate
         fields = [
             "id", "name", "args", "type", "crontab", "interval",
             "creator__name", "is_periodic_display",

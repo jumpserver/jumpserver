@@ -286,7 +286,8 @@ class CustomAutoSchema(AutoSchema):
                 'terminals', 'tasks', 'status', 'replay-storages', 'command-storages', 'session-sharing-records',
                 'endpoints', 'endpoint-rules', 'applets', 'applet-hosts', 'applet-publications',
                 'applet-host-deployments', 'virtual-apps', 'app-providers', 'virtual-app-publications',
-                'celery-period-tasks', 'task-executions', 'adhocs', 'playbooks', 'variables', 'ftp-logs',
+                'celery-period-tasks', 'task-executions', 'adhocs', 'playbooks', 'scripts', 'projects',
+                'job-templates', 'variables', 'ftp-logs',
                 'login-logs', 'operate-logs', 'password-change-logs', 'job-logs', 'jobs', 'user-sessions',
                 'service-access-logs', 'super-connection-tokens', 'flows',
                 'apply-assets', 'apply-nodes', 'login-acls', 'login-asset-acls', 'command-filter-acls',
@@ -301,6 +302,10 @@ class CustomAutoSchema(AutoSchema):
         return False
 
     def is_excluded(self):
+        # Compatibility aliases of renamed APIs (e.g. ops adhocs/ -> scripts/) stay out of
+        # every schema, including the chat AI one, so clients learn the new paths.
+        if getattr(self.view, 'schema_hidden', False):
+            return True
         if self.is_chat_ai_schema():
             return False
         if self.method == 'GET' and getattr(self.view, 'action', None) in getattr(
