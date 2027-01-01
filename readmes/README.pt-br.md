@@ -214,7 +214,7 @@ Contribuições são bem-vindas. Consulte [CONTRIBUTING.md][contributing-link] p
 
 ## Licença
 
-Copyright (c) 2014-2026 FIT2CLOUD. Todos os direitos reservados.
+Copyright (c) 2014-2027 FIT2CLOUD. Todos os direitos reservados.
 
 Este projeto é licenciado sob a Licença Pública Geral GNU versão 3 (GPLv3, a «Licença»). Você só pode usar este arquivo em conformidade com a Licença. Uma cópia está disponível em
 
