@@ -9,6 +9,7 @@ from django.utils import timezone
 from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.generics import GenericAPIView
 from rest_framework.permissions import BasePermission
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -199,10 +200,10 @@ class AgentComponentAPI(APIView):
         return accounts, offset + page_size if has_more else None
 
     @transaction.atomic
-    def session_operation(self, node, session_id, data):
+    def session_operation(self, node: Terminal, session_id: UUID | str, data: dict) -> dict:
         allowed = {
             'credentials': ('session_token', 'public_key'),
-            'check': ('session_token',), 'close': ('session_token',),
+            'check': ('session_token',), 'close': ('session_token', 'command_amount'),
             'bind': ('session_token', 'terminal_session_id'),
         }
         service.require_keys(data, allowed[self.operation], ('session_token',))
@@ -237,10 +238,11 @@ class AgentComponentAPI(APIView):
                         .filter(pk=session.terminal_session_id)
                         .first()
                     )
-                    if terminal and not terminal.is_finished:
-                        SessionSerializer().update(
-                            terminal, {'is_finished': True, 'date_end': session.date_closed}
-                        )
+                    if terminal:
+                        SessionSerializer().update(terminal, {
+                            'is_finished': True, 'date_end': session.date_closed,
+                            'cmd_amount': service.integer(data.get('command_amount'), 'command_amount', 0, 2**31 - 1),
+                        })
             elif self.operation == 'bind':
                 service.check_session_authority(session)
                 terminal_session = get_object_or_404(
@@ -436,7 +438,7 @@ class AgentAuditAPI(GenericAPIView):
             queryset = queryset.order_by(*ordering, '-id')
         return queryset
 
-    def get(self, request, object_id=None):
+    def get(self, request: Request, object_id: UUID | None = None) -> Response:
         self.request = request
         queryset = self.get_queryset()
         if object_id:
@@ -464,8 +466,16 @@ class AgentAuditAPI(GenericAPIView):
             except (ValueError, TypeError) as exc:
                 raise ValidationError('Invalid audit offset') from exc
             queryset = self.filter_queryset(queryset)
-            page = self.paginate_queryset(queryset)
-            response = self.get_paginated_response([self.serialize(item) for item in page])
+            page = self.paginate_queryset(queryset) or []
+            # The UUID filter above has already validated and scoped the list.
+            session_ids = request.query_params.getlist('session_id')
+            include_command = (
+                self.kind == 'actions' and request.query_params.get('include_command') == '1'
+                and len(session_ids) == 1 and bool(session_ids[0].strip())
+            )
+            response = self.get_paginated_response([
+                self.serialize(item, include_command=include_command) for item in page
+            ])
             response.data['next_offset'] = (
                 self.paginator.offset + self.paginator.limit if response.data['next'] else None
             )
@@ -476,7 +486,7 @@ class AgentAuditAPI(GenericAPIView):
         return response
 
     @staticmethod
-    def serialize(item):
+    def serialize(item: AgentSession | AgentAction, *, include_command: bool = False) -> dict:
         parent = item if isinstance(item, AgentSession) else item.session
         statuses = AgentSessionStatus if isinstance(item, AgentSession) else AgentActionStatus
         context = {
@@ -490,6 +500,8 @@ class AgentAuditAPI(GenericAPIView):
             'status_display': str(dict(statuses.choices).get(item.status, item.status)),
         }
         if isinstance(item, AgentAction):
+            if include_command and item.kind == AgentActionKind.execute_command:
+                context['command'] = item.request.get('command', '')
             return {
                 **service.action_data(item),
                 **context,

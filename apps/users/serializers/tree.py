@@ -19,6 +19,7 @@ class UserGroupTreeQuerySerializer(serializers.Serializer):
         max_length=256, required=False, allow_blank=False,
         trim_whitespace=True,
     )
+    display = serializers.ChoiceField(choices=('groups', 'users', 'all'), default='all')
     order = serializers.ChoiceField(
         choices=('name', 'username'), default='name', required=False,
     )

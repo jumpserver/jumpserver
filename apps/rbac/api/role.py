@@ -1,9 +1,14 @@
+from typing import Any
+
 from django.db.models import Q, Count
 from django.utils.translation import gettext as _
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.generics import get_object_or_404
+from rest_framework.serializers import BaseSerializer
 
 from common.api import JMSModelViewSet
+from common.utils import parse_uuid
 from orgs.utils import current_org
 from .permission import PermissionViewSet
 from ..filters import RoleFilter
@@ -18,10 +23,7 @@ __all__ = [
 
 class RoleViewSet(JMSModelViewSet):
     queryset = Role.objects.all()
-    serializer_classes = {
-        'default': RoleSerializer,
-        'users': RoleUserSerializer,
-    }
+    serializer_class = RoleSerializer
     ordering = ('-builtin', 'name')
     filterset_class = RoleFilter
     search_fields = ('name', 'builtin')
@@ -52,7 +54,10 @@ class RoleViewSet(JMSModelViewSet):
         clone_from = self.request.query_params.get('clone_from')
         if not clone_from:
             return
-        clone = Role.objects.filter(id=clone_from).first()
+        clone_from_id = parse_uuid(clone_from)
+        if clone_from_id is None:
+            return
+        clone = Role.objects.filter(id=clone_from_id).first()
         if not clone:
             return
         instance.permissions.set(clone.get_permissions())
@@ -94,8 +99,14 @@ class RoleViewSet(JMSModelViewSet):
             role.users_amount = role_user_amount_mapper.get(role.id, 0)
         return queryset
 
-    def get_serializer(self, *args, **kwargs):
-        if len(args) == 1 and kwargs.get('many', False):
+    def get_serializer_class(self) -> type[BaseSerializer]:
+        # The shared serializer mapping treats requests with ?format= as role detail requests.
+        if self.action == 'users':
+            return RoleUserSerializer
+        return super().get_serializer_class()
+
+    def get_serializer(self, *args: Any, **kwargs: Any) -> BaseSerializer:
+        if self.action == 'list' and len(args) == 1 and kwargs.get('many', False):
             queryset = self.set_users_amount(args[0])
             args = (queryset,)
         return super().get_serializer(*args, **kwargs)
@@ -131,18 +142,21 @@ class OrgRoleViewSet(RoleViewSet):
 
 
 class BaseRolePermissionsViewSet(PermissionViewSet):
-    model = None
-    role_pk = None
+    model: type[Role] | None = None
+    role_pk: str | None = None
     filterset_fields = []
+    custom_filter_fields = []
     http_method_names = ['get', 'option']
     check_disabled = False
 
     def get_queryset(self):
+        if self.model is None or not self.role_pk:
+            return Role.objects.none()
         role_id = self.kwargs.get(self.role_pk)
         if not role_id:
             return self.model.objects.none()
 
-        role = self.model.objects.get(id=role_id)
+        role = get_object_or_404(self.model, id=role_id)
         self.scope = role.scope
         self.check_disabled = role.builtin
         queryset = role.get_permissions() \
@@ -155,9 +169,6 @@ class SystemRolePermissionsViewSet(BaseRolePermissionsViewSet):
     role_pk = 'system_role_pk'
     model = SystemRole
     queryset = SystemRole.objects.none()
-    rbac_perms = (
-        ('get_tree', 'rbac.view_permission'),
-    )
 
 
 # Sub view set
@@ -165,6 +176,3 @@ class OrgRolePermissionsViewSet(BaseRolePermissionsViewSet):
     role_pk = 'org_role_pk'
     model = OrgRole
     queryset = OrgRole.objects.none()
-    rbac_perms = (
-        ('get_tree', 'rbac.view_permission'),
-    )

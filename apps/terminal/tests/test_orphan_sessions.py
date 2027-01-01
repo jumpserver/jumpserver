@@ -41,17 +41,15 @@ class OrphanSessionTests(TestCase):
         Session.lock_session(stale.pk)
         with (
             tmp_to_org(self.first_org),
-            patch.object(Session, 'compute_command_amount', return_value=7) as count_commands,
             patch('orgs.signal_handlers.cache.OrgResourceStatisticsCache') as stats,
         ):
             clean_orphan_session.run()
-        count_commands.assert_called_once()
         self.assertEqual([call.args[0].pk for call in stats.call_args_list], [self.second_org.pk, Organization.ROOT_ID])
         self.assertEqual(stats.return_value.expire.call_count, 2)
         stale.refresh_from_db()
         self.assertTrue(stale.is_finished)
         self.assertIsNotNone(stale.date_end)
-        self.assertEqual(stale.cmd_amount, 7)
+        self.assertIsNone(stale.command_amount)
         self.assertIsNone(cache.get(Session.LOCK_CACHE_KEY_PREFIX.format(stale.pk)))
         self.assertEqual(set(Session.get_active_sessions().values_list('pk', flat=True)), {live.pk, new.pk})
         self.assertEqual(list(Task.objects.filter(is_finished=False).values_list('args', flat=True)), [str(closed.pk)])

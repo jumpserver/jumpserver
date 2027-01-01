@@ -12,6 +12,7 @@ from typing import Any, TYPE_CHECKING
 
 from celery import current_task
 from django.conf import settings
+from django.core.cache import cache
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
@@ -31,6 +32,7 @@ from ops.ansible.utils import escape_jinja2_syntax, neutralize_jinja2_syntax, qu
 
 """stop all ssh child processes of the given ansible process pid."""
 from ops.ansible.exception import CommandInBlackListException
+from ops.ansible.execution import use_ansible_ssh_executor
 from ops.mixin import PeriodTaskModelMixin
 from ops.variables import *
 from ops.const import Types, RunasPolicies, JobStatus, JobModules, LOGIN_ASSET_ACL_DENIED
@@ -52,6 +54,10 @@ if TYPE_CHECKING:
     from ops.ansible.callback import DefaultCallback
     from ops.ansible.runner import AdHocRunner, PlaybookRunner, UploadFileRunner
     from users.models import User
+
+
+JOB_EXECUTION_CANCEL_KEY = 'ops:job_execution:cancel:{}'
+JOB_EXECUTION_CANCEL_TTL = 24 * 3600
 
 
 def check_upload_permission(host, *, user, asset, account, **kwargs):
@@ -584,6 +590,9 @@ class JobExecution(JMSOrgBaseModel):
     def finish_task(self):
         self.date_finished = timezone.now()
         self.save(update_fields=['result', 'status', 'summary', 'date_finished'])
+        if self.status in (JobStatus.failed, JobStatus.timeout):
+            from notifications.webhooks import triggers
+            triggers.job_execution_failed(self)
 
     def set_celery_id(self):
         if not current_task:
@@ -727,6 +736,14 @@ class JobExecution(JMSOrgBaseModel):
         self.check_assets_perms()
         self.check_assets_acls()
 
+    def _is_stop_requested(self) -> bool:
+        try:
+            return bool(cache.get(JOB_EXECUTION_CANCEL_KEY.format(self.id)))
+        except Exception as exc:
+            # Raising from cancel_callback would abort the runner on a cache outage.
+            logging.warning('Failed to check cancellation for job execution %s: %s', self.id, exc)
+            return False
+
     def start(self, **kwargs: Any) -> 'DefaultCallback | None':
         from assets.automations.base.manager import SSHTunnelManager
 
@@ -740,9 +757,20 @@ class JobExecution(JMSOrgBaseModel):
         ssh_tunnel = SSHTunnelManager()
         ssh_tunnel.local_gateway_prepare(runner)
         try:
-            if self.job_type == Types.upload_file:
-                # Also catch cancellation while the runner is still preparing its transport.
-                kwargs['cancel_callback'] = self.is_upload_cancelled
+            native = not use_ansible_ssh_executor()
+            upload = self.job_type == Types.upload_file
+            if native or upload:
+                previous_cancel = kwargs.get('cancel_callback')
+
+                def should_cancel() -> bool:
+                    # Runner polls even when the current task produces no output.
+                    return (
+                        (native and self._is_stop_requested())
+                        or (upload and self.is_upload_cancelled())
+                        or bool(previous_cancel and previous_cancel())
+                    )
+
+                kwargs['cancel_callback'] = should_cancel
             cb = runner.run(**kwargs)
             self.set_result(cb)
             return cb
@@ -758,8 +786,16 @@ class JobExecution(JMSOrgBaseModel):
                 close_callback()
             ssh_tunnel.local_gateway_clean(runner)
 
-    def stop(self):
+    def stop(self) -> None:
         from ops.signal_handlers import job_execution_stop_pub_sub
+
+        if not use_ansible_ssh_executor():
+            # Notify the worker before accessing the shared workspace.
+            try:
+                cache.set(JOB_EXECUTION_CANCEL_KEY.format(self.id), 1, JOB_EXECUTION_CANCEL_TTL)
+            except Exception as exc:
+                logging.warning('Failed to mark job execution %s as canceled: %s', self.id, exc)
+
         remote_path = os.path.join(self.private_dir, 'remote.json')
         try:
             with open(remote_path) as stream:
@@ -779,14 +815,15 @@ class JobExecution(JMSOrgBaseModel):
             job_execution_stop_pub_sub.publish(remote)
             self.set_error('Job stop by "user cancel"')
             return
-        pid_path = os.path.join(self.private_dir, "local.pid")
-        if os.path.exists(pid_path):
-            with open(pid_path) as f:
-                try:
-                    pid = f.read()
-                    job_execution_stop_pub_sub.publish(int(pid))
-                except Exception as e:
-                    print(e)
+        # Keep the PID broadcast for older workers. Cleanup can remove the file at any time.
+        try:
+            with open(os.path.join(self.private_dir, 'local.pid')) as stream:
+                pid = int(stream.read())
+            job_execution_stop_pub_sub.publish(pid)
+        except FileNotFoundError:
+            pass
+        except Exception as exc:
+            logging.warning('Failed to broadcast the legacy job stop signal: %s', exc)
         self.set_error('Job stop by "user cancel"')
 
     class Meta:

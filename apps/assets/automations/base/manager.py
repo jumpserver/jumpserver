@@ -4,34 +4,40 @@ import logging
 import os
 import re
 import shutil
+import tempfile
 import time
 from collections import defaultdict
 from collections.abc import Callable
 from contextlib import closing
 from socket import gethostname
 from typing import Any, TYPE_CHECKING
+from uuid import UUID
 
 import yaml
 from celery import current_task
 from celery.worker import state as celery_worker_state
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.translation import gettext as _, gettext_noop
 
-from assets.automations.methods import automation_params_serializer
+from assets.automations.methods import automation_params_serializer, validate_automation_choices
 from common.const import Status
 from common.db.utils import safe_atomic_db_connection
 from common.tasks import deliver_mail, get_email_connection
 from common.utils import get_logger, lazyproperty, is_openssh_format_key, ssh_pubkey_gen
-from ops.ansible import JMSInventory, DefaultCallback, SuperPlaybookRunner, escape_jinja2_syntax
+from ops.ansible import JMSInventory, DefaultCallback, SuperPlaybookRunner, TaskLogCallback, escape_jinja2_syntax
 from ops.ansible.interface import interface
+from ops.ansible.utils import get_ansible_task_log_path
 from ops.celery.decorator import cancellable_task
 from users.utils import activate_user_language
 
 if TYPE_CHECKING:
     from assets.models import PlatformAutomation
+    from assets.models.automations import AutomationExecution
     from ops.ansible.runner import AdHocRunner, PlaybookRunner, UploadFileRunner
+    from users.models import User
 
 logger = get_logger(__name__)
 
@@ -45,6 +51,10 @@ AUTOMATION_LOG_COLORS = {
 }
 AUTOMATION_LOG_COLOR_RESET = '\033[0m'
 ANSI_ESCAPE_PATTERN = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
+AUTHENTICATION_ERRORS = (
+    'authentication failed', 'invalid/incorrect password', 'credentials rejected', 'logon failure',
+    'permission denied (publickey', 'permission denied (password', 'permission denied (keyboard-interactive',
+)
 
 
 def safe_runtime_dir_name(name):
@@ -166,7 +176,7 @@ class SSHTunnelManager:
                 pass
 
 
-class PlaybookCallback(DefaultCallback):
+class PlaybookCallback(TaskLogCallback):
     STAGE_MAPPERS = {
         'ping': (1, gettext_noop("Testing connectivity and credentials")),
         'verify_account': (1, gettext_noop("Verifying account credentials")),
@@ -174,41 +184,21 @@ class PlaybookCallback(DefaultCallback):
         'gather_accounts': (1, gettext_noop("Collecting account information")),
     }
 
-    def __init__(self, task_type='', task_id=None):
-        super().__init__()
+    def __init__(self, task_type: str = '', task_id: str | UUID | None = None) -> None:
+        super().__init__(task_id)
         self.task_type = str(task_type)
         self.announced_hosts = set()
         self.current_stage = 0
-        self.ansible_task_id = task_id
-        self.ansible_log = None
 
-    def open_ansible_log(self):
-        if not self.ansible_log and self.ansible_task_id:
-            from ops.ansible.utils import get_ansible_task_log_path
-            log_path = get_ansible_task_log_path(self.ansible_task_id)
-            self.ansible_log = open(
-                log_path, 'a', encoding='utf-8', buffering=1
-            )
-
-    def write_ansible_output(self, output):
-        if not output:
+    def write_ansible_output(self, output: object) -> None:
+        # Write the batch heading before gateway setup, which may cancel before runner.run().
+        if not self.task_id or not output:
             return
-        self.open_ansible_log()
-        if not self.ansible_log:
-            return
-        output = str(output)
-        self.ansible_log.write(output)
-        if not output.endswith(('\n', '\r')):
-            self.ansible_log.write('\n')
-        self.ansible_log.flush()
-
-    def event_handler(self, data, **kwargs):
-        self.write_ansible_output(self.format_task_output(data))
-        return super().event_handler(data, **kwargs)
-
-    def close(self):
-        if self.ansible_log and not self.ansible_log.closed:
-            self.ansible_log.close()
+        line = str(output)
+        with open(get_ansible_task_log_path(self.task_id), 'a', encoding='utf-8') as log:
+            log.write(line)
+            if not line.endswith(('\n', '\r')):
+                log.write('\n')
 
     def get_stage(self, task):
         task = str(task or '').lower()
@@ -352,7 +342,7 @@ class BaseManager:
         name = self.execution.snapshot.get("name") or getattr(self.execution.automation, "name", "")
         return _("Task: {} finished").format(name)
 
-    def get_report_context(self):
+    def get_report_context(self, *, user: "User | None" = None) -> dict[str, Any]:
         return {
             "execution": self.execution,
             "summary": self.execution.summary,
@@ -378,9 +368,9 @@ class BaseManager:
                 result = _('Success') if sent else _('Failed')
                 self.print_log(f"{_('Send')} {user.email}: {result}", 'success' if sent else 'error')
 
-    def gen_report(self):
+    def gen_report(self, *, user: "User | None" = None) -> str:
         template_path = self.get_report_template()
-        context = self.get_report_context()
+        context = self.get_report_context(user=user)
         data = render_to_string(template_path, context)
         return data
 
@@ -424,7 +414,7 @@ class PlaybookPrepareMixin:
     summary: dict
     result: dict
     params: dict
-    execution = None
+    execution: "AutomationExecution"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -454,7 +444,8 @@ class PlaybookPrepareMixin:
         method_params = "{}_params".format(method_type)
         method_id = getattr(automation, method_attr)
         automation_params = getattr(automation, method_params)
-        serializer = automation_params_serializer(self.method_id_meta_mapper[method_id])
+        method = self.method_id_meta_mapper[method_id]
+        serializer = automation_params_serializer(method)
 
         if serializer is None:
             return {}
@@ -462,7 +453,14 @@ class PlaybookPrepareMixin:
         data = self.params.get(method_id)
         if not data:
             data = automation_params.get(method_id, {})
-        params = serializer(data).data
+        elif method.get('merge_platform_params') and isinstance(data, dict):
+            # A task can override just one option without resetting other platform settings.
+            defaults = automation_params.get(method_id)
+            if isinstance(defaults, dict):
+                data = {**defaults, **data}
+        instance = serializer(data)
+        validate_automation_choices(instance, data)
+        params = instance.data
 
         # JSON inventory cannot preserve Ansible unsafe wrappers. Escape after
         # serialization so task parameters and platform defaults stay literal.
@@ -490,11 +488,14 @@ class PlaybookPrepareMixin:
             os.chmod(path, 0o700)
         return path
 
-    def host_callback(self, host, automation=None, **kwargs):
+    def host_callback(self, host: dict, automation: 'PlatformAutomation | None' = None, **kwargs: Any) -> dict:
         self.ensure_unique_inventory_host(host, kwargs.get('asset'))
-        method_type = self.__class__.method_type()
         host = self.convert_cert_to_file(host, kwargs.get("path_dir"))
-        host["params"] = self.get_params(automation, method_type)
+        if automation is not None and not host.get("error"):
+            try:
+                host["params"] = self.get_params(automation, self.method_type())
+            except ValidationError as exc:
+                host["error"] = exc.messages[0]
         return host
 
     @staticmethod
@@ -519,32 +520,33 @@ class PlaybookPrepareMixin:
         if not path_dir:
             return host
 
-        specific = host.get("jms_asset", {}).get("secret_info", {})
+        asset = host.get("jms_asset", {})
+        secret_info = asset.get("secret_info", {})
         cert_fields = ("ca_cert", "client_key", "client_cert")
-        filtered = list(filter(lambda x: specific.get(x), cert_fields))
+        filtered = [field for field in cert_fields if secret_info.get(field)]
         if not filtered:
             return host
 
-        cert_dir = os.path.join(path_dir, "certs")
-        if not os.path.exists(cert_dir):
-            os.makedirs(cert_dir, 0o700, True)
+        # All assets in a batch share path_dir and Ansible reads the files only after inventory generation.
+        cert_root = os.path.join(path_dir, "certs")
+        os.makedirs(cert_root, mode=0o700, exist_ok=True)
+        asset_id = safe_runtime_dir_name(asset.get("id"))
+        cert_dir = tempfile.mkdtemp(prefix=f"{asset_id}-", dir=cert_root)
 
-        client_cert = specific.get("client_cert")
-        client_key = specific.get("client_key")
-        for f in filtered:
-            result = self.write_cert_to_file(os.path.join(cert_dir, f), specific.get(f))
-            host["jms_asset"]["secret_info"][f] = result
+        client_cert = secret_info.get("client_cert")
+        client_key = secret_info.get("client_key")
+        for field in filtered:
+            secret_info[field] = self.write_cert_to_file(os.path.join(cert_dir, field), secret_info[field])
 
         if client_cert and client_key:
             combined = "{}\n{}".format(
                 client_cert.rstrip("\n"),
                 client_key.lstrip("\n"),
             )
-            result = self.write_cert_to_file(
+            secret_info["client_cert_key"] = self.write_cert_to_file(
                 os.path.join(cert_dir, "client_cert_key.pem"),
                 combined,
             )
-            host["jms_asset"]["secret_info"]["client_cert_key"] = result
         return host
 
     @staticmethod
@@ -774,7 +776,7 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
         return str(_("executing the automation step")), task
 
     @classmethod
-    def get_user_error_message(cls, error):
+    def get_user_error_message(cls, error: object) -> str:
         error = ANSI_ESCAPE_PATTERN.sub('', str(error or '')).strip()
         normalized = error.lower()
         identity = re.search(
@@ -782,16 +784,7 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
             error,
             re.IGNORECASE,
         )
-        is_authentication_error = identity or any(
-            item in normalized for item in (
-                'authentication failed', 'invalid/incorrect password',
-                'credentials rejected', 'logon failure',
-                'permission denied (publickey',
-                'permission denied (password',
-                'permission denied (keyboard-interactive',
-            )
-        )
-        if is_authentication_error:
+        if identity or any(item in normalized for item in AUTHENTICATION_ERRORS):
             step, task = cls.get_error_step(error)
             if 'verify ' in task or 'verification' in task:
                 return _(
@@ -816,45 +809,9 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
                 "%(step)s failed: authentication was rejected; check the "
                 "execution or target account credential"
             ) % {'step': step}
-        if any(item in normalized for item in (
-                'could not resolve hostname', 'name or service not known',
-                'temporary failure in name resolution', 'nodename nor servname',
-        )):
-            return _(
-                "Unable to resolve the asset address; check DNS or the asset address"
-            )
-        if any(item in normalized for item in (
-                'host key verification failed',
-                'remote host identification has changed',
-        )):
-            return _(
-                "SSH host key verification failed; verify that the asset host key changed as expected"
-            )
-        if re.search(r'(?<![\w])(?:timed out|timeout)(?![\w])', normalized):
-            return _(
-                "Connection timed out; check the network, port, or gateway"
-            )
-        if any(item in normalized for item in (
-                'connection refused', 'no route to host',
-                'unable to connect', 'unreachable',
-        )):
-            return _(
-                "Unable to connect; check the network, port, and service"
-            )
-        if any(item in normalized for item in (
-                'connection reset', 'connection closed',
-                'broken pipe', 'kex_exchange_identification',
-        )):
-            return _(
-                "The SSH connection was interrupted; check connection limits, security policies, or network stability"
-            )
-        if any(item in normalized for item in (
-                'sudo password is required', 'missing sudo password',
-                'incorrect sudo password', 'become password',
-        )):
-            return _(
-                "Privilege escalation failed; check the sudo or become configuration of the execution account"
-            )
+        connection_error = cls.get_connection_error_message(normalized)
+        if connection_error:
+            return connection_error
         if any(item in normalized for item in (
                 'bad password', 'password quality',
                 'password does not meet', 'password is too short',
@@ -884,6 +841,58 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
         if len(first_line) > 240:
             first_line = first_line[:237] + '...'
         return _("Operation failed: %(reason)s") % {'reason': first_line}
+
+    @staticmethod
+    def get_connection_error_message(normalized: str) -> str | None:
+        if any(item in normalized for item in (
+                'could not resolve hostname', 'name or service not known',
+                'temporary failure in name resolution', 'nodename nor servname',
+        )):
+            return _(
+                "Unable to resolve the asset address; check DNS or the asset address"
+            )
+        if any(item in normalized for item in (
+                'host key verification failed',
+                'remote host identification has changed',
+        )):
+            return _(
+                "SSH host key verification failed; verify that the asset host key changed as expected"
+            )
+        # PyMongo includes the server selection timeout alongside the TLS failure.
+        if any(item in normalized for item in (
+                'certificate_verify_failed', 'certificate verify failed',
+                'certificate verification failed', 'sslcertverificationerror',
+        )):
+            return _(
+                "TLS certificate verification failed. Check the CA certificate, "
+                "server certificate chain, and hostname."
+            )
+        if re.search(r'(?<![\w])(?:timed out|timeout)(?![\w])', normalized):
+            return _(
+                "Connection timed out; check the network, port, or gateway"
+            )
+        if any(item in normalized for item in (
+                'connection refused', 'no route to host',
+                'unable to connect', 'unreachable',
+        )):
+            return _(
+                "Unable to connect; check the network, port, and service"
+            )
+        if any(item in normalized for item in (
+                'connection reset', 'connection closed',
+                'broken pipe', 'kex_exchange_identification',
+        )):
+            return _(
+                "The SSH connection was interrupted; check connection limits, security policies, or network stability"
+            )
+        if any(item in normalized for item in (
+                'sudo password is required', 'missing sudo password',
+                'incorrect sudo password', 'become password',
+        )):
+            return _(
+                "Privilege escalation failed; check the sudo or become configuration of the execution account"
+            )
+        return None
 
     @classmethod
     def method_type(cls):
@@ -997,12 +1006,15 @@ class BasePlaybookManager(PlaybookPrepareMixin, BaseManager):
         for cb in self.host_success_callbacks:
             cb(host, result)
 
-    def on_host_error(self, host, error, result):
+    def on_host_error(self, host: str, error: object, result: dict | str) -> None:
+        self._record_host_error(host, self.get_user_error_message(error), str(error))
+
+    def _record_host_error(self, host: str, message: str, error: str | None = None) -> None:
         self.summary["fail_assets"] += 1
-        self.result["fail_assets"].append((host, str(error)))
+        self.result["fail_assets"].append((host, error if error is not None else message))
         self.print_log(_("✗ %(host)s: %(error)s") % {
             'host': self.get_host_display_label(host),
-            'error': self.get_user_error_message(error),
+            'error': message,
         }, 'error')
 
     def _on_host_success(self, host, result, hosts):

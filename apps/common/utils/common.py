@@ -26,7 +26,7 @@ from common.permissions import ServiceAccountSignaturePermission
 if TYPE_CHECKING:
     from markdownify import MarkdownConverter
 
-UUID_PATTERN = re.compile(r'\w{8}(-\w{4}){3}-\w{12}')
+UUID_PATTERN = re.compile(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}')
 ipip_db = None
 
 
@@ -154,11 +154,22 @@ def get_short_uuid_str():
 def is_uuid(seq):
     if isinstance(seq, uuid.UUID):
         return True
-    elif isinstance(seq, str) and UUID_PATTERN.match(seq):
+    elif isinstance(seq, str) and UUID_PATTERN.fullmatch(seq):
         return True
     elif isinstance(seq, (list, tuple)):
-        return all([is_uuid(x) for x in seq])
+        return bool(seq) and all(is_uuid(x) for x in seq)
     return False
+
+
+def parse_uuid(value: object) -> uuid.UUID | None:
+    if isinstance(value, uuid.UUID):
+        return value
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        return None
 
 
 def get_request_ip(request):

@@ -22,7 +22,9 @@ from common.utils import static_or_direct
 from common.utils.http import is_true
 from common.utils.phone import normalize_phone_number
 from jumpserver.conf import Config
+from notifications.webhooks import triggers
 from users.models import User
+from .const import LoginRedirectBackend
 from .notifications import DifferentCityLoginMessage
 
 logger = get_logger(__file__)
@@ -98,6 +100,7 @@ def check_different_city_login_if_need(user, request):
         return
 
     DifferentCityLoginMessage(user, ip, city).publish_async()
+    triggers.login_from_different_city(user, ip, city, last_login.city)
 
 
 def build_absolute_uri(request, path=None):
@@ -141,7 +144,7 @@ class AuthMethod(TypedDict):
     enabled: bool
     url: str
     logo: str
-    auto_redirect: NotRequired[bool]
+    redirect_backend: NotRequired[LoginRedirectBackend]
 
 
 def get_auth_methods() -> list[AuthMethod]:
@@ -157,34 +160,34 @@ def get_auth_methods() -> list[AuthMethod]:
             'enabled': settings.AUTH_OPENID,
             'url': reverse('authentication:openid:login'),
             'logo': static('img/auth/oidc_logo.svg'),
-            'auto_redirect': True  # 是否支持自动重定向
+            'redirect_backend': LoginRedirectBackend.OPENID
         },
         {
             'name': 'CAS',
             'enabled': settings.AUTH_CAS,
             'url': reverse('authentication:cas:cas-login'),
             'logo': static('img/auth/cas_logo.svg'),
-            'auto_redirect': True
+            'redirect_backend': LoginRedirectBackend.CAS
         },
         {
             'name': 'SAML2',
             'enabled': settings.AUTH_SAML2,
             'url': reverse('authentication:saml2:saml2-login'),
             'logo': static('img/auth/saml2_logo.svg'),
-            'auto_redirect': True
+            'redirect_backend': LoginRedirectBackend.SAML2
         },
         {
             'name': settings.AUTH_OAUTH2_PROVIDER,
             'enabled': settings.AUTH_OAUTH2,
             'url': reverse('authentication:oauth2:login'),
             'logo': static_or_direct(oauth2_logo),
-            'auto_redirect': True
+            'redirect_backend': LoginRedirectBackend.OAUTH2
         },
         {
             'name': _('WeCom') if is_chinese else 'WeChat',
             'enabled': settings.AUTH_WECOM,
             'url': reverse('authentication:wecom-qr-login'),
-            'logo': static('img/auth/wecom_logo.svg'),
+            'logo': static('img/auth/wecom_logo.png'),
         },
         {
             'name': _('DingTalk'),

@@ -13,6 +13,7 @@ jobs:
   create-realese:
     name: Create Release
     runs-on: ubuntu-latest
+    if: github.repository == 'jumpserver/jumpserver'
     outputs:
       upload_url: ${{ steps.create_release.outputs.upload_url }}
     steps:
@@ -51,6 +52,7 @@ jobs:
     needs: create-realese
     name: Build and Release
     runs-on: ubuntu-latest
+    if: github.repository == 'jumpserver/jumpserver'
     steps:
       - uses: actions/checkout@0717577d45739eb3c851188b29f50ed6c0b2194e # v2.8.0
         with:

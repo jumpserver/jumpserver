@@ -214,7 +214,7 @@ JumpServer의 구성 요소는 역할에 따라 구분됩니다. 핵심 프로�
 
 ## 라이선스
 
-Copyright (c) 2014-2026 FIT2CLOUD. All rights reserved.
+Copyright (c) 2014-2027 FIT2CLOUD. All rights reserved.
 
 이 프로젝트는 GNU 일반 공중 사용 허가서 버전 3(GPLv3, 이하 '라이선스')에 따라 제공됩니다. 이 파일은 라이선스를 준수하는 경우에만 사용할 수 있습니다. 라이선스 사본은 다음 주소에서 확인할 수 있습니다.
 

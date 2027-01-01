@@ -1,23 +1,28 @@
 # -*- coding: utf-8 -*-
 #
+import json
 from importlib import import_module
 from os.path import basename
 from datetime import datetime, timezone as datetime_timezone
 
 from django.conf import settings
-from django.db import models, transaction
+from django.db import IntegrityError, models, transaction
+from django.db.models.signals import post_save
 from django.db.models import F, Value, CharField, Q, BooleanField, Case, DateTimeField, When
 from django.db.models.functions import Cast
 from django.http import HttpResponse, FileResponse, Http404, JsonResponse
 from django.utils.translation import gettext
 from django.utils.encoding import escape_uri_path
 from django_celery_beat.models import PeriodicTask
+from drf_spectacular.utils import extend_schema
+from rest_framework.request import Request
 from rest_framework import generics
 from rest_framework import status
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.settings import api_settings
 from rest_framework.exceptions import ValidationError
 from jumpserver.rewriting.pagination import MaxLimitOffsetPagination
 
@@ -26,6 +31,7 @@ from common.const.http import GET, POST
 from common.drf.filters import DatetimeRangeFilterBackend
 from common.drf.throttling import FileTransferThrottle
 from common.permissions import IsServiceAccount
+from common.sessions import session_login_policies
 from common.sessions.cache import user_session_manager
 from common.storage.ftp_file import FTPFileStorageHandler
 from common.utils import is_uuid, get_logger, lazyproperty
@@ -58,7 +64,7 @@ from .reporting import (
     JobLogAuditReportExporter,
 )
 from .serializers import (
-    FTPLogSerializer, UserLoginLogSerializer, JobLogSerializer,
+    FTPLogSerializer, FTPLogBatchSerializer, UserLoginLogSerializer, JobLogSerializer,
     OperateLogSerializer, OperateLogActionDetailSerializer,
     PasswordChangeLogSerializer, ActivityUnionLogSerializer,
     FileSerializer, UserSessionSerializer, JobsAuditSerializer,
@@ -163,6 +169,7 @@ class FTPLogViewSet(ReportExportMixin, OrgModelViewSet):
     http_method_names = ['post', 'get', 'head', 'options', 'patch']
     rbac_perms = {
         'download': 'audits.view_ftplog',
+        'batch': 'audits.add_ftplog',
     }
 
     @classmethod
@@ -184,6 +191,47 @@ class FTPLogViewSet(ReportExportMixin, OrgModelViewSet):
                 rows = [args[0]]
             context['ftp_sources'] = ftp_log_sources(rows)
         return super().get_serializer(*args, **kwargs)
+
+    @extend_schema(responses={204: None})
+    @action(methods=[POST], detail=False, permission_classes=[IsServiceAccount, RBACPermission],
+            serializer_class=FTPLogBatchSerializer)
+    @transaction.atomic
+    def batch(self, request: Request) -> Response:
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        rows = serializer.validated_data['logs']
+        ids = [row['id'] for row in rows]
+        if len(set(ids)) != len(ids):
+            raise ValidationError({'logs': 'Duplicate FTP log ID'})
+        existing = FTPLog.objects.in_bulk(ids)
+        pending = []
+        for row in rows:
+            if not current_org.is_root():
+                row['org_id'] = current_org.id
+            elif not row.get('org_id'):
+                raise ValidationError({'logs': 'FTP log organization is required'})
+            previous = existing.get(row['id'])
+            if previous is not None:
+                if any(getattr(previous, key) != value for key, value in row.items()):
+                    raise ValidationError({'logs': 'Conflicting FTP log ID'})
+                continue
+            pending.append(FTPLog(**row))
+        if pending:
+            try:
+                FTPLog.objects.bulk_create(pending)
+            except IntegrityError as exc:
+                # A concurrent insert or another organization's ID is not visible in the initial lookup.
+                raise ValidationError({'logs': 'Conflicting FTP log ID'}) from exc
+            for log in pending:
+                post_save.send(sender=FTPLog, instance=log, created=True)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def get_queryset(self) -> models.QuerySet[FTPLog]:
+        queryset = super().get_queryset()
+        if self.action == 'upload':
+            # Serialize retries for the same log, including a lost upload response.
+            return queryset.select_for_update()
+        return queryset
 
     def get_storage(self):
         return FTPFileStorageHandler(self.get_object())
@@ -219,22 +267,26 @@ class FTPLogViewSet(ReportExportMixin, OrgModelViewSet):
     @action(methods=[POST], detail=True, permission_classes=[IsServiceAccount, ],
             throttle_classes=[FileTransferThrottle],
             serializer_class=FileSerializer)
-    def upload(self, request, *args, **kwargs):
-        ftp_log = self.get_object()
+    @transaction.atomic(savepoint=False)
+    def upload(self, request: Request, *args: object, **kwargs: object) -> Response:
         serializer = self.get_serializer(data=request.data)
-        if serializer.is_valid():
+        if not serializer.is_valid():
+            msg = 'Upload data invalid: {}'.format(serializer.errors)
+            logger.error(msg)
+            return Response({'msg': serializer.errors}, status=401)
+
+        ftp_log = self.get_object()
+        name = ftp_log.filepath
+        if not ftp_log.has_file:
             file = serializer.validated_data['file']
             name, err = ftp_log.save_file_to_storage(file)
             if not name:
                 msg = "Failed save file `{}`: {}".format(ftp_log.id, err)
                 logger.error(msg)
                 return Response({'msg': str(err)}, status=400)
-            url = default_storage.url(name)
-            return Response({'url': url}, status=201)
-        else:
-            msg = 'Upload data invalid: {}'.format(serializer.errors)
-            logger.error(msg)
-            return Response({'msg': serializer.errors}, status=401)
+            ftp_log.has_file = True
+            ftp_log.save(update_fields=['has_file'])
+        return Response({'url': default_storage.url(name), 'has_file': True}, status=201)
 
 
 class UserLoginCommonMixin(ReportExportMixin):
@@ -258,10 +310,10 @@ class UserLoginLogViewSet(UserLoginCommonMixin, OrgReadonlyModelViewSet):
         users = construct_userlogin_usernames(user_queryset)
         return users
 
-    def get_queryset(self):
+    def get_queryset(self) -> models.QuerySet[UserLoginLog]:
         queryset = super().get_queryset()
         queryset = queryset.model.filter_queryset_by_org(queryset)
-        return queryset
+        return queryset.annotate(_show_audit_reason=Value(True))
 
 
 class MyLoginLogViewSet(UserLoginCommonMixin, OrgReadonlyModelViewSet):
@@ -393,6 +445,7 @@ class PasswordChangeLogViewSet(ReportExportMixin, OrgReadonlyModelViewSet):
 
 class TicketAuditViewSet(ReportExportMixin, OrgReadonlyModelViewSet):
     model = TicketAudit
+    reload_page = False
     report_exporter_class = TicketReportExporter
     serializer_class = TicketSerializer
     filterset_class = TicketFilter
@@ -422,6 +475,8 @@ class UserDevicePagination(MaxLimitOffsetPagination):
 
 
 class UserSessionViewSet(CommonApiMixin, viewsets.ModelViewSet):
+    # Union rows must not be reloaded as Web-only UserSession objects.
+    reload_page = False
     http_method_names = ('get', 'post', 'head', 'options', 'trace')
     serializer_class = UserSessionSerializer
     pagination_class = UserDevicePagination
@@ -446,9 +501,31 @@ class UserSessionViewSet(CommonApiMixin, viewsets.ModelViewSet):
         user_ids = current_org.get_members().values_list('id', flat=True)
         return user_ids
 
-    def get_queryset(self):
-        keys = user_session_manager.get_keys()
-        queryset = UserSession.objects.filter(key__in=keys)
+    @lazyproperty
+    def needs_web_activity(self) -> bool:
+        params = self.request.query_params
+        if any(name.split('__', 1)[0] == 'is_active' for name in params):
+            return True
+        if 'filter_or' in params:
+            # Inspect decoded keys so JSON escapes and unrelated OR groups
+            # work as expected. The filter backend validates the full query.
+            try:
+                groups = json.loads(params['filter_or'])
+                if any('is_active' in term for group in groups for term in group):
+                    return True
+            except (TypeError, ValueError, RecursionError):
+                pass
+        order = params.get(api_settings.ORDERING_PARAM, '').split(',')
+        return any(field.strip().lstrip('-') == 'is_active' for field in order)
+
+    @lazyproperty
+    def web_session_keys(self) -> list[str] | models.QuerySet:
+        # Keep DB sessions in a subquery unless filtering/sorting requires a
+        # snapshot of the actual keys. Redis must enumerate the keys once.
+        return user_session_manager.get_keys(as_subquery=not self.needs_web_activity)
+
+    def get_queryset(self) -> models.QuerySet[UserSession]:
+        queryset = UserSession.objects.filter(key__in=self.web_session_keys)
         if current_org.is_root():
             return queryset
         user_ids = self.org_user_ids
@@ -466,7 +543,7 @@ class UserSessionViewSet(CommonApiMixin, viewsets.ModelViewSet):
             queryset = queryset.filter(user_id__in=self.org_user_ids)
         return queryset
 
-    def device_rows(self, rows):
+    def device_rows(self, rows: list[dict], web_policies: dict[str, dict] | None = None) -> list[dict]:
         if not rows:
             return rows
         from authentication.services.client_login_session import client_login_policy
@@ -474,7 +551,7 @@ class UserSessionViewSet(CommonApiMixin, viewsets.ModelViewSet):
             IDLE_LOCK_CATEGORY, PERSONAL_SETTINGS, effective_idle_lock_time,
             idle_lock_limits, personal_client_login_policy,
         )
-        from common.sessions import policy_locked, policy_expiry, session_login_policies
+        from common.sessions import policy_locked, policy_expiry
         from users.models import Preference
         from .models import _get_city_display
 
@@ -484,7 +561,8 @@ class UserSessionViewSet(CommonApiMixin, viewsets.ModelViewSet):
             user_id__in=users, category=IDLE_LOCK_CATEGORY, name__in=PERSONAL_SETTINGS,
         ).values_list('user_id', 'name', 'value'):
             preferences[user_id][name] = value
-        web_policies = session_login_policies([row['key'] for row in rows if row['type'] != 'C'])
+        if web_policies is None:
+            web_policies = session_login_policies(row['key'] for row in rows if row['type'] != 'C')
         web_idle_limit = idle_lock_limits(use_cache=True)['web_idle_lock_time']
         client_policy = client_login_policy() if any(row['type'] == 'C' for row in rows) else None
         for row in rows:
@@ -518,10 +596,18 @@ class UserSessionViewSet(CommonApiMixin, viewsets.ModelViewSet):
                 } if policy else None
         return rows
 
-    def list(self, request, *args, **kwargs):
-        active_keys = user_session_manager.get_active_keys()
+    def list(self, request: Request, *args: object, **kwargs: object) -> Response:
+        policies = None
+        active = Value(False, BooleanField())
+        if self.needs_web_activity:
+            policies = session_login_policies(self.web_session_keys)
+            # The queryset is already limited to live keys. Test the smaller
+            # set so a mostly active population needs only a short IN clause.
+            use_active = len(policies) <= len(self.web_session_keys) // 2
+            keys = list(policies) if use_active else set(self.web_session_keys).difference(policies)
+            active = Case(When(key__in=keys, then=use_active), default=not use_active, output_field=BooleanField())
         web = self.filter_queryset(self.get_queryset().annotate(
-            is_active=Case(When(key__in=active_keys, then=True), default=False, output_field=BooleanField()),
+            is_active=active,
             # Keep the union projection aligned; Web lock state comes from Session below.
             is_locked=Value(False, BooleanField()),
             date_expired=Value(None, DateTimeField()),
@@ -537,12 +623,10 @@ class UserSessionViewSet(CommonApiMixin, viewsets.ModelViewSet):
         queryset = web.order_by().values(*self.device_fields).union(
             client.order_by().values(*self.device_fields), all=True,
         ).order_by(*ordering, 'id')
-        # Union rows must not be reloaded as Web-only UserSession objects.
-        queryset.custom = True
         page = self.paginate_queryset(queryset)
         if page is None and settings.DEFAULT_PAGE_SIZE:
             queryset = queryset[:settings.DEFAULT_PAGE_SIZE]
-        rows = self.device_rows(list(page if page is not None else queryset))
+        rows = self.device_rows(list(page if page is not None else queryset), policies)
         data = self.get_serializer(rows, many=True).data
         return self.get_paginated_response(data) if page is not None else Response(data)
 

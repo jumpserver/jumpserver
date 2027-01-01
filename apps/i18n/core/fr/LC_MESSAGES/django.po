@@ -502,7 +502,11 @@ msgid "This account belongs to an active credential policy rotation."
 msgstr ""
 "Ce compte participe à une rotation de politique d’identifiants en cours."
 
-#: accounts/automations/base/manager.py:626
+#: accounts/automations/base/manager.py:646
+msgid "The password was verified, but the password expiration setting could not be confirmed."
+msgstr "Le mot de passe a été vérifié, mais son paramètre d’expiration n’a pas pu être confirmé."
+
+#: accounts/automations/base/manager.py:650
 #, python-format
 msgid ""
 "The remote secret may have changed, but the independent credential "
@@ -628,6 +632,50 @@ msgid ""
 msgstr ""
 "Détails des risques : %(weak)s mots de passe faibles, %(leaked)s mots de "
 "passe compromis, %(repeated)s mots de passe répétés"
+
+#: accounts/automations/gather_account/manager.py
+#, python-format
+msgid "✓ %(host)s: collected %(count)s account(s)"
+msgstr "✓ %(host)s : nombre de comptes collectés : %(count)s"
+
+#: accounts/automations/gather_account/manager.py
+msgid ""
+"No account data was returned. Check the collection method and the Ansible "
+"log."
+msgstr ""
+"Aucune donnée de compte reçue. Vérifiez la méthode de collecte et le journal "
+"Ansible."
+
+#: accounts/automations/gather_account/manager.py
+msgid ""
+"Unable to parse account data. Check the output format of the collection "
+"method."
+msgstr ""
+"Impossible d’analyser les données des comptes. Vérifiez le format de sortie "
+"de la méthode de collecte."
+
+#: accounts/automations/gather_account/manager.py
+msgid "Authentication failed. Check the execution account credentials."
+msgstr ""
+"Échec de l’authentification. Vérifiez les identifiants du compte "
+"d’exécution."
+
+#: accounts/automations/gather_account/manager.py
+msgid "Account collection failed. Check the Ansible log for details."
+msgstr ""
+"Échec de la collecte des comptes. Consultez le journal Ansible pour plus de "
+"détails."
+
+#: accounts/automations/gather_account/manager.py
+msgid "The execution account does not have permission to collect accounts."
+msgstr ""
+"Le compte d’exécution ne dispose pas des autorisations nécessaires pour "
+"collecter les comptes."
+
+#: accounts/automations/gather_account/manager.py
+msgid "Account collection failed. Ansible has hidden the task output."
+msgstr ""
+"Échec de la collecte des comptes. Ansible a masqué la sortie de la tâche."
 
 #: accounts/automations/push_account/manager.py:68
 #, python-format
@@ -1174,12 +1222,27 @@ msgstr "SFTP"
 msgid "Success"
 msgstr "Succès"
 
-#: accounts/const/automation.py:117 common/const/choices.py:64
-#: common/const/choices.py:132 ops/api/celery.py:228 ops/api/celery.py:229
+#: accounts/const/automation.py:117 common/const/choices.py:141
+#: ops/api/celery.py:234 ops/api/celery.py:235
 #: terminal/const.py:83 tickets/workflow/const.py:20
 #: tickets/workflow/const.py:38 xpack/plugins/cloud/const.py:57
 msgid "Pending"
 msgstr "En attente"
+
+#: common/const/choices.py:72
+msgctxt "Execution status"
+msgid "Pending"
+msgstr "En attente"
+
+#: ops/api/celery.py:261
+msgctxt "Celery task state"
+msgid "Received"
+msgstr "Reçue"
+
+#: ops/api/celery.py:263
+msgctxt "Celery task state"
+msgid "Started"
+msgstr "Démarrée"
 
 #: accounts/const/automation.py:118
 #: accounts/serializers/automations/change_secret.py:281
@@ -3293,7 +3356,15 @@ msgstr "Modifier le mot de passe et ajouter"
 msgid "Invalid risk type: %(type)s"
 msgstr "Type de risque non valide : %(type)s"
 
-#: accounts/risk_handlers.py:129
+#: accounts/risk_handlers.py:60
+msgid "The last discovery did not find this account on the asset."
+msgstr "Ce compte n’a pas été trouvé sur la ressource lors de la dernière détection."
+
+#: accounts/risk_handlers.py:147
+msgid "Check the Ansible executor address, SSH private key and known_hosts file."
+msgstr "Vérifiez l’adresse de l’exécuteur Ansible, la clé privée SSH et le fichier known_hosts."
+
+#: accounts/risk_handlers.py:140
 msgid "Execution failed: {}"
 msgstr "Échec de l'exécution : {}"
 
@@ -3903,13 +3974,9 @@ msgstr "Stratégie de clé SSH"
 msgid "Notification before execution"
 msgstr "Notification avant exécution"
 
-#: accounts/serializers/automations/change_secret.py:143
-msgid ""
-"Secret parameter settings, currently only effective for assets of the host "
-"type."
-msgstr ""
-"Paramètres du secret, actuellement effectifs uniquement pour les actifs de "
-"type hôte."
+#: accounts/serializers/automations/change_secret.py:140
+msgid "Available parameters depend on the automation methods of the selected assets."
+msgstr "Les paramètres disponibles dépendent des méthodes d’automatisation des actifs sélectionnés."
 
 #: accounts/serializers/automations/change_secret.py:168
 msgid "* Please enter the correct password length"
@@ -5796,6 +5863,15 @@ msgid ""
 msgstr ""
 "Échec de la vérification de la clé d'hôte SSH ; vérifiez que la clé d'hôte "
 "de l'actif a changé comme prévu"
+
+#: assets/automations/base/manager.py:885
+msgid ""
+"TLS certificate verification failed. Check the CA certificate, server "
+"certificate chain, and hostname."
+msgstr ""
+"Échec de la vérification du certificat TLS. Vérifiez le certificat de "
+"l’autorité de certification, la chaîne de certificats du serveur et le nom "
+"d’hôte."
 
 #: assets/automations/base/manager.py:815
 msgid "Connection timed out; check the network, port, or gateway"
@@ -8795,6 +8871,10 @@ msgstr "Échec de l'authentification, mot de passe incorrect"
 msgid "Login time has exceeded {} minutes, please login again"
 msgstr "Le délai de connexion a dépassé {} minutes, veuillez vous reconnecter"
 
+#: authentication/const.py:25
+msgid "JumpServer login page"
+msgstr "Page de connexion de JumpServer"
+
 #: authentication/const.py:36
 msgid "OTP"
 msgstr "MFA virtuelle (OTP)"
@@ -8828,6 +8908,10 @@ msgstr "Personnalisé"
 #: authentication/errors/const.py:23
 msgid "Username/password check failed"
 msgstr "Échec de la vérification du nom d'utilisateur/mot de passe"
+
+#: authentication/errors/const.py:25
+msgid "Incorrect password"
+msgstr "Mot de passe incorrect"
 
 #: authentication/errors/const.py:24
 msgid "Password decrypt failed"
@@ -9431,6 +9515,7 @@ msgstr "Notification de création d'identifiant"
 #: authentication/notifications.py:107
 #: authentication/templates/authentication/_msg_credential_activity_digest.html:21
 #: authentication/templates/authentication/_msg_credential_created.html:5
+#: tickets/plugins/change_secret/serializer.py:19
 msgid "Credential type"
 msgstr "Type d'identifiant"
 
@@ -12825,7 +12910,8 @@ msgstr "Nom du groupe d'utilisateurs"
 msgid "Include inherited permissions"
 msgstr "Inclure les autorisations héritées"
 
-#: perms/filters.py:180 users/tree.py:107
+#: users/tree.py:15
+msgctxt "User tree"
 msgid "Ungrouped users"
 msgstr "Utilisateurs sans groupe"
 
@@ -15183,6 +15269,18 @@ msgstr "URL de mot de passe oublié"
 msgid "The URL for Forgotten Password on the user login page"
 msgstr "L'URL pour le mot de passe oublié sur la page de connexion utilisateur"
 
+#: settings/serializers/auth/base.py:81
+msgid "Login redirect target"
+msgstr "Destination de la redirection à la connexion"
+
+#: settings/serializers/auth/base.py:82
+msgid ""
+"Use the first enabled provider if no target is selected or the selected "
+"provider is unavailable."
+msgstr ""
+"Si aucune destination n’est sélectionnée ou si le fournisseur sélectionné "
+"est indisponible, le premier fournisseur d’identité activé est utilisé."
+
 #: settings/serializers/auth/base.py:42
 msgid "Login redirection"
 msgstr "Avis de redirection à la connexion"
@@ -15265,13 +15363,13 @@ msgstr "ID de l'agent"
 
 #: settings/serializers/auth/dingtalk.py:14 settings/serializers/auth/sms.py:72
 msgid "App Key"
-msgstr "Clé d'application"
+msgstr "Clé de l’application (App Key)"
 
 #: settings/serializers/auth/dingtalk.py:15
 #: settings/serializers/auth/feishu.py:16 settings/serializers/auth/lark.py:15
 #: settings/serializers/auth/sms.py:73 settings/serializers/auth/wecom.py:15
 msgid "App Secret"
-msgstr "Secret de l’application"
+msgstr "Secret de l’application (App Secret)"
 
 #: settings/serializers/auth/dingtalk.py:16
 msgid "Dingtalk"
@@ -16088,19 +16186,19 @@ msgid ""
 "Cleanup removes expired asset session records, commands and local "
 "recordings. Recordings in external object storage are kept. The first "
 "scheduled cleanup after upgrade applies the current retention period to "
-"existing AI conversation audit logs in Core. Core deletes the entire audit"
-" record and all messages, including recent replies, only if the "
-"conversation was created before the retention cutoff. Kael keeps the chat "
+"existing AI conversation audit logs in Core. Core deletes the entire audit "
+"record and all messages only if the last conversation update and every "
+"message predate the retention cutoff. Kael keeps the chat "
 "history."
 msgstr ""
 "À l’expiration du délai, le système supprime les journaux des sessions sur"
 " les actifs, l’historique des commandes et les enregistrements locaux. Les"
 " enregistrements du stockage objet externe sont conservés. Le premier "
 "nettoyage planifié après la mise à niveau applique la durée actuelle aux "
-"journaux d’audit des conversations IA déjà stockés dans Core. Core "
-"supprime le journal d’audit complet et tous les messages, y compris les "
-"réponses récentes, uniquement si la conversation a été créée avant la date"
-" limite de conservation. Kael conserve l’historique des conversations."
+"journaux d’audit des conversations IA déjà stockés dans Core. Core supprime "
+"le journal d’audit complet et tous les messages uniquement si la dernière "
+"mise à jour de la conversation et tous les messages sont antérieurs à la "
+"date limite de conservation. Kael conserve l’historique des conversations."
 
 #: settings/serializers/cleaning.py:58
 msgid "Change secret and push record retention days"
@@ -20047,47 +20145,49 @@ msgid "The applicant is no longer eligible for this operation."
 msgstr ""
 "Le demandeur ne remplit plus les conditions requises pour cette opération."
 
-#: tickets/plugins/change_secret/execution.py:60
-msgid "The password change execution conflicts with an existing task."
+#: tickets/plugins/change_secret/execution.py:69
+msgid "The credential change execution conflicts with an existing task."
 msgstr ""
-"L’exécution de la modification du mot de passe entre en conflit avec une "
-"tâche existante."
+"Cette modification des identifiants entre en conflit avec une tâche "
+"existante."
 
 #: tickets/plugins/change_secret/execution.py:87
 #: tickets/plugins/file_transfer/execution.py:38
 msgid "The execution is no longer eligible for dispatch."
 msgstr "L’exécution n’est plus admissible à la distribution."
 
-#: tickets/plugins/change_secret/execution.py:100
+#: tickets/plugins/change_secret/execution.py:109
 #, python-format
-msgid "Unable to queue password change for ticket %(ticket)s (%(error)s)."
+msgid "Unable to queue credential change for ticket %(ticket)s (%(error)s)."
 msgstr ""
-"Impossible de mettre en file d’attente le changement de mot de passe du "
+"Impossible de mettre en file d’attente la modification des identifiants du "
 "ticket %(ticket)s (%(error)s)."
 
 #: tickets/plugins/change_secret/execution.py:125
 msgid "The execution no longer matches the approved resources."
 msgstr "L’exécution ne correspond plus aux ressources approuvées."
 
-#: tickets/plugins/change_secret/plugin.py:8
-msgid "Change account password"
-msgstr "Modifier le mot de passe du compte"
+#: tickets/plugins/change_secret/plugin.py:14
+msgid "Change account credentials"
+msgstr "Modifier les identifiants du compte"
 
-#: tickets/plugins/change_secret/serializer.py:10
-msgid "Select active password accounts that allow password changes."
+#: tickets/plugins/change_secret/serializer.py:21
+msgid ""
+"Select active accounts that allow changes to the selected credential type."
 msgstr ""
-"Sélectionnez des comptes actifs avec mot de passe qui autorisent sa "
-"modification."
+"Sélectionnez des comptes actifs autorisant la modification du type "
+"d’identifiant sélectionné."
 
-#: tickets/plugins/change_secret/serializer.py:16
-msgid "A valid license is required to change account passwords."
+#: tickets/plugins/change_secret/serializer.py:32
+msgid "A valid license is required to change account credentials."
 msgstr ""
-"Une licence valide est requise pour modifier les mots de passe des comptes."
+"Une licence valide est nécessaire pour modifier les identifiants des "
+"comptes."
 
-#: tickets/plugins/change_secret/serializer.py:24
-msgid "Enable password changes on the asset platform first."
+#: tickets/plugins/change_secret/serializer.py:40
+msgid "Enable credential changes on the asset platform first."
 msgstr ""
-"Activez d’abord la modification des mots de passe sur la plateforme de "
+"Activez d’abord la modification des identifiants sur la plateforme de "
 "l’actif."
 
 #: tickets/plugins/command_confirm/plugin.py:21
@@ -20638,23 +20738,23 @@ msgstr ""
 "Vérifier les échéances d’approbation chaque minute et appliquer l’action "
 "configurée en cas d’expiration."
 
-#: tickets/tasks.py:38
-msgid "Execute ticket password change"
-msgstr "Exécuter la modification de mot de passe du ticket"
-
 #: tickets/tasks.py:39
-msgid "Change account passwords according to the approved ticket resources."
+msgid "Execute ticket credential change"
+msgstr "Exécuter la modification des identifiants du ticket"
+
+#: tickets/tasks.py:40
+msgid "Change account credentials according to the approved ticket resources."
 msgstr ""
-"Modifier les mots de passe des comptes conformément aux ressources "
-"approuvées dans le ticket."
+"Modifier les identifiants des comptes selon les ressources approuvées dans "
+"le ticket."
 
-#: tickets/tasks.py:47 tickets/tasks.py:52
-msgid "Dispatch ticket password changes"
-msgstr "Planifier les changements de mot de passe des tickets"
+#: tickets/tasks.py:48 tickets/tasks.py:53
+msgid "Dispatch ticket credential changes"
+msgstr "Planifier les modifications des identifiants des tickets"
 
-#: tickets/tasks.py:48
-msgid "Dispatch pending password change executions every minute."
-msgstr "Planifier chaque minute les changements de mot de passe en attente."
+#: tickets/tasks.py:49
+msgid "Dispatch pending credential change executions every minute."
+msgstr "Planifier chaque minute les modifications d’identifiants en attente."
 
 #: tickets/tasks.py:65
 msgid "Execute ticket file transfer"
@@ -21473,6 +21573,22 @@ msgstr "Nom ou ID du rôle système"
 msgid "Org role name or ID"
 msgstr "Nom ou ID du rôle d'organisation"
 
+#: users/filters.py:74
+msgid "System role name"
+msgstr "Nom du rôle système"
+
+#: users/filters.py:75
+msgid "System role ID"
+msgstr "ID du rôle système"
+
+#: users/filters.py:78
+msgid "Org role name"
+msgstr "Nom du rôle d'organisation"
+
+#: users/filters.py:79
+msgid "Org role ID"
+msgstr "ID du rôle d'organisation"
+
 #: users/filters.py:50
 msgid "Never login"
 msgstr "Jamais connecté"
@@ -22054,10 +22170,10 @@ msgstr ""
 #: users/tasks.py:158
 #, python-format
 msgid ""
-"Checking active local users expiring within %(first)s days; remind %(first)s "
-"days before expiry and daily within %(daily)s days."
+"Checking active users expiring within %(first)s days; remind %(first)s days "
+"before expiry and daily within %(daily)s days."
 msgstr ""
-"Vérification des utilisateurs locaux actifs expirant sous %(first)s jours ; "
+"Vérification des utilisateurs actifs expirant sous %(first)s jours ; "
 "rappel %(first)s jours avant l’expiration puis chaque jour pendant les "
 "%(daily)s derniers jours."
 
@@ -24631,3 +24747,220 @@ msgstr "Expiré"
 
 #~ msgid "This field may not be null."
 #~ msgstr "Ce champ ne peut pas être nul."
+
+#: assets/api/asset/asset.py:71 perms/filters.py:27
+msgid "Platform name"
+msgstr "Nom de la plateforme"
+
+#: terminal/api/applet/applet.py:154
+msgid "Host name"
+msgstr "Nom d’hôte"
+
+#: terminal/api/applet/applet.py:155
+msgid "Host address"
+msgstr "Adresse de l’hôte"
+
+#: terminal/api/session/session.py:95
+msgid "Terminal name"
+msgstr "Nom du composant"
+
+#: terminal/api/session/session.py:96
+msgid "Terminal ID"
+msgstr "ID du composant"
+
+#: acls/api/common.py:13 audits/filters.py:55 chat_ai/filters.py:15
+msgctxt "Search field"
+msgid "User name"
+msgstr "Nom d’affichage de l’utilisateur"
+
+#: tickets/filters.py:48
+msgid "Relevant asset name"
+msgstr "Nom de l’actif concerné"
+
+#: tickets/filters.py:49
+msgid "Relevant asset address"
+msgstr "Adresse de l’actif concerné"
+
+#: tickets/filters.py:59
+msgid "Applicant name"
+msgstr "Nom du demandeur"
+
+#: tickets/filters.py:60
+msgid "Applicant username"
+msgstr "Nom d’utilisateur du demandeur"
+
+#: ops/api/celery.py:90
+msgid "Task comment"
+msgstr "Commentaire de la tâche"
+
+#: perms/filters.py:84 users/filters.py:48
+msgid "Valid"
+msgstr "Valide"
+
+#: perms/filters.py:88
+msgid "Outside validity period"
+msgstr "Hors période de validité"
+
+#: perms/filters.py:105 perms/filters.py:108 perms/filters.py:253
+msgid "Include inherited grants"
+msgstr "Inclure les droits hérités"
+
+#: perms/filters.py:211
+msgid "Effective"
+msgstr "En vigueur"
+
+#: perms/filters.py:225
+msgid "Authorized accounts"
+msgstr "Comptes autorisés"
+
+#: perms/filters.py:229
+msgid "Incomplete rule"
+msgstr "Règle incomplète"
+
+#: perms/filters.py:85
+msgid "The rule is enabled and within its validity period. Its configuration may be incomplete."
+msgstr "La règle est activée et dans sa période de validité. Sa configuration peut être incomplète."
+
+#: perms/filters.py:89
+msgid "The rule has not started yet or has already expired."
+msgstr "La règle n’a pas encore pris effet ou a déjà expiré."
+
+#: perms/filters.py:101
+msgid "This scope applies to all user, asset and node filters. Grants can be inherited from user groups or parent nodes."
+msgstr "La portée s’applique aux filtres d’utilisateur, d’actif et de nœud. Les droits sont hérités des groupes ou des nœuds parents."
+
+#: perms/filters.py:212
+msgid "The rule is valid and specifies who can access which assets and what actions they can perform."
+msgstr "La règle est valide et définit qui peut accéder à quels actifs et quelles actions sont autorisées."
+
+#: perms/filters.py:226
+msgid "Matches rules granting access to the specified accounts or to all accounts."
+msgstr "Inclut les règles autorisant les comptes indiqués ou tous les comptes."
+
+#: perms/filters.py:230
+msgid "The rule is missing users or groups, assets or nodes, or allowed actions."
+msgstr "Il manque des utilisateurs ou groupes, des actifs ou nœuds, ou des actions autorisées."
+
+#: users/filters.py:49
+msgid "The user is enabled and has not expired."
+msgstr "Le compte est activé et n’a pas expiré."
+
+#: users/filters.py:56
+msgid "Includes users who have never logged in. The default period is 30 days."
+msgstr "Inclut les utilisateurs qui ne se sont jamais connectés. La période par défaut est de 30 jours."
+
+#: users/filters.py:63
+msgid "Login is locked after failed password or MFA attempts."
+msgstr "La connexion est bloquée après plusieurs échecs de mot de passe ou d’authentification multifacteur."
+
+#: perms/filters.py:253
+msgid "Direct grants only"
+msgstr "Autorisations directes uniquement"
+
+#: common/drf/metadata.py:363
+msgid "Message format"
+msgstr "Format du message"
+
+#: common/drf/metadata.py:366
+msgid "Label name"
+msgstr "Nom du libellé"
+
+#: common/drf/metadata.py:367
+msgid "Label value"
+msgstr "Valeur du libellé"
+
+#: common/drf/metadata.py:372
+msgid "Created by me"
+msgstr "Créés par moi"
+
+#: common/drf/metadata.py:374
+msgid "Provider name"
+msgstr "Nom du fournisseur"
+
+#: assets/api/node.py:43
+msgid "Node key"
+msgstr "Clé du nœud"
+
+#: accounts/filters.py:180
+msgid "Covers the last 7 days."
+msgstr "Couvre les 7 derniers jours."
+
+#: accounts/filters.py:181
+msgid "More than 30 days ago or no record yet."
+msgstr "Il y a plus de 30 jours ou aucun enregistrement."
+
+#: terminal/filters.py:194
+msgid "Exclude null storage"
+msgstr "Exclure le stockage nul"
+
+#: terminal/filters.py:195
+msgid "Hide the built-in null storage, which does not save commands."
+msgstr "Masquer le stockage nul intégré, qui ne conserve aucune commande."
+
+#: assets/api/asset/asset.py:135
+msgid "Includes assets created over three months ago that have never been accessed."
+msgstr "Inclut les actifs créés il y a plus de trois mois et auxquels personne n’a jamais accédé."
+
+#: assets/api/asset/asset.py:139
+msgid "No valid rule grants access directly or through an asset node."
+msgstr "Aucune règle valide n’accorde d’accès direct ou via un nœud d’actifs."
+
+#: users/filters.py:84
+msgid "{} days"
+msgstr "{} jours"
+
+#: tickets/filters.py:38
+msgid "Pending approver ID"
+msgstr "ID du valideur attendu"
+
+#: tickets/filters.py:39
+msgid "Tickets waiting for this user to review."
+msgstr "Tickets en attente de validation par cet utilisateur."
+
+#: tickets/filters.py:42
+msgid "Past approver ID"
+msgstr "ID du valideur précédent"
+
+#: tickets/filters.py:43
+msgid "Tickets this user approved, rejected or transferred."
+msgstr "Tickets que cet utilisateur a approuvés, refusés ou transférés."
+
+#: accounts/filters.py:206
+msgid "Shared application IDs"
+msgstr "ID des applications communes"
+
+#: accounts/filters.py:207
+msgid "Only accounts authorized by every listed application."
+msgstr "Seuls les comptes autorisés par toutes les applications indiquées sont inclus."
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "Adresse principale"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "Adresses secondaires"
+
+#: assets/serializers/asset/common.py
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "Saisissez une adresse IP ou un nom de domaine. Si le type est absent ou inconnu, l’adresse est de type standard. Seule l’adresse principale sert aux connexions."
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "Adresse standard"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Web session locked"
+msgstr "Session web verrouillée"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again to authorize the JumpServer client. This ends the locked web session in this browser."
+msgstr "Reconnectez-vous pour autoriser le client JumpServer. Cette action fermera la session web verrouillée dans ce navigateur."
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again"
+msgstr "Se reconnecter"
+
+#: authentication/backends/oauth2_provider/client_views.py
+msgid "This request has expired. Start sign-in again from the JumpServer client."
+msgstr "Cette demande a expiré. Relancez la connexion depuis le client JumpServer."

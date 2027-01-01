@@ -1,4 +1,6 @@
 import uuid
+from collections.abc import Iterable
+from itertools import batched
 
 from django.conf import settings
 from django.core.cache import cache
@@ -115,8 +117,43 @@ class Terminal(StorageMixin, TerminalStatusMixin, JMSBaseModel):
         with tmp_to_root_org():
             return Session.objects.filter(terminal=self, is_finished=False)
 
+    def update_session_heartbeat(self, session_ids: list[uuid.UUID], amounts: dict[str, int]) -> None:
+        with tmp_to_root_org():
+            owned = Session.objects.filter(terminal=self)
+        for batch in batched(session_ids, 150):
+            current = list(owned.filter(pk__in=batch).values_list('pk', 'cmd_amount', 'is_finished'))
+            # A delayed heartbeat can advance the total after orphan cleanup,
+            # but must not mark a finished session as online again.
+            active = [pk for pk, _, finished in current if not finished]
+            if active:
+                Session.set_sessions_active(active)
+            changed = {
+                pk: amount for pk, previous, _ in current
+                if (amount := amounts.get(str(pk), -1)) > previous
+            }
+            if not changed:
+                continue
+            # A newer total may have committed since the batch read.
+            total = models.Case(*(models.When(pk=pk, then=n) for pk, n in changed.items()))
+            empty = [pk for pk, n in changed.items() if not n]
+            owned.filter(pk__in=changed, cmd_amount__lt=total).update(
+                cmd_amount=total,
+                has_command=models.Case(models.When(pk__in=empty, then=False), default=True) if empty else True,
+            )
+
     def get_online_session_count(self) -> int:
         return self.get_online_sessions().count()
+
+    @staticmethod
+    def get_online_session_counts(terminals: Iterable['Terminal']) -> dict[uuid.UUID, int]:
+        # The database count spans organizations and can differ from the
+        # last session_online value reported by the component.
+        ids = [terminal.pk for terminal in terminals]
+        with tmp_to_root_org():
+            return dict(
+                Session.objects.filter(terminal_id__in=ids, is_finished=False)
+                .order_by().values('terminal_id').annotate(total=models.Count('*')).values_list('terminal_id', 'total')
+            )
 
     @staticmethod
     def get_login_title_setting():

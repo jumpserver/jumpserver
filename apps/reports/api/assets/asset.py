@@ -25,12 +25,12 @@ class AssetStatisticApi(DateRangeMixin, APIView):
     def base_qs(self):
         return Asset.objects.all()
 
-    def get_added_asset_metrics(self):
+    def get_added_asset_metrics(self) -> list[int]:
         filtered_queryset = self.filter_by_date_range(self.base_qs, 'date_created')
 
         data = aggregate_by_date(
             filtered_queryset, 'date_created', self.date_range_list,
-            total=Count('id', distinct=True),
+            localtime=True, total=Count('id', distinct=True),
         )
         return [data[day]['total'] for day in self.date_range_list]
 

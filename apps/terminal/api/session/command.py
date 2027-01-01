@@ -9,16 +9,20 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import generics
 from rest_framework.exceptions import ValidationError
 from rest_framework.fields import DateTimeField
+from rest_framework.pagination import LimitOffsetPagination
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.status import HTTP_400_BAD_REQUEST, HTTP_201_CREATED
 
 from acls.models import CommandFilterACL, CommandGroup
 from common.api import JMSBulkModelViewSet
 from common.utils import get_logger
+from notifications.webhooks import triggers
 from orgs.utils import current_org
 from terminal.backends import (
     get_command_storage, get_multi_command_storage
 )
+from terminal.backends.command.multi import MergedCommandPage
 from terminal.backends.command.receipt import ComponentCommandReceipt
 from terminal.const import RiskLevelChoices
 from terminal.exceptions import StorageInvalid
@@ -114,35 +118,30 @@ class CommandViewSet(JMSBulkModelViewSet):
     filterset_class = CommandFilter
     model = Command
     perm_model = Command
+    reload_page = False
     search_fields = ('input',)
     ordering_fields = ('timestamp', 'risk_level')
     _command_storage_uuid_field = forms.UUIDField(required=False)
 
-    def merge_all_storage_list(self, request, *args, **kwargs):
-        merged_commands = []
-
-        storages = CommandStorage.objects.all()
-        for storage in storages:
-            if not storage.is_valid():
-                continue
-
-            qs = storage.get_command_queryset()
-            commands = self.filter_queryset(qs)
-            merged_commands.extend(commands[:])  # ES 默认只取 10 条数据
-        order = self.request.query_params.get('order', None)
-        if order == 'timestamp':
-            merged_commands.sort(key=lambda command: command.timestamp)
+    def merge_all_storage_list(self, request: Request, *args: object, **kwargs: object) -> Response:
+        querysets = [
+            self.filter_queryset(storage.get_command_queryset())
+            for storage in CommandStorage.objects.order_by('pk') if storage.is_valid()
+        ]
+        descending = request.query_params.get('order') != 'timestamp'
+        paginated = isinstance(self.paginator, LimitOffsetPagination) and self.paginator.get_limit(request)
+        if paginated and request.query_params.get('format') not in ('csv', 'xlsx'):
+            merged_commands = MergedCommandPage(querysets, descending)
         else:
-            merged_commands.sort(key=lambda command: command.timestamp, reverse=True)
+            # Each store is already sliced by the unpaged/export cap.
+            merged_commands = sorted(
+                (command for queryset in querysets for command in queryset[:]),
+                key=lambda command: command.timestamp, reverse=descending,
+            )
         page = self.paginate_queryset(merged_commands)
-        if page is not None:
-            page = self.load_remote_addr(page)
-            serializer = self.get_serializer(page, many=True)
-            return self.get_paginated_response(serializer.data)
-
-        merged_commands = self.load_remote_addr(merged_commands)
-        serializer = self.get_serializer(merged_commands, many=True)
-        return Response(serializer.data)
+        commands = self.load_remote_addr(page if page is not None else merged_commands)
+        data = self.get_serializer(commands, many=True).data
+        return self.get_paginated_response(data) if page is not None else Response(data)
 
     def get_command_storage_id(self):
         raw_ids = self.request.query_params.getlist('command_storage_id')
@@ -271,6 +270,7 @@ class InsecureCommandAlertAPI(generics.CreateAPIView):
                     '_login_from': session.get_login_from_display(),
                 })
 
+            triggers.insecure_command(command, session)
             if risk_level in [RiskLevelChoices.reject, RiskLevelChoices.review_reject]:
                 CommandAlertMessage(command).publish_async()
             elif risk_level in [RiskLevelChoices.warning]:

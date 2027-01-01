@@ -21,6 +21,7 @@ permissions:
 jobs:
   cleanup-branches:
     runs-on: ubuntu-latest
+    if: github.repository == 'jumpserver/jumpserver'
     
     steps:
     - name: Checkout repository

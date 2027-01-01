@@ -39,10 +39,13 @@ def publish_credential_created(user, credential_type, identifier='', request=Non
 
 
 def publish_login_blocked(block_type, username, ip, count, lock_minutes):
+    from notifications.webhooks import triggers
+
     try:
         LoginBlockedMessage(block_type, username, ip, count, lock_minutes).publish_async()
     except Exception:
         logger.exception('Failed to publish login failure alert')
+    triggers.login_blocked(block_type, username, ip, lock_minutes)
 
 
 class LoginBlockedMessage(SystemMessage):

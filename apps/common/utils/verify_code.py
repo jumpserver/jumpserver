@@ -125,21 +125,21 @@ class SendAndVerifyCodeUtil(object):
         self.code = code
         return code
 
-    def __send_with_sms(self):
+    def __send_with_sms(self) -> None:
         send_sms_async.apply_async(  # type: ignore[attr-defined]
             args=(self.target,),
             kwargs={'code': self.code, 'user_info': self.user_info},
             # 隐藏 Celery 参数展示和事件中的验证码、用户信息，不改变实际发送参数。
-            kwargsrepr='{}', priority=100
+            kwargsrepr='{}',
         )
 
-    def __send_with_email(self):
+    def __send_with_email(self) -> None:
         subject = self.other_args.get('subject', '')
         message = self.other_args.get('message', '')
         send_verify_mail_async.apply_async(  # type: ignore[attr-defined]
             args=(subject, self.target), kwargs={'message': message},
             # 隐藏 Celery 参数展示和事件中含验证码的正文，不改变实际发送参数。
-            kwargsrepr='{}', priority=100
+            kwargsrepr='{}',
         )
 
     def __send(self, code):

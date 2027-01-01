@@ -13,6 +13,7 @@ from common.permissions import IsValidUser
 from django.contrib.auth.hashers import check_password
 from users.models import Preference
 from authentication.backends.drf import OAuth2Authentication
+from authentication.services.private_access import enabled as private_access_enabled, release_lease
 from authentication.services.idle_lock import personal_client_login_policy
 from authentication.services.lock_password import (
     MAX_LOCK_PASSWORD_FAILURES, LOCK_PASSWORD_LOGOUT_CODE,
@@ -50,14 +51,19 @@ class ClientSessionStatusView(APIView):
 class ClientSessionLockView(ClientSessionStatusView):
     http_method_names = ('post', 'options')
 
-    def post(self, request):
+    def post(self, request: Request) -> Response:
         with client_session_control(request.auth) as session:
+            if session is None:
+                raise PermissionDenied(_('Desktop client authorization required.'))
             # Even an already-locked session gets a new version: a new lock
             # invalidates any earlier unlock still checking its password.
             version = client_lock_version(session, rotate=True)
             session.is_locked = True
             session.save(update_fields=('is_locked',))
-            request.client_login_session = session
+            if private_access_enabled():
+                # An unlock must request a fresh lease even if it precedes the next gateway poll.
+                release_lease(session, 'client_lock')
+            setattr(request, 'client_login_session', session)
             response = self.get(request)
             response.data['lock_version'] = version
             return response

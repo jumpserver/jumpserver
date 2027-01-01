@@ -499,7 +499,11 @@ msgstr ""
 "Tài khoản này đang tham gia đợt luân chuyển theo chính sách thông tin xác "
 "thực."
 
-#: accounts/automations/base/manager.py:626
+#: accounts/automations/base/manager.py:646
+msgid "The password was verified, but the password expiration setting could not be confirmed."
+msgstr "Đã xác minh mật khẩu nhưng không thể xác nhận cài đặt hết hạn mật khẩu."
+
+#: accounts/automations/base/manager.py:650
 #, python-format
 msgid ""
 "The remote secret may have changed, but the independent credential "
@@ -622,6 +626,45 @@ msgid ""
 msgstr ""
 "Chi tiết rủi ro: %(weak)s mật khẩu yếu, %(leaked)s mật khẩu bị lộ, "
 "%(repeated)s mật khẩu trùng lặp"
+
+#: accounts/automations/gather_account/manager.py
+#, python-format
+msgid "✓ %(host)s: collected %(count)s account(s)"
+msgstr "✓ %(host)s: đã thu thập %(count)s tài khoản"
+
+#: accounts/automations/gather_account/manager.py
+msgid ""
+"No account data was returned. Check the collection method and the Ansible "
+"log."
+msgstr ""
+"Không có dữ liệu tài khoản nào được trả về. Hãy kiểm tra phương thức thu "
+"thập và nhật ký Ansible."
+
+#: accounts/automations/gather_account/manager.py
+msgid ""
+"Unable to parse account data. Check the output format of the collection "
+"method."
+msgstr ""
+"Không thể phân tích dữ liệu tài khoản. Hãy kiểm tra định dạng đầu ra của "
+"phương thức thu thập."
+
+#: accounts/automations/gather_account/manager.py
+msgid "Authentication failed. Check the execution account credentials."
+msgstr ""
+"Xác thực thất bại. Hãy kiểm tra thông tin xác thực của tài khoản thực thi."
+
+#: accounts/automations/gather_account/manager.py
+msgid "Account collection failed. Check the Ansible log for details."
+msgstr ""
+"Thu thập tài khoản thất bại. Xem nhật ký Ansible để biết thêm chi tiết."
+
+#: accounts/automations/gather_account/manager.py
+msgid "The execution account does not have permission to collect accounts."
+msgstr "Tài khoản thực thi không có quyền thu thập tài khoản."
+
+#: accounts/automations/gather_account/manager.py
+msgid "Account collection failed. Ansible has hidden the task output."
+msgstr "Thu thập tài khoản thất bại. Ansible đã ẩn đầu ra của tác vụ."
 
 #: accounts/automations/push_account/manager.py:68
 #, python-format
@@ -1164,12 +1207,27 @@ msgstr "SFTP"
 msgid "Success"
 msgstr "Thành công"
 
-#: accounts/const/automation.py:117 common/const/choices.py:64
-#: common/const/choices.py:132 ops/api/celery.py:228 ops/api/celery.py:229
+#: accounts/const/automation.py:117 common/const/choices.py:141
+#: ops/api/celery.py:234 ops/api/celery.py:235
 #: terminal/const.py:83 tickets/workflow/const.py:20
 #: tickets/workflow/const.py:38 xpack/plugins/cloud/const.py:57
 msgid "Pending"
 msgstr "Đang chờ xử lý"
+
+#: common/const/choices.py:72
+msgctxt "Execution status"
+msgid "Pending"
+msgstr "Đang chờ xử lý"
+
+#: ops/api/celery.py:261
+msgctxt "Celery task state"
+msgid "Received"
+msgstr "Đã nhận"
+
+#: ops/api/celery.py:263
+msgctxt "Celery task state"
+msgid "Started"
+msgstr "Đã bắt đầu"
 
 #: accounts/const/automation.py:118
 #: accounts/serializers/automations/change_secret.py:281
@@ -3235,7 +3293,15 @@ msgstr "Thay đổi mật khẩu và thêm."
 msgid "Invalid risk type: %(type)s"
 msgstr "Loại rủi ro không hợp lệ: %(type)s"
 
-#: accounts/risk_handlers.py:129
+#: accounts/risk_handlers.py:60
+msgid "The last discovery did not find this account on the asset."
+msgstr "Lần dò tìm gần nhất không tìm thấy tài khoản này trên tài sản."
+
+#: accounts/risk_handlers.py:147
+msgid "Check the Ansible executor address, SSH private key and known_hosts file."
+msgstr "Hãy kiểm tra địa chỉ trình thực thi Ansible, khóa riêng SSH và tệp known_hosts."
+
+#: accounts/risk_handlers.py:140
 msgid "Execution failed: {}"
 msgstr "Thực thi không thành công: {}"
 
@@ -3836,12 +3902,9 @@ msgstr "Cách thay đổi khóa SSH"
 msgid "Notification before execution"
 msgstr "Thông báo trước khi thực hiện"
 
-#: accounts/serializers/automations/change_secret.py:143
-msgid ""
-"Secret parameter settings, currently only effective for assets of the host "
-"type."
-msgstr ""
-"Cài đặt tham số, hiện chỉ có hiệu lực đối với loại tài sản AIX, LINUX, UNIX."
+#: accounts/serializers/automations/change_secret.py:140
+msgid "Available parameters depend on the automation methods of the selected assets."
+msgstr "Các tham số khả dụng phụ thuộc vào phương thức tự động hóa của tài sản đã chọn."
 
 #: accounts/serializers/automations/change_secret.py:168
 msgid "* Please enter the correct password length"
@@ -5670,6 +5733,14 @@ msgid ""
 msgstr ""
 "Quá trình xác minh khóa máy chủ SSH thất bại, vui lòng xác nhận xem khóa máy "
 "chủ của tài sản đã có thay đổi như dự kiến hay chưa"
+
+#: assets/automations/base/manager.py:885
+msgid ""
+"TLS certificate verification failed. Check the CA certificate, server "
+"certificate chain, and hostname."
+msgstr ""
+"Không thể xác minh chứng chỉ TLS. Hãy kiểm tra chứng chỉ CA, chuỗi chứng "
+"chỉ của máy chủ và tên máy chủ."
 
 #: assets/automations/base/manager.py:815
 msgid "Connection timed out; check the network, port, or gateway"
@@ -8647,6 +8718,10 @@ msgstr "Xác thực không thành công (tên tài khoản hoặc mật khẩu k
 msgid "Login time has exceeded {} minutes, please login again"
 msgstr "Thời gian đăng nhập đã vượt quá {} phút, vui lòng đăng nhập lại"
 
+#: authentication/const.py:25
+msgid "JumpServer login page"
+msgstr "Trang đăng nhập JumpServer"
+
 #: authentication/const.py:36
 msgid "OTP"
 msgstr "MFA ảo (OTP)"
@@ -8680,6 +8755,10 @@ msgstr "Tùy chỉnh"
 #: authentication/errors/const.py:23
 msgid "Username/password check failed"
 msgstr "Kiểm tra tên tài khoản/mật khẩu không thành công"
+
+#: authentication/errors/const.py:25
+msgid "Incorrect password"
+msgstr "Mật khẩu không chính xác"
 
 #: authentication/errors/const.py:24
 msgid "Password decrypt failed"
@@ -9274,6 +9353,7 @@ msgstr "Thông báo tạo thông tin xác thực"
 #: authentication/notifications.py:107
 #: authentication/templates/authentication/_msg_credential_activity_digest.html:21
 #: authentication/templates/authentication/_msg_credential_created.html:5
+#: tickets/plugins/change_secret/serializer.py:19
 msgid "Credential type"
 msgstr "Loại thông tin xác thực"
 
@@ -12602,7 +12682,8 @@ msgstr "Tên nhóm người dùng"
 msgid "Include inherited permissions"
 msgstr "Bao gồm quyền kế thừa"
 
-#: perms/filters.py:180 users/tree.py:107
+#: users/tree.py:15
+msgctxt "User tree"
 msgid "Ungrouped users"
 msgstr "Người dùng chưa phân nhóm"
 
@@ -14921,6 +15002,18 @@ msgstr "Liên kết quên mật khẩu"
 msgid "The URL for Forgotten Password on the user login page"
 msgstr "URL quên mật khẩu của trang đăng nhập người dùng"
 
+#: settings/serializers/auth/base.py:81
+msgid "Login redirect target"
+msgstr "Đích chuyển hướng khi đăng nhập"
+
+#: settings/serializers/auth/base.py:82
+msgid ""
+"Use the first enabled provider if no target is selected or the selected "
+"provider is unavailable."
+msgstr ""
+"Nếu chưa chọn đích chuyển hướng hoặc nhà cung cấp đã chọn không khả dụng, hệ"
+" thống sẽ dùng nhà cung cấp danh tính đầu tiên được bật."
+
 #: settings/serializers/auth/base.py:42
 msgid "Login redirection"
 msgstr "Thông báo chuyển hướng khi đăng nhập"
@@ -14999,13 +15092,13 @@ msgstr "ID tác nhân"
 
 #: settings/serializers/auth/dingtalk.py:14 settings/serializers/auth/sms.py:72
 msgid "App Key"
-msgstr "Khóa ứng dụng"
+msgstr "Khóa ứng dụng (App Key)"
 
 #: settings/serializers/auth/dingtalk.py:15
 #: settings/serializers/auth/feishu.py:16 settings/serializers/auth/lark.py:15
 #: settings/serializers/auth/sms.py:73 settings/serializers/auth/wecom.py:15
 msgid "App Secret"
-msgstr "Khóa bí mật của ứng dụng"
+msgstr "Khóa bí mật của ứng dụng (App Secret)"
 
 #: settings/serializers/auth/dingtalk.py:16
 msgid "Dingtalk"
@@ -15802,18 +15895,18 @@ msgid ""
 "Cleanup removes expired asset session records, commands and local "
 "recordings. Recordings in external object storage are kept. The first "
 "scheduled cleanup after upgrade applies the current retention period to "
-"existing AI conversation audit logs in Core. Core deletes the entire audit"
-" record and all messages, including recent replies, only if the "
-"conversation was created before the retention cutoff. Kael keeps the chat "
+"existing AI conversation audit logs in Core. Core deletes the entire audit "
+"record and all messages only if the last conversation update and every "
+"message predate the retention cutoff. Kael keeps the chat "
 "history."
 msgstr ""
 "Khi hết thời hạn lưu giữ, hệ thống xóa nhật ký phiên truy cập tài sản, "
 "lịch sử lệnh và bản ghi hình cục bộ. Các bản ghi hình trong kho lưu trữ "
 "đối tượng bên ngoài vẫn được giữ lại. Lần dọn dẹp theo lịch đầu tiên sau "
 "khi nâng cấp sẽ áp dụng thời hạn lưu trữ hiện tại cho các nhật ký kiểm tra"
-" cuộc trò chuyện AI đã lưu trong Core. Core chỉ xóa toàn bộ nhật ký kiểm "
-"tra và tất cả tin nhắn, kể cả các câu trả lời gần đây, nếu cuộc trò chuyện"
-" được tạo trước thời điểm bắt đầu khoảng thời gian lưu trữ. Kael vẫn giữ "
+" cuộc trò chuyện AI đã lưu trong Core. Core chỉ xóa toàn bộ nhật ký kiểm tra"
+" và tất cả tin nhắn nếu lần cập nhật cuối cùng của cuộc trò chuyện và tất cả"
+" tin nhắn đều có trước thời điểm bắt đầu thời hạn lưu trữ. Kael vẫn giữ "
 "lịch sử trò chuyện."
 
 #: settings/serializers/cleaning.py:58
@@ -19666,41 +19759,46 @@ msgstr "Các tài khoản được yêu cầu đã thay đổi. Hãy gửi yêu 
 msgid "The applicant is no longer eligible for this operation."
 msgstr "Người yêu cầu không còn đủ điều kiện thực hiện thao tác này."
 
-#: tickets/plugins/change_secret/execution.py:60
-msgid "The password change execution conflicts with an existing task."
-msgstr "Lượt đổi mật khẩu xung đột với tác vụ hiện có."
+#: tickets/plugins/change_secret/execution.py:69
+msgid "The credential change execution conflicts with an existing task."
+msgstr "Tác vụ thay đổi thông tin xác thực xung đột với một tác vụ hiện có."
 
 #: tickets/plugins/change_secret/execution.py:87
 #: tickets/plugins/file_transfer/execution.py:38
 msgid "The execution is no longer eligible for dispatch."
 msgstr "Lần thực thi không còn đủ điều kiện phân phối."
 
-#: tickets/plugins/change_secret/execution.py:100
+#: tickets/plugins/change_secret/execution.py:109
 #, python-format
-msgid "Unable to queue password change for ticket %(ticket)s (%(error)s)."
+msgid "Unable to queue credential change for ticket %(ticket)s (%(error)s)."
 msgstr ""
-"Không thể đưa tác vụ đổi mật khẩu của phiếu %(ticket)s vào hàng đợi "
-"(%(error)s)."
+"Không thể đưa tác vụ thay đổi thông tin xác thực của phiếu %(ticket)s vào "
+"hàng đợi (%(error)s)."
 
 #: tickets/plugins/change_secret/execution.py:125
 msgid "The execution no longer matches the approved resources."
 msgstr "Lượt thực thi không còn khớp với tài nguyên đã được phê duyệt."
 
-#: tickets/plugins/change_secret/plugin.py:8
-msgid "Change account password"
-msgstr "Đổi mật khẩu tài khoản"
+#: tickets/plugins/change_secret/plugin.py:14
+msgid "Change account credentials"
+msgstr "Thay đổi thông tin xác thực tài khoản"
 
-#: tickets/plugins/change_secret/serializer.py:10
-msgid "Select active password accounts that allow password changes."
-msgstr "Chọn tài khoản đang hoạt động dùng mật khẩu và cho phép đổi mật khẩu."
+#: tickets/plugins/change_secret/serializer.py:21
+msgid ""
+"Select active accounts that allow changes to the selected credential type."
+msgstr ""
+"Chọn các tài khoản đang hoạt động cho phép thay đổi loại thông tin xác thực "
+"đã chọn."
 
-#: tickets/plugins/change_secret/serializer.py:16
-msgid "A valid license is required to change account passwords."
-msgstr "Cần giấy phép hợp lệ để đổi mật khẩu tài khoản."
+#: tickets/plugins/change_secret/serializer.py:32
+msgid "A valid license is required to change account credentials."
+msgstr "Cần có giấy phép hợp lệ để thay đổi thông tin xác thực tài khoản."
 
-#: tickets/plugins/change_secret/serializer.py:24
-msgid "Enable password changes on the asset platform first."
-msgstr "Trước tiên, hãy bật tính năng đổi mật khẩu trên nền tảng tài sản."
+#: tickets/plugins/change_secret/serializer.py:40
+msgid "Enable credential changes on the asset platform first."
+msgstr ""
+"Trước tiên, hãy bật tính năng thay đổi thông tin xác thực trên nền tảng tài "
+"sản."
 
 #: tickets/plugins/command_confirm/plugin.py:21
 msgid "The command session asset no longer exists."
@@ -20228,21 +20326,23 @@ msgstr ""
 "Kiểm tra thời hạn phê duyệt mỗi phút và thực hiện hành động hết hạn đã cấu "
 "hình."
 
-#: tickets/tasks.py:38
-msgid "Execute ticket password change"
-msgstr "Thực hiện đổi mật khẩu theo phiếu"
-
 #: tickets/tasks.py:39
-msgid "Change account passwords according to the approved ticket resources."
-msgstr "Đổi mật khẩu tài khoản theo tài nguyên đã được phê duyệt trong phiếu."
+msgid "Execute ticket credential change"
+msgstr "Thực hiện thay đổi thông tin xác thực theo phiếu"
 
-#: tickets/tasks.py:47 tickets/tasks.py:52
-msgid "Dispatch ticket password changes"
-msgstr "Lên lịch đổi mật khẩu theo phiếu"
+#: tickets/tasks.py:40
+msgid "Change account credentials according to the approved ticket resources."
+msgstr ""
+"Thay đổi thông tin xác thực của tài khoản theo các tài nguyên đã được phê "
+"duyệt trong phiếu."
 
-#: tickets/tasks.py:48
-msgid "Dispatch pending password change executions every minute."
-msgstr "Lên lịch các lần đổi mật khẩu đang chờ mỗi phút."
+#: tickets/tasks.py:48 tickets/tasks.py:53
+msgid "Dispatch ticket credential changes"
+msgstr "Lên lịch thay đổi thông tin xác thực theo phiếu"
+
+#: tickets/tasks.py:49
+msgid "Dispatch pending credential change executions every minute."
+msgstr "Lên lịch các tác vụ thay đổi thông tin xác thực đang chờ mỗi phút."
 
 #: tickets/tasks.py:65
 msgid "Execute ticket file transfer"
@@ -21013,6 +21113,22 @@ msgstr "Tên hoặc ID vai trò hệ thống"
 msgid "Org role name or ID"
 msgstr "Tên hoặc ID vai trò tổ chức"
 
+#: users/filters.py:74
+msgid "System role name"
+msgstr "Tên vai trò hệ thống"
+
+#: users/filters.py:75
+msgid "System role ID"
+msgstr "ID vai trò hệ thống"
+
+#: users/filters.py:78
+msgid "Org role name"
+msgstr "Tên vai trò tổ chức"
+
+#: users/filters.py:79
+msgid "Org role ID"
+msgstr "ID vai trò tổ chức"
+
 #: users/filters.py:50
 msgid "Never login"
 msgstr "Chưa từng đăng nhập"
@@ -21578,10 +21694,10 @@ msgstr ""
 #: users/tasks.py:158
 #, python-format
 msgid ""
-"Checking active local users expiring within %(first)s days; remind %(first)s "
-"days before expiry and daily within %(daily)s days."
+"Checking active users expiring within %(first)s days; remind %(first)s days "
+"before expiry and daily within %(daily)s days."
 msgstr ""
-"Đang kiểm tra người dùng cục bộ đang hoạt động sẽ hết hạn trong %(first)s "
+"Đang kiểm tra người dùng đang hoạt động sẽ hết hạn trong %(first)s "
 "ngày; nhắc trước %(first)s ngày và hằng ngày trong %(daily)s ngày cuối."
 
 #: users/tasks.py:182
@@ -24114,3 +24230,220 @@ msgstr "Đã hết hạn"
 
 #~ msgid "The connection is restricted by an access control rule."
 #~ msgstr "Kết nối bị hạn chế bởi quy tắc kiểm soát truy cập."
+
+#: assets/api/asset/asset.py:71 perms/filters.py:27
+msgid "Platform name"
+msgstr "Tên nền tảng"
+
+#: terminal/api/applet/applet.py:154
+msgid "Host name"
+msgstr "Tên máy chủ"
+
+#: terminal/api/applet/applet.py:155
+msgid "Host address"
+msgstr "Địa chỉ máy chủ"
+
+#: terminal/api/session/session.py:95
+msgid "Terminal name"
+msgstr "Tên terminal"
+
+#: terminal/api/session/session.py:96
+msgid "Terminal ID"
+msgstr "ID terminal"
+
+#: acls/api/common.py:13 audits/filters.py:55 chat_ai/filters.py:15
+msgctxt "Search field"
+msgid "User name"
+msgstr "Tên người dùng"
+
+#: tickets/filters.py:48
+msgid "Relevant asset name"
+msgstr "Tên tài sản liên quan"
+
+#: tickets/filters.py:49
+msgid "Relevant asset address"
+msgstr "Địa chỉ tài sản liên quan"
+
+#: tickets/filters.py:59
+msgid "Applicant name"
+msgstr "Tên người yêu cầu"
+
+#: tickets/filters.py:60
+msgid "Applicant username"
+msgstr "Tên đăng nhập của người yêu cầu"
+
+#: ops/api/celery.py:90
+msgid "Task comment"
+msgstr "Ghi chú tác vụ"
+
+#: perms/filters.py:84 users/filters.py:48
+msgid "Valid"
+msgstr "Hợp lệ"
+
+#: perms/filters.py:88
+msgid "Outside validity period"
+msgstr "Ngoài thời hạn"
+
+#: perms/filters.py:105 perms/filters.py:108 perms/filters.py:253
+msgid "Include inherited grants"
+msgstr "Gồm quyền kế thừa"
+
+#: perms/filters.py:211
+msgid "Effective"
+msgstr "Đang áp dụng"
+
+#: perms/filters.py:225
+msgid "Authorized accounts"
+msgstr "Tài khoản được cấp quyền"
+
+#: perms/filters.py:229
+msgid "Incomplete rule"
+msgstr "Thiếu cấu hình"
+
+#: perms/filters.py:85
+msgid "The rule is enabled and within its validity period. Its configuration may be incomplete."
+msgstr "Quy tắc được bật và đang trong thời hạn hiệu lực. Cấu hình có thể chưa đầy đủ."
+
+#: perms/filters.py:89
+msgid "The rule has not started yet or has already expired."
+msgstr "Quy tắc chưa bắt đầu hoặc đã hết hạn."
+
+#: perms/filters.py:101
+msgid "This scope applies to all user, asset and node filters. Grants can be inherited from user groups or parent nodes."
+msgstr "Phạm vi áp dụng cho mọi bộ lọc người dùng, tài sản và nút. Quyền được kế thừa từ nhóm người dùng hoặc nút cha."
+
+#: perms/filters.py:212
+msgid "The rule is valid and specifies who can access which assets and what actions they can perform."
+msgstr "Quy tắc hợp lệ và đã xác định ai được truy cập tài sản nào và được thực hiện thao tác gì."
+
+#: perms/filters.py:226
+msgid "Matches rules granting access to the specified accounts or to all accounts."
+msgstr "Tìm quy tắc cho phép truy cập các tài khoản đã chỉ định hoặc tất cả tài khoản."
+
+#: perms/filters.py:230
+msgid "The rule is missing users or groups, assets or nodes, or allowed actions."
+msgstr "Chưa đặt người dùng hoặc nhóm, tài sản hoặc nút, hoặc thao tác được phép."
+
+#: users/filters.py:49
+msgid "The user is enabled and has not expired."
+msgstr "Người dùng đang được bật và chưa hết hạn."
+
+#: users/filters.py:56
+msgid "Includes users who have never logged in. The default period is 30 days."
+msgstr "Bao gồm cả người dùng chưa từng đăng nhập. Thời gian mặc định là 30 ngày."
+
+#: users/filters.py:63
+msgid "Login is locked after failed password or MFA attempts."
+msgstr "Đăng nhập bị khóa sau các lần xác thực mật khẩu hoặc đa yếu tố thất bại."
+
+#: perms/filters.py:253
+msgid "Direct grants only"
+msgstr "Chỉ quyền trực tiếp"
+
+#: common/drf/metadata.py:363
+msgid "Message format"
+msgstr "Định dạng tin nhắn"
+
+#: common/drf/metadata.py:366
+msgid "Label name"
+msgstr "Tên nhãn"
+
+#: common/drf/metadata.py:367
+msgid "Label value"
+msgstr "Giá trị nhãn"
+
+#: common/drf/metadata.py:372
+msgid "Created by me"
+msgstr "Do tôi tạo"
+
+#: common/drf/metadata.py:374
+msgid "Provider name"
+msgstr "Tên nhà cung cấp"
+
+#: assets/api/node.py:43
+msgid "Node key"
+msgstr "Khóa nút"
+
+#: accounts/filters.py:180
+msgid "Covers the last 7 days."
+msgstr "Bao gồm 7 ngày gần nhất."
+
+#: accounts/filters.py:181
+msgid "More than 30 days ago or no record yet."
+msgstr "Đã hơn 30 ngày hoặc chưa có bản ghi."
+
+#: terminal/filters.py:194
+msgid "Exclude null storage"
+msgstr "Loại trừ kho trống"
+
+#: terminal/filters.py:195
+msgid "Hide the built-in null storage, which does not save commands."
+msgstr "Ẩn kho null tích hợp không lưu lệnh."
+
+#: assets/api/asset/asset.py:135
+msgid "Includes assets created over three months ago that have never been accessed."
+msgstr "Bao gồm tài sản được tạo hơn 3 tháng trước nhưng chưa từng được truy cập."
+
+#: assets/api/asset/asset.py:139
+msgid "No valid rule grants access directly or through an asset node."
+msgstr "Không có quy tắc hợp lệ cấp quyền trực tiếp hoặc qua nút tài sản."
+
+#: users/filters.py:84
+msgid "{} days"
+msgstr "{} ngày"
+
+#: tickets/filters.py:38
+msgid "Pending approver ID"
+msgstr "ID người chờ duyệt"
+
+#: tickets/filters.py:39
+msgid "Tickets waiting for this user to review."
+msgstr "Phiếu đang chờ người dùng này phê duyệt."
+
+#: tickets/filters.py:42
+msgid "Past approver ID"
+msgstr "ID người đã xử lý"
+
+#: tickets/filters.py:43
+msgid "Tickets this user approved, rejected or transferred."
+msgstr "Phiếu mà người dùng này đã duyệt, từ chối hoặc chuyển giao."
+
+#: accounts/filters.py:206
+msgid "Shared application IDs"
+msgstr "ID ứng dụng chung"
+
+#: accounts/filters.py:207
+msgid "Only accounts authorized by every listed application."
+msgstr "Chỉ hiển thị tài khoản được mọi ứng dụng đã nêu cấp quyền."
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "Địa chỉ chính"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "Địa chỉ phụ"
+
+#: assets/serializers/asset/common.py
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "Nhập địa chỉ IP hoặc tên miền. Nếu loại địa chỉ bị bỏ trống hoặc không xác định, mặc định sẽ là địa chỉ thông thường. Kết nối chỉ sử dụng địa chỉ chính."
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "Địa chỉ thông thường"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Web session locked"
+msgstr "Phiên web đã bị khóa"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again to authorize the JumpServer client. This ends the locked web session in this browser."
+msgstr "Đăng nhập lại để cấp quyền cho ứng dụng JumpServer. Thao tác này sẽ kết thúc phiên web bị khóa trong trình duyệt này."
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again"
+msgstr "Đăng nhập lại"
+
+#: authentication/backends/oauth2_provider/client_views.py
+msgid "This request has expired. Start sign-in again from the JumpServer client."
+msgstr "Yêu cầu đã hết hạn. Vui lòng đăng nhập lại từ ứng dụng JumpServer."

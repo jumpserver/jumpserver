@@ -1,5 +1,6 @@
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping
 from copy import deepcopy
 from threading import Lock as _Lock
 
@@ -289,13 +290,11 @@ class AllTypes(ChoicesMixin):
 
     @classmethod
     def get_tree_nodes(
-            cls, resource_platforms, include_asset=False, get_root=True,
-            with_resource_amount=True
-    ):
+            cls, resource_platforms: Iterable[int] | Mapping[int, int],
+            include_asset: bool = False, get_root: bool = True, with_resource_amount: bool = True,
+    ) -> list[dict]:
         from ..models import Platform
-        platform_count = defaultdict(int)
-        for platform_id in resource_platforms:
-            platform_count[platform_id] += 1
+        platform_count = Counter(resource_platforms)
 
         category_type_mapper = defaultdict(int)
         platforms = Platform.objects.all()

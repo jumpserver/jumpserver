@@ -7,6 +7,7 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 
+from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from rbac.models import Permission, Role, RoleBinding
 from terminal.models import Session
@@ -15,12 +16,16 @@ from tickets.models import Ticket, WorkflowInstance
 from tickets.plugins import get_ticket_plugin
 from tickets.plugins.reapply import can_reapply
 from tickets.tests import test_plugins, test_file_transfer
-from tickets.workflow.business import submit_ticket
+from tickets.workflow.business import get_system_workflow, submit_ticket
 from tickets.workflow.publication import publish_workflow
 from tickets.tests.test_workflow import approval_definition
+from users.models import User
 
 
 class ManualReapplyTests(TestCase):
+    alice: User
+    org: Organization
+
     setUpTestData = test_plugins.TicketPluginTests.__dict__['setUpTestData']
     workflow = test_plugins.TicketPluginTests.workflow
     serializer = test_plugins.TicketPluginTests.serializer
@@ -37,7 +42,7 @@ class ManualReapplyTests(TestCase):
                                              asset_id=str(self.asset.pk), asset='Test host', account='root',
                                              has_replay=True, is_finished=True)
 
-    def source(self, kind='file_transfer', **data):
+    def source(self, kind: str = 'file_transfer', **data: object) -> Ticket:
         values = {'asset': str(self.asset.pk), 'accounts': ['root']}
         if kind == 'file_transfer':
             values.update(direction='download', paths=['/tmp/report.txt'], duration=600)
@@ -46,8 +51,12 @@ class ManualReapplyTests(TestCase):
         elif kind == 'view_secret':
             values['duration'] = 600
         values.update(data)
+        if kind == 'login_confirm':
+            workflow = get_system_workflow(Organization.ROOT_ID, kind, [self.alice])
+        else:
+            workflow = self.workflow(kind)
         return Ticket.objects.create(type=kind, title='Reuse request', applicant=self.applicant,
-                                     org_id=self.org.id, workflow=self.workflow(kind), request_data=values)
+                                     org_id=self.org.id, workflow=workflow, request_data=values)
 
     def prefill(self, source, user=None):
         request = APIRequestFactory().get('/api/v1/tickets/tickets/actions/reapply/')

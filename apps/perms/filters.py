@@ -3,24 +3,30 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as filters
 
-from assets.const import AllTypes, Category, GATEWAY_NAME
+from assets.const import AllTypes, Category
+from assets.filters import AssetPlatformFilterMixin, ProtocolFilter
 from assets.models import Node, Asset
-from common.drf.filters import BaseFilterSet
+from common.drf.filters import BaseFilterSet, ResourceFilter
 from common.utils import get_object_or_none, is_uuid
+from orgs.utils import current_org
 from perms.models import AssetPermission, AssetPermissionQuerySet
+from perms.utils.permission_scope import filter_asset_permissions, filter_node_permissions
+from perms.utils.permission_user_scope import filter_group_permissions, filter_user_permissions
 from users.models import User, UserGroup
-from users.tree import get_ungrouped_users
+from users.tree import UNGROUPED_LABEL, get_ungrouped_users
 
 
-class PermedAssetFilterSet(BaseFilterSet):
+class PermedAssetFilterSet(AssetPlatformFilterMixin, BaseFilterSet):
     user_name = filters.CharFilter(
         field_name='user_custom__name', label=_('Custom Name')
     )
     user_comment = filters.CharFilter(
         field_name='user_custom__comment', label=_('Custom Comment')
     )
-    platform = filters.CharFilter(
-        method='filter_platform', label=_('Platform name or ID')
+    platform = ResourceFilter(
+        method='filter_platform', label=_('Platform name or ID'),
+        display_labels={'name': _('Platform name'), 'id': _('Platform ID')},
+        id_type='integer',
     )
     type = filters.ChoiceFilter(
         field_name='platform__type', choices=AllTypes.choices(),
@@ -30,40 +36,26 @@ class PermedAssetFilterSet(BaseFilterSet):
         field_name='platform__category', choices=Category.choices,
         label=_('Platform category')
     )
-    protocols = filters.CharFilter(
-        method='filter_protocols', label=_('Protocols')
-    )
-    zone = filters.CharFilter(
-        method='filter_zone', label=_('Zone name or ID')
+    protocols = ProtocolFilter()
+    protocols__exact = ProtocolFilter(exact=True)
+    zone__exact = filters.CharFilter(field_name='zone__name', lookup_expr='iexact')
+    zone = ResourceFilter(
+        method='filter_zone', label=_('Zone name or ID'),
+        display_labels={'name': _('Zone name'), 'id': _('Zone ID')},
     )
 
     class Meta:
         model = Asset
         fields = [
             'id', 'name', 'address', 'platform', 'type', 'category', 'protocols',
-            'zone', 'is_active', 'comment', 'user_name', 'user_comment',
+            'zone', 'is_active', 'connectivity', 'comment', 'user_name', 'user_comment',
         ]
         fields_operator = {
             'platform': ('exact',),
             'category': ('in',),
-            'protocols': ('in',),
-            'zone': ('icontains',),
+            'protocols': ProtocolFilter.operators,
+            'zone': ('icontains', 'exact'),
         }
-
-    @staticmethod
-    def filter_platform(queryset, name, value):
-        if value.isdigit():
-            return queryset.filter(platform_id=value)
-        if value == GATEWAY_NAME:
-            return queryset.filter(
-                platform__name__istartswith=GATEWAY_NAME
-            )
-        return queryset.filter(platform__name=value)
-
-    @staticmethod
-    def filter_protocols(queryset, name, value):
-        protocols = value.split(',')
-        return queryset.filter(protocols__name__in=protocols).distinct()
 
     @staticmethod
     def filter_zone(queryset, name, value):
@@ -73,11 +65,14 @@ class PermedAssetFilterSet(BaseFilterSet):
 
 
 class PermissionBaseFilter(BaseFilterSet):
+    is_active = filters.BooleanFilter(label=_('Enabled'))
     is_valid = filters.BooleanFilter(
-        method='do_nothing', label=_('Is valid')
+        method='do_nothing', label=_('Valid'),
+        help_text=_('The rule is enabled and within its validity period. Its configuration may be incomplete.'),
     )
     is_expired = filters.BooleanFilter(
-        method='filter_expired', label=_('Is expired')
+        method='filter_expired', label=_('Outside validity period'),
+        help_text=_('The rule has not started yet or has already expired.'),
     )
     user_id = filters.UUIDFilter(method='do_nothing', label=_('User ID'))
     username = filters.CharFilter(method='do_nothing', label=_('Username'))
@@ -88,9 +83,15 @@ class PermissionBaseFilter(BaseFilterSet):
         field_name='user_groups__name', method='do_nothing',
         label=_('User group name')
     )
-    all = filters.BooleanFilter(method='do_nothing', label=_('All'))
+    inherited_help = _(
+        'This scope applies to all user, asset and node filters. '
+        'Grants can be inherited from user groups or parent nodes.'
+    )
+    all = filters.BooleanFilter(
+        method='do_nothing', label=_('Include inherited grants'), help_text=inherited_help,
+    )
     include_inherited = filters.BooleanFilter(
-        method='do_nothing', label=_('Include inherited permissions')
+        method='do_nothing', label=_('Include inherited grants'), help_text=inherited_help,
     )
 
     class Meta:
@@ -176,11 +177,25 @@ class PermissionBaseFilter(BaseFilterSet):
 
 
 class AssetPermissionFilter(PermissionBaseFilter):
+    # Tree selection and normal search filters can target the same resource
+    # type. Keep these parameters independent and out of the search metadata.
+    permission_target = filters.ChoiceFilter(
+        method='filter_tree_target', choices=(
+            ('node', _('Node')), ('asset', _('Asset')), ('user', _('User')),
+            ('user_group', _('User group')), ('ungrouped_users', UNGROUPED_LABEL),
+        ),
+    )
+    permission_target_id = filters.UUIDFilter(method='do_nothing')
+    permission_scope = filters.ChoiceFilter(
+        method='do_nothing',
+        choices=(('direct', _('Direct')), ('effective', _('Include inherited permissions')), ('total', _('Total'))),
+    )
     ungrouped_users = filters.BooleanFilter(
-        method='filter_ungrouped_users', label=_('Ungrouped users')
+        method='filter_ungrouped_users', label=UNGROUPED_LABEL
     )
     is_effective = filters.BooleanFilter(
-        method='do_nothing', label=_('Is effective')
+        method='do_nothing', label=_('Effective'),
+        help_text=_('The rule is valid and specifies who can access which assets and what actions they can perform.'),
     )
     node_id = filters.UUIDFilter(method='do_nothing', label=_('Node ID'))
     node_name = filters.CharFilter(
@@ -192,9 +207,13 @@ class AssetPermissionFilter(PermissionBaseFilter):
         label=_('Asset name')
     )
     address = filters.CharFilter(method='do_nothing', label=_('Asset address'))
-    accounts = filters.CharFilter(method='do_nothing', label=_('Accounts'))
+    accounts = filters.CharFilter(
+        method='do_nothing', label=_('Authorized accounts'),
+        help_text=_('Matches rules granting access to the specified accounts or to all accounts.'),
+    )
     is_no_resource = filters.BooleanFilter(
-        method='filter_no_resource', label=_('No resource')
+        method='filter_no_resource', label=_('Incomplete rule'),
+        help_text=_('The rule is missing users or groups, assets or nodes, or allowed actions.'),
     )
 
     class Meta:
@@ -210,6 +229,40 @@ class AssetPermissionFilter(PermissionBaseFilter):
         fields_operator = {
             'accounts': ('in',),
         }
+        # One switch affects all three lookups. Group lookups and the sidebar
+        # permission_target have their own semantics and ignore this switch.
+        filter_scopes = {
+            'all': {
+                'depends_on': ('username', 'user_id', 'asset_name', 'asset_id', 'address', 'node_name', 'node_id'),
+                'aliases': ('include_inherited',),
+                'default': True,
+                'choices': ((True, _('Include inherited grants')), (False, _('Direct grants only'))),
+            },
+        }
+
+    def filter_tree_target(
+        self, queryset: QuerySet[AssetPermission], name: str, value: str,
+    ) -> QuerySet[AssetPermission]:
+        data = self.form.cleaned_data
+        pk = data.get('permission_target_id')
+        scope = data.get('permission_scope') or 'effective'
+        if not pk:
+            return queryset.none()
+        if value == 'node':
+            node = Node.objects.filter(pk=pk).only('pk', 'org_id', 'key').first()
+            return filter_node_permissions(queryset, node, scope) if node else queryset.none()
+        if value == 'asset':
+            asset = Asset.objects.filter(pk=pk).only('pk', 'org_id').first()
+            return filter_asset_permissions(queryset, asset, scope) if asset else queryset.none()
+        if value == 'user_group':
+            group = UserGroup.objects.filter(pk=pk).only('pk', 'org_id').first()
+            return filter_group_permissions(queryset, group, scope) if group else queryset.none()
+        if value == 'user':
+            user = User.objects.filter(pk=pk).only('pk').first()
+            return filter_user_permissions(queryset, user, scope) if user else queryset.none()
+        if value == 'ungrouped_users' and str(pk) == str(current_org.id):
+            return self.filter_ungrouped_users(queryset, name, True)
+        return queryset.none()
 
     @staticmethod
     def filter_ungrouped_users(queryset, name, value):

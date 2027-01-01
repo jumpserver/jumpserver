@@ -13,6 +13,7 @@ from django.utils.translation import gettext, gettext_lazy as _
 
 from common.const.crontab import CRONTAB_AT_AM_TEN
 from common.utils import get_logger
+from notifications.webhooks import triggers
 from common.utils.timezone import dt_parser, local_now
 from ops.celery.decorator import register_as_period_task
 from ops.celery.task_logging import TaskLog
@@ -40,7 +41,7 @@ EXPIRE_SOON_NOTICE_BATCH_SIZE = 200
 @register_as_period_task(crontab=CRONTAB_AT_AM_TEN)
 @atomic()
 @tmp_to_root_org()
-def check_asset_permission_will_expired():
+def check_asset_permission_will_expired() -> None:
     with TaskLog(logger, gettext('Send asset permission expired notification')) as log:
         first_notice_days = settings.PERM_EXPIRED_FIRST_NOTICE_DAYS
         daily_notice_days = settings.PERM_EXPIRED_DAILY_NOTICE_DAYS
@@ -70,6 +71,7 @@ def check_asset_permission_will_expired():
                 log.skip(gettext('The permission is outside the reminder window.'))
                 continue
             log.processed += 1
+            triggers.permission_expiring(asset_perm, remain_days)
 
             org = asset_perm.org
             # 资产授权按照组织分类
@@ -81,6 +83,8 @@ def check_asset_permission_will_expired():
             # 计算每个用户即将过期的资产
             users = asset_perm.get_all_users()
             assets = asset_perm.get_all_assets()
+            if not assets:
+                continue
 
             for u in users:
                 user_permission_remain_day_mapper[remain_days][u].add(asset_perm)

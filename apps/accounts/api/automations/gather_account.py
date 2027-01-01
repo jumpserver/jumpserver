@@ -1,13 +1,17 @@
 # -*- coding: utf-8 -*-
 #
+from typing import Any
+
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from accounts import serializers
+from accounts.api.account.account import AccountTreeListViewSet
 from accounts.const import AutomationTypes
 from accounts.filters import GatheredAccountFilterSet, NodeFilterBackend
 from accounts.models import GatherAccountsAutomation, AutomationExecution, Account
@@ -61,7 +65,7 @@ class DiscoverAccountsExecutionViewSet(AutomationExecutionViewSet):
 
     @xframe_options_sameorigin
     @action(methods=["get"], detail=False, url_path="adhoc")
-    def adhoc(self, request, *args, **kwargs):
+    def adhoc(self, request: Request, *args: Any, **kwargs: Any) -> HttpResponse:
         asset_id = request.query_params.get("asset_id")
         if not asset_id:
             return Response(status=400, data={"asset_id": "This field is required."})
@@ -78,11 +82,12 @@ class DiscoverAccountsExecutionViewSet(AutomationExecutionViewSet):
         }
         execution.save()
         execution.start()
-        report = execution.manager.gen_report()
+        report = execution.manager.gen_report(user=request.user)
         return HttpResponse(report)
 
 
-class GatheredAccountViewSet(OrgBulkModelViewSet):
+class GatheredAccountViewSet(AccountTreeListViewSet):
+    tree_views = ('assets', 'types')
     model = GatheredAccount
     search_fields = ("username",)
     filterset_class = GatheredAccountFilterSet
@@ -91,11 +96,13 @@ class GatheredAccountViewSet(OrgBulkModelViewSet):
     serializer_classes = {
         "default": serializers.DiscoverAccountSerializer,
         "status": serializers.DiscoverAccountActionSerializer,
-        "details": serializers.DiscoverAccountDetailsSerializer
+        "details": serializers.DiscoverAccountDetailsSerializer,
+        "tree_metrics": serializers.AccountTreeMetricsQuerySerializer,
     }
     rbac_perms = {
         "status": "assets.change_gatheredaccount",
-        "details": "assets.view_gatheredaccount"
+        "details": "assets.view_gatheredaccount",
+        "tree_metrics": "accounts.view_gatheredaccount",
     }
 
     @action(methods=["put"], detail=False, url_path="status")

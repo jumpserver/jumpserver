@@ -10,6 +10,7 @@ permissions:
 jobs:
   issue-close-require:
     runs-on: ubuntu-latest
+    if: github.repository == 'jumpserver/jumpserver'
     steps:
       - name: Close inactive issues pending feedback
         env:

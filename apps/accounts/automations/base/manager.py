@@ -634,7 +634,7 @@ class BaseChangeSecretPushManager(AccountBasePlaybookManager):
     def should_update_account_on_success(self, result):
         return True
 
-    def on_host_success(self, host, result):
+    def on_host_success(self, host: str, result: dict) -> None:
         record = self.name_record_mapper.get(host)
         if not record:
             return
@@ -642,10 +642,15 @@ class BaseChangeSecretPushManager(AccountBasePlaybookManager):
         if inconclusive_probe:
             record.status = ChangeSecretRecordStatusChoice.unverified.value
             reason_code = inconclusive_probe.get('reason_code', 'PROBE_ERROR')
-            record.error = _(
-                'The remote secret may have changed, but the independent '
-                'credential verification was inconclusive: %(code)s'
-            ) % {'code': reason_code}
+            if reason_code == 'WINDOWS_PASSWORD_EXPIRATION_UNCONFIRMED':
+                record.error = _(
+                    'The password was verified, but the password expiration setting could not be confirmed.'
+                )
+            else:
+                record.error = _(
+                    'The remote secret may have changed, but the independent '
+                    'credential verification was inconclusive: %(code)s'
+                ) % {'code': reason_code}
         else:
             record.status = ChangeSecretRecordStatusChoice.success.value
             record.error = ''

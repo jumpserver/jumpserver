@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 from django.conf import settings
 from django.db import models
 from django.utils.functional import SimpleLazyObject
-from django.utils.translation import gettext_lazy as _, override
+from django.utils.translation import gettext_lazy as _, override, pgettext_lazy
 
 if TYPE_CHECKING:
     from pycountry.db import Country
@@ -69,7 +69,7 @@ class Trigger(models.TextChoices):
 
 class Status(models.TextChoices):
     ready = 'ready', _('Ready')
-    pending = 'pending', _("Pending")
+    pending = 'pending', pgettext_lazy('Execution status', 'Pending')
     running = 'running', _("Running")
     success = 'success', _("Success")
     failed = 'failed', _("Failed")
@@ -88,6 +88,7 @@ class Language(models.TextChoices):
     ru = 'ru', 'Русский'
     ko = 'ko', '한국어'
     vi = 'vi', 'Tiếng Việt'
+    tr = 'tr', 'Türkçe'
 
     @classmethod
     def choices_supported(cls):

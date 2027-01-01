@@ -17,7 +17,7 @@ from common.db.utils import close_old_connections, safe_db_connection
 from common.utils import get_logger
 from orgs.mixins.ws import OrgMixin
 from orgs.models import Organization
-from orgs.utils import current_org, tmp_to_org, tmp_to_root_org
+from orgs.utils import get_current_org, tmp_to_org, tmp_to_root_org
 from rbac.models import RoleBinding
 from settings.serializers import (
     LDAPHATestConfigSerializer,
@@ -26,7 +26,6 @@ from settings.serializers import (
 )
 from settings.tasks import sync_ldap_user
 from users.models import User
-from .const import ImportStatus
 from .tools import (
     verbose_ping, verbose_telnet, verbose_nmap,
     verbose_tcpdump, verbose_traceroute
@@ -256,7 +255,7 @@ class LdapWebsocket(AsyncJsonWebsocketConsumer, OrgMixin):
         return ok, msg
 
     def run_import_user(self, data: dict) -> tuple[bool, str | Promise]:
-        from .utils.ldap import LDAPImportUtil
+        from .utils.ldap import LDAPCacheUtil, LDAPImportUtil
 
         ok = False
         org_ids = data.get('org_ids')
@@ -272,35 +271,20 @@ class LdapWebsocket(AsyncJsonWebsocketConsumer, OrgMixin):
                 new_users, error_msg, disable_users = LDAPImportUtil(
                     self.category, is_sync_all
                 ).perform_import(users, orgs)
-                ok = True
+                LDAPCacheUtil(self.category).update_after_import(users, error_msg, is_sync_all=is_sync_all)
                 success_count = len(users) - len(error_msg)
                 msg = _('Total {}, success {}, failure {}').format(
                     len(users), success_count, len(error_msg)
                 )
                 if disable_users:
                     msg += _(', disabled {}').format(len(disable_users))
-                self.set_users_status(users, error_msg)
+                ok = True
         except Exception as e:
             msg = str(e)
         return ok, msg
 
-    def set_users_status(self, import_users: list[dict], errors: list[dict]) -> None:
-        from .utils.ldap import LDAPCacheUtil
-
-        util = LDAPCacheUtil(category=self.category)
-        all_users = util.get_users()
-        import_usernames = [u['username'] for u in import_users]
-        errors_mapper = {k: v for err in errors for k, v in err.items()}
-        for user in all_users:
-            username = user['username']
-            if username in errors_mapper:
-                user['status'] = {'error': errors_mapper[username]}
-            elif username in import_usernames:
-                user['status'] = ImportStatus.ok
-        util.set_users(all_users)
-
     @staticmethod
-    def get_orgs(org_ids):
+    def get_orgs(org_ids: list[str] | None) -> list[Organization]:
         if org_ids:
             if not isinstance(org_ids, list) or not all(isinstance(oid, str) for oid in org_ids):
                 raise ValidationError(gettext('Invalid organization IDs'))
@@ -308,9 +292,10 @@ class LdapWebsocket(AsyncJsonWebsocketConsumer, OrgMixin):
             if len(orgs) != len(set(org_ids)) or any(org.is_root() or org.is_system() for org in orgs):
                 raise ValidationError(gettext('Invalid target organizations'))
         else:
-            orgs = [current_org]
-            if current_org.is_root() or current_org.is_system():
+            org = get_current_org()
+            if org is None or org.is_root() or org.is_system():
                 raise ValidationError(gettext('A target organization is required'))
+            orgs = [org]
         return orgs
 
     def get_ldap_users(self, username_list: list[str], cache_police: bool | int | str) -> list[dict] | None:

@@ -5,6 +5,7 @@ from functools import lru_cache
 
 from django.apps import apps
 from django.conf import settings
+from django.core.files import File
 from django.db import models, transaction
 from django.db.models import Q, CharField, F, Value
 from django.db.models.functions import Cast, Coalesce, Concat
@@ -23,6 +24,7 @@ from tickets.models import Ticket
 from .const import (
     OperateChoices,
     ActionChoices,
+    ActorTypeChoices,
     ActivityChoices,
     LoginTypeChoices,
     MFAChoices,
@@ -92,7 +94,7 @@ class FTPLog(OrgModelMixin):
     )
     filename = models.CharField(max_length=1024, verbose_name=_("Filename"))
     is_success = models.BooleanField(default=True, verbose_name=_("Success"))
-    date_start = models.DateTimeField(auto_now_add=True, verbose_name=_("Date start"))
+    date_start = models.DateTimeField(default=timezone.now, editable=False, blank=True, verbose_name=_("Date start"))
     has_file = models.BooleanField(default=False, verbose_name=_("Can Download"))
     session = models.CharField(max_length=36, verbose_name=_("Session"), default=uuid.uuid4)
 
@@ -109,9 +111,28 @@ class FTPLog(OrgModelMixin):
     def filepath(self):
         return os.path.join(self.upload_to, self.date_start.strftime('%Y-%m-%d'), str(self.id))
 
-    def save_file_to_storage(self, file):
+    def _store_local_file(self, file: File) -> None:
+        # The upload view holds the log's row lock. A rolled-back transaction
+        # can leave a complete file behind without setting has_file.
+        path = self.filepath
+        if default_storage.exists(path):
+            with default_storage.open(path, 'rb') as existing:
+                if any(existing.read(len(chunk)) != chunk for chunk in file.chunks()) or existing.read(1):
+                    raise FileExistsError('Conflicting FTP file content')
+            return
+
+        # Publish only a complete file at the path used by downloads and archival.
+        temporary = f'{path}.{uuid.uuid4().hex}.tmp'
         try:
-            name = default_storage.save(self.filepath, file)
+            temporary = default_storage.save(temporary, file)
+            os.replace(default_storage.path(temporary), default_storage.path(path))
+        except Exception:
+            default_storage.delete(temporary)
+            raise
+
+    def save_file_to_storage(self, file: File) -> tuple[str, None] | tuple[None, OSError]:
+        try:
+            self._store_local_file(file)
         except OSError as e:
             return None, e
 
@@ -121,12 +142,17 @@ class FTPLog(OrgModelMixin):
                 lambda: upload_ftp_file_to_external_storage.delay(str(self.id), file.name),
                 robust=True,
             )
-        return name, None
+        return self.filepath, None
 
 
 class OperateLog(OrgModelMixin):
     id = models.UUIDField(default=uuid.uuid4, primary_key=True)
     user = models.CharField(max_length=128, verbose_name=_("User"))
+    actor_type = models.CharField(
+        max_length=32, choices=ActorTypeChoices.choices,
+        default=ActorTypeChoices.user, db_default=ActorTypeChoices.user,
+        verbose_name=_("Actor type"),
+    )
     action = models.CharField(
         max_length=16, choices=ActionChoices.choices, verbose_name=_("Action")
     )
@@ -335,7 +361,8 @@ class UserLoginLog(models.Model):
     @property
     def reason_display(self) -> str:
         from authentication.errors import (
-            reason_choices, reason_template_choices, old_reason_choices
+            reason_choices, reason_template_choices, old_reason_choices,
+            reason_invalid_login, reason_incorrect_password, reason_user_not_exist,
         )
 
         template = reason_template_choices.get(self.reason_code)
@@ -343,6 +370,10 @@ class UserLoginLog(models.Model):
             reason_params = self.reason_params
             if not isinstance(reason_params, dict):
                 reason_params = {}
+            if self.reason_code == reason_invalid_login and getattr(self, '_show_audit_reason', False):
+                audit_reason = reason_params.get('audit_reason')
+                if audit_reason in (reason_user_not_exist, reason_incorrect_password):
+                    return str(reason_choices[audit_reason])
             try:
                 return template.format(**reason_params)
             except (AttributeError, KeyError, IndexError, TypeError, ValueError):

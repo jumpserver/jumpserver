@@ -1,4 +1,5 @@
 import copy
+import json
 from collections.abc import Collection
 from datetime import datetime
 from itertools import chain
@@ -43,6 +44,8 @@ def _get_instance_field_value(
 ) -> dict[str, dict[str, Any]]:
     data = {}
     opts = getattr(instance, '_meta', None)
+    # Models list fields whose values must never appear in operate logs.
+    secret_fields = getattr(type(instance), '_OPERATE_LOG_SECRET_FIELDS', ())
     if opts is not None:
         for f in chain(opts.concrete_fields, opts.private_fields):
             if not include_model_fields and not getattr(f, 'primary_key', False):
@@ -103,6 +106,12 @@ def _get_instance_field_value(
                 # route the final log through the existing secret redactor.
                 column = 'secret'
                 value = salted_hmac('audits.auth-setting', force_bytes(value)).hexdigest()
+            elif f.name in secret_fields:
+                # Same approach as secret settings: diff on a fingerprint and
+                # let the redactor mask the logged value.
+                column = 'secret'
+                fingerprint = json.dumps(value, sort_keys=True, default=str)
+                value = salted_hmac('audits.secret-field', force_bytes(fingerprint)).hexdigest()
             try:
                 data.setdefault(str(f.verbose_name), {'name': column, 'value': value})
             except Exception as e:

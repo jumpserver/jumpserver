@@ -20,6 +20,7 @@ from accounts.models import Account, AccountRisk, AutomationExecution, RepeatedP
 from assets.automations.base.manager import BaseManager
 from common.const import ConfirmOrIgnore, Status
 from common.utils.lock import DistributedLock
+from notifications.webhooks import triggers
 from settings.models import LeakPasswords
 
 
@@ -296,6 +297,7 @@ class CheckAccountManager(BaseManager):
         ]
         to_create = []
         to_update = []
+        refound = []
         now = timezone.now().isoformat()
 
         for key, account in desired.items():
@@ -324,6 +326,7 @@ class CheckAccountManager(BaseManager):
                     details = [*details[:5], *details[-5:]]
                 risk.details = details
                 risk.status = ConfirmOrIgnore.pending
+                refound.append(risk)
                 changed = True
             if changed:
                 to_update.append(risk)
@@ -339,6 +342,8 @@ class CheckAccountManager(BaseManager):
                 AccountRisk.objects.bulk_update(
                     to_update, ['account', 'details', 'status', 'repeat_check']
                 )
+            if to_create or refound:
+                triggers.account_risks_detected([*to_create, *refound], execution_id=self.execution.id)
 
     def check_batch(self, accounts: Sequence[Account]) -> None:
         findings = []

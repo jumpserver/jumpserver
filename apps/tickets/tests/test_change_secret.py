@@ -5,24 +5,39 @@ from unittest.mock import patch
 from django.db import transaction
 from django.test import TestCase, TransactionTestCase, override_settings, skipUnlessDBFeature
 from django.utils import timezone
+from rest_framework.test import APIRequestFactory, force_authenticate
 
-from accounts.const import SecretStrategy, SecretType
+from accounts.const import DEFAULT_PASSWORD_RULES, SSHKeyStrategy, SecretStrategy, SecretType
 from accounts.models import Account, AutomationExecution, ChangeSecretRecord
-from assets.models import PlatformAutomation
+from assets.models import Asset, Platform, PlatformAutomation
+from common.utils import validate_ssh_private_key
+from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from rbac.models import Permission, Role, RoleBinding
+from tickets.api.plugin import TicketTypeViewSet
+from tickets.models import Ticket, WorkflowInstance
 from tickets.plugins import get_ticket_plugin
 from tickets.plugins.change_secret.execution import dispatch_execution, execute
+from tickets.plugins.reapply import prefill_request
 from tickets.serializers.ticket.ticket import TicketSerializer
 from tickets.tasks import dispatch_ticket_change_secrets
 from tickets.tests import test_plugins as helpers
 from tickets.workflow.business import submit_ticket
+from tickets.workflow.engine import WorkflowEngine
 from tickets.workflow.errors import WorkflowConflict
+from users.models import User
 
 
 @override_settings(XPACK_LICENSE_IS_VALID=True, TICKET_APPLY_ASSET_SCOPE='all',
                    CHANGE_AUTH_PLAN_SECURE_MODE_ENABLED=False)
 class ChangeSecretTests(TestCase):
+    asset: Asset
+    platform: Platform
+    applicant: User
+    alice: User
+    engine: WorkflowEngine
+    org: Organization
+
     setUpTestData = helpers.TicketPluginTests.__dict__['setUpTestData']
     workflow = helpers.TicketPluginTests.workflow
     task = helpers.TicketPluginTests.task
@@ -41,8 +56,11 @@ class ChangeSecretTests(TestCase):
                                               secret='original-private-password')
         self.plugin = get_ticket_plugin('change_secret')
 
-    def request_ticket(self, approved=False, levels=1):
+    def request_ticket(self, approved: bool = False, levels: int = 1,
+                       secret_type: str | None = None) -> tuple[Ticket, WorkflowInstance]:
         payload = self.payload('change_secret', asset=str(self.asset.pk), accounts=['service'])
+        if secret_type is not None:
+            payload['request_data']['secret_type'] = secret_type
         payload['workflow_id'] = str(self.workflow('change_secret', levels=levels).pk)
         serializer = self.serializer(payload)
         self.assertTrue(serializer.is_valid(), serializer.errors)
@@ -53,6 +71,88 @@ class ChangeSecretTests(TestCase):
         ticket.refresh_from_db()
         instance.refresh_from_db()
         return ticket, instance
+
+    def test_same_username_only_changes_the_approved_credential(self) -> None:
+        key = Account.objects.create(asset=self.asset, name='Service key', username='service',
+                                     secret_type=SecretType.SSH_KEY)
+        for requested, account in [(None, self.account), (SecretType.SSH_KEY, key)]:
+            with self.subTest(requested=requested):
+                ticket, instance = self.request_ticket(approved=True, secret_type=requested)
+                self.assertEqual([a['id'] for a in instance.context['accounts']], [str(account.pk)])
+                job = AutomationExecution.objects.get(pk=ticket.pk)
+                self.assertEqual(job.snapshot['accounts'], [str(account.pk)])
+                self.assertEqual(job.snapshot['secret_type'], account.secret_type)
+                self.assertEqual(job.snapshot['secret_strategy'], SecretStrategy.random)
+                self.assertTrue(job.snapshot['check_conn_after_change'])
+                if requested == SecretType.SSH_KEY:
+                    self.assertEqual(job.snapshot['ssh_key_change_strategy'], SSHKeyStrategy.set_jms)
+                    self.assertNotIn('password_rules', job.snapshot)
+                else:
+                    self.assertEqual(job.snapshot['password_rules'], DEFAULT_PASSWORD_RULES)
+                with patch('accounts.automations.change_secret.manager.ChangeSecretManager.run', autospec=True) as run:
+                    execute(str(ticket.pk), 'execution-task', 'worker')
+                    run.assert_called_once()
+                    manager = run.call_args.args[0]
+                    self.assertEqual(manager.secret_type, account.secret_type)
+                    self.assertEqual(manager.get_accounts(self.asset, self.account), [account])
+                    generated = manager.get_secret(account)
+                    if requested == SecretType.SSH_KEY:
+                        self.assertTrue(validate_ssh_private_key(generated))
+                    else:
+                        self.assertEqual(len(generated), DEFAULT_PASSWORD_RULES['length'])
+
+    def test_existing_pending_ticket_without_type_keeps_its_password_target(self) -> None:
+        build_context = self.plugin.build_context
+
+        def original_context(ticket: Ticket) -> dict:
+            context = build_context(ticket)
+            context['request'].pop('secret_type')
+            return context
+
+        with patch.object(self.plugin, 'build_context', side_effect=original_context):
+            ticket, instance = self.request_ticket()
+        Account.objects.create(asset=self.asset, name='SSH', username='service', secret_type=SecretType.SSH_KEY)
+        self.engine.approve(self.task(instance), self.alice)
+        job = AutomationExecution.objects.get(pk=ticket.pk)
+        self.assertEqual(job.snapshot['secret_type'], SecretType.PASSWORD)
+        self.assertEqual(job.snapshot['accounts'], [str(self.account.pk)])
+
+    def test_key_options_submission_and_prefill_respect_the_selected_type(self) -> None:
+        Account.objects.create(asset=self.asset, name='SSH', username='ssh', secret_type=SecretType.SSH_KEY)
+        Account.objects.create(asset=self.asset, name='Protected', username='protected',
+                               secret_type=SecretType.SSH_KEY, secret_reset=False)
+        data = {'asset': str(self.asset.pk), 'secret_type': 'ssh_key'}
+        request = APIRequestFactory().get('/', data)
+        force_authenticate(request, self.applicant)
+        response = TicketTypeViewSet.as_view({'get': 'resource_options'})(request, pk='change_secret')
+        self.assertEqual(response.data, ['ssh'])
+        payload = self.payload('change_secret', **data, accounts=['ssh'])
+        self.assertTrue(self.serializer(payload).is_valid())
+        prefill = prefill_request(self.plugin, payload['request_data'], request, self.org.id)
+        self.assertEqual(prefill['request_data'], payload['request_data'])
+        for invalid in ({'accounts': ['ssh', 'service']}, {'accounts': ['protected']},
+                        {'secret_type': 'ssh_certificate'}, {'secret_type': ['password', 'ssh_key']}):
+            with self.subTest(invalid=invalid):
+                params = {**payload['request_data'], **invalid}
+                self.assertFalse(self.serializer({**payload, 'request_data': params}).is_valid())
+        Account.objects.create(asset=self.asset, name='Service key', username='service', secret_type=SecretType.SSH_KEY)
+        multiple = self.payload('change_secret', **data, accounts=['ssh', 'service'])
+        self.assertTrue(self.serializer(multiple).is_valid())
+        PlatformAutomation.objects.filter(platform=self.platform).update(
+            change_secret_method='change_secret_local_windows',
+        )
+        self.assertFalse(self.serializer(payload).is_valid())
+
+    def test_worker_rejects_mismatched_credential_type(self) -> None:
+        ticket, _ = self.request_ticket(approved=True)
+        job = AutomationExecution.objects.get(pk=ticket.pk)
+        job.snapshot['secret_type'] = SecretType.SSH_KEY
+        job.save(update_fields=['snapshot'])
+        with patch.object(AutomationExecution, 'start') as start:
+            execute(str(ticket.pk), 'execution-task', 'worker')
+            start.assert_not_called()
+        job.refresh_from_db()
+        self.assertEqual(job.status, 'error')
 
     def test_final_approval_persists_one_job_and_dispatches_only_after_commit(self):
         ticket, instance = self.request_ticket(levels=2)

@@ -167,6 +167,8 @@ special_setting_pid_mapper = {
     "settings.change_email": "notifications",
     "settings.change_sms": "notifications",
     "settings.change_systemmsgsubscription": "notifications",
+    'notifications.webhook': 'notifications',
+    'notifications.webhookdelivery': 'notifications',
     "settings.change_announcement": "features",
     "settings.change_ticket": "features",
     "settings.change_ops": "features",

@@ -329,7 +329,7 @@ def check_if_roles_changed(uinfo, roles, role_database):
 # Module execution.
 #
 
-def main():
+def main() -> None:
     argument_spec = mongodb_common_argument_spec()
     argument_spec.update(
         database=dict(required=True, aliases=['db']),
@@ -349,6 +349,8 @@ def main():
         argument_spec=argument_spec,
         supports_check_mode=True,
     )
+    if module.params['ssl_certfile'] == '':
+        module.params['ssl_certfile'] = None
     login_user = module.params['login_user']
 
     # Certs don't have a password but we want this module behaviour

@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   handle_pull_request:
-    if: github.event_name == 'pull_request'
+    if: github.repository == 'jumpserver/jumpserver' && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: jumpserver/action-generic-handler@master
@@ -21,7 +21,7 @@ jobs:
           I18N_TOKEN: ${{ secrets.I18N_TOKEN }}
 
   handle_push:
-    if: github.event_name == 'push'
+    if: github.repository == 'jumpserver/jumpserver' && github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: jumpserver/action-generic-handler@master
@@ -30,7 +30,7 @@ jobs:
           I18N_TOKEN: ${{ secrets.I18N_TOKEN }}
 
   handle_release:
-    if: github.event_name == 'release'
+    if: github.repository == 'jumpserver/jumpserver' && github.event_name == 'release'
     runs-on: ubuntu-latest
     steps:
       - uses: jumpserver/action-generic-handler@master

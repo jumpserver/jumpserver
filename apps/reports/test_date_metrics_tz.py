@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone as dt_timezone
+from typing import Any
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
@@ -74,7 +75,7 @@ class DateRangeMixinTimezoneTests(SimpleTestCase):
         with timezone.override(shanghai), patch('django.utils.timezone.now', return_value=fixed_now_utc):
             mixin = DateRangeMixin()
             mixin.request = APIView().initialize_request(APIRequestFactory().get('/', {'days': '1'}))
-            qs = _DummyQuerySet()
+            qs: Any = _DummyQuerySet()
             mixin.filter_by_date_range(qs, 'date_created')
 
             assert qs.filter_kwargs is not None

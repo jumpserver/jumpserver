@@ -33,42 +33,59 @@ def sync_ldap_user(category: str = User.Source.ldap.value) -> None:
     LDAPSyncUtil(category=category).perform_sync()
 
 
+def _notify_import(category: str, **report: object) -> None:
+    user_ids = getattr(settings, f"AUTH_{category.upper()}_SYNC_RECEIVERS", None)
+    if not user_ids:
+        return
+    for user in User.objects.filter(id__in=list(user_ids)):
+        LDAPImportMessage(user, report).publish_async()
+
+
 def perform_import(category: str, util_server: 'LDAPServerUtil') -> None:
-    from ..utils.ldap import LDAPImportUtil
+    from ldap3.core.exceptions import LDAPBindError
+
+    from ..utils.ldap import LDAPCacheUtil, LDAPImportUtil, LDAPUserGroupMappingError
 
     start_time = time.time()
     time_start_display = local_now_display()
     logger.info(f"Start import {category} ldap user task")
 
-    util_import = LDAPImportUtil(category)
-    users = util_server.search()
+    failure = _('LDAP user search failed')
+    try:
+        users = util_server.search()
+        failure = _('Import failed')
+        if settings.XPACK_ENABLED:
+            org_ids = getattr(settings, f"AUTH_{category.upper()}_SYNC_ORG_IDS")
+            default_org = None
+        else:
+            org_ids = [Organization.DEFAULT_ID]
+            default_org = Organization.default()
 
-    if settings.XPACK_ENABLED:
-        org_ids = getattr(settings, f"AUTH_{category.upper()}_SYNC_ORG_IDS")
-        default_org = None
-    else:
-        org_ids = [Organization.DEFAULT_ID]
-        default_org = Organization.default()
+        orgs = list(set([Organization.get_instance(org_id, default=default_org) for org_id in org_ids]))
+        new_users, errors, _disabled = LDAPImportUtil(category).perform_import(users, orgs)
+        LDAPCacheUtil(category).update_after_import(users, errors, is_sync_all=True)
+    except Exception as exc:
+        # LDAP server diagnostics can include directory data. Report only known failure reasons.
+        if isinstance(exc, LDAPBindError):
+            failure = _('Bind DN or Password incorrect')
+        elif isinstance(exc, LDAPUserGroupMappingError):
+            failure = _('Failed to read LDAP group memberships')
+        try:
+            _notify_import(
+                category, time_start_display=time_start_display, failure=failure,
+                source=category.upper().replace('_', ' '),
+            )
+        except Exception as notification_error:
+            logger.error(
+                'Failed to send %s import failure notification: %s', category, type(notification_error).__name__,
+            )
+        raise
 
-    orgs = list(set([Organization.get_instance(org_id, default=default_org) for org_id in org_ids]))
-    new_users, errors, disable_users = util_import.perform_import(users, orgs)
-
-    receivers_setting = f"AUTH_{category.upper()}_SYNC_RECEIVERS"
-    if getattr(settings, receivers_setting, None):
-        user_ids = getattr(settings, receivers_setting)
-        recipient_list = User.objects.filter(id__in=list(user_ids))
-        end_time = time.time()
-        extra_kwargs = {
-            'orgs': orgs,
-            'end_time': end_time,
-            'start_time': start_time,
-            'time_start_display': time_start_display,
-            'new_users': new_users,
-            'errors': errors,
-            'cost_time': end_time - start_time,
-        }
-        for user in recipient_list:
-            LDAPImportMessage(user, extra_kwargs).publish_async()
+    end_time = time.time()
+    _notify_import(
+        category, orgs=orgs, start_time=start_time, end_time=end_time,
+        time_start_display=time_start_display, new_users=new_users, errors=errors, cost_time=end_time - start_time,
+    )
 
 
 @shared_task(

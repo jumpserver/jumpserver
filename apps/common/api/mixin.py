@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 #
 from collections import defaultdict
+from collections.abc import Sequence
 from contextlib import nullcontext
 from itertools import chain
-from typing import Callable
+from typing import Any, Callable
 
 from django.conf import settings
 from django.core.exceptions import FieldDoesNotExist
@@ -100,6 +101,9 @@ class QuerySetMixin:
     get_serializer_class: Callable
     get_queryset: Callable
     slug_field = 'name'
+    # Views that already load all relations on the filtered queryset can
+    # keep the original page, including its annotations and ordering.
+    reload_page = True
 
     def get_object(self):
         pk = self.kwargs.get(self.lookup_url_kwarg or self.lookup_field)
@@ -175,19 +179,41 @@ class QuerySetMixin:
             queryset = serializer_class.attach_relation_counts(queryset)
         return queryset
 
-    def paginate_queryset(self, queryset):
+    @staticmethod
+    def _preserve_queryset_annotations(
+        queryset: Any,
+        original_page: Sequence[models.Model],
+        refreshed_page: Sequence[models.Model],
+    ) -> None:
+        query = getattr(queryset, 'query', None)
+        raw_annotations: dict[str, Any] | None = getattr(query, 'annotations', None)
+        if not raw_annotations:
+            return
+        annotations = tuple(raw_annotations)
+        original_by_pk = {str(obj.pk): obj for obj in original_page}
+        for obj in refreshed_page:
+            original = original_by_pk.get(str(obj.pk))
+            if original is None:
+                continue
+            for alias in annotations:
+                if alias in original.__dict__ and alias not in obj.__dict__:
+                    setattr(obj, alias, original.__dict__[alias])
+
+    def paginate_queryset(self, queryset: Any) -> list[Any] | None:
         page = super().paginate_queryset(queryset)
         model = getattr(queryset, 'model', None)
-        if not model or hasattr(queryset, 'custom'):
+        if not self.reload_page or not model or hasattr(queryset, 'custom'):
             return page
 
         serializer_class = self.get_serializer_class()
         if page and serializer_class and isinstance(page[0], models.Model):
+            original_page = page
             # 必须要返回 ids，用于排序
-            queryset, ids = self._get_page_again(page, model)
-            page = self.setup_eager_loading(queryset, is_paginated=True)
+            refreshed_queryset, ids = self._get_page_again(page, model)
+            page = self.setup_eager_loading(refreshed_queryset, is_paginated=True)
             page_mapper = {str(obj.id): obj for obj in page}
-            page = [page_mapper.get(_id) for _id in ids if _id in page_mapper]
+            page = [page_mapper[_id] for _id in ids if _id in page_mapper]
+            self._preserve_queryset_annotations(queryset, original_page, page)
         return page
 
     def _get_page_again(self, page, model):
@@ -305,6 +331,15 @@ class CommonApiMixin(
     SerializerMixin, QuerySetMixin, ExtraFilterFieldsMixin,
     OrderingFielderFieldsMixin, RenderToJsonMixin, PaginatedResponseMixin
 ):
+    def setup_eager_loading(self, queryset: models.QuerySet, is_paginated: bool = False) -> models.QuerySet | list:
+        # An option projection needs the list's filters, but no serializer relations or counts.
+        if getattr(self, 'project_options', False):
+            return queryset
+        # A directly paged list has no second query on which to load relations.
+        if not self.reload_page and self.action == 'list' and 'limit' in self.request.query_params:
+            is_paginated = True
+        return super().setup_eager_loading(queryset, is_paginated=is_paginated)
+
     def is_swagger_request(self):
         return getattr(self, 'swagger_fake_view', False) or \
             getattr(self, 'raw_action', '') == 'metadata'

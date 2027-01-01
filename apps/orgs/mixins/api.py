@@ -5,6 +5,7 @@ from rest_framework.viewsets import ModelViewSet, GenericViewSet
 from rest_framework_bulk.generics import BulkModelViewSet
 
 from common.api import CommonApiMixin, RelationMixin
+from common.drf.suggestions import SuggestionListMixin
 from orgs.utils import current_org
 from ..utils import set_to_root_org
 
@@ -49,7 +50,7 @@ class OrgGenericViewSet(CommonApiMixin, OrgViewSetMixin, GenericViewSet):
     pass
 
 
-class OrgBulkModelViewSet(CommonApiMixin, OrgViewSetMixin, BulkModelViewSet):
+class OrgBulkModelViewSet(CommonApiMixin, OrgViewSetMixin, SuggestionListMixin, BulkModelViewSet):
     def allow_bulk_destroy(self, qs, filtered):
         qs_count = qs.count()
         filtered_count = filtered.count()

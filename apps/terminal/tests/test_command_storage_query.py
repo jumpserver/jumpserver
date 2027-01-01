@@ -58,6 +58,73 @@ class CommandStorageQueryTests(APITestCase):
 
         self.client.force_authenticate(self.admin)
 
+    def test_manual_command_count_requires_access_and_a_finished_session(self) -> None:
+        url = f'/api/v1/terminal/sessions/{self.session.pk}/recalculate-command-amount/'
+        with patch('terminal.api.session.session.count_session_commands') as count:
+            self.assertEqual(self.client.post(url).status_code, 409)
+            self.client.force_authenticate(self.plain_user)
+            self.assertEqual(self.client.post(url).status_code, 403)
+            count.assert_not_called()
+
+    def test_manual_command_count_uses_only_stored_records_for_the_session(self) -> None:
+        url = f'/api/v1/terminal/sessions/{self.session.pk}/recalculate-command-amount/'
+        ended = timezone.now()
+        Session.objects.filter(pk=self.session.pk).update(is_finished=True, date_end=ended, cmd_amount=0)
+        with tmp_to_root_org():
+            Command.objects.create(session=str(self.session.pk), org_id=Organization.SYSTEM_ID, timestamp=1)
+            Command.objects.create(session=str(uuid.uuid4()), org_id=self.session.org_id, timestamp=1)
+        with (
+            patch('terminal.api.session.session.create_or_update_operate_log') as audit,
+            patch.object(Session, 'save', side_effect=AssertionError),
+        ):
+            response = self.client.post(url, {'command_amount': 99})
+            self.assertEqual(response.status_code, 200, response.content)
+            self.assertEqual(response.data, {'previous_command_amount': 0, 'command_amount': 1, 'has_command': True})
+            self.assertEqual(self.client.post(url).data['command_amount'], 1)
+            audit.assert_called_once()
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.date_end, ended)
+        self.assertTrue(self.session.has_command)
+        self.command.delete()
+        self.assertEqual(self.client.post(url).data['code'], 'command_amount_lower')
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.cmd_amount, 1)
+
+    def test_manual_command_count_preserves_late_component_report(self) -> None:
+        url = f'/api/v1/terminal/sessions/{self.session.pk}/recalculate-command-amount/'
+        Session.objects.filter(pk=self.session.pk).update(is_finished=True, cmd_amount=1)
+
+        def report_during_count(sid: str, org_id: str) -> int:
+            Session.objects.filter(pk=sid, org_id=org_id).update(cmd_amount=5)
+            return 3
+
+        with patch('terminal.api.session.session.count_session_commands', side_effect=report_during_count):
+            self.assertEqual(self.client.post(url).data['code'], 'command_amount_changed')
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.cmd_amount, 5)
+
+    def test_manual_command_count_combines_db_and_complete_es_results_only(self) -> None:
+        url = f'/api/v1/terminal/sessions/{self.session.pk}/recalculate-command-amount/'
+        Session.objects.filter(pk=self.session.pk).update(is_finished=True, cmd_amount=0)
+        CommandStorage.objects.bulk_create([
+            CommandStorage(type='es', name=name, meta={'INDEX': name}) for name in ('first', 'second')
+        ])
+        with patch('common.plugins.es.ESClient') as client:
+            es = client.return_value.es
+            es.ping.return_value = False
+            es.info.return_value = {'cluster_uuid': 'same-cluster'}
+            es.count.return_value = {'count': 2, '_shards': {'total': 2, 'successful': 1, 'failed': 1}}
+            self.assertEqual(self.client.post(url).status_code, 503)
+            self.session.refresh_from_db()
+            self.assertEqual(self.session.cmd_amount, 0)
+            es.count.return_value = {'count': 2, '_shards': {'total': 2, 'successful': 2, 'failed': 0}}
+            response = self.client.post(url)
+            self.assertEqual(response.data['command_amount'], 3)
+            self.assertEqual(es.count.call_count, 2)
+            self.assertEqual(es.count.call_args.kwargs['index'], ['first', 'second'])
+            self.assertIn(str(self.session.pk), str(es.count.call_args.kwargs['body']))
+            self.assertIn(self.session.org_id, str(es.count.call_args.kwargs['body']))
+
     def test_list_with_invalid_command_storage_id_returns_400(self) -> None:
         for query in (
             'command_storage_id=not-a-uuid',

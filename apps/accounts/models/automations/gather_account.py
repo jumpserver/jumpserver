@@ -1,5 +1,6 @@
 from collections import defaultdict
 from collections.abc import Iterable
+from uuid import UUID
 
 from django.db import models
 from django.utils.translation import gettext_lazy as _
@@ -19,6 +20,7 @@ logger = get_logger(__name__)
 
 
 class GatheredAccount(JMSOrgBaseModel):
+    asset_id: UUID
     asset = models.ForeignKey('assets.Asset', on_delete=models.CASCADE, verbose_name=_("Asset"))
     username = models.CharField(max_length=128, blank=True, db_index=True, verbose_name=_('Username'))
     address_last_login = models.CharField(null=True, max_length=45, default='', verbose_name=_("Address login"))

@@ -2,20 +2,122 @@ from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from django.test import SimpleTestCase
+from django.db import connection, transaction
+from django.test import SimpleTestCase, TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 from rest_framework.test import APITestCase
 
-from accounts.const import AliasAccount
-from accounts.models import Account
-from assets.models import Host, Node, Platform, Protocol
+from accounts.const import AliasAccount, SecretType, Source
+from accounts.models import Account, AccountTemplate
+from assets.models import Asset, DirectoryService, Host, Node, Platform, Protocol
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from perms.const import ActionChoices
 from perms.filters import AssetPermissionFilter
 from perms.models import AssetPermission
+from perms.serializers import AssetPermissionSerializer
 from perms.utils.asset_perm import PermAssetAccountsBatchUtil, PermAssetDetailUtil
 from users.models import User
+
+
+class PermissionTemplateAccountTests(TestCase):
+    def setUp(self) -> None:
+        self.enterContext(tmp_to_org(Organization.default()))
+        self.platform = Platform.objects.create(name='Grant Linux', category='host', type='linux', su_enabled=True)
+        self.assets = Asset.objects.bulk_create([
+            Asset(name=f'grant-host-{n}', address=f'host{n}.example.test', platform=self.platform)
+            for n in range(4)
+        ])
+        self.template = AccountTemplate.objects.create(name='Deploy', username='deploy', secret='example')
+        self.serializer = AssetPermissionSerializer()
+
+    def test_batch_checks_both_unique_keys_and_deduplicates_node_members(self) -> None:
+        first, second, third, fourth = self.assets
+        node = Node.org_root().create_child('Permission template hosts')
+        node.assets.add(third, fourth)
+        Account.objects.bulk_create([
+            Account(asset=first, name=self.template.name, username='another'),
+            Account(asset=second, name='another', username=self.template.username),
+            Account(asset=third, name='key', username=self.template.username, secret_type=SecretType.SSH_KEY),
+        ])
+        self.serializer.validate_accounts([f'%{self.template.pk}'])
+        with patch('perms.serializers.permission.ACCOUNT_BATCH_SIZE', 2), CaptureQueriesContext(connection) as queries:
+            self.serializer.create_account_through_template([node], [first, second, third])
+        table = connection.ops.quote_name(Account._meta.db_table)
+        checks = [q['sql'] for q in queries if f'FROM {table}' in q['sql'] and 'secret_type' in q['sql']]
+        self.assertEqual(len(checks), 2)
+        created = Account.objects.filter(source=Source.TEMPLATE, source_id=str(self.template.pk))
+        self.assertCountEqual(created.values_list('asset_id', flat=True), [third.pk, fourth.pk])
+        self.assertEqual(created.get(asset=fourth).secret, self.template.secret)
+        with self.assertNumQueries(1):
+            self.serializer.create_accounts(self.assets)
+
+    def test_su_from_matches_local_then_directory_and_respects_platform(self) -> None:
+        source = AccountTemplate.objects.create(name='Source', username='source')
+        self.template.su_from = source
+        self.template.save(update_fields=['su_from'])
+        ad = Platform.objects.create(name='Grant directory', category='ds', type='windows_ad')
+        directories = [
+            DirectoryService.objects.create(name=f'dir-{n}', address=f'dir{n}.example.test', platform=ad)
+            for n in range(2)
+        ]
+        local, inherited, missing, disabled = self.assets
+        for asset in (local, inherited, disabled):
+            asset.directory_services.add(*directories)
+        disabled.platform = ad
+        disabled.save(update_fields=['platform'])
+        Account.objects.bulk_create([
+            Account(asset=asset, name='Source', username='source') for asset in [local, *directories]
+        ])
+        expected = [self.template.get_su_from_account(asset) for asset in self.assets]
+        if expected[0] is None or expected[1] is None:
+            self.fail('Expected both the local and directory accounts to resolve')
+        self.assertEqual(expected[0].asset_id, local.pk)
+        self.assertIn(expected[1].asset_id, {directory.pk for directory in directories})
+        self.assertEqual(expected[2:], [None, None])
+        self.serializer.validate_accounts([f'%{self.template.pk}'])
+        self.assertIn('_secret', self.serializer.template_accounts[0].su_from.get_deferred_fields())
+        self.serializer.create_accounts(self.assets)
+        created = Account.objects.filter(source_id=str(self.template.pk))
+        self.assertEqual(dict(created.values_list('asset_id', 'su_from_id')), {
+            asset.pk: account.pk if account else None for asset, account in zip(self.assets, expected)
+        })
+
+    def test_conflicting_templates_roll_back_the_whole_insert(self) -> None:
+        duplicate = AccountTemplate.objects.create(name='Another deploy', username=self.template.username)
+        self.serializer.validate_accounts([f'%{self.template.pk}', f'%{duplicate.pk}'])
+        with (
+            patch('perms.serializers.permission.ACCOUNT_BATCH_SIZE', 1),
+            self.assertRaises(ValidationError), transaction.atomic(),
+        ):
+            self.serializer.create_accounts(self.assets)
+        self.assertFalse(Account.objects.filter(asset__in=self.assets).exists())
+
+
+class AssetPermissionProtocolTests(SimpleTestCase):
+    def test_empty_protocols_rejected_on_create_and_update(self) -> None:
+        grant = AssetPermission(name='Grant', protocols=['ssh'])
+        for instance, partial in ((None, False), (grant, False), (grant, True)):
+            with self.subTest(instance=instance, partial=partial):
+                serializer = AssetPermissionSerializer(
+                    instance, data={'name': 'Grant', 'protocols': []}, partial=partial,
+                )
+                self.assertFalse(serializer.is_valid())
+                self.assertIn('protocols', serializer.errors)
+
+    def test_omitted_protocols_default_on_create_and_remain_unset_on_patch(self) -> None:
+        create = AssetPermissionSerializer()
+        self.assertEqual(create.to_internal_value({'name': 'Grant'})['protocols'], ['all'])
+        update = AssetPermissionSerializer(AssetPermission(protocols=['ssh']), partial=True)
+        self.assertNotIn('protocols', update.to_internal_value({'comment': 'Updated'}))
+
+    def test_wildcard_and_specific_protocols_are_preserved(self) -> None:
+        for protocols in (['all'], ['ssh', 'rdp']):
+            with self.subTest(protocols=protocols):
+                data = AssetPermissionSerializer().to_internal_value({'name': 'Grant', 'protocols': protocols})
+                self.assertEqual(data['protocols'], protocols)
 
 
 class AssetPermissionNoticeClaimTests(SimpleTestCase):

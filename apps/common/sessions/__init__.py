@@ -1,8 +1,10 @@
 import json
 import re
+from collections.abc import Iterable
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone as datetime_timezone
 from importlib import import_module
+from itertools import batched
 from math import ceil, isfinite
 
 from asgiref.sync import sync_to_async
@@ -16,6 +18,7 @@ from common.utils.lock import DistributedLock
 
 LOGIN_POLICY_KEY = '_jms_login_policy'
 PAGE_CLOSE_GRACE_SECONDS = 10
+SESSION_POLICY_BATCH_SIZE = 500
 
 
 class SessionStateConflict(Exception):
@@ -317,21 +320,23 @@ def session_expiry(session_key):
     return timezone.now() + timedelta(milliseconds=ttl) if ttl is not None and ttl >= 0 else None
 
 
-def session_login_policies(session_keys):
-    """Read only login policy metadata, in one query or cache batch for an online-device page."""
+def session_login_policies(session_keys: Iterable[str] | None) -> dict[str, dict]:
+    """Keep only policy metadata between batches of potentially large session payloads."""
     if not session_keys:
         return {}
     store_class = import_module(settings.SESSION_ENGINE).SessionStore
-    if hasattr(store_class, 'get_model_class'):
-        records = store_class.get_model_class().objects.filter(session_key__in=session_keys, expire_date__gt=timezone.now())
-        sessions = {record.session_key: record.get_decoded() for record in records}
-    else:
-        keys = {key: store_class(session_key=key).cache_key for key in session_keys}
-        data = caches[settings.SESSION_CACHE_ALIAS].get_many(keys.values())
-        sessions = {key: data.get(cache_key, {}) for key, cache_key in keys.items()}
-    timestamp = timezone.now().timestamp()
-    return {
-        key: normalize_security_state(policy) for key, data in sessions.items()
-        if data.get('_auth_user_id') and valid_login_policy(policy := data.get(LOGIN_POLICY_KEY))
-        and policy_expiry(policy) > timestamp
-    }
+    policies = {}
+    for batch in batched(session_keys, SESSION_POLICY_BATCH_SIZE):
+        if hasattr(store_class, 'get_model_class'):
+            records = store_class.get_model_class().objects.filter(session_key__in=batch, expire_date__gt=timezone.now())
+            sessions = {record.session_key: record.get_decoded() for record in records}
+        else:
+            keys = {key: store_class(session_key=key).cache_key for key in batch}
+            data = caches[settings.SESSION_CACHE_ALIAS].get_many(keys.values())
+            sessions = {key: data.get(cache_key, {}) for key, cache_key in keys.items()}
+        timestamp = timezone.now().timestamp()
+        for key, session in sessions.items():
+            policy = session.get(LOGIN_POLICY_KEY)
+            if session.get('_auth_user_id') and valid_login_policy(policy) and policy_expiry(policy) > timestamp:
+                policies[key] = normalize_security_state(policy)
+    return policies

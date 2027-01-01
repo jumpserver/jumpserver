@@ -10,18 +10,27 @@ if _TYPE_CHECKING:
     from .ip2region.utils import IpCityInfo
 
 
+def _parse_ip_address(address):
+    if not isinstance(address, str):
+        return None
+    try:
+        ip_obj = ip_address(address)
+    except ValueError:
+        return None
+    if getattr(ip_obj, 'scope_id', None) is not None:
+        return None
+    return ip_obj
+
+
 def is_ip_address(address):
     """ 192.168.10.1 """
-    try:
-        ip_address(address)
-    except ValueError:
-        return False
-    else:
-        return True
+    return _parse_ip_address(address) is not None
 
 
 def is_ip_network(ip):
     """ 192.168.1.0/24 """
+    if not isinstance(ip, str) or '%' in ip:
+        return False
     try:
         ip_network(ip)
     except ValueError:
@@ -32,16 +41,33 @@ def is_ip_network(ip):
 
 def is_ip_segment(ip):
     """ 10.1.1.1-10.1.1.20 """
+    if not isinstance(ip, str):
+        return False
     endpoints = ip.split('-')
-    return len(endpoints) == 2 and all(is_ip_address(endpoint) for endpoint in endpoints)
+    if len(endpoints) != 2:
+        return False
+    start = _parse_ip_address(endpoints[0])
+    end = _parse_ip_address(endpoints[1])
+    if start is None or end is None:
+        return False
+    return start.version == end.version
 
 
 def in_ip_segment(ip, ip_segment):
-    ip1, ip2 = ip_segment.split('-')
-    ip1 = int(ip_address(ip1))
-    ip2 = int(ip_address(ip2))
-    ip = int(ip_address(ip))
-    return min(ip1, ip2) <= ip <= max(ip1, ip2)
+    if not isinstance(ip_segment, str):
+        return False
+    endpoints = ip_segment.split('-')
+    if len(endpoints) != 2:
+        return False
+    ip_obj = _parse_ip_address(ip)
+    ip1 = _parse_ip_address(endpoints[0])
+    ip2 = _parse_ip_address(endpoints[1])
+    if ip_obj is None or ip1 is None or ip2 is None:
+        return False
+    if ip1.version != ip2.version or ip_obj.version != ip1.version:
+        return False
+    start, end, value = int(ip1), int(ip2), int(ip_obj)
+    return min(start, end) <= value <= max(start, end)
 
 
 def contains_ip(ip, ip_group):
@@ -54,18 +80,20 @@ def contains_ip(ip, ip_group):
     if '*' in ip_group:
         return True
 
+    ip_obj = _parse_ip_address(ip)
+
     for _ip in ip_group:
         if is_ip_address(_ip):
             # 192.168.10.1
-            if ip == _ip:
+            if ip_obj is not None and ip_obj == _parse_ip_address(_ip):
                 return True
-        elif is_ip_network(_ip) and is_ip_address(ip):
+        elif is_ip_network(_ip):
             # 192.168.1.0/24
-            if ip_address(ip) in ip_network(_ip):
+            if ip_obj is not None and ip_obj in ip_network(_ip):
                 return True
-        elif is_ip_segment(_ip) and is_ip_address(ip):
+        elif is_ip_segment(_ip):
             # 10.1.1.1-10.1.1.20
-            if in_ip_segment(ip, _ip):
+            if ip_obj is not None and in_ip_segment(ip, _ip):
                 return True
         else:
             # address / host

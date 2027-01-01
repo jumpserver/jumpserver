@@ -2,9 +2,12 @@ import csv
 import datetime
 import io
 from collections import OrderedDict, defaultdict
+from collections.abc import Mapping, Sequence
+from typing import Any, TypeVar
 
+from django.conf import settings
 from django.db import connections
-from django.db.models import CharField, Count, F, Func, Min, Q, Value
+from django.db.models import Aggregate, CharField, Count, F, Func, Min, Model, Q, QuerySet, Value
 from django.db.models.functions import Cast, Concat, Lower, Replace
 from django.http import HttpResponse
 from django.utils import timezone
@@ -35,6 +38,9 @@ from users.models import Source, User
 from .const import CREATABLE_REPORT_TYPES
 
 
+_ModelT = TypeVar('_ModelT', bound=Model)
+
+
 class DateRangeMixin:
     request: Request
     days_param = 'days'
@@ -55,28 +61,33 @@ class DateRangeMixin:
         return local_now() - timezone.timedelta(days=self.days)
 
     @property
-    def date_range_bounds(self) -> tuple:
-        tz = timezone.get_current_timezone()
-        start = timezone.make_aware(
-            datetime.datetime.combine(self.start_datetime.date(), datetime.time.min),
-            tz,
-        )
-        end = timezone.make_aware(
-            datetime.datetime.combine((local_now() + datetime.timedelta(days=1)).date(), datetime.time.min),
-            tz,
-        )
+    def date_range_bounds(self) -> tuple[datetime.date, datetime.date]:
+        if self.date_range_list:
+            return self.date_range_list[0], self.date_range_list[-1] + datetime.timedelta(days=1)
+        start = self.start_datetime.date()
+        end = (local_now() + datetime.timedelta(days=1)).date()
         return start, end
 
     @lazyproperty
-    def date_range_list(self) -> list:
+    def date_range_list(self) -> list[datetime.date]:
+        today = local_now().date()
         return [
-            (local_now() - timezone.timedelta(days=i)).date()
+            today - datetime.timedelta(days=i)
             for i in range(self.days - 1, -1, -1)
         ]
 
-    def filter_by_date_range(self, queryset, field_name: str):
+    def filter_by_date_range(self, queryset: QuerySet[_ModelT], field_name: str) -> QuerySet[_ModelT]:
         start, end = self.date_range_bounds
-        return queryset.filter(**{f'{field_name}__gte': start, f'{field_name}__lt': end})
+        start_dt = datetime.datetime.combine(start, datetime.time.min)
+        end_dt = datetime.datetime.combine(end, datetime.time.min)
+        if settings.USE_TZ:
+            tz = timezone.get_current_timezone()
+            start_dt = timezone.make_aware(start_dt, tz)
+            end_dt = timezone.make_aware(end_dt, tz)
+        return queryset.filter(**{
+            f'{field_name}__gte': start_dt,
+            f'{field_name}__lt': end_dt,
+        })
 
     @lazyproperty
     def dates_metrics_date(self):
@@ -105,7 +116,13 @@ def parse_date(raw):
         return None
 
 
-def resolve_range(*, start=None, end=None, days=7, preset=''):
+def resolve_range(
+    *,
+    start: Any = None,
+    end: Any = None,
+    days: int | str = 7,
+    preset: str = '',
+) -> dict[str, Any]:
     if preset:
         days = DATE_PRESET_DAYS.get(preset, days)
     start_date = parse_date(start)
@@ -208,7 +225,14 @@ class ExactText(Func):
         return self.as_sql(compiler, connection, template='%(expressions)s COLLATE BINARY', **extra_context)
 
 
-def aggregate_by_date(queryset, field_name, dates, *, localtime=True, **aggregates):
+def aggregate_by_date(
+    queryset: QuerySet[Any],
+    field_name: str,
+    dates: Sequence[datetime.date],
+    *,
+    localtime: bool = True,
+    **aggregates: Aggregate,
+) -> dict[datetime.date, dict[str, Any]]:
     """Return small daily aggregates without materializing report source rows.
 
     Report dates come from local date labels, so buckets default to the current
@@ -216,7 +240,11 @@ def aggregate_by_date(queryset, field_name, dates, *, localtime=True, **aggregat
     connection timezone (UTC) instead. Explicit bounds don't require MySQL's
     named time-zone tables. Bound each SQL statement for long report ranges.
     """
-    tz = timezone.get_current_timezone() if localtime else connections[queryset.db].timezone
+    tz = (
+        (timezone.get_current_timezone() if localtime else connections[queryset.db].timezone)
+        if settings.USE_TZ
+        else None
+    )
     results = {}
     for offset in range(0, len(dates), 7):
         batch = dates[offset:offset + 7]
@@ -266,7 +294,10 @@ def asset_type_category_counts(queryset):
     )
 
 
-def build_user_login_report(filters=None, days=7):
+def build_user_login_report(
+    filters: Mapping[str, Any] | None = None,
+    days: int | str = 7,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     range_info = resolve_range(days=days)
     users = User.get_org_users()
     success_qs = UserLoginLog.filter_queryset_by_org(UserLoginLog.objects.filter(status=LoginStatusChoices.success))
@@ -288,7 +319,9 @@ def build_user_login_report(filters=None, days=7):
         source_data[str(source_map.get(source, source))] += item['total']
 
     dates = range_info['date_list']
-    failed_data = aggregate_by_date(failed_qs, 'datetime', dates, total=Count(ExactText('username'), distinct=True))
+    failed_data = aggregate_by_date(
+        failed_qs, 'datetime', dates, localtime=True, total=Count(ExactText('username'), distinct=True),
+    )
     methods = defaultdict(list)
     backends = (
         success_qs.order_by().annotate(report_backend=ExactText('backend'))
@@ -306,7 +339,7 @@ def build_user_login_report(filters=None, days=7):
         )
     success_data = aggregate_by_date(
         success_qs.annotate(report_backend=ExactText('backend')), 'datetime', dates,
-        **success_counts,
+        localtime=True, **success_counts,
     )
     method_metrics = {
         method: [success_data[day][f'method_{index}'] for day in dates]
@@ -375,12 +408,16 @@ def build_user_login_report(filters=None, days=7):
     return payload, table, range_info
 
 
-def build_user_change_password_report(filters=None, days=7):
+def build_user_change_password_report(
+    filters: Mapping[str, Any] | None = None,
+    days: int | str = 7,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     range_info = resolve_range(days=days)
     queryset = PasswordChangeLog.filter_queryset_by_org(PasswordChangeLog.objects.all())
     queryset = filter_by_range(queryset, 'datetime', range_info)
     metric_data = aggregate_by_date(
-        queryset, 'datetime', range_info['date_list'], total=Count(ExactText('user'), distinct=True),
+        queryset, 'datetime', range_info['date_list'],
+        localtime=True, total=Count(ExactText('user'), distinct=True),
     )
     metrics = [metric_data[day]['total'] for day in range_info['date_list']]
     rows = [{'date': label, 'count': metrics[index]} for index, label in enumerate(range_info['date_labels'])]
@@ -408,7 +445,10 @@ def build_user_change_password_report(filters=None, days=7):
     return payload, table, range_info
 
 
-def build_asset_activity_report(filters=None, days=7):
+def build_asset_activity_report(
+    filters: Mapping[str, Any] | None = None,
+    days: int | str = 7,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     range_info = resolve_range(days=days)
     from reports.api.assets.base import group_stats
     queryset = Session.objects.all()
@@ -418,6 +458,7 @@ def build_asset_activity_report(filters=None, days=7):
     )
     metric_data = aggregate_by_date(
         activity_queryset, 'date_start', range_info['date_list'],
+        localtime=True,
         total=Count('id', distinct=True),
         active_users=Count('report_user_id', distinct=True, filter=~Q(report_user_id='')),
         active_assets=Count('report_asset_id', distinct=True, filter=~Q(report_asset_id='')),
@@ -547,7 +588,10 @@ def build_account_automation_report(filters=None, days=7):
     return payload, table, range_info
 
 
-def build_asset_statistics_report(filters=None, days=7):
+def build_asset_statistics_report(
+    filters: Mapping[str, Any] | None = None,
+    days: int | str = 7,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     range_info = resolve_range(days=days)
     qs = Asset.objects.all()
 
@@ -562,7 +606,8 @@ def build_asset_statistics_report(filters=None, days=7):
     sorted_category_assets = asset_type_category_counts(qs)
     filtered_created = filter_by_range(qs, 'date_created', range_info)
     grouped_created = aggregate_by_date(
-        filtered_created, 'date_created', range_info['date_list'], total=Count('id', distinct=True),
+        filtered_created, 'date_created', range_info['date_list'],
+        localtime=True, total=Count('id', distinct=True),
     )
 
     stats.update({

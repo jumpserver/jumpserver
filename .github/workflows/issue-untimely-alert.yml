@@ -12,6 +12,7 @@ permissions:
 jobs:
   check-untimely-handle-issues:
     runs-on: ubuntu-latest
+    if: github.repository == 'jumpserver/jumpserver'
     steps:
       - name: Check untimely issues and send msg
         uses: jumpserver/action-issues-alert@master

@@ -35,6 +35,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    if: github.repository == 'jumpserver/jumpserver'
     steps:
       - name: Auto Translate
         uses: jumpserver-dev/action-translate-readme@main

@@ -65,6 +65,7 @@ h1 {
   color: #a46b1b;
 }
 .running,
+.rediscovered,
 .pending {
   color: #2784ba;
 }

@@ -39,6 +39,9 @@ def set_default_by_type(tp: str, data: dict, field_info: dict) -> dict:
             for c in choices
         ]
         data['choices'] = choices
+        choice_help_text = field_info.get('choice_help_text')
+        if isinstance(choice_help_text, dict) and choice_help_text:
+            data['style'] = {'choice_help_text': choice_help_text}
     return data
 
 

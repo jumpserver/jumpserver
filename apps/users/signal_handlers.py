@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 #
+from collections.abc import Iterable
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from celery import shared_task
 from django.conf import settings
 from django.contrib.auth.signals import user_logged_out
-from django.core.cache import cache
-from django.db import transaction
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.utils.translation import gettext_lazy as _
@@ -258,7 +258,9 @@ def bind_user_to_org_role(user):
     return org_ids
 
 
-def bind_user_to_group(org_ids, group_names, user, ignore_conflicts=False):
+def bind_user_to_group(
+    org_ids: Iterable[str | UUID] | None, group_names: object, user: User, ignore_conflicts: bool = False,
+) -> None:
     if isinstance(group_names, str):
         group_names = [group_names]
 
@@ -302,7 +304,7 @@ def bind_user_to_group(org_ids, group_names, user, ignore_conflicts=False):
             User.groups.through.objects.bulk_create(user_group_links, ignore_conflicts=True)
 
 
-def sync_oauth2_user_groups(user, group_names):
+def sync_oauth2_user_groups(user: User, group_names: object) -> None:
     if isinstance(group_names, str):
         group_names = [group_names] if group_names.strip() else []
     if not isinstance(group_names, list) or any(
@@ -331,14 +333,3 @@ def sync_oauth2_user_groups(user, group_names):
         )
         if stale_groups:
             user.groups.remove(*stale_groups)
-
-    cache_org_ids = set(org_ids) | {Organization.ROOT_ID, None}
-    cache_keys = [
-        f'perms:{kind}:{user.id}:{org_id}'
-        for org_id in cache_org_ids
-        for kind in (
-            'user-permission-ids', 'user-permission-node-keys',
-            'user-direct-asset-node-keys',
-        )
-    ]
-    transaction.on_commit(lambda: cache.delete_many(cache_keys), robust=True)

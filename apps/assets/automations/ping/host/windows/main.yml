@@ -3,8 +3,7 @@
   vars:
     ansible_timeout: 30
   tasks:
-    - name: Refresh connection
-      ansible.builtin.meta: reset_connection
-
     - name: Windows ping
       ansible.builtin.win_ping:
+      vars:
+        ansible_ssh_args: -o ControlMaster=no -o ControlPath=none

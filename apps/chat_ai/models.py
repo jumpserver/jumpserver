@@ -57,6 +57,7 @@ class AuditConversation(OrgModelMixin):
     """Independent audit history; runtime deletion must not delete this record."""
 
     id = models.UUIDField(primary_key=True)
+    session_id = models.UUIDField(null=True, db_index=True)
     subject_id = models.UUIDField()
     subject_name = UnicodeCharField(max_length=128, blank=True)
     subject_username = UnicodeCharField(max_length=128, blank=True)

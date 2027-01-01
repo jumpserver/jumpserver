@@ -13,6 +13,7 @@ from django.utils.translation import gettext, gettext_lazy as _, gettext_noop
 from audits.const import ActivityChoices
 from common.const.crontab import CRONTAB_AT_AM_TEN, CRONTAB_AT_PM_TWO
 from common.utils import get_logger
+from notifications.webhooks import triggers
 from ops.celery.decorator import after_app_ready_start, register_as_period_task
 from ops.celery.task_logging import TaskLog
 from ops.celery.utils import create_or_update_celery_periodic_tasks
@@ -110,6 +111,7 @@ def check_password_expired():
         })
 
         PasswordExpirationReminderMsg(user).publish_async()
+        triggers.password_expiring(user)
         notified += 1
     logger.info(gettext(
         'Users checked: %(checked)s; reminders queued: %(notified)s; '
@@ -155,11 +157,11 @@ def check_user_expired():
     now = timezone.now()
     date_expired_lt = now + timezone.timedelta(days=first_notice_days + 1)
     logger.info(gettext(
-        'Checking active local users expiring within %(first)s days; '
+        'Checking active users expiring within %(first)s days; '
         'remind %(first)s days before expiry and daily within %(daily)s days.'
     ), {'first': first_notice_days, 'daily': daily_notice_days})
     users = User.get_nature_users() \
-        .filter(source=User.Source.local, is_active=True) \
+        .filter(is_active=True) \
         .filter(date_expired__gte=now, date_expired__lt=date_expired_lt) \
         .only('id', 'name', 'username', 'is_active', 'date_expired')
 

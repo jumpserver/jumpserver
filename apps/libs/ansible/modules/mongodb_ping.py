@@ -113,7 +113,7 @@ class MongoDBPing(object):
 #
 
 
-def main():
+def main() -> None:
     argument_spec = mongodb_common_argument_spec()
     argument_spec.update(
         gather_version=dict(type='bool', default=False),
@@ -123,6 +123,8 @@ def main():
         argument_spec=argument_spec,
         supports_check_mode=True,
     )
+    if module.params['ssl_certfile'] == '':
+        module.params['ssl_certfile'] = None
 
     client = None
     result = {

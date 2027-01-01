@@ -214,7 +214,7 @@ JumpServer のコンポーネントは役割ごとに分類されています。
 
 ## ライセンス
 
-Copyright (c) 2014-2026 FIT2CLOUD. All rights reserved.
+Copyright (c) 2014-2027 FIT2CLOUD. All rights reserved.
 
 本プロジェクトは GNU General Public License バージョン 3（GPLv3、以下「ライセンス」）に基づいて提供されます。本ファイルはライセンスに従う場合にのみ使用できます。ライセンスの写しは次の URL で入手できます。
 

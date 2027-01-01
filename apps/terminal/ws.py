@@ -12,7 +12,7 @@ from common.db.utils import safe_db_connection
 from common.utils import get_logger
 from common.websocket import SubscriptionWebsocketMixin
 from terminal.const import TaskNameType
-from terminal.models import Session, Terminal
+from terminal.models import Terminal
 from terminal.serializers import TaskSerializer, StatSerializer
 from .mixin import LokiMixin
 from .signal_handlers import component_event_chan
@@ -41,16 +41,13 @@ class TerminalTaskWebsocket(SubscriptionWebsocketMixin, JsonWebsocketConsumer):
             payload = content.get('payload')
             self.handle_status(payload)
 
-    def handle_status(self, content):
+    def handle_status(self, content: dict) -> None:
         serializer = StatSerializer(data=content)
         if not serializer.is_valid():
             logger.error('Invalid status data: {}'.format(serializer.errors))
             return
-        serializer.validated_data["terminal"] = self.terminal
-        session_ids = serializer.validated_data.pop('sessions', [])
-        Session.set_sessions_active(session_ids)
         with safe_db_connection():
-            serializer.save()
+            serializer.save(terminal=self.terminal)
 
     def send_tasks_msg(self, task_id=None):
         content = self.get_terminal_tasks(task_id)

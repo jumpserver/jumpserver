@@ -1,5 +1,10 @@
 from __future__ import unicode_literals
 
+from collections.abc import Iterable
+from typing import Any
+from uuid import UUID
+
+from django.conf import settings
 from django.db import models
 from django.db.models.signals import post_save
 from django.utils.translation import gettext_lazy as _
@@ -9,11 +14,28 @@ from terminal.backends.command.models import AbstractSessionCommand
 
 
 class CommandManager(OrgManager):
-    def bulk_create(self, objs, **kwargs):
-        resp = super().bulk_create(objs, **kwargs)
-        for i in objs:
-            post_save.send(i.__class__, instance=i, created=True)
-        return resp
+    def bulk_create(self, objs: Iterable['Command'], **kwargs: Any) -> list['Command']:
+        commands = super().bulk_create(objs, **kwargs)
+        if settings.SYSLOG_ENABLE and commands:
+            from .session import Session
+
+            # The syslog serializer reads remote_addr on each post_save.
+            session_ids = {}
+            for sid in {command.session for command in commands}:
+                try:
+                    session_ids[sid] = UUID(str(sid))
+                except ValueError:
+                    continue
+            sessions = Session.objects.filter(
+                id__in=session_ids.values(), org_id__in={command.org_id for command in commands},
+            ).values_list('org_id', 'id', 'remote_addr')
+            addresses = {(org_id, sid): addr for org_id, sid, addr in sessions}
+            for command in commands:
+                key = str(command.org_id), session_ids.get(command.session)
+                command.remote_addr = addresses.get(key, '')
+        for command in commands:
+            post_save.send(command.__class__, instance=command, created=True)
+        return commands
 
 
 class Command(AbstractSessionCommand):

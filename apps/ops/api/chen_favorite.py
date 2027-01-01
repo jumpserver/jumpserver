@@ -41,14 +41,15 @@ class ChenFavoriteViewSet(ModelViewSet):
         params = self.request.query_params
         user = self.request.user
         module = params.get('module')
-        favorites = ChenFavorite.objects.all()
+        visible = Q(creator=user)
+        if self.action in ('list', 'retrieve') and not is_true(params.get('only_mine')):
+            visible |= Q(scope=Scope.public)
+        favorites = ChenFavorite.objects.filter(visible)
         if 'name' in params:
             favorites = favorites.filter(name=params['name'])
 
         if module == ChenFavorite.Module.mongodb_filter:
-            return favorites.filter(
-                org_id=self.org_id, module=module, creator=user, scope=Scope.private,
-            ).order_by('-date_created', '-id')
+            return favorites.filter(org_id=self.org_id, module=module).order_by('-date_created', '-id')
 
         if module:
             favorites = favorites.filter(module=module)
@@ -61,10 +62,7 @@ class ChenFavoriteViewSet(ModelViewSet):
         if 'is_legacy' in params:
             favorites = favorites.filter(org_id__isnull=is_true(params['is_legacy']))
 
-        visible = Q(creator=user)
-        if self.action in ('list', 'retrieve') and not is_true(params.get('only_mine')):
-            visible |= Q(scope=Scope.public)
-        return favorites.filter(organizations, visible).order_by('-date_updated', '-id')
+        return favorites.filter(organizations).order_by('-date_updated', '-id')
 
     def perform_create(self, serializer: ChenFavoriteSerializer) -> None:
         module = serializer.validated_data['module']

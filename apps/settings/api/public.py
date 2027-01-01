@@ -7,6 +7,7 @@ from rest_framework.permissions import AllowAny
 from authentication.mfa.policy import get_mfa_method_status
 from authentication.permissions import IsValidUserOrConnectionToken
 from common.const.choices import Language
+from common.gateway import gateway_issuer_available
 from common.utils import get_logger, lazyproperty
 from common.utils.timezone import local_now
 from .. import serializers
@@ -55,6 +56,7 @@ class PublicSettingApi(OpenPublicSettingApi):
         console_enabled = (
             settings.JUMPGATE_SSO_ENABLED and self.request.is_secure()
             and settings.JUMPGATE_SSO_ORIGIN == f'https://{self.request.get_host().lower()}'
+            and gateway_issuer_available()
         )
         values.update({
             "JUMPGATE_SSO_ENABLED": console_enabled,

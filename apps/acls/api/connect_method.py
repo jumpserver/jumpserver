@@ -20,7 +20,7 @@ class ConnectMethodFilter(ACLUserAssetFilterMixin):
         model = ConnectMethodACL
         fields = ['id', 'name', 'users', 'assets', 'methods', 'action']
         fields_operator = {
-            'methods': ('icontains_all',),
+            'methods': ('icontains_all', 'exact'),
         }
 
     @staticmethod

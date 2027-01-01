@@ -502,6 +502,8 @@ class AuthACLMixin:
             return
 
         if acl.is_action(LoginACL.ActionChoices.reject):
+            from notifications.webhooks import triggers
+            triggers.login_rejected_by_acl(user, ip, acl)
             raise errors.LoginACLNotAllowed(user.username, request=self.request)
 
         if acl.is_action(acl.ActionChoices.review):
@@ -678,6 +680,8 @@ class AuthMixin(CommonMixin, AuthPreCheckMixin, AuthACLMixin, AuthFaceMixin, MFA
 
         self.request.session['auth_backend'] = getattr(user, 'backend', settings.AUTH_BACKEND_MODEL)
 
+        if getattr(user, 'is_service_account', False) is True:
+            self.raise_credential_error(errors.reason_service_account_forbidden)
         if user.is_expired:
             self.raise_credential_error(errors.reason_user_expired)
         elif not user.is_active:
@@ -750,6 +754,8 @@ class AuthMixin(CommonMixin, AuthPreCheckMixin, AuthACLMixin, AuthFaceMixin, MFA
 
         self._set_partial_credential_error(user.username, ip, request)
 
+        if getattr(user, 'is_service_account', False) is True:
+            self.raise_credential_error(errors.reason_service_account_forbidden)
         if user.is_expired:
             self.raise_credential_error(errors.reason_user_expired)
         elif not user.is_active:

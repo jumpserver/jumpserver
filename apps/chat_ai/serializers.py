@@ -23,6 +23,7 @@ class AuditMessageSerializer(serializers.ModelSerializer):
 
 
 class AuditConversationSerializer(serializers.ModelSerializer):
+    session_id = serializers.UUIDField(read_only=True, allow_null=True, label=_('Session ID'))
     user = serializers.SerializerMethodField(label=_('User'))
     message_count = serializers.IntegerField(read_only=True, label=_('Message count'))
     question_count = serializers.IntegerField(read_only=True, label=_('Question count'))
@@ -31,7 +32,7 @@ class AuditConversationSerializer(serializers.ModelSerializer):
     class Meta:
         model = AuditConversation
         fields = (
-            'id', 'title', 'assistant', 'profile', 'status', 'user', 'message_count',
+            'id', 'session_id', 'title', 'assistant', 'profile', 'status', 'user', 'message_count',
             'question_count', 'last_question_at', 'date_created', 'date_updated',
         )
         extra_kwargs = {
@@ -62,7 +63,7 @@ class AuditConversationInput(serializers.ModelSerializer):
     class Meta:
         model = AuditConversation
         fields = (
-            'id', 'org_id', 'subject_id', 'subject_name', 'subject_username', 'title',
+            'id', 'org_id', 'session_id', 'subject_id', 'subject_name', 'subject_username', 'title',
             'assistant', 'profile', 'status', 'date_created', 'date_updated',
         )
         extra_kwargs = {'title': {'allow_blank': True}}

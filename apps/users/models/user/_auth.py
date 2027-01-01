@@ -147,6 +147,11 @@ class AuthMixin:
                 post_user_change_password.send(self.__class__, user=self)
             super().set_password(raw_password)  # noqa
             self._password_changed = True
+            # A new user's first password is not a change.
+            state = getattr(self, '_state', None)
+            if self.username and state is not None and not state.adding:
+                from notifications.webhooks import triggers
+                triggers.password_changed(self)
 
     def set_ssh_key(self, public_key, private_key, **kwargs):
         if self.can_update_ssh_key():
