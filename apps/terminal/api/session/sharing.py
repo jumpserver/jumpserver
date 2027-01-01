@@ -13,8 +13,9 @@ __all__ = ['SessionSharingViewSet', 'SessionJoinRecordsViewSet']
 
 class SessionSharingViewSet(OrgModelViewSet):
     serializer_class = serializers.SessionSharingSerializer
-    search_fields = ('session', 'creator', 'is_active', 'expired_time')
-    filterset_fields = search_fields
+    filterset_fields = ('session', 'creator', 'is_active', 'expired_time')
+    search_fields = ('session__id', 'creator_display', 'is_active', 'expired_time')
+    filter_labels = {'session__id': _('Session ID')}
     model = models.SessionSharing
     rbac_perms = {
         'create': 'terminal.add_supersessionsharing',
@@ -36,11 +37,15 @@ class SessionSharingViewSet(OrgModelViewSet):
 
 class SessionJoinRecordsViewSet(OrgModelViewSet):
     serializer_class = serializers.SessionJoinRecordSerializer
-    search_fields = (
+    filterset_fields = (
         'sharing', 'session', 'joiner', 'date_joined', 'date_left',
         'login_from', 'is_success', 'is_finished'
     )
-    filterset_fields = search_fields
+    search_fields = (
+        'sharing__id', 'session__id', 'joiner_display', 'date_joined', 'date_left',
+        'login_from', 'is_success', 'is_finished'
+    )
+    filter_labels = {'sharing__id': _('Session sharing'), 'session__id': _('Session ID')}
     model = models.SessionJoinRecord
     rbac_perms = {
         'finished': 'terminal.change_sessionjoinrecord'

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 from collections.abc import Mapping
+from typing import TypedDict
 
 from django.utils.translation import gettext_lazy as _
 from django.utils.text import format_lazy
@@ -249,6 +250,12 @@ class SessionAuditSerializer(serializers.ModelSerializer):
         fields = "__all__"
 
 
+class ActivityContent(TypedDict):
+    r_detail: str | None
+    r_action: str | None
+    r_user: str | None
+
+
 class ActivityUnionLogSerializer(serializers.Serializer):
     id = serializers.CharField()
     timestamp = serializers.SerializerMethodField()
@@ -261,13 +268,13 @@ class ActivityUnionLogSerializer(serializers.Serializer):
         return as_current_tz(obj['datetime']).strftime('%Y-%m-%d %H:%M:%S')
 
     @staticmethod
-    def get_content(obj) -> str:
-        if not obj['r_detail']:
-            action = obj['r_action'].replace('_', ' ').capitalize()
-            ctn = _('%s %s this resource') % (obj['r_user'], _(action).lower())
-        else:
-            ctn = i18n_trans(obj['r_detail'])
-        return ctn
+    def get_content(obj: ActivityContent) -> str:
+        if detail := obj['r_detail']:
+            return i18n_trans(detail)
+        if not (action := obj['r_action']):
+            return ''
+        label = action.replace('_', ' ').capitalize()
+        return _('%s %s this resource') % (obj['r_user'], _(label).lower())
 
     @staticmethod
     def get_detail_url(obj) -> str:

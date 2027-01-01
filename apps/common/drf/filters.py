@@ -32,6 +32,7 @@ from rest_framework.filters import OrderingFilter
 
 from common import const
 from common.db.fields import CaseSensitiveCharField, RelatedManager
+from common.utils.ip import is_ip_address
 
 if TYPE_CHECKING:
     from django.contrib.contenttypes.fields import GenericForeignKey
@@ -94,6 +95,7 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
     ) -> models.QuerySet:
         if "global_search" in request.query_params:
             queryset = self.filter_global_search(request, queryset, view)
+        self.validate_ip_filters(queryset, view, request.query_params.lists())
         queryset = super().filter_queryset(request, queryset, view)
         queryset = self.filter_primary_key(request, queryset)
         if request.method == "GET":
@@ -104,6 +106,38 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
         if self.or_param in request.query_params:
             queryset = self.filter_or_groups(request, queryset, view)
         return queryset
+
+    def validate_ip_filters(
+        self, queryset: models.QuerySet, view: "APIView", params: Iterable[tuple[str, list[str]]],
+    ) -> None:
+        """Validate complete addresses only. Text lookups may use fragments."""
+        model = getattr(queryset, 'model', None)
+        if model is None:
+            return
+        allowed = self.get_allowed_filterset_fields(view)
+        for param, values in params:
+            key = param.removesuffix('!')
+            name, lookup = (key, 'exact') if key in allowed else self.split_lookup_param(key)
+            if name not in allowed or lookup not in self.dynamic_value_lookups:
+                continue
+            path = self.get_filterset_model_field(view, name)
+            field = self.resolve_model_field(model, path, queryset)
+            if not isinstance(field, models.GenericIPAddressField):
+                continue
+            # Skip an absent filter, but never silently drop a bad member of an IN list.
+            for raw in filter(None, values):
+                addresses = raw.split(',') if lookup == 'in' else [raw]
+                self.validate_ip_addresses(name, field, addresses)
+
+    @staticmethod
+    def validate_ip_addresses(name: str, field: models.GenericIPAddressField, values: list[str]) -> None:
+        for address in values:
+            address = address.strip()
+            if not address:
+                raise ValidationError({name: _('Invalid value.')})
+            family = 'ipv6' if ':' in address else 'ipv4'
+            if not is_ip_address(address) or field.protocol.lower() not in ('both', family):
+                raise ValidationError({name: _('IP address invalid: `{}`').format(address)})
 
     def filter_global_search(
         self, request: "Request", queryset: models.QuerySet, view: "APIView",
@@ -271,6 +305,7 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
                 remaining -= 1
                 if remaining < 0:
                     raise invalid
+                self.validate_ip_filters(queryset, view, [(param, [value])])
                 try:
                     branch = self.filter_term(request, queryset, view, param, name, value)
                 except (DjangoValidationError, ValueError, OverflowError):
@@ -397,9 +432,11 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
                 queryset = queryset.distinct()
         return queryset
 
-    def is_text_lookup_field(self, model, field_path, queryset=None):
+    def is_text_lookup_field(
+        self, model: type[models.Model], field_path: str, queryset: models.QuerySet | None = None,
+    ) -> bool:
         field = self.resolve_model_field(model, field_path, queryset)
-        return isinstance(field, (models.CharField, models.TextField))
+        return isinstance(field, (models.CharField, models.TextField, models.GenericIPAddressField))
 
     def filter_dynamic_value_lookups(
         self, request: "Request", queryset: models.QuerySet, view: "APIView",
