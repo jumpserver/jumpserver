@@ -333,48 +333,52 @@ class ResourceActivityAPIView(generics.ListAPIView):
         'GET': 'audits.view_activitylog',
     }
 
-    @staticmethod
-    def get_operate_log_qs(fields, limit, org_q, resource_id=None):
-        q, user = Q(resource_id=resource_id), None
-        if is_uuid(resource_id):
-            user = User.objects.filter(id=resource_id).first()
-        if user is not None:
-            q |= Q(user=str(user))
-        queryset = OperateLog.objects.filter(q, org_q).annotate(
-            r_type=Value(ActivityChoices.operate_log, CharField()),
-            r_detail_id=Cast(F('id'), CharField()), r_detail=Value(None, CharField()),
-            r_user=F('user'), r_action=F('action'),
-        ).values(*fields)[:limit]
-        return queryset
+    @property
+    def org_filter(self) -> Q:
+        if current_org.is_root():
+            return Q()
+        scope = Q(org_id=Organization.SYSTEM_ID) | Q(org_id=current_org.id)
+        if self.request.query_params.get('resource_id'):
+            scope |= Q(org_id='') | Q(org_id=Organization.ROOT_ID)
+        return scope
 
-    @staticmethod
-    def get_activity_log_qs(fields, limit, org_q, **filters):
-        queryset = ActivityLog.objects.filter(org_q, **filters).annotate(
+    def get_queryset(self) -> models.QuerySet[ActivityLog]:
+        scope = self.org_filter
+        resource_id = self.request.query_params.get('resource_id')
+        with tmp_to_root_org():
+            return ActivityLog.objects.filter(scope, resource_id=resource_id)
+
+    def get_operate_log_queryset(self) -> models.QuerySet[OperateLog]:
+        scope = self.org_filter
+        resource_id = self.request.query_params.get('resource_id')
+        target = Q(resource_id=resource_id)
+        with tmp_to_root_org():
+            if is_uuid(resource_id):
+                user = User.objects.filter(id=resource_id).first()
+                if user is not None:
+                    target |= Q(user=str(user))
+            return OperateLog.objects.filter(scope, target)
+
+    def filter_queryset(self, queryset: models.QuerySet) -> models.QuerySet:
+        # Apply ID filters and ordering to both sources before slicing. Django
+        # cannot filter the combined result, and earlier records may match.
+        limit = 30
+        fields = ('id', 'datetime', 'r_detail', 'r_detail_id', 'r_user', 'r_action', 'r_type')
+        activities = super().filter_queryset(queryset).annotate(
             r_type=F('type'), r_detail_id=Cast(F('detail_id'), CharField()),
             r_detail=F('detail'), r_user=Value(None, CharField()),
             r_action=Value(None, CharField()),
-        ).values(*fields)[:limit]
-        return queryset
-
-    def get_queryset(self):
-        limit = 30
-        resource_id = self.request.query_params.get('resource_id')
-        fields = (
-            'id', 'datetime', 'r_detail', 'r_detail_id',
-            'r_user', 'r_action', 'r_type'
-        )
-
-        org_q = Q()
-        if not current_org.is_root():
-            org_q = Q(org_id=Organization.SYSTEM_ID) | Q(org_id=current_org.id)
-            if resource_id:
-                org_q |= Q(org_id='') | Q(org_id=Organization.ROOT_ID)
-
-        with tmp_to_root_org():
-            qs1 = self.get_operate_log_qs(fields, limit, org_q, resource_id=resource_id)
-            qs2 = self.get_activity_log_qs(fields, limit, org_q, resource_id=resource_id)
-            queryset = qs2.union(qs1)
-        return queryset.order_by('-datetime')[:limit]
+        ).values(*fields)
+        operations = super().filter_queryset(self.get_operate_log_queryset()).annotate(
+            r_type=Value(ActivityChoices.operate_log, CharField()),
+            r_detail_id=Cast(F('id'), CharField()), r_detail=Value(None, CharField()),
+            r_user=F('user'), r_action=F('action'),
+        ).values(*fields)
+        ordering = activities.query.order_by or ('-datetime',)
+        # union() returns a sliced operand unchanged when its left side is none().
+        if activities.query.is_empty():
+            return operations.order_by(*ordering)[:limit]
+        return activities[:limit].union(operations[:limit]).order_by(*ordering)[:limit]
 
 
 class OperateLogViewSet(ReportExportMixin, OrgReadonlyModelViewSet):

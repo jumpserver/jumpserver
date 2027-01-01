@@ -482,6 +482,8 @@ class SimpleMetadataWithFilters(SimpleMetadata):
                 "label": force_str(label),
                 "type": field_type,
             }
+            if isinstance(model_field, models.GenericIPAddressField):
+                field_info["ip_protocol"] = model_field.protocol
             if field_name in conjoined:
                 field_info["type"] = conjoined[field_name]
                 field_info["conjoined"] = True
@@ -533,6 +535,8 @@ class SimpleMetadataWithFilters(SimpleMetadata):
                 field_info["lookup"] = filter_field.lookup_expr
                 if max_values := getattr(filter_field, "max_values", None):
                     field_info["max_values"] = max_values
+                if protocols := getattr(filter_field, "positive_port_protocols", None):
+                    field_info["positive_port_protocols"] = protocols
                 if (
                     describe_case and field_info["type"] == "string"
                     and isinstance(model_field, (models.CharField, models.TextField))

@@ -82,6 +82,14 @@ class ProtocolFilter(drf_filters.CharFilter):
     def __init__(self, *, exact: bool = False) -> None:
         super().__init__(method=self.match, lookup_expr='exact' if exact else 'icontains', label=_('Protocols'))
 
+    @property
+    def positive_port_protocols(self) -> list[str]:
+        # Address-based and custom protocols may legitimately have port 0.
+        return [
+            name for name, settings in ProtocolName.settings().items()
+            if not settings.get('port_from_addr')
+        ] + [CLICKHOUSE_HTTP_PROTOCOL, self._native_label.casefold(), self._http_label.casefold()]
+
     @staticmethod
     def platform_protocols() -> QuerySet[PlatformProtocol]:
         return PlatformProtocol.objects.exclude(
@@ -142,23 +150,34 @@ class ProtocolFilter(drf_filters.CharFilter):
             for name, port in pairs
         ]
 
+    def _parse_endpoint(self, name: str, item: str) -> tuple[str, str]:
+        protocol, slash, port = re.sub(r'[:：]\s*(\d+)$', r'/\1', item.strip()).partition('/')
+        protocol, port = protocol.strip(), port.strip()
+        exact = self.lookup_expr == 'exact'
+        if not (protocol or port) or ':' in protocol or '：' in protocol:
+            raise ValidationError({name: _('Invalid value.')})
+        if exact and (not protocol or (slash and not port)):
+            raise ValidationError({name: _('Invalid value.')})
+        if protocol.casefold() == self._http_label.casefold():
+            protocol = CLICKHOUSE_HTTP_PROTOCOL
+        if port:
+            if not re.fullmatch(r'[0-9]{1,5}', port) or int(port) > 65535:
+                raise ValidationError({name: _('Port must be between 1 and 65535.')})
+            if exact and int(port) == 0 and protocol.casefold() in self.positive_port_protocols:
+                raise ValidationError({name: _('Port must be between 1 and 65535.')})
+        return protocol, port
+
     def match[T: (Asset, Platform)](self, queryset: QuerySet[T], name: str, value: str) -> QuerySet[T]:
-        values = LookupFilterBackend.split_csv_values([value])
+        # Keep empty entries so a malformed list cannot silently apply only a subset.
+        values = value.split(',', self.max_values)
         if len(values) > self.max_values:
             raise ValidationError({name: _('Invalid value.')})
         platform = queryset.model is Platform
         matches = Q()
         for item in values:
-            protocol, slash, port = item.partition('/')
-            protocol, port = protocol.strip(), port.strip()
-            if not (protocol or port) or (port and not port.isdecimal()):
-                continue
-            if protocol.casefold() == self._http_label.casefold():
-                protocol = CLICKHOUSE_HTTP_PROTOCOL
+            protocol, port = self._parse_endpoint(name, item)
             if self.lookup_expr == 'exact':
                 # A selected pair must match one displayed endpoint, including its full port.
-                if not protocol or (slash and (not port or len(port) > 5)):
-                    continue
                 if platform and protocol.casefold() == self._native_label.casefold():
                     protocol = ProtocolName.clickhouse
                 if platform and protocol.casefold() == CLICKHOUSE_HTTP_PROTOCOL:
@@ -169,7 +188,7 @@ class ProtocolFilter(drf_filters.CharFilter):
                     pair &= Q(port=int(port))
                 matches |= pair
                 continue
-            if not slash and protocol.isdecimal():
+            if not port and protocol.isdecimal():
                 # A bare number can also be part of a name, such as DB2.
                 matches |= Q(name__icontains=protocol)
                 protocol, port = '', protocol

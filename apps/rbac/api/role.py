@@ -1,6 +1,7 @@
 from typing import Any
 
-from django.db.models import Q, Count
+from django.contrib.auth.models import Permission as DjangoPermission
+from django.db.models import Q, Count, QuerySet
 from django.utils.translation import gettext as _
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
@@ -12,7 +13,7 @@ from common.utils import parse_uuid
 from orgs.utils import current_org
 from .permission import PermissionViewSet
 from ..filters import RoleFilter
-from ..models import Role, SystemRole, OrgRole, RoleBinding
+from ..models import Permission, Role, SystemRole, OrgRole, RoleBinding
 from ..serializers import RoleSerializer, RoleUserSerializer
 
 __all__ = [
@@ -149,12 +150,10 @@ class BaseRolePermissionsViewSet(PermissionViewSet):
     http_method_names = ['get', 'option']
     check_disabled = False
 
-    def get_queryset(self):
-        if self.model is None or not self.role_pk:
-            return Role.objects.none()
-        role_id = self.kwargs.get(self.role_pk)
-        if not role_id:
-            return self.model.objects.none()
+    def get_queryset(self) -> QuerySet[DjangoPermission]:
+        role_id = self.kwargs.get(self.role_pk) if self.role_pk else None
+        if self.model is None or not role_id:
+            return Permission.objects.none()
 
         role = get_object_or_404(self.model, id=role_id)
         self.scope = role.scope
@@ -168,11 +167,9 @@ class BaseRolePermissionsViewSet(PermissionViewSet):
 class SystemRolePermissionsViewSet(BaseRolePermissionsViewSet):
     role_pk = 'system_role_pk'
     model = SystemRole
-    queryset = SystemRole.objects.none()
 
 
 # Sub view set
 class OrgRolePermissionsViewSet(BaseRolePermissionsViewSet):
     role_pk = 'org_role_pk'
     model = OrgRole
-    queryset = OrgRole.objects.none()
