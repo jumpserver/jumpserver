@@ -1,0 +1,53 @@
+name: Check Dameng backend
+
+on:
+  pull_request:
+    branches: ['dev']
+    paths:
+      - 'apps/jumpserver/db/backends/dameng/**'
+      - 'apps/jumpserver/tests/test_dameng*.py'
+      - 'apps/jumpserver/conf.py'
+      - 'apps/jumpserver/settings/base.py'
+      - 'apps/ops/migrations/0012_chen_favorite.py'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - 'jms'
+      - 'Dockerfile-ee'
+      - '.github/workflows/check-dameng.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  dameng-offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Install offline test dependencies
+        run: >-
+          python -m pip install Django==5.2.20 dmPython==2.6.1 dmDjango==3.0.10
+          gmssl==3.2.2 PyYAML==6.0.3 redis==5.0.3
+      - name: Run backend tests without a DM8 server
+        env:
+          PYTHONPATH: ${{ github.workspace }}/apps
+        run: |
+          python - <<'PY'
+          import unittest
+          import django
+          from django.conf import settings
+
+          settings.configure(INSTALLED_APPS=[], DATABASES={
+              'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': ':memory:'},
+          })
+          django.setup()
+          suite = unittest.defaultTestLoader.loadTestsFromName('jumpserver.tests.test_dameng_backend')
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.wasSuccessful() or result.skipped or not result.testsRun:
+              raise SystemExit(1)
+          PY

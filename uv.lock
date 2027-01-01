@@ -1477,6 +1477,14 @@ dependencies = [
 sdist = { url = "https://mirrors.aliyun.com/pypi/packages/32/f8/79fd8c1919fd1e033eedc04fea3396e978eb20c9cda49a0c538e9c5d8127/djangorestframework-bulk-0.2.1.tar.gz", hash = "sha256:39230d8379acebd86d313df6c9150cafecb636eae1d097c30a26389ab9fee5b1" }
 
 [[package]]
+name = "dmdjango"
+version = "3.0.10"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
+wheels = [
+    { url = "https://mirrors.aliyun.com/pypi/packages/01/87/1a2bf7236f6a49b0576a2810dc86962971359c89cd3de558e06f11ad096b/dmdjango-3.0.10-py3-none-any.whl", hash = "sha256:e4581df2432c7b50d1a15fb29c7255e8d21e2d63f28c677f5a4469cb3b32896d" },
+]
+
+[[package]]
 name = "dmpython"
 version = "2.6.1"
 source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
@@ -2474,6 +2482,7 @@ xpack = [
     { name = "bce-python-sdk" },
     { name = "clickhouse-driver" },
     { name = "django-vastbase-backend" },
+    { name = "dmdjango", marker = "sys_platform == 'linux'" },
     { name = "dmpython", marker = "sys_platform == 'linux'" },
     { name = "google-cloud-compute" },
     { name = "huaweicloudsdkcore" },
@@ -2663,6 +2672,7 @@ xpack = [
     { name = "bce-python-sdk", specifier = "==0.8.87" },
     { name = "clickhouse-driver", specifier = "==0.2.11" },
     { name = "django-vastbase-backend", specifier = "==0.1.1" },
+    { name = "dmdjango", marker = "sys_platform == 'linux'", specifier = "==3.0.10" },
     { name = "dmpython", marker = "sys_platform == 'linux'", specifier = "==2.6.1" },
     { name = "google-cloud-compute", specifier = "==1.47.0" },
     { name = "huaweicloudsdkcore", specifier = "==3.1.52" },

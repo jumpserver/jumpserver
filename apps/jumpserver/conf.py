@@ -92,7 +92,7 @@ class DoesNotExist(Exception):
 
 class ConfigCrypto:
     secret_keys = [
-        'SECRET_KEY', 'DB_PASSWORD', 'REDIS_PASSWORD',
+        'SECRET_KEY', 'DB_PASSWORD', 'REDIS_PASSWORD', 'DB_DAMENG_SSL_PASSWORD',
     ]
 
     def __init__(self, key):
