@@ -100,6 +100,15 @@ class ProtocolFilter(drf_filters.CharFilter):
     def _matches_default_http(cls, term: str, port: str) -> bool:
         return term.replace('_', ' ') in cls._http_label.casefold() and port in str(CLICKHOUSE_HTTP_DEFAULT_PORT)
 
+    @staticmethod
+    def _split_endpoint(value: str) -> tuple[str, str | None]:
+        # Only the final slash separates the port. Both TCP/IP and vendor:2
+        # are valid protocol names. Keep a missing port distinct from 'ssh/'.
+        name, slash, port = value.rpartition('/')
+        if not slash:
+            return value.strip(), None
+        return name.strip(), port.strip()
+
     @classmethod
     def options(cls, queryset: QuerySet[Asset] | QuerySet[Platform], request: Request) -> list[ProtocolOption]:
         # Keep the list's authorization and filters in SQL. Selecting pairs from
@@ -117,20 +126,22 @@ class ProtocolFilter(drf_filters.CharFilter):
         term = number = ''
         keyword = option_search(request)
         if keyword:
-            # Match the same display names and pasted separators as the editor.
-            keyword = re.sub(r'(?:\s*[-–—:：]\s*|\s+)(\d+)$', r'/\1', keyword)
-            term, slash, number = keyword.partition('/')
-            term, number = term.strip().casefold(), number.strip()
-            if number and not number.isdecimal():
-                return []
+            # Suggestions also match pasted labels and partially typed names.
+            endpoint = keyword if '/' in keyword else re.sub(r'(?:\s*[-–—:：]\s*|\s+)(\d+)$', r'/\1', keyword)
+            term, port = cls._split_endpoint(endpoint)
+            if port and not port.isdecimal():
+                term, port = keyword, None
+            term, number = term.casefold(), port or ''
             if term:
                 aliases = [key for key, label in labels.items() if term in str(label).casefold()]
                 match = Q(name__icontains=term) | Q(name__in=aliases)
             if number:
                 match &= Q(port__contains=number)
-            elif not slash and term.isdecimal():
+            elif port is None and term.isdecimal():
                 match |= Q(port__contains=term)
                 term, number = '', term
+            if port is not None:
+                match |= Q(name__icontains=keyword)
         pairs = endpoints.filter(match).order_by().values_list('name', 'port').distinct()
         if platform and cls._matches_default_http(term, number):
             implicit = endpoints.filter(cls._default_http_endpoint()).order_by().values_list(
@@ -144,17 +155,11 @@ class ProtocolFilter(drf_filters.CharFilter):
         ]
 
     def _parse_endpoint(self, name: str, item: str) -> tuple[str, str]:
-        # Only a trailing numeric port is shorthand. A custom protocol such
-        # as vendor:db can be searched with or without an explicit /port.
-        item = item.strip()
-        if '/' not in item:
-            item = re.sub(r'[:：]\s*((?:[+-]\s*)?\d+)$', r'/\1', item)
-        protocol, slash, port = item.partition('/')
-        protocol, port = protocol.strip(), port.strip()
+        protocol, port = self._split_endpoint(item)
         exact = self.lookup_expr == 'exact'
         if not (protocol or port):
             raise ValidationError({name: _('Invalid value.')})
-        if exact and (not protocol or (slash and not port)):
+        if exact and (not protocol or port == ''):
             raise ValidationError({name: _('Invalid value.')})
         if protocol.casefold() == self._http_label.casefold():
             protocol = CLICKHOUSE_HTTP_PROTOCOL
@@ -162,7 +167,7 @@ class ProtocolFilter(drf_filters.CharFilter):
         # with port 0. Restrictions on builtin defaults belong to the writer.
         if port and (not re.fullmatch(r'[0-9]{1,5}', port) or int(port) > 65535):
             raise ValidationError({name: _('port out of range (0-65535)')})
-        return protocol, port
+        return protocol, port or ''
 
     def match[T: (Asset, Platform)](self, queryset: QuerySet[T], name: str, value: str) -> QuerySet[T]:
         # Keep empty entries so a malformed list cannot silently apply only a subset.
