@@ -31,7 +31,7 @@ from audits.const import LoginStatusChoices
 from audits.models import PasswordChangeLog, UserLoginLog
 from common.const.choices import Status
 from common.utils import lazyproperty
-from common.utils.timezone import local_zero_hour, local_now
+from common.utils.timezone import local_zero_hour, local_now, make_current_aware
 from terminal.const import LoginFrom
 from terminal.models import Session
 from users.models import Source, User
@@ -82,8 +82,8 @@ class DateRangeMixin:
         end_dt = datetime.datetime.combine(end, datetime.time.min)
         if settings.USE_TZ:
             tz = timezone.get_current_timezone()
-            start_dt = timezone.make_aware(start_dt, tz)
-            end_dt = timezone.make_aware(end_dt, tz)
+            start_dt = make_current_aware(start_dt, tz)
+            end_dt = make_current_aware(end_dt, tz)
         return queryset.filter(**{
             f'{field_name}__gte': start_dt,
             f'{field_name}__lt': end_dt,
@@ -142,11 +142,11 @@ def resolve_range(
         start_date = end_date
     if (end_date - start_date).days > 366:
         end_date = start_date + timezone.timedelta(days=366)
-    start_dt = timezone.make_aware(
+    start_dt = make_current_aware(
         datetime.datetime.combine(start_date, datetime.time.min),
         timezone.get_current_timezone()
     )
-    end_dt = timezone.make_aware(
+    end_dt = make_current_aware(
         datetime.datetime.combine(end_date + timezone.timedelta(days=1), datetime.time.min),
         timezone.get_current_timezone()
     )
@@ -254,8 +254,8 @@ def aggregate_by_date(
             start = datetime.datetime.combine(day, datetime.time.min)
             end = datetime.datetime.combine(day + datetime.timedelta(days=1), datetime.time.min)
             if tz is not None:
-                start = timezone.make_aware(start, tz)
-                end = timezone.make_aware(end, tz)
+                start = make_current_aware(start, tz)
+                end = make_current_aware(end, tz)
             bounds.append((start, end))
             condition = Q(**{f'{field_name}__gte': start, f'{field_name}__lt': end})
             for name, aggregate in aggregates.items():
@@ -355,11 +355,11 @@ def build_user_login_report(
         for day in batch:
             for index in range(4):
                 midnight = datetime.datetime.combine(day, datetime.time.min)
-                start = timezone.make_aware(midnight + datetime.timedelta(hours=index * 6), tz)
-                end = timezone.make_aware(midnight + datetime.timedelta(hours=(index + 1) * 6), tz)
+                start = make_current_aware(midnight + datetime.timedelta(hours=index * 6), tz)
+                end = make_current_aware(midnight + datetime.timedelta(hours=(index + 1) * 6), tz)
                 conditions[index] |= Q(datetime__gte=start, datetime__lt=end)
-        batch_start = timezone.make_aware(datetime.datetime.combine(batch[0], datetime.time.min), tz)
-        batch_end = timezone.make_aware(
+        batch_start = make_current_aware(datetime.datetime.combine(batch[0], datetime.time.min), tz)
+        batch_end = make_current_aware(
             datetime.datetime.combine(batch[-1] + datetime.timedelta(days=1), datetime.time.min), tz,
         )
         counts = success_qs.filter(datetime__gte=batch_start, datetime__lt=batch_end).aggregate(**{

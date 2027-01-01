@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
+import pytz
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
@@ -53,3 +54,22 @@ class UserLoginLogRangeTimezoneTests(TestCase):
                 user='tz-login-range-user',
             )
             self.assertEqual(qs.count(), 2)
+
+    def test_get_login_logs_includes_early_local_record_with_pytz_timezone(self):
+        la = pytz.timezone('America/Los_Angeles')
+        login_at = datetime(2026, 6, 15, 7, 30, 0, tzinfo=dt_timezone.utc)  # 00:30 PDT
+
+        with timezone.override(la):
+            UserLoginLog.objects.create(
+                username='tz-login-pytz-user',
+                type=LoginTypeChoices.web,
+                ip='127.0.0.1',
+                datetime=login_at,
+                status=LoginStatusChoices.success,
+            )
+            qs = UserLoginLog.get_login_logs(
+                date_from='2026-06-15',
+                date_to='2026-06-15',
+                user='tz-login-pytz-user',
+            )
+            self.assertEqual(qs.count(), 1)

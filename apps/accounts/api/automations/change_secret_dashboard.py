@@ -14,7 +14,7 @@ from assets.models import Node, Asset
 from common.const import Status
 from common.permissions import IsValidLicense
 from common.utils import lazyproperty
-from common.utils.timezone import local_zero_hour, local_now
+from common.utils.timezone import local_zero_hour, local_now, make_current_aware
 from ops.celery import app
 from orgs.utils import current_org
 from rbac.permissions import RBACPermission
@@ -57,14 +57,11 @@ class ChangeSecretDashboardApi(APIView):
         ]
 
     def filter_by_date_range(self, queryset, field_name):
-        tz = timezone.get_current_timezone()
-        start = timezone.make_aware(
+        start = make_current_aware(
             datetime.combine(self.days_to_datetime.date(), time.min),
-            tz,
         )
-        end = timezone.make_aware(
+        end = make_current_aware(
             datetime.combine((local_now() + timedelta(days=1)).date(), time.min),
-            tz,
         )
         return queryset.filter(**{f'{field_name}__gte': start, f'{field_name}__lt': end})
 

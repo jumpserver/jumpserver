@@ -16,6 +16,7 @@ from common.db.encoder import ModelJSONFieldEncoder
 from common.db.fields import CaseSensitiveCharField
 from common.sessions.cache import user_session_manager
 from common.utils import lazyproperty, i18n_trans, get_ip_city
+from common.utils.timezone import make_current_aware
 from ops.models import JobExecution
 from orgs.mixins.models import OrgModelMixin, Organization
 from orgs.utils import current_org
@@ -337,8 +338,8 @@ class UserLoginLog(models.Model):
                     return value
                 return date.fromisoformat(str(value))
 
-            start = timezone.make_aware(datetime.combine(_to_date(date_from), time.min), tz)
-            end = timezone.make_aware(
+            start = make_current_aware(datetime.combine(_to_date(date_from), time.min), tz)
+            end = make_current_aware(
                 datetime.combine(_to_date(date_to) + timedelta(days=1), time.min),
                 tz,
             )

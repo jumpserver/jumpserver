@@ -1,5 +1,6 @@
 import re
 from collections import defaultdict
+from datetime import datetime, timezone as dt_timezone
 from itertools import batched
 from typing import Any, TYPE_CHECKING
 
@@ -47,11 +48,17 @@ common_risk_items = [
 diff_items = risk_items + common_risk_items
 
 
-def format_datetime(value):
+def format_datetime(value: Any) -> Any:
     if isinstance(value, timezone.datetime):
         if timezone.is_aware(value):
             value = timezone.localtime(value)
         return value.strftime("%Y-%m-%d %H:%M:%S")
+    return value
+
+
+def datetime_instant(value: Any) -> Any:
+    if isinstance(value, datetime) and timezone.is_aware(value):
+        return value.astimezone(dt_timezone.utc)
     return value
 
 
@@ -66,7 +73,7 @@ def get_items_diff(ori_account, d):
     return diff
 
 
-def get_item_diff(item, ori_account, d, diff):
+def get_item_diff(item: str, ori_account: Any, d: dict, diff: dict) -> None:
     detail = getattr(ori_account, 'detail', {})
     new_detail = d.get('detail', {})
     ori = getattr(ori_account, item, None) or detail.get(item)
@@ -74,11 +81,8 @@ def get_item_diff(item, ori_account, d, diff):
     if not ori and not new:
         return
 
-    ori = format_datetime(ori)
-    new = format_datetime(new)
-
-    if new != ori:
-        diff[item] = get_text_diff(str(ori), str(new))
+    if datetime_instant(new) != datetime_instant(ori):
+        diff[item] = get_text_diff(str(format_datetime(ori)), str(format_datetime(new)))
 
 
 class AnalyseAccountRisk:

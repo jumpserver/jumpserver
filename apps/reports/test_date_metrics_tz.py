@@ -1,7 +1,9 @@
-from datetime import date, datetime, timezone as dt_timezone
+from datetime import date, datetime, timedelta, timezone as dt_timezone
 from typing import Any
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
+
+import pytz
 
 from django.db.models import Count
 from django.test import SimpleTestCase, TestCase
@@ -88,3 +90,19 @@ class DateRangeMixinTimezoneTests(SimpleTestCase):
             )
             self.assertTrue(timezone.is_aware(qs.filter_kwargs['date_created__gte']))
             self.assertTrue(timezone.is_aware(qs.filter_kwargs['date_created__lt']))
+
+    def test_filter_by_date_range_uses_correct_offset_with_pytz_timezone(self) -> None:
+        la = pytz.timezone('America/Los_Angeles')
+        fixed_now_utc = datetime(2026, 6, 15, 18, 0, 0, tzinfo=dt_timezone.utc)
+        early_utc = datetime(2026, 6, 15, 7, 30, 0, tzinfo=dt_timezone.utc)
+
+        with timezone.override(la), patch('django.utils.timezone.now', return_value=fixed_now_utc):
+            mixin = DateRangeMixin()
+            mixin.request = APIView().initialize_request(APIRequestFactory().get('/', {'days': '1'}))
+            qs: Any = _DummyQuerySet()
+            mixin.filter_by_date_range(qs, 'date_created')
+
+            assert qs.filter_kwargs is not None
+            start = qs.filter_kwargs['date_created__gte']
+            self.assertEqual(start.utcoffset(), timedelta(hours=-7))
+            self.assertLessEqual(start, early_utc)

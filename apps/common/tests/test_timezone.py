@@ -1,7 +1,8 @@
-from datetime import datetime, timezone as dt_timezone
+from datetime import datetime, timedelta, timezone as dt_timezone
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
+import pytz
 from django.test import SimpleTestCase
 from django.utils import timezone
 
@@ -31,6 +32,19 @@ class TimezoneHelpersTests(SimpleTestCase):
             monday = local_monday()
             self.assertTrue(timezone.is_aware(monday))
             self.assertEqual(monday, datetime(2026, 6, 15, 0, 0, 0, tzinfo=shanghai))
+
+    def test_local_zero_hour_uses_correct_offset_with_pytz_timezone(self):
+        la = pytz.timezone('America/Los_Angeles')
+        fixed_now_utc = datetime(2026, 6, 15, 18, 0, 0, tzinfo=dt_timezone.utc)
+
+        with timezone.override(la), patch('django.utils.timezone.now', return_value=fixed_now_utc):
+            zero = local_zero_hour()
+            self.assertTrue(timezone.is_aware(zero))
+            self.assertEqual(zero.utcoffset(), timedelta(hours=-7))
+            self.assertEqual(
+                zero.astimezone(dt_timezone.utc),
+                datetime(2026, 6, 15, 7, 0, 0, tzinfo=dt_timezone.utc),
+            )
 
     def test_contains_time_period_converts_aware_ctime_for_time_and_weekday(self):
         shanghai = ZoneInfo('Asia/Shanghai')

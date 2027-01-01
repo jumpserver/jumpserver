@@ -1,8 +1,32 @@
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, tzinfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.utils import timezone as dj_timezone
 from rest_framework.fields import DateTimeField
+
+
+def current_zoneinfo(tz: tzinfo | None = None) -> tzinfo:
+    """Return a ZoneInfo for named timezones so make_aware uses the correct DST offset.
+
+    TimezoneMiddleware activates pytz zones. Django 5.2 make_aware() attaches those
+    with replace(tzinfo=...), which keeps pytz's default LMT offset instead of the
+    offset for the given local date.
+    """
+    tz = tz or dj_timezone.get_current_timezone()
+    if isinstance(tz, ZoneInfo):
+        return tz
+    key = getattr(tz, 'key', None) or getattr(tz, 'zone', None)
+    if isinstance(key, str) and key:
+        try:
+            return ZoneInfo(key)
+        except ZoneInfoNotFoundError:
+            return tz
+    return tz
+
+
+def make_current_aware(value: datetime, tz: tzinfo | None = None) -> datetime:
+    return dj_timezone.make_aware(value, current_zoneinfo(tz))
 
 
 def as_current_tz(dt: datetime):
@@ -29,9 +53,9 @@ def local_now_date_display(fmt='%Y-%m-%d'):
     return local_now().strftime(fmt)
 
 
-def local_zero_hour(fmt='%Y-%m-%d'):
+def local_zero_hour(fmt: str = '%Y-%m-%d') -> datetime:
     dt = datetime.strptime(local_now().strftime(fmt), fmt)
-    return dj_timezone.make_aware(dt, dj_timezone.get_current_timezone())
+    return make_current_aware(dt)
 
 
 def local_monday():

@@ -2,13 +2,17 @@ from datetime import datetime, timedelta, timezone as dt_timezone
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.request import Request
-from rest_framework.test import APIRequestFactory
+from rest_framework.test import APIClient, APIRequestFactory
 from rest_framework.views import APIView
 
+from audits.const import LoginStatusChoices, LoginTypeChoices
+from audits.models import UserLoginLog
 from jumpserver.api.dashboard import IndexApi
+from orgs.models import Organization
+from users.models import User
 
 
 def _make_request(days: str) -> Request:
@@ -84,3 +88,33 @@ class DashboardDateMetricsTimezoneTests(SimpleTestCase):
             api_week.request = _make_request('7')
             self.assertTrue(timezone.is_aware(api_week.days_to_datetime))
             self.assertEqual(api_week.days_to_datetime, start - timedelta(days=7))
+
+
+@override_settings(TIME_ZONE='America/Los_Angeles', USE_TZ=True)
+class DashboardXTZDateMetricsTests(TestCase):
+    def test_xtz_middleware_counts_todays_login_on_real_queryset(self) -> None:
+        fixed_now_utc = datetime(2026, 6, 15, 18, 0, 0, tzinfo=dt_timezone.utc)
+        login_at = datetime(2026, 6, 15, 7, 30, 0, tzinfo=dt_timezone.utc)  # 00:30 PDT
+        UserLoginLog.objects.create(
+            username='tz-xtz-dashboard-user',
+            type=LoginTypeChoices.web,
+            ip='127.0.0.1',
+            datetime=login_at,
+            status=LoginStatusChoices.success,
+        )
+        admin = User.objects.create_superuser(
+            username='tz-xtz-dashboard-admin',
+            email='tz-xtz-dashboard-admin@example.test',
+        )
+        client = APIClient()
+        client.force_authenticate(admin)
+        client.credentials(
+            HTTP_X_JMS_ORG=str(Organization.DEFAULT_ID),
+            HTTP_X_TZ='America/Los_Angeles',
+        )
+
+        with patch('django.utils.timezone.now', return_value=fixed_now_utc):
+            response = client.get('/api/v1/index/', {'dates_metrics': '1', 'days': '1'})
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json().get('dates_metrics_total_count_login'), [1])
