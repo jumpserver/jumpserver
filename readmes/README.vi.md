@@ -214,7 +214,7 @@ Chúng tôi hoan nghênh mọi đóng góp. Xem [CONTRIBUTING.md][contributing-l
 
 ## Giấy phép
 
-Bản quyền (c) 2014-2026 FIT2CLOUD. Bảo lưu mọi quyền.
+Bản quyền (c) 2014-2027 FIT2CLOUD. Bảo lưu mọi quyền.
 
 Dự án được cấp phép theo Giấy phép Công cộng GNU phiên bản 3 (GPLv3, sau đây gọi là "Giấy phép"); bạn chỉ được sử dụng tệp này khi tuân thủ Giấy phép. Bạn có thể xem bản sao của Giấy phép tại
 
