@@ -4,12 +4,13 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from rest_framework import permissions
+from rest_framework.request import Request
 
 from authentication.const import ConfirmType
 from authentication.models import ConnectionToken
 from common.exceptions import UserConfirmRequired
 from common.permissions import IsValidUser
-from common.utils import get_object_or_none
+from common.utils import get_object_or_none, parse_uuid
 from orgs.utils import tmp_to_root_org
 
 
@@ -94,10 +95,10 @@ class IsValidUserOrConnectionToken(IsValidUser):
         return self.is_valid_connection_token(request)
 
     @staticmethod
-    def is_valid_connection_token(request):
-        token_id = request.query_params.get('token')
-        if not token_id:
+    def is_valid_connection_token(request: Request) -> bool:
+        token_id = parse_uuid(request.query_params.get('token'))
+        if token_id is None:
             return False
         with tmp_to_root_org():
             token = get_object_or_none(ConnectionToken, id=token_id)
-        return token and token.is_valid()
+        return bool(token and token.is_valid())

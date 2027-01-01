@@ -1,13 +1,14 @@
-from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.generics import get_object_or_404
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from assets.models import Asset
 from authentication.permissions import IsValidUserOrConnectionToken
 from common.api import JMSBulkModelViewSet
+from common.utils import parse_uuid
 from orgs.utils import tmp_to_root_org
 from terminal import serializers
 from terminal.models import Session, Endpoint, EndpointRule
@@ -20,7 +21,7 @@ class SmartEndpointViewMixin:
     request: Request
 
     # View 处理过程中用的属性
-    target_instance: None
+    target_instance: Asset | Session | None
     target_protocol: None
 
     @action(methods=['get'], detail=False, permission_classes=[IsValidUserOrConnectionToken])
@@ -44,22 +45,23 @@ class SmartEndpointViewMixin:
     def match_endpoint_by_label(self):
         return Endpoint.match_by_instance_label(self.target_instance, self.target_protocol, self.request)
 
-    def match_endpoint_by_target_ip(self):
+    def match_endpoint_by_target_ip(self) -> Endpoint:
         target_ip = self.request.GET.get('target_ip', '')  # 支持target_ip参数，用来方便测试
-        if not target_ip and callable(getattr(self.target_instance, 'get_target_ip', None)):
-            target_ip = self.target_instance.get_target_ip()
+        get_target_ip = getattr(self.target_instance, 'get_target_ip', None)
+        if not target_ip and callable(get_target_ip):
+            target_ip = get_target_ip()
         endpoint = EndpointRule.match_endpoint(
             self.target_instance, target_ip, self.target_protocol, self.request
         )
         return endpoint
 
-    def get_target_instance(self):
+    def get_target_instance(self) -> Asset | Session | None:
         request = self.request
         asset_id = request.GET.get('asset_id')
         session_id = request.GET.get('session_id')
-        token_id = request.GET.get('token')
+        token_id = parse_uuid(request.GET.get('token'))
 
-        if token_id:
+        if token_id is not None:
             from authentication.models import ConnectionToken
             token = ConnectionToken.objects.filter(id=token_id).first()
             if token and token.asset:
