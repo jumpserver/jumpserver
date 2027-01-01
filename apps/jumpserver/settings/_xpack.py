@@ -1,15 +1,11 @@
 # -*- coding: utf-8 -*-
 #
 
-import datetime
 from importlib.machinery import PathFinder
 import os
 
 from .base import CONFIG, INSTALLED_APPS, TEMPLATES
 from .. import const
-
-current_year = datetime.datetime.now().year
-corporation = f'FIT2CLOUD 飞致云 © 2014-{current_year}'
 
 XPACK_DIR = os.path.join(const.BASE_DIR, 'xpack')
 XPACK_DISABLED = os.environ.get('XPACK_ENABLED') in ['0', 'false', 'False', 'no', 'No']
@@ -37,9 +33,7 @@ XPACK_CONTEXT_PROCESSOR = []
 XPACK_LICENSE_IS_VALID = False
 XPACK_LICENSE_EDITION = ""
 XPACK_LICENSE_EDITION_ULTIMATE = False
-XPACK_LICENSE_INFO = {
-    'corporation': corporation,
-}
+XPACK_LICENSE_INFO = {}
 
 XPACK_LICENSE_CONTENT = 'community'
 

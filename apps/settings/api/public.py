@@ -58,12 +58,16 @@ class PublicSettingApi(OpenPublicSettingApi):
             and settings.JUMPGATE_SSO_ORIGIN == f'https://{self.request.get_host().lower()}'
             and gateway_issuer_available()
         )
+        license_info = dict(settings.XPACK_LICENSE_INFO)
+        if not license_info.get('corporation') and values['INTERFACE'].get('copyright'):
+            # TODO(deprecated): remove fallback once frontends read INTERFACE.copyright.
+            license_info['corporation'] = values['INTERFACE']['copyright']
         values.update({
             "JUMPGATE_SSO_ENABLED": console_enabled,
             "JUMPWAF_SSO_ENABLED": console_enabled,
             "MFA_METHODS_STATUS": get_mfa_method_status(),
             "XPACK_LICENSE_IS_VALID": settings.XPACK_LICENSE_IS_VALID,
-            "XPACK_LICENSE_INFO": settings.XPACK_LICENSE_INFO,
+            "XPACK_LICENSE_INFO": license_info,
             "PASSWORD_RULE": {
                 'SECURITY_PASSWORD_MIN_LENGTH': settings.SECURITY_PASSWORD_MIN_LENGTH,
                 'SECURITY_ADMIN_USER_PASSWORD_MIN_LENGTH': settings.SECURITY_ADMIN_USER_PASSWORD_MIN_LENGTH,
