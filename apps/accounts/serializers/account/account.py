@@ -584,7 +584,7 @@ class AssetAccountBulkSerializer(
 
 
 class AccountSecretSerializer(SecretReadableCheckMixin, SecretReadableMixin, AccountSerializer):
-    spec_info = serializers.DictField(label=_('Spec info'), read_only=True)
+    spec_info = serializers.DictField(source='secret_spec_info', label=_('Spec info'), read_only=True)
 
     class Meta(AccountSerializer.Meta):
         fields = AccountSerializer.Meta.fields + ['spec_info']

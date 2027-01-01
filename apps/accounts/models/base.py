@@ -75,10 +75,10 @@ class SecretWithRandomMixin(models.Model):
         abstract = True
 
     @lazyproperty
-    def secret_generator(self):
+    def secret_generator(self) -> SecretGenerator:
         return SecretGenerator(
             self.secret_strategy, self.secret_type,
-            self.password_rules,
+            self.password_rules, getattr(self, 'ssh_key_rules', None),
         )
 
     def get_secret(self):
@@ -116,6 +116,20 @@ class BaseAccount(VaultModelMixin, JMSOrgBaseModel):
         data['ssh_key_fingerprint'] = self.ssh_key_fingerprint
         data['ssh_key_fingerprint_sha256'] = self.ssh_key_fingerprint_sha256
         return data
+
+    @property
+    def secret_spec_info(self) -> dict:
+        info = self.spec_info
+        if self.secret_type != SecretType.SSH_KEY or settings.SECURITY_DISABLE_VIEW_SECRET:
+            return info
+        public_key = self.public_key
+        if public_key:
+            info['public_key'] = public_key
+            info['ssh_key_algorithm'] = public_key.split()[0]
+            key = self.public_key_obj
+            if key and key.bits:
+                info['ssh_key_bits'] = key.bits
+        return info
 
     @property
     def password(self) -> str:

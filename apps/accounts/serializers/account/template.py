@@ -2,6 +2,7 @@ from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
+from accounts.const import SSH_KEY_BITS
 from accounts.models import Account, AccountTemplate
 from accounts.tasks import template_sync_related_accounts
 from assets.automations.methods import validate_automation_params
@@ -31,7 +32,24 @@ If you do not need to exclude symbols, you can leave it blank.
 default: {"length": 16, "lowercase": true, "uppercase": true, "digit": true, "symbol": true, "exclude_symbols": ""}""")
 
 
+class SSHKeyRulesSerializer(serializers.Serializer):
+    algorithm = serializers.ChoiceField(choices=tuple(SSH_KEY_BITS), label=_('Key algorithm'))
+    bits = serializers.IntegerField(required=False, label=_('Key size'))
+
+    def validate(self, attrs: dict) -> dict:
+        algorithm = attrs.get('algorithm')
+        if not algorithm:
+            raise serializers.ValidationError({'algorithm': _('This field is required.')})
+        sizes = SSH_KEY_BITS[algorithm]
+        if sizes:
+            attrs.setdefault('bits', sizes[0])
+        if 'bits' in attrs and attrs['bits'] not in sizes:
+            raise serializers.ValidationError({'bits': _('Invalid key size for this algorithm.')})
+        return attrs
+
+
 class AccountTemplateSerializer(BaseAccountSerializer):
+    ssh_key_rules = SSHKeyRulesSerializer(required=False, label=_('SSH key rules'))
     password_rules = PasswordRulesSerializer(required=False, label=_('Password rules'))
     su_from = ObjectRelatedField(
         required=False, queryset=AccountTemplate.objects, allow_null=True,
@@ -56,7 +74,7 @@ class AccountTemplateSerializer(BaseAccountSerializer):
     class Meta(BaseAccountSerializer.Meta):
         model = AccountTemplate
         fields = BaseAccountSerializer.Meta.fields + [
-            'secret_strategy', 'password_rules',
+            'secret_strategy', 'password_rules', 'ssh_key_rules',
             'auto_push', 'push_params', 'platforms',
             'su_from'
         ]
@@ -82,6 +100,8 @@ class AccountDetailTemplateSerializer(AccountTemplateSerializer):
 
 
 class AccountTemplateSecretSerializer(SecretReadableCheckMixin, SecretReadableMixin, AccountDetailTemplateSerializer):
+    spec_info = serializers.DictField(source='secret_spec_info', label=_('Spec info'), read_only=True)
+
     class Meta(AccountDetailTemplateSerializer.Meta):
         fields = AccountDetailTemplateSerializer.Meta.fields
         extra_kwargs = {
