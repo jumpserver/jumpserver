@@ -153,10 +153,15 @@ class ProtocolFilter(drf_filters.CharFilter):
         ]
 
     def _parse_endpoint(self, name: str, item: str, model: type[Model]) -> tuple[str, str]:
-        protocol, slash, port = re.sub(r'[:：]\s*(\d+)$', r'/\1', item.strip()).partition('/')
+        # A slash delimits an endpoint unambiguously. Colons in the name
+        # belong to the custom protocol, e.g. vendor:db/5432.
+        item = item.strip()
+        if '/' not in item:
+            item = re.sub(r'[:：]\s*(\d+)$', r'/\1', item)
+        protocol, slash, port = item.partition('/')
         protocol, port = protocol.strip(), port.strip()
         exact = self.lookup_expr == 'exact'
-        if not (protocol or port) or ':' in protocol or '：' in protocol:
+        if not (protocol or port) or (not slash and (':' in protocol or '：' in protocol)):
             raise ValidationError({name: _('Invalid value.')})
         if exact and (not protocol or (slash and not port)):
             raise ValidationError({name: _('Invalid value.')})
