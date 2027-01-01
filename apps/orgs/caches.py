@@ -70,8 +70,34 @@ class OrgResourceStatisticsCache(OrgRelatedCache):
         super().__init__()
         self.org = org
 
-    def get_key_suffix(self):
-        return f'org_{self.org.id}'
+    def get_key_suffix(self) -> str:
+        today_start = int(local_zero_hour().timestamp())
+        week_start = int(local_monday().timestamp())
+        return f'org_{self.org.id}:{today_start}:{week_start}'
+
+    def _org_cache_keys(self) -> list[str]:
+        pattern = f'{self.key_prefix}.org_{self.org.id}*'
+        keys = [
+            key.decode() if isinstance(key, bytes) else key
+            for key in self.redis.scan_iter(match=pattern)
+        ]
+        if self.key not in keys:
+            keys.append(self.key)
+        return keys
+
+    def expire(self, *fields):
+        def func():
+            self._data = None
+            keys = self._org_cache_keys()
+            if not keys:
+                return
+            if not fields:
+                self.redis.delete(*keys)
+                return
+            for key in keys:
+                self.redis.hdel(key, *fields)
+
+        on_commit(func)
 
     def get_current_org(self):
         return self.org
