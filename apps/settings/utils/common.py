@@ -1,17 +1,20 @@
 # coding: utf-8
-from jumpserver.context_processor import default_interface
+from typing import Any
+
+from jumpserver.context_processor import get_default_interface
 from django.conf import settings
 from IPy import IP
 
 from common.utils import lookup_domain
 
 
-def get_interface_setting_or_default():
+def get_interface_setting_or_default() -> dict[str, Any]:
+    interface_default = get_default_interface()
     if not settings.XPACK_ENABLED:
-        return default_interface
+        return interface_default
 
     from xpack.plugins.interface.models import Interface
-    return Interface.get_interface_setting(default_interface)
+    return Interface.get_interface_setting(interface_default)
 
 
 def get_login_title():
