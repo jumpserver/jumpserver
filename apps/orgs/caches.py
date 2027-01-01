@@ -1,4 +1,7 @@
+import time
+
 from django.db.transaction import on_commit
+from redis.exceptions import ResponseError
 
 from accounts.models import Account
 from assets.models import Node, Zone, Asset
@@ -51,6 +54,9 @@ class OrgRelatedCache(Cache):
         on_commit(func)
 
 
+DATE_CACHE_TTL = 60 * 60 * 48
+
+
 class OrgResourceStatisticsCache(OrgRelatedCache):
     users_amount = IntegerField()
     assets_amount = IntegerField()
@@ -69,9 +75,129 @@ class OrgResourceStatisticsCache(OrgRelatedCache):
     def __init__(self, org):
         super().__init__()
         self.org = org
+        self._pinned_suffix: str | None = None
+        self._pinned_version: int | None = None
 
-    def get_key_suffix(self):
-        return f'org_{self.org.id}'
+    def _version_key(self) -> str:
+        return f'{self.key_prefix}.org_{self.org.id}.version'
+
+    def _keys_index(self) -> str:
+        return f'{self.key_prefix}.org_{self.org.id}.keyset'
+
+    def _current_version(self) -> int:
+        value = self.redis.get(self._version_key())
+        if value is None:
+            return 0
+        if isinstance(value, bytes):
+            value = value.decode()
+        if isinstance(value, str):
+            return int(value)
+        return 0
+
+    def _decode_index_member(self, value: bytes | str) -> str:
+        if isinstance(value, bytes):
+            return value.decode()
+        return value
+
+    def _prune_index(self) -> None:
+        self.redis.zremrangebyscore(self._keys_index(), '-inf', time.time())
+
+    def _read_index(self) -> list[str]:
+        try:
+            self._prune_index()
+            members = self.redis.zrange(self._keys_index(), 0, -1)
+        except ResponseError:
+            self.redis.delete(self._keys_index())
+            return []
+        if not isinstance(members, list):
+            return []
+        live = []
+        for raw in members:
+            key = self._decode_index_member(raw)
+            if self.redis.exists(key):
+                live.append(key)
+            else:
+                self.redis.zrem(self._keys_index(), key)
+        return live
+
+    def _known_keys(self) -> list[str]:
+        keys = self._read_index()
+        keys.append(self.key)
+        keys.append(f'{self.key_prefix}.org_{self.org.id}')
+        # Preserve order while dropping duplicates.
+        return list(dict.fromkeys(keys))
+
+    def _unpin_key(self) -> None:
+        self._pinned_suffix = None
+        self._pinned_version = None
+
+    def get_key_suffix(self) -> str:
+        # Pin version and date bounds for one rebuild so lock, write, reread,
+        # and TTL all use the same Redis key.
+        if self._pinned_suffix is None:
+            today_start = int(local_zero_hour().timestamp())
+            week_start = int(local_monday().timestamp())
+            self._pinned_version = self._current_version()
+            self._pinned_suffix = (
+                f'org_{self.org.id}:v{self._pinned_version}:{today_start}:{week_start}'
+            )
+        return self._pinned_suffix
+
+    @property
+    def key(self) -> str:
+        return f'{self.key_prefix}.{self.get_key_suffix()}'
+
+    def _store_local_data(self, data: dict) -> None:
+        internal = {}
+        for field, value in data.items():
+            name = field.decode() if isinstance(field, bytes) else field
+            if name in self:
+                internal[name] = self[name].to_internal_value(value)
+        self._data = internal
+
+    def save_data_to_db(self, data: dict) -> None:
+        key = self.key
+        pinned_version = self._pinned_version
+        if pinned_version is not None and self._current_version() != pinned_version:
+            # The organization version moved during this rebuild. Keep the
+            # computed values for the current request, but do not write the
+            # stale result into the new version.
+            self._store_local_data(data)
+            return
+
+        expire_at = time.time() + DATE_CACHE_TTL
+        pipe = self.redis.pipeline(transaction=True)
+        pipe.hset(key, mapping=data)
+        pipe.expire(key, DATE_CACHE_TTL)
+        # ZADD is atomic, so concurrent timezone rebuilds cannot drop each
+        # other's keys. Scores are hash expiry times so stale names can be
+        # removed without scanning Redis.
+        pipe.zadd(self._keys_index(), {key: expire_at})
+        pipe.zremrangebyscore(self._keys_index(), '-inf', time.time())
+        pipe.expire(self._keys_index(), DATE_CACHE_TTL)
+        pipe.execute()
+        loaded = self.load_data_from_db()
+        if not loaded:
+            self._store_local_data(data)
+
+    def expire(self, *fields: str) -> None:
+        def func() -> None:
+            self._data = None
+            if not fields:
+                # Full invalidation: bump the organization version so every
+                # timezone/date variant becomes unreachable without SCAN.
+                self._unpin_key()
+                self.redis.incr(self._version_key())
+                self.redis.delete(f'{self.key_prefix}.org_{self.org.id}')
+                return
+
+            # Session and other partial invalidations drop only the named
+            # fields from known hashes. Unrelated totals stay cached.
+            for key in self._known_keys():
+                if self.redis.exists(key):
+                    self.redis.hdel(key, *fields)
+
+        on_commit(func)
 
     def get_current_org(self):
         return self.org

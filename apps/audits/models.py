@@ -1,6 +1,6 @@
 import os
 import uuid
-from datetime import timedelta, datetime
+from datetime import date, datetime, time, timedelta
 from functools import lru_cache
 
 from django.apps import apps
@@ -16,6 +16,7 @@ from common.db.encoder import ModelJSONFieldEncoder
 from common.db.fields import CaseSensitiveCharField
 from common.sessions.cache import user_session_manager
 from common.utils import lazyproperty, i18n_trans, get_ip_city
+from common.utils.timezone import make_current_aware
 from ops.models import JobExecution
 from orgs.mixins.models import OrgModelMixin, Organization
 from orgs.utils import current_org
@@ -326,10 +327,24 @@ class UserLoginLog(models.Model):
     def get_login_logs(cls, date_from=None, date_to=None, user=None, keyword=None):
         login_logs = cls.objects.all()
         if date_from and date_to:
-            date_from = "{} {}".format(date_from, "00:00:00")
-            date_to = "{} {}".format(date_to, "23:59:59")
+            tz = timezone.get_current_timezone()
+
+            def _to_date(value):
+                if isinstance(value, datetime):
+                    if timezone.is_aware(value):
+                        value = timezone.localtime(value, tz)
+                    return value.date()
+                if isinstance(value, date):
+                    return value
+                return date.fromisoformat(str(value))
+
+            start = make_current_aware(datetime.combine(_to_date(date_from), time.min), tz)
+            end = make_current_aware(
+                datetime.combine(_to_date(date_to) + timedelta(days=1), time.min),
+                tz,
+            )
             login_logs = login_logs.filter(
-                datetime__gte=date_from, datetime__lte=date_to
+                datetime__gte=start, datetime__lt=end
             )
         if user:
             login_logs = login_logs.filter(username=user)

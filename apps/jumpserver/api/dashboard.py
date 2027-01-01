@@ -1,4 +1,5 @@
 from collections import defaultdict
+from datetime import datetime, timedelta
 
 from django.core.cache import cache
 from django.db.models import Count, Max, F, CharField, Q
@@ -21,6 +22,7 @@ from common.utils import lazyproperty
 from common.utils.timezone import local_now, local_zero_hour
 from ops.const import JobStatus
 from orgs.caches import OrgResourceStatisticsCache
+from orgs.models import Organization
 from orgs.utils import current_org, filter_org_queryset
 from terminal.const import RiskLevelChoices, CommandStorageType
 from terminal.models import Session, CommandStorage
@@ -44,11 +46,9 @@ class DateTimeMixin:
 
     @property
     def days_to_datetime(self):
-        days = self.days
-        if days == 1:
-            t = local_zero_hour()
-        else:
-            t = local_zero_hour() - timezone.timedelta(days=days)
+        t = local_zero_hour()
+        if self.days != 1:
+            t = t - timedelta(days=self.days)
         return t
 
     @lazyproperty
@@ -148,6 +148,9 @@ class DateTimeMixin:
 
 class DatesLoginMetricMixin:
     days: int
+    org: Organization
+
+    days_to_datetime: datetime
     dates_list: list
     date_start_end: tuple
     command_type_queryset_list: list
@@ -189,6 +192,8 @@ class DatesLoginMetricMixin:
 
         for row in queryset:
             datetime = row[0]
+            if timezone.is_aware(datetime):
+                datetime = timezone.localtime(datetime)
             date_str = str(datetime.date())
             for idx, count_field in enumerate(count_fields):
                 date_group_map[date_str][count_field].add(row[idx + 1])
@@ -220,7 +225,7 @@ class DatesLoginMetricMixin:
         return date_metrics_dict.get('id', [])
 
     def get_dates_login_times_assets(self):
-        cache_key = f"stats:top10_assets:{self.org.id}:{self.days}"
+        cache_key = f"stats:top10_assets:{self.org.id}:{self.days}:{int(self.days_to_datetime.timestamp())}"
         data = cache.get(cache_key)
         if data is not None:
             return data
@@ -235,7 +240,7 @@ class DatesLoginMetricMixin:
         return result
 
     def get_dates_login_times_users(self):
-        cache_key = f"stats:top10_users:{self.org.id}:{self.days}"
+        cache_key = f"stats:top10_users:{self.org.id}:{self.days}:{int(self.days_to_datetime.timestamp())}"
         data = cache.get(cache_key)
         if data is not None:
             return data

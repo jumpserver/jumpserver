@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 from collections import defaultdict
+from datetime import datetime, time, timedelta
 
 from django.core.cache import cache
 from django.http.response import JsonResponse
@@ -13,7 +14,7 @@ from assets.models import Node, Asset
 from common.const import Status
 from common.permissions import IsValidLicense
 from common.utils import lazyproperty
-from common.utils.timezone import local_zero_hour, local_now
+from common.utils.timezone import local_zero_hour, local_now, make_current_aware
 from ops.celery import app
 from orgs.utils import current_org
 from rbac.permissions import RBACPermission
@@ -56,8 +57,13 @@ class ChangeSecretDashboardApi(APIView):
         ]
 
     def filter_by_date_range(self, queryset, field_name):
-        date_range_bounds = self.days_to_datetime.date(), (local_now() + timezone.timedelta(days=1)).date()
-        return queryset.filter(**{f'{field_name}__range': date_range_bounds})
+        start = make_current_aware(
+            datetime.combine(self.days_to_datetime.date(), time.min),
+        )
+        end = make_current_aware(
+            datetime.combine((local_now() + timedelta(days=1)).date(), time.min),
+        )
+        return queryset.filter(**{f'{field_name}__gte': start, f'{field_name}__lt': end})
 
     def calculate_daily_metrics(self, queryset, date_field):
         filtered_queryset = self.filter_by_date_range(queryset, date_field)
@@ -66,7 +72,7 @@ class ChangeSecretDashboardApi(APIView):
         status_counts = defaultdict(lambda: defaultdict(int))
 
         for date_finished, status in results:
-            dt_local = timezone.localtime(date_finished)
+            dt_local = timezone.localtime(date_finished) if timezone.is_aware(date_finished) else date_finished
             date_str = str(dt_local.date())
             if status in [
                 ChangeSecretRecordStatusChoice.failed,

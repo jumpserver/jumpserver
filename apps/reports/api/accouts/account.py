@@ -37,7 +37,7 @@ class AccountStatisticApi(DateRangeMixin, APIView):
 
         data = aggregate_by_date(
             filtered_queryset, 'date_change_secret', self.date_range_list,
-            localtime=True, total=Count('id', distinct=True),
+            total=Count('id', distinct=True),
         )
         return [data[day]['total'] for day in self.date_range_list]
 
