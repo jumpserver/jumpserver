@@ -32,7 +32,7 @@ class PublicSettingsCopyrightTests(SimpleTestCase):
                 self.api_factory.get('/api/v1/settings/public/open/')
             )
         self.assertEqual(response_2026.status_code, 200)
-        self.assertEqual(response_2026.data['INTERFACE']['copyright'], 'FIT2CLOUD 飞致云 © 2014-2026')
+        self.assertEqual(response_2026.data['INTERFACE']['copyright'], '© 2014-2026 FIT2CLOUD 飞致云')
         self.assertNotIn('XPACK_LICENSE_INFO', response_2026.data)
 
         with patch('jumpserver.context_processor.timezone.localdate', return_value=date(2027, 1, 1)):
@@ -40,7 +40,7 @@ class PublicSettingsCopyrightTests(SimpleTestCase):
                 self.api_factory.get('/api/v1/settings/public/open/')
             )
         self.assertEqual(response_2027.status_code, 200)
-        self.assertEqual(response_2027.data['INTERFACE']['copyright'], 'FIT2CLOUD 飞致云 © 2014-2027')
+        self.assertEqual(response_2027.data['INTERFACE']['copyright'], '© 2014-2027 FIT2CLOUD 飞致云')
 
     @override_settings(XPACK_ENABLED=False, XPACK_LICENSE_INFO={})
     def test_public_setting_falls_back_corporation_without_mutating_settings(self) -> None:
@@ -50,10 +50,10 @@ class PublicSettingsCopyrightTests(SimpleTestCase):
             response = PublicSettingApi.as_view()(request)
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['INTERFACE']['copyright'], 'FIT2CLOUD 飞致云 © 2014-2027')
+        self.assertEqual(response.data['INTERFACE']['copyright'], '© 2014-2027 FIT2CLOUD 飞致云')
         self.assertEqual(
             response.data['XPACK_LICENSE_INFO']['corporation'],
-            'FIT2CLOUD 飞致云 © 2014-2027',
+            '© 2014-2027 FIT2CLOUD 飞致云',
         )
         self.assertEqual(settings.XPACK_LICENSE_INFO, {})
 
@@ -65,7 +65,7 @@ class PublicSettingsCopyrightTests(SimpleTestCase):
             response = PublicSettingApi.as_view()(request)
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['INTERFACE']['copyright'], 'FIT2CLOUD 飞致云 © 2014-2027')
+        self.assertEqual(response.data['INTERFACE']['copyright'], '© 2014-2027 FIT2CLOUD 飞致云')
         self.assertEqual(response.data['XPACK_LICENSE_INFO']['corporation'], 'Acme Corp')
 
     @override_settings(XPACK_ENABLED=True, XPACK_LICENSE_INFO={})
@@ -139,13 +139,13 @@ class PublicSettingsCopyrightTests(SimpleTestCase):
         request = self.request_factory.get('/core/auth/login/')
         with patch('jumpserver.context_processor.timezone.localdate', return_value=date(2026, 12, 31)):
             context_2026 = jumpserver_processor(request)
-        self.assertEqual(context_2026['COPYRIGHT'], 'FIT2CLOUD 飞致云 © 2014-2026')
-        self.assertEqual(context_2026['INTERFACE']['copyright'], 'FIT2CLOUD 飞致云 © 2014-2026')
+        self.assertEqual(context_2026['COPYRIGHT'], '© 2014-2026 FIT2CLOUD 飞致云')
+        self.assertEqual(context_2026['INTERFACE']['copyright'], '© 2014-2026 FIT2CLOUD 飞致云')
 
         with patch('jumpserver.context_processor.timezone.localdate', return_value=date(2027, 1, 1)):
             context_2027 = jumpserver_processor(request)
-        self.assertEqual(context_2027['COPYRIGHT'], 'FIT2CLOUD 飞致云 © 2014-2027')
-        self.assertEqual(context_2027['INTERFACE']['copyright'], 'FIT2CLOUD 飞致云 © 2014-2027')
+        self.assertEqual(context_2027['COPYRIGHT'], '© 2014-2027 FIT2CLOUD 飞致云')
+        self.assertEqual(context_2027['INTERFACE']['copyright'], '© 2014-2027 FIT2CLOUD 飞致云')
 
     @override_settings(XPACK_ENABLED=True)
     def test_jumpserver_processor_clears_default_copyright_when_xpack_enabled(self) -> None:

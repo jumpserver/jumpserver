@@ -36,7 +36,7 @@ default_context = {
 
 def get_copyright() -> str:
     current_year = timezone.localdate().year
-    return f'FIT2CLOUD 飞致云 © 2014-{current_year}'
+    return f'© 2014-{current_year} FIT2CLOUD 飞致云'
 
 
 def get_default_interface() -> dict[str, Any]:
