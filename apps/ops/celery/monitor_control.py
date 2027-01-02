@@ -3,6 +3,7 @@ import os
 from itertools import islice
 from typing import Any
 
+from celery.concurrency.thread import TaskPool as ThreadPool
 from celery.worker import state as worker_state
 from celery.worker.control import control_command, inspect_command, revoke
 from celery.worker.request import Request
@@ -62,8 +63,9 @@ def scheduled_requests(timer):
 
 
 def pool_name(pool: object) -> str:
-    return {'celery.concurrency.thread': 'threads',
-            'celery.concurrency.prefork': 'prefork'}.get(type(pool).__module__, 'unknown')
+    if isinstance(pool, ThreadPool):
+        return 'threads'
+    return 'prefork' if type(pool).__module__ == 'celery.concurrency.prefork' else 'unknown'
 
 
 def can_stop_running(pool: str, task_id: str) -> bool:

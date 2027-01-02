@@ -2,12 +2,11 @@ from copy import copy
 
 from django.db import transaction
 from django.db.models import QuerySet
-from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers as drf_serializers
 from rest_framework.decorators import action
-from rest_framework.generics import ListAPIView, CreateAPIView
+from rest_framework.generics import ListAPIView, CreateAPIView, get_object_or_404
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.status import HTTP_200_OK, HTTP_400_BAD_REQUEST
@@ -62,6 +61,7 @@ class AccountTreeListViewSet(AssetTreeListViewSet):
 class AccountViewSet(AccountTreeListViewSet):
     tree_views = ('assets', 'types', 'labels')
     model = Account
+    perm_model = Account
     chat_ai_operation_guidance = {
         'create': (
             'Create a password account on an existing asset using its ID and '
@@ -407,6 +407,7 @@ class AssetAccountBulkCreateApi(CreateAPIView):
 
 class AccountHistoriesSecretAPI(ExtraFilterFieldsMixin, AccountRecordViewLogMixin, ListAPIView):
     model = Account.history.model
+    perm_model = Account
     serializer_class = serializers.AccountHistorySerializer
     http_method_names = ['get', 'options']
     permission_classes = [RBACPermission, UserConfirmation.require(ConfirmType.MFA)]

@@ -48,6 +48,12 @@ class ForkReinitializationTests(SimpleTestCase):
             self.addCleanup(lambda: _cleanup_entry(publisher))
             self.assertTrue(entered.wait(timeout=2))
 
+            # Reinitialize only this test publisher so live django_ready listeners stay untouched.
+            with connection._fork_registry_lock:
+                live_entries = [e for e in connection._fork_subscriptions if e.pb is not publisher]
+                connection._fork_subscriptions[:] = [e for e in connection._fork_subscriptions if e.pb is publisher]
+            self.addCleanup(lambda: _restore_fork_entries(live_entries))
+
             connection.reinitialize_pubsubs_after_fork()
 
             disconnect_mock.assert_called_once_with()
@@ -91,6 +97,13 @@ def _cleanup_entry(publisher: object) -> None:
                     entry.subscription.unsubscribe()
                 if entry in connection._fork_subscriptions:
                     connection._fork_subscriptions.remove(entry)
+
+
+def _restore_fork_entries(entries: list[connection._ForkSubscriptionEntry]) -> None:
+    with connection._fork_registry_lock:
+        for entry in entries:
+            if entry not in connection._fork_subscriptions:
+                connection._fork_subscriptions.append(entry)
 
 
 class OrgMappingTransactionTests(TestCase):
@@ -188,3 +201,41 @@ class LDAPTLSSettingSyncTests(TestCase):
                 empty = Setting(name='AUTH_LDAP_HA_CERT_CONTENT', value='""', encrypted=False)
                 setting_changed.send(sender=Setting, name='AUTH_LDAP_HA_CERT_CONTENT', item=empty)
                 self.assertFalse(cert_path.exists())
+
+
+class LocalCacheInvalidationRegistrationTests(SimpleTestCase):
+    def test_cache_channels_are_registered_once_on_the_shared_reader(self) -> None:
+        import accounts.signal_handlers as account_handlers
+        import assets.signal_handlers.node_assets_mapping as node_handlers
+        import orgs.signal_handlers.common as org_handlers
+        import terminal.signal_handlers.applet as applet_handlers
+        from common.signal_handlers import subscribe_local_cache_invalidations
+
+        self.assertFalse(hasattr(account_handlers, 'subscribe_vault_change'))
+        self.assertFalse(hasattr(node_handlers, 'subscribe_node_assets_mapping_expire'))
+        self.assertFalse(hasattr(org_handlers, 'subscribe_orgs_mapping_expire'))
+        self.assertFalse(hasattr(applet_handlers, 'subscribe_applet_host_change'))
+        self.assertTrue(hasattr(org_handlers, 'initialize_debug_org'))
+
+        with patch.object(connection.RedisPubSub, 'subscribe_invalidations') as subscribe:
+            subscribe_local_cache_invalidations(sender=type(self))
+        subscribe.assert_called_once()
+        handlers = subscribe.call_args.args[0]
+        self.assertEqual(set(handlers), {
+            'fm.orgs_mapping', 'fm.node_asset_mapping', 'fm.applet_host_change', 'refresh_vault',
+        })
+
+    def test_shared_invalidation_reader_registers_for_fork_reinit(self) -> None:
+        handlers = {
+            'fm.orgs_mapping': Mock(),
+            'refresh_vault': Mock(),
+        }
+        subscription = Mock()
+        with (
+            patch.object(connection.RedisPubSub, '__init__', return_value=None),
+            patch.object(connection.RedisPubSub, 'subscribe', return_value=subscription) as subscribe,
+        ):
+            result = connection.RedisPubSub.subscribe_invalidations(handlers)
+        self.assertIs(result, subscription)
+        subscribe.assert_called_once_with(handlers, reinit_on_fork=True)
+        self.assertNotIn('on_reconnect', subscribe.call_args.kwargs)

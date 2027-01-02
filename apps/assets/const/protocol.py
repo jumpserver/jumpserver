@@ -1,4 +1,4 @@
-from typing import TypeGuard
+from typing import TypeGuard, TypedDict
 
 from django.conf import settings
 from django.db import models
@@ -30,6 +30,11 @@ def is_valid_rdp_load_balance_info(value: object) -> TypeGuard[str]:
             for prefix in RDS_ROUTING_TOKEN_PREFIXES
         )
     )
+
+
+class ProtocolOption(TypedDict):
+    label: str
+    value: str
 
 
 class Protocol(ChoicesMixin, models.TextChoices):
@@ -385,7 +390,12 @@ class Protocol(ChoicesMixin, models.TextChoices):
                         'required': False,
                         'default': '',
                         'label': _('Namespace')
-                    }
+                    },
+                    'allow_invalid_cert': {
+                        'type': 'bool',
+                        'default': True,
+                        'label': _('Ignore certificate verification (insecure)'),
+                    },
                 }
             },
             cls.http: {
@@ -484,29 +494,34 @@ class Protocol(ChoicesMixin, models.TextChoices):
         }
 
     @classmethod
-    @cached_method(ttl=600)
-    def protocols(cls):
-        protocols = []
+    def protocols(cls, *, keyword: str = '', limit: int | None = None) -> list[ProtocolOption]:
+        # Only the built-in settings are static. Read custom names on each
+        # request so changes made in another worker are visible immediately.
+        labels = {}
+        keyword = keyword.casefold()
         xpack_enabled = settings.XPACK_ENABLED
         for protocol, config in cls.settings().items():
             if not xpack_enabled and config.get('xpack', False):
                 continue
-            protocols.append({'label': protocol.label, 'value': protocol.value})
+            if keyword and keyword not in protocol.value.casefold() and keyword not in protocol.label.casefold():
+                continue
+            labels[protocol.value] = protocol.label
+            if limit is not None and len(labels) >= limit:
+                return [{'label': label, 'value': value} for value, label in labels.items()]
 
         from assets.models.platform import PlatformProtocol
-        custom_protocols = (
-            PlatformProtocol.objects
-            .filter(platform__category='custom')
-            .values_list('name', flat=True)
-            .distinct()
-        )
-        for protocol in custom_protocols:
-            if protocol not in protocols:
-                if not protocol:
-                    continue
-                label = protocol[0].upper() + protocol[1:]
-                protocols.append({'label': label, 'value': protocol})
-        return protocols
+        custom = PlatformProtocol.objects.filter(platform__category='custom')
+        if keyword:
+            custom = custom.filter(name__icontains=keyword)
+        if limit is not None:
+            custom = custom.exclude(name__in=[*labels, '']).order_by('name')
+        custom_protocols = custom.values_list('name', flat=True).distinct()
+        if limit is not None:
+            custom_protocols = custom_protocols[:limit - len(labels)]
+        for name in custom_protocols:
+            if name and name not in labels:
+                labels[name] = name[0].upper() + name[1:]
+        return [{'label': label, 'value': value} for value, label in labels.items()]
 
     @classmethod
     @cached_method(ttl=600)

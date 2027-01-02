@@ -5,17 +5,16 @@ from functools import cached_property
 from typing import Any
 
 from django.contrib.contenttypes.models import ContentType
-from django.db import connections
 from django.db.models import (
-    Case, Count, Exists, F, FilteredRelation, Max, Min, OuterRef, Q, QuerySet, UUIDField, Value, When,
+    Case, Count, Exists, F, FilteredRelation, Max, Min, OuterRef, Q, QuerySet, When,
 )
-from django.db.models.functions import Cast, Replace
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from rest_framework.filters import BaseFilterBackend
 from rest_framework.generics import GenericAPIView
 from rest_framework.request import Request
 
+from labels.bindings import resource_id
 from labels.mixins import LabeledMixin
 from labels.models import Label, LabeledResource
 from orgs.utils import current_org
@@ -65,18 +64,10 @@ def _label_content_type(rows: QuerySet) -> ContentType:
     return ContentType.objects.get_for_model(label_model)
 
 
-def _resource_id(rows: QuerySet, field: str) -> Cast | Replace:
-    # Use the same UUID identity for list membership and distinct counts.
-    # Convert bindings, keeping the resource's indexed primary key intact.
-    if connections[rows.db].features.has_native_uuid_field:
-        return Cast(field, UUIDField())
-    return Replace(field, Value('-'), Value(''))
-
-
 def _label_links(rows: QuerySet) -> QuerySet[LabeledResource]:
     return LabeledResource.objects.filter(
         res_type=_label_content_type(rows), label__org_id=F('org_id'),
-    ).annotate(_resource=_resource_id(rows, 'res_id'))
+    ).annotate(_resource=resource_id(rows))
 
 
 def _untagged_rows(rows: QuerySet) -> QuerySet:
@@ -165,7 +156,7 @@ class LabelListTree:
                 )
             )
             self.amount = Count(
-                _resource_id(queryset, 'bindings__res_id'), distinct=True,
+                resource_id(queryset, 'bindings__res_id'), distinct=True,
                 filter=Q(bindings__pk__in=self.links.order_by().values('pk')),
             )
         else:

@@ -14,7 +14,7 @@ __all__ = ['UserUserGroupRelationViewSet']
 class UserUserGroupRelationViewSet(JMSBulkRelationModelViewSet):
     perm_model = UserGroup
     filterset_fields = ('user', 'usergroup')
-    search_fields = filterset_fields
+    search_fields = ('user__name', 'user__username', 'usergroup__name')
     serializer_class = serializers.User2GroupRelationSerializer
     m2m_field = User.groups.field
     rbac_perms = {

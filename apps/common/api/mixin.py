@@ -101,6 +101,9 @@ class QuerySetMixin:
     get_serializer_class: Callable
     get_queryset: Callable
     slug_field = 'name'
+    # Views that already load all relations on the filtered queryset can
+    # keep the original page, including its annotations and ordering.
+    reload_page = True
 
     def get_object(self):
         pk = self.kwargs.get(self.lookup_url_kwarg or self.lookup_field)
@@ -199,7 +202,7 @@ class QuerySetMixin:
     def paginate_queryset(self, queryset: Any) -> list[Any] | None:
         page = super().paginate_queryset(queryset)
         model = getattr(queryset, 'model', None)
-        if not model or hasattr(queryset, 'custom'):
+        if not self.reload_page or not model or hasattr(queryset, 'custom'):
             return page
 
         serializer_class = self.get_serializer_class()
@@ -328,6 +331,15 @@ class CommonApiMixin(
     SerializerMixin, QuerySetMixin, ExtraFilterFieldsMixin,
     OrderingFielderFieldsMixin, RenderToJsonMixin, PaginatedResponseMixin
 ):
+    def setup_eager_loading(self, queryset: models.QuerySet, is_paginated: bool = False) -> models.QuerySet | list:
+        # An option projection needs the list's filters, but no serializer relations or counts.
+        if getattr(self, 'project_options', False):
+            return queryset
+        # A directly paged list has no second query on which to load relations.
+        if not self.reload_page and self.action == 'list' and 'limit' in self.request.query_params:
+            is_paginated = True
+        return super().setup_eager_loading(queryset, is_paginated=is_paginated)
+
     def is_swagger_request(self):
         return getattr(self, 'swagger_fake_view', False) or \
             getattr(self, 'raw_action', '') == 'metadata'

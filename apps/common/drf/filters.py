@@ -4,9 +4,12 @@ from rest_framework.filters import SearchFilter as SearchFilterBase
 import base64
 import json
 import logging
+import re
 from functools import reduce
 from operator import and_, or_
 from collections import defaultdict
+from collections.abc import Callable, Iterable, Mapping
+from typing import TYPE_CHECKING, Literal
 from django.utils import timezone
 
 from django.core.cache import cache
@@ -16,15 +19,27 @@ from django.core.exceptions import (
 )
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Upper
+from django.db.models.lookups import In
+from django.http import QueryDict
 from django.utils.translation import gettext, gettext_lazy as _
 from django_filters import rest_framework as drf_filters
 from rest_framework import filters
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.fields import DateTimeField
 from rest_framework.serializers import ValidationError
 from rest_framework.filters import OrderingFilter
 
 from common import const
 from common.db.fields import CaseSensitiveCharField, RelatedManager
+from common.utils.ip import is_ip_address
+
+if TYPE_CHECKING:
+    from django.contrib.contenttypes.fields import GenericForeignKey
+    from django.utils.functional import _StrOrPromise
+    from rest_framework.generics import GenericAPIView
+    from rest_framework.request import Request
+    from rest_framework.views import APIView
 
 logger = logging.getLogger("jumpserver.common")
 
@@ -35,6 +50,7 @@ __all__ = [
     "IDInFilterBackend",
     "CustomFilterBackend",
     "BaseFilterSet",
+    "ResourceFilter",
     "IDNotFilterBackend",
     "LabelFilterBackend",
     "RewriteOrderingFilter",
@@ -70,13 +86,279 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
     dynamic_value_lookups = {"exact", "in"}
     negated_text_lookups = {"icontains", "startswith"}
     negated_value_lookups = {"exact", "in"}
+    or_param = "filter_or"
+    max_or_terms = 32
+    max_repeated_filters = 32
 
-    def filter_queryset(self, request, queryset, view):
+    def filter_queryset(
+        self, request: "Request", queryset: models.QuerySet, view: "APIView",
+    ) -> models.QuerySet:
+        if "global_search" in request.query_params:
+            queryset = self.filter_global_search(request, queryset, view)
+        self.validate_ip_filters(queryset, view, request.query_params.lists())
         queryset = super().filter_queryset(request, queryset, view)
         queryset = self.filter_primary_key(request, queryset)
+        if request.method == "GET":
+            queryset = self.filter_repeated_fields(request, queryset, view)
         queryset = self.filter_dynamic_text_lookups(request, queryset, view)
         queryset = self.filter_dynamic_value_lookups(request, queryset, view)
-        return self.filter_dynamic_negated_lookups(request, queryset, view)
+        queryset = self.filter_dynamic_negated_lookups(request, queryset, view)
+        if self.or_param in request.query_params:
+            queryset = self.filter_or_groups(request, queryset, view)
+        return queryset
+
+    def validate_ip_filters(
+        self, queryset: models.QuerySet, view: "APIView", params: Iterable[tuple[str, list[str]]],
+    ) -> None:
+        """Validate complete addresses only. Text lookups may use fragments."""
+        model = getattr(queryset, 'model', None)
+        if model is None:
+            return
+        allowed = self.get_allowed_filterset_fields(view)
+        for param, values in params:
+            key = param.removesuffix('!')
+            name, lookup = (key, 'exact') if key in allowed else self.split_lookup_param(key)
+            if name not in allowed or lookup not in self.dynamic_value_lookups:
+                continue
+            path = self.get_filterset_model_field(view, name)
+            field = self.resolve_model_field(model, path, queryset)
+            if not isinstance(field, models.GenericIPAddressField):
+                continue
+            # Skip an absent filter, but never silently drop a bad member of an IN list.
+            for raw in filter(None, values):
+                addresses = raw.split(',') if lookup == 'in' else [raw]
+                self.validate_ip_addresses(name, field, addresses)
+
+    @staticmethod
+    def validate_ip_addresses(name: str, field: models.GenericIPAddressField, values: list[str]) -> None:
+        for address in values:
+            address = address.strip()
+            if not address:
+                raise ValidationError({name: _('Invalid value.')})
+            family = 'ipv6' if ':' in address else 'ipv4'
+            if not is_ip_address(address) or field.protocol.lower() not in ('both', family):
+                raise ValidationError({name: _('IP address invalid: `{}`').format(address)})
+
+    def filter_global_search(
+        self, request: "Request", queryset: models.QuerySet, view: "APIView",
+    ) -> models.QuerySet:
+        """Keep the linked search separate from the list's own keyword grammar."""
+        from jumpserver.search import SEARCH_RESOURCES
+        from perms.api.user_permission.assets import (
+            UserAllPermedAssetsApi, UserDirectPermedAssetsApi, UserFavoriteAssetsApi, UserPermedNodeAssetsApi,
+        )
+        from users.models import User
+
+        invalid = ValidationError({"global_search": _("Invalid value.")})
+        values = request.query_params.getlist("global_search")
+        if request.method != "GET" or len(values) != 1:
+            raise invalid
+        model = getattr(queryset, "model", None)
+        definition = next((item for item in SEARCH_RESOURCES if item.model is model), None)
+        # The workbench changes list endpoints when switching branches or favorites.
+        # Only the main list also serves the filtered sidebar's tree_view.
+        workbench = (
+            type(view) in (
+                UserAllPermedAssetsApi, UserDirectPermedAssetsApi, UserFavoriteAssetsApi, UserPermedNodeAssetsApi,
+            )
+            and getattr(view, "kwargs", {}).get("user") in ("self", "my")
+            and ("tree_view" not in request.query_params or type(view) is UserAllPermedAssetsApi)
+        )
+        if not definition:
+            raise invalid
+        if not workbench and (getattr(view, "action", None) != "list" or not definition.is_list_view(view)):
+            raise invalid
+        if not isinstance(request.user, User):
+            raise PermissionDenied
+        resource = definition.for_user(request.user, target="workbench" if workbench else "management")
+        if resource is None:
+            raise PermissionDenied
+        try:
+            payload = json.loads(values[0])
+            if not isinstance(payload, dict) or payload.keys() - {"model", "q", "filters"}:
+                raise invalid
+            if payload.get("model") != resource.model.__name__:
+                raise invalid
+            keyword = payload.get("q", "")
+            filters = payload.get("filters", [])
+            if not isinstance(keyword, str) or not isinstance(filters, list):
+                raise invalid
+            if not (keyword.strip() or filters) or len(filters) > resource.filter_limit:
+                raise invalid
+            for text in (keyword, *filters):
+                if not isinstance(text, str) or "\x00" in text:
+                    raise invalid
+                # Escaped lone surrogates are valid JSON but invalid database parameters.
+                text.encode()
+            return resource.filter_queryset(queryset, keyword.strip(), filters)
+        except (ValueError, RecursionError):
+            raise invalid from None
+
+    def filter_repeated_fields(
+        self, request: "Request", queryset: models.QuerySet, view: "APIView",
+    ) -> models.QuerySet:
+        """Apply earlier occurrences of scalar filters consumed by django-filter.
+
+        A scalar form widget reads only the last value. A previous AND group
+        may have supplied the same field, with its own value and lookup.
+        Multi-select widgets and dynamic lookups already process their lists.
+        """
+        repeated = {
+            name: values[:-1] for name, values in request.query_params.lists()
+            if len(values) > 1
+        }
+        if not repeated:
+            return queryset
+        filterset_class = self.get_filterset_class(view, queryset)
+        fields = filterset_class.base_filters if filterset_class else {}
+        remaining = self.max_repeated_filters
+        for name, values in repeated.items():
+            field = fields.get(name)
+            if name != 'id' and (
+                field is None or getattr(field.field.widget, 'allow_multiple_selected', False)
+            ):
+                continue
+            for value in values:
+                if not value:
+                    continue
+                remaining -= 1
+                if remaining < 0:
+                    raise ValidationError({name: _('Invalid value.')})
+                try:
+                    queryset = self.filter_term(request, queryset, view, name, name, value)
+                except (DjangoValidationError, ValueError, OverflowError):
+                    raise ValidationError({name: _('Invalid value.')}) from None
+        return queryset
+
+    def filter_or_groups(
+        self, request: "Request", queryset: models.QuerySet, view: "APIView",
+    ) -> models.QuerySet:
+        """AND the ordinary filters with groups such as [[{"name":"1"},{"username":"2"}]]."""
+        from common.drf.metadata import SimpleMetadataWithFilters
+
+        invalid = ValidationError({self.or_param: _("Invalid value.")})
+        values = request.query_params.getlist(self.or_param)
+        if len(values) != 1:
+            raise invalid
+        try:
+            groups = json.loads(values[0])
+        except (TypeError, ValueError, RecursionError):
+            raise invalid from None
+        if not isinstance(groups, list) or not 1 <= len(groups) <= self.max_or_terms // 2:
+            raise invalid
+        fields = SimpleMetadataWithFilters.get_filters_metadata(view, {})
+        remaining = self.max_or_terms
+        conditions = []
+        for group in groups:
+            if not isinstance(group, list) or not 2 <= len(group) <= remaining:
+                raise invalid
+            alternatives = []
+            for term in group:
+                if not isinstance(term, dict) or len(term) != 1:
+                    raise invalid
+                param, value = next(iter(term.items()))
+                if not isinstance(value, str) or not value.strip() or "\x00" in value:
+                    raise invalid
+                # A JSON escape can represent an unpaired surrogate, which
+                # must not reach a database adapter as invalid UTF-8.
+                try:
+                    value.encode()
+                except UnicodeEncodeError:
+                    raise invalid from None
+                if param == "search":
+                    search = SearchFilter()
+                    search_fields = search.get_search_fields(view, request)
+                    if not search_fields or not SimpleMetadataWithFilters.supports_or(view, keyword=True):
+                        raise invalid
+                    batches = search.split_default_search_batches(value)
+                    remaining -= sum(len(batch) for batch in batches)
+                    if not batches or remaining < 0:
+                        raise invalid
+                    # Scope every keyword to the same queryset as field filters.
+                    # The PK subquery already handles duplicates from related fields.
+                    branch = search.filter_search_batches(queryset, view, search_fields, batches)
+                    alternatives.append(Q(pk__in=branch.values("pk")))
+                    continue
+                name, lookup = (param, "exact") if param in fields else self.split_lookup_param(param)
+                field = fields.get(name)
+                if not field or not field.get("allow_or"):
+                    raise invalid
+                operators = field["operators"]
+                if not isinstance(operators, list) or not operators:
+                    raise invalid
+                if param == field.get("exact_param"):
+                    # Run the explicitly declared filter, just as a normal GET does.
+                    name = param
+                if param != name and (field.get("custom") or lookup not in operators):
+                    raise invalid
+                if param == name and not field.get("custom") and "exact" not in operators:
+                    # A declared parameter such as name__startswith is a
+                    # complete FilterSet key with its own allowed operator.
+                    lookup = self.split_lookup_param(param)[1]
+                    if lookup not in operators:
+                        raise invalid
+                csv_method = field.get("custom") and (
+                    field.get("conjoined") or "in" in operators or "icontains_any" in operators
+                )
+                if lookup in self.dynamic_multi_text_lookups or lookup == "in" or csv_method:
+                    remaining -= value.count(",")
+                remaining -= 1
+                if remaining < 0:
+                    raise invalid
+                self.validate_ip_filters(queryset, view, [(param, [value])])
+                try:
+                    branch = self.filter_term(request, queryset, view, param, name, value)
+                except (DjangoValidationError, ValueError, OverflowError):
+                    # A CharFilter may target a typed relation (e.g. a group UUID).
+                    raise invalid from None
+                if branch is queryset:
+                    # An ignored lookup must never turn an OR into a match-all.
+                    raise invalid
+                alternatives.append(Q(pk__in=branch.values("pk")))
+            conditions.append(reduce(or_, alternatives))
+        # Every branch starts with the scoped queryset. Keep the outer queryset
+        # too, so joins and related filters cannot broaden access or duplicate rows.
+        return queryset.filter(*conditions)
+
+    def filter_term(
+        self, request: "Request", queryset: models.QuerySet, view: "APIView",
+        param: str, name: str, value: str,
+    ) -> models.QuerySet:
+        if param != name:
+            params = QueryDict(mutable=True)
+            params[param] = value
+            branch = self.filter_dynamic_text_lookups(request, queryset, view, params=params)
+            return self.filter_dynamic_value_lookups(request, branch, view, params=params)
+        if name == "id":
+            pk = queryset.model._meta.pk
+            return queryset.filter(pk=_validate_filter_values(pk, [value], param)[0])
+
+        # Use the declared FilterSet for plain fields, including method filters,
+        # booleans and case-insensitive equality. Preserve any required context
+        # from the outer query without applying its filters a second time.
+        filterset_class = self.get_filterset_class(view, queryset)
+        if not filterset_class or name not in filterset_class.base_filters:
+            raise ValidationError({self.or_param: _("Invalid value.")})
+        # Permission filters resolve some fields together in FilterSet.qs.
+        # Carry their scope, but do not reapply unrelated filters.
+        deferred = filterset_class.base_filters[name].method == 'do_nothing'
+        if deferred:
+            data = QueryDict(mutable=True)
+            meta = getattr(filterset_class, 'Meta', None)
+            for key, scope in getattr(meta, 'filter_scopes', {}).items():
+                if name in scope['depends_on']:
+                    for alias in (key, *scope.get('aliases', ())):
+                        if alias in request.query_params:
+                            data[alias] = request.query_params[alias]
+        else:
+            data = request.query_params.copy()
+        data[name] = value
+        filterset = filterset_class(data=data, queryset=queryset, request=request)
+        if not filterset.is_valid():
+            raise ValidationError(filterset.errors)
+        if deferred:
+            return filterset.qs
+        return filterset.filters[name].filter(queryset, filterset.form.cleaned_data[name])
 
     @staticmethod
     def filter_primary_key(request, queryset):
@@ -89,14 +371,17 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
             return queryset.none()
         return queryset.filter(pk=value)
 
-    def filter_dynamic_text_lookups(self, request, queryset, view):
+    def filter_dynamic_text_lookups(
+        self, request: "Request", queryset: models.QuerySet, view: "APIView",
+        *, params: QueryDict | None = None,
+    ) -> models.QuerySet:
         """Handle explicit text lookups like ``name__icontains=foo`` from filterset fields."""
         model = getattr(queryset, "model", None)
         if model is None:
             return queryset
 
         filterset_class = self.get_filterset_class(view, queryset)
-        for param, values in request.query_params.lists():
+        for param, values in (params if params is not None else request.query_params).lists():
             if "__" not in param:
                 continue
             if filterset_class and param in filterset_class.base_filters:
@@ -147,18 +432,24 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
                 queryset = queryset.distinct()
         return queryset
 
-    def is_text_lookup_field(self, model, field_path, queryset=None):
+    def is_text_lookup_field(
+        self, model: type[models.Model], field_path: str, queryset: models.QuerySet | None = None,
+    ) -> bool:
         field = self.resolve_model_field(model, field_path, queryset)
-        return isinstance(field, (models.CharField, models.TextField))
+        return isinstance(field, (models.CharField, models.TextField, models.GenericIPAddressField))
 
-    def filter_dynamic_value_lookups(self, request, queryset, view):
+    def filter_dynamic_value_lookups(
+        self, request: "Request", queryset: models.QuerySet, view: "APIView",
+        *, params: QueryDict | None = None,
+    ) -> models.QuerySet:
         """Handle explicit value lookups like ``name__exact=x`` and ``id__in=1,2``."""
         model = getattr(queryset, "model", None)
         if model is None:
             return queryset
 
-        for param, values in request.query_params.lists():
-            if "__" not in param:
+        declared = getattr(getattr(view, "filterset_class", None), "base_filters", {})
+        for param, values in (params if params is not None else request.query_params).lists():
+            if "__" not in param or param in declared:
                 continue
 
             field_name, lookup = param.rsplit("__", 1)
@@ -181,7 +472,7 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
                     if value == "":
                         continue
                     queryset = self.apply_dynamic_value_lookup(
-                        queryset, view, field_name, param,
+                        queryset, view, field_name, param, negate=False,
                         **{model_field_name: value}
                     )
                 if "__" in model_field_name:
@@ -201,27 +492,33 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
         return queryset
 
     def apply_dynamic_value_lookup(
-        self, queryset, view, field_name, param, negate=False, **kwargs
-    ):
+        self, queryset: models.QuerySet, view: "APIView", field_name: str, param: str,
+        negate: bool = False, **kwargs: str | list[str],
+    ) -> models.QuerySet:
         model_field_name = self.get_filterset_model_field(view, field_name)
         field = self.resolve_model_field(queryset.model, model_field_name, queryset)
-        for lookup, value in kwargs.items():
-            is_collection = lookup.endswith('__in')
-            values = value if is_collection else [value]
-            values = _validate_filter_values(field, values, param)
-            kwargs[lookup] = values if is_collection else values[0]
         filterset_class = getattr(view, "filterset_class", None)
         filter_field = (
-            filterset_class.get_filters().get(field_name)
+            filterset_class.base_filters.get(field_name)
             if filterset_class
             else None
         )
-        should_exclude = bool(
-            getattr(filter_field, "exclude", False)
-        ) ^ negate
-        if should_exclude:
-            return queryset.exclude(**kwargs)
-        return queryset.filter(**kwargs)
+        excluded = bool(getattr(filter_field, "exclude", False))
+        # Keep the declared comparison for both positive and negative filters.
+        # Otherwise an exact match can stop matching as soon as a second
+        # alternative is added and the editor changes the lookup to __in.
+        ignore_case = getattr(filter_field, "lookup_expr", None) == "iexact"
+        conditions = Q()
+        for lookup, value in kwargs.items():
+            multiple = lookup.endswith('__in')
+            values = _validate_filter_values(field, value if multiple else [value], param)
+            if ignore_case and multiple:
+                conditions &= Q(In(Upper(model_field_name), [Upper(models.Value(v)) for v in values]))
+            elif ignore_case:
+                conditions &= Q(**{f"{model_field_name}__iexact": values[0]})
+            else:
+                conditions &= Q(**{lookup: values if multiple else values[0]})
+        return queryset.exclude(conditions) if excluded ^ negate else queryset.filter(conditions)
 
     def is_value_lookup_field(self, model, field_path, queryset=None):
         field = self.resolve_model_field(model, field_path, queryset)
@@ -317,7 +614,10 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
             )
         return cleaned_values
 
-    def resolve_model_field(self, model, field_path, queryset=None):
+    def resolve_model_field(
+        self, model: type[models.Model], field_path: str,
+        queryset: models.QuerySet | None = None,
+    ) -> "models.Field | models.ForeignObjectRel | GenericForeignKey | None":
         filtered_relations = getattr(
             getattr(queryset, 'query', None), '_filtered_relations', {}
         )
@@ -339,15 +639,19 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
                 return None
 
             if index == len(field_names) - 1:
+                # Django resolves both "platform" and "platform_id" to the
+                # relation. Only its explicit ID attribute is a scalar lookup.
+                if isinstance(field, models.ForeignKey) and field_name == field.attname:
+                    return field.target_field
                 return field
 
-            if not getattr(field, "is_relation", False) or not field.related_model:
+            if not field.is_relation or not isinstance(field.related_model, type):
                 return None
             current_model = field.related_model
 
         return field
 
-    def get_allowed_filterset_fields(self, view):
+    def get_allowed_filterset_fields(self, view: "APIView") -> set[str]:
         filterset_fields = getattr(view, "filterset_fields", None) or ()
         if isinstance(filterset_fields, dict):
             fields = filterset_fields.keys()
@@ -356,15 +660,11 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
 
         filterset_class = getattr(view, "filterset_class", None)
         if filterset_class:
-            fields = set(fields) | set(filterset_class.get_filters())
+            fields = set(fields) | set(filterset_class.base_filters)
 
         fields = set(fields) | {"id"}
 
-        return {
-            self.normalize_search_field(field)
-            for field in fields
-            if self.normalize_search_field(field)
-        }
+        return {name for field in fields if (name := self.normalize_search_field(field))}
 
     def is_allowed_filterset_field(self, view, query_key):
         field_name = self.get_lookup_field_name(query_key)
@@ -382,11 +682,11 @@ class LookupFilterBackend(drf_filters.DjangoFilterBackend):
         return lookup in operators
 
     @staticmethod
-    def get_filterset_model_field(view, field_name):
+    def get_filterset_model_field(view: "APIView", field_name: str) -> str:
         filterset_class = getattr(view, "filterset_class", None)
         if not filterset_class:
             return field_name
-        filter_field = filterset_class.get_filters().get(field_name)
+        filter_field = filterset_class.base_filters.get(field_name)
         if not filter_field:
             return field_name
         return filter_field.field_name or field_name
@@ -488,9 +788,17 @@ class SearchFilter(SearchFilterBase):
         return super().must_call_distinct(queryset, resolved_fields)
 
     @staticmethod
-    def split_default_search_batches(params):
-        batches = []
-        for raw_batch in params.replace('\x00', '').split(','):
+    def split_default_search_batches(params: str) -> list[list[list[str]]]:
+        batches: list[list[list[str]]] = []
+        # A quoted batch is a single literal phrase. Ordinary batches keep
+        # their existing comma (AND), pipe (OR) and whitespace semantics.
+        for match in re.finditer(r'"((?:[^"\\]|\\.)*)"(?=,|$)|[^,]+', params.replace('\x00', '')):
+            if match[1] is not None:
+                phrase = re.sub(r'\\(["\\])', r'\1', match[1])
+                if phrase.strip():
+                    batches.append([[phrase]])
+                continue
+            raw_batch = match[0]
             alternatives = []
             for raw_alternative in raw_batch.split('|'):
                 terms = [
@@ -502,65 +810,78 @@ class SearchFilter(SearchFilterBase):
                 batches.append(alternatives)
         return batches
 
-    def filter_queryset(self, request, queryset, view):
+    def filter_search_batches(
+        self, queryset: models.QuerySet, view: "APIView", search_fields: Iterable[str],
+        batches: list[list[list[str]]],
+    ) -> models.QuerySet:
+        # A view can provide a predicate for a structured field while keeping its
+        # public field name in search metadata and the usual AND/OR semantics.
+        field_queries: Mapping[str, Callable[[str], Q]] = getattr(view, 'search_field_queries', {})
+        lookups: list[str | Callable[[str], Q]] = [
+            field_queries.get(field) or self.construct_search(str(field), queryset)
+            for field in search_fields
+        ]
+
+        def term_query(term: str) -> Q:
+            query = Q()
+            for lookup in lookups:
+                query |= lookup(term) if callable(lookup) else Q(**{lookup: term})
+            return query
+
+        for alternatives in batches:
+            if alternatives:
+                queryset = queryset.filter(reduce(or_, (
+                    reduce(and_, map(term_query, terms)) for terms in alternatives
+                )))
+        return queryset
+
+    def filter_queryset(
+        self, request: "Request", queryset: models.QuerySet, view: "GenericAPIView",
+    ) -> models.QuerySet:
         search_fields = self.get_search_fields(view, request)
         search_condition_groups = self.get_search_condition_groups(request)
-
         if not search_fields or not search_condition_groups:
             return queryset
 
-        orm_lookups = [
-            self.construct_search(str(search_field), queryset)
-            for search_field in search_fields
-        ]
-
-        for (
-            raw_params, match_all, is_default_search
-        ) in search_condition_groups:
+        batches = []
+        for raw_params, match_all, is_default_search in search_condition_groups:
             if is_default_search:
-                search_batches = self.split_default_search_batches(raw_params)
-                for alternatives in search_batches:
-                    alternative_conditions = []
-                    for terms in alternatives:
-                        term_conditions = []
-                        for term in terms:
-                            queries = [
-                                Q(**{orm_lookup: term})
-                                for orm_lookup in orm_lookups
-                            ]
-                            term_conditions.append(reduce(or_, queries))
-                        alternative_conditions.append(
-                            reduce(and_, term_conditions)
-                        )
-                    queryset = queryset.filter(
-                        reduce(or_, alternative_conditions)
-                    )
+                batches.extend(self.split_default_search_batches(raw_params))
                 continue
-
             if match_all:
                 raw_params = raw_params.replace(',', ' ')
-            search_groups = self.split_search_groups(raw_params)
-            if not search_groups:
-                continue
-
-            group_conditions = []
-            for terms in search_groups:
-                term_conditions = []
-                for term in terms:
-                    queries = [
-                        Q(**{orm_lookup: term})
-                        for orm_lookup in orm_lookups
-                    ]
-                    term_conditions.append(reduce(or_, queries))
-                group_conditions.append(reduce(and_, term_conditions))
-
-            queryset = queryset.filter(reduce(or_, group_conditions))
+            groups = self.split_search_groups(raw_params)
+            if groups:
+                batches.append(groups)
+        queryset = self.filter_search_batches(queryset, view, search_fields, batches)
 
         if self.must_call_distinct(queryset, search_fields):
             queryset = queryset.filter(pk=models.OuterRef('pk'))
             queryset = view.get_queryset().filter(models.Exists(queryset))
 
         return queryset
+
+
+class ResourceFilter(drf_filters.CharFilter):
+    """A single method filter accepting several identifiers for one resource."""
+
+    def __init__(
+        self, *, method: str, label: "_StrOrPromise",
+        display_labels: Mapping[str, "_StrOrPromise"],
+        id_type: Literal['uuid', 'integer'] = 'uuid', exclude_by: str | None = None,
+    ) -> None:
+        super().__init__(method=method, label=label)
+        # Keep labels lazy until OPTIONS is rendered in the request language.
+        # The filter itself still receives the original, unsuffixed parameter.
+        self.display_options = [
+            {
+                'name': name, 'label': title,
+                'type': id_type if name == 'id' else 'string',
+                **({'operators': ['exact']} if name == 'id' else {}),
+                **({'allow_exclude': True} if name == exclude_by else {}),
+            }
+            for name, title in display_labels.items()
+        ]
 
 
 class BaseFilterSet(drf_filters.FilterSet):
@@ -886,7 +1207,9 @@ class LabelFilterBackend(filters.BaseFilterBackend):
 
         return grouped
 
-    def filter_queryset(self, request, queryset, view):
+    def filter_queryset(self, request: "Request", queryset: models.QuerySet, view: "APIView") -> models.QuerySet:
+        from labels.bindings import bound_condition
+
         labels_id = request.query_params.get("labels")
         if not labels_id:
             return queryset
@@ -910,19 +1233,12 @@ class LabelFilterBackend(filters.BaseFilterBackend):
         if not grouped or any(not label_ids for label_ids in grouped.values()):
             return queryset.none()
 
-        matched_ids = None
         for label_ids in grouped.values():
             resources = model.filter_resources_by_labels(
                 full_resources, label_ids, rel="any"
             )
-            res_ids = resources.values_list("res_id", flat=True)
-            if matched_ids is None:
-                matched_ids = set(res_ids)
-            else:
-                matched_ids &= set(res_ids)
-            if not matched_ids:
-                return queryset.none()
-        queryset = queryset.filter(id__in=matched_ids)
+            # Intersect groups in the database. One label may cover every row.
+            queryset = queryset.filter(bound_condition(queryset, resources))
         return queryset
 
 

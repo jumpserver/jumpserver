@@ -1,15 +1,21 @@
 # -*- coding: utf-8 -*-
 #
+from collections import defaultdict
+from collections.abc import Iterable
+from itertools import batched
+from uuid import UUID
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
-from django.db.models import Q
+from django.db.models import OuterRef, Q, QuerySet, Subquery
+from django.db.models.functions import Coalesce
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from rest_framework.fields import empty
 
 from accounts.const import Source
 from accounts.models import AccountTemplate, Account
-from assets.models import Asset, Node
+from assets.models import Asset, DirectoryService, Node
 from common.serializers import ResourceLabelsMixin
 from common.serializers.fields import BitChoicesField, ObjectRelatedField
 from orgs.mixins.serializers import BulkOrgResourceModelSerializer
@@ -18,6 +24,8 @@ from perms.utils.expire_soon_notice import sync_expire_soon_notice
 from users.models import User, UserGroup
 
 __all__ = ["AssetPermissionSerializer", "ActionChoicesField", "AssetPermissionListSerializer"]
+
+ACCOUNT_BATCH_SIZE = 500
 
 
 class ActionChoicesField(BitChoicesField):
@@ -117,51 +125,80 @@ class AssetPermissionSerializer(ResourceLabelsMixin, BulkOrgResourceModelSeriali
         actions.default = ActionChoices.all()
 
     @staticmethod
-    def get_all_assets(nodes, assets):
-        node_asset_ids = Node.get_nodes_all_assets(*nodes).values_list('id', flat=True)
-        direct_asset_ids = [asset.id for asset in assets]
-        asset_ids = set(direct_asset_ids + list(node_asset_ids))
-        return Asset.objects.filter(id__in=asset_ids)
+    def get_all_assets(nodes: Iterable[Node], assets: Iterable[Asset]) -> QuerySet[Asset]:
+        node_assets = Node.get_nodes_all_assets(*nodes, distinct=False).values('pk')
+        return Asset.objects.filter(Q(pk__in=[asset.pk for asset in assets]) | Q(pk__in=node_assets))
 
-    def create_accounts(self, assets):
+    @staticmethod
+    def _su_from_ids(
+            assets: tuple[Asset, ...], templates: list[AccountTemplate],
+    ) -> dict[tuple[UUID, AccountTemplate], UUID]:
+        sources = {template.su_from for template in templates if template.su_from}
+        if not sources:
+            return {}
+
+        enabled = Asset.objects.filter(pk__in=[asset.pk for asset in assets], platform__su_enabled=True)
+        directories = DirectoryService.objects.filter(assets=OuterRef(OuterRef('pk'))).values('pk')
+        result = {}
+        for source in sources:
+            # Match Asset.find_account in the database (including its collation):
+            # the asset's own account wins, then the first directory account by PK.
+            accounts = Account.objects.filter(username=source.username).order_by('pk')
+            if source.secret_type:
+                accounts = accounts.filter(secret_type=source.secret_type)
+            local = accounts.filter(asset_id=OuterRef('pk')).values('pk')[:1]
+            directory = accounts.filter(asset_id__in=directories).values('pk')[:1]
+            matches = enabled.annotate(matched=Coalesce(Subquery(local), Subquery(directory)))
+            for asset_id, account_id in matches.values_list('pk', 'matched'):
+                if account_id is not None:
+                    result[asset_id, source] = account_id
+        return result
+
+    def create_accounts(self, assets: Iterable[Asset]) -> None:
+        templates = list(self.template_accounts)
+        if not templates:
+            return
         account_objs = []
         account_attribute = [
             'name', 'username', 'secret_type', 'secret',
             'privileged', 'is_active', 'org_id'
         ]
-        for asset in assets:
-            asset_exist_account_names = set(asset.accounts.values_list('name', flat=True))
-
-            asset_exist_accounts = asset.accounts.values('username', 'secret_type')
-            username_secret_type_set = {(acc['username'], acc['secret_type']) for acc in asset_exist_accounts}
-            for template in self.template_accounts:
-                condition = (template.username, template.secret_type)
-                if condition in username_secret_type_set or template.name in asset_exist_account_names:
-                    continue
-
-                account_data = {key: getattr(template, key) for key in account_attribute}
-                account_data['su_from'] = template.get_su_from_account(asset)
-                account_data['source'] = Source.TEMPLATE
-                account_data['source_id'] = str(template.id)
-                account_objs.append(Account(asset=asset, **account_data))
+        for batch in batched(assets, ACCOUNT_BATCH_SIZE):
+            names = defaultdict(set)
+            credentials = defaultdict(set)
+            existing = Account.objects.filter(asset_id__in=[asset.pk for asset in batch])
+            for asset_id, name, username, kind in existing.values_list('asset_id', 'name', 'username', 'secret_type'):
+                names[asset_id].add(name)
+                credentials[asset_id].add((username, kind))
+            su_from = self._su_from_ids(batch, templates)
+            for asset in batch:
+                for template in templates:
+                    pair = (template.username, template.secret_type)
+                    if pair in credentials[asset.pk] or template.name in names[asset.pk]:
+                        continue
+                    account_data = {key: getattr(template, key) for key in account_attribute}
+                    account_objs.append(Account(
+                        asset=asset, su_from_id=su_from.get((asset.pk, template.su_from)) if template.su_from else None,
+                        source=Source.TEMPLATE, source_id=str(template.id), **account_data,
+                    ))
 
         if account_objs:
             try:
-                Account.objects.bulk_create(account_objs)
-            except IntegrityError as e:
+                Account.objects.bulk_create(account_objs, batch_size=ACCOUNT_BATCH_SIZE)
+            except IntegrityError:
                 raise serializers.ValidationError(
                     _('Please ensure that the selected account templates use the same username.'))
 
-    def create_account_through_template(self, nodes, assets):
+    def create_account_through_template(self, nodes: Iterable[Node], assets: Iterable[Asset]) -> None:
         if not self.template_accounts:
             return
         if self.instance:
             assets = assets or self.instance.assets.all()
             nodes = nodes or self.instance.nodes.all()
-        assets = self.get_all_assets(nodes, assets)
-        self.create_accounts(assets)
+        queryset = self.get_all_assets(nodes, assets)
+        self.create_accounts(queryset.iterator(chunk_size=ACCOUNT_BATCH_SIZE))
 
-    def validate_accounts(self, usernames):
+    def validate_accounts(self, usernames: Iterable[str]) -> list[str]:
         template_ids = []
         account_usernames = []
         for index, username in enumerate(usernames):
@@ -173,8 +210,12 @@ class AssetPermissionSerializer(ResourceLabelsMixin, BulkOrgResourceModelSeriali
                 template_ids.append(template_id)
             else:
                 account_usernames.append(username)
-        self.template_accounts = AccountTemplate.objects.filter(id__in=template_ids)
-        template_usernames = list(self.template_accounts.values_list('username', flat=True))
+        # Only the source account's identity is needed to resolve su_from.
+        self.template_accounts = (
+            AccountTemplate.objects.filter(id__in=template_ids)
+            .select_related('su_from').defer('su_from___secret', 'su_from__push_params', 'su_from__password_rules')
+        )
+        template_usernames = [template.username for template in self.template_accounts]
         return list(set(account_usernames + template_usernames))
 
     @classmethod

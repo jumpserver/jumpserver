@@ -214,7 +214,7 @@ curl -sSL https://github.com/jumpserver/jumpserver/releases/latest/download/quic
 
 ## Лицензия
 
-Copyright (c) 2014-2026 FIT2CLOUD. Все права защищены.
+Copyright (c) 2014-2027 FIT2CLOUD. Все права защищены.
 
 Проект распространяется на условиях GNU General Public License версии 3 (GPLv3, далее «Лицензия»). Использовать этот файл можно только в соответствии с Лицензией. Её текст доступен по адресу
 

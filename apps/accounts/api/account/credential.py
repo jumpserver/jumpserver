@@ -21,6 +21,7 @@ from authentication.backends.drf import (
 from common.api import JMSGenericViewSet
 from common.exceptions import JMSException
 from common.permissions import IsValidLicense
+from common.utils import parse_uuid
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, Max, Q
@@ -398,6 +399,7 @@ class CredentialClientInstanceViewSet(
     mixins.UpdateModelMixin, mixins.DestroyModelMixin, OrgGenericViewSet,
 ):
     model = CredentialClientInstance
+    perm_model = CredentialClientInstance
     serializer_class = serializers.CredentialClientInstanceSerializer
     filterset_fields = ('application', 'type', 'is_active', 'remote_addr')
     search_fields = ('instance_id', 'application__name', 'remote_addr')
@@ -408,7 +410,10 @@ class CredentialClientInstanceViewSet(
         )
         credential = self.request.query_params.get('credential')
         if credential:
-            queryset = queryset.filter(application__credential_bindings__credential_id=credential).distinct()
+            credential_id = parse_uuid(credential)
+            if credential_id is None:
+                raise ValidationError({'credential': _('Invalid credential ID.')})
+            queryset = queryset.filter(application__credential_bindings__credential_id=credential_id).distinct()
         return queryset
 
     def perform_destroy(self, instance):

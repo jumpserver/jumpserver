@@ -15,6 +15,7 @@ from orgs.utils import get_current_org_id
 from settings.models import Setting
 from users.models import Preference
 from .backends import get_operate_log_storage
+from .const import ActorTypeChoices
 from .redaction import mask_sensitive_value
 
 logger = get_logger(__name__)
@@ -164,17 +165,34 @@ class OperatorLogHandler(metaclass=Singleton):
 
         return current_id or Organization.DEFAULT_ID
 
+    @staticmethod
+    def format_operator_name(user) -> str:
+        # OperateLog.user is CharField(128). Components register with name == username,
+        # so using username avoids overflowing 128 chars on 64-char component names.
+        if getattr(user, 'is_service_account', False) is True:
+            username = getattr(user, 'username', None)
+            if isinstance(username, str) and username:
+                return username[:128]
+        return str(user)[:128]
+
     def create_or_update_operate_log(
             self, action, resource_type, resource=None, resource_display=None,
             force=False, log_id=None, before=None, after=None,
             object_name=None, user=None, org_id=None, remote_addr=None,
-            resource_id=None,
+            resource_id=None, actor_type=None,
     ):
         request = current_request if current_request else None
         if user is None:
             user = request.user if request else None
         if not user or not user.is_authenticated:
             return
+
+        if actor_type is None:
+            actor_type = (
+                ActorTypeChoices.service_account
+                if getattr(user, 'is_service_account', False) is True
+                else ActorTypeChoices.user
+            )
 
         if remote_addr is None:
             remote_addr = get_request_ip(request) if request else ''
@@ -190,7 +208,9 @@ class OperatorLogHandler(metaclass=Singleton):
         if org_id is None:
             org_id = self.get_org_id(user, object_name)
         data = {
-            'id': log_id, "user": str(user), 'action': action,
+            'id': log_id, "user": self.format_operator_name(user),
+            'actor_type': actor_type,
+            'action': action,
             'resource_type': str(resource_type), 'org_id': org_id,
             'resource_id': resource_id, 'resource': resource_display,
             'remote_addr': remote_addr, 'before': before, 'after': after,

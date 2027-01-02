@@ -2,6 +2,7 @@ import abc
 import codecs
 import json
 import re
+from typing import IO, Any
 
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
@@ -9,7 +10,7 @@ from rest_framework import status
 from rest_framework.exceptions import ParseError, APIException
 from rest_framework.parsers import BaseParser
 
-from common.serializers.fields import ObjectRelatedField, LabeledChoiceField
+from common.serializers.fields import ObjectRelatedField, LabeledChoiceField, PhoneField
 from common.utils import get_logger
 
 logger = get_logger(__file__)
@@ -25,7 +26,7 @@ class BaseFileParser(BaseParser):
     FILE_CONTENT_MAX_LENGTH = 1024 * 1024 * 10
 
     serializer_cls = None
-    serializer_fields = None
+    serializer_fields: Any = None
     obj_pattern = re.compile(r'^(.+)\(([a-z0-9-]+)\)$')
 
     def check_content_length(self, meta):
@@ -36,12 +37,12 @@ class BaseFileParser(BaseParser):
             raise FileContentOverflowedError(msg)
 
     @classmethod
-    def get_stream_data(cls, stream):
+    def get_stream_data(cls, stream: IO[bytes]) -> bytes:
         stream_data = stream.read(cls.FILE_CONTENT_MAX_LENGTH + 1)
         if len(stream_data) > cls.FILE_CONTENT_MAX_LENGTH:
             msg = FileContentOverflowedError.default_detail.format(cls.FILE_CONTENT_MAX_LENGTH)
             raise FileContentOverflowedError(msg)
-        stream_data = stream_data.strip(codecs.BOM_UTF8)
+        stream_data = stream_data.removeprefix(codecs.BOM_UTF8)
         return stream_data
 
     @abc.abstractmethod
@@ -82,27 +83,37 @@ class BaseFileParser(BaseParser):
         })
         return s.translate(trans_table)
 
+    @staticmethod
+    def _is_text_field(field: serializers.Field | None) -> bool:
+        # PhoneField is a CharField, but it is exported as a JSON object.
+        return isinstance(field, serializers.CharField) and not isinstance(field, PhoneField)
+
     @classmethod
-    def load_row(cls, row):
+    def load_row(cls, row: list[Any], fields: list[serializers.Field | None]) -> list[Any]:
         """
         构建json数据前的行处理
         """
         new_row = []
-        for col in row:
-            # 转换中文引号
-            col = cls._replace_chinese_quote(col)
+        for col, field in zip(row, fields):
             # 列表/字典转换
-            if isinstance(col, str) and (
+            if isinstance(col, str) and not cls._is_text_field(field) and (
                     (col.startswith('[') and col.endswith(']')) or
                     (col.startswith("{") and col.endswith("}"))
             ):
-                try:
-                    col = json.loads(col)
-                except json.JSONDecodeError as e:
-                    logger.error('Json load error: ', e)
-                    logger.error('col: ', col)
+                col = cls._load_json(col)
             new_row.append(col)
         return new_row
+
+    @classmethod
+    def _load_json(cls, col: str) -> Any:
+        # Valid JSON first, so apostrophes inside its strings survive.
+        for text in (col, cls._replace_chinese_quote(col)):
+            try:
+                return json.loads(text)
+            except json.JSONDecodeError as e:
+                error = e
+        logger.error('Json load error: %s', error)
+        return col
 
     def id_name_to_obj(self, v):
         if not v or not isinstance(v, str):
@@ -155,11 +166,12 @@ class BaseFileParser(BaseParser):
 
     def generate_data(self, fields_name, rows):
         data = []
+        fields = [self.serializer_fields.get(name) for name in fields_name]
         for row in rows:
             # 空行不处理
             if not any(row):
                 continue
-            row = self.load_row(row)
+            row = self.load_row(row, fields)
             row_data = dict(zip(fields_name, row))
             row_data = self.process_row_data(row_data)
             data.append(row_data)

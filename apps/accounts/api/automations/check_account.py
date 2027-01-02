@@ -36,6 +36,7 @@ from ...filters import (
     AccountRiskFilterSet, CheckAccountAutomationFilterSet,
     NodeFilterBackend,
 )
+from ...risk_batch import handle_risk_group, plan_risk_actions
 from ...risk_handlers import RiskHandler
 
 __all__ = [
@@ -116,6 +117,8 @@ class AccountRiskViewSet(AccountTreeListViewSet):
         "default": serializers.AccountRiskSerializer,
         "assets": serializers.AssetRiskSerializer,
         "handle": serializers.HandleRiskSerializer,
+        "batch_plan": serializers.BatchRiskPlanSerializer,
+        "batch_handle": serializers.BatchRiskHandleSerializer,
         "tree_metrics": serializers.AccountTreeMetricsQuerySerializer,
     }
     ordering_fields = ("asset", "risk", "status", "username", "date_created")
@@ -125,6 +128,8 @@ class AccountRiskViewSet(AccountTreeListViewSet):
         "sync_accounts": "assets.add_accountrisk",
         "assets": "accounts.view_accountrisk",
         "handle": "accounts.change_accountrisk",
+        "batch_plan": "accounts.view_accountrisk",
+        "batch_handle": ["accounts.view_accountrisk", "accounts.change_accountrisk"],
         "tree_metrics": "accounts.view_accountrisk",
     }
 
@@ -180,6 +185,25 @@ class AccountRiskViewSet(AccountTreeListViewSet):
             .annotate(**annotations)  # 使用上面定义的 annotations 进行计数
         )
         return self.get_paginated_response_from_queryset(queryset)
+
+    @extend_schema(responses={200: serializers.BatchRiskActionSerializer(many=True)})
+    @action(methods=["post"], detail=False, url_path="batch-plan", pagination_class=None)
+    def batch_plan(self, request: Request) -> Response:
+        serializer = serializers.BatchRiskPlanSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        ids = serializer.validated_data['ids']
+        plan = plan_risk_actions(request, ids)
+        results = [{'id': pk, 'actions': plan.get(pk, [])} for pk in ids]
+        return Response(serializers.BatchRiskActionSerializer(results, many=True).data)
+
+    @extend_schema(responses={200: serializers.AccountRiskSerializer(many=True)})
+    @action(methods=["post"], detail=False, url_path="batch-handle", pagination_class=None)
+    def batch_handle(self, request: Request) -> Response:
+        serializer = serializers.BatchRiskHandleSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        risks = handle_risk_group(request, data['ids'], data['action'])
+        return Response(serializers.AccountRiskSerializer(risks, many=True).data)
 
     @action(methods=["post"], detail=False, url_path="handle")
     def handle(self, request, *args, **kwargs):

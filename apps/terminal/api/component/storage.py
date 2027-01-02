@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from common.api.mixin import CommonApiMixin, ExtraFilterFieldsMixin
 from common.const.http import GET, POST
 from common.drf.filters import BaseFilterSet
+from common.drf.suggestions import SuggestionListMixin
 from terminal import const
 from terminal.filters import CommandStorageFilter
 from terminal.models import CommandStorage, ReplayStorage
@@ -25,7 +26,7 @@ __all__ = [
 ]
 
 
-class BaseStorageViewSetMixin(CommonApiMixin):
+class BaseStorageViewSetMixin(CommonApiMixin, SuggestionListMixin):
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()

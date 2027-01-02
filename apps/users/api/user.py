@@ -15,6 +15,7 @@ from authentication.schema import CONFIRMATION_REQUIRED_RESPONSE
 from common.api import CommonApiMixin, SuggestionMixin
 from common.permissions import IsValidUser
 from common.drf.filters import AttrRulesFilterBackend
+from common.drf.suggestions import SuggestionListMixin
 from common.utils import get_logger
 from notifications.webhooks import triggers
 from orgs.utils import current_org, tmp_to_root_org
@@ -40,7 +41,7 @@ __all__ = [
 ]
 
 
-class UserViewSet(CommonApiMixin, UserQuerysetMixin, SuggestionMixin, BulkModelViewSet):
+class UserViewSet(CommonApiMixin, UserQuerysetMixin, SuggestionMixin, SuggestionListMixin, BulkModelViewSet):
     filterset_class = UserFilter
     extra_filter_backends = [AttrRulesFilterBackend]
     search_fields = ('username', 'name')

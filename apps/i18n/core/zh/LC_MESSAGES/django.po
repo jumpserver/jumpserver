@@ -1200,12 +1200,27 @@ msgstr "请输入模板名称。"
 msgid "Success"
 msgstr "成功"
 
-#: accounts/const/automation.py:117 common/const/choices.py:64
-#: common/const/choices.py:132 ops/api/celery.py:228 ops/api/celery.py:229
+#: accounts/const/automation.py:117 common/const/choices.py:141
+#: ops/api/celery.py:234 ops/api/celery.py:235
 #: terminal/const.py:83 tickets/workflow/const.py:20
 #: tickets/workflow/const.py:38 xpack/plugins/cloud/const.py:57
 msgid "Pending"
 msgstr "待定的"
+
+#: common/const/choices.py:72
+msgctxt "Execution status"
+msgid "Pending"
+msgstr "已就绪"
+
+#: ops/api/celery.py:261
+msgctxt "Celery task state"
+msgid "Received"
+msgstr "已接收"
+
+#: ops/api/celery.py:263
+msgctxt "Celery task state"
+msgid "Started"
+msgstr "已启动"
 
 #: accounts/const/automation.py:118
 #: accounts/serializers/automations/change_secret.py:281
@@ -3187,7 +3202,15 @@ msgstr "改密并添加"
 msgid "Invalid risk type: %(type)s"
 msgstr "无效的风险类型：%(type)s"
 
-#: accounts/risk_handlers.py:129
+#: accounts/risk_handlers.py:60
+msgid "The last discovery did not find this account on the asset."
+msgstr "最近一次账号发现时，资产上已找不到该账号。"
+
+#: accounts/risk_handlers.py:147
+msgid "Check the Ansible executor address, SSH private key and known_hosts file."
+msgstr "请检查 Ansible 执行器地址、SSH 私钥和 known_hosts 文件是否已配置。"
+
+#: accounts/risk_handlers.py:140
 msgid "Execution failed: {}"
 msgstr "执行失败：{}"
 
@@ -5592,6 +5615,12 @@ msgid ""
 "expected"
 msgstr "SSH 主机密钥校验失败，请确认资产主机密钥是否发生了预期变更"
 
+#: assets/automations/base/manager.py:885
+msgid ""
+"TLS certificate verification failed. Check the CA certificate, server "
+"certificate chain, and hostname."
+msgstr "TLS 证书校验失败，请检查 CA 证书、服务端证书链和主机名"
+
 #: assets/automations/base/manager.py:815
 msgid "Connection timed out; check the network, port, or gateway"
 msgstr "连接超时，请检查网络、端口或网关"
@@ -5875,7 +5904,7 @@ msgstr "未知"
 
 #: assets/const/automation.py:7
 msgid "N/A"
-msgstr "不适用"
+msgstr "不支持"
 
 #: assets/const/automation.py:8
 msgid "OK"
@@ -8536,6 +8565,10 @@ msgstr "自定义"
 msgid "Username/password check failed"
 msgstr "用户名/密码 校验失败"
 
+#: authentication/errors/const.py:25
+msgid "Incorrect password"
+msgstr "密码错误"
+
 #: authentication/errors/const.py:24
 msgid "Password decrypt failed"
 msgstr "密码解密失败"
@@ -9112,6 +9145,7 @@ msgstr "凭据创建提醒"
 #: authentication/notifications.py:107
 #: authentication/templates/authentication/_msg_credential_activity_digest.html:21
 #: authentication/templates/authentication/_msg_credential_created.html:5
+#: tickets/plugins/change_secret/serializer.py:19
 msgid "Credential type"
 msgstr "凭据类型"
 
@@ -14631,13 +14665,13 @@ msgstr "代理 ID"
 
 #: settings/serializers/auth/dingtalk.py:14 settings/serializers/auth/sms.py:72
 msgid "App Key"
-msgstr "应用密钥"
+msgstr "应用标识（App Key）"
 
 #: settings/serializers/auth/dingtalk.py:15
 #: settings/serializers/auth/feishu.py:16 settings/serializers/auth/lark.py:15
 #: settings/serializers/auth/sms.py:73 settings/serializers/auth/wecom.py:15
 msgid "App Secret"
-msgstr "应用密钥"
+msgstr "应用密钥（App Secret）"
 
 #: settings/serializers/auth/dingtalk.py:16
 msgid "Dingtalk"
@@ -15703,12 +15737,12 @@ msgstr "主题"
 #: templates/_theme_switcher.html:2
 msgctxt "theme"
 msgid "Light"
-msgstr "明亮模式"
+msgstr "浅色"
 
 #: templates/_theme_switcher.html:3
 msgctxt "theme"
 msgid "Dark"
-msgstr "暗黑模式"
+msgstr "深色"
 
 #: templates/_theme_switcher.html:4
 msgctxt "theme"
@@ -19205,8 +19239,8 @@ msgstr "申请的账号已变更，请重新申请。"
 msgid "The applicant is no longer eligible for this operation."
 msgstr "申请人已无权执行此操作。"
 
-#: tickets/plugins/change_secret/execution.py:60
-msgid "The password change execution conflicts with an existing task."
+#: tickets/plugins/change_secret/execution.py:69
+msgid "The credential change execution conflicts with an existing task."
 msgstr "此次改密执行与现有任务冲突。"
 
 #: tickets/plugins/change_secret/execution.py:87
@@ -19214,29 +19248,30 @@ msgstr "此次改密执行与现有任务冲突。"
 msgid "The execution is no longer eligible for dispatch."
 msgstr "执行记录已不符合调度条件。"
 
-#: tickets/plugins/change_secret/execution.py:100
+#: tickets/plugins/change_secret/execution.py:109
 #, python-format
-msgid "Unable to queue password change for ticket %(ticket)s (%(error)s)."
+msgid "Unable to queue credential change for ticket %(ticket)s (%(error)s)."
 msgstr "工单 %(ticket)s 的改密任务入队失败（%(error)s）。"
 
 #: tickets/plugins/change_secret/execution.py:125
 msgid "The execution no longer matches the approved resources."
 msgstr "执行内容与获批资源已不一致。"
 
-#: tickets/plugins/change_secret/plugin.py:8
-msgid "Change account password"
+#: tickets/plugins/change_secret/plugin.py:14
+msgid "Change account credentials"
 msgstr "账号改密"
 
-#: tickets/plugins/change_secret/serializer.py:10
-msgid "Select active password accounts that allow password changes."
-msgstr "请选择已启用且允许改密的密码账号。"
+#: tickets/plugins/change_secret/serializer.py:21
+msgid ""
+"Select active accounts that allow changes to the selected credential type."
+msgstr "请选择已启用且允许更改所选类型凭据的账号。"
 
-#: tickets/plugins/change_secret/serializer.py:16
-msgid "A valid license is required to change account passwords."
-msgstr "修改账号密码需要有效的许可证。"
+#: tickets/plugins/change_secret/serializer.py:32
+msgid "A valid license is required to change account credentials."
+msgstr "修改账号凭据需要有效的许可证。"
 
-#: tickets/plugins/change_secret/serializer.py:24
-msgid "Enable password changes on the asset platform first."
+#: tickets/plugins/change_secret/serializer.py:40
+msgid "Enable credential changes on the asset platform first."
 msgstr "请先在资产平台中启用改密功能。"
 
 #: tickets/plugins/command_confirm/plugin.py:21
@@ -19759,20 +19794,20 @@ msgid ""
 "action."
 msgstr "每分钟检查审批截止时间，并按配置执行超时处理。"
 
-#: tickets/tasks.py:38
-msgid "Execute ticket password change"
+#: tickets/tasks.py:39
+msgid "Execute ticket credential change"
 msgstr "执行工单改密"
 
-#: tickets/tasks.py:39
-msgid "Change account passwords according to the approved ticket resources."
-msgstr "根据工单获批资源修改账号密码。"
+#: tickets/tasks.py:40
+msgid "Change account credentials according to the approved ticket resources."
+msgstr "根据工单获批资源修改账号凭据。"
 
-#: tickets/tasks.py:47 tickets/tasks.py:52
-msgid "Dispatch ticket password changes"
+#: tickets/tasks.py:48 tickets/tasks.py:53
+msgid "Dispatch ticket credential changes"
 msgstr "调度工单改密任务"
 
-#: tickets/tasks.py:48
-msgid "Dispatch pending password change executions every minute."
+#: tickets/tasks.py:49
+msgid "Dispatch pending credential change executions every minute."
 msgstr "每分钟调度待执行的工单改密任务。"
 
 #: tickets/tasks.py:65
@@ -20503,6 +20538,22 @@ msgstr "系统角色名称或 ID"
 #: users/filters.py:35
 msgid "Org role name or ID"
 msgstr "组织角色名称或 ID"
+
+#: users/filters.py:74
+msgid "System role name"
+msgstr "系统角色名称"
+
+#: users/filters.py:75
+msgid "System role ID"
+msgstr "系统角色 ID"
+
+#: users/filters.py:78
+msgid "Org role name"
+msgstr "组织角色名称"
+
+#: users/filters.py:79
+msgid "Org role ID"
+msgstr "组织角色 ID"
 
 #: users/filters.py:50
 msgid "Never login"
@@ -23580,3 +23631,229 @@ msgstr "机器人 Secret"
 #: settings/serializers/auth/slack.py:20
 msgid "App-Level Token"
 msgstr "App-Level Token"
+
+#: assets/api/asset/asset.py:71 perms/filters.py:27
+msgid "Platform name"
+msgstr "平台名称"
+
+#: terminal/api/applet/applet.py:154
+msgid "Host name"
+msgstr "主机名称"
+
+#: terminal/api/applet/applet.py:155
+msgid "Host address"
+msgstr "主机地址"
+
+#: terminal/api/session/session.py:95
+msgid "Terminal name"
+msgstr "终端名称"
+
+#: terminal/api/session/session.py:96
+msgid "Terminal ID"
+msgstr "终端 ID"
+
+#: acls/api/common.py:13 audits/filters.py:55 chat_ai/filters.py:15
+msgctxt "Search field"
+msgid "User name"
+msgstr "用户名称"
+
+#: tickets/filters.py:48
+msgid "Relevant asset name"
+msgstr "相关资产名称"
+
+#: tickets/filters.py:49
+msgid "Relevant asset address"
+msgstr "相关资产地址"
+
+#: tickets/filters.py:59
+msgid "Applicant name"
+msgstr "申请人名称"
+
+#: tickets/filters.py:60
+msgid "Applicant username"
+msgstr "申请人用户名"
+
+#: ops/api/celery.py:90
+msgid "Task comment"
+msgstr "任务备注"
+
+#: perms/filters.py:84 users/filters.py:48
+msgid "Valid"
+msgstr "有效"
+
+#: perms/filters.py:88
+msgid "Outside validity period"
+msgstr "有效期外"
+
+#: perms/filters.py:105 perms/filters.py:108 perms/filters.py:253
+msgid "Include inherited grants"
+msgstr "包含继承授权"
+
+#: perms/filters.py:211
+msgid "Effective"
+msgstr "已生效"
+
+#: perms/filters.py:225
+msgid "Authorized accounts"
+msgstr "授权账号"
+
+#: perms/filters.py:229
+msgid "Incomplete rule"
+msgstr "配置不完整"
+
+#: perms/filters.py:85
+msgid "The rule is enabled and within its validity period. Its configuration may be incomplete."
+msgstr "规则已启用且在有效期内，配置可能仍有缺项。"
+
+#: perms/filters.py:89
+msgid "The rule has not started yet or has already expired."
+msgstr "规则尚未到生效时间，或已超过失效时间。"
+
+#: perms/filters.py:101
+msgid "This scope applies to all user, asset and node filters. Grants can be inherited from user groups or parent nodes."
+msgstr "范围同时适用于用户、资产和节点条件。继承授权来自用户组或所属节点及其上级节点。"
+
+#: perms/filters.py:212
+msgid "The rule is valid and specifies who can access which assets and what actions they can perform."
+msgstr "规则已启用且在有效期内，授权对象、资产范围和操作权限均已配置。"
+
+#: perms/filters.py:226
+msgid "Matches rules granting access to the specified accounts or to all accounts."
+msgstr "匹配授权给指定账号或全部账号的规则。"
+
+#: perms/filters.py:230
+msgid "The rule is missing users or groups, assets or nodes, or allowed actions."
+msgstr "授权对象（用户或用户组）、资产范围（资产或节点）、操作权限中，至少有一项未配置。"
+
+#: users/filters.py:49
+msgid "The user is enabled and has not expired."
+msgstr "用户已启用，且账号未过期。"
+
+#: users/filters.py:56
+msgid "Includes users who have never logged in. The default period is 30 days."
+msgstr "默认统计最近 30 天未登录的用户，包括从未登录的用户。"
+
+#: users/filters.py:63
+msgid "Login is locked after failed password or MFA attempts."
+msgstr "密码或多因子验证失败次数过多，登录已被锁定。"
+
+#: perms/filters.py:253
+msgid "Direct grants only"
+msgstr "仅直接授权"
+
+#: common/drf/metadata.py:363
+msgid "Message format"
+msgstr "消息格式"
+
+#: common/drf/metadata.py:366
+msgid "Label name"
+msgstr "标签名称"
+
+#: common/drf/metadata.py:367
+msgid "Label value"
+msgstr "标签值"
+
+#: common/drf/metadata.py:372
+msgid "Created by me"
+msgstr "仅我创建"
+
+#: common/drf/metadata.py:374
+msgid "Provider name"
+msgstr "提供商名称"
+
+#: assets/api/node.py:43
+msgid "Node key"
+msgstr "节点标识"
+
+#: accounts/filters.py:180
+msgid "Covers the last 7 days."
+msgstr "统计最近 7 天内的记录。"
+
+#: accounts/filters.py:181
+msgid "More than 30 days ago or no record yet."
+msgstr "距今超过 30 天，或尚无相关记录。"
+
+#: terminal/filters.py:194
+msgid "Exclude null storage"
+msgstr "排除空存储"
+
+#: terminal/filters.py:195
+msgid "Hide the built-in null storage, which does not save commands."
+msgstr "隐藏不保存命令的内置空存储（null）。"
+
+#: assets/api/asset/asset.py:135
+msgid "Includes assets created over three months ago that have never been accessed."
+msgstr "包括创建已超过 3 个月且从未访问过的资产。"
+
+#: assets/api/asset/asset.py:139
+msgid "No valid rule grants access directly or through an asset node."
+msgstr "资产既无直接的有效授权，也没有从所属节点继承的有效授权。"
+
+#: users/filters.py:84
+msgid "{} days"
+msgstr "{} 天"
+
+#: tickets/filters.py:38
+msgid "Pending approver ID"
+msgstr "待审批人 ID"
+
+#: tickets/filters.py:39
+msgid "Tickets waiting for this user to review."
+msgstr "等待该用户审批的工单。"
+
+#: tickets/filters.py:42
+msgid "Past approver ID"
+msgstr "已处理人 ID"
+
+#: tickets/filters.py:43
+msgid "Tickets this user approved, rejected or transferred."
+msgstr "该用户已同意、驳回或转交的工单。"
+
+#: accounts/filters.py:206
+msgid "Shared application IDs"
+msgstr "共同授权应用 ID"
+
+#: accounts/filters.py:207
+msgid "Only accounts authorized by every listed application."
+msgstr "仅查所有指定应用均已授权的账号。"
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "主地址"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "辅助地址"
+
+#: assets/serializers/asset/common.py
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "可填写 IP 地址或域名。未填写或无法识别的类型默认为普通地址。连接时仅使用主地址。"
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "普通地址"
+
+msgid "Actor type"
+msgstr "操作者类型"
+
+msgid "Service account"
+msgstr "服务账号"
+
+msgid "Service accounts are not allowed to log in"
+msgstr "服务账号不允许登录"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Web session locked"
+msgstr "Web 会话已锁定"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again to authorize the JumpServer client. This ends the locked web session in this browser."
+msgstr "重新登录后可继续授权 JumpServer 客户端。此操作会结束当前浏览器中已锁定的 Web 会话。"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again"
+msgstr "重新登录"
+
+#: authentication/backends/oauth2_provider/client_views.py
+msgid "This request has expired. Start sign-in again from the JumpServer client."
+msgstr "请求已失效，请从 JumpServer 客户端重新发起登录。"

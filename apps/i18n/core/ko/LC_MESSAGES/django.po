@@ -1189,12 +1189,27 @@ msgstr "SFTP"
 msgid "Success"
 msgstr "성공"
 
-#: accounts/const/automation.py:117 common/const/choices.py:64
-#: common/const/choices.py:132 ops/api/celery.py:228 ops/api/celery.py:229
+#: accounts/const/automation.py:117 common/const/choices.py:141
+#: ops/api/celery.py:234 ops/api/celery.py:235
 #: terminal/const.py:83 tickets/workflow/const.py:20
 #: tickets/workflow/const.py:38 xpack/plugins/cloud/const.py:57
 msgid "Pending"
 msgstr "대기 중"
+
+#: common/const/choices.py:72
+msgctxt "Execution status"
+msgid "Pending"
+msgstr "대기 중"
+
+#: ops/api/celery.py:261
+msgctxt "Celery task state"
+msgid "Received"
+msgstr "수신됨"
+
+#: ops/api/celery.py:263
+msgctxt "Celery task state"
+msgid "Started"
+msgstr "시작됨"
 
 #: accounts/const/automation.py:118
 #: accounts/serializers/automations/change_secret.py:281
@@ -3218,7 +3233,15 @@ msgstr "비밀번호 변경 및 추가"
 msgid "Invalid risk type: %(type)s"
 msgstr "유효하지 않은 위험 유형: %(type)s"
 
-#: accounts/risk_handlers.py:129
+#: accounts/risk_handlers.py:60
+msgid "The last discovery did not find this account on the asset."
+msgstr "최근 계정 검색에서 자산에 이 계정이 발견되지 않았습니다."
+
+#: accounts/risk_handlers.py:147
+msgid "Check the Ansible executor address, SSH private key and known_hosts file."
+msgstr "Ansible 실행기 주소, SSH 개인 키 및 known_hosts 파일을 확인하세요."
+
+#: accounts/risk_handlers.py:140
 msgid "Execution failed: {}"
 msgstr "실행 실패: {}"
 
@@ -5601,6 +5624,12 @@ msgid ""
 msgstr ""
 "SSH 호스트 키 검증에 실패했습니다. 자산 호스트 키에 예상된 변경이 발생했는지 "
 "확인하세요."
+
+#: assets/automations/base/manager.py:885
+msgid ""
+"TLS certificate verification failed. Check the CA certificate, server "
+"certificate chain, and hostname."
+msgstr "TLS 인증서 검증에 실패했습니다. CA 인증서, 서버 인증서 체인 및 호스트 이름을 확인하세요."
 
 #: assets/automations/base/manager.py:815
 msgid "Connection timed out; check the network, port, or gateway"
@@ -8592,6 +8621,10 @@ msgstr "맞춤형"
 msgid "Username/password check failed"
 msgstr "사용자 이름/비밀번호 검증 실패"
 
+#: authentication/errors/const.py:25
+msgid "Incorrect password"
+msgstr "비밀번호가 올바르지 않습니다"
+
 #: authentication/errors/const.py:24
 msgid "Password decrypt failed"
 msgstr "비밀번호 복호화에 실패했습니다"
@@ -9182,6 +9215,7 @@ msgstr "자격 증명 생성 알림"
 #: authentication/notifications.py:107
 #: authentication/templates/authentication/_msg_credential_activity_digest.html:21
 #: authentication/templates/authentication/_msg_credential_created.html:5
+#: tickets/plugins/change_secret/serializer.py:19
 msgid "Credential type"
 msgstr "자격 증명 유형"
 
@@ -14815,13 +14849,13 @@ msgstr "에이전트 ID"
 
 #: settings/serializers/auth/dingtalk.py:14 settings/serializers/auth/sms.py:72
 msgid "App Key"
-msgstr "앱 키"
+msgstr "앱 키 (App Key)"
 
 #: settings/serializers/auth/dingtalk.py:15
 #: settings/serializers/auth/feishu.py:16 settings/serializers/auth/lark.py:15
 #: settings/serializers/auth/sms.py:73 settings/serializers/auth/wecom.py:15
 msgid "App Secret"
-msgstr "앱 시크릿"
+msgstr "앱 시크릿 (App Secret)"
 
 #: settings/serializers/auth/dingtalk.py:16
 msgid "Dingtalk"
@@ -19377,40 +19411,40 @@ msgstr "신청한 계정이 변경되었습니다. 다시 신청하세요."
 msgid "The applicant is no longer eligible for this operation."
 msgstr "신청자가 더 이상 이 작업을 수행할 요건을 충족하지 않습니다."
 
-#: tickets/plugins/change_secret/execution.py:60
-msgid "The password change execution conflicts with an existing task."
-msgstr "비밀번호 변경 실행이 기존 작업과 충돌합니다."
+#: tickets/plugins/change_secret/execution.py:69
+msgid "The credential change execution conflicts with an existing task."
+msgstr "자격 증명 변경 작업이 기존 작업과 충돌합니다."
 
 #: tickets/plugins/change_secret/execution.py:87
 #: tickets/plugins/file_transfer/execution.py:38
 msgid "The execution is no longer eligible for dispatch."
 msgstr "실행 레코드가 더 이상 배포 조건을 충족하지 않습니다."
 
-#: tickets/plugins/change_secret/execution.py:100
+#: tickets/plugins/change_secret/execution.py:109
 #, python-format
-msgid "Unable to queue password change for ticket %(ticket)s (%(error)s)."
-msgstr ""
-"티켓 %(ticket)s의 비밀번호 변경을 대기열에 추가할 수 없습니다(%(error)s)."
+msgid "Unable to queue credential change for ticket %(ticket)s (%(error)s)."
+msgstr "티켓 %(ticket)s의 자격 증명 변경 작업을 대기열에 추가할 수 없습니다(%(error)s)."
 
 #: tickets/plugins/change_secret/execution.py:125
 msgid "The execution no longer matches the approved resources."
 msgstr "실행 내용이 더 이상 승인된 리소스와 일치하지 않습니다."
 
-#: tickets/plugins/change_secret/plugin.py:8
-msgid "Change account password"
-msgstr "계정 비밀번호 변경"
+#: tickets/plugins/change_secret/plugin.py:14
+msgid "Change account credentials"
+msgstr "계정 자격 증명 변경"
 
-#: tickets/plugins/change_secret/serializer.py:10
-msgid "Select active password accounts that allow password changes."
-msgstr "비밀번호 변경이 허용된 활성 비밀번호 인증 계정을 선택하세요."
+#: tickets/plugins/change_secret/serializer.py:21
+msgid ""
+"Select active accounts that allow changes to the selected credential type."
+msgstr "선택한 유형의 자격 증명을 변경할 수 있는 활성 계정을 선택하세요."
 
-#: tickets/plugins/change_secret/serializer.py:16
-msgid "A valid license is required to change account passwords."
-msgstr "계정 비밀번호를 변경하려면 유효한 라이선스가 필요합니다."
+#: tickets/plugins/change_secret/serializer.py:32
+msgid "A valid license is required to change account credentials."
+msgstr "계정 자격 증명을 변경하려면 유효한 라이선스가 필요합니다."
 
-#: tickets/plugins/change_secret/serializer.py:24
-msgid "Enable password changes on the asset platform first."
-msgstr "먼저 자산 플랫폼에서 비밀번호 변경을 활성화하세요."
+#: tickets/plugins/change_secret/serializer.py:40
+msgid "Enable credential changes on the asset platform first."
+msgstr "먼저 자산 플랫폼에서 자격 증명 변경을 활성화하세요."
 
 #: tickets/plugins/command_confirm/plugin.py:21
 msgid "The command session asset no longer exists."
@@ -19923,21 +19957,21 @@ msgid ""
 "action."
 msgstr "매분 승인 기한을 확인하고 구성된 시간 초과 작업을 수행합니다."
 
-#: tickets/tasks.py:38
-msgid "Execute ticket password change"
-msgstr "티켓 비밀번호 변경 실행"
-
 #: tickets/tasks.py:39
-msgid "Change account passwords according to the approved ticket resources."
-msgstr "승인된 티켓의 리소스에 따라 계정 비밀번호를 변경합니다."
+msgid "Execute ticket credential change"
+msgstr "티켓 자격 증명 변경 실행"
 
-#: tickets/tasks.py:47 tickets/tasks.py:52
-msgid "Dispatch ticket password changes"
-msgstr "티켓 비밀번호 변경 예약"
+#: tickets/tasks.py:40
+msgid "Change account credentials according to the approved ticket resources."
+msgstr "티켓에서 승인된 리소스에 따라 계정 자격 증명을 변경합니다."
 
-#: tickets/tasks.py:48
-msgid "Dispatch pending password change executions every minute."
-msgstr "매분 대기 중인 비밀번호 변경 실행을 예약합니다."
+#: tickets/tasks.py:48 tickets/tasks.py:53
+msgid "Dispatch ticket credential changes"
+msgstr "티켓 자격 증명 변경 예약"
+
+#: tickets/tasks.py:49
+msgid "Dispatch pending credential change executions every minute."
+msgstr "대기 중인 자격 증명 변경 작업을 매분 예약합니다."
 
 #: tickets/tasks.py:65
 msgid "Execute ticket file transfer"
@@ -20693,6 +20727,22 @@ msgstr "시스템 역할 이름 또는 ID"
 #: users/filters.py:35
 msgid "Org role name or ID"
 msgstr "조직 역할 이름 또는 ID"
+
+#: users/filters.py:74
+msgid "System role name"
+msgstr "시스템 역할 이름"
+
+#: users/filters.py:75
+msgid "System role ID"
+msgstr "시스템 역할 ID"
+
+#: users/filters.py:78
+msgid "Org role name"
+msgstr "조직 역할 이름"
+
+#: users/filters.py:79
+msgid "Org role ID"
+msgstr "조직 역할 ID"
 
 #: users/filters.py:50
 msgid "Never login"
@@ -23758,3 +23808,220 @@ msgstr "만료됨"
 
 #~ msgid "This field may not be null."
 #~ msgstr "이 필드는 null일 수 없습니다."
+
+#: assets/api/asset/asset.py:71 perms/filters.py:27
+msgid "Platform name"
+msgstr "플랫폼 이름"
+
+#: terminal/api/applet/applet.py:154
+msgid "Host name"
+msgstr "호스트 이름"
+
+#: terminal/api/applet/applet.py:155
+msgid "Host address"
+msgstr "호스트 주소"
+
+#: terminal/api/session/session.py:95
+msgid "Terminal name"
+msgstr "터미널 이름"
+
+#: terminal/api/session/session.py:96
+msgid "Terminal ID"
+msgstr "터미널 ID"
+
+#: acls/api/common.py:13 audits/filters.py:55 chat_ai/filters.py:15
+msgctxt "Search field"
+msgid "User name"
+msgstr "사용자 표시 이름"
+
+#: tickets/filters.py:48
+msgid "Relevant asset name"
+msgstr "관련 자산 이름"
+
+#: tickets/filters.py:49
+msgid "Relevant asset address"
+msgstr "관련 자산 주소"
+
+#: tickets/filters.py:59
+msgid "Applicant name"
+msgstr "신청자 이름"
+
+#: tickets/filters.py:60
+msgid "Applicant username"
+msgstr "신청자 사용자명"
+
+#: ops/api/celery.py:90
+msgid "Task comment"
+msgstr "작업 설명"
+
+#: perms/filters.py:84 users/filters.py:48
+msgid "Valid"
+msgstr "유효"
+
+#: perms/filters.py:88
+msgid "Outside validity period"
+msgstr "유효기간 외"
+
+#: perms/filters.py:105 perms/filters.py:108 perms/filters.py:253
+msgid "Include inherited grants"
+msgstr "상속된 권한 포함"
+
+#: perms/filters.py:211
+msgid "Effective"
+msgstr "적용 중"
+
+#: perms/filters.py:225
+msgid "Authorized accounts"
+msgstr "허용된 계정"
+
+#: perms/filters.py:229
+msgid "Incomplete rule"
+msgstr "설정 미완료"
+
+#: perms/filters.py:85
+msgid "The rule is enabled and within its validity period. Its configuration may be incomplete."
+msgstr "규칙이 활성화되어 있고 유효기간 내에 있습니다. 설정이 완료되지 않았을 수도 있습니다."
+
+#: perms/filters.py:89
+msgid "The rule has not started yet or has already expired."
+msgstr "규칙이 아직 시작되지 않았거나 이미 만료되었습니다."
+
+#: perms/filters.py:101
+msgid "This scope applies to all user, asset and node filters. Grants can be inherited from user groups or parent nodes."
+msgstr "범위는 모든 사용자, 자산 및 노드 필터에 적용됩니다. 권한은 사용자 그룹 또는 상위 노드에서 상속됩니다."
+
+#: perms/filters.py:212
+msgid "The rule is valid and specifies who can access which assets and what actions they can perform."
+msgstr "규칙이 유효하며 접근 대상 사용자, 자산 범위, 허용 작업이 모두 설정되었습니다."
+
+#: perms/filters.py:226
+msgid "Matches rules granting access to the specified accounts or to all accounts."
+msgstr "지정한 계정 또는 모든 계정에 접근을 허용한 규칙을 찾습니다."
+
+#: perms/filters.py:230
+msgid "The rule is missing users or groups, assets or nodes, or allowed actions."
+msgstr "사용자 또는 그룹, 자산 또는 노드, 허용 작업 중 하나 이상이 설정되지 않았습니다."
+
+#: users/filters.py:49
+msgid "The user is enabled and has not expired."
+msgstr "사용자가 활성화되어 있고 만료되지 않았습니다."
+
+#: users/filters.py:56
+msgid "Includes users who have never logged in. The default period is 30 days."
+msgstr "로그인한 적이 없는 사용자를 포함합니다. 기본 기간은 30일입니다."
+
+#: users/filters.py:63
+msgid "Login is locked after failed password or MFA attempts."
+msgstr "비밀번호 또는 다중 인증 실패로 로그인이 잠겼습니다."
+
+#: perms/filters.py:253
+msgid "Direct grants only"
+msgstr "직접 부여한 권한만"
+
+#: common/drf/metadata.py:363
+msgid "Message format"
+msgstr "메시지 형식"
+
+#: common/drf/metadata.py:366
+msgid "Label name"
+msgstr "레이블 이름"
+
+#: common/drf/metadata.py:367
+msgid "Label value"
+msgstr "레이블 값"
+
+#: common/drf/metadata.py:372
+msgid "Created by me"
+msgstr "내가 생성"
+
+#: common/drf/metadata.py:374
+msgid "Provider name"
+msgstr "공급자 이름"
+
+#: assets/api/node.py:43
+msgid "Node key"
+msgstr "노드 키"
+
+#: accounts/filters.py:180
+msgid "Covers the last 7 days."
+msgstr "최근 7일간의 기록을 포함합니다."
+
+#: accounts/filters.py:181
+msgid "More than 30 days ago or no record yet."
+msgstr "30일이 지났거나 아직 기록이 없습니다."
+
+#: terminal/filters.py:194
+msgid "Exclude null storage"
+msgstr "빈 스토리지 제외"
+
+#: terminal/filters.py:195
+msgid "Hide the built-in null storage, which does not save commands."
+msgstr "명령을 저장하지 않는 기본 null 스토리지를 숨깁니다."
+
+#: assets/api/asset/asset.py:135
+msgid "Includes assets created over three months ago that have never been accessed."
+msgstr "생성된 지 3개월이 넘고 한 번도 접근한 적이 없는 자산을 포함합니다."
+
+#: assets/api/asset/asset.py:139
+msgid "No valid rule grants access directly or through an asset node."
+msgstr "직접 또는 자산 노드를 통해 접근 권한을 부여하는 유효한 규칙이 없습니다."
+
+#: users/filters.py:84
+msgid "{} days"
+msgstr "{}일"
+
+#: tickets/filters.py:38
+msgid "Pending approver ID"
+msgstr "승인 대기 담당자 ID"
+
+#: tickets/filters.py:39
+msgid "Tickets waiting for this user to review."
+msgstr "이 사용자의 승인을 기다리는 티켓입니다."
+
+#: tickets/filters.py:42
+msgid "Past approver ID"
+msgstr "이전 처리자 ID"
+
+#: tickets/filters.py:43
+msgid "Tickets this user approved, rejected or transferred."
+msgstr "이 사용자가 승인, 거부 또는 이관한 티켓입니다."
+
+#: accounts/filters.py:206
+msgid "Shared application IDs"
+msgstr "공동 승인 앱 ID"
+
+#: accounts/filters.py:207
+msgid "Only accounts authorized by every listed application."
+msgstr "지정한 모든 앱에서 승인한 계정만 표시합니다."
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "기본 주소"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "보조 주소"
+
+#: assets/serializers/asset/common.py
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "IP 주소 또는 도메인 이름을 입력하세요. 유형이 없거나 알 수 없는 경우 일반 주소로 설정됩니다. 연결에는 기본 주소만 사용됩니다."
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "일반 주소"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Web session locked"
+msgstr "웹 세션이 잠겼습니다"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again to authorize the JumpServer client. This ends the locked web session in this browser."
+msgstr "JumpServer 클라이언트를 승인하려면 다시 로그인하세요. 이 브라우저에서 잠긴 웹 세션이 종료됩니다."
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again"
+msgstr "다시 로그인"
+
+#: authentication/backends/oauth2_provider/client_views.py
+msgid "This request has expired. Start sign-in again from the JumpServer client."
+msgstr "요청이 만료되었습니다. JumpServer 클라이언트에서 다시 로그인을 시작하세요."

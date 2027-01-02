@@ -1,7 +1,7 @@
 from functools import cached_property
 
 from django.db import transaction
-from django.db.models import Model, QuerySet
+from django.db.models import Count, Model, QuerySet
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
@@ -23,7 +23,9 @@ from orgs.mixins.models import OrgModelMixin
 from orgs.utils import current_org
 from rbac.models import ContentType
 from rbac.serializers import ContentTypeSerializer
+from users.models import User
 from . import serializers
+from .bindings import apply_selection, bound_condition, search_resources, visible_bindings
 from .const import label_resource_types
 from .models import Label, LabeledResource
 
@@ -98,13 +100,32 @@ class ContentTypeViewSet(JMSModelViewSet):
     ),
 )
 class LabelContentTypeResourceViewSet(BulkUpdateModelMixin, JMSModelViewSet):
-    rbac_perms = {
-        'destroy': 'labels.delete_labeledresource',
-    }
     ordering_fields = ('res_type', 'date_created')
+
+    @property
+    def assignment_perms(self) -> tuple[str, ...]:
+        ct = self.content_type
+        return (f'{ct.app_label}.view_{ct.model}', f'{ct.app_label}.change_{ct.model}',
+                'labels.change_labeledresource')
+
+    @cached_property
+    def can_assign(self) -> bool:
+        user = self.request.user
+        return isinstance(user, User) and user.has_perms(self.assignment_perms)
+
+    @property
+    def rbac_perms(self) -> dict[str, str | tuple[str, ...]]:
+        perms: dict[str, str | tuple[str, ...]] = {'destroy': 'labels.delete_labeledresource'}
+        if self.action == 'selection':
+            perms['selection'] = self.assignment_perms if self.can_assign else (
+                'labels.view_labeledresource', 'labels.delete_labeledresource',
+            )
+        return perms
 
     def get_serializer_class(self) -> type[Serializer]:
         # File previews also accept PUT and still use the resource columns.
+        if self.action == 'selection':
+            return serializers.LabelSelectionSerializer
         if self.action == 'bulk_update':
             return serializers.LabelBindingSerializer
         return serializers.ContentTypeResourceSerializer
@@ -119,20 +140,36 @@ class LabelContentTypeResourceViewSet(BulkUpdateModelMixin, JMSModelViewSet):
 
     def get_queryset(self) -> QuerySet:
         queryset = LabeledResource.get_resource_queryset(self.content_type)
-        if self.action == 'bulk_update':
+        if self.action in ('bulk_update', 'selection'):
             return queryset
         bindings = LabeledResource.objects.filter(res_type=self.content_type, label=self.label)
-        res_ids = list(bindings.values_list('res_id', flat=True))
+        bound = bound_condition(queryset, bindings)
         if self.request.query_params.get('bound', '1') == '1':
-            # Lina reads the entire selection before submitting a replacement.
+            # Preserve the legacy unpaginated GET contract.
             self.page_no_limit = True
-            queryset = queryset.filter(pk__in=res_ids)
+            queryset = queryset.filter(bound)
         else:
-            queryset = queryset.exclude(pk__in=res_ids)
-        keyword = self.request.query_params.get('search')
-        if keyword:
-            queryset = self.content_type.filter_queryset(queryset, keyword)
-        return queryset
+            queryset = queryset.exclude(bound)
+        keyword = (self.request.query_params.get('search') or '').strip()
+        return search_resources(queryset, keyword).order_by('name', 'pk')
+
+    @extend_schema(
+        summary=_('Apply a tag selection'),
+        description=_(
+            'Add or remove up to 1000 explicit resource IDs for this tag and type. '
+            'Unlisted resources are unchanged. Removal-only users can only exclude bindings.'
+        ),
+        request=serializers.LabelSelectionSerializer,
+        responses={200: serializers.LabelBindingResultSerializer},
+    )
+    @action(methods=['patch'], detail=False)
+    def selection(self, request: Request, **kwargs: object) -> Response:
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        total = apply_selection(
+            self.kwargs['label'], self.content_type, serializer.validated_data, can_assign=self.can_assign,
+        )
+        return Response({'total': total})
 
     def perform_destroy(self, instance: Model) -> None:
         binding = get_object_or_404(
@@ -216,6 +253,12 @@ class LabeledResourceSearchFilter(BaseFilterBackend):
         keyword = (request.query_params.get('search') or '').strip().lower()
         if not keyword:
             return queryset
+        type_id = request.query_params.get('res_type')
+        if type_id:
+            kind = get_object_or_404(label_resource_types.all(), pk=type_id)
+            rows = LabeledResource.get_resource_queryset(kind)
+            matches = search_resources(rows, keyword)
+            return visible_bindings(queryset.filter(res_type=kind), matches)
         matched = []
         offset = 0
         batch_size = 10000
@@ -251,6 +294,7 @@ class LabeledResourceSearchFilter(BaseFilterBackend):
 )
 class LabeledResourceViewSet(OrgBulkModelViewSet):
     model = LabeledResource
+    rbac_perms = {'counts': 'labels.view_labeledresource'}
     filterset_fields = ("label__name", "label__value", "res_type", "res_id", "label")
     search_fields = []
     extra_filter_backends = [LabeledResourceSearchFilter]
@@ -258,6 +302,24 @@ class LabeledResourceViewSet(OrgBulkModelViewSet):
         'default': serializers.LabeledResourceSerializer,
     }
     ordering_fields = ('res_type', 'date_created')
+
+    @extend_schema(
+        summary=_('Count tag bindings by resource type'),
+        parameters=[OpenApiParameter('label', OpenApiTypes.UUID, required=True)],
+        responses=serializers.LabelBindingCountSerializer(many=True),
+        filters=False,
+    )
+    @action(methods=['get'], detail=False, pagination_class=None)
+    def counts(self, request: Request, **kwargs: object) -> Response:
+        label = get_object_or_404(Label, pk=request.query_params.get('label'))
+        counts = dict(
+            LabeledResource.objects.filter(label=label).order_by().values('res_type_id')
+            .annotate(total=Count('id')).values_list('res_type_id', 'total')
+        )
+        return Response([
+            {'id': kind.pk, 'name': kind.name, 'total': counts[kind.pk]}
+            for kind in label_resource_types.all() if kind.pk in counts
+        ])
 
     def perform_destroy(self, instance: LabeledResource) -> None:
         super().perform_destroy(instance)

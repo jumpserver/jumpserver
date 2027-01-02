@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from typing import Any
 from uuid import UUID
 
@@ -17,6 +17,7 @@ from rest_framework.serializers import BaseSerializer
 from rest_framework_bulk.generics import BulkModelViewSet
 
 from common.permissions import IsValidUser
+from common.utils import parse_uuid
 from orgs.utils import tmp_to_org, tmp_to_root_org
 from users.models import User
 from ..models import Asset, FavoriteAsset, FavoriteFolder, MyAsset, Platform
@@ -188,7 +189,7 @@ class FavoriteAssetViewSet(BulkModelViewSet):
 
         if not isinstance(request.user, User):
             raise NotAuthenticated()
-        return Response(UserPermAssetUtil(request.user).refresh_favorite_assets())
+        return Response(UserPermAssetUtil.reconcile_favorites(request.user, force=True))
 
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """With compact=1, return only the folder and display fields used by the favorite tree."""
@@ -237,15 +238,24 @@ class FavoriteAssetViewSet(BulkModelViewSet):
             )
         return super().get_serializer(*args, **kwargs)
 
-    def create(self, request, *args, **kwargs):
-        asset_id = request.data.get('asset')
-        folder_id = request.data.get('folder')
-        queryset = FavoriteAsset.objects.filter(
-            user=request.user, asset_id=asset_id
-        )
-        instance = (
-            queryset.filter(folder_id=folder_id).first() or queryset.first()
-        )
+    def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        if not isinstance(request.user, User):
+            raise NotAuthenticated()
+        data = request.data
+        raw_asset = data.get('asset') if isinstance(data, Mapping) else None
+        raw_folder = data.get('folder') if isinstance(data, Mapping) else None
+        asset_id = parse_uuid(raw_asset)
+        folder_id = parse_uuid(raw_folder)
+
+        instance = None
+        if asset_id is not None:
+            queryset = FavoriteAsset.objects.filter(
+                user=request.user, asset_id=asset_id
+            )
+            if raw_folder is None or folder_id is not None:
+                instance = queryset.filter(folder_id=folder_id).first() or queryset.first()
+            else:
+                instance = queryset.first()
 
         if instance:
             serializer = self.get_serializer(instance, data=request.data, partial=True)

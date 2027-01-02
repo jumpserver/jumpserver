@@ -1209,12 +1209,27 @@ msgstr "SFTP"
 msgid "Success"
 msgstr "Successo"
 
-#: accounts/const/automation.py:117 common/const/choices.py:64
-#: common/const/choices.py:132 ops/api/celery.py:228 ops/api/celery.py:229
+#: accounts/const/automation.py:117 common/const/choices.py:141
+#: ops/api/celery.py:234 ops/api/celery.py:235
 #: terminal/const.py:83 tickets/workflow/const.py:20
 #: tickets/workflow/const.py:38 xpack/plugins/cloud/const.py:57
 msgid "Pending"
 msgstr "Pendente"
+
+#: common/const/choices.py:72
+msgctxt "Execution status"
+msgid "Pending"
+msgstr "Pendente"
+
+#: ops/api/celery.py:261
+msgctxt "Celery task state"
+msgid "Received"
+msgstr "Recebida"
+
+#: ops/api/celery.py:263
+msgctxt "Celery task state"
+msgid "Started"
+msgstr "Iniciada"
 
 #: accounts/const/automation.py:118
 #: accounts/serializers/automations/change_secret.py:281
@@ -3286,7 +3301,15 @@ msgstr "Alterar senha e adicionar"
 msgid "Invalid risk type: %(type)s"
 msgstr "Tipo de risco inválido: %(type)s"
 
-#: accounts/risk_handlers.py:129
+#: accounts/risk_handlers.py:60
+msgid "The last discovery did not find this account on the asset."
+msgstr "A última descoberta não encontrou esta conta no ativo."
+
+#: accounts/risk_handlers.py:147
+msgid "Check the Ansible executor address, SSH private key and known_hosts file."
+msgstr "Verifique o endereço do executor Ansible, a chave privada SSH e o arquivo known_hosts."
+
+#: accounts/risk_handlers.py:140
 msgid "Execution failed: {}"
 msgstr "Execução falhou: {}"
 
@@ -5757,6 +5780,14 @@ msgid ""
 msgstr ""
 "Falha na verificação da chave de host SSH, confirme se a chave de host do "
 "ativo foi alterada conforme o esperado"
+
+#: assets/automations/base/manager.py:885
+msgid ""
+"TLS certificate verification failed. Check the CA certificate, server "
+"certificate chain, and hostname."
+msgstr ""
+"Falha na verificação do certificado TLS. Verifique o certificado da CA, a "
+"cadeia de certificados do servidor e o nome do host."
 
 #: assets/automations/base/manager.py:815
 msgid "Connection timed out; check the network, port, or gateway"
@@ -8788,6 +8819,10 @@ msgstr "Personalizado"
 msgid "Username/password check failed"
 msgstr "Falha na verificação de usuário/senha"
 
+#: authentication/errors/const.py:25
+msgid "Incorrect password"
+msgstr "Senha incorreta"
+
 #: authentication/errors/const.py:24
 msgid "Password decrypt failed"
 msgstr "Falha na descriptografia da senha"
@@ -9385,6 +9420,7 @@ msgstr "Aviso de criação de credencial"
 #: authentication/notifications.py:107
 #: authentication/templates/authentication/_msg_credential_activity_digest.html:21
 #: authentication/templates/authentication/_msg_credential_created.html:5
+#: tickets/plugins/change_secret/serializer.py:19
 msgid "Credential type"
 msgstr "Tipo de credencial"
 
@@ -15178,13 +15214,13 @@ msgstr "ID do agente"
 
 #: settings/serializers/auth/dingtalk.py:14 settings/serializers/auth/sms.py:72
 msgid "App Key"
-msgstr "Chave do aplicativo"
+msgstr "Chave do aplicativo (App Key)"
 
 #: settings/serializers/auth/dingtalk.py:15
 #: settings/serializers/auth/feishu.py:16 settings/serializers/auth/lark.py:15
 #: settings/serializers/auth/sms.py:73 settings/serializers/auth/wecom.py:15
 msgid "App Secret"
-msgstr "Segredo do aplicativo"
+msgstr "Segredo do aplicativo (App Secret)"
 
 #: settings/serializers/auth/dingtalk.py:16
 msgid "Dingtalk"
@@ -19902,42 +19938,46 @@ msgstr "As contas solicitadas mudaram. Envie uma nova solicitação."
 msgid "The applicant is no longer eligible for this operation."
 msgstr "O solicitante não atende mais aos requisitos desta operação."
 
-#: tickets/plugins/change_secret/execution.py:60
-msgid "The password change execution conflicts with an existing task."
+#: tickets/plugins/change_secret/execution.py:69
+msgid "The credential change execution conflicts with an existing task."
 msgstr ""
-"A execução da alteração de senha entra em conflito com uma tarefa existente."
+"A alteração de credenciais entra em conflito com uma tarefa existente."
 
 #: tickets/plugins/change_secret/execution.py:87
 #: tickets/plugins/file_transfer/execution.py:38
 msgid "The execution is no longer eligible for dispatch."
 msgstr "A execução não é mais elegível para distribuição."
 
-#: tickets/plugins/change_secret/execution.py:100
+#: tickets/plugins/change_secret/execution.py:109
 #, python-format
-msgid "Unable to queue password change for ticket %(ticket)s (%(error)s)."
+msgid "Unable to queue credential change for ticket %(ticket)s (%(error)s)."
 msgstr ""
-"Não foi possível enfileirar a alteração de senha do chamado %(ticket)s "
-"(%(error)s)."
+"Não foi possível enfileirar a alteração de credenciais do chamado %(ticket)s"
+" (%(error)s)."
 
 #: tickets/plugins/change_secret/execution.py:125
 msgid "The execution no longer matches the approved resources."
 msgstr "A execução não corresponde mais aos recursos aprovados."
 
-#: tickets/plugins/change_secret/plugin.py:8
-msgid "Change account password"
-msgstr "Alterar senha da conta"
+#: tickets/plugins/change_secret/plugin.py:14
+msgid "Change account credentials"
+msgstr "Alterar credenciais da conta"
 
-#: tickets/plugins/change_secret/serializer.py:10
-msgid "Select active password accounts that allow password changes."
-msgstr "Selecione contas ativas com senha que permitam alterá-la."
+#: tickets/plugins/change_secret/serializer.py:21
+msgid ""
+"Select active accounts that allow changes to the selected credential type."
+msgstr ""
+"Selecione contas ativas que permitam alterar credenciais do tipo "
+"selecionado."
 
-#: tickets/plugins/change_secret/serializer.py:16
-msgid "A valid license is required to change account passwords."
-msgstr "É necessária uma licença válida para alterar as senhas das contas."
+#: tickets/plugins/change_secret/serializer.py:32
+msgid "A valid license is required to change account credentials."
+msgstr ""
+"É necessária uma licença válida para alterar as credenciais das contas."
 
-#: tickets/plugins/change_secret/serializer.py:24
-msgid "Enable password changes on the asset platform first."
-msgstr "Primeiro, ative a alteração de senhas na plataforma do ativo."
+#: tickets/plugins/change_secret/serializer.py:40
+msgid "Enable credential changes on the asset platform first."
+msgstr "Primeiro, habilite a alteração de credenciais na plataforma do ativo."
 
 #: tickets/plugins/command_confirm/plugin.py:21
 msgid "The command session asset no longer exists."
@@ -20481,22 +20521,23 @@ msgstr ""
 "Verificar os prazos de aprovação a cada minuto e aplicar a ação configurada "
 "para o tempo esgotado."
 
-#: tickets/tasks.py:38
-msgid "Execute ticket password change"
-msgstr "Executar a alteração de senha do chamado"
-
 #: tickets/tasks.py:39
-msgid "Change account passwords according to the approved ticket resources."
+msgid "Execute ticket credential change"
+msgstr "Executar a alteração de credenciais do chamado"
+
+#: tickets/tasks.py:40
+msgid "Change account credentials according to the approved ticket resources."
 msgstr ""
-"Altere as senhas das contas de acordo com os recursos aprovados no chamado."
+"Alterar as credenciais das contas de acordo com os recursos aprovados no "
+"chamado."
 
-#: tickets/tasks.py:47 tickets/tasks.py:52
-msgid "Dispatch ticket password changes"
-msgstr "Agendar alterações de senha de chamados"
+#: tickets/tasks.py:48 tickets/tasks.py:53
+msgid "Dispatch ticket credential changes"
+msgstr "Agendar alterações de credenciais de chamados"
 
-#: tickets/tasks.py:48
-msgid "Dispatch pending password change executions every minute."
-msgstr "Agendar a cada minuto as execuções pendentes de alteração de senha."
+#: tickets/tasks.py:49
+msgid "Dispatch pending credential change executions every minute."
+msgstr "Agendar a cada minuto as alterações de credenciais pendentes."
 
 #: tickets/tasks.py:65
 msgid "Execute ticket file transfer"
@@ -21290,6 +21331,22 @@ msgstr "Nome ou ID da função do sistema"
 #: users/filters.py:35
 msgid "Org role name or ID"
 msgstr "Nome ou ID da função da organização"
+
+#: users/filters.py:74
+msgid "System role name"
+msgstr "Nome da função do sistema"
+
+#: users/filters.py:75
+msgid "System role ID"
+msgstr "ID da função do sistema"
+
+#: users/filters.py:78
+msgid "Org role name"
+msgstr "Nome da função da organização"
+
+#: users/filters.py:79
+msgid "Org role ID"
+msgstr "ID da função da organização"
 
 #: users/filters.py:50
 msgid "Never login"
@@ -24425,3 +24482,220 @@ msgstr "Expirado"
 
 #~ msgid "This field may not be null."
 #~ msgstr "Este campo não pode ser nulo."
+
+#: assets/api/asset/asset.py:71 perms/filters.py:27
+msgid "Platform name"
+msgstr "Nome da plataforma"
+
+#: terminal/api/applet/applet.py:154
+msgid "Host name"
+msgstr "Nome do host"
+
+#: terminal/api/applet/applet.py:155
+msgid "Host address"
+msgstr "Endereço do host"
+
+#: terminal/api/session/session.py:95
+msgid "Terminal name"
+msgstr "Nome do terminal"
+
+#: terminal/api/session/session.py:96
+msgid "Terminal ID"
+msgstr "ID do terminal"
+
+#: acls/api/common.py:13 audits/filters.py:55 chat_ai/filters.py:15
+msgctxt "Search field"
+msgid "User name"
+msgstr "Nome completo do usuário"
+
+#: tickets/filters.py:48
+msgid "Relevant asset name"
+msgstr "Nome do ativo relacionado"
+
+#: tickets/filters.py:49
+msgid "Relevant asset address"
+msgstr "Endereço do ativo relacionado"
+
+#: tickets/filters.py:59
+msgid "Applicant name"
+msgstr "Nome do solicitante"
+
+#: tickets/filters.py:60
+msgid "Applicant username"
+msgstr "Nome de usuário do solicitante"
+
+#: ops/api/celery.py:90
+msgid "Task comment"
+msgstr "Observação da tarefa"
+
+#: perms/filters.py:84 users/filters.py:48
+msgid "Valid"
+msgstr "Válida"
+
+#: perms/filters.py:88
+msgid "Outside validity period"
+msgstr "Fora da validade"
+
+#: perms/filters.py:105 perms/filters.py:108 perms/filters.py:253
+msgid "Include inherited grants"
+msgstr "Incluir permissões herdadas"
+
+#: perms/filters.py:211
+msgid "Effective"
+msgstr "Em vigor"
+
+#: perms/filters.py:225
+msgid "Authorized accounts"
+msgstr "Contas autorizadas"
+
+#: perms/filters.py:229
+msgid "Incomplete rule"
+msgstr "Regra incompleta"
+
+#: perms/filters.py:85
+msgid "The rule is enabled and within its validity period. Its configuration may be incomplete."
+msgstr "A regra está habilitada e dentro do prazo de validade. A configuração pode estar incompleta."
+
+#: perms/filters.py:89
+msgid "The rule has not started yet or has already expired."
+msgstr "A regra ainda não entrou em vigor ou já expirou."
+
+#: perms/filters.py:101
+msgid "This scope applies to all user, asset and node filters. Grants can be inherited from user groups or parent nodes."
+msgstr "O escopo vale para todos os filtros de usuário, ativo e nó. As permissões são herdadas de grupos de usuários ou nós superiores."
+
+#: perms/filters.py:212
+msgid "The rule is valid and specifies who can access which assets and what actions they can perform."
+msgstr "A regra é válida e define quem pode acessar quais ativos e quais ações pode executar."
+
+#: perms/filters.py:226
+msgid "Matches rules granting access to the specified accounts or to all accounts."
+msgstr "Inclui regras que concedem acesso às contas especificadas ou a todas as contas."
+
+#: perms/filters.py:230
+msgid "The rule is missing users or groups, assets or nodes, or allowed actions."
+msgstr "Faltam usuários ou grupos, ativos ou nós, ou ações permitidas."
+
+#: users/filters.py:49
+msgid "The user is enabled and has not expired."
+msgstr "O usuário está habilitado e não expirou."
+
+#: users/filters.py:56
+msgid "Includes users who have never logged in. The default period is 30 days."
+msgstr "Inclui usuários que nunca entraram. O período padrão é de 30 dias."
+
+#: users/filters.py:63
+msgid "Login is locked after failed password or MFA attempts."
+msgstr "O acesso é bloqueado após falhas na senha ou na autenticação multifator."
+
+#: perms/filters.py:253
+msgid "Direct grants only"
+msgstr "Somente permissões diretas"
+
+#: common/drf/metadata.py:363
+msgid "Message format"
+msgstr "Formato da mensagem"
+
+#: common/drf/metadata.py:366
+msgid "Label name"
+msgstr "Nome do rótulo"
+
+#: common/drf/metadata.py:367
+msgid "Label value"
+msgstr "Valor do rótulo"
+
+#: common/drf/metadata.py:372
+msgid "Created by me"
+msgstr "Criados por mim"
+
+#: common/drf/metadata.py:374
+msgid "Provider name"
+msgstr "Nome do provedor"
+
+#: assets/api/node.py:43
+msgid "Node key"
+msgstr "Chave do nó"
+
+#: accounts/filters.py:180
+msgid "Covers the last 7 days."
+msgstr "Abrange os últimos 7 dias."
+
+#: accounts/filters.py:181
+msgid "More than 30 days ago or no record yet."
+msgstr "Há mais de 30 dias ou ainda sem registro."
+
+#: terminal/filters.py:194
+msgid "Exclude null storage"
+msgstr "Excluir armazenamento nulo"
+
+#: terminal/filters.py:195
+msgid "Hide the built-in null storage, which does not save commands."
+msgstr "Oculta o armazenamento nulo integrado, que não salva comandos."
+
+#: assets/api/asset/asset.py:135
+msgid "Includes assets created over three months ago that have never been accessed."
+msgstr "Inclui ativos criados há mais de três meses que nunca foram acessados."
+
+#: assets/api/asset/asset.py:139
+msgid "No valid rule grants access directly or through an asset node."
+msgstr "Nenhuma regra válida concede acesso direto ou por um nó de ativos."
+
+#: users/filters.py:84
+msgid "{} days"
+msgstr "{} dias"
+
+#: tickets/filters.py:38
+msgid "Pending approver ID"
+msgstr "ID do aprovador pendente"
+
+#: tickets/filters.py:39
+msgid "Tickets waiting for this user to review."
+msgstr "Chamados aguardando a análise deste usuário."
+
+#: tickets/filters.py:42
+msgid "Past approver ID"
+msgstr "ID do aprovador anterior"
+
+#: tickets/filters.py:43
+msgid "Tickets this user approved, rejected or transferred."
+msgstr "Chamados que este usuário aprovou, rejeitou ou transferiu."
+
+#: accounts/filters.py:206
+msgid "Shared application IDs"
+msgstr "IDs dos aplicativos comuns"
+
+#: accounts/filters.py:207
+msgid "Only accounts authorized by every listed application."
+msgstr "Somente contas autorizadas por todos os aplicativos informados."
+
+#: assets/api/asset/asset.py
+msgid "Primary address"
+msgstr "Endereço principal"
+
+#: assets/filters.py assets/models/asset/common.py assets/serializers/asset/common.py
+msgid "Secondary addresses"
+msgstr "Endereços secundários"
+
+#: assets/serializers/asset/common.py
+msgid "Enter an IP address or domain name. Missing or unknown types default to Standard address. Connections use the primary address only."
+msgstr "Insira um endereço IP ou nome de domínio. Se o tipo estiver em branco ou for desconhecido, será usado o endereço padrão. As conexões usam apenas o endereço principal."
+
+#: assets/const/base.py
+msgid "Standard address"
+msgstr "Endereço padrão"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Web session locked"
+msgstr "Sessão da web bloqueada"
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again to authorize the JumpServer client. This ends the locked web session in this browser."
+msgstr "Entre novamente para autorizar o cliente JumpServer. Isso encerrará a sessão da web bloqueada neste navegador."
+
+#: authentication/templates/authentication/client_reauth.html
+msgid "Sign in again"
+msgstr "Entrar novamente"
+
+#: authentication/backends/oauth2_provider/client_views.py
+msgid "This request has expired. Start sign-in again from the JumpServer client."
+msgstr "A solicitação expirou. Inicie o login novamente pelo cliente JumpServer."

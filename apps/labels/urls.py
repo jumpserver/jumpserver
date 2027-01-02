@@ -13,8 +13,8 @@ app_name = 'labels'
 class LabelRouter(BulkRouter):
     # Collection and detail writes differ even for the same HTTP method.
     binding_actions = {
-        api.LabelContentTypeResourceViewSet: {'list', 'retrieve', 'bulk_update', 'destroy'},
-        api.LabeledResourceViewSet: {'list', 'retrieve', 'partial_update', 'destroy', 'bulk_destroy'},
+        api.LabelContentTypeResourceViewSet: {'list', 'retrieve', 'bulk_update', 'destroy', 'selection'},
+        api.LabeledResourceViewSet: {'list', 'retrieve', 'partial_update', 'destroy', 'bulk_destroy', 'counts'},
     }
 
     def get_method_map(self, viewset: type[ViewSetMixin], method_map: dict[str, str]) -> dict[str, str]:

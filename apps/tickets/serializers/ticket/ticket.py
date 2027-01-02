@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 from django.utils.translation import gettext
-from django.db.models import F, Prefetch
+from django.db.models import F, Prefetch, QuerySet
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -12,10 +12,10 @@ from orgs.mixins.serializers import OrgResourceModelSerializerMixin
 from orgs.models import Organization
 from orgs.utils import tmp_to_org
 from tickets.const import TicketType, TicketStatus, TicketState, TicketOrigin, TicketLevel, StepState
-from tickets.models import Ticket, TicketAssignee, TicketAttachment, Workflow
+from tickets.models import ApprovalTask, Ticket, TicketAssignee, TicketAttachment, Workflow, WorkflowNodeInstance
 from users.models import User
 from tickets.plugins import get_ticket_plugin, ticket_type_choices
-from tickets.workflow.const import NodeState
+from tickets.workflow.const import InstanceState, NodeState, TaskState
 
 __all__ = [
     'TicketApplySerializer', 'TicketApproveSerializer', 'TicketSerializer',
@@ -184,10 +184,27 @@ class TicketSerializer(OrgResourceModelSerializerMixin):
         instance = getattr(obj, 'workflow_instance', None)
         return str(instance.pk) if instance else None
 
-    def get_my_tasks(self, obj):
+    def get_my_tasks(self, obj: Ticket) -> list[str]:
         request = self.context.get('request')
         if not request:
             return []
+        instance = getattr(obj, 'workflow_instance', None)
+        if not instance:
+            return []
+        runs = getattr(instance, '_ticket_runs', None)
+        if runs is not None:
+            if instance.state != InstanceState.running:
+                return []
+            # A later transfer can create a task on an earlier node. Preserve
+            # ApprovalTask's global ordering across all runs of this ticket.
+            tasks = [
+                task for run in runs for task in run._ticket_tasks
+                if task.assignee_id == request.user.pk and task.state == TaskState.pending
+            ]
+            # Let the DB apply its own NULL ordering for undated legacy tasks.
+            if all(task.date_created is not None for task in tasks):
+                tasks.sort(key=lambda task: (task.date_created, task.pk))
+                return [str(task.pk) for task in tasks]
         return [str(pk) for pk in obj.approval_tasks.filter(
             assignee=request.user, state='pending', node_instance__instance__state='running'
         ).values_list('pk', flat=True)]
@@ -282,16 +299,27 @@ class TicketSerializer(OrgResourceModelSerializerMixin):
         return rows
 
     @classmethod
-    def setup_eager_loading(cls, queryset):
+    def setup_eager_loading(cls, queryset: QuerySet[Ticket]) -> QuerySet[Ticket]:
         ticket_assignees = TicketAssignee.objects.select_related('assignee')
-        return queryset.select_related('applicant', 'workflow', 'workflow_instance').prefetch_related(
+        # List snapshots only need participant identities, votes and node labels.
+        # Keep tasks in lists to avoid a related QuerySet per run in large reports.
+        tasks = ApprovalTask.objects.only('node_instance', 'assignee', 'assignee_snapshot', 'state', 'date_created')
+        runs = (
+            WorkflowNodeInstance.objects.select_related('node')
+            .only('instance', 'state', 'date_finished', 'node__type', 'node__key', 'node__name')
+            .prefetch_related(Prefetch('tasks', queryset=tasks, to_attr='_ticket_tasks'))
+        )
+        return queryset.select_related('workflow', 'workflow_instance__version__workflow').prefetch_related(
+            Prefetch('applicant', queryset=User._base_manager.only('name', 'username')),
+            Prefetch('workflow_instance__node_instances', queryset=runs, to_attr='_ticket_runs'),
             Prefetch(
                 'ticket_steps__ticket_assignees',
                 queryset=ticket_assignees,
             ),
             # Visible tickets can belong to different organizations on the same page.
             Prefetch('attachments', queryset=TicketAttachment._base_manager.filter(org_id=F('ticket__org_id'))),
-            'cc_users', 'beneficiaries',
+            Prefetch('cc_users', queryset=User.objects.only('name', 'username')),
+            'beneficiaries',
         )
 
 

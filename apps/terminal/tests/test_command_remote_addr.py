@@ -1,15 +1,18 @@
 import json
 import uuid
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from django.conf import settings
 from django.db import connection
+from django.db.models import QuerySet
 from django.db.models.signals import post_save
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIRequestFactory
 
 from audits.signal_handlers.other import on_audits_log_create
+from common.plugins.es import ES, ESClientV7, ESClientV8, QuerySet as ESQuerySet
 from orgs.models import Organization
 from orgs.utils import tmp_to_root_org
 from terminal.api.session.command import CommandViewSet
@@ -91,6 +94,91 @@ class MergeCommandListRemoteAddrTests(TestCase):
         self.assertEqual(len(results), 20)
         self.assertEqual({item['remote_addr'] for item in results}, {'10.0.0.9'})
         self.assertEqual(count_session_queries(captured.captured_queries), 1)
+
+    def test_single_store_reads_only_requested_rows_in_both_directions(self) -> None:
+        self.create_commands(123)
+        CommandStorage.objects.create(name='empty', type='null')
+        for order in ('timestamp', '-timestamp'):
+            expected = list(Command.objects.order_by(order, 'pk').values_list('input', flat=True))
+            for offset in (0, 51, 120, 123, 200):
+                with self.subTest(order=order, offset=offset), patch.object(Command, 'from_db', wraps=Command.from_db) as load:
+                    response = self.list_commands(limit=10, offset=offset, order=order)
+                    self.assertEqual(response.data['count'], len(expected))
+                    rows = self.results_of(response)
+                    self.assertEqual([row['input'] for row in rows], expected[offset:offset + 10])
+                    self.assertEqual(load.call_count, len(rows))
+
+    def test_stable_timestamp_ties_across_stores_and_invalid_storage(self) -> None:
+        self.create_commands(30)
+        Command.objects.update(timestamp=1793865600)
+        CommandStorage.objects.create(name='second', type='null')
+        CommandStorage.objects.create(name='invalid', type='null')
+        ordered = list(Command.objects.order_by('pk').values_list('pk', flat=True))
+        stores = [ordered[::2], ordered[1::2]]
+        names = list(CommandStorage.objects.exclude(name='invalid').order_by('pk').values_list('name', flat=True))
+
+        def source(storage: CommandStorage) -> QuerySet[Command]:
+            return Command.objects.filter(pk__in=stores[names.index(storage.name)])
+
+        with (
+            patch.object(CommandStorage, 'is_valid', autospec=True, side_effect=lambda s: s.name != 'invalid'),
+            patch.object(CommandStorage, 'get_command_queryset', autospec=True, side_effect=source),
+        ):
+            for order in ('timestamp', '-timestamp'):
+                ids = []
+                for offset in range(0, 30, 7):
+                    response = self.list_commands(limit=7, offset=offset, order=order)
+                    self.assertEqual(response.data['count'], 30)
+                    ids.extend(str(row['id']) for row in self.results_of(response))
+                self.assertEqual(ids, [str(pk) for group in stores for pk in group])
+
+    def test_es_session_pages_keep_the_same_replica_preference(self) -> None:
+        store = Mock(spec=ES)
+        store.query_index = 'test-commands'
+        store.es = Mock()
+        store.es.search.return_value = {'hits': {'hits': []}}
+        sid = str(self.session.pk)
+        for offset in (0, 50):
+            ES._filter(store, {'session': sid}, from_=offset, size=50, sort='timestamp:desc,_doc:asc')
+            self.assertEqual(store.es.search.call_args.kwargs['preference'], f'jms-session-{sid}')
+        ES._filter(store, {}, size=50)
+        self.assertNotIn('preference', store.es.search.call_args.kwargs)
+
+    def test_merge_respects_es_window_and_uses_time_before_relevance(self) -> None:
+        self.create_commands(12)
+        CommandStorage.objects.create(name='es', type='null')
+        sid = str(self.session.id)
+        docs = [
+            dict(session=sid, timestamp=1793865600 + n, input=f'es-{n}', org_id=self.org_id)
+            for n in (13, 12, -1, -2)
+        ]
+        for client, sort in (
+            (ESClientV7, 'timestamp:desc,_doc:asc'),
+            (ESClientV8, [{'timestamp': {'order': 'desc'}}, {'_doc': {'order': 'asc'}}]),
+        ):
+            store = SimpleNamespace(
+                client=client, count=Mock(return_value=len(docs)),
+                filter=Mock(side_effect=lambda query, from_, size, sort: docs[from_:from_ + size]),
+            )
+            es = ESQuerySet(store)
+            es.model = Command
+            with (
+                self.subTest(client=client), patch.object(ESQuerySet, 'max_result_window', 3),
+                patch.object(CommandStorage, 'get_command_queryset', side_effect=[Command.objects.all(), es] * 2),
+                patch.object(Command, 'from_db', wraps=Command.from_db) as load,
+            ):
+                first = self.list_commands(limit=2)
+                self.assertEqual(first.data['count'], 15)
+                self.assertEqual([row['input'] for row in self.results_of(first)], ['es-13', 'es-12'])
+                self.assertEqual(load.call_count, 2)
+                self.assertEqual(store.filter.call_args.kwargs, {'from_': 0, 'size': 2, 'sort': sort})
+                self.assertEqual(store.count.call_args.kwargs['session'], sid)
+                load.reset_mock()
+                last = self.list_commands(limit=5, offset=13)
+                self.assertEqual([row['input'] for row in self.results_of(last)], ['command-0', 'es--1'])
+                self.assertEqual(load.call_count, 2)
+                self.assertEqual(store.filter.call_args.kwargs, {'from_': 1, 'size': 2, 'sort': sort})
+                self.assertEqual(store.count.call_count, 2)
 
     def test_unpaginated_merge_list_preloads_remote_addr(self):
         self.create_commands(20)
