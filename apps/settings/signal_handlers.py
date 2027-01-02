@@ -66,8 +66,8 @@ def _sync_ldap_cert_file_stdlib(filename: str, content: str | None) -> None:
         tmp_path = os.path.join(cert_dir, f'.{filename}.{os.getpid()}.{uuid.uuid4().hex}.tmp')
         fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         try:
-            os.fchmod(fd, 0o600)
             with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+                os.fchmod(stream.fileno(), 0o600)
                 stream.write(content)
             os.replace(tmp_path, filepath)
         except BaseException:
@@ -89,10 +89,12 @@ def _sync_all_ldap_tls_files() -> None:
         items = list(Setting.objects.filter(name__in=_LDAP_CERT_SETTINGS))
     except (ProgrammingError, OperationalError):
         return
-    for item in items:
-        category, filename = _LDAP_CERT_SETTINGS[item.name]
-        _sync_ldap_cert_file_stdlib(filename, item.cleaned_value)
-        categories.add(category)
+    values = {item.name: item.cleaned_value for item in items}
+    for name, (category, filename) in _LDAP_CERT_SETTINGS.items():
+        content = values.get(name)
+        _sync_ldap_cert_file_stdlib(filename, content)
+        if content:
+            categories.add(category)
     for category in ('ldap', 'ldap_ha'):
         if category in categories or 'ldap' in sys.modules:
             _refresh_ldap_global_options_lazy(category)
@@ -139,8 +141,10 @@ def refresh_settings_on_changed(sender, instance=None, **kwargs):
 
 
 @receiver(django_ready)
-def on_django_ready_add_db_config(sender, **kwargs):
+def on_django_ready_add_db_config(sender: object, **kwargs: object) -> None:
     Setting.refresh_all_settings()
+    # Fresh or scaled-out nodes have their own disks; write DB certs without importing ldap.
+    _sync_all_ldap_tls_files()
 
 
 @receiver(django_ready)

@@ -57,8 +57,8 @@ class LDAPTLSUtil:
         tmp_path = os.path.join(cert_dir, f'.{filename}.{os.getpid()}.{uuid.uuid4().hex}.tmp')
         fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         try:
-            os.fchmod(fd, 0o600)
             with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                os.fchmod(f.fileno(), 0o600)
                 f.write(content)
             os.replace(tmp_path, filepath)
         except BaseException:
@@ -69,10 +69,12 @@ class LDAPTLSUtil:
             raise
         return filepath
 
-    def remove_cert_file(self, filename):
+    def remove_cert_file(self, filename: str) -> None:
         filepath = self.get_cert_file_path(filename)
-        if os.path.isfile(filepath):
-            os.remove(filepath)
+        try:
+            os.unlink(filepath)
+        except FileNotFoundError:
+            pass
 
     def get_cert_paths(self):
         paths = {}

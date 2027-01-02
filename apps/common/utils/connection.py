@@ -61,6 +61,9 @@ def _run_reconnect_callback(channel: object, on_reconnect: Callable[[], object] 
 
 def reinitialize_pubsubs_after_fork() -> None:
     """Re-create long-lived PubSub listeners after POSIX fork without closing parent sockets."""
+    global _fork_registry_lock
+    # Replace the inherited lock before acquire; the parent may have held it at fork.
+    _fork_registry_lock = threading.Lock()
     _disconnect_redis_pools_after_fork()
     with _fork_registry_lock:
         entries = list(_fork_subscriptions)

@@ -97,7 +97,9 @@ def _ensure_loop_thread() -> EventLoopThread:
 
 def reset_debouncer_after_fork() -> None:
     """Clear dead inherited thread/loop/executor handles in a forked worker child."""
-    global _loop_thread, executor
+    global _loop_thread, executor, _loop_thread_lock
+    # A child forked while the parent held this lock would deadlock on acquire.
+    _loop_thread_lock = threading.Lock()
     with _loop_thread_lock:
         _loop_thread = None
         executor = ThreadPoolExecutor(

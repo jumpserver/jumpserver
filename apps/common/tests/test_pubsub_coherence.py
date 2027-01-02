@@ -1,3 +1,4 @@
+import asyncio
 import os
 import stat
 import subprocess
@@ -54,7 +55,9 @@ class ForkReinitializationTests(SimpleTestCase):
                 connection._fork_subscriptions[:] = [e for e in connection._fork_subscriptions if e.pb is publisher]
             self.addCleanup(lambda: _restore_fork_entries(live_entries))
 
+            old_lock = connection._fork_registry_lock
             connection.reinitialize_pubsubs_after_fork()
+            self.assertIsNot(connection._fork_registry_lock, old_lock)
 
             disconnect_mock.assert_called_once_with()
             self.assertTrue(sub.unsubscribed)
@@ -72,14 +75,17 @@ class ForkReinitializationTests(SimpleTestCase):
     def test_reset_debouncer_after_fork_starts_fresh_loop_thread(self) -> None:
         old_thread = decorators._loop_thread
         old_executor = decorators.executor
+        old_lock = decorators._loop_thread_lock
         decorators._loop_debouncer_func_task_cache['k'] = object()
         decorators._loop_debouncer_func_args_cache['k'] = {'a': {1}}
         decorators._loop_debouncer_func_task_time_cache['k'] = 1.0
+        self.addCleanup(lambda: _stop_loop_thread(old_thread))
 
         decorators.reset_debouncer_after_fork()
 
         self.assertIsNone(decorators._loop_thread)
         self.assertIsNot(decorators.executor, old_executor)
+        self.assertIsNot(decorators._loop_thread_lock, old_lock)
         self.assertEqual(decorators._loop_debouncer_func_task_cache, {})
         self.assertEqual(decorators._loop_debouncer_func_args_cache, {})
         self.assertEqual(decorators._loop_debouncer_func_task_time_cache, {})
@@ -104,6 +110,22 @@ def _restore_fork_entries(entries: list[connection._ForkSubscriptionEntry]) -> N
         for entry in entries:
             if entry not in connection._fork_subscriptions:
                 connection._fork_subscriptions.append(entry)
+
+
+def _stop_loop_thread(thread: decorators.EventLoopThread | None) -> None:
+    if thread is None:
+        return
+    loop = thread.get_loop()
+    if loop.is_running():
+        def _cancel_and_stop() -> None:
+            for task in asyncio.all_tasks(loop):
+                task.cancel()
+            loop.call_later(0.05, loop.stop)
+
+        loop.call_soon_threadsafe(_cancel_and_stop)
+    thread.join(timeout=2)
+    if not loop.is_closed():
+        loop.close()
 
 
 class OrgMappingTransactionTests(TestCase):
@@ -201,6 +223,119 @@ class LDAPTLSSettingSyncTests(TestCase):
                 empty = Setting(name='AUTH_LDAP_HA_CERT_CONTENT', value='""', encrypted=False)
                 setting_changed.send(sender=Setting, name='AUTH_LDAP_HA_CERT_CONTENT', item=empty)
                 self.assertFalse(cert_path.exists())
+
+    def test_cold_start_syncs_ldap_tls_files_from_db(self) -> None:
+        from settings.signal_handlers import on_django_ready_add_db_config
+
+        Setting.update_or_create(
+            name='AUTH_LDAP_CACERT_CONTENT', value='COLD-START-PEM',
+            encrypted=True, category='ldap',
+        )
+        with TemporaryDirectory() as tmp_project:
+            with (
+                patch('settings.signal_handlers.PROJECT_DIR', tmp_project),
+                patch('settings.ldap_tls.PROJECT_DIR', tmp_project),
+            ):
+                on_django_ready_add_db_config(sender=type(self))
+                cert_path = Path(tmp_project) / 'data' / 'certs' / 'ldap_ca.pem'
+                self.assertEqual(cert_path.read_text(encoding='utf-8'), 'COLD-START-PEM')
+                self.assertEqual(stat.S_IMODE(cert_path.stat().st_mode), 0o600)
+
+    def test_sync_all_ldap_tls_files_removes_stale_files_when_db_rows_missing(self) -> None:
+        from settings.signal_handlers import _LDAP_CERT_SETTINGS, _sync_all_ldap_tls_files
+
+        for setting_name in _LDAP_CERT_SETTINGS:
+            item = Setting.objects.filter(name=setting_name).first()
+            if item is not None and item.pk:
+                item.delete()
+        with TemporaryDirectory() as tmp_project:
+            cert_dir = Path(tmp_project) / 'data' / 'certs'
+            cert_dir.mkdir(parents=True)
+            stale_paths = []
+            for _category, filename in _LDAP_CERT_SETTINGS.values():
+                path = cert_dir / filename
+                path.write_text('STALE', encoding='utf-8')
+                stale_paths.append(path)
+            with patch('settings.signal_handlers.PROJECT_DIR', tmp_project):
+                _sync_all_ldap_tls_files()
+            for path in stale_paths:
+                self.assertFalse(path.exists(), path)
+
+    def test_remove_cert_file_ignores_missing_and_concurrent_unlink(self) -> None:
+        from settings.ldap_tls import LDAPTLSUtil
+
+        with TemporaryDirectory() as tmp_project:
+            with patch('settings.ldap_tls.PROJECT_DIR', tmp_project):
+                util = LDAPTLSUtil('ldap')
+                util.remove_cert_file('ldap_ca.pem')
+
+                util.write_cert_file('ldap_ca.pem', 'PEM')
+                errors: list[BaseException] = []
+
+                def _remove() -> None:
+                    try:
+                        util.remove_cert_file('ldap_ca.pem')
+                    except BaseException as exc:
+                        errors.append(exc)
+
+                threads = [threading.Thread(target=_remove) for _ in range(8)]
+                for thread in threads:
+                    thread.start()
+                for thread in threads:
+                    thread.join(timeout=2)
+                self.assertEqual(errors, [])
+                self.assertFalse((Path(tmp_project) / 'data' / 'certs' / 'ldap_ca.pem').exists())
+
+    def test_settings_reconnect_refreshes_db_settings_and_cert_files(self) -> None:
+        from settings.signal_handlers import _on_settings_reconnect
+
+        with (
+            patch('settings.signal_handlers.Setting.refresh_all_settings') as refresh_mock,
+            patch('settings.signal_handlers._sync_all_ldap_tls_files') as sync_mock,
+        ):
+            _on_settings_reconnect()
+        refresh_mock.assert_called_once_with()
+        sync_mock.assert_called_once_with()
+
+    def test_ldap_certificate_clear_api_publishes_when_value_already_empty(self) -> None:
+        from rest_framework.test import APIClient
+        from users.models import User
+
+        admin = User.objects.create_superuser(
+            username='ldap-cert-clear-admin', password='unused-password',
+            name='LDAP cert clear admin', email='ldap-cert-clear-admin@example.com',
+        )
+        Setting.update_or_create(
+            name='AUTH_LDAP_CACERT_CONTENT', value='',
+            encrypted=True, category='ldap',
+        )
+        changed, _ = Setting.update_or_create(
+            name='AUTH_LDAP_CACERT_CONTENT', value='',
+            encrypted=True, category='ldap',
+        )
+        self.assertFalse(changed)
+
+        client = APIClient()
+        client.force_authenticate(admin)
+        with TemporaryDirectory() as tmp_project:
+            cert_dir = Path(tmp_project) / 'data' / 'certs'
+            cert_dir.mkdir(parents=True)
+            stale = cert_dir / 'ldap_ca.pem'
+            stale.write_text('STALE-CA', encoding='utf-8')
+            with (
+                patch('settings.ldap_tls.PROJECT_DIR', tmp_project),
+                patch('settings.signal_handlers.setting_pub_sub.publish') as publish_mock,
+                self.captureOnCommitCallbacks(execute=True),
+            ):
+                response = client.post(
+                    '/api/v1/settings/ldap/certificate/clear/',
+                    {'field': 'AUTH_LDAP_CACERT_CONTENT'},
+                    format='json',
+                )
+            self.assertEqual(response.status_code, 200, response.content)
+            self.assertEqual(response.json(), {'cleared': True})
+            self.assertFalse(stale.exists())
+            publish_mock.assert_called_once_with('AUTH_LDAP_CACERT_CONTENT')
 
 
 class LocalCacheInvalidationRegistrationTests(SimpleTestCase):
