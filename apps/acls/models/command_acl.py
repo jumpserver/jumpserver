@@ -57,11 +57,11 @@ class CommandGroup(JMSOrgBaseModel):
             if not cmd:
                 continue
 
+            # \b needs a word character next to it, e.g. it never matches before a typed `/sbin/reboot`
+            start = r'\b' if re.match(r'\w', cmd) else ''
             # 如果是单个字符
-            if cmd[-1].isalpha():
-                regex.append(r'\b{0}\b'.format(cmd))
-            else:
-                regex.append(r'\b{0}'.format(cmd))
+            end = r'\b' if cmd[-1].isalpha() else ''
+            regex.append(f'{start}{cmd}{end}')
         s = r'{}'.format('|'.join(regex))
         return s
 

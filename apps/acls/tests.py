@@ -71,6 +71,19 @@ class CommandGroupPatternTests(SimpleTestCase):
         self.assertEqual(group.match('sudo rm -rf /'), (True, 'rm'))
         self.assertEqual(group.match('echo hi'), (False, ''))
 
+    def test_command_may_start_with_a_symbol(self) -> None:
+        for content in ('/sbin/reboot', './stop.sh', '~/stop.sh'):
+            with self.subTest(content=content):
+                group = CommandGroup(name='command', type='command', content=content)
+                self.assertEqual(group.match(content), (True, content))
+                self.assertEqual(group.match(f'sudo {content} now'), (True, content))
+
+    def test_command_matches_only_whole_words(self) -> None:
+        group = CommandGroup(name='command', type='command', content='rm\n/sbin/reboot')
+        for command in ('farm', 'rmdir', 'ls /sbin/reboots'):
+            with self.subTest(command=command):
+                self.assertEqual(group.match(command), (False, ''))
+
 
 class ACLWorkflowDisplayTests(SimpleTestCase):
     serializers = (
