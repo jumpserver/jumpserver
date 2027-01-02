@@ -109,13 +109,13 @@ class LDAPTLSUtil:
     def build_global_options(self) -> dict[int, Any]:
         verify_ssl = getattr(settings, 'VERIFY_EXTERNAL_SSL', CONFIG.VERIFY_EXTERNAL_SSL)
         tls_require_cert = (
-            ldap.OPT_X_TLS_DEMAND if verify_ssl else ldap.OPT_X_TLS_NEVER
+            getattr(ldap, 'OPT_X_TLS_DEMAND') if verify_ssl else getattr(ldap, 'OPT_X_TLS_NEVER')
         )
         referrals_attr = f'{self.prefix}_OPTIONS_OPT_REFERRALS'
         referrals = getattr(settings, referrals_attr, getattr(CONFIG, referrals_attr))
         options: dict[int, Any] = {
             ldap.OPT_X_TLS_REQUIRE_CERT: tls_require_cert,
-            ldap.OPT_REFERRALS: referrals,
+            getattr(ldap, 'OPT_REFERRALS'): referrals,
         }
         if self.tls_supports_cert_files():
             for kind, (content_attr, filename, ldap_opt) in self.FILE_MAP[self.category].items():
