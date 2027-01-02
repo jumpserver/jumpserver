@@ -4,12 +4,14 @@ import os
 from typing import Any
 
 from celery import subtask
-from celery.signals import worker_ready, worker_shutdown
+from celery.signals import worker_process_init, worker_ready, worker_shutdown
 from django.conf import settings
 from django.core.cache import cache
 from django_celery_beat.models import PeriodicTask
 
+from common.decorators import reset_debouncer_after_fork
 from common.utils import get_logger
+from common.utils.connection import reinitialize_pubsubs_after_fork
 from .decorator import get_after_app_ready_tasks, get_after_app_shutdown_clean_tasks
 from .utils import get_app_ready_cache_key, record_worker_version
 
@@ -32,6 +34,12 @@ def _handles_default_celery_queue(sender: Any) -> bool:
     if not queues:
         return True
     return any(getattr(queue, 'name', None) == 'celery' for queue in queues)
+
+
+@worker_process_init.connect
+def on_worker_process_init(**kwargs: object) -> None:
+    reset_debouncer_after_fork()
+    reinitialize_pubsubs_after_fork()
 
 
 @worker_ready.connect

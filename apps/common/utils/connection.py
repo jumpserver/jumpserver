@@ -3,6 +3,7 @@ import random
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 import redis
@@ -17,6 +18,75 @@ logger = get_logger(__name__)
 PUBSUB_POLL_INTERVAL = 0.2
 
 InvalidationHandlers = dict[str, Callable[[Any], None]]
+
+
+@dataclass
+class _ForkSubscriptionEntry:
+    pb: 'RedisPubSub'
+    next_cb: Callable[[Any], object] | InvalidationHandlers
+    error_cb: Callable[[dict[str, Any], Any], object] | None
+    complete_cb: Callable[[], object] | None
+    on_reconnect: Callable[[], object] | None
+    subscription: 'Subscription | None' = None
+
+
+_fork_registry_lock = threading.Lock()
+_fork_subscriptions: list[_ForkSubscriptionEntry] = []
+
+
+def _disconnect_redis_pools_after_fork() -> None:
+    for alias in list(caches):
+        try:
+            cache_backend = caches[alias]
+            client_wrapper = getattr(cache_backend, 'client', None)
+            if client_wrapper is None:
+                continue
+            client = client_wrapper.get_client()
+            pool = getattr(client, 'connection_pool', None)
+            if pool is not None:
+                pool.disconnect()
+        except Exception as exc:
+            logger.warning('Disconnect Redis pool for cache %s after fork failed: %s', alias, exc)
+
+
+def _run_reconnect_callback(channel: object, on_reconnect: Callable[[], object] | None) -> None:
+    if on_reconnect is None:
+        return
+    try:
+        with safe_db_connection():
+            on_reconnect()
+    except Exception:
+        logger.exception('PubSub on_reconnect callback failed for channel %s', channel)
+
+
+def reinitialize_pubsubs_after_fork() -> None:
+    """Re-create long-lived PubSub listeners after POSIX fork without closing parent sockets."""
+    global _fork_registry_lock
+    # Replace the inherited lock before acquire; the parent may have held it at fork.
+    _fork_registry_lock = threading.Lock()
+    _disconnect_redis_pools_after_fork()
+    with _fork_registry_lock:
+        entries = list(_fork_subscriptions)
+    for entry in entries:
+        old_sub = entry.subscription
+        if old_sub is not None:
+            old_sub._stopped.set()
+            # Detach inherited socket reference so parent FDs never receive QUIT/UNSUBSCRIBE.
+            old_sub.sub.connection = None
+        try:
+            new_sub = entry.pb.subscribe(
+                entry.next_cb,
+                error=entry.error_cb,
+                complete=entry.complete_cb,
+                on_reconnect=entry.on_reconnect,
+                reinit_on_fork=False,
+            )
+            new_sub._fork_entry = entry
+            with _fork_registry_lock:
+                entry.subscription = new_sub
+            _run_reconnect_callback(entry.pb.ch, entry.on_reconnect)
+        except Exception:
+            logger.exception('Reinitialize PubSub listener after fork failed for channel %s', entry.pb.ch)
 
 
 def get_redis_client(db=0, *, cache_alias='default'):
@@ -40,7 +110,14 @@ class RedisPubSub:
             raise
         return ps
 
-    def subscribe(self, _next, error=None, complete=None):
+    def subscribe(
+        self,
+        _next: Callable[[Any], object] | InvalidationHandlers,
+        error: Callable[[dict[str, Any], Any], object] | None = None,
+        complete: Callable[[], object] | None = None,
+        on_reconnect: Callable[[], object] | None = None,
+        reinit_on_fork: bool = False,
+    ) -> 'Subscription':
         try:
             ps = self._new_pubsub()
         except redis.ConnectionError as exc:
@@ -51,8 +128,21 @@ class RedisPubSub:
             time.sleep(PUBSUB_POLL_INTERVAL + 0.05)
             ps = self._new_pubsub()
         sub = Subscription(self, ps)
+        entry: _ForkSubscriptionEntry | None = None
+        if reinit_on_fork:
+            entry = _ForkSubscriptionEntry(
+                pb=self,
+                next_cb=_next,
+                error_cb=error,
+                complete_cb=complete,
+                on_reconnect=on_reconnect,
+                subscription=sub,
+            )
+            sub._fork_entry = entry
+            with _fork_registry_lock:
+                _fork_subscriptions.append(entry)
         try:
-            sub.keep_handle_msg(_next, error, complete)
+            sub.keep_handle_msg(_next, error, complete, on_reconnect=on_reconnect)
         except BaseException:
             sub.unsubscribe()
             raise
@@ -66,7 +156,11 @@ class RedisPubSub:
     @classmethod
     def subscribe_invalidations(cls, handlers: InvalidationHandlers) -> 'Subscription':
         """Share one reader for fast local invalidations. None requests a full refresh."""
-        return cls(list(handlers)).subscribe(handlers)
+        # Long-lived django_ready listener: recreate after prefork without closing parent sockets.
+        # Cache catch-up after reconnect/fork is handled by SUBSCRIBE acknowledgements
+        # in Subscription._handle_invalidation, so on_reconnect is left unset to avoid
+        # running the same invalidation handlers twice.
+        return cls(list(handlers)).subscribe(handlers, reinit_on_fork=True)
 
 
 class Subscription:
@@ -76,6 +170,7 @@ class Subscription:
         self.sub = sub
         self._stopped = threading.Event()
         self._pubsub_lock = threading.Lock()
+        self._fork_entry: _ForkSubscriptionEntry | None = None
 
     @property
     def unsubscribed(self):
@@ -101,12 +196,14 @@ class Subscription:
         _next: Callable[[Any], object] | InvalidationHandlers,
         error: Callable[[dict[str, Any], Any], object] | None,
         complete: Callable[[], object] | None,
+        on_reconnect: Callable[[], object] | None = None,
     ) -> None:
         """
         handle arg is the pub published
         :param _next: next msg handler
         :param error: error msg handler
         :param complete: complete msg handler
+        :param on_reconnect: callback executed after a successful reconnect
         :return:
         """
         if error is None:
@@ -161,6 +258,8 @@ class Subscription:
                             break
                     if not self.retry():
                         break
+                    if not self.unsubscribed:
+                        _run_reconnect_callback(self.ch, on_reconnect)
         finally:
             self._stopped.set()
             with self._pubsub_lock:
@@ -170,14 +269,25 @@ class Subscription:
             except Exception as e:
                 logger.error('Complete subscribe error: {}'.format(e))
 
-    def keep_handle_msg(self, _next, error, complete):
-        t = threading.Thread(target=self._handle_msg, args=(_next, error, complete))
+    def keep_handle_msg(
+        self,
+        _next: Callable[[Any], object] | InvalidationHandlers,
+        error: Callable[[dict[str, Any], Any], object] | None,
+        complete: Callable[[], object] | None,
+        on_reconnect: Callable[[], object] | None = None,
+    ) -> threading.Thread:
+        t = threading.Thread(target=self._handle_msg, args=(_next, error, complete, on_reconnect))
         t.daemon = True
         t.start()
         return t
 
-    def unsubscribe(self):
+    def unsubscribe(self) -> None:
         self._stopped.set()
+        entry = self._fork_entry
+        if entry is not None:
+            with _fork_registry_lock:
+                if entry.subscription is self and entry in _fork_subscriptions:
+                    _fork_subscriptions.remove(entry)
         # Do not block the ASGI event loop waiting for an in-flight Redis read.
         # The listener's finally handles that case once its bounded read finishes.
         if self._pubsub_lock.acquire(blocking=False):

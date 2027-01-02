@@ -5,6 +5,7 @@ from functools import partial
 from typing import Any
 
 from django.conf import settings
+from django.db import transaction
 from django.db.models.signals import post_save, pre_delete, m2m_changed, post_delete
 from django.db.utils import ProgrammingError, OperationalError
 from django.dispatch import receiver
@@ -34,8 +35,11 @@ class OrgsMappingForMemoryPubSub(LazyObject):
 orgs_mapping_for_memory_pub_sub = OrgsMappingForMemoryPubSub()
 
 
-def expire_orgs_mapping_for_memory(org_id):
-    orgs_mapping_for_memory_pub_sub.publish(str(org_id))
+def expire_orgs_mapping_for_memory(org_id: Any) -> None:
+    # Clear local mapping immediately so callers in the same transaction (e.g. Node.org_root) see it.
+    Organization.expire_orgs_mapping()
+    oid = str(org_id)
+    transaction.on_commit(lambda: orgs_mapping_for_memory_pub_sub.publish(oid))
 
 
 @receiver(django_ready)

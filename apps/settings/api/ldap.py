@@ -38,15 +38,18 @@ class LDAPCertificateClearAPI(APIView):
     permission_classes = (RBACPermission,)
     rbac_perms = {'POST': 'settings.change_auth'}
 
-    def post(self, request):
+    def post(self, request: Any) -> Response:
         serializer = self.serializer_class(data=request.data, context={'category': self.category})
         serializer.is_valid(raise_exception=True)
         field = serializer.validated_data['field']
         with ldap_settings_lock(self.category), transaction.atomic():
-            Setting.update_or_create(name=field, value='', encrypted=True, category=self.category)
+            changed, _ = Setting.update_or_create(name=field, value='', encrypted=True, category=self.category)
             tls = LDAPTLSUtil(self.category)
             tls.remove_cert_file(LDAP_TLS_FILES[self.category][field])
             tls.refresh_global_options()
+            if not changed:
+                from ..signal_handlers import setting_pub_sub
+                transaction.on_commit(lambda: setting_pub_sub.publish(field))
         return Response({'cleared': True})
 
 
